@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { api } from '../../lib/api';
+import { askWindow, detachedHere, homePath } from '../../lib/detach';
 import { t } from '../../lib/i18n';
+import { phone } from '../../lib/keyboard';
 import { markdown } from '../../lib/rich';
 import { useUi } from '../../lib/ui-store';
 import { askConfirm } from './confirm';
@@ -15,7 +17,7 @@ type Book = { sheets: { name: string; rows: string[][]; more?: boolean }[] };
 type Tab = FileInfo & { saved: string; view: Mode; line: number; endLine: number; page: string; sheet: number; book?: Book; bookError?: string };
 export type Pic = { src: string; alt?: string };
 export type Place = 'side' | 'right' | 'left' | 'top' | 'center' | 'corner' | 'big';
-export type OpenOptions = { line?: number; endLine?: number; run?: string; room?: string; view?: Mode | '' };
+export type OpenOptions = { line?: number; endLine?: number; run?: string; room?: string; view?: Mode | ''; front?: boolean };
 
 // second: the tab in the other pane when split (-1: one pane); focusRight: the active tab is in the right pane; rev: bumps on every edit.
 type Store = {
@@ -36,14 +38,15 @@ type CM = {
 type Editor = { cm: CM | null; ready: Promise<CM | null>; marked: number[] };
 const editors = new Map<string, Editor>();
 const PREVIEW = new Set(['markdown', 'html', 'csv']);
-const SAVED = 'rex-desk-files', GEO = 'rex-desk-files-geo', DODGE = 'rex-desk-files-dodge';
+// Every window of the app shares this storage, so a chat in a window of its own keeps its own list of files, and its own place for them.
+const SAVED = detachedHere ? `rex-desk-files:${homePath}` : 'rex-desk-files', GEO = detachedHere ? 'rex-desk-files-geo-chat' : 'rex-desk-files-geo', DODGE = 'rex-desk-files-dodge';
 
 const dirty = (tab: Tab) => { const cm = editors.get(tab.path)?.cm; return Boolean(cm && tab.editable && cm.getValue() !== tab.saved); };
 const textOf = (tab: Tab) => editors.get(tab.path)?.cm?.getValue() ?? tab.text ?? '';
 const shortName = (name: string) => name.replace(/^[0-9]{10,}-/, '');
 // The popped-out window (/files) keeps its own tabs: it never writes the main window's saved list.
 let alone = false;
-const remember = () => { if (alone) return; const { tabs, active, shown } = st(); try { localStorage.setItem(SAVED, JSON.stringify({ paths: tabs.map(tab => tab.path), active, shown })); } catch { /* private window */ } };
+const remember = () => { if (alone) return; const { tabs, active, shown } = st(); try { if (detachedHere && !tabs.length) localStorage.removeItem(SAVED); else localStorage.setItem(SAVED, JSON.stringify({ paths: tabs.map(tab => tab.path), active, shown })); } catch { /* private window */ } };
 const asTab = (info: FileInfo, view: Mode | '', page = ''): Tab => ({ ...info, saved: info.text ?? '', page, sheet: 0, line: 0, endLine: 0, view: view || (page || info.kind === 'markdown' ? 'preview' : 'code') });
 const refreshActive = () => editors.get(st().tabs[st().active]?.path)?.cm?.refresh();
 
@@ -54,13 +57,19 @@ const popped = () => !alone && Date.now() - poppedAt < 5000;
 channel?.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type === 'here') poppedAt = data.open ? Date.now() : 0;
-  else if (data.type === 'open' && alone) { window.focus(); void openFile(data.path, data.options || {}); }
+  else if (data.type === 'open' && alone) { if (data.options?.front !== false) window.focus(); void openFile(data.path, data.options || {}); }
   else if (data.type === 'ask' && alone) channel!.postMessage({ type: 'here', open: true });
 });
 channel?.postMessage({ type: 'ask' });
+// Only the desktop app can raise another of its windows; a browser lets the page that opened it do so.
+function popFront() {
+  if ((window as unknown as { __REX_SHELL?: string }).__REX_SHELL) { askWindow('files'); return; }
+  try { if (popWindow && !popWindow.closed) popWindow.focus(); } catch { /* another app's window */ }
+}
 
-export async function openFile(input: string, { line = 0, endLine = 0, run = '', room = '', view = '' }: OpenOptions = {}) {
-  if (popped()) { channel!.postMessage({ type: 'open', path: input, options: { line, endLine, run, room, view } }); try { if (popWindow && !popWindow.closed) popWindow.focus(); } catch { /* another app's window */ } return; }
+// A file the person clicked also brings the popped-out window to the front (front); one an agent opens never takes the keyboard from them.
+export async function openFile(input: string, { line = 0, endLine = 0, run = '', room = '', view = '', front = true }: OpenOptions = {}) {
+  if (popped()) { channel!.postMessage({ type: 'open', path: input, options: { line, endLine, run, room, view, front } }); if (front) popFront(); return; }
   try {
     const info = await api<FileInfo>(`/files/open?path=${encodeURIComponent(input)}${run ? `&run=${encodeURIComponent(run)}` : ''}${room ? `&room=${encodeURIComponent(room)}` : ''}`);
     const { tabs } = st(), page = /^\/artifacts\//.test(input) ? input : '';
@@ -161,7 +170,8 @@ function mark(tab: Tab, item: Editor) {
     if (last === first) setTimeout(() => cm.removeLineClass(first, 'background', 'fw-hit'), 2400);
     tab.line = 0; tab.endLine = 0;
   }
-  cm.focus();
+  // Only when the person is already in the file window: after a click in the chat the next words are for the chat, never typed into the file.
+  if (alone || box()?.contains(document.activeElement)) cm.focus();
 }
 
 // The editor keeps its undo history while its tab is out of sight: only its element moves between panes.
@@ -239,10 +249,20 @@ function fit(geo: Geo, minW = MIN_W): Geo {
   const top = topEdge(), w = Math.min(Math.max(geo.w, minW), innerWidth - 16), h = Math.min(Math.max(geo.h, MIN_H), innerHeight - 16 - top);
   return { w, h, x: Math.min(Math.max(geo.x, 8 - w + 120), innerWidth - 120), y: Math.min(Math.max(geo.y, top), innerHeight - 40) };
 }
+// A small window (a chat of its own) has no room beside the chat: the file sits above the message box. A phone gives it the whole screen.
+const small = () => innerWidth < 640;
+// All the room above the message box, or null when there is too little to read anything.
+function above(): Geo | null {
+  // A chat's own window has its name and its close button at the top: the file starts under them.
+  const head = detachedHere ? document.querySelector('.float-top')?.getBoundingClientRect().bottom ?? 0 : 0;
+  const { main, side, composer, W, H } = layout(), y = Math.max(8, topEdge(), head), x = (main?.left ?? 0) + 8, h = (composer?.top ?? H) - 8 - y;
+  return h < 160 ? null : { x, y, w: Math.min(main?.right ?? W, side && side.left > x + 280 ? side.left : W) - 8 - x, h };
+}
 function place() {
   const node = box(); if (!node || alone) return;
-  const geo = st().big || innerWidth < 640 ? null : loadGeo();
+  const geo = st().big || small() ? null : loadGeo();
   for (const key of ['left', 'top', 'width', 'height', 'right', 'bottom'] as const) node.style[key] = '';
+  const over = !st().big && small() && !phone() ? above() : null; if (over) setStyle(node, over);
   // A saved place comes back whole on screen, at its own width, so the buttons at its top right stay reachable.
   if (geo) { const at = fit(geo, 280); setStyle(node, { ...at, x: Math.min(Math.max(at.x, 0), innerWidth - at.w) }); }
 }
@@ -255,18 +275,21 @@ function setBox(geo: Geo, { keep = true, minW = MIN_W } = {}) {
   refreshActive();
 }
 function layout() {
-  const main = document.querySelector('.stage-main')?.getBoundingClientRect(), side = document.querySelector('#side.on')?.getBoundingClientRect();
+  const main = document.querySelector('.stage-main')?.getBoundingClientRect(), panel = document.querySelector('#side.on')?.getBoundingClientRect();
+  // A closed side panel keeps its place just outside the window: it counts only when it is really on screen.
+  const side = panel && panel.width > 0 && panel.right <= innerWidth + 1 ? panel : undefined;
   return { main, side, composer: document.getElementById('composer')?.getBoundingClientRect(), W: innerWidth, H: innerHeight };
 }
 export function placeWindow(where: Place) {
   dodged = null; if (alone) return;
+  if (small()) { put({ big: false }); place(); return; }
   if (where === 'big') { put({ big: true }); place(); return; }
-  const { main, side, composer, W, H } = layout(), pad = 8;
+  const { side, W, H } = layout(), pad = 8;
   const geo = {
     side: () => { const x = side ? side.left : Math.max(W * 0.55, W - 560); return { x, y: pad, w: W - x - pad, h: H - 2 * pad }; },
     right: () => ({ x: W / 2, y: pad, w: W / 2 - pad, h: H - 2 * pad }),
     left: () => ({ x: pad, y: pad, w: W / 2 - pad, h: H - 2 * pad }),
-    top: () => ({ x: (main?.left ?? 0) + pad, y: pad, w: (main?.width ?? W) - 2 * pad, h: (composer?.top ?? H * 0.6) - 2 * pad }),
+    top: () => above() || { x: pad, y: pad, w: W - 2 * pad, h: H * 0.6 },
     center: () => { const w = Math.min(980, W - 32), h = Math.min(720, H - 32); return { x: (W - w) / 2, y: (H - h) / 2, w, h }; },
     corner: () => ({ x: W - 560 - pad, y: pad, w: 560, h: 400 }),
   }[where]?.();
@@ -281,7 +304,10 @@ function dodge() {
   const chat = { left: main.left, right: side ? side.left : main.right, top: main.top, bottom: main.bottom };
   if (!(overlap(rect, chat) > 0.12 * rect.width * rect.height || (composer && overlap(rect, composer) > 0))) return;
   dodged = { big: st().big, at: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }, hid: false };
-  if (side && side.width >= 280) setBox({ x: side.left, y: 8, w: side.width - 8, h: innerHeight - 16 }, { keep: false, minW: 280 });
+  // Beside the chat when the side panel is open, else above the message box, so the file can be read while typing. A phone hides it: its keyboard takes that room.
+  const room = phone() ? null : above();
+  if (side && side.width >= 280 && !small()) setBox({ x: side.left, y: 8, w: side.width - 8, h: innerHeight - 16 }, { keep: false, minW: 280 });
+  else if (room) { put({ big: false }); node.classList.remove('big'); setStyle(node, room); refreshActive(); }
   else { dodged.hid = true; put({ shown: false }); remember(); }
 }
 function undodge() {
@@ -373,17 +399,20 @@ function Body() {
 
 export function FileWindow() {
   const { tabs, active, second, shown, big } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null), [, setAway] = useState(0), any = tabs.length > 0;
+  // The message box may have grown while the file was away.
+  useLayoutEffect(() => { if (shown && small()) place(); }, [shown]);
   useLayoutEffect(() => {
     const section = node.current; if (!section) return;
     place();
-    const undo = () => undodge();
+    // A press on one of its buttons is for that button: moving the window back first would take the button away from under the pointer.
+    const undo = (event: PointerEvent) => { if (!(event.target as Element).closest('.fw-head button,.fw-bar button,.fw-bar a,.fw-bar summary')) undodge(); };
     section.addEventListener('pointerdown', undo, true); section.addEventListener('pointerdown', startMove); section.addEventListener('pointerdown', focusPane);
     section.addEventListener('wheel', holdWheel, { passive: false });
     return () => { section.removeEventListener('pointerdown', undo, true); section.removeEventListener('pointerdown', startMove); section.removeEventListener('pointerdown', focusPane); section.removeEventListener('wheel', holdWheel); };
   }, [any]);
   if (!any) return null;
   const unsaved = tabs.filter(dirty).length;
-  const pill = !shown ? <button type="button" className="fw-pill" title={tabs.map(item => item.name).join(', ')} onClick={() => { if (dodged) undodge(); else { put({ shown: true }); remember(); } }}><span className="fw-pill-ic" aria-hidden="true">&lt;/&gt;</span>{t('Files')}<span className="fw-pill-n">{tabs.length}</span>{unsaved ? <span className="fw-dot" title={t`${unsaved} not saved`} /> : null}</button> : null;
+  const pill = !shown ? <button type="button" className="fw-pill" title={tabs.map(item => item.name).join(', ')} onClick={() => { undodge(); put({ shown: true }); remember(); }}><span className="fw-pill-ic" aria-hidden="true">&lt;/&gt;</span>{t('Files')}<span className="fw-pill-n">{tabs.length}</span>{unsaved ? <span className="fw-dot" title={t`${unsaved} not saved`} /> : null}</button> : null;
   const away = dodgeOn(), act = (run: () => unknown) => () => { void Promise.resolve(run()).catch((error: Error) => toast(error.message, true)); };
   const closeMenu = (event: React.MouseEvent) => (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
   // On the page body, not in the app frame: the frame is zoomed by the text size, and the window is placed in screen pixels.
@@ -443,10 +472,14 @@ export function FileWindow() {
 export function useFileWindow() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && st().shown && box()?.contains(document.activeElement) && !document.querySelector('.CodeMirror-dialog')) { put({ shown: false }); remember(); } };
-    const onFocus = (event: FocusEvent) => { const target = event.target as HTMLElement | null; if (target?.id === 'draft' || target?.closest?.('#composer')) dodge(); };
+    // Only the person's own click or typing moves the file. The cursor alone does not: the app puts it back in the message box after every click
+    // (homeFocus), so the Files button or a file link would open a file and hide it in the same moment. A phone has no such return: there a tap on the box counts.
+    const inBox = (event: Event) => Boolean((event.target as Element | null)?.closest?.('#composer'));
+    const onUse = (event: Event) => { if (!inBox(event)) return; if (event.type === 'input' && small() && !st().big && !phone() && st().shown) place(); dodge(); };
+    const onFocus = (event: FocusEvent) => { if (phone() && inBox(event)) dodge(); };
     const guard = (event: BeforeUnloadEvent) => { if (st().tabs.some(dirty)) { event.preventDefault(); event.returnValue = ''; } };
-    const onResize = () => place();
-    document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocus); addEventListener('beforeunload', guard); addEventListener('resize', onResize);
+    const onResize = () => { if (dodged && !dodged.hid) dodged = null; place(); };
+    document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocus); document.addEventListener('pointerdown', onUse); document.addEventListener('input', onUse); addEventListener('beforeunload', guard); addEventListener('resize', onResize);
     let saved: { paths?: string[]; active?: number } | null = null;
     try { saved = JSON.parse(localStorage.getItem(SAVED) || 'null'); } catch { /* private window */ }
     if (saved?.paths?.length && !st().tabs.length) void (async () => {
@@ -454,7 +487,7 @@ export function useFileWindow() {
       for (const path of saved!.paths!) { const info = await api<FileInfo>(`/files/open?path=${encodeURIComponent(path)}`).catch(() => null); if (info) tabs.push(asTab(info, '', /^\/artifacts\//.test(path) ? path : '')); }
       if (tabs.length && !st().tabs.length) put({ tabs, active: Math.min(Math.max(saved!.active ?? 0, 0), tabs.length - 1), shown: false });
     })();
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); removeEventListener('beforeunload', guard); removeEventListener('resize', onResize); };
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); document.removeEventListener('pointerdown', onUse); document.removeEventListener('input', onUse); removeEventListener('beforeunload', guard); removeEventListener('resize', onResize); };
   }, []);
 }
 

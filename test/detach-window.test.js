@@ -69,6 +69,7 @@ test('the desktop window: phone to tablet size, built only from the chat key, ow
   assert.match(rust, /"\/close" => \{ if from == "main" \{ let _ = window\.hide\(\); tell_sight\(&window, false\); \} else \{ let _ = window\.close\(\); \} \}/, 'closing a chat window gives the chat back; the main window still hides to the tray');
   assert.match(rust, /if let WindowEvent::Destroyed = event \{\s*tell_detached\(&handle, Some\(&own\)\);/);
   assert.match(rust, /open_link\(&handle, &own, url, features\)/, 'each chat window\'s buttons act on that window only');
+  assert.match(rust, /if url\.path\(\) == "\/files" \{ \*FILES_WINDOW/, 'the files\' own window is remembered, and a file clicked in any chat brings it to the front');
   assert.match(rust, /"\/main" => show_window\(app\),/, 'a chat window can bring the main window forward when it sends Needs you or a page there');
 });
 
