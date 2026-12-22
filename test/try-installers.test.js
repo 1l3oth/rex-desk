@@ -35,9 +35,10 @@ test('the pictures of a click test never go out with a release', () => {
 test('a notes correction waits for no build', () => { assert.deepEqual([...waitsFor('notes')], ['check']); });
 
 test('the installer check never waits without a limit', () => {
-  for (const [job, step] of [['try-windows', 'Try the Windows installers'], ['try-linux', 'Try the Linux packages']]) {
-    assert.match(jobs[job], /^ {4}timeout-minutes: 20$/m);
-    assert.match(jobs[job], new RegExp(`- name: ${step}\\n\\s*timeout-minutes: 12\\n`));
+  // Linux also downloads about 70 Ubuntu packages, and that alone once took over 10 minutes.
+  for (const [job, step, whole, check] of [['try-windows', 'Try the Windows installers', 20, 12], ['try-linux', 'Try the Linux packages', 30, 25]]) {
+    assert.match(jobs[job], new RegExp(`^ {4}timeout-minutes: ${whole}$`, 'm'));
+    assert.match(jobs[job], new RegExp(`- name: ${step}\\n\\s*timeout-minutes: ${check}\\n`));
   }
   assert.doesNotMatch(source.replace(/^\s*#.*$/gm, ''), /Start-Process[^\n]*-Wait\b/i, 'Start-Process -Wait also waits for every program the installer leaves running');
   for (const call of source.match(/Invoke-(?:WebRequest|RestMethod)[^\n]*/g)) assert.match(call, /@net|OperationTimeoutSeconds/, call);
