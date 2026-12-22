@@ -1,7 +1,7 @@
 import { resolveCommand } from './processes.js';
 
-// Claude Code lists a family by a bare name ("opus"), which always runs the newest one; an id with a version never moves.
-const claudeRow = item => item.id === 'default' ? item : /\d/.test(item.id) ? { ...item, pinned: true } : { ...item, follows: item.label.replace(/\s*\d.*$/, '') || item.label };
+// Claude Code lists a family by a bare name ("opus"), which always runs the newest one; an id with a version never moves. "[1m]" at the end is a size, not a version.
+const claudeRow = item => item.id === 'default' ? item : /\d/.test(item.id.replace(/\[.*$/, '')) ? { ...item, pinned: true } : { ...item, follows: item.label.replace(/\s*[\d([].*$/, '') || item.label };
 
 const versionOf = label => (/\d+(?:\.\d+)*/.exec(label)?.[0] || '').split('.').map(Number);
 const familyOf = label => label.toLowerCase().replace(/\d+(?:\.\d+)*/, '').replace(/[\s\-_]+/g, ' ').trim();

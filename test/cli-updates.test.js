@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { CliUpdates, claudeUpdatesOff, updatesInPlace } from '../src/cli-updates.js';
-import { newestFirst } from '../src/models.js';
+import { fetchModels, newestFirst } from '../src/models.js';
 import { offeredModel } from '../src/choices.js';
 import { parseLibrary } from '../src/ollama-library.js';
 import { Desk } from '../src/coordinator.js';
@@ -43,6 +43,16 @@ test('a model that comes with a new version of the program shows after the daily
     assert.deepEqual([version, previous, state, Boolean(updatedAt)], ['2.0.0', '1.0.0', 'current', true]);
     assert.equal(desk.snapshot().cli.codex, undefined, 'a program that is not installed has no version line');
   } finally { await desk.shutdown(); store.close(); }
+});
+
+test('a family name with a context size still follows the newest; only a version in the name pins it', async () => {
+  const sdk = { query: () => ({ supportedModels: async () => [{ value: 'sonnet[1m]', displayName: 'Sonnet (1M context)' }, { value: 'opus[1m]', displayName: 'Opus 5 (1M context)' }, { value: 'claude-opus-4[1m]', displayName: 'Opus 4 (1M context)' }], close() {} }) };
+  assert.deepEqual((await fetchModels({ sdk })).map(item => [item.follows, item.pinned]), [['Sonnet', undefined], ['Opus', undefined], [undefined, true]]);
+});
+
+test('the versions installed on this computer never go to the cloud backup', () => {
+  const store = new Store(temporary('cli-private'));
+  try { assert.equal(store.isPrivate('cli', { id: 'claude', version: '2.0.0' }), true); } finally { store.close(); }
 });
 
 test('a program replaced in place waits for its working agents, then updates; a turn that starts meanwhile waits for it', async () => {
