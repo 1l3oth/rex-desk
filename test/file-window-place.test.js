@@ -101,7 +101,7 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US', serviceWorkers: 'block' });
     await context.addInitScript(() => {
-      localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); window.__REX_SHELL = 'windows';
+      localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); if (!localStorage.getItem('rex-side-off')) localStorage.setItem('rex-side-off', '1'); window.__REX_SHELL = 'windows';
       // The desktop shell answers these; here only what was asked is kept.
       window.asked = []; const open = window.open.bind(window);
       window.open = (url, ...rest) => (String(url).startsWith('https://rexdesk.window/') ? (window.asked.push(String(url).slice(23)), null) : open(url, ...rest));
@@ -187,6 +187,17 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
       await page.locator('.fw [data-fw="hide"]').click(); await page.locator('.fw-pill').click();
       await page.waitForTimeout(400); assert.equal(await open(page), true);
     }
+
+    // With the side panel open, as it starts in the main window, the file goes beside the chat: the box and its lists stay free there too.
+    await main.evaluate(() => localStorage.setItem('rex-side-off', '0'));
+    const wide = await chat('#/chat/chat-b', 'Writer is here.');
+    app.desk.showFile('chat-b', { file, place: 'top' }); await seen(wide);
+    for (let line = 1; line <= 8; line++) { await wide.keyboard.type(`line ${line}`); await wide.keyboard.press('Shift+Enter'); }
+    await wide.waitForTimeout(400);
+    const beside = await wide.evaluate(() => { const file = document.querySelector('section.fw:not(.hidden)').getBoundingClientRect(), box = document.querySelector('#composer').getBoundingClientRect(); return { file: file.left, box: box.right }; });
+    assert.ok(beside.file >= beside.box - 1, `the file starts at ${beside.file}, the message box ends at ${beside.box}`);
+    await wide.locator('#draft').fill(''); await wide.keyboard.type('/');
+    const row = wide.locator('#menu .menu button').first(); await row.click({ trial: true });
 
     // With the files in a window of their own, a click asks the desktop app to bring that window to the front.
     const alone = await context.newPage(); await alone.goto(`${base}/files#${encodeURIComponent(JSON.stringify({ paths: [file] }))}`);
