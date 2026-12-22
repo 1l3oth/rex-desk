@@ -49,7 +49,9 @@ function Picker({ sitter, runId, tip, close }: { sitter: string; runId: string; 
   const { agents, projects } = picks || { agents: new Set(now.data?.on ? all.filter(item => item.watched && !kept.has(item.project)).map(item => item.id) : []), projects: kept };
   const free = (item: Candidate) => !item.takenBy, on = (item: Candidate) => free(item) && (agents.has(item.id) || projects.has(item.project));
   const count = all.filter(on).length;
-  const project = (slug: string) => { const next = new Set(projects), people = new Set(agents); if (!next.delete(slug)) next.add(slug); for (const item of all) if (item.project === slug) people.delete(item.id); setPicks({ agents: people, projects: next }); };
+  // Every agent of a project picked one by one reads as the whole project picked.
+  const whole = (slug: string) => { const mine = all.filter(item => item.project === slug && free(item)); return projects.has(slug) || (mine.length > 0 && mine.every(on)); };
+  const project = (slug: string) => { const next = new Set(projects), people = new Set(agents); next.delete(slug); if (!whole(slug)) next.add(slug); for (const item of all) if (item.project === slug) people.delete(item.id); setPicks({ agents: people, projects: next }); };
   // Taking one agent out of a whole project keeps the others picked one by one.
   const agent = (item: Candidate) => {
     const next = new Set(projects), people = new Set(agents);
@@ -74,7 +76,7 @@ function Picker({ sitter, runId, tip, close }: { sitter: string; runId: string; 
           : list.isError ? <p className="bby-wrong" role="alert">{(list.error as Error).message} <button type="button" className="ctl" onClick={() => void list.refetch()}>{t('Try again')}</button></p>
           : !all.length ? <p className="bby-say">{t('No agents to watch yet. Agents of this project show here once they exist.')}</p>
           : <>
-            {list.data.projects.length ? <div className="bby-all" role="group" aria-label={t('Whole projects')}>{list.data.projects.map(slug => <button key={slug} type="button" className={`ctl${projects.has(slug) ? ' set' : ''}`} aria-pressed={projects.has(slug)} onClick={() => project(slug)}>{t`All of ${slug}`}</button>)}</div> : null}
+            {list.data.projects.length ? <div className="bby-all" role="group" aria-label={t('Whole projects')}>{list.data.projects.map(slug => <button key={slug} type="button" className={`ctl${whole(slug) ? ' set' : ''}`} aria-pressed={whole(slug)} onClick={() => project(slug)}>{t`All of ${slug}`}</button>)}</div> : null}
             <div className="bby-faces" role="group" aria-label={t('Agents and clones')}>{all.map(item => (
               <button key={item.id} type="button" className={on(item) ? 'on' : ''} aria-pressed={on(item)} disabled={!free(item)} onClick={() => agent(item)}>
                 <span className="bby-face"><FaceOf id={item.id} name={item.name} />{on(item) ? <i>{ICONS.tick}</i> : null}</span>

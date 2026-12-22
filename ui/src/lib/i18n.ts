@@ -12,6 +12,6 @@ export function dateText(date: Date, options: Intl.DateTimeFormatOptions) {
 }
 // An agent's status comes from the server in English (src/specialists.js); this shows it in the chosen language.
 import { t as tr, t } from '../../../public/i18n.js';
-export const statusText = (label?: string) => !label ? '' : label.startsWith('Working on ') ? tr`Works on ${label.slice(11)}` : tr(label);
+export const statusText = (label?: string) => !label ? '' : label.startsWith('Working on ') ? tr`Works on ${label.slice(11)}` : label === 'Replying…' ? t('Replying…') : label === 'Replying in a room…' ? t('Replying in a room…') : label === 'Watching 1 agent' ? t('Watching 1 agent') : /^Watching \d+ agents$/.test(label) ? t`Watching ${label.split(' ')[1]} agents` : tr(label);
 // What a chat waits on comes from the server in English (src/waits.js label: "CI run 123", "process 42", "file out.txt"); its kind word is translated too, so no language shows half of it in English.
 export const waitText = (wait?: string) => { const [, kind, rest] = /^(CI run|process|file) (.+)$/.exec(String(wait || '')) || []; const what = kind === 'CI run' ? t`CI run ${rest}` : kind === 'process' ? t`process ${rest}` : kind === 'file' ? t`file ${rest}` : String(wait || ''); return t`Waiting on ${what}`; };

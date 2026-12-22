@@ -79,7 +79,7 @@ test('iPhone: a manager turns on Babysit for a whole project, sees its decisions
     const row = page.locator('.bby-row', { hasText: 'Which branch should I commit the coupon fix to?' });
     assert.match(await row.innerText(), /Commit it on dev\.[\s\S]*Agents commit on the dev branch, never on their own branches/, 'the question, the answer and the rule it used');
 
-    await row.getByRole('button', { name: 'That was wrong' }).click();
+    await row.getByRole('button', { name: 'Mark as wrong' }).click();
     await page.getByRole('button', { name: 'Save as a lesson' }).click();
     await page.getByText('Write what it should do first').waitFor();
     assert.match(await row.innerText(), /The answer it gave stays\. Open Checkout Agent to change it now/);
@@ -88,7 +88,7 @@ test('iPhone: a manager turns on Babysit for a whole project, sees its decisions
     assert.equal(await page.getByLabel('What should it have done?').inputValue(), 'ask me first on release weeks', 'a live update keeps what is typed');
     await page.getByRole('button', { name: 'Save as a lesson' }).click();
     await page.getByText('Next time: ask me first on release weeks').waitFor({ timeout: 15000 });
-    assert.match(await row.innerText(), /Marked wrong/);
+    assert.match(await row.innerText(), /You marked this wrong/);
     assert.ok(store.get('specialist', boss.id).lessons.some(item => /ask me first on release weeks/.test(item.text)), 'saved as a lesson on the manager');
 
     const second = desk.beginAsk(checkout.runId, { kind: 'question', title: 'Publish version 2.4 to the shop now?', request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } } }, { parked: true }).id;

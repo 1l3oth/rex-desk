@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { agentsById, doneCount, lanesView, linePlace, piecesOf, treeRows, walkRows, type TreeRow } from '../../lib/tasks';
+import { agentsById, doneCount, isLate, lanesView, linePlace, piecesOf, treeRows, waitNote, walkRows, type TreeRow } from '../../lib/tasks';
 import { laneChange, moveInLane, saveTask, useDeskAction } from '../../lib/task-actions';
 import { useTaskUi } from '../../lib/task-store';
 import type { Agent, Snapshot, Task } from '../../lib/task-types';
@@ -41,7 +41,7 @@ function LaneCard({ snap, task, all, agent, index, lane, nextAt }: { snap: Snaps
     <article ref={box} className={`tv-card${running ? ' live' : ''}${!chip || task.status === chip ? '' : ' dim'}${focus === task.id ? ' focus' : ''}`} draggable data-lane-task={task.id} data-pos={index + 1}
       onDragStart={event => { dragged = task.id; event.currentTarget.classList.add('dragging'); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', task.id); }}
       onDragEnd={event => { event.currentTarget.classList.remove('dragging'); document.querySelectorAll('.tv-drop').forEach(item => item.classList.remove('tv-drop')); dragged = ''; }}>
-      <div className="tv-card-top"><button type="button" className="tv-title" title={`#${task.taskNumber}`} onClick={() => open('task', task.id)}>{task.title}</button>{task.dueDate ? <span className="tv-due">{shortDay(task.dueDate)}</span> : null}</div>
+      <div className="tv-card-top"><button type="button" className="tv-title" title={`#${task.taskNumber}`} onClick={() => open('task', task.id)}>{task.title}</button>{task.dueDate ? isLate(task) ? <span className="tv-due tsk-urgent">{t`late, ${shortDay(task.dueDate)}`}</span> : <span className="tv-due">{shortDay(task.dueDate)}</span> : null}</div>
       {parent ? <p className="tv-part">{t`part of ${parent.title}`}</p> : null}
       <div className="tv-card-mid">{(snap.specialists || []).some(item => item.shadowOf && item.shadowTask === task.id) ? clone : <Face agent={agent} snap={snap} />}<TvStat task={task} />{pieces.length ? <span className="tv-count">{t`${doneCount(pieces)} of ${pieces.length}`}</span> : null}</div>
       <StepBar snap={snap} task={task} />
@@ -51,10 +51,15 @@ function LaneCard({ snap, task, all, agent, index, lane, nextAt }: { snap: Snaps
   );
 }
 
+function Hidden({ count }: { count: number }) {
+  const set = useTaskUi(state => state.set);
+  return count ? <p className="tv-hidden">{t`${count} not planned yet`}<button type="button" className="ctl" onClick={() => set({ showBacklog: true })}>{t('Show')}</button></p> : null;
+}
+
 export function Lanes({ snap, local }: { snap: Snapshot; local: Task[] }) {
   const showBacklog = useTaskUi(state => state.showBacklog);
   const move = useLaneMove();
-  const agents = agentsById(snap), { rows, loose } = lanesView(snap, local, { backlog: showBacklog });
+  const agents = agentsById(snap), { rows, loose, hidden } = lanesView(snap, local, { backlog: showBacklog });
   const over = (event: React.DragEvent) => {
     if (!dragged) return; const lane = (event.target as Element).closest('[data-lane-drop]'); if (!lane) return;
     event.preventDefault(); document.querySelectorAll('.tv-drop').forEach(item => item.classList.remove('tv-drop'));
@@ -70,7 +75,7 @@ export function Lanes({ snap, local }: { snap: Snapshot; local: Task[] }) {
     if (task && task.assignee === to && task.status !== 'backlog') { if (position) void move(id, { action: 'place', position }); }
     else void move(id, { action: 'move', agent: to, ...(position ? { position } : {}) });
   };
-  if (!rows.length && !loose.length) return <div className="tsk-none"><h2>{t('No agent has work in its line')}</h2><p>{t('Give a task an agent (on the task, or in List) and it shows here as that agent\'s line: what it does now, next and later.')}</p></div>;
+  if (!rows.length && !loose.length) return <><div className="tsk-none"><h2>{t('No agent has work in its line')}</h2><p>{t('Give a task an agent (on the task, or in List) and it shows here as that agent\'s line: what it does now, next and later.')}</p></div><Hidden count={hidden} /></>;
   return (
     <div className="tv-lanes" onDragOver={over} onDrop={drop}>
       <div className="tv-lhead" aria-hidden="true"><span>{t('Agent')}</span><span>{t('Now')}</span><span>{t('Next')}</span><span>{t('Later')}</span></div>
@@ -86,6 +91,7 @@ export function Lanes({ snap, local }: { snap: Snapshot; local: Task[] }) {
           <div className="tv-strip">{loose.map((task, index) => <LaneCard key={task.id} snap={snap} task={task} all={local} agent={agents.get(task.assignee || '')} index={index} lane="" nextAt={0} />)}</div>
         </section>
       ) : null}
+      <Hidden count={hidden} />
     </div>
   );
 }
@@ -95,7 +101,7 @@ function TreeLine({ snap, row, unlink = false }: { snap: Snapshot; row: TreeRow;
   const { open, refresh, say } = useDesk();
   const { fold, set, setView } = useTaskUi();
   const { task, depth, number, pieces, done } = row, agents = agentsById(snap);
-  const inLine = (snap.lanes?.[task.assignee || ''] || []).includes(task.id);
+  const note = waitNote(snap, task), inLine = (snap.lanes?.[task.assignee || ''] || []).includes(task.id);
   const jump = () => {
     if (!inLine) return open('task', task.id);
     setView('lanes'); set({ focus: task.id, chip: '' });
@@ -107,7 +113,7 @@ function TreeLine({ snap, row, unlink = false }: { snap: Snapshot; row: TreeRow;
       {pieces ? <button type="button" className="tv-fold" aria-expanded={row.open} aria-label={row.open ? t('Fold') : t('Unfold')} onClick={() => fold(task.id)}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d={row.open ? FOLD_OPEN : FOLD_SHUT} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></button> : <span className="tv-fold" />}
       <span className="tv-num">{number}</span>
       <span className={`tv-dot ${STATUS_TONE[task.status || ''] || ''}`}>{task.status === 'done' ? <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 8.5l2.5 2.5L12 5.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}</span>
-      <button type="button" className="tv-name" title={`#${task.taskNumber}`} onClick={jump}>{task.title}</button>
+      <button type="button" className="tv-name" title={`#${task.taskNumber}`} onClick={jump}>{task.title}{note ? <small title={note}>{note}</small> : null}</button>
       <Face agent={agents.get(task.assignee || '')} snap={snap} />
       <StepDots snap={snap} task={task} />
       <span className="tv-count">{pieces ? t`${done} of ${pieces}` : ''}</span>
@@ -120,8 +126,9 @@ function TreeLine({ snap, row, unlink = false }: { snap: Snapshot; row: TreeRow;
 export function Tree({ snap, local }: { snap: Snapshot; local: Task[] }) {
   const { chip, showDone, showBacklog, folded } = useTaskUi();
   const rows = treeRows(snap, local, { status: chip, done: showDone, backlog: showBacklog, folded: new Set(folded) });
-  if (!rows.length) return <div className="tsk-none"><h2>{chip ? t('Nothing matches') : t('No tasks yet')}</h2><p>{chip ? t('Try other words or filters.') : t('Add a task in List. Pieces of a task (its subtasks) grow under it here.')}</p></div>;
-  return <>{rows.some(row => row.pieces) ? <p className="tv-hint">{t('Fold a branch with the arrow. Choose any task to jump to it in Lanes.')}</p> : null}<div className="tv-tree" role="tree">{rows.map(row => <TreeLine key={row.task.id} snap={snap} row={row} />)}</div></>;
+  const hidden = showBacklog || chip ? 0 : local.filter(task => task.status === 'backlog' && !local.some(item => item.id === task.parentTaskId)).length, folds = rows.some(row => row.pieces);
+  if (!rows.length) return <><div className="tsk-none"><h2>{chip ? t('Nothing matches') : t('No tasks yet')}</h2><p>{chip ? t('Try other words or filters.') : t('Add a task in List. Pieces of a task (its subtasks) grow under it here.')}</p></div><Hidden count={hidden} /></>;
+  return <>{folds ? <p className="tv-hint">{t('Fold a branch with the arrow. Choose any task to jump to it in Lanes.')}</p> : null}<div className={`tv-tree${folds ? '' : ' flat'}`} role="tree">{rows.map(row => <TreeLine key={row.task.id} snap={snap} row={row} />)}</div><Hidden count={hidden} /></>;
 }
 
 export function Pieces({ snap, task, local }: { snap: Snapshot; task: Task; local: Task[] }) {

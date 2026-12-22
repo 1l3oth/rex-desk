@@ -68,7 +68,7 @@ export function StepDots({ snap, task }: { snap: Snapshot; task: Task }) {
 }
 
 const waitWord = (task: Task) => (task.waitingOn?.kind === 'ci' ? t('Waiting on CI') : t('Waiting on a background job'));
-const STATUS_WORD = (): Record<string, string> => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Backlog'), done: t('Done') });
+const STATUS_WORD = (): Record<string, string> => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Not planned yet'), done: t('Done') });
 export const TvStat = ({ task }: { task: Task }) => task.waitingOn && task.status !== 'done'
   ? <span className="tv-stat working" title={task.waitingOn.label || ''}>{waitWord(task)}</span>
   : <span className={`tv-stat ${STATUS_TONE[task.status || ''] || ''}`}>{task.statusName || STATUS_WORD()[task.status || ''] || task.status || ''}</span>;

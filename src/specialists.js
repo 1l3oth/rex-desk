@@ -240,6 +240,7 @@ export class Specialists {
   // The loop asks with questions: false: an open question parks one step, not the agent, so its loop still runs.
   status(agent, { questions = true } = {}) {
     if (this.desk.peers?.isRemote(agent)) return this.desk.peers.statusOf(agent);
+    const watching = this.desk.babysit?.watching?.(agent.id) || 0, resting = watching ? { label: watching === 1 ? 'Watching 1 agent' : `Watching ${watching} agents`, watching } : { label: 'Asleep' };
     const main = agent.kind === 'main', runs = this.store.list('run').filter(run => main ? run.role === 'coordinator' && (run.main ? run.computer === thisComputer() : run.roomAgent === 'main') : run.specialistId === agent.id || run.roomAgent === agent.id);
     const asking = questions ? new Set(this.store.list('interaction').filter(item => item.state === 'pending' && !item.heldBy).map(item => item.runId)) : null;
     const waits = run => asking ? asking.has(run.id) : run.state === 'waiting';
@@ -249,7 +250,7 @@ export class Specialists {
       const run = runs.sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
       if (run && waits(run)) return { state: 'waiting', label: 'Needs you', runId: run.id };
       if (run && ['starting', 'running', 'queued', 'verifying'].includes(run.state)) return { state: 'replying', label: 'Working…', runId: run.id, now: this.desk.liveStatus?.(run.id) || null };
-      return { state: 'idle', label: 'Asleep', runId: run?.id || '', now: run ? this.desk.liveStatus?.(run.id) || null : null, warmUntil: warmUntil(run), warmTtl: warmFor(run?.lastTokens?.cacheTtl || 0) };
+      return { state: 'idle', ...resting, runId: run?.id || '', now: run ? this.desk.liveStatus?.(run.id) || null : null, warmUntil: warmUntil(run), warmTtl: warmFor(run?.lastTokens?.cacheTtl || 0) };
     }
     const working = ['starting', 'running', 'queued', 'verifying'];
     const task = runs.find(run => run.specialistId === agent.id && run.role === 'worker' && (working.includes(run.state) || waits(run)));
@@ -263,7 +264,7 @@ export class Specialists {
     if (waiting) return { state: 'waiting', label: 'Needs you', runId: waiting.id };
     if (active) return { state: 'replying', label: active.roomAgent ? 'Replying in a room…' : 'Replying…', runId: active.id, now: this.desk.liveStatus?.(active.id) || null };
     const held = personal && this.desk.liveStatus?.(personal.id);
-    return { state: 'idle', label: 'Asleep', runId: personal?.id || sessions[0]?.id || '', now: held || null, warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
+    return { state: 'idle', ...resting, runId: personal?.id || sessions[0]?.id || '', now: held || null, warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
   }
   // A card keeps at most LESSON_LIMIT lessons. At the limit nothing is dropped: the agent merges the new one into an older one (replaces).
   learn(agentId, text, by = 'agent', { replaces = '' } = {}) {

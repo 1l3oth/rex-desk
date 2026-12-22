@@ -31,11 +31,11 @@ function desk(extra = {}) {
   };
 }
 
-async function open(t, { state = desk(), hash = '/tasks', routes = {} } = {}) {
+async function open(t, { state = desk(), hash = '/tasks', routes = {}, zone, now } = {}) {
   const app = await createApp({ dataDirectory: temporary('new-look-tasks'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await app.close(); });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, locale: 'en-US', timezoneId: zone });
   const sent = [];
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url()), call = { method: route.request().method(), path: url.pathname.replace(/^\/api/, ''), data: route.request().postDataJSON?.() ?? null };
@@ -48,6 +48,7 @@ async function open(t, { state = desk(), hash = '/tasks', routes = {} } = {}) {
     if (own) return own[1](route, call);
     return route.fulfill({ json: call.path === '/sync' ? [{ name: 'Team tracker' }] : {} });
   });
+  if (now) await page.clock.setFixedTime(new Date(now));
   await page.goto(`${app.address}/#${hash}`);
   const posted = (method, pattern) => sent.find(call => call.method === method && pattern.test(call.path));
   const waitSent = async (method, pattern) => { for (let i = 0; i < 100 && !posted(method, pattern); i++) await page.waitForTimeout(50); return posted(method, pattern); };
@@ -66,7 +67,7 @@ test('List: search, one Filter button, sync, add and connectors', { skip }, asyn
   const { page, waitSent, sent } = await open(t);
   const list = page.locator('.tk-list');
   await list.getByText('Write the shop guide').waitFor({ timeout: 20000 });
-  for (const heading of ['Started', 'Next', 'Team tracker']) assert.equal(await list.locator('.tsk-group', { hasText: heading }).count(), 1, heading);
+  for (const heading of ['Started', 'To do', 'Team tracker']) assert.equal(await list.locator('.tsk-group', { hasText: heading }).count(), 1, heading);
   assert.equal(await list.getByText('Old report').count(), 0, 'done tasks stay out until the filter asks for them');
   await page.getByRole('searchbox', { name: 'Search tasks' }).fill('#L3');
   await page.waitForFunction(() => document.querySelectorAll('.tk-row').length === 1);
@@ -108,7 +109,7 @@ test('List: who is working shows on top, one tile each, and its chat opens from 
   const { page } = await open(t, { state });
   const seat = name => page.locator('.tsk-seat', { hasText: name });
   await seat('Fix the cart').waitFor({ timeout: 20000 });
-  await page.getByRole('heading', { name: '1 agent is working' }).waitFor();
+  await page.getByRole('heading', { name: '1 agent is working, 1 waits for you' }).waitFor();
   assert.match(await seat('Fix the cart').innerText(), /Builder · Urgent[\s\S]*Build, 2 of 4/);
   assert.match(await seat('Cart button piece').innerText(), /Waiting for you/);
   assert.equal(await page.locator('.tsk-seat').count(), 2, 'an agent with two started tasks is shown once, on the first in its line');
@@ -143,6 +144,30 @@ test('Tree: no hint about an arrow when no task has pieces', { skip }, async t =
   await page.getByRole('tab', { name: 'Tree' }).click();
   await page.locator('.tv-row').first().waitFor();
   assert.equal(await page.locator('.tv-hint').count(), 0);
+});
+
+test('Lanes and Tree say what they leave out, what a task waits for, and when it is late', { skip }, async t => {
+  const state = desk(); state.tasks.push(task(7, { title: 'Gift cards', status: 'backlog' })); state.tasks[2].blockedBy = ['t2']; state.tasks[1].dueDate = '2020-03-09';
+  const { page } = await open(t, { state });
+  await page.locator('.tk-list').waitFor({ timeout: 20000 });
+  await page.locator('.tsk-group', { hasText: 'Not planned yet' }).getByText('Gift cards').waitFor();
+  await page.getByRole('tab', { name: 'Tree' }).click();
+  assert.match(await page.locator('.tv-row', { hasText: 'Check the prices' }).innerText(), /after Write the shop guide/);
+  assert.equal(await page.locator('.tv-row', { hasText: 'Gift cards' }).count(), 0);
+  await page.locator('.tv-hidden', { hasText: '1 not planned yet' }).getByRole('button', { name: 'Show' }).click();
+  await page.locator('.tv-row', { hasText: 'Gift cards' }).waitFor();
+  assert.equal(await page.locator('.tv-hidden').count(), 0);
+  await page.getByRole('tab', { name: 'Lanes' }).click();
+  assert.match(await page.locator('.tv-card', { hasText: 'Write the shop guide' }).innerText(), /late, Mar 9/);
+  assert.match(await page.locator('.tv-who', { hasText: 'Builder' }).innerText(), /Paused/, 'a started task of an agent that is not working');
+});
+
+test('A task is late by the day where the person is, not by the day in London', { skip }, async t => {
+  const state = desk(); state.tasks[1].dueDate = '2026-12-22'; state.tasks[2].dueDate = '2026-12-23';
+  const { page } = await open(t, { state, zone: 'Asia/Phnom_Penh', now: '2026-12-22T23:30:00Z' });
+  await page.getByRole('tab', { name: 'Lanes' }).click();
+  assert.match(await page.locator('.tv-card', { hasText: 'Write the shop guide' }).innerText(), /late, Dec 22/);
+  assert.doesNotMatch(await page.locator('.tv-card', { hasText: 'Check the prices' }).innerText(), /late/);
 });
 
 test('On a phone the filter is a sheet with the view switch on top, and nothing runs off the side', { skip }, async t => {

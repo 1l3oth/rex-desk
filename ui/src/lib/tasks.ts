@@ -3,7 +3,7 @@ import type { Agent, Snapshot, Task } from './task-types';
 
 export const STATUSES = ['in_progress', 'in_review', 'todo', 'blocked', 'backlog', 'done'] as const;
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
-export const statusWord = (status = '') => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Later'), done: t('Done') } as Record<string, string>)[status] || status;
+export const statusWord = (status = '') => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Not planned yet'), done: t('Done') } as Record<string, string>)[status] || status;
 export const priorityWord = (priority = '') => ({ urgent: t('Urgent'), high: t('High'), normal: t('Normal'), low: t('Low') } as Record<string, string>)[priority] || priority;
 export const tone = (status = '') => ({ in_progress: 'busy', in_review: 'warn', blocked: 'bad', done: 'ok' } as Record<string, string>)[status] || '';
 
@@ -69,7 +69,7 @@ export function listView(snap: Snapshot, filters: ListFilters) {
   const rest = shown.filter(task => !busy.has(task.id)), local = rest.filter(task => task.local).sort(byPriority);
   const group = (key: string, label: string, statuses: string[]) => ({ key, label, tasks: local.filter(task => statuses.includes(task.status || '')) });
   const groups: { key: string; label: string; tasks: Task[] }[] = [
-    group('started', t('Started'), ['in_progress', 'in_review']), group('next', t('Next'), ['todo', 'blocked']), group('later', t('Later'), ['backlog']),
+    group('started', t('Started'), ['in_progress', 'in_review']), group('todo', t('To do'), ['todo', 'blocked']), group('later', t('Not planned yet'), ['backlog']),
     { key: 'other', label: t('Other'), tasks: local.filter(task => !STATUSES.includes(task.status as never)) },
     ...(snap.config?.sources || []).map(source => ({ key: source.id, label: source.name, tasks: rest.filter(task => !task.local && task.sourceId === source.id) })),
     group('done', t('Done'), ['done']),
@@ -78,11 +78,16 @@ export function listView(snap: Snapshot, filters: ListFilters) {
 }
 
 // The small words after a name in the list: urgent, what it waits for, or where it stands.
+export function waitNote(snap: Snapshot, task: Task) {
+  if (task.status === 'done') return '';
+  const waits = (task.blockedBy || []).map(id => (snap.tasks || []).find(item => item.id === id)).filter((item): item is Task => Boolean(item) && item!.status !== 'done');
+  return !waits.length ? '' : waits.length === 1 ? t`after ${taskName(waits[0])}` : t`after ${waits.length} tasks`;
+}
 export function rowNote(snap: Snapshot, task: Task) {
   if (!task.local) return task.statusName || task.status || '';
   if (task.status === 'done') return '';
-  const waits = (task.blockedBy || []).map(id => (snap.tasks || []).find(item => item.id === id)).filter((item): item is Task => Boolean(item) && item!.status !== 'done');
-  if (waits.length) return waits.length === 1 ? t`after ${taskName(waits[0])}` : t`after ${waits.length} tasks`;
+  const waits = waitNote(snap, task);
+  if (waits) return waits;
   if (task.waitingOn) return task.waitingOn.kind === 'ci' ? t('Waiting on CI') : t('Waiting on a background job');
   return task.status === 'in_review' || task.status === 'blocked' ? statusWord(task.status) : task.status === 'in_progress' ? t('Paused') : '';
 }
@@ -97,12 +102,12 @@ export function lanesView(snap: Snapshot, local: Task[], { backlog }: { backlog:
   const lanes = snap.lanes || {}, agents = agentsById(snap), byId = new Map(local.map(task => [task.id, task]));
   const rows = Object.keys(lanes).filter(id => (lanes[id] || []).some(taskId => byId.has(taskId))).sort(laneSort(agents)).map(id => {
     const tasks = lanes[id].map(taskId => byId.get(taskId)).filter((task): task is Task => Boolean(task));
-    const first = tasks.find(task => task.status === 'todo' || task.status === 'in_progress');
+    const first = tasks.find(task => task.status === 'todo' || task.status === 'in_progress'), state = String(agents.get(id)?.status?.state || '');
     const nextAt = Math.max(1, tasks.findLastIndex(task => task.status === 'in_progress') + 1);
-    return { id, agent: agents.get(id), tasks, nextAt, line: first?.status === 'in_progress' ? t`on #${first.taskNumber}` : t('takes the first in line') };
+    return { id, agent: agents.get(id), tasks, nextAt, line: !first ? statusWord(tasks[0]?.status) : first.status === 'todo' ? t('Not started yet') : state === 'waiting' ? t('Waiting for you') : BUSY.has(state) ? t('Working') : t('Paused') };
   });
-  const loose = backlog ? local.filter(task => task.status !== 'done' && (task.status === 'backlog' || !task.assignee)) : [];
-  return { rows, loose };
+  const outside = local.filter(task => task.status !== 'done' && (task.status === 'backlog' || !task.assignee));
+  return { rows, loose: backlog ? outside : [], hidden: backlog ? 0 : outside.length };
 }
 
 export type TreeRow = { task: Task; depth: number; number: number; pieces: number; done: number; open: boolean };
@@ -154,7 +159,8 @@ export function stepDots(snap: Snapshot, task: Task): StepDots | null {
   return { total, index, done: Boolean(done), label: done ? t('Done') : index >= 0 ? t`Step ${index + 1} of ${total}` : t('Not on a step yet.') };
 }
 
-export const isLate = (task: Task, today = new Date().toISOString().slice(0, 10)) => Boolean(task.dueDate && task.dueDate < today && task.status !== 'done');
+const localDay = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+export const isLate = (task: Task, now = new Date()) => Boolean(task.dueDate && task.dueDate < localDay(now) && task.status !== 'done');
 
 // Tasks that may be added to "Waits for": not itself, not already linked either way, not finished.
 export function canWaitFor(local: Task[], task: Task) {

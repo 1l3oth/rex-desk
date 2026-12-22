@@ -15,7 +15,7 @@ import { useAgentUi } from '../agents/store';
 // Babysit: one live page for everything the babysitters watch, read from runs, tasks, steps, proof and the decision log.
 type Open = { type: string; id: string };
 type Proof = { id: string; title: string; at: string; result: string; type: string; url: string; agent?: string; agentId?: string };
-type Row = { id: string; name: string; project: string; clone: boolean; runId: string; state: 'working' | 'waiting' | 'stuck' | 'done' | 'idle'; pausedUntil: string;
+type Row = { id: string; name: string; project: string; clone: boolean; runId: string; state: 'working' | 'waiting' | 'stuck' | 'done' | 'idle'; withMe?: boolean; pausedUntil: string;
   task: { id: string; title: string } | null; step: { name: string; index: number; total: number; round: number } | null;
   last: { text: string; at: string; kind: string } | null; answer: { text: string; at: string } | null; tokens: number; better: { average: number | null; change: number | null; drafts: number; last: { text: string; why: string } | null } | null; doneToday: number };
 type Left = { id: string; kind: 'result' | 'question'; agent: string; agentId: string; text: string; reason: string; open: Open };
@@ -33,7 +33,7 @@ const clock = (at: string) => {
 };
 const names = (list: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(list);
 const tokens = (count: number) => count >= 1e6 ? `${(count / 1e6).toFixed(1)}M` : count >= 1e3 ? `${Math.round(count / 1e3)}k` : String(count);
-const STATE: Record<Row['state'], () => string> = { working: () => t('Working'), waiting: () => t('Waiting for you'), stuck: () => t('Stuck'), done: () => t('Done'), idle: () => t('Idle') };
+const STATE: Record<Row['state'], () => string> = { working: () => t('Working'), waiting: () => t('Needs your answer'), stuck: () => t('Stuck'), done: () => t('Done'), idle: () => t('Idle') };
 const ASKED: Record<string, () => string> = { done: () => t('said it is done'), stuck: () => t('was stuck'), failed: () => t('stopped on an error'), idle: () => t('went quiet'), approval: () => t('asked for an OK') };
 const go = (open: Open) => nav.open?.(open.type, open.id);
 const showProof = (item: Proof) => /^image\//.test(item.type) || /\.(png|jpe?g|gif|webp)$/i.test(item.url) ? openImage(item.url) : /\.html?$/i.test(item.url) ? openPage(item.url, item.title) : window.open(item.url, '_blank', 'noopener');
@@ -51,13 +51,14 @@ function Top({ data }: { data: Page }) {
   const lesson = asks ? (asks === 1 ? t`Before I start on ${names(waiting.map(item => item.project))}, I have 1 question for you.` : t`Before I start on ${names(waiting.map(item => item.project))}, I have ${asks} questions for you.`) : t`Before I start on ${names(learn.map(item => item.project))}, I read how you work.`;
   const did = answered === 1 ? t('I answered 1 question for you.') : answered ? t`I answered ${answered} questions for you.` : agents.length === 1 ? t('I am watching 1 agent.') : t`I am watching ${agents.length} agents.`;
   const rest = left.length === 1 ? t('1 is left for you.') : left.length ? t`${left.length} are left for you.` : answered || data.log.length ? t('Nothing is left for you.') : t('Nothing to answer yet.');
+  const stuck = new Set(data.blockers.map(item => item.agentId)).size, held = stuck === 1 ? t('1 is stuck.') : stuck ? t`${stuck} are stuck.` : '';
   const watching = (sitter: Sitter) => { const mine = agents.filter(item => (item as Row & { sitter?: string }).sitter === sitter.id).map(plainName); return mine.length ? t`${sitter.name} is watching ${names(mine)}.` : t`${sitter.name} is watching nobody right now.`; };
   const about = first ? t('Nothing is saved yet about how you want it handled. Until you answer, its agents ask you as before.') : !answered && !left.length && !data.log.length && one ? t('Each answer shows here with the rule I used. Publishing, money, deleting, sign-ins and product choices still come to you.') : '';
   const ask = waiting[0] ? <button type="button" className="ctl main" onClick={() => nav.open?.('inbox', waiting[0].asks[0] || '')}>{asks === 1 ? t('Answer 1 question') : t`Answer ${asks} questions`}</button> : null;
   return <>
     <header className={`bby-top${one ? '' : ' two'}`}>
       <span className="bby-sitters">{sitters.slice(0, 2).map(item => <FaceOf key={item.id} id={item.id} name={item.name} />)}</span>
-      <div><h2>{first ? lesson : `${did} ${rest}`}</h2>{about ? <p>{about}</p> : sitters.map(item => <p key={item.id}>{watching(item)}</p>)}</div>
+      <div><h2>{first ? lesson : [did, rest, held].filter(Boolean).join(' ')}</h2>{about ? <p>{about}</p> : sitters.map(item => <p key={item.id}>{watching(item)}</p>)}</div>
     </header>
     {first ? ask && <div className="bby-ask">{ask}</div> : learn.length ? <div className="bby-tip"><span>{lesson}</span>{ask}</div> : null}
   </>;
@@ -67,7 +68,7 @@ function LeftTiles({ left }: { left: Left[] }) {
   return <More list={left.length} few={FEW}>{count => <section className="bby-left" aria-label={t('Left for you')}>{left.slice(0, count).map(item => (
     <article key={item.id} className="tsk-seat"><FaceOf id={item.agentId} name={item.agent} />
       <div className="tsk-tile"><small>{item.agent} · {item.kind === 'result' ? t('Result') : t('Question')}</small><b className="bby-q">{item.text}</b>
-        <div className="tsk-foot"><span>{t(item.reason)}</span><button type="button" className="ctl main" onClick={() => go(item.open)}>{item.kind === 'result' ? t('Check') : t('Answer')}</button></div></div>
+        <div className="tsk-foot"><span>{item.reason === 'It asked you itself' ? t('It asked you itself') : t(item.reason)}</span><button type="button" className="ctl main" onClick={() => go(item.open)}>{item.kind === 'result' ? t('Check') : t('Answer')}</button></div></div>
     </article>
   ))}</section>}</More>;
 }
@@ -90,7 +91,7 @@ function Decision({ entry, runId, by }: { entry: Entry; runId?: string; by: bool
       <div className="bby-what"><span>{entry.agent}: {asked}{by ? ` · ${entry.sitterName}` : ''}</span><b>{entry.text}</b></div>
       <div className="bby-rule">{mine ? BOOK : null}{why}</div>
       <div className="bby-end"><time dateTime={entry.at}>{clock(entry.at)}</time><span>
-        {entry.wrong ? <small>{t('Marked wrong')}</small> : mine && !open ? <button type="button" className="ctl text" onClick={() => setOpen(true)}>{t('That was wrong')}</button> : null}
+        {entry.wrong ? <small className="bby-marked">{ICONS.tick}{t('You marked this wrong')}</small> : mine && !open ? <button type="button" className="ctl" onClick={() => setOpen(true)}>{t('Mark as wrong')}</button> : null}
         {proof ? <button type="button" className="ctl" onClick={() => showProof(proof)}>{t('View')}</button> : !mine ? <button type="button" className="ctl" onClick={() => go(entry.open)}>{t('Open')}</button> : null}</span></div>
       {entry.wrong ? <p className="bby-fix">{t`Next time: ${entry.wrong.what}`}</p> : open ? (
         <form className="bby-fix" onSubmit={event => void save(event)} onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
@@ -116,7 +117,7 @@ function Shared({ item }: { item: Proof }) {
 
 function Watched({ row }: { row: Row }) {
   const { step, last, answer } = row, news = last && ['start', 'done', 'blocker'].includes(last.kind) && (!answer || last.at > answer.at) ? last : null;
-  const doing = row.pausedUntil ? t('Paused while you talk to it') : row.state === 'waiting' ? <b className="tsk-waits">{t('Waiting for you')}</b> : row.state === 'working' && last?.kind === 'live' ? last.text : STATE[row.state]();
+  const doing = row.pausedUntil ? t('Paused while you talk to it') : row.state === 'waiting' ? <b className="tsk-waits">{STATE.waiting()}</b> : row.withMe ? t('I am on its question') : row.state === 'working' && last?.kind === 'live' ? last.text : STATE[row.state]();
   return (
     <li className={`bby-row watch ${row.state}`}><FaceOf id={row.id} name={row.name} />
       <div className="bby-what"><button type="button" className="bby-name" disabled={!row.runId} onClick={() => nav.open?.('run', row.runId)}>{plainName(row)}</button><small>{row.project ? `${row.project} · ` : ''}{doing}</small></div>

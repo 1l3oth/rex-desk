@@ -282,3 +282,30 @@ test('Babysit dashboard: 2 agents and a clone update live as they work, a decisi
     assert.equal(desk.babysit.view(manager.id).log.some(entry => entry.action === 'update'), false, 'dashboard lines stay out of the decision log');
   } finally { desk.babysit.close(); }
 });
+
+test('Babysit page: the heading, the rows and the agent list agree on who waits, and an agent no longer watched leaves the page', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    desk.memory.learnWorkflow('shop', 'Agents commit on the dev branch, never on their own branches', { by: 'person' });
+    const before = ask(desk, web, 'Which export format do customers want?');
+    desk.babysit.set(manager.id, { agents: [app.id, web.id], runId: manager.chat });
+    const same = page => assert.deepEqual([...new Set(page.left.map(item => item.agentId))].sort(), page.agents.filter(row => row.state === 'waiting').map(row => row.id).sort());
+    const row = (page, agent) => page.agents.find(item => item.id === agent.id);
+    const early = desk.babysit.dashboard(); same(early);
+    assert.equal(row(early, web).state, 'waiting', 'a question asked before Babysit was on still needs the person');
+    assert.equal(early.left[0].open.id, before); assert.equal(desk.babysit.view(manager.id).left.length, 1, 'the line in the chat counts the same');
+
+    const held = ask(desk, app, 'Which branch should I commit the coupon fix to?'); await wait(40);
+    const busy = desk.babysit.dashboard(); same(busy);
+    assert.equal(row(busy, app).state, 'working', 'the babysitter still has this question'); assert.equal(row(busy, app).withMe, true); assert.equal(busy.left.length, 1);
+    await desk.babysit.decide(manager.id, { event: eventFor(store, manager.id, held).id, decision: 'leave', why: 'Product choices stay with you.' });
+    const both = desk.babysit.dashboard(); same(both); assert.equal(both.left.length, 2); assert.equal(both.summary.waiting, 2);
+    assert.equal(desk.specialists.status(store.get('specialist', manager.id)).label, 'Watching 3 agents', 'the two and a clone of one');
+
+    desk.babysit.set(manager.id, { agents: [web.id], runId: manager.chat });
+    const fewer = desk.babysit.dashboard(); same(fewer);
+    assert.deepEqual(fewer.left.map(item => item.agentId), [web.id]); assert.equal(store.get('interaction', held).state, 'pending', 'its question stays in Needs you');
+    desk.babysit.set(manager.id, { on: false });
+    assert.equal(desk.specialists.status(store.get('specialist', manager.id)).label, 'Asleep');
+  } finally { desk.babysit.close(); }
+});

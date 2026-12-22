@@ -38,7 +38,7 @@ function Seat({ snap, task, agent, runId }: { snap: Snapshot; task: Task; agent:
     <article className="tsk-seat">
       <BigFace agent={agent} snap={snap} />
       <div className="tsk-tile">
-        <small>{agent.name}{urgent ? <> · <span className={task.priority === 'urgent' ? 'tsk-urgent' : ''}>{urgent}</span></> : null}{due ? <>{urgent ? ', ' : ' · '}<span className={`tsk-due${isLate(task) ? ' tsk-urgent' : ''}`}>{due}</span></> : null}</small>
+        <small className="tsk-line">{agent.name}{urgent ? <> · <span className={task.priority === 'urgent' ? 'tsk-urgent' : ''}>{urgent}</span></> : null}{due ? <>{urgent ? ', ' : ' · '}<span className={`tsk-due${isLate(task) ? ' tsk-urgent' : ''}`}>{due}</span></> : null}</small>
         <button type="button" className="tsk-name" onClick={() => open('task', task.id)}>{taskName(task)}</button>
         <StepBar snap={snap} task={task} />
         <div className="tsk-foot"><span>{waiting ? <span className="tsk-waits">{t('Waiting for you')}</span> : steps && steps.index >= 0 && name ? <><b>{stepText(name)}</b>, {t`${steps.index + 1} of ${steps.total}`}</> : nowText((agent.status as { now?: unknown } | undefined)?.now) || t('Working')}</span><button type="button" className="ctl" onClick={chat}>{t('Open chat')}</button></div>
@@ -104,8 +104,9 @@ function ListView({ snap }: { snap: Snapshot }) {
   const view = listView(snap, filters), filtering = isFiltering(filters), count = view.working.length;
   useNames(view.shown);
   const local = filters.source === 'all' || filters.source === 'local';
-  const active = view.working.filter(item => item.agent.status?.state !== 'waiting').length;
-  const said = active === 1 ? t('1 agent is working') : active ? t`${active} agents are working` : count === 1 ? t('1 agent is waiting for you') : count ? t`${count} agents are waiting for you` : t('Nobody is working right now');
+  const active = view.working.filter(item => item.agent.status?.state !== 'waiting').length, held = count - active;
+  const works = active === 1 ? t('1 agent is working') : active ? t`${active} agents are working` : '';
+  const said = !count ? t('Nobody is working right now') : !active ? (held === 1 ? t('1 agent is waiting for you') : t`${held} agents are waiting for you`) : !held ? works : held === 1 ? t`${works}, 1 waits for you` : t`${works}, ${held} wait for you`;
   const none = filtering
     ? <div className="tsk-none"><h2>{t('Nothing matches')}</h2><p>{t('Try other words or filters.')}</p><button type="button" className="ctl" onClick={() => setFilters(NO_FILTERS)}>{t('Clear filters')}</button></div>
     : <div className="tsk-none"><h2>{t('No tasks yet')}</h2><p>{t('Add one above, or ask an agent to plan a project for you.')}</p></div>;

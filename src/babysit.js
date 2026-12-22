@@ -70,6 +70,7 @@ export class Babysit {
     if ((record.agents || []).includes(agent.id) || (agent.shadowOf && (record.agents || []).includes(agent.shadowOf))) return true;
     return (record.projects || []).includes(this.projectOf(agent));
   }
+  watching(sitterId) { const record = this.record(sitterId); return record?.on ? this.store.list('specialist').filter(agent => this.covers(record, agent)).length : 0; }
   watcherOf(agentId) { const agent = this.agent(agentId); return agent ? this.sitters().find(record => this.covers(record, agent)) || null : null; }
   paused(agentId) { const until = this.store.get('babysit-pause', agentId)?.until || 0; return Date.now() < until ? until : 0; }
 
@@ -443,11 +444,21 @@ export class Babysit {
     const log = this.log(sitterId);
     const asks = new Map(this.store.list('interaction').filter(item => item.babysit?.sitter === sitterId).map(item => [item.id, item]));
     const left = log.filter(entry => entry.left && !entry.cleared && !(entry.ref.startsWith('interaction:') && this.store.get('interaction', entry.ref.slice(12))?.state !== 'pending' && entry.action !== 'proof'))
-      .concat(log.filter(entry => entry.action === 'asked' && !entry.settled && asks.get(entry.ask)?.state === 'pending'));
+      .concat(log.filter(entry => entry.action === 'asked' && !entry.settled && asks.get(entry.ask)?.state === 'pending'))
+      .filter(entry => !record.on || this.covers(record, this.agent(entry.agent)))
+      .map(entry => ({ id: entry.id, kind: entry.action === 'proof' ? 'result' : 'question', agent: entry.agentName, agentId: entry.agent, text: entry.text, reason: entry.reason, at: entry.at, open: this.openOf(entry), ref: entry.ref }));
+    if (record.on) left.push(...this.askedDirectly(record, new Set(left.map(item => item.ref))));
     return { sitter: sitterId, on: Boolean(record.on), tipSeen: Boolean(record.tipSeen), agents: record.agents || [], projects: record.projects || [], since: record.since || '', watched, answered: this.answeredCount(log),
       learning: record.on ? (record.learning || []).map(item => ({ project: item.project, waiting: item.asks.filter(id => this.store.get('interaction', id)?.state === 'pending').length, asks: item.asks })) : [],
-      left: left.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(entry => ({ id: entry.id, kind: entry.action === 'proof' ? 'result' : 'question', agent: entry.agentName, agentId: entry.agent, text: entry.text, reason: entry.reason, at: entry.at, open: this.openOf(entry) })),
+      left: left.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(({ ref: _ref, ...item }) => item),
       log: log.filter(entry => entry.action !== 'update').slice(-60).reverse().map(entry => ({ id: entry.id, at: entry.at, agent: entry.agentName, event: entry.event, action: entry.action, text: entry.text, reason: entry.reason, wrong: entry.wrong || null })) };
+  }
+  // A question the person has to answer although no decision was written for it: asked before Babysit was on, while it was paused, or while it learned.
+  askedDirectly(record, known) {
+    return this.store.list('interaction').filter(item => item.state === 'pending' && !item.heldBy && !item.babysit && !known.has(`interaction:${item.id}`)).flatMap(item => {
+      const run = this.store.get('run', item.runId), agent = this.agent(run?.roomAgent || run?.specialistId || '');
+      return this.covers(record, agent) ? [{ id: `ask:${item.id}`, kind: item.kind === 'review' ? 'result' : 'question', agent: agent.name, agentId: agent.id, text: clip(item.title || item.message || '', 300), reason: 'It asked you itself', at: item.createdAt || '', open: { type: 'inbox', id: item.id }, ref: `interaction:${item.id}` }] : [];
+    });
   }
   taskOf(agent) { return this.store.list('task').find(item => item.source === 'local' && /^in[ _]?progress$/i.test(item.status || '') && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)) || null; }
   taskLine(agent) {
@@ -485,32 +496,33 @@ export class Babysit {
       left.push(...view.left.map(item => ({ ...item, sitter: record.id, sitterName })));
       log.push(...entries.filter(entry => DECISIONS.has(entry.action)).slice(-40).map(entry => ({ id: entry.id, sitter: record.id, sitterName, at: entry.at, agent: entry.agentName, agentId: entry.agent, event: entry.event, action: entry.action, question: entry.question || '', text: entry.text, reason: entry.reason, wrong: entry.wrong || null, proof: (entry.evidence || []).map(id => artifacts.get(id)).filter(Boolean).map(item => this.proofItem(item)), open: this.openOf(entry) })));
       for (const agent of this.store.list('specialist').filter(item => this.covers(record, item))) {
-        const row = this.agentRow(record, agent, entries, today);
+        const row = this.agentRow(record, agent, entries, today, view.left);
         agents.push({ ...row, sitter: record.id, sitterName });
         if (row.state === 'stuck') blockers.push({ id: `stuck:${agent.id}`, agent: agent.name, agentId: agent.id, task: row.task?.title || '', clone: Boolean(agent.shadowOf), text: row.last?.text || '', at: row.last?.at || '', round: row.step?.round || 1, open: { type: 'run', id: agent.runId || '' } });
         proof.push(...row.proof.map(item => ({ ...item, agent: agent.name, agentId: agent.id })));
       }
-      for (const entry of entries.filter(item => item.action === 'handed' && !item.cleared && item.at >= today)) blockers.push({ id: entry.id, agent: entry.agentName, agentId: entry.agent, clone: Boolean(this.agent(entry.agent)?.shadowOf), text: entry.text, at: entry.at, reason: entry.reason, retries: TRIES, open: this.openOf(entry) });
+      for (const entry of entries.filter(item => item.action === 'handed' && !item.cleared && item.at >= today && this.covers(record, this.agent(item.agent)))) blockers.push({ id: entry.id, agent: entry.agentName, agentId: entry.agent, clone: Boolean(this.agent(entry.agent)?.shadowOf), text: entry.text, at: entry.at, reason: entry.reason, retries: TRIES, open: this.openOf(entry) });
     }
     const seen = new Set(), old = this.store.list('babysit').sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).find(item => item.id === 'main' || this.agent(item.id));
     return {
       on: sitters.length > 0, last: { id: old?.id || 'main', name: this.nameOf(old?.id || 'main'), tipSeen: Boolean(old?.tipSeen) },
       sitters: watchers,
-      summary: { working: agents.filter(item => item.state === 'working').length, waiting: agents.filter(item => item.state === 'waiting' || item.state === 'stuck').length, done: agents.reduce((sum, item) => sum + item.doneToday, 0) },
+      summary: { working: agents.filter(item => item.state === 'working').length, waiting: agents.filter(item => item.state === 'waiting').length, done: agents.reduce((sum, item) => sum + item.doneToday, 0) },
       left: left.sort((a, b) => b.at.localeCompare(a.at)), agents: agents.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || a.name.localeCompare(b.name)),
       blockers: blockers.sort((a, b) => String(b.at).localeCompare(String(a.at))), log: log.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60),
       proof: proof.filter(item => !seen.has(item.id) && seen.add(item.id)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 16),
     };
   }
-  agentRow(record, agent, entries, today) {
+  agentRow(record, agent, entries, today, left) {
     const run = agent.runId ? this.store.get('run', agent.runId) : null, task = this.taskOf(agent) || this.lastTask(agent);
     let step = null;
     if (task) { try { const steps = this.desk.memory.playbook(task.projectSlug || '', task.playbook).steps, found = this.desk.localTasks.taskStep(task, steps); if (found.found) step = { name: found.name || steps[found.index]?.name || '', index: found.index, total: steps.length, names: steps.map(item => item.name), round: found.round || 1 }; } catch {} }
     const mine = entries.filter(entry => entry.agent === agent.id);
-    const open = mine.filter(entry => entry.left && !entry.cleared && entry.action !== 'proof' && this.stillWaiting(entry)), asking = this.store.list('interaction').some(item => item.state === 'pending' && item.runId === agent.runId);
+    const open = mine.filter(entry => entry.left && !entry.cleared && entry.action !== 'proof' && this.stillWaiting(entry)), pending = this.store.list('interaction').filter(item => item.state === 'pending' && item.runId === agent.runId);
+    const waits = left.some(item => item.agentId === agent.id), asking = waits && pending.some(item => !item.heldBy);
     const lastPost = mine.filter(entry => entry.action === 'update').at(-1), blocked = (lastPost?.kind === 'blocker') || open.some(entry => ['stuck', 'failed', 'idle'].includes(entry.event)) || run?.state === 'failed';
     const done = task && (task.status === 'done' || (step && step.index === step.total - 1));
-    const state = asking ? 'waiting' : blocked ? 'stuck' : this.working(agent) ? 'working' : done ? 'done' : 'idle';
+    const state = asking ? 'waiting' : blocked ? 'stuck' : waits ? 'waiting' : this.working(agent) ? 'working' : done ? 'done' : 'idle';
     const moves = (task?.stepHistory || []).filter(move => move.at).map(move => ({ text: `Moved to ${move.to}${move.by ? ` (${move.by})` : ''}`, at: move.at, kind: 'step' }));
     const proofs = this.proofOf(agent).slice(0, 4).map(item => this.proofItem(item)), answer = mine.filter(entry => ['answered', 'acted'].includes(entry.action)).at(-1);
     const lasts = [...mine.map(entry => ({ text: entry.action === 'update' ? entry.text : `${entry.action === 'answered' ? 'Answered' : entry.action === 'asked' ? 'Asked you' : entry.action === 'proof' ? 'Proof checked' : entry.action === 'acted' ? 'Manager acted' : 'Left for you'}: ${clip(entry.text, 90)}`, at: entry.at, kind: entry.action === 'update' ? entry.kind : 'decision' })),
@@ -520,7 +532,7 @@ export class Babysit {
     const tokens = run?.tokensTotal || {}, used = (tokens.input || 0) + (tokens.output || 0) + (tokens.cacheWrite || 0);
     const doneToday = this.store.list('task').filter(item => item.source === 'local' && item.status === 'done' && String(item.updatedAt || '') >= today && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)).length;
     let better = null; try { const view = this.desk.improve?.view(agent.id); if (view) better = { average: view.average, change: view.change, drafts: view.drafts.filter(item => item.status === 'waiting').length, last: view.changes[0] || null }; } catch {}
-    return { id: agent.id, name: agent.name, project: this.projectOf(agent), clone: Boolean(agent.shadowOf), runId: agent.runId || '', state, better, pausedUntil: this.paused(agent.id) ? new Date(this.paused(agent.id)).toISOString() : '',
+    return { id: agent.id, name: agent.name, project: this.projectOf(agent), clone: Boolean(agent.shadowOf), runId: agent.runId || '', state, withMe: !waits && pending.some(item => item.heldBy === record.id), better, pausedUntil: this.paused(agent.id) ? new Date(this.paused(agent.id)).toISOString() : '',
       task: task ? { id: task.id, number: task.taskNumber || '', title: task.title || '' } : null, step, last, answer: answer ? { text: answer.text, at: answer.at } : null, tokens: used, proof: proofs, retries: Math.max(0, (step?.round || 1) - 1), doneToday };
   }
   proofItem(item) { return { id: item.id, title: item.title || item.file, at: item.createdAt, result: item.result || 'info', type: item.type || '', url: `/artifacts/${item.runId}/${encodeURIComponent(item.file || '')}`, runId: item.runId }; }

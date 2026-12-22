@@ -19,7 +19,7 @@
 :root[data-theme=dark] .tsk-tile { box-shadow: 0 10px 22px -14px var(--bg); }
 .tsk-tile small { color: var(--muted); font-size: 14px; line-height: 1.35; }
 .tsk-tile .tsk-urgent { font-weight: 600; }
-.tsk-due { white-space: nowrap; }
+.tsk-tile > small { overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .tsk-name { display: -webkit-box; overflow: hidden; margin: 4px 0 12px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 21px; font-weight: 650; line-height: 1.25; text-align: left; -webkit-box-orient: vertical; -webkit-line-clamp: 2; cursor: pointer; }
 .tsk-name:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .tsk-steps { display: flex; gap: 4px; }
@@ -51,7 +51,7 @@
 .tsk-group h3 span, .lt-sec h3 > span { margin-left: 8px; color: var(--muted); font-size: 15px; font-weight: 400; }
 .tk-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 184px 88px; column-gap: 14px; align-items: center; box-sizing: border-box; width: 100%; min-height: 50px; margin: 0; padding: 8px 48px; border: 0; border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 15.5px; text-align: left; cursor: pointer; }
 .tk-row + .tk-row { box-shadow: inset 0 1px 0 var(--ctl-hair); }
-.tk-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+@media (hover: hover) { :is(.tk-row, .tv-row):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
 .tk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tsk-text { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; }
 .tsk-text > span { min-width: 0; }
@@ -227,6 +227,7 @@
 :is(.tv-title, .tv-name, .tv-link):hover { text-decoration: underline; text-underline-offset: 3px; }
 :is(.tv-title, .tv-name, .tv-link, .tv-fold):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .tv-due, .tv-stat, .tv-count, .tv-part, .tv-num { color: var(--muted); font-size: 13.5px; }
+.tv-due.tsk-urgent { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); }
 .tv-due, .tv-count, .tv-num { flex: none; font-variant-numeric: tabular-nums; }
 .tv-stat.bad { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); }
 .tv-part { margin: 0; overflow-wrap: anywhere; }
@@ -238,12 +239,17 @@
 .tv-tree:first-child { padding-top: 12px; }
 .tv-row { display: grid; grid-template-columns: 24px 24px 14px minmax(0, 1fr) 20px 88px 72px 104px; gap: 12px; align-items: center; box-sizing: border-box; min-height: 50px; padding: 8px 48px; border-radius: 0; font-size: 15.5px; }
 .tv-row + .tv-row { box-shadow: inset 0 1px 0 var(--ctl-hair); }
-.tv-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .tv-row.d1 { padding-left: calc(48px + 32px); }
 .tv-row.d2 { padding-left: calc(48px + 64px); }
 .tv-row.d3 { padding-left: calc(48px + 64px + 32px); }
 .tv-row :is(.tv-stat, .tv-count, .tv-num) { text-align: right; }
 .tv-name { font-weight: 550; line-height: 1.35; }
+.tv-name small { display: block; overflow: hidden; margin-top: 2px; color: var(--muted); font-size: 13.5px; font-weight: 400; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.flat .tv-row { grid-template-columns: 24px 14px minmax(0, 1fr) 20px 88px 72px 104px; }
+.flat .tv-fold { display: none; }
+.flat .tv-num { text-align: left; }
+.tv-hidden { display: flex; align-items: center; gap: 12px; margin: 0; padding: 16px 48px; color: var(--muted); font-size: 15px; }
+.tv-lanes .tv-hidden { padding: 16px 0 24px; box-shadow: 0 -1px 0 var(--ctl-hair); }
 .tv-row.done .tv-name { color: var(--muted); font-weight: 400; }
 .tv-fold { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
 button.tv-fold { cursor: pointer; }
@@ -317,6 +323,8 @@ button.tv-fold:hover { background: var(--ctl-fill); }
   .tv-card:only-child { flex-basis: 100%; }
   .tv-hint { padding: 20px 16px 12px; }
   .tv-row { grid-template-columns: 24px 14px minmax(0, 1fr) 20px auto; gap: 10px; min-height: 52px; padding: 8px 16px; font-size: 16px; }
+  .flat .tv-row { grid-template-columns: 14px minmax(0, 1fr) 20px auto; }
+  .tv-hidden { padding: 14px 16px; }
   .tv-row.d1 { padding-left: 32px; }
   .tv-row.d2 { padding-left: 48px; }
   .tv-row.d3 { padding-left: 64px; }

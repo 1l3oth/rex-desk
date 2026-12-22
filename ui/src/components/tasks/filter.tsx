@@ -38,7 +38,7 @@ export function TaskFilter({ snap, projects }: { snap: Snapshot; projects: strin
     { kind: 'pick', id: 'task-filter-chip', label: t('Status'), value: chip, items: [{ value: '', label: t('Any') }, ...LANE_STATUSES.map(value => ({ value, label: statusWord(value) }))], onPick: value => set({ chip: value }) },
     byProject, { kind: 'line' },
     { kind: 'switch', label: t('Show done'), on: showDone, onChange: value => set({ showDone: value }) },
-    { kind: 'switch', label: t('Show later'), on: showBacklog, onChange: value => set({ showBacklog: value }) },
+    { kind: 'switch', label: t('Show not planned yet'), on: showBacklog, onChange: value => set({ showBacklog: value }) },
   ];
   const used = picks.filter(item => item.value !== NO_FILTERS[item.key]).map(item => item.items.find(choice => choice.value === item.value)?.label || item.value);
   if (!list && chip) used.unshift(statusWord(chip));

@@ -76,7 +76,7 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
 
 ### Babysit dashboard (`babysit-dashboard`)
-- **Words on screen:** "I answered 12 questions for you.", "2 are left for you.", "What I decided", "That was wrong", "What should it have done?", "Who I watch", "Stuck", "Getting better", "Choose who I watch".
+- **Words on screen:** "I answered 12 questions for you.", "2 are left for you.", "1 is stuck.", "What I decided", "Mark as wrong", "You marked this wrong", "What should it have done?", "Who I watch", "Stuck", "Getting better", "Choose who I watch".
 - **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the line in the chat or its "..." menu), `ui/src/styles/babysit.css`; tiles and step bars from `ui/src/styles/tasks.css`.
 - **Server:** `src/babysit.js` `dashboard()` and `post()`, `/api/babysit/dashboard`, MCP `desk_babysit` action `post`; skill `skills/rex-babysit-dashboard`.
 - **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
@@ -219,7 +219,7 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/needs-you-desktop.png) ![phone](feature-map/needs-you-phone.png)
 
 ### Tasks (`tasks`)
-- **Words on screen:** "3 agents are working", "Open chat", "Add a task", "Next", "Later", "Nobody yet", "Search tasks", "Filter", "List", "Lanes", "Tree", "Do next", "Do now".
+- **Words on screen:** "3 agents are working", "Open chat", "Add a task", "To do", "Not planned yet", "Now", "Next", "Later", "Nobody yet", "Search tasks", "Filter", "List", "Lanes", "Tree", "Do next", "Do now".
 - **UI:** `ui/src/components/tasks/list.tsx`, `ui/src/components/tasks/filter.tsx`, `ui/src/components/tasks/lanes.tsx`, `ui/src/components/tasks/bits.tsx`, `ui/src/components/controls.tsx`.
 - **Server:** `src/local-tasks.js`, `src/task-order.js`, `src/coordinator.js`; store `task`.
 - **Tests:** `test/new-look-tasks.test.js`, `test/tasks-lanes-person.test.js`, `test/task-order.test.js`, `test/local-tasks.test.js`, `test/task-graph.test.js`.
