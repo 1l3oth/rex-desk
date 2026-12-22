@@ -12,9 +12,10 @@ const jobs = Object.fromEntries(workflow.slice(workflow.indexOf('\njobs:\n') + 7
 const needs = job => (jobs[job].match(/^ {4}needs: \[?([^\]\n]*)\]?$/m)?.[1] || '').split(',').map(name => name.trim()).filter(Boolean);
 const waitsFor = job => new Set(needs(job).flatMap(name => [name, ...waitsFor(name)]));
 
-test('nothing reaches people before every system was built and tried', () => {
-  const ships = Object.keys(jobs).filter(name => /^(build|try)-/.test(name));
-  assert.ok(ships.length >= 5, ships.join());
+test('nothing reaches people before every system was built, tried and clicked through', () => {
+  const ships = Object.keys(jobs).filter(name => /^(build|try|click)-/.test(name));
+  for (const system of ['windows', 'linux', 'macos']) assert.ok(ships.includes(`click-${system}`), system);
+  assert.ok(ships.length >= 8, ships.join());
   for (const job of ['publish', 'release']) {
     assert.deepEqual(ships.filter(name => !waitsFor(job).has(name)), [], `${job} waits for every build and try`);
     assert.doesNotMatch(jobs[job].match(/^ {4}if: .*$/m)[0], /always\(|failure\(|cancelled\(/, `${job} must not run after a failed check`);
@@ -23,7 +24,12 @@ test('nothing reaches people before every system was built and tried', () => {
 });
 
 test('each system is tried as soon as its own build is ready', () => {
-  for (const name of Object.keys(jobs).filter(name => name.startsWith('try-'))) assert.deepEqual(needs(name), [name.replace('try-', 'build-')]);
+  for (const name of Object.keys(jobs).filter(name => /^(try|click)-/.test(name))) assert.deepEqual(needs(name), [name.replace(/^(try|click)-/, 'build-')]);
+});
+
+test('the pictures of a click test never go out with a release', () => {
+  for (const job of ['publish', 'release']) assert.match(jobs[job], /download-artifact@v4\n {8}with:\n {10}pattern: rex-desk-\*\n/, job);
+  for (const system of ['windows', 'linux', 'macos']) { assert.match(jobs[`click-${system}`], new RegExp(`name: tried-${system}\\n`)); assert.match(jobs[`click-${system}`], /^ {4}timeout-minutes: \d+$/m); assert.doesNotMatch(jobs[`click-${system}`], /secrets\./); }
 });
 
 test('a notes correction waits for no build', () => { assert.deepEqual([...waitsFor('notes')], ['check']); });

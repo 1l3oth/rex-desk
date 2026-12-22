@@ -2,8 +2,8 @@ name: Desktop installers
 
 # Builds the installable Rex Desk app (bundled Node and server) for Windows (.exe, .msi, portable .zip), macOS (.dmg) and
 # Linux x64 (.deb, .AppImage). After each build, "try" installs the Windows and Linux packages on a clean machine, opens them
-# and checks that the server answers; on Windows it also upgrades the version people have now to this one. Nothing is uploaded
-# or published until every build and every try has passed.
+# and checks that the server answers; on Windows it also upgrades the version people have now to this one. "click" uses the
+# installed app on all three systems the way a person does. Nothing is uploaded or published until all of them have passed.
 # Run it from the Actions tab: pick a channel and it builds, signs the update, and uploads everything to the downloads
 # bucket (Cloudflare R2 or AWS S3). Installed apps on that channel then update themselves.
 #   beta    test releases; only apps started with REX_UPDATE_CHANNEL=beta take them
@@ -342,10 +342,108 @@ jobs:
     env: *build-env
     steps: *build-steps
 
+  # A person's first minutes in the installed app, with real clicks on each system: sign in, first run, a chat, a file, a setting.
+  # The account service and the AI are stand-ins on the test machine, so there is no key and nothing private in the pictures.
+  # Every step leaves a picture that must show its text; a failed run also leaves a video (scripts/click-app/).
+  click-windows:
+    name: click windows
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: rex-desk-windows
+          path: built
+      - name: Install Rex Desk
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $p = Start-Process (Get-ChildItem built -Recurse -Filter '*-setup.exe').FullName -ArgumentList '/S' -PassThru; $null = $p.Handle
+          if (-not $p.WaitForExit(280000)) { throw 'The installer did not end.' }; if ($p.ExitCode) { throw "The installer ended with $($p.ExitCode)." }
+      - name: Click through Rex Desk
+        shell: pwsh
+        timeout-minutes: 12
+        run: node scripts/click-app/click-app.mjs --app "$env:LOCALAPPDATA\Rex Desk\rex-desk.exe" --out result
+      - if: failure()
+        shell: pwsh
+        run: Copy-Item "$env:APPDATA\Rex Desk\server*.log" result -ErrorAction SilentlyContinue
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tried-windows
+          path: result
+
+  click-linux:
+    name: click linux
+    needs: build-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: rex-desk-linux
+          path: built
+      - name: Install Rex Desk
+        timeout-minutes: 6
+        run: cp "$(find built -name '*.deb')" rex-desk.deb && sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick webkit2gtk-driver openbox xdotool "$PWD/rex-desk.deb"
+      # Firefox takes the sign-in page: Chrome would open with a terms window on top.
+      - name: Click through Rex Desk
+        timeout-minutes: 12
+        run: |
+          xdg-settings set default-web-browser firefox.desktop; xdg-mime default firefox.desktop x-scheme-handler/http x-scheme-handler/https text/html
+          xvfb-run -a -s "-screen 0 1440x900x24" bash -c 'openbox & node scripts/click-app/click-app.mjs --app /usr/bin/rex-desk --out result'
+      - if: failure()
+        run: cp ~/.local/share/Rex\ Desk/server*.log result || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tried-linux
+          path: result
+
+  # GitHub sometimes has no free Mac and drops this job; "Re-run failed jobs" on the run asks for one again.
+  click-macos:
+    name: click macos
+    needs: build-macos
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: rex-desk-macos
+          path: built
+      - name: Install Rex Desk
+        timeout-minutes: 5
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/rexdmg "$(find built -name '*.dmg')"
+          cp -R "/tmp/rexdmg/Rex Desk.app" /Applications/ && hdiutil detach /tmp/rexdmg
+      - name: Click through Rex Desk
+        timeout-minutes: 14
+        run: node scripts/click-app/click-app.mjs --app "/Applications/Rex Desk.app/Contents/MacOS/rex-desk" --out result
+      - if: failure()
+        run: cp ~/Library/Application\ Support/Rex\ Desk/server*.log result || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tried-macos
+          path: result
+
   # The only job that holds the release key and the bucket keys; the build jobs above run third-party code without them.
-  # It and "release" wait for every system that ships: each build, and each try that installs and opens it.
+  # It and "release" wait for every system that ships: each build, each try that installs and opens it, and each click test.
   publish:
-    needs: [build-macos, try-windows, try-linux]
+    needs: [try-windows, try-linux, click-windows, click-linux, click-macos]
     # Only master ships: a run started from another branch builds, but its code never gets the release key or reaches people.
     if: github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
@@ -360,6 +458,7 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
+          pattern: rex-desk-*
           path: dist
       - name: Sign, upload and check the release
         env:
@@ -375,7 +474,7 @@ jobs:
         run: node scripts/release-desktop.mjs --files dist --channel "$CHANNEL" --notes="$NOTES" --upload
 
   release:
-    needs: [build-macos, try-windows, try-linux]
+    needs: [try-windows, try-linux, click-windows, click-linux, click-macos]
     # Channel "none" is build only: no pre-release either.
     if: inputs.channel != 'none'
     runs-on: ubuntu-latest
@@ -386,6 +485,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: rex-desk-*
           path: dist
           merge-multiple: true
       - name: Publish a pre-release with both installers
