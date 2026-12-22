@@ -15,13 +15,13 @@ import { validateElectronRuntime } from './electron-runtime.js';
 import { TursoSync } from './turso.js';
 const writeLog = new AsyncLocalStorage();
 
-export const deskStatuses = [['new', 'New'], ['investigating', 'Investigating'], ['waiting', 'Waiting'], ['ready', 'Ready to fix'],
+const deskStatuses = [['new', 'New'], ['investigating', 'Investigating'], ['waiting', 'Waiting'], ['ready', 'Ready to fix'],
   ['fixing', 'Fixing'], ['review', 'In review'], ['done', 'Done here'], ['parked', 'Parked']];
 export const deskStatusLabels = Object.fromEntries(deskStatuses);
 export const deskStatus = value => (deskStatusLabels[String(value || '').trim().toLowerCase()] ? String(value).trim().toLowerCase() : '');
 export const now = () => new Date().toISOString();
 export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname();
-export const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
+const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
 export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck']);
@@ -85,7 +85,7 @@ export function redact(value) {
     [key, secretKey(key) ? '[redacted]' : redact(item)]));
 }
 
-export const cloneLimit = (value, fallback, most) => { const number = value === null || value === '' ? NaN : Number(value); return Number.isFinite(number) ? Math.min(most, Math.max(1, Math.round(number))) : fallback; };
+const cloneLimit = (value, fallback, most) => { const number = value === null || value === '' ? NaN : Number(value); return Number.isFinite(number) ? Math.min(most, Math.max(1, Math.round(number))) : fallback; };
 export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 120000)));
 const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, (saved || {})[id] !== false]));
 

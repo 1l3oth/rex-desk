@@ -17,7 +17,7 @@ const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 export const nextSize = (size, took) => (took > 100 ? Math.max(1, Math.floor(size * 50 / took)) : took < 30 ? Math.min(BATCH, size * 2) : size);
 
 // A copy nobody changed: still from the vault, never confirmed or answered, and every text it ever had came from the copy itself.
-export const untouchedCopy = (note, changed = new Set()) => Boolean(note && !note.deleted && note.source === 'vault' && note.layer === 'user' && (note.status || 'active') === 'active' && COPIER.has(note.by) && !changed.has(note.id));
+const untouchedCopy = (note, changed = new Set()) => Boolean(note && !note.deleted && note.source === 'vault' && note.layer === 'user' && (note.status || 'active') === 'active' && COPIER.has(note.by) && !changed.has(note.id));
 
 export class VaultCopies {
   constructor(desk, { wait = 25 } = {}) {
