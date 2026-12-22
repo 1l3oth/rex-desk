@@ -6,8 +6,8 @@ import type { Run, Snapshot } from '../../lib/types';
 import '../../styles/chat-extra.css';
 
 // Local extensions of the snapshot until the shared types gain these fields (see the notes).
-export type Choice = { id: string; label: string; hint?: string; disabled?: boolean; efforts?: string[] };
-export type Choices = { models: Choice[]; efforts: string[]; modes: Choice[]; providers?: Record<string, Choices> };
+export type Choice = { id: string; label: string; hint?: string; disabled?: boolean; efforts?: string[]; follows?: string; pinned?: boolean };
+export type Choices = { models: Choice[]; efforts: string[]; modes: Choice[]; modelsError?: string; providers?: Record<string, Choices> };
 export type OptionRun = Run & { effort?: string; permissionMode?: string; sessionId?: string };
 export type OptionSnap = Snapshot & { choices?: Choices; config?: { provider?: string; models?: Record<string, string>; defaultMode?: string; localLight?: boolean } };
 export type SentOptions = { provider?: string; model?: string; effort?: string; permissionMode?: string };
@@ -91,7 +91,8 @@ function currentOptions(snap: OptionSnap | undefined, run: OptionRun | null | un
   // A chat switched to another AI starts on that AI's defaults: the old model, effort and mode never carry over.
   const own = run && sentProvider(provider) === (run.provider || snap?.config?.provider || 'claude') ? run : null;
   const ids = choices.models.filter(item => !item.disabled).map(item => item.id);
-  const model = [mine.model, own?.model, configured].find(value => value && ids.includes(value)) || ids[0] || '';
+  // Before that AI has listed its models, a typed or saved name counts as it is.
+  const model = [mine.model, own?.model, configured].find(value => value && (ids.includes(value) || (!choices.models.length && !isLocalId(value)))) || ids[0] || '';
   const modeIds = choices.modes.map(item => item.id), wanted = snap?.config?.defaultMode || DEFAULT_MODE;
   const permissionMode = [mine.permissionMode, own?.permissionMode, wanted].find(value => value && modeIds.includes(value)) || (modeIds.includes('manual') ? 'manual' : modeIds[0]) || '';
   const efforts = effortsOf(choices, model);

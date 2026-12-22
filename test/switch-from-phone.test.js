@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
-import { chipPick, closeChip } from './helpers.js';
+import { chipPick, closeChip, listClaudeModels } from './helpers.js';
 
 test('a model, effort and mode switched on the phone through the relay reach the agent, and a later change shows on the phone', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-switch-phone-'));
@@ -13,7 +13,7 @@ test('a model, effort and mode switched on the phone through the relay reach the
   const runnerFactory = options => ({ async start(prompt) { turns.push({ run: { ...options.run }, prompt }); options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); options.event('agent-text', { text: `Reply on ${options.run.model || 'the default model'}` }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
   const project = path.join(dir, 'projects', 'shop'); mkdirSync(path.join(project, '.git'), { recursive: true }); writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'shop' }));
-  const desk = app.desk; desk.memory.scan({ roots: [path.join(dir, 'projects')] });
+  const desk = app.desk; listClaudeModels(app.store); desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
   await desk.specialistTurn(dara.id, { prompt: 'Hello.' });
   const runId = desk.store.get('specialist', dara.id).runId, idle = () => !['queued', 'starting', 'running'].includes(desk.store.get('run', runId).state);

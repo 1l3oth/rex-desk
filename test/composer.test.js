@@ -6,12 +6,13 @@ import { Store, now } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { createApp } from '../src/server.js';
 import { runOptions } from '../src/choices.js';
-import { temporary } from './helpers.js';
+import { listClaudeModels, temporary } from './helpers.js';
 
 test('only listed models, efforts and permission modes are accepted', () => {
-  assert.deepEqual(runOptions({ model: 'claude-sonnet-5-5', effort: 'high', permissionMode: 'auto' }), { model: 'claude-sonnet-5-5', effort: 'high', permissionMode: 'auto' });
+  const store = new Store(temporary('listed')); listClaudeModels(store);
+  assert.deepEqual(runOptions({ model: 'claude-sonnet-5-5', effort: 'high', permissionMode: 'auto' }, store), { model: 'claude-sonnet-5-5', effort: 'high', permissionMode: 'auto' });
   assert.deepEqual(runOptions({}), {});
-  assert.throws(() => runOptions({ model: 'gpt-5' }), /listed models/);
+  assert.throws(() => runOptions({ model: 'gpt-5' }, store), /listed models/);
   assert.throws(() => runOptions({ effort: 'extreme' }), /effort/);
   assert.equal(runOptions({ permissionMode: 'bypassPermissions' }).permissionMode, 'bypassPermissions');
   assert.throws(() => runOptions({ permissionMode: 'dontAsk' }), /Dangerous, Manual, Auto, Plan/);
@@ -19,6 +20,7 @@ test('only listed models, efforts and permission modes are accepted', () => {
 
 test('the main agent and a resumed run keep the model, effort and mode picked in the input', async () => {
   const store = new Store(temporary('opts')), desk = new Desk(store, { root: temporary('root') });
+  listClaudeModels(store);
   desk.closed = true;
   const main = await desk.startMain({ prompt: 'hi', model: 'claude-haiku-5-5', effort: 'low', permissionMode: 'plan' });
   assert.equal(main.model, 'claude-haiku-5-5'); assert.equal(main.effort, 'low'); assert.equal(main.permissionMode, 'plan');

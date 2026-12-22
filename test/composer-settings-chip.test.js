@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
-import { chipOptions } from './helpers.js';
+import { chipOptions, listClaudeModels } from './helpers.js';
 
 test('the message box chip shows and changes the AI, model, effort and permission, and the ring shows how full the context is', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-chip-'));
@@ -13,7 +13,7 @@ test('the message box chip shows and changes the AI, model, effort and permissio
   const runnerFactory = options => ({ async start(prompt) { turns.push({ run: { ...options.run }, prompt }); options.event('context', { used: 84000, window: 200000 }); options.event('agent-text', { text: 'Done.' }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
   const project = path.join(dir, 'projects', 'shop'); mkdirSync(path.join(project, '.git'), { recursive: true }); writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'shop' }));
-  const desk = app.desk; desk.memory.scan({ roots: [path.join(dir, 'projects')] });
+  const desk = app.desk; listClaudeModels(app.store); desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
   await desk.specialistTurn(dara.id, { prompt: 'Hello.' });
   const runId = desk.store.get('specialist', dara.id).runId, idle = () => !['queued', 'starting', 'running'].includes(desk.store.get('run', runId).state);
@@ -76,5 +76,38 @@ test('the message box chip shows and changes the AI, model, effort and permissio
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
     try { rmSync(dir, { recursive: true, force: true }); } catch { }
+  }
+});
+
+test('before an AI lists its models the box takes a typed name, and the newest list takes its place with the page open', async () => {
+  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-typed-'));
+  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const turns = [], runnerFactory = options => ({ async start() { turns.push(options.run.model); options.event('agent-text', { text: 'Done.' }); }, async interrupt() {}, close() {} });
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory }), desk = app.desk;
+  const project = path.join(dir, 'projects', 'shop'); mkdirSync(path.join(project, '.git'), { recursive: true }); writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'shop' }));
+  desk.memory.scan({ roots: [path.join(dir, 'projects')] });
+  let answer; desk.askModels = () => new Promise((resolve, reject) => { answer = { resolve, reject }; });
+  const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' }); await desk.specialistTurn(dara.id, { prompt: 'Hello.' });
+  const runId = desk.store.get('specialist', dara.id).runId, until = async check => { for (let i = 0; i < 400 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 25)); assert.ok(check()); };
+  await until(() => turns.length === 1 && !['queued', 'starting', 'running'].includes(desk.store.get('run', runId).state));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, locale: 'en-US', bypassCSP: true });
+    await page.goto(`http://127.0.0.1:${app.server.address().port}/#/run/${runId}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
+    await page.locator('.composer .set-chip').click();
+    await page.getByText('Loading the models Claude Code offers…').waitFor();
+    await until(() => answer); answer.reject(new Error('No answer.')); answer = null;
+    await page.getByRole('button', { name: 'Try again' }).waitFor();
+    await page.getByPlaceholder('Type a model name').fill('opus'); await page.keyboard.press('Escape');
+    await page.locator('#draft').fill('Go'); await page.locator('[data-action="send"]').click();
+    await until(() => turns.length === 2); assert.equal(turns[1], 'opus', 'the typed model is the one the message runs on');
+    await page.locator('.composer .set-chip').click(); await page.getByRole('button', { name: 'Try again' }).or(page.locator('.model-type small')).first().waitFor();
+    if (!answer) await page.getByRole('button', { name: 'Try again' }).click();
+    await until(() => answer); answer.resolve([{ id: 'opus', label: 'Opus 9', follows: 'Opus' }, { id: 'claude-opus-8', label: 'Opus 8', pinned: true }]);
+    await page.locator('[data-pick="opt-model"] .pick2-btn', { hasText: 'Opus 9' }).waitFor();
+    assert.deepEqual(await chipOptions(page, 'opt-model'), ['Opus 9\nAlways the newest Opus', 'Opus 8\nStays on this version']);
+  } finally {
+    await browser.close(); await app.close(); if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    rmSync(dir, { recursive: true, force: true });
   }
 });

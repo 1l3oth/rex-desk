@@ -32,7 +32,8 @@ Find the job in the first table, open that file, and search for the name given. 
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
 | MCP connector sign-in | `src/mcp-signin.js` `start`, `renew` |
 | Notifications | `src/notify.js` `Notifier`; phone push in `src/webpush.js` and `public/sw.js` |
-| Models or efforts offered | `src/choices.js`, plus the file of that AI |
+| Models or efforts offered | `src/choices.js`, plus the file of that AI. Never write a model name in code: each AI's list is asked for at start, daily and after an update (`refreshModels` in `src/coordinator.js`); `scripts/model-ids-check.mjs` fails on a fixed one. Every place that picks a model uses `ui/src/components/model-pick.tsx` |
+| Keeping Claude Code, Codex and Gemini updated | `src/cli-updates.js`; its version line in Settings is `CliVersion` in `ui/src/classic/tour-ai.tsx` |
 | Stored records or settings | `src/store.js` |
 | What syncs to the cloud | `src/turso.js` `shared`, `enqueue` |
 | Plans and prices | The other repository, `rex-desk-api/src/billing.ts`; the desk only shows them |
@@ -97,9 +98,11 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start
 - `src/agent-host.js`: that separate process
 - `src/line-rpc.js`: JSON-RPC client over a program's stdin and stdout
-- `src/models.js`: models the signed-in Claude Code offers
+- `src/models.js`: models the signed-in Claude Code offers, and the newest-of-each-family-first order
+- `src/cli-updates.js`: keeps each AI's own program updated (start, daily, or once its agents are idle) and its version record
+- `src/ollama-library.js`: model suggestions for Local AI, read from Ollama's library
 - `src/model-match.js`: finds the AI and model a person names in plain words ("Astra 6.3") across every AI
-- `src/choices.js`: model, effort, and mode lists
+- `src/choices.js`: effort and mode lists, and the models each AI last listed
 - `src/agents.js`: sign-in, status, and sign-out of AI accounts
 - `src/typesafe.js`: typed AI questions through OpenRouter
 
@@ -340,6 +343,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 - `scripts/browser-test.js`: the recorded end-to-end test (`npm run test:browser`)
 - `scripts/verify.js`: syntax check of every file
+- `scripts/model-ids-check.mjs`: fixed model names written in code (runs in `npm test`)
 - `scripts/design-check.mjs`: new code in ui/src that breaks docs/DESIGN-RULES.md, or a centered page column that breaks docs/LAYOUT-RULES.md
 - `scripts/black-screen-heal-test.ps1`: freezes a test desk's WebView2 GPU process (port 4337, never 4317) and checks the window draws again by itself (`desktop/src-tauri/src/heal.rs`)
 - `scripts/webview2-watch.ps1`: read-only log of which WebView2 process is replaced while the window heals

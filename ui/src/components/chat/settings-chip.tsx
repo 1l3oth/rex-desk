@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { useUi } from '../../lib/ui-store';
 import { Picker, type PickItem } from '../picker';
+import { ModelPick, modelLabel } from '../model-pick';
 import { FloatPop } from './float-pop';
 import { EFFORT_HINT, EFFORT_LABEL, LOCAL, MODE_HINT, aiName, effortsOf, sentProvider, useChatPicks, type ChatOptions, type OptionRun } from './options';
 import '../../styles/composer-float.css';
@@ -40,9 +41,8 @@ export function SettingsChip({ chatKey, run, options, disabled = false }: { chat
   }, [open]);
 
   const efforts = effortsOf(choices, model);
-  const models: PickItem[] = choices.models.map(item => ({ value: item.id, label: item.label, hint: item.hint, disabled: item.disabled }));
   const modes: PickItem[] = choices.modes.map(item => ({ value: item.id, label: t(item.label), hint: item.hint ? t(item.hint) : MODE_HINT[item.id] }));
-  const modelName = choices.models.find(item => item.id === model)?.label || aiName(provider);
+  const picked = choices.models.find(item => item.id === model), modelName = picked ? modelLabel(picked) : choices.models.length ? aiName(provider) : model || t('Default');
   const modeName = modes.find(item => item.value === permissionMode)?.label || '';
   const level = efforts.indexOf(effort) + 1;
   const full = [aiName(provider), modelName !== aiName(provider) ? modelName : '', effort ? t`Effort: ${EFFORT_LABEL[effort] || effort}` : '', modeName ? t`Permission: ${modeName}` : ''].filter(Boolean).join(' · ');
@@ -86,7 +86,7 @@ ${aiName(ask)} cannot continue the current session. It starts a new one and firs
               </div>
             ) : null}
           </div>
-          {models.length ? <div className="set-row"><div className="set-label">{t('Model')}</div><Picker id="opt-model" field={false} label={t('Model')} value={model} items={models} searchable={models.length > 8} onChange={value => pickField(chatKey, 'model', value)} /></div> : null}
+          <div className="set-row"><div className="set-label" id="opt-model-name">{t('Model')}</div><ModelPick id="opt-model" labelId="opt-model-name" live field={false} ai={sentProvider(provider)} aiLabel={aiName(provider)} value={model} models={choices.models} error={choices.modelsError} onChange={value => pickField(chatKey, 'model', value)} /></div>
           {efforts.length ? (
             <div className="set-row">
               <div className="set-label">{t('Effort')}</div>
