@@ -184,7 +184,7 @@ export type Interaction = {
   memoryCheck?: { items: MemoryCheckItem[] };
 };
 export type Option = { label: string; description?: string };
-export type MemoryCheckItem = { field: string; key: string; noteId: string; kind: string; question?: string; text?: string; name?: string; who?: string; check?: string; choices?: string[] };
+export type MemoryCheckItem = { field: string; key: string; noteId: string; kind: string; question?: string; text?: string; full?: string; name?: string; who?: string; check?: string; choices?: string[] };
 export type Field = { type?: string; title?: string; enum?: string[]; options?: Option[]; multiSelect?: boolean };
 export type Answered = { role: 'qa-ask'; at: string; title: string; labels: string[] } | { role: 'qa-answer'; at: string; approval: boolean; action: string; rows: { label: string; value: unknown }[]; feedback?: string; files?: string[] };
 export function answeredItems(item: Interaction): Answered[] {
