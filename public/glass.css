@@ -485,10 +485,9 @@ html.embed .chat-shell{zoom:.88;height:calc(100dvh / .88);max-height:calc(100dvh
 @media (max-width:760px){html.ios-short .composer{padding-bottom:8px}html.ios-short .m-tabs{padding-bottom:4px}}
 /* Keyboard up (html.kb-open from full-height.ts): it covers the home bar, so the bottom safe-area gap is not added again. */
 @media (max-width:760px){html.kb-open .composer{padding-bottom:12px}html.kb-open .m-tabs{padding-bottom:4px}}
-/* Desktop: the window fills the page by percentage, not by screen-height units divided by the zoom. The Mac app's
-   WebKit does that sum its own way, so in full screen and on big screens the window grew taller than the screen and
-   the chat box fell off the bottom. A percentage of the page is the same in every engine and every text size. */
-@media (min-width:761px){#app{height:100%}#app>.chat-shell{height:100%;max-height:100%}}
+/* Desktop: the window fills the page by percentage, not by screen-height units divided by the zoom. WebKit on
+   Linux and older Macs does that sum its own way: the window grew taller than the screen and the chat box fell off the bottom. A percentage of the page is the same in every engine and every text size. */
+@media (min-width:761px){#root{height:100%}#root>.chat-shell{height:100%;max-height:100%}}
 
 html.has-win-bar .fw.big{top:48px}
 
@@ -615,9 +614,10 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
    (the chat's floating head moves the window), and the side panel beside the chat or, with no room, over it. */
 /* A chat in its own window has no page behind it (embed is see-through): it wears the skin's canvas, or the window shows through dark under light text. */
 html.detached.embed{background:var(--canvas)}
-html.detached .chat-shell{grid-template-columns:minmax(0,1fr)!important;zoom:1;height:100dvh;max-height:100dvh}
-html.detached[data-size=compact] .chat-shell{zoom:.9;height:calc(100dvh / .9);max-height:calc(100dvh / .9)}
-html.detached[data-size=large] .chat-shell{zoom:1.1;height:calc(100dvh / 1.1);max-height:calc(100dvh / 1.1)}
+html.detached #root{height:100%}
+html.detached .chat-shell{grid-template-columns:minmax(0,1fr)!important;zoom:1;height:100%;max-height:100%}
+html.detached[data-size=compact] .chat-shell{zoom:.9;height:100%;max-height:100%}
+html.detached[data-size=large] .chat-shell{zoom:1.1;height:100%;max-height:100%}
 html.detached .side.on{position:fixed;top:0;right:0;bottom:0;left:auto;width:min(360px,calc(100vw - 28px));z-index:40;border-left:1px solid var(--line);background:linear-gradient(var(--panel),var(--panel)) var(--canvas,#f6f8fa);box-shadow:-12px 0 32px rgba(0,0,0,.22)}
 html.detached.side-beside .side.on{width:360px;box-shadow:none}
 /* Wide or narrow, an own window is one edge-to-edge chat: no card round it, so it does not change when the panel opens. */

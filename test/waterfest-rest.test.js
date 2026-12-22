@@ -11,10 +11,10 @@ import { quietRunner, testFolder } from './test-desk.js';
 test('the Water Festival scene stops drawing while nobody uses the window, and moves again on input', async t => {
   const { dir, remove } = testFolder('waterfest-rest');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
-  // A CI machine has no GPU: software WebGL lets the scene draw there too.
+  // A CI machine has no GPU: software WebGL lets the scene draw there too, in a small window: a full one took the whole processor and the test beside it timed out.
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
+    const page = await (await browser.newContext({ viewport: { width: 800, height: 240 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
     await page.addInitScript(() => {
       localStorage.setItem('rex-desk-skin', 'waterfest');
       globalThis.rexSceneRestMs = 1500;
