@@ -132,7 +132,7 @@ To configure a Google Cloud OAuth client:
 
 ## Build the installers
 
-The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the Windows `.exe`, `.msi` and portable `.zip`, the macOS `.dmg` and the Linux `.deb` and `.AppImage` on GitHub. Its **try** job then installs the Windows and Linux packages on clean GitHub machines, opens them and checks that the server answers; on Windows it also upgrades the version people have now to the new one, for the `.exe` and the `.msi`. Start it from the Actions tab with **Run workflow** and fill in:
+The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the Windows `.exe`, `.msi` and portable `.zip`, the macOS `.dmg` and the Linux `.deb` and `.AppImage` on GitHub. Its **try** jobs then install the Windows and Linux packages on clean GitHub machines, open them and check that the server answers; on Windows they also upgrade the version people have now to the new one, for the `.exe` and the `.msi`. Nothing is uploaded or published until every build and every try has passed. Start it from the Actions tab with **Run workflow** and fill in:
 
 - **channel**: `beta` for a test release, `stable` for everyone, `none` to only build.
 - **version**: like `0.3.0`. Leave it empty to use the version in `desktop/src-tauri/tauri.conf.json`.
