@@ -63,7 +63,7 @@ export function subagentsFromEvents(events: ChatEvent[], extra: { who?: string; 
       continue;
     }
     const parent = event.parent ? subs.get(event.parent) : undefined;
-    if (parent) { if (event.kind === 'agent-tool') parent.steps.push({ tool: event.tool, input: event.input }); else if (event.kind === 'subagent-text') parent.text = event.text || ''; continue; }
+    if (parent) { if (event.kind === 'agent-tool') parent.steps.push({ tool: event.tool, input: event.input }); else if (event.kind === 'subagent-text') parent.text = event.text || ''; else if (event.kind === 'steps') parent.more = (parent.more || 0) + event.missing!; continue; }
     if (event.kind === 'subagent-done' && event.id) { const sub = subs.get(event.id); if (sub) Object.assign(sub, { done: true, failed: Boolean(event.failed), result: event.text, endedAt: event.createdAt }); }
   }
   return list;
@@ -73,8 +73,8 @@ export function SubAgentCard({ item, live, onJump }: { item: SubAgent; live: boo
   const input = item.input as { description?: string; type?: string; model?: string; prompt?: string };
   const state = item.done ? (item.failed ? 'failed' : 'done') : live ? 'working' : 'stopped';
   const label = { working: t('Working…'), done: t('Done'), failed: t('Failed'), stopped: t('Stopped') }[state];
-  const took = item.endedAt ? Math.max(1, Math.round((Date.parse(item.endedAt) - Date.parse(item.at)) / 1000)) : 0;
-  const meta = [item.who, input.type, input.model, item.steps.length === 1 ? t`${item.steps.length} step` : t`${item.steps.length} steps`, took ? (took < 60 ? `${took}s` : t`${Math.round(took / 60)} min`) : ''].filter(Boolean).join(' · ');
+  const count = item.steps.length + (item.more || 0), took = item.endedAt ? Math.max(1, Math.round((Date.parse(item.endedAt) - Date.parse(item.at)) / 1000)) : 0;
+  const meta = [item.who, input.type, input.model, count === 1 ? t`${count} step` : t`${count} steps`, took ? (took < 60 ? `${took}s` : t`${Math.round(took / 60)} min`) : ''].filter(Boolean).join(' · ');
   return (
     <details className={`subagent ${state}`} open={subOpen.has(item.id)} data-sub={item.id} onToggle={event => { if (event.currentTarget.open) subOpen.add(item.id); else subOpen.delete(item.id); }}>
       <summary><span className={`sa-dot ${state}`} /><span className="sa-main"><b>{t('Sub-agent')}{input.description ? `: ${input.description}` : ''}</b><small>{meta}</small></span><span className="sa-state">{label}</span></summary>

@@ -4,12 +4,14 @@ import { Av, RexCore } from '../../classic/av';
 import { appItems, moveToChatItem, SplitCard } from './extras';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
+import { FINISHED, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
 import { useFollowEnd } from '../../lib/follow-end';
-import { freshen, messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
+import { trimmed } from '../../lib/chat-log';
+import { useHold, useNear } from '../../lib/older';
+import { chatQuery, dropMessage, freshen, loadOlder, loadSteps, olderLeft, onPartial, shortenChat, useSnapshot, type LivePart } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
 import { markdown } from '../../lib/rich';
 import type { Agent, Run, Snapshot } from '../../lib/types';
@@ -66,7 +68,6 @@ export function ChatPage({ runId }: { runId?: string }) {
 function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const client = useQueryClient();
   const say = useUi(state => state.say);
-  const [limit, setLimit] = useState(FIRST_PAGE);
   const [showEarlier, setShowEarlier] = useState(false);
   const setSideTab = useSideTab(state => state.set);
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
@@ -75,7 +76,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   // The copy holds only the newest messages, so a reload that goes back to a place higher up waits for the full list instead.
   const last = useMemo(() => readCopy(run.id), [run.id]), ahead = useMemo(() => placeAhead(chatPath()) > 80, [run.id]);
   const copy = ahead && !snap.kept ? undefined : last;
-  const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: previous => keepPreviousData(previous) ?? copy });
+  const messages = useQuery({ ...chatQuery(run.id), placeholderData: copy });
   useEffect(() => { if (!messages.data || messages.isPlaceholderData) return; const data = messages.data as ChatEvent[], timer = setTimeout(() => keepCopy(run.id, data), 800); return () => clearTimeout(timer); }, [run.id, messages.data, messages.isPlaceholderData]);
   // A read that failed drops its placeholder: the copy stays on screen until the desk answers.
   const held = (messages.data ?? (messages.isError ? last : undefined)) as ChatEvent[] | undefined;
@@ -87,6 +88,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const live = ['starting', 'running'].includes(run.state) && !run.inApp;
   const working = WORKING.includes(run.state);
   const events = useMemo(() => Array.isArray(held) ? held : [], [held]);
+  const cut = messages.isPlaceholderData || !messages.data || olderLeft(run.id, events);
   const interactions = useMemo(() => (snap.interactions || []).filter(item => item.runId === run.id), [snap.interactions, run.id]);
   const options = useChatOptions(run.id, run as OptionRun);
   const pinChat = agent ? pinChatKey('agent', agent.id) : null;
@@ -96,12 +98,12 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     const { items, hasEarlier } = transcript(events, showEarlier);
     const cleared = showEarlier ? '' : events.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
     // Only the newest page of messages is loaded: a question answered before its first message would sit right above the
-    // recent ones and hide the gap, so it waits until "Load earlier messages" brings its part of the chat in.
-    const since = events.length >= limit ? events.reduce((oldest, event) => { const at = String(event.createdAt || ''); return at && (!oldest || at < oldest) ? at : oldest; }, '') : '';
+    // recent ones and hide the gap, so it waits until scrolling up brings its part of the chat in.
+    const since = cut ? events.reduce((oldest, event) => { const at = String(event.createdAt || ''); return at && (!oldest || at < oldest) ? at : oldest; }, '') : '';
     const answered = interactions.filter(item => item.state !== 'pending' && (!cleared || String(item.createdAt || '') >= cleared) && (!since || String(item.answeredAt || item.createdAt || '') >= since)).flatMap(answeredItems);
     const all = [...items, ...answered].sort((left, right) => String(left.at).localeCompare(String(right.at)));
     return { rows: toRows(all), hasEarlier, shells: items.filter((item): item is Step => item.role === 'tool' && (item.tool === 'Bash' || item.tool === 'PowerShell') && Boolean(item.id)) };
-  }, [events, interactions, showEarlier, limit]);
+  }, [events, interactions, showEarlier, cut]);
   const pending = interactions.filter(item => item.state === 'pending');
   const replies = useMemo(() => rows.flatMap(row => row.kind === 'item' && row.item.role === 'agent' ? [{ id: row.item.uid || String(row.item.at), text: row.item.text }] : []), [rows]);
   const voiceMode = useVoiceMode(run.id);
@@ -111,7 +113,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
 
   // A sent message shows at once with its state, and goes once the saved copy is in the chat.
   // One for one, oldest first: "ok" sent twice waits for two saved copies, not one.
-  const waiting = useMemo(() => stillSending(outbox, events, events.length >= limit), [outbox, events, limit]);
+  const waiting = useMemo(() => stillSending(outbox, events, cut), [outbox, events, cut]);
   useEffect(() => { outboxes.set(run.id, waiting); }, [run.id, waiting]);
 
   // The reply as it is written; it leaves when the saved message lands, or 4 s after it ends.
@@ -146,7 +148,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const fresh = async (text: string, ok: string, done: string) => { if (!await askConfirm(text, { ok, danger: false })) return; try { await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); say(done); await refresh(); } catch (error) { say((error as Error).message, true); } };
   const handoff = () => fresh(working ? t('Hand off now? The agent stops, and a new chat starts with your next message and reads a summary of this one.') : t('Hand off to a new chat? The agent starts fresh with your next message and reads a summary of this one.'), t('Hand off'), t('Handed off. Your next message starts a fresh chat.'));
   const unsend = async (sequence: number) => {
-    try { const result = await api<{ seen?: boolean }>(`/runs/${run.id}/messages/${sequence}`, { method: 'DELETE' }); say(result.seen ? t('Unsent. The agent had already read it.') : t('Unsent before the agent read it.')); await refresh(); }
+    try { const result = await api<{ seen?: boolean }>(`/runs/${run.id}/messages/${sequence}`, { method: 'DELETE' }); dropMessage(run.id, sequence); say(result.seen ? t('Unsent. The agent had already read it.') : t('Unsent before the agent read it.')); await refresh(); }
     catch (error) { say((error as Error).message, true); }
   };
   const commands: Command[] = [
@@ -166,6 +168,14 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const [atEnd, setAtEnd] = useState(true);
   const loading = !held && messages.isPending;
   const { onScroll, toEnd } = useFollowEnd(scroller, !loading, setAtEnd, true);
+  // Older messages come in while scrolling up, a page at a time from this computer, also while the agent works. What was
+  // cleared stays behind "Show earlier messages".
+  const olderMark = useRef<HTMLDivElement>(null), hold = useHold(scroller, events);
+  const older = Boolean(messages.data) && !messages.isPlaceholderData && cut && (showEarlier || !hasEarlier);
+  const near = useNear(olderMark, older, events[0], () => loadOlder(run.id, hold));
+  const rowSteps = useCallback((behind: NonNullable<Step['behind']>) => loadSteps(run.id, behind, hold), [run.id, hold]);
+  // At the newest message a long day of work does not pile up on the page.
+  useEffect(() => { if (atEnd && events.length > 800 && !near.busy) shortenChat(run.id, trimmed); }, [atEnd, events, near.busy, run.id]);
 
   const where = agent?.device || t('the other computer');
   const placeholder = t('Message, / for commands, hold Space to talk');
@@ -226,10 +236,10 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
         toEnd={<button type="button" className="to-end" id="to-end" hidden={atEnd} onClick={toEnd} aria-label={t('Go to the newest messages')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg><span className="to-end-new">{t('New messages')}</span></button>}>
         <div ref={content} className="feed-flow" aria-busy={loading}>
           <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }}><CloneStrip snap={snap} run={run} /></span>
-          {events.length >= limit ? <div className="load-earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
+          {older ? <div ref={olderMark} className="load-earlier"><button type="button" className="btn small quiet" onClick={() => void near.run()}>{near.busy ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <LiveWait plan={planOf(headTask, book)} doing={live && activity?.verb ? nowText(activity) : ''} idle={doing ? nowText(doing) : ''} parentId={clone?.parent?.id} cloneId={clone ? agent?.id : undefined} /> : messages.isError && quietError(messages.error) ? <Waiting error={messages.error} retry={() => void messages.refetch({ cancelRefetch: false })} /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="empty"><h2>{title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
-          {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}
+          {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onSteps={rowSteps} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}
           {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="cleared"><span /><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}
           {waiting.map(item => {
             const old = Date.now() - Date.parse(item.at) > 20000, local = !run.remote, off = agent?.status?.state === 'offline';

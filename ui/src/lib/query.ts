@@ -1,7 +1,8 @@
 import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './api';
 import { t } from './i18n';
-import type { ChatEvent } from './chat';
+import { FIRST_PAGE, type ChatEvent } from './chat';
+import { joinNewest, joinOlder, joinSteps, newestOf, pageOf, without, type StepsMark } from './chat-log';
 import type { Snapshot } from './types';
 import { freshen } from './freshen';
 import { staleBuild } from './stale-build';
@@ -34,7 +35,7 @@ export const useSnapshot = () => useQuery(stateQuery);
 // was still loading would start over and lose the open tab.
 export const useKept = () => useQuery({ ...stateQuery, select: desk => Boolean(desk?.kept) }).data ?? false;
 
-// A run's newest messages; "Load earlier" asks for a longer page. The last page stays on screen while the next one loads.
+// A run's newest lines of any kind, for the side panel of a group chat.
 export const messagesQuery = (runId: string, limit: number) => queryOptions({
   queryKey: ['messages', runId, limit],
   queryFn: () => api<ChatEvent[]>(`/runs/${encodeURIComponent(runId)}/messages?limit=${limit}`, { timeout: 15_000 }).then(list => whole(list, Array.isArray(list))),
@@ -42,6 +43,36 @@ export const messagesQuery = (runId: string, limit: number) => queryOptions({
   enabled: Boolean(runId),
   staleTime: 0,
 });
+
+// A chat: its newest page, joined with every older page read so far (lib/chat-log.ts). A change reads only the newest page again.
+// A computer on an older version answers with plain rows: there a longer page is asked for, as before (longer).
+const longer = new Map<string, number>();
+const chatKey = (runId: string) => ['messages', runId, 'chat'];
+const rowsOf = (runId: string, query: string) => api<ChatEvent[]>(`/runs/${encodeURIComponent(runId)}/messages?${query}`, { timeout: 15_000 }).then(list => whole(list, Array.isArray(list)));
+export const chatQuery = (runId: string) => queryOptions({
+  queryKey: chatKey(runId),
+  queryFn: async () => { const since = newestOf(queryClient.getQueryData<ChatEvent[]>(chatKey(runId))), answer = await rowsOf(runId, `limit=${longer.get(runId) || FIRST_PAGE}&talk=1${since ? `&since=${since}` : ''}`); return joinNewest(queryClient.getQueryData<ChatEvent[]>(chatKey(runId)), answer); },
+  ...QUIET,
+  enabled: Boolean(runId),
+  staleTime: 0,
+  structuralSharing: false,
+});
+export const olderLeft = (runId: string, events: ChatEvent[]) => pageOf(events)?.more ?? (events.length > 0 && events.length >= (longer.get(runId) || FIRST_PAGE));
+
+const put = (runId: string, work: (held?: ChatEvent[]) => ChatEvent[] | undefined) => queryClient.setQueryData<ChatEvent[]>(chatKey(runId), work);
+// before: called when the answer is there, right before it goes on screen, to hold the place the person reads.
+export async function loadOlder(runId: string, before: () => void) {
+  const page = pageOf(queryClient.getQueryData<ChatEvent[]>(chatKey(runId)));
+  if (!page) { longer.set(runId, (longer.get(runId) || FIRST_PAGE) + 200); before(); await queryClient.refetchQueries({ queryKey: chatKey(runId) }, { throwOnError: true }); return; }
+  const answer = await rowsOf(runId, `talk=1&before=${page.before}`);
+  before(); put(runId, held => joinOlder(held, answer, page.before));
+}
+export async function loadSteps(runId: string, mark: Pick<StepsMark, 'from' | 'to' | 'read'>, before: () => void) {
+  const answer = await rowsOf(runId, `from=${mark.from}&to=${mark.read ? mark.read - 1 : mark.to}`);
+  before(); put(runId, held => joinSteps(held, answer, mark.from));
+}
+export const dropMessage = (runId: string, sequence: number) => put(runId, held => without(held, sequence));
+export const shortenChat = (runId: string, work: (held: ChatEvent[]) => ChatEvent[]) => put(runId, held => held && work(held));
 
 // The words of a reply while the agent writes it ("partial" on /api/events), before the saved message lands.
 export type LivePart = { runId?: string; text?: string; done?: boolean; tool?: string; eventId?: string; voiceOnly?: boolean };
