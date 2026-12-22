@@ -7,24 +7,20 @@ import { createApp } from '../src/server.js';
 
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
-// Endless rings, pings and shines repainted the page every frame for hours, which kept the page and the drawing process
-// busy at rest (over one core each) and went with the window turning black. They now hold still when nobody uses the
-// window, at once when it is not in front, and run again on the next move. One-shot animations always finish.
-async function withPage(run) {
+async function withPage(run, skin = 'midnight') {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-anim-rest-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
-    await page.addInitScript(() => {
-      localStorage.setItem('rex-desk-skin', 'midnight');
-      globalThis.rexRestMs = 800;
+    await page.addInitScript(skin => {
+      localStorage.setItem('rex-desk-skin', skin);
       globalThis.focused = true;
       Document.prototype.hasFocus = () => globalThis.focused; // a CI browser window may never get focus
-    });
+    }, skin);
     await page.goto(`http://127.0.0.1:${app.server.address().port}/`);
-    await page.waitForFunction(() => document.documentElement.dataset.skin && globalThis.__rexRest, null, { timeout: 30_000 });
+    await page.waitForFunction(() => document.documentElement.dataset.skin && document.querySelector('.rail'), null, { timeout: 30_000 });
     await run(page);
   } finally {
     await browser.close(); await app.close();
@@ -33,88 +29,69 @@ async function withPage(run) {
   }
 }
 
-test('endless animations hold still at rest and when the window is not in front, and run again on input', () => withPage(async page => {
-  const states = () => page.evaluate(() => {
-    const of = id => document.getElementById(id).getAnimations()[0]?.playState;
-    return { ring: of('t-ring'), once: of('t-once'), asleep: of('t-asleep'), rest: document.documentElement.classList.contains('at-rest') };
-  });
-  await page.evaluate(() => {
-    // The page's content policy refuses an inline <style>; a constructed sheet is allowed.
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync('@keyframes t-spin{to{transform:rotate(360deg)}} #t-ring{animation:t-spin 1s linear infinite} #t-once{animation:t-spin 30s linear 1} #t-asleep{animation:t-spin 1s linear infinite} #t-ring.asleep,#t-asleep.asleep{animation-play-state:paused}');
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    for (const id of ['t-ring', 't-once', 't-asleep']) { const el = document.createElement('div'); el.id = id; if (id === 't-asleep') el.className = 'asleep'; el.style.cssText = 'width:20px;height:20px;position:fixed;top:0;left:0'; document.body.append(el); }
-    dispatchEvent(new PointerEvent('pointermove'));
-  });
-  assert.equal((await states()).ring, 'running', 'an endless ring runs while the person uses the window');
-  await page.waitForTimeout(2600);
-  assert.deepEqual(await states(), { ring: 'paused', once: 'running', asleep: 'paused', rest: true }, 'at rest the ring holds still and a one-shot animation still finishes');
-  await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
-  assert.deepEqual(await states(), { ring: 'running', once: 'running', asleep: 'paused', rest: false }, 'the next move runs it again, and a ring the page keeps still (a sleeping agent) stays still');
-  await page.evaluate(() => document.getElementById('t-ring').classList.add('asleep'));
-  assert.equal((await states()).ring, 'paused', 'after a rest the page styles still decide: a ring that falls asleep stops');
-  await page.evaluate(() => document.getElementById('t-ring').classList.remove('asleep'));
-  await page.evaluate(() => { globalThis.focused = false; dispatchEvent(new Event('blur')); });
-  await page.waitForFunction(() => document.documentElement.classList.contains('at-rest'), null, { timeout: 2000 });
-  assert.equal((await states()).ring, 'paused', 'it holds still at once when the window is not in front');
-  await page.evaluate(() => { globalThis.focused = true; dispatchEvent(new Event('focus')); });
-  assert.equal((await states()).ring, 'running');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
-  // The media change can start the ring over once; the sweep holds it still again within a second and a half.
-  await page.waitForFunction(() => document.getElementById('t-ring').getAnimations()[0]?.playState === 'paused', null, { timeout: 3000 }).catch(() => {});
-  assert.equal((await states()).ring, 'paused', 'with reduced motion it never runs');
-}));
+// Rex: the animations looked frozen and choppy. They were held 4 s after the last input and stepped 5 times a second behind another
+// window. They run by themselves, at the screen's own rate and normal speed, for as long as the window can be seen.
+const setUp = page => page.evaluate(() => {
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
+  box.innerHTML = '<div class="item is-working" id="t-row"><span class="avwrap"><span class="av">A</span></span><span class="sub">Working</span></div><div class="item is-waiting"><span class="avwrap"></span></div><button class="win-working"><i></i></button><span class="ch-badge think"><svg></svg></span>'
+    + '<span class="bubble typing"><span class="dots"><i></i></span></span><i class="mini on"></i><i class="spin"></i>';
+  document.body.append(box);
+  // Every endless animation on the page (a sleeping agent's ring is still on purpose): does it run by itself at normal speed, and
+  // does it stand somewhere new on every drawn frame?
+  globalThis.motion = async (ms = 1000) => {
+    // A new or resumed animation stands still until the browser has started it, a few frames on a busy computer: count from there.
+    await Promise.all(document.getAnimations().filter(a => a.pending).map(a => a.ready.catch(() => {}))); await new Promise(requestAnimationFrame);
+    const list = document.getAnimations().filter(a => a.effect.getTiming().iterations === Infinity && !a.effect.target.closest('.is-asleep')), last = list.map(a => Number(a.currentTime)), first = [...last], fresh = list.map(() => 0);
+    let frames = 0; const from = document.timeline.currentTime;
+    while (document.timeline.currentTime - from < ms) { await new Promise(requestAnimationFrame); frames++; list.forEach((a, i) => { if (Number(a.currentTime) !== last[i]) { fresh[i]++; last[i] = Number(a.currentTime); } }); }
+    const passed = document.timeline.currentTime - from;
+    return list.map((a, i) => ({ name: a.animationName, state: a.playState, speed: Math.round(10 * (last[i] - first[i]) / passed) / 10, everyFrame: fresh[i] >= frames * 0.9 }));
+  };
+  globalThis.seen = 'visible';
+  Object.defineProperty(document, 'visibilityState', { get: () => globalThis.seen });
+  globalThis.show = value => { globalThis.seen = value; document.dispatchEvent(new Event('visibilitychange')); };
+});
+const smooth = (list, when) => {
+  assert.ok(list.length >= 8, `${when}: the working motion is on the page (${list.length})`);
+  assert.deepEqual(list.filter(one => one.state !== 'running' || one.speed < 0.8 || one.speed > 1.2 || !one.everyFrame), [], `${when}: all of it runs at normal speed on every frame`);
+};
 
-// Rex could not tell at a glance who was working once he used another app: every ring froze on blur.
-test('motion that means an agent is working goes on with the window not in front and after no input, and stops when hidden', () => withPage(async page => {
-  await page.evaluate(() => {
-    const box = document.createElement('div'); box.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
-    box.innerHTML = '<div class="item is-working" id="t-row"><span class="avwrap"><span class="av">A</span></span><span class="sub">Working</span></div><button class="win-working"><i></i></button><span class="ch-badge think"><svg></svg></span>'
-      + '<span class="bubble typing"><span class="dots"><i></i></span></span><i class="mini on"></i><i class="spin" id="t-spin"></i>';
-    document.body.append(box);
-    // How far each endless animation got in 900 ms.
-    globalThis.moved = async () => {
-      const list = box.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity), before = list.map(a => Number(a.currentTime));
-      await new Promise(done => setTimeout(done, 900));
-      const out = {};
-      list.forEach((a, i) => { const el = a.effect.target; out[(el.id || el.getAttribute('class') || el.parentElement.className) + (a.effect.pseudoElement || '')] = Number(a.currentTime) - before[i] > 100; });
-      return out;
-    };
-    globalThis.seen = 'visible';
-    Object.defineProperty(document, 'visibilityState', { get: () => globalThis.seen });
-    globalThis.show = value => { globalThis.seen = value; document.dispatchEvent(new Event('visibilitychange')); };
-    globalThis.front = value => { globalThis.focused = value; dispatchEvent(new Event(value ? 'focus' : 'blur')); };
-  });
-  const moved = () => page.evaluate(() => globalThis.moved());
-  const atRest = () => page.waitForFunction(() => document.documentElement.classList.contains('at-rest'), null, { timeout: 3000 });
-  const all = value => ({ 'avwrap::before': value, 'avwrap::after': value, sub: value, 'win-working': value, 'ch-badge think': value, dots: value, 'mini on::before': value });
-  await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
-  assert.deepEqual(await moved(), { ...all(true), 't-spin': true }, 'all of it runs while the person uses the window');
-  await atRest();
-  assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'with no input the working motion goes on and the rest holds still');
-  await page.evaluate(() => { globalThis.front(true); globalThis.front(false); });
-  await atRest();
-  assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'the same with another app in front');
-  assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length), 0, 'in steps: nothing asks for every frame');
-  assert.deepEqual(await page.evaluate(async () => { const timer = setInterval(() => dispatchEvent(new PointerEvent('pointermove')), 40); try { return await globalThis.moved(); } finally { clearInterval(timer); } }),
-    { ...all(true), 't-spin': false }, 'the mouse moving over a window that is not in front does not hold it back');
-  // A minimized desktop window, or one closed to the tray, still calls itself visible: the shell tells the page.
+for (const skin of ['midnight', 'cyberpunk', 'sakura', 'christmas']) {
+  test(`every animation runs at normal speed at the screen's rate, idle or behind another window (${skin})`, () => withPage(async page => {
+    await setUp(page);
+    const motion = async () => (await page.evaluate(() => globalThis.motion())).filter(one => one.name !== 'xm-twinkle');
+    await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
+    smooth(await motion(), 'in use');
+    await page.waitForTimeout(10_000);
+    smooth(await motion(), 'after 10 s without input');
+    await page.evaluate(() => { globalThis.focused = false; dispatchEvent(new Event('blur')); });
+    await page.waitForTimeout(2500);
+    smooth(await motion(), 'with another window in front');
+  }, skin));
+}
+
+test('motion stops while nobody can see the window and with reduced motion, and the page styles still decide after', () => withPage(async page => {
+  await setUp(page);
+  const running = () => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length);
   const sight = out => page.evaluate(out => { globalThis.__rexOutOfSight = out; dispatchEvent(new Event('rex-sight')); }, out);
+  await page.evaluate(() => { const once = document.createElement('div'); once.id = 't-once'; document.body.append(once); once.animate([{ opacity: 0 }, { opacity: 1 }], 60_000); });
+  assert.ok(await running() >= 8);
+  // A minimized desktop window, or one closed to the tray, still calls itself visible: the shell tells the page.
   await sight(true);
-  assert.deepEqual(await moved(), { ...all(false), 't-spin': false }, 'out of sight by word of the shell, all of it stops');
-  await sight(false);
-  assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'back in sight, the working motion goes on');
-  await page.evaluate(() => globalThis.show('hidden'));
-  assert.deepEqual(await moved(), { ...all(false), 't-spin': false }, 'hidden or minimized, all of it stops');
-  await page.evaluate(() => globalThis.show('visible'));
-  assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'seen again but still not in front, the working motion goes on');
-  await page.evaluate(() => { document.getElementById('t-row').className = 'item is-asleep'; });
-  assert.equal((await moved())['avwrap::before'], undefined, 'an agent that stopped working has no ring');
-  await page.evaluate(() => { document.getElementById('t-row').className = 'item is-working'; });
+  assert.equal(await running(), 0, 'out of sight by word of the shell, all of it stops');
+  assert.equal(await page.evaluate(() => document.getElementById('t-once').getAnimations()[0].playState), 'running', 'a one-shot animation still finishes');
+  await page.evaluate(() => { const ring = document.createElement('i'); ring.className = 'spin'; document.body.append(ring); });
   await page.waitForTimeout(1700); // the sweep that takes up new motion comes every second and a half
-  assert.equal((await moved())['avwrap::before'], true, 'one that starts while at rest moves too');
+  assert.equal(await running(), 0, 'one that starts meanwhile stops too');
+  await sight(false);
+  smooth(await page.evaluate(() => globalThis.motion()), 'back in sight');
+  await page.evaluate(() => globalThis.show('hidden'));
+  assert.equal(await running(), 0, 'hidden, all of it stops');
+  await page.evaluate(() => globalThis.show('visible'));
+  smooth(await page.evaluate(() => globalThis.motion()), 'seen again');
+  await page.evaluate(() => { document.getElementById('t-row').className = 'item is-asleep'; });
+  assert.equal(await page.evaluate(() => document.querySelector('#t-row .avwrap').getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity).length), 0, 'an agent that stopped working has no ring');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForTimeout(1700);
-  assert.ok(!Object.values(await moved()).includes(true), 'with reduced motion nothing moves');
+  assert.equal(await running(), 0, 'with reduced motion nothing moves');
 }));
