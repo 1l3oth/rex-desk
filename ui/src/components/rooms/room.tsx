@@ -16,7 +16,8 @@ import { badgeOf } from '../../lib/chat-head';
 import { AGENT_TONE, nowText } from '../../classic/rail';
 import { usePanes } from '../../classic/panes';
 import { Picker } from '../picker';
-import { ErrorView } from '../views';
+import { ErrorView, Waiting } from '../views';
+import { quietError } from '../../lib/api';
 import { Composer, type Tag } from '../chat/composer';
 import { FloatPop } from '../chat/float-pop';
 import { DecisionCard } from '../chat/decision';
@@ -41,7 +42,7 @@ const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 
 export function RoomPage({ roomId }: { roomId: string }) {
   const { data: snap, isError, error, refetch } = useSnapshot();
-  if (!snap) return isError ? <ErrorView error={error} reset={() => void refetch()} /> : <RoomSkeleton />;
+  if (!snap) return isError && !quietError(error) ? <ErrorView error={error} reset={() => void refetch()} /> : <>{isError ? <Waiting error={error} retry={() => void refetch()} /> : null}<RoomSkeleton /></>;
   const room = (snap.rooms || []).find(item => item.id === roomId);
   if (!room) return <Stage title={t('Meeting room')}><div className="empty"><h2>{t('That meeting room is gone.')}</h2></div></Stage>;
   return <Room key={room.id} snap={snap} room={room} />;
