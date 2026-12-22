@@ -120,6 +120,8 @@ export class Store extends EventEmitter {
     const nodeFile = path.join(this.directory, 'node.id');
     if (!existsSync(nodeFile)) writeFileSync(nodeFile, this.fresh ? randomUUID() : this.cloud.workspace, { mode: 0o600 });
     this.nodeId = readFileSync(nodeFile, 'utf8').trim() || this.cloud.workspace; this.clock = 0;
+    // How far the cloud was read before: what is written now must come after it, or the other computers read past it.
+    const read = this.get('peers', 'main'); this.sawStamp(read?.chatAt); if (Number(read?.tursoAt)) this.stampAt = Math.max(this.stampAt || 0, Number(read.tursoAt) + 1);
     this.db.exec('CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, id TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)');
     const columns = this.db.prepare('PRAGMA table_info(events)').all().map(column => column.name);
     if (!columns.includes('uid')) this.db.exec('ALTER TABLE events ADD COLUMN uid TEXT');
@@ -190,7 +192,23 @@ export class Store extends EventEmitter {
     try { const result = callback(); this.inTransaction = false; this.db.exec('COMMIT'); return result; }
     catch (error) { this.inTransaction = false; this.db.exec('ROLLBACK'); this.lists?.clear(); throw error; }
   }
-  stamp() { this.clock = (this.clock + 1) % 1679616; this.stampAt = Math.max(Date.now(), this.stampAt || 0); return `${this.stampAt.toString(36).padStart(9, '0')}.${this.clock.toString(36).padStart(4, '0')}.${this.nodeId}`; }
+  // Every shared change carries a stamp, and the newest stamp wins on every computer and in the cloud. So a stamp made here is
+  // always later than every one this computer has seen, whatever its clock says: a change made after reading another one
+  // used to lose to it when both fell in one millisecond, or when this computer's clock was behind.
+  stamp() {
+    this.stampAt = Math.max(Date.now(), this.stampAt || 0); this.clock += 1;
+    if (this.clock >= 1679616) { this.clock = 0; this.stampAt += 1; }
+    return `${this.stampAt.toString(36).padStart(9, '0')}.${this.clock.toString(36).padStart(4, '0')}.${this.nodeId}`;
+  }
+  sawStamp(version) {
+    const [, time, count] = /^([0-9a-z]{9})\.([0-9a-z]{4})(?:\.|$)/.exec(String(version || '')) || []; if (!time) return;
+    const at = parseInt(time, 36), clock = parseInt(count, 36);
+    if (at > (this.stampAt || 0)) { this.stampAt = at; this.clock = Math.max(this.clock, clock); } else if (at === this.stampAt) this.clock = Math.max(this.clock, clock);
+  }
+  // The copy held here can be from before the last start, so its stamp is looked at again before it is changed or removed.
+  sawRecord(kind, key) { this.sawStamp((this.versionRead ||= this.db.prepare("SELECT json_extract(value,'$._v') AS v FROM records WHERE kind=? AND id=?")).get(kind, key)?.v); }
+  // Is the copy here newer than this stamp? A removal straight from another computer has no stamp: then it is not.
+  newerThan(kind, key, version) { return Boolean(version) && String(this.get(kind, key)?._v || '') > String(version); }
   logChange(kind, key, deleted = false) {
     if (!shared(kind, key) || !this.nodeId) return;
     this.db.prepare('DELETE FROM changes WHERE kind=? AND id=?').run(kind, key);
@@ -209,8 +227,9 @@ export class Store extends EventEmitter {
     const check = `merge|${merged.id}|${merged.version}`;
     this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], state: 'open', at: now() });
   }
-  applyRemote(kind, key, value, deleted = false) {
+  applyRemote(kind, key, value, deleted = false, version = '') {
     if (!shared(kind, key)) return { changed: false };
+    this.sawStamp(version); this.sawStamp(value?._v);
     const local = this.get(kind, key);
     if (kind === 'memnote') {
       // Copies of the notes vault that were taken out stay out, and one changed here is not lost to another computer's removal: it is sent again.
@@ -219,7 +238,9 @@ export class Store extends EventEmitter {
     }
     this.remote = true;
     try {
-      if (deleted) { if (local) this.delete(kind, key); return { changed: Boolean(local) }; }
+      // An old removal arriving again never takes away a newer copy. One that counts is passed on with the stamp it was removed with: a new one could beat the same record made again meanwhile.
+      if (deleted && this.newerThan(kind, key, version)) return { changed: false };
+      if (deleted) { if (local) this.delete(kind, key, version); return { changed: Boolean(local) }; }
       if (!value) return { changed: false };
       if (kind === 'memnote' && local) {
         const plan = this.mergeNote?.(local, value);
@@ -285,7 +306,7 @@ export class Store extends EventEmitter {
   put(kind, key, value) {
     if (kind === 'specialist') this.privateAgents = null;
     const noted = this.noteWrite(kind, key);
-    if (shared(kind, key) && !this.remote && this.nodeId) value = { ...value, node: value.node || this.nodeId, _v: this.stamp() };
+    if (shared(kind, key) && !this.remote && this.nodeId) { this.sawRecord(kind, key); value = { ...value, node: value.node || this.nodeId, _v: this.stamp() }; }
     this.transaction(() => {
       this.logChange(kind, key);
       const text = JSON.stringify(value);
@@ -298,15 +319,17 @@ export class Store extends EventEmitter {
     this.emit('change', { kind, id: key });
     return value;
   }
-  delete(kind, key) { if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
+  delete(kind, key, version = '') { if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key); this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key, version); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
   // Many records in one go, one transaction and one change notice: used for thousands of memory notes, where one by one would flood the app and the cloud.
   deleteMany(kind, keys, { cloud = true } = {}) {
     if (!keys.length) return;
+    for (const key of keys) if (shared(kind, key)) this.sawRecord(kind, key);
     this.transaction(() => { const drop = this.db.prepare('DELETE FROM records WHERE kind=? AND id=?'); for (const key of keys) { drop.run(kind, key); this.cacheDrop(kind, key); } this.logChanges(kind, keys, true); if (cloud) this.cloud?.removeMany(kind, keys); });
     this.cloud?.schedule(); this.emit('change', { kind, id: '' });
   }
   putMany(items) {
     this.transaction(() => { for (const kind of new Set(items.map(item => item.kind))) this.logChanges(kind, items.filter(item => item.kind === kind).map(item => item.id)); for (const { kind, id: key, value: given } of items) {
+      if (shared(kind, key) && this.nodeId) this.sawRecord(kind, key);
       const value = shared(kind, key) && this.nodeId ? { ...given, node: given.node || this.nodeId, _v: this.stamp() } : given, text = JSON.stringify(value);
       this.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value').run(kind, key, text);
       this.cloud?.record(kind, key, value); this.cacheSet(kind, key, text);
@@ -367,6 +390,7 @@ export class Store extends EventEmitter {
     return fresh;
   }
   applyChatEvents(rows) {
+    for (const row of rows) this.sawStamp(row.v);
     const touched = new Set();
     this.transaction(() => {
       const known = this.db.prepare('SELECT 1 FROM events WHERE run_id=? AND created_at=? AND kind=? AND value=? LIMIT 1');

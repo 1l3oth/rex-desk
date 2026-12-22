@@ -180,13 +180,14 @@ export class Peers {
   }
   // Removed memory notes arrive by the thousand after a clean-up on another computer: those go in one transaction, and are not sent to the cloud again when they came from it.
   applyAll(changes, { cloud = false } = {}) {
+    for (const change of changes) { this.store.sawStamp(change.v); this.store.sawStamp(change.value?._v); }
     // A note taken out and put back in one packet: only its last change counts.
     const last = new Map(changes.map((change, at) => [`${change.kind}|${change.id}`, at])); changes = changes.filter((change, at) => change.kind !== 'memnote' || last.get(`memnote|${change.id}`) === at);
-    const delivered = [], arrived = [], gone = changes.filter(change => { if (change.kind !== 'memnote' || !change.deleted) return false; const note = this.store.get('memnote', change.id); return note && !this.store.keepsNote?.(note); }).map(change => change.id);
+    const delivered = [], arrived = [], gone = changes.filter(change => { if (change.kind !== 'memnote' || !change.deleted) return false; const note = this.store.get('memnote', change.id); return note && !this.store.keepsNote?.(note) && !this.store.newerThan('memnote', change.id, change.v); }).map(change => change.id);
     if (gone.length > 1) { const drop = () => this.store.deleteMany('memnote', gone, { cloud: !cloud }), copies = this.desk.vaultCopies; if (copies) copies.quietly(drop); else drop(); const taken = new Set(gone); changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id))); }
     for (const change of changes) {
       const value = change.kind === 'roommsg' && change.value ? { ...change.value, tasks: this.desk.rooms.tasksIn(change.value.text) } : change.value;
-      const result = this.store.applyRemote(change.kind, change.id, value, change.deleted);
+      const result = this.store.applyRemote(change.kind, change.id, value, change.deleted, change.v);
       if (result.isNew && change.kind === 'roommsg') delivered.push(value);
       if (result.changed && change.kind === 'peercmd') arrived.push(change.id);
       if (result.changed && change.kind === 'task') this.tasksArrived = true;
