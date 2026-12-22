@@ -1,16 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { quietRunner, testFolder } from './test-desk.js';
 
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
 async function withPage(run, skin = 'midnight') {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-anim-rest-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const { dir, remove } = testFolder('anim-rest');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
@@ -24,8 +22,7 @@ async function withPage(run, skin = 'midnight') {
     await run(page);
   } finally {
     await browser.close(); await app.close();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Windows can hold the folder a moment */ }
+    remove();
   }
 }
 

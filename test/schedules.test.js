@@ -409,6 +409,21 @@ async function hostDesk(name, post) {
   const run = async turns => { try { await turns(); } finally { for (const host of hosts) { clearInterval(host.timer); host.detached = true; } t.desk.live.clear(); } };
   return { t, hosts, journal, waitFor, run };
 }
+// The message the first turn did not take stays due, starts the next turn, and is counted as sent only once that turn took it.
+async function sentByNextTurn({ t, hosts, journal, waitFor }, how) {
+  await waitFor(() => hosts.length === 2, `the ${how} message starts the next turn`);
+  assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', `${how} is not sent`);
+  await t.desk.schedules.tick(at(0, '09:02'));
+  assert.equal(t.item().on, true, 'still due');
+  journal(1, { type: 'event', kind: 'prompt-accepted', data: {} }); journal(1, { type: 'done' });
+  await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
+  assert.equal(t.item().on, false, 'sent once the next turn took it'); assert.equal(hosts.length, 2, 'sent once');
+}
+async function comesBackUnread(host, message) {
+  host.journal(0, { type: 'unread', text: message.text, items: [{ text: message.text, handover: message.handover }] });
+  host.journal(0, { type: 'done' });
+  await sentByNextTurn(host, 'unread');
+}
 
 test('path 10, two Codex steers overlap: the first accepted settles only its own message, the second refused stays due', async () => {
   let steers = 0, acceptFirst, refuseSecond;
@@ -497,7 +512,7 @@ test('path 13, two steers with the same words resolve out of order: each acknowl
 
 test('path 14, an agent in its own process leaves a scheduled message unread: its ticket goes back with it, so a clean end does not count it as sent', async () => {
   const posted = [];
-  const { t, hosts, journal, waitFor, run } = await hostDesk('host-journal', async (route, data) => { if (route === '/inbox') posted.push(data); });
+  const host = await hostDesk('host-journal', async (route, data) => { if (route === '/inbox') posted.push(data); }), { t, hosts, journal, waitFor, run } = host;
   await run(async () => {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
@@ -505,22 +520,14 @@ test('path 14, an agent in its own process leaves a scheduled message unread: it
   await t.desk.schedules.tick(at(0, '09:00'));
   await waitFor(() => posted.some(item => item.text.includes('Ping')), 'the message went over to the agent process');
   assert.ok(posted[0].handover?.tickets?.length, 'it went with its handover');
-  journal(0, { type: 'unread', text: posted[0].text, items: [{ text: posted[0].text, handover: posted[0].handover }] });
-  journal(0, { type: 'done' });
-  await waitFor(() => hosts.length === 2, 'the next turn starts with the unread message');
-  assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'unread is not sent');
-  await t.desk.schedules.tick(at(0, '09:02'));
-  assert.equal(t.item().on, true, 'still due');
-  journal(1, { type: 'event', kind: 'prompt-accepted', data: {} }); journal(1, { type: 'done' });
-  await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
-  assert.equal(t.item().on, false, 'sent once the next turn took it'); assert.equal(hosts.length, 2, 'sent once');
+  await comesBackUnread(host, posted[0]);
   });
 });
 
 test('path 15, a hand-over still on its way to an agent in its own process when its reply ends: refused, it stays due and is not counted as sent', async () => {
   const posted = [];
   let refuse = null;
-  const { t, hosts, journal, waitFor, run } = await hostDesk('host-journal-race', (route, data) => { if (route !== '/inbox') return Promise.resolve(); posted.push(data); return posted.length === 1 ? new Promise((resolve, reject) => { refuse = () => reject(new Error('The reply is over.')); }) : Promise.resolve(); });
+  const host = await hostDesk('host-journal-race', (route, data) => { if (route !== '/inbox') return Promise.resolve(); posted.push(data); return posted.length === 1 ? new Promise((resolve, reject) => { refuse = () => reject(new Error('The reply is over.')); }) : Promise.resolve(); }), { t, hosts, journal, waitFor, run } = host;
   await run(async () => {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
@@ -531,13 +538,7 @@ test('path 15, a hand-over still on its way to an agent in its own process when 
   await new Promise(done => setTimeout(done, 150));
   assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'not sent while the hand-over is still open');
   refuse();
-  await waitFor(() => hosts.length === 2, 'the refused message starts the next turn');
-  assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'refused is not sent');
-  await t.desk.schedules.tick(at(0, '09:02'));
-  assert.equal(t.item().on, true, 'still due');
-  journal(1, { type: 'event', kind: 'prompt-accepted', data: {} }); journal(1, { type: 'done' });
-  await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
-  assert.equal(t.item().on, false, 'sent once the next turn took it'); assert.equal(hosts.length, 2, 'sent once');
+  await sentByNextTurn(host, 'refused');
   });
 });
 
@@ -560,7 +561,7 @@ test('path 16, a hand-over an agent in its own process never confirms (its send 
 
 test('path 17, an agent in its own process took a scheduled message into its inbox, then a general acknowledgment came before it read it: left unread, it still goes back and is not counted as sent', async () => {
   const posted = [];
-  const { t, hosts, journal, waitFor, run } = await hostDesk('host-journal-ack', async (route, data) => { if (route === '/inbox') posted.push(data); });
+  const host = await hostDesk('host-journal-ack', async (route, data) => { if (route === '/inbox') posted.push(data); }), { t, hosts, journal, waitFor, run } = host;
   await run(async () => {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
@@ -570,15 +571,7 @@ test('path 17, an agent in its own process took a scheduled message into its inb
   journal(0, { type: 'event', kind: 'session', data: { sessionId: SESSION } }); journal(0, { type: 'event', kind: 'prompt-accepted', data: {} });
   await new Promise(done => setTimeout(done, 150));
   assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'a general acknowledgment does not count the hand-over');
-  journal(0, { type: 'unread', text: posted[0].text, items: [{ text: posted[0].text, handover: posted[0].handover }] });
-  journal(0, { type: 'done' });
-  await waitFor(() => hosts.length === 2, 'the next turn starts with the unread message');
-  assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'unread is not sent');
-  await t.desk.schedules.tick(at(0, '09:02'));
-  assert.equal(t.item().on, true, 'still due');
-  journal(1, { type: 'event', kind: 'prompt-accepted', data: {} }); journal(1, { type: 'done' });
-  await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
-  assert.equal(t.item().on, false, 'sent once the next turn took it'); assert.equal(hosts.length, 2, 'sent once');
+  await comesBackUnread(host, posted[0]);
   });
 });
 test('a turn\'s start binds only the scheduled messages its prompt carries: one not in it stays waiting for the turn that sends it', async () => {

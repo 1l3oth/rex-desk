@@ -1,18 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { quietRunner, testFolder } from './test-desk.js';
 
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
 // The Water Festival scene drew 15 to 30 frames a second all day, so an idle desk kept a CPU core and the GPU busy.
 // It now animates only while the person uses the window, then keeps its last frame and asks for no more frames.
 test('the Water Festival scene stops drawing while nobody uses the window, and moves again on input', async t => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-waterfest-rest-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const { dir, remove } = testFolder('waterfest-rest');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   // A CI machine has no GPU: software WebGL lets the scene draw there too.
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
@@ -39,7 +37,6 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     assert.ok(awake >= 5, `the scene did not move again after the mouse moved (${awake} frames) ${why}`);
   } finally {
     await browser.close(); await app.close();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Windows can hold the folder a moment */ }
+    remove();
   }
 });

@@ -1,14 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
-import { createApp } from '../src/server.js';
-import { temporary } from './helpers.js';
+import { deskAndBrowser } from './test-browser.js';
+import { needsPage } from './test-desk.js';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const built = existsSync(path.join(root, 'public', 'app', 'index.html'));
 const at = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 const runs = [{ id: 'r-main', role: 'coordinator', main: true, computer: 'pc', state: 'finished', provider: 'claude' }];
 const state = { computer: 'pc', account: { id: 'mine' }, specialists: [{ id: 'main', kind: 'main', name: 'Main agent', runId: 'r-main' }], runs, tasks: [], interactions: [] };
@@ -17,9 +11,7 @@ const long = Array.from({ length: 2000 }, (_, index) => index % 2
   : { kind: 'human-message', text: `Question number ${index}`, createdAt: at(2000 - index), sequence: index + 1 });
 
 async function open(t, { messages, say, phone, snap = state, hash = '#/chat', routes = {} }) {
-  const app = await createApp({ dataDirectory: temporary('new-look-chat'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) });
-  const browser = await chromium.launch();
-  t.after(async () => { await browser.close(); await app.close(); });
+  const { app, browser } = await deskAndBrowser(t, 'new-look-chat');
   const page = await browser.newPage({ viewport: phone ? { width: 390, height: 800 } : { width: 1100, height: 760 } });
   await page.route('**/api/state', route => route.fulfill({ json: snap }));
   for (const [glob, handler] of Object.entries(routes)) await page.route(glob, handler);
@@ -29,14 +21,14 @@ async function open(t, { messages, say, phone, snap = state, hash = '#/chat', ro
   return page;
 }
 
-test('a long chat opens at the newest message, with Load earlier messages above while older ones come in', { skip: !built && 'npm run build:ui first' }, async t => {
+test('a long chat opens at the newest message, with Load earlier messages above while older ones come in', { skip: needsPage }, async t => {
   // A computer on an older version answers with plain rows: the longer page, asked for by itself, stays on its way here.
   const page = await open(t, { messages: route => { const limit = Number(new URL(route.request().url()).searchParams.get('limit')); return limit > 60 ? undefined : route.fulfill({ json: long.slice(-limit) }); } });
   await page.getByText('Reply number 1999').waitFor({ timeout: 20000 });
   await page.locator('.load-earlier button').waitFor({ timeout: 10000 });
 });
 
-test('an old answered question waits above the gap until scrolling up brings its part of the chat in', { skip: !built && 'npm run build:ui first' }, async t => {
+test('an old answered question waits above the gap until scrolling up brings its part of the chat in', { skip: needsPage }, async t => {
   const asked = (id, minutes) => ({ id, runId: 'r-main', state: 'answered', kind: 'question', title: `Asked ${id}`, createdAt: at(minutes), answeredAt: at(minutes), request: { requestedSchema: { properties: { feedback: { type: 'string', title: 'What to change' } } } }, answer: { action: 'accept', content: { feedback: `Said ${id}` } } });
   const snap = { ...state, interactions: [asked('old', 100), asked('new', 10)] };
   let late; const held = new Promise(done => { late = done; });
@@ -50,7 +42,7 @@ test('an old answered question waits above the gap until scrolling up brings its
   await page.getByText('Asked old').first().waitFor({ timeout: 10000 });
 });
 
-test('a sent message shows at once; a failed send puts the text back and says why', { skip: !built && 'npm run build:ui first' }, async t => {
+test('a sent message shows at once; a failed send puts the text back and says why', { skip: needsPage }, async t => {
   let release;
   const held = new Promise(done => { release = done; });
   const page = await open(t, {
@@ -66,7 +58,7 @@ test('a sent message shows at once; a failed send puts the text back and says wh
   assert.equal(await page.locator('.msg.mine.sending').count(), 0);
 });
 
-test('a slow first load shows glass placeholder bubbles, not loading text, and a failed load shows Try again', { skip: !built && 'npm run build:ui first' }, async t => {
+test('a slow first load shows glass placeholder bubbles, not loading text, and a failed load shows Try again', { skip: needsPage }, async t => {
   let fail = true;
   const page = await open(t, { messages: async route => { await new Promise(done => setTimeout(done, 1500)); if (fail) await route.fulfill({ status: 500, json: { error: 'Could not read this chat.' } }); else await route.fulfill({ json: [{ kind: 'agent-text', uid: 'b', text: 'Back again', createdAt: at(1) }] }); } });
   await page.locator('.live-wait .glass-skel').first().waitFor({ timeout: 10000 });
@@ -77,7 +69,7 @@ test('a slow first load shows glass placeholder bubbles, not loading text, and a
   await page.getByText('Back again').waitFor({ timeout: 20000 });
 });
 
-test('on a phone the app opens on the Chats list, like the classic page, and a tap opens the chat', { skip: !built && 'npm run build:ui first' }, async t => {
+test('on a phone the app opens on the Chats list, like the classic page, and a tap opens the chat', { skip: needsPage }, async t => {
   const page = await open(t, { phone: true, messages: route => route.fulfill({ json: [{ kind: 'agent-text', uid: 'a', text: 'Hello', createdAt: at(1) }] }) });
   await page.locator('.chat-shell.show-rail .m-chats').waitFor({ timeout: 20000 });
   await page.locator('.m-chats .m-row').filter({ hasText: 'Rex Agent' }).click();
@@ -85,7 +77,7 @@ test('on a phone the app opens on the Chats list, like the classic page, and a t
   assert.equal(await page.locator('.chat-shell.show-rail').count(), 0, 'the list steps aside for the chat');
 });
 
-test('a chat opened before opens at once from the copy on this computer, then the newest messages come in', { skip: !built && 'npm run build:ui first' }, async t => {
+test('a chat opened before opens at once from the copy on this computer, then the newest messages come in', { skip: needsPage }, async t => {
   let slow = false, release;
   const held = new Promise(done => { release = done; });
   const page = await open(t, { messages: async route => {
@@ -103,7 +95,7 @@ test('a chat opened before opens at once from the copy on this computer, then th
   await page.getByText('Newer reply').waitFor({ timeout: 20000 });
 });
 
-test('a clone chat: shadow badge in the head, its task in the menu, live work while it loads, Hand back and Kill in the menu, Kill asks first', { skip: !built && 'npm run build:ui first' }, async t => {
+test('a clone chat: shadow badge in the head, its task in the menu, live work while it loads, Hand back and Kill in the menu, Kill asks first', { skip: needsPage }, async t => {
   const snap = { ...state,
     specialists: [...state.specialists, { id: 'b1', name: 'Builder', runId: 'r-b1' }, { id: 'c1', name: 'Builder', runId: 'r-c1', shadowOf: 'b1', shadowTask: 't1', status: { state: 'busy' } }],
     runs: [...runs, { id: 'r-b1', computer: 'pc', state: 'finished', provider: 'claude', specialistId: 'b1' }, { id: 'r-c1', computer: 'pc', state: 'running', provider: 'claude', specialistId: 'c1' }],

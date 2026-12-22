@@ -37,7 +37,7 @@ try {
   for (const type of [chromium, webkit, firefox]) takeTurns(type, { onWait });
   // A browser test file waits for its turn before its tests start: a wait inside a test would count toward that test's time limit.
   let browserFile = false;
-  try { browserFile = /^import .+ from 'playwright';?\s*$/m.test(readFileSync(process.argv[1], 'utf8')); } catch { /* not a file */ }
+  try { browserFile = /^import .+ from '(?:playwright|\.\/test-browser\.js)';?\s*$/m.test(readFileSync(process.argv[1], 'utf8')); } catch { /* not a file */ }
   if (browserFile) await takeTurn(undefined, { onWait });
   for (const type of [chromium, webkit, firefox]) {
     const launch = type.launch.bind(type);

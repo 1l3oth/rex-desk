@@ -1,34 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
+import { DEVICES, quietRunner, standBetween, testFolder } from './test-desk.js';
 
 // Rex 12-22, a desk that took 6 minutes to open: "it should load the chat". A window that starts while the desk still opens
 // shows the messages it already had, under one quiet line, and fills in when the desk answers. Only for the same account.
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
-const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-const DEVICES = [
-  { name: 'desktop', device: { viewport: { width: 1280, height: 800 } } },
-  { name: 'phone', device: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: IPHONE } },
-];
 // The page's own line, or the watcher's (public/boot-watch.js) that takes its place: never both.
 const LINE = /Cannot reach your computer\. Showing the last desk|Rex Desk is not answering\. Reconnecting/;
 const shots = process.env.LAST_DESK_SHOTS || '';
 
 // Stands before the desk. While `held`, only the page files and /api/boot answer, as the real server does while a desk opens.
-function gate(target) {
+async function gate(target) {
   const state = { held: false, waiting: [] };
-  const pass = (request, response) => {
-    const upstream = http.request({ host: '127.0.0.1', port: target, method: request.method, path: request.url, headers: request.headers }, reply => { response.writeHead(reply.statusCode, reply.headers); reply.pipe(response); });
-    upstream.on('error', () => response.destroy()); request.pipe(upstream); response.on('close', () => upstream.destroy());
-  };
-  const server = http.createServer((request, response) => { if (state.held && request.url.startsWith('/api/') && request.url !== '/api/boot') state.waiting.push([request, response]); else pass(request, response); });
-  state.open = () => { state.held = false; for (const [request, response] of state.waiting.splice(0)) if (!response.destroyed) pass(request, response); };
-  return new Promise(resolve => { server.listen(0, '127.0.0.1', () => resolve({ state, address: `http://127.0.0.1:${server.address().port}`, close: () => { server.closeAllConnections(); server.close(); } })); });
+  const proxy = await standBetween(target, (request, response, pass) => {
+    if (state.held && request.url.startsWith('/api/') && request.url !== '/api/boot') state.waiting.push(() => { if (!response.destroyed) pass(request, response); });
+    else pass(request, response);
+  });
+  state.open = () => { state.held = false; for (const go of state.waiting.splice(0)) go(); };
+  return { ...proxy, state };
 }
 
 function fill(store, word = '') {
@@ -47,19 +40,19 @@ function fill(store, word = '') {
 }
 
 async function bench(options, body) {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-last-desk-')), saved = { REX_DESK_MEMORY: process.env.REX_DESK_MEMORY, REX_DATA_DIR: process.env.REX_DATA_DIR };
-  process.env.REX_DESK_MEMORY = path.join(dir, 'memory'); process.env.REX_DATA_DIR = path.join(dir, 'data');
+  const { dir, remove } = testFolder('last-desk'), data = process.env.REX_DATA_DIR;
+  process.env.REX_DATA_DIR = path.join(dir, 'data');
   let app, proxy, browser;
   try {
-    app = await createApp({ port: 0, requireAccount: false, runnerFactory, ...(options.single ? { dataDirectory: path.join(dir, 'data') } : {}) });
+    app = await createApp({ port: 0, requireAccount: false, runnerFactory: quietRunner, ...(options.single ? { dataDirectory: path.join(dir, 'data') } : {}) });
     proxy = await gate(app.server.address().port); browser = await chromium.launch();
     const context = await browser.newContext({ ...options.device, serviceWorkers: 'block', ...(shots ? { colorScheme: 'dark' } : {}) });
     await context.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', 'en'); });
     await body({ app, proxy, context });
   } finally {
     await browser?.close(); proxy?.close(); await app?.close?.();
-    for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the desk may still hold a file a moment */ }
+    if (data === undefined) delete process.env.REX_DATA_DIR; else process.env.REX_DATA_DIR = data;
+    remove();
   }
 }
 const says = (page, text, timeout = 30000) => page.locator('#feed-inner, .feed-flow').getByText(text).first().waitFor({ timeout });

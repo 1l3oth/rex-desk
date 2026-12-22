@@ -28,6 +28,14 @@ Most tests are named after the file they cover: `src/waits.js` has `test/waits.t
 | Khmer text | `i18n` |
 | Code map | `map` |
 
+## Shared setup
+
+Do not copy the start of another test. Take it from here:
+
+- `test/test-desk.js`: a throwaway folder (`testFolder`), a shop project, desktop and phone sizes, two ready chats, and a stand-in between the page and the desk.
+- `test/test-browser.js`: a desk with a browser, or an iPhone page through the relay. A file that opens a browser imports this or `playwright` itself, so it waits for its turn.
+- `test/helpers.js`: the settings chip, model lists and a stand-in relay.
+
 ## Slow or flaky
 
 - A file that uses `playwright` starts a real browser. They take turns on one computer, so one can wait minutes. Run it alone.
