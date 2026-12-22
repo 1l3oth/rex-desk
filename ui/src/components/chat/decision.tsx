@@ -83,7 +83,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
         {slides ? <small className="qhint">{t('Pick an answer or type one · Enter for next')}</small> : null}
       </div>
       <div className="qreply" onSubmit={event => event.stopPropagation()}>
-        <Composer embedded chatKey={`ask:${item.id}`} commands={[]} disabled={sending} onSend={reply}
+        <Composer embedded chatKey={`ask:${item.id}`} commands={[]} disabled={sending} onSend={reply} onRemove={form.takeOut}
           placeholder={ask ? t('Write your answer…') : t('Not this way? Tell the agent what you want…')} />
       </div>
     </form>

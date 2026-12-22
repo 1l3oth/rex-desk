@@ -52,6 +52,8 @@ export function useAskForm(item: { id: string; request?: unknown }) {
     files: () => [...new Set(Object.values(latest.current.files).flat())],
     filesOf: (key: string) => latest.current.files[key] || [],
     setFiles: (key: string, files: string[]) => change(current => ({ ...current, files: { ...current.files, [key]: files } })),
+    // Taken out of its box: no question keeps it.
+    takeOut: (path: string) => change(current => ({ ...current, files: Object.fromEntries(Object.entries(current.files).map(([key, files]) => [key, files.filter(file => file !== path)])) })),
     noteOf: (key: string) => draft.notes[key] || '',
     // The words beside picks, for the agent; with more than one question each says which one it is about.
     feedback: () => questions.filter(({ key }) => latest.current.picks[key]?.length && latest.current.notes[key]).map(({ key, field }) => questions.length > 1 ? `${field.title || key}: ${latest.current.notes[key]}` : latest.current.notes[key]).join('\n'),

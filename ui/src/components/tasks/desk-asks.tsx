@@ -9,7 +9,7 @@ import { answerShape, askOutcome, inboxEntries, type Entry } from '../../lib/inb
 import { dropNotes, loadNotes, rewriteStart, saveNotes } from '../../lib/memory-check';
 import { spokenText, type MemoryCheckItem } from '../../lib/chat';
 import type { Interaction, Snapshot } from '../../lib/task-types';
-import { Composer, putBack, seedFiles, type BoxHandle } from '../chat/composer';
+import { Composer, leftIn, putBack, seedFiles, type BoxHandle } from '../chat/composer';
 import { DecisionCard } from '../chat/decision';
 import { useDesk } from './bits';
 import { PicturesPaper } from './desk-pictures';
@@ -20,8 +20,8 @@ const markRead = (id: string) => api('/telegram/inbox/read', { method: 'POST', d
 const runTitle = (snap: Snapshot, runId = '') => { const run = (snap.runs || []).find(item => item.id === runId); const task = run?.taskId ? (snap.tasks || []).find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || (run as { branch?: string } | undefined)?.branch || t`Run ${String(runId).slice(0, 8)}`; };
 
 // The chat's own message box on the desk (L660): words, pasted or dropped pictures and files go to the agent.
-function Write({ box, placeholder, onSend }: { box: Box; placeholder: string; onSend: (text: string, files: string[]) => boolean }) {
-  return <Composer embedded handle={box.handle} chatKey={box.key} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
+function Write({ box, placeholder, onSend, onRemove, noSend }: { box: Box; placeholder: string; onSend: (text: string, files: string[]) => boolean; onRemove?: (path: string) => void; noSend?: boolean }) {
+  return <Composer embedded onRemove={onRemove} noSend={noSend} handle={box.handle} chatKey={box.key} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
 }
 
 type Box = { key: string; handle: React.RefObject<BoxHandle | null>; read: () => { text: string; files: string[] } | null; stop: () => void };
@@ -74,7 +74,7 @@ function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
 
 // Several questions in one ask: one at a time, each with its own tiles. All answers go out together after the last.
 // An approval with fields is said yes to only with its own Yes button. Words in the box mean "not this way", as in the chat,
-// except where the approval asks for words itself ("Which version?"): there they are the answer that Yes takes along.
+// except where the approval asks for words itself ("Which version?"): there they are the answer that Yes takes along, so that box has no arrow.
 function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const form = useAskForm(item), { questions, step } = form, { box, give, say: reply } = useSend(item, '', questions.length > 1 ? `ask:${item.id}:${questions[step].key}` : undefined), desk = useDeskLine(), say = desk.warn;
   const show = (to: number) => { if (questions[to]) seedFiles(questions.length > 1 ? `ask:${item.id}:${questions[to].key}` : `ask:${item.id}`, form.filesOf(questions[to].key)); };
@@ -84,7 +84,14 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const { key, field } = question, picked = form.picks[key] || [];
   const move = (to: number) => { if (desk.busy()) return; desk.pause(); show(to); form.setStep(to); };
   // Each question keeps its files until the whole answer has arrived, so a refused one can still be changed or skipped with them.
-  const leave = (from: HTMLElement) => { if (desk.busy()) return; const inside = box.read(); if (!inside) return; form.setFiles(key, inside.files); give('decline', {}, from, form.files()); };
+  // Words and files left in the box of another question (typed there, then Back) go along too.
+  const leave = (from: HTMLElement) => {
+    if (desk.busy()) return;
+    const inside = box.read(); if (!inside) return;
+    const others = questions.filter(other => other.key !== key).map(other => ({ title: other.field.title || other.key, ...leftIn(`ask:${item.id}:${other.key}`) }));
+    const feedback = others.filter(other => other.text).map(other => `${other.title}: ${other.text}`).join('\n');
+    form.setFiles(key, inside.files); give('decline', feedback ? { feedback } : {}, from, [...form.files(), ...others.flatMap(other => other.files)]);
+  };
   const finish = (decision: string, from?: HTMLElement | null) => {
     const missing = form.missing(); if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
     const feedback = form.feedback(); give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, form.files(), form.filesOf(key));
@@ -111,16 +118,17 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     : optionsOf(field).map(option => ({ key: option.label, label: option.label, note: option.description, pick: true, on: picked.includes(option.label), press: tile => field.multiSelect ? form.setPicks(key, picked.includes(option.label) ? picked.filter(label => label !== option.label) : [...picked, option.label]) : choose(option.label, tile) }));
   const write = (text: string, added: string[]) => {
     if (desk.busy()) return false;
-    if (approval && (!asksWords || number && !Number.isFinite(Number(spokenText(text).text)))) { form.setFiles(key, added); return reply(text, added, form.typed(), form.files()); }
+    if (approval && !asksWords) { form.setFiles(key, added); return reply(text, added, form.typed(), form.files()); }
     if (approval && last) { say(t('Press Yes, go ahead to send this with your yes.')); return false; }
     if (!fill(text, added)) return false;
     go('accept', null); return true;
   };
-  const title = field.title || key, about = title === sheet.text || questions.length === 1 && !field.title ? '' : sheet.text;
+  // An approval keeps its own question in big letters on every step ("Publish the setup guide?"); what it needs to know is the label of the answer.
+  const title = questions.length === 1 && !field.title ? sheet.text : field.title || key, about = title === sheet.text ? '' : sheet.text;
   const ready = field.multiSelect || !question.required || form.answerOf(key), typed = spokenText(form.noteOf(key) || (picked.length ? '' : form.answerOf(key))).text;
   return (
-    <Sheet key={key} {...sheet} text={questions.length === 1 && !field.title ? sheet.text : title} more={about && about !== title ? about : null} step={questions.length > 1 ? t`${step + 1} of ${questions.length}` : ''} tiles={tiles} big={!tiles.length}
-      write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or say no, and why') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} />}
+    <Sheet key={key} {...sheet} text={approval ? sheet.text : title} more={approval ? null : about || null} label={approval && about ? title : ''} step={questions.length > 1 ? t`${step + 1} of ${questions.length}` : ''} tiles={tiles} big={!tiles.length}
+      write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or say no, and why') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} onRemove={form.takeOut} noSend={approval && asksWords} />}
       row={<>{step ? <button type="button" className="yd-quiet" onClick={() => move(step - 1)}>{t('Back')}</button> : null}
         {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => on(event.currentTarget, 'always')}>{t('Always allow')}</button> : null}</>}
       skip={approval ? <button type="button" className="yd-quiet" onClick={event => leave(event.currentTarget)}>{t('No, not now')}</button> : <Skip onSkip={leave} />}
@@ -191,7 +199,7 @@ function MemoryAsk({ item, notes, ...sheet }: SheetProps & { item: Interaction; 
   ];
   // Same place as the message box, but it opens the whole note: what is saved replaces all of it, so it is never typed blind.
   return (
-    <Sheet key={note.field} {...sheet} text={ask} step={step} more={pair ? [note.name, why].filter(Boolean).join('. ') : why} paper={pair ? null : <div className="yd-paper yd-note">{rewriteStart(note)}</div>} tiles={tiles}
+    <Sheet key={note.field} {...sheet} text={ask} step={step} more={pair && note.name ? <>{why}<span className="yd-name">{t('Note')}: <b>{note.name}</b></span></> : why} paper={pair ? null : <div className="yd-paper yd-note">{rewriteStart(note)}</div>} tiles={tiles}
       row={<>{done.length && done.length < notes.length ? <button type="button" className="yd-quiet" onClick={() => { const next = { ...answers }; delete next[done[done.length - 1].field]; keep(next); }}>{t('Back')}</button> : null}
         {more ? <button type="button" className="yd-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Show less') : t('Show all')}</button> : null}</>}
       write={<button type="button" className="yd-writes" onClick={() => setEditing(true)}>{t('Or say it your way')}</button>}
@@ -220,7 +228,7 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
     const mcp = entry.mcp, name = mcp.label || mcp.name;
     const how = mcp.elsewhere ? `${t`Agents cannot use ${name} until you sign in again.`} ${t('Finish sign-in on the computer running Rex Desk.')}` : t`Agents cannot use ${name} until you sign in again. Rex Desk opens your browser and does the rest. Do this on the computer that runs Rex Desk.`;
     const again = async () => { if (busy) return; setBusy(true); try { const { url } = await api<{ url: string }>('/mcp-sign-in/start', { method: 'POST', data: { name: mcp.name } }); window.open(url, '_blank', 'noopener'); } catch (error) { say((error as Error).message, true); } finally { setBusy(false); } };
-    return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), press: () => void again() }]} />;
+    return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), note: t('The sign-in page opens next'), press: () => void again() }]} />;
   }
   if (entry.wake) {
     const path = `/rooms/x/wakes/${entry.wake.id}`;

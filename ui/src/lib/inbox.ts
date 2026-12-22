@@ -22,7 +22,7 @@ function asker(snap: Snapshot, runId = ''): Who {
   const run = (snap.runs || []).find(item => item.id === runId);
   const agents = snap.specialists || [];
   // Only an agent's own chat speaks as the agent; any other run of it shows under the run's title, as in the classic page.
-  const main = run && !run.roomAgent && run.role === 'coordinator' && run.main ? { ...(snap.mainAgent || { id: 'main', kind: 'main' }), name: t('Rex Agent'), projectSlug: 'all projects' } as Agent : null;
+  const main = run && !run.roomAgent && run.role === 'coordinator' && run.main ? { ...(snap.mainAgent || { id: 'main', kind: 'main' }), name: t('Rex Agent'), projectSlug: t('all projects') } as Agent : null;
   const own = run && !run.roomAgent && run.specialistId ? agents.find(item => item.id === run.specialistId && item.runId === run.id) || null : null;
   const room = run?.roomAgent ? agents.find(item => item.id === run.roomAgent) || null : null, who = main || own || room;
   const task = run?.taskId ? (snap.tasks || []).find(item => item.id === run.taskId) : null;
@@ -37,7 +37,7 @@ export function inboxEntries(snap: Snapshot): Entry[] {
     ...(snap.interactions || []).filter(item => item.state === 'pending' && !item.heldBy).map(item => { const who = asker(snap, item.runId); return { id: item.id, kind: 'ask' as const, item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project }; }),
     ...(snap.wakes || []).map(wake => {
       const who = asker(snap, wake.runId), room = (snap.rooms || []).find(item => item.id === wake.roomId);
-      return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || 'a room'}` };
+      return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || t('a room')}` };
     }),
     ...(snap.phones?.pending || []).map(phone => ({ id: `phone:${phone.id}`, kind: 'phone' as const, phone, who: desk, at: phone.createdAt || '', text: t`${phone.name} wants to open your desk`, sub: t('Phone') })),
     ...(snap.mcpExpired || []).map(row => ({ id: `mcp:${row.id}`, kind: 'mcp' as const, mcp: row, who: desk, at: row.at || '', text: t`${row.label || row.name} sign-in expired`, sub: t('Sign-in') })),

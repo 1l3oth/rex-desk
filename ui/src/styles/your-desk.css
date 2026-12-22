@@ -4,7 +4,7 @@
 .feed.yd-feed > .live-reply { display: none; }
 .yd { flex: 1; min-width: 0; min-height: 0; container: yd / size;
   --yd-wood: color-mix(in srgb, var(--ink) 6%, var(--solid, var(--panel))); --yd-tile: var(--solid, var(--panel)); --yd-tile-up: var(--solid, var(--panel));
-  --yd-edge: var(--xm-gold, var(--accent)); --yd-line: color-mix(in srgb, var(--ink) 16%, transparent); }
+  word-break: keep-all; --yd-edge: var(--xm-gold, var(--accent)); --yd-line: color-mix(in srgb, var(--ink) 16%, transparent); }
 html[data-theme=dark] .yd { --yd-tile: color-mix(in srgb, var(--ink) 11%, var(--solid, var(--panel))); --yd-tile-up: color-mix(in srgb, var(--ink) 17%, var(--solid, var(--panel))); }
 html.xmas:not([data-theme=dark]) .yd { --yd-wood: color-mix(in srgb, var(--warn) 11%, var(--solid)); }
 .yd-in { position: relative; height: 100%; display: grid; grid-template-rows: 46% 72px minmax(0, 1fr); grid-template-columns: 290px minmax(0, 1fr); }
@@ -32,15 +32,21 @@ button.yd-agent:hover { filter: brightness(1.12); }
 .yd-say:has(h2) { max-width: 620px; }
 .yd-say h2 { margin: 0; font-size: 33px; font-weight: 650; letter-spacing: -.01em; line-height: 1.22; text-wrap: balance; overflow-wrap: anywhere; }
 .yd-say h2.mid { font-size: 24px; line-height: 1.3; }
+.yd-who span { white-space: nowrap; }
 .yd-who { margin: 0 0 8px; color: var(--muted); font-size: 14.5px; }
 .yd-who :is(b, .head-name) { color: var(--ink); font-weight: 650; font-size: inherit; }
 .yd-rest { margin-top: 10px; color: var(--muted); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .yd-rest.alone { color: var(--ink); }
+.yd-name { display: block; margin-top: 2px; }
+.yd-name b { color: var(--ink); font-weight: 600; }
 .yd-outcome { margin: 0; color: var(--ink); }
 
-/* On the desk's edge: over the line of agents for a moment, never over the question or the answers. */
-.yd-warn { grid-area: 2 / 1 / 3 / 3; z-index: 30; align-self: end; justify-self: center; max-width: min(620px, calc(100% - 32px)); margin: 0 0 6px; padding: 10px 16px; border-radius: 12px; background: var(--bad); color: var(--solid, var(--panel)); font-size: 15px; font-weight: 600; line-height: 1.4; text-align: center; text-wrap: balance; animation: yd-on .2s ease-out; }
+/* On the desk's edge, right above the answers: over the line of agents for a moment, never over the question or the answers. */
+.yd-told { grid-area: 2 / 1 / 3 / 3; z-index: 30; align-self: end; justify-self: center; max-width: min(720px, calc(100% - 32px)); margin: 0 0 6px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.yd-told > * { pointer-events: auto; }
+.yd-warn { margin: 0; padding: 12px 20px; border-radius: 12px; background: var(--bad); color: var(--solid, var(--panel)); font-size: 18px; font-weight: 600; line-height: 1.4; text-align: center; text-wrap: balance; animation: yd-on .2s ease-out; }
 .yd-on { grid-area: 3 / 1 / 4 / 3; z-index: 2; position: relative; min-width: 0; min-height: 0; padding: 4px 64px 24px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; animation: yd-on .25s ease-out; }
+.yd-label { flex: none; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
 .yd-main { flex: 1 1 auto; min-height: 120px; max-height: 222px; display: flex; gap: 14px; }
 .yd-main.with-paper { max-height: 420px; }
 .yd-paper { flex: 1.7 1 0; min-width: 0; margin: 0; border: 1px solid var(--yd-line); border-radius: 14px; background: var(--yd-tile); color: var(--ink); overflow: hidden; }
@@ -132,8 +138,11 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
 .yd-all :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yd-all b { font-size: 13.5px; font-weight: 600; }
 .yd-all small { color: var(--muted); font-size: 12.5px; }
-.yd-undo { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 14px; white-space: nowrap; }
-.yd-undo button { min-height: 32px; padding: 0 8px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.yd-undo { max-width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-radius: 999px; background: var(--ink); color: var(--solid, var(--panel)); font-size: 16px; font-weight: 600; white-space: nowrap; animation: yd-on .2s ease-out; }
+.yd-undo:empty { display: none; }
+.yd-undo > span { min-width: 0; min-height: 48px; display: block; line-height: 48px; overflow: hidden; text-overflow: ellipsis; }
+.yd-undo button { flex: none; min-height: 40px; margin-right: -14px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.yd-undo button:focus-visible { outline: 3px solid var(--solid, var(--panel)); outline-offset: -5px; }
 .stage-head:has(.yd-count) .head-title { overflow: visible; }
 
 @keyframes yd-say { from { opacity: 0; transform: translateX(-14px); } }
@@ -145,10 +154,15 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-say h2 { font-size: 24px; }
   .yd-say h2.mid { font-size: 19px; }
   .yd-on { padding: 4px 16px 16px; gap: 10px; }
-  .yd-main { flex-direction: column; max-height: 290px; gap: 10px; }
+  /* Never smaller than its answers: a short window scrolls, so the message box does not lie over them. */
+  .yd-main { flex-direction: column; flex-shrink: 0; max-height: 290px; gap: 10px; }
   .yd-main.with-paper { max-height: none; }
   .yd-main:has(.long small) { max-height: none; flex: none; }
+  .yd-main:has(.long small) .yd-tiles { grid-auto-rows: minmax(58px, auto); gap: 8px; }
+  .yd-main:has(.long small) .yd-tile { padding: 8px 16px; }
   .yd-tiles, .yd-tiles.many { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(58px, 1fr); gap: 10px; }
+  .yd-tiles.one { flex: none; grid-auto-rows: minmax(88px, auto); }
+  .yd-main:has(.one) { flex: none; }
   .yd-main.with-paper .yd-tiles { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .yd-main.with-paper .yd-tile small { display: none; }
   .yd-main.with-paper .yd-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -157,10 +171,13 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-row textarea::placeholder { white-space: nowrap; }
   .yd-tile { justify-content: center; padding: 12px 16px; }
   .yd-tile b { font-size: 18px; }
-  .yd-tile.long b { margin: auto 0; padding: 0; font-size: 16px; }
+  .yd-tile.long b { margin: auto 0 0; padding: 0; font-size: 16px; line-height: 1.5; }
+  .yd-tile.long small { margin-bottom: auto; }
+  .yd-warn { padding: 10px 16px; font-size: 16px; }
+  .yd-undo button { min-height: 44px; margin-right: -16px; }
   .yd-key { display: none; }
   .yd-tile.on::after { content: "✓"; position: absolute; right: 14px; top: 14px; }
-  .yd-paper { flex: 1 1 200px; min-height: 120px; }
+  .yd-paper { flex: 1 1 120px; min-height: 120px; }
   .yd-quiet { padding: 0 10px; }
   .yd-turn button { width: 44px; height: 44px; }
   .yd-big { max-height: 290px; }
@@ -172,18 +189,12 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-say { max-height: 120px; margin: 0; padding: 12px 24px; }
   .yd-say h2, .yd-say h2.mid { font-size: 18px; }
   .yd-on { padding: 14px 24px 12px; }
+  .yd-main { flex-shrink: 0; }
 }
 @media (max-width: 760px) {
   .stage-head .head-title:has(.yd-count) { flex: 1; flex-direction: row; align-items: center; }
   .yd-count { margin-left: auto; }
   .yd-count > .yd-quiet { min-height: 44px; }
   .yd-all { left: auto; right: 0; }
-  /* In the title row, in place of the count for those seconds: over the desk it would cover an answer or the message box. */
-  .stage-head:has(.yd-undo > *) .yd-count { display: none; }
-  .stage-head:has(.yd-undo > *) .head-title { flex: none; }
-  .stage-head:has(.yd-undo > *) .head-actions { flex: 1; min-width: 0; justify-content: flex-end; }
-  .yd-undo { min-width: 0; }
-  .yd-undo > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .yd-undo button { min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .yd-say, .yd-on, .yd-warn { animation: none; } .yd-agent, .yd-tile, .yd-ok { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .yd-say, .yd-on, .yd-warn, .yd-undo { animation: none; } .yd-agent, .yd-tile, .yd-ok { transition: none; } }

@@ -3475,7 +3475,7 @@
  "Saved on {0}": "រក្សាទុកលើ {0}",
  "Or say no, and why": "ឬបដិសេធ ហើយប្រាប់មូលហេតុ",
  "Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.": "មិនទាន់បានផ្ញើអ្វីទេ៖ ពាក្យរបស់អ្នកនៅក្នុងប្រអប់នៅឡើយ។ ចុចព្រួញដើម្បីផ្ញើ ឬលុបវាចេញសិន។",
- "Nothing was sent: a yes cannot take your words along. Clear the box to say yes, or press the arrow to say no with your words.": "មិនទាន់បានផ្ញើអ្វីទេ៖ ការយល់ព្រមមិនអាចយកពាក្យរបស់អ្នកទៅជាមួយបានទេ។ លុបប្រអប់ដើម្បីយល់ព្រម ឬចុចព្រួញដើម្បីបដិសេធជាមួយពាក្យរបស់អ្នក។",
+ "Nothing was sent: a yes cannot take your words along. Clear the box to say yes, or press the arrow to say no with your words.": "មិនទាន់បានផ្ញើអ្វីទេ៖ ការយល់⁠ព្រមមិនអាចយកពាក្យរបស់អ្នកទៅជាមួយបានទេ។ លុបប្រអប់ដើម្បីយល់⁠ព្រម ឬចុចព្រួញដើម្បីបដិសេធជាមួយពាក្យរបស់អ្នក។",
  "Or say it your way": "ឬសរសេរតាមរបៀបអ្នក",
  "Type a number here.": "សូមវាយលេខនៅទីនេះ។",
  "No, one by one": "ទេ មើលម្ដងមួយៗ",
@@ -3517,5 +3517,8 @@
  "waiting 1 day": "រង់ចាំ 1 ថ្ងៃ",
  "waiting {0} min": "រង់ចាំ {0} នាទី",
  "waiting {0} hours": "រង់ចាំ {0} ម៉ោង",
- "waiting {0} days": "រង់ចាំ {0} ថ្ងៃ"
+ "waiting {0} days": "រង់ចាំ {0} ថ្ងៃ",
+ "a room": "ក្រុមជជែក",
+ "all projects": "គម្រោងទាំងអស់",
+ "The sign-in page opens next": "បន្ទាប់មក ទំព័រចូលគណនីនឹងបើក"
 }

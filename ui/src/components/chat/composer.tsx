@@ -61,6 +61,8 @@ const uploadsOf = (paths: string[]): Upload[] => paths.map(path => ({ name: name
 export const putBack = (chatKey: string, text: string, paths: string[] = []) => { setDraft(chatKey, text); returned.set(chatKey, uploadsOf(paths)); };
 // Files saved with an unfinished answer show in its box again, unless the box already knows better.
 export const seedFiles = (chatKey: string, paths: string[]) => { if (paths.length && !returned.has(chatKey)) returned.set(chatKey, uploadsOf(paths)); };
+// What was left in a box that is not on the screen now.
+export const leftIn = (chatKey: string) => ({ text: (drafts.get(chatKey) || '').trim(), files: (returned.get(chatKey) || []).filter(file => file.path).map(file => file.path) });
 // For a page whose own buttons answer too: what is still in the box, and emptying it once it went along.
 export type BoxHandle = { read: () => { text: string; files: string[]; uploading: boolean }; clear: () => void };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -73,12 +75,13 @@ async function upload(file: File): Promise<Upload> {
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false, handle }: {
+export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false, handle, onRemove, noSend = false }: {
   chatKey: string; placeholder: string; working?: boolean; disabled?: boolean; commands: Command[];
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
   options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
   mentions?: Tag[]; tasks?: Tag[]; top?: React.ReactNode; foot?: React.ReactNode; onKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean; handle?: React.Ref<BoxHandle>;
+  /** A file was taken out: whoever keeps the files of this box forgets it too. */ onRemove?: (path: string) => void; /** The page's own button sends what is in the box. */ noSend?: boolean;
 }) {
   const say = useUi(state => state.say);
   const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -222,7 +225,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
       if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
     }} />;
   const voiceAndSend = <><MicButton onStart={live.onStart} onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
-    <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}>{ICON.up}</button></>;
+    {noSend ? null : <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}>{ICON.up}</button>}</>;
   const filePicker = <input ref={picker} type="file" id={embedded ? undefined : 'file-input'} multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />;
 
   return (
@@ -235,7 +238,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
             <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
               {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <span>{ICON.file}</span>}
               <span className="nm">{file.name}</span>{file.path ? null : <span className="sp" />}
-              <button type="button" aria-label={t('Remove')} onClick={() => { returned.delete(chatKey); setFiles(current => current.filter((_, at) => at !== index)); }}>×</button>
+              <button type="button" aria-label={t('Remove')} onClick={() => { returned.delete(chatKey); setFiles(current => current.filter((_, at) => at !== index)); if (file.path) onRemove?.(file.path); }}>×</button>
             </span>
           ))}
         </div>

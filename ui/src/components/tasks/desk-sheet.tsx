@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { waited, type Entry } from '../../lib/inbox';
 import { splitAsk } from '../../lib/desk-line';
@@ -32,7 +32,7 @@ function Tiles({ tiles, first }: { tiles: Tile[]; first: number }) {
     return () => removeEventListener('keydown', key);
   }, []);
   return (
-    <div className={`yd-tiles${tiles.length > 4 ? ' many' : ''}`} ref={box} style={{ '--yd-n': Math.min(tiles.length, 4) } as React.CSSProperties}>
+    <div className={`yd-tiles${tiles.length > 4 ? ' many' : tiles.length === 1 ? ' one' : ''}`} ref={box} style={{ '--yd-n': Math.min(tiles.length, 4) } as React.CSSProperties}>
       {tiles.map((tile, index) => (
         <button key={tile.key} type="button" className={`yd-tile${tile.yes ? ' yes' : ''}${tile.on ? ' on' : ''}${typeof tile.label === 'string' && tile.label.length < 40 ? '' : ' long'}`} aria-pressed={tile.pick ? Boolean(tile.on) : undefined}
           onClick={event => { if (!desk.busy()) tile.press(event.currentTarget); }}>
@@ -45,27 +45,28 @@ function Tiles({ tiles, first }: { tiles: Tile[]; first: number }) {
 
 export type SheetProps = {
   entry: Entry; profile?: string; text: string; /** Small words under the question, after its own rest. */ more?: React.ReactNode; step?: string;
-  paper?: React.ReactNode; tiles?: Tile[]; write?: React.ReactNode; big?: boolean; /** Buttons only this question has. */ row?: React.ReactNode; skip?: React.ReactNode; send?: React.ReactNode; children?: React.ReactNode;
+  paper?: React.ReactNode; tiles?: Tile[]; write?: React.ReactNode; big?: boolean; /** What the answer is, when the question above does not say it. */ label?: string; /** Buttons only this question has. */ row?: React.ReactNode; skip?: React.ReactNode; send?: React.ReactNode; children?: React.ReactNode;
 };
 
 // The row under the answers is the same everywhere: your own words, what only this question has, Skip, Later, Send.
 // An approval or shared piece has no Skip: No, not now and Change it already say it, and the agent would hear the same.
 // Later needs someone else in line. A phone, sign-in or room wake-up takes no words: no agent is there to read them.
 // One question: big words beside the agent, and on the desk what it is about, the answers as tiles, and a box for your own words.
-export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, row = null, skip = null, send = null, children = null }: SheetProps) {
-  const desk = useDeskLine(), { head, rest } = splitAsk(text);
+export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, label = '', row = null, skip = null, send = null, children = null }: SheetProps) {
+  const desk = useDeskLine(), named = useId(), { head, rest } = splitAsk(text);
   const later = desk.count > 1 ? <button type="button" className="yd-quiet" onClick={() => { if (!desk.busy()) desk.later(); }} title={t('Let this one wait and take the next')}>{t('Later')}</button> : null;
-  const about = [entry.sub, waited(entry.at), step].filter(Boolean).join(', ');
+  const facts = [waited(entry.at), step].filter(Boolean);
   return (
     <>
       <div className="yd-say" aria-live="polite">
-        <p className="yd-who">{profile ? <button type="button" className="head-name" onClick={() => openProfile(profile)} title={t`Open ${entry.who.name}'s profile`}>{entry.who.name}</button> : <b>{entry.who.name}</b>}{about ? `, ${about}` : ''}</p>
+        <p className="yd-who">{profile ? <button type="button" className="head-name" onClick={() => openProfile(profile)} title={t`Open ${entry.who.name}'s profile`}>{entry.who.name}</button> : <b>{entry.who.name}</b>}{entry.sub ? `, ${entry.sub}` : ''}{facts.map(fact => <Fragment key={fact}>, <span>{fact}</span></Fragment>)}</p>
         {head ? <h2 className={head.length > 70 ? 'mid' : ''}>{head}</h2> : null}
         {rest ? <div className={`yd-rest md${head ? '' : ' alone'}`} dangerouslySetInnerHTML={{ __html: markdown(rest) }} /> : null}
         {more ? <div className="yd-rest">{more}</div> : null}
       </div>
-      <div className="yd-on">
+      <div className="yd-on" role={label ? 'group' : undefined} aria-labelledby={label ? named : undefined}>
         {children}
+        {label ? <p className="yd-label" id={named}>{label}</p> : null}
         {paper || tiles.length ? <div className={`yd-main${paper ? ' with-paper' : ''}`}>{paper}{tiles.length ? <Tiles tiles={tiles} first={1} /> : null}</div> : null}
         {big && write ? <div className="yd-big">{write}</div> : null}
         <div className="yd-row">{!big && write ? <div className="yd-write">{write}</div> : <span className="yd-gap" />}{row}{skip}{later}{send}</div>

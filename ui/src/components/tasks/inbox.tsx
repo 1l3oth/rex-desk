@@ -129,13 +129,13 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause, warn };
   const standing = settled ? [settled] : line;
   return (
-    <Stage feature="needs-you" title={t('Needs you')} chips={line.length ? <WholeLine snap={snap} line={line} bring={bring} /> : null} top actions={<Undo />} feedClass="yd-feed">
+    <Stage feature="needs-you" title={t('Needs you')} chips={line.length ? <WholeLine snap={snap} line={line} bring={bring} /> : null} top feedClass="yd-feed">
       <DeskContext.Provider value={desk}>
         <div className="yd" ref={measure}>
           <div className={`yd-in${front ? '' : ' clear'}`}>
             {front && box ? <Crowd snap={snap} line={standing} box={box} bring={bring} leaving={leaving} /> : null}
             <div className="yd-top" aria-hidden="true"><svg preserveAspectRatio="none" viewBox="0 0 100 100"><path className="yd-wood" d="M0 9 Q50 -7 100 9 V100 H0Z" /><path className="yd-edge" d="M0 9 Q50 -7 100 9" vectorEffect="non-scaling-stroke" /></svg></div>
-            {front && warning.id === front.id ? <p className="yd-warn" role="alert">{warning.text}</p> : null}
+            <div className="yd-told">{front && warning.id === front.id ? <p className="yd-warn" role="alert">{warning.text}</p> : null}<Undo /></div>
             {front ? <FrontAsk key={front.id} snap={snap} entry={front} profile={profileOf(snap, front)} onDone={settled ? () => setSettledId('') : undefined} />
               : <div className="yd-clear"><h2>{t('Your desk is clear')}</h2><p>{t('Everyone is back at work. New questions come here by themselves.')}</p></div>}
           </div>
