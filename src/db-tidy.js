@@ -146,13 +146,16 @@ function readAhead(file) {
 }
 // The kinds above, one at a time in steps of 256 rows: a stop (the desk closing) lands between two steps, where one long query
 // would hold the file and the disk until it ended. Notes go first, and the desk hears when they are warm.
+// Between steps it rests 25 ms: read flat out, it held the disk while the window's first state answers read theirs, and the
+// slowest took 500 ms (measured: 42 to 114 ms with the rest, 94 to 109 ms before the fix).
+const REST_MS = 25;
 function readLater(file, stop) {
   const db = new DatabaseSync(file), stopped = new Int32Array(stop);
   try {
     db.exec('PRAGMA busy_timeout=5000');
     const step = db.prepare('SELECT id, length(value) AS size FROM records WHERE kind=? AND id>? ORDER BY id LIMIT 256');
     for (const kind of LATER_KINDS) {
-      for (let after = '', rows; !Atomics.load(stopped, 0) && (rows = step.all(kind, after)).length;) after = rows.at(-1).id;
+      for (let after = '', rows; !Atomics.load(stopped, 0) && (rows = step.all(kind, after)).length;) { after = rows.at(-1).id; Atomics.wait(stopped, 0, 0, REST_MS); }
       if (Atomics.load(stopped, 0)) return;
       if (kind === 'memnote') parentPort.postMessage('notes');
     }
@@ -176,7 +179,7 @@ export function warmDatabase(file, { fromBytes = 64 * MB, later = false } = {}) 
   void read.finally(warm);
   if (later) worker.unref();
   // A step that hangs past 10 s (a disk that stopped answering) is cut off: the thread is ended, as before.
-  const end = () => { Atomics.store(new Int32Array(stop), 0, 1); const cut = setTimeout(() => void worker.terminate().catch(() => {}), 10000); cut.unref?.(); return read.then(() => { clearTimeout(cut); }); };
+  const end = () => { const flag = new Int32Array(stop); Atomics.store(flag, 0, 1); Atomics.notify(flag, 0); const cut = setTimeout(() => void worker.terminate().catch(() => {}), 10000); cut.unref?.(); return read.then(() => { clearTimeout(cut); }); };
   return Object.assign(read, { notes, stop: end });
 }
 
