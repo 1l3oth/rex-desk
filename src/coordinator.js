@@ -26,6 +26,7 @@ import { MemoryCheckIn, CHECKIN_HOUR } from './memory-checkin.js';
 import { VaultCopies } from './vault-copies.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
+import { chatCaller } from './agent-control.js';
 import { answerHeldA2a } from './a2a.js';
 import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
@@ -822,9 +823,7 @@ export class Desk {
     const run = runId ? this.store.get('run', runId) : null;
     if (run && (run.role === 'worker' || run.taskId)) throw new Error('A task run cannot remove agents: it works from tracker text, which anyone can write. Ask Rex Agent or the person.');
     if (run?.teamOf) throw new Error('Agents are removed only from a personal chat or a group chat, when the person asks there; not from a team session.');
-    const mainChat = run && run.role === 'coordinator' && ((run.main && !run.roomAgent) || (run.roomAgent === 'main' && run.roomOf));
-    const own = run && run.role === 'specialist' && (run.roomOf ? run.roomAgent : !run.roomAgent && run.specialistId);
-    const caller = mainChat ? { id: 'main', kind: 'main', name: 'Rex Agent' } : (own ? this.store.get('specialist', own) : null);
+    const caller = chatCaller(this.store, runId);
     if (!caller || (caller.kind !== 'main' && !caller.manager)) throw new Error('Only Rex Agent or a manager agent can remove an agent, and only when the person asks. The person can also press Remove on the agent\'s card.');
     const wanted = String(key || '').replace(/^@/, '').trim().toLowerCase();
     if (['main', 'rex agent', 'rex-agent', 'rexagent'].includes(wanted)) throw new Error('Rex Agent cannot be removed.');

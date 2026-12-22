@@ -24,6 +24,28 @@ export function mainOnly(store, runId, what, rest) {
   throw new Error(`Only the main agent, from its own chat, can ${what}. ${rest}`);
 }
 
+const ownerOf = run => run?.roomAgent || run?.specialistId || '';
+export const mayStop = (store, runId, target) => mayUse(store, runId, 'stop or close any run', 'Any other agent only its own. The person can also do it on its screen.', caller => Boolean(target) && ownerOf(target) === caller.id);
+
+// A tool that ends the run it is given: its own is fine. Outside apps share one key, so they may end any outside conversation, never an agent's run.
+export function mayEnd(store, scope, target) {
+  if (target && (target.id === scope.runId || (scope.role === 'external' && !scope.runId && target.external))) return;
+  mayStop(store, scope.runId, target);
+}
+
+// A handoff is cancelled from the chat of the agent that gave it, or by the very run that gave it: a task run never cancels what its agent gave elsewhere.
+export function mayCancel(store, runId, handoff) {
+  const run = store.get('run', runId);
+  if (handoff.managerRunId !== runId && (!run || run.role === 'worker' || run.taskId || run.teamOf)) throw new Error('Only the agent that gave this task, from its own chat, can cancel it. The person can also do it on the task.');
+}
+
+export const mayChangeRoom = (store, runId, room) => mayUse(store, runId, 'change any group chat', 'Any other agent only one it is in. The person can also do it in the group chat.', caller => Boolean(room?.members.includes(caller.id)));
+
+// Task tools bring agents into a group chat too. Naming only agents already in it changes nothing there.
+export const mayBringIn = (store, runId, room, agentIds) => { if (room && agentIds.some(id => id && !room.members.includes(id))) mayChangeRoom(store, runId, room); };
+
+export const mayDeleteRoom = (store, runId) => mayUse(store, runId, 'delete a group chat', 'The person can also do it in the group chat.');
+
 // project: true for a setting every agent of the project follows, which an agent cannot set as its own.
 export function mayChange(store, runId, target, { project = false } = {}) {
   const caller = chatCaller(store, runId);

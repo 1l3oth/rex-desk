@@ -233,6 +233,7 @@ export class ShadowClones {
     const clone = this.store.get('specialist', cloneId);
     if (!clone?.shadowOf) throw new Error('That is not a clone.');
     const parent = this.store.get('specialist', clone.shadowOf);
+    if (caller?.shadowOf) throw new Error('A clone cannot stop a clone. Only Rex Agent, a manager agent or the agent it was cloned from can.');
     if (caller && parent) this.checkCaller(caller, parent);
     if (!this.here(clone)) return { ...this.elsewhere(clone.node, { op: 'kill', clone: clone.id, by }), killed: '', agent: parent?.name || '', task: this.store.get('task', clone.shadowTask)?.taskNumber || '' };
     for (const run of this.store.list('run').filter(item => item.specialistId === clone.id)) {
