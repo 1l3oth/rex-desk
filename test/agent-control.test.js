@@ -87,3 +87,48 @@ test('no agent changes Rex Agent', async () => {
   assert.throws(() => mayChange(store, boss.runId, store.get('specialist', 'main')), /No agent changes Rex Agent/);
   assert.equal(JSON.stringify(store.get('specialist', 'main')), before);
 });
+
+// Each tool: a call on something that is not the caller's, and what it must leave alone.
+const LIMITED = {
+  desk_room_manage: { args: { roomId: 'team-room', name: 'Taken' }, read: store => store.get('room', 'team-room').name },
+  desk_setting: { args: { setting: 'freshChatAt', value: 150000 }, read: store => store.config().handoffTokens },
+  desk_close_run: { args: { runId: 'stuck' }, read: store => store.get('run', 'stuck').state },
+  desk_set_task_sources: { args: { agent: 'Target', sources: ['local'] }, read: (store, agents) => store.get('specialist', agents.target.id).taskSources },
+};
+const withThings = () => {
+  const made = setup(), { store, agents } = made, createdAt = new Date().toISOString();
+  store.put('room', 'team-room', { id: 'team-room', name: 'Team', members: [agents.target.id, agents.boss.id], createdAt });
+  store.put('room', 'own-room', { id: 'own-room', name: 'Own', members: [agents.builder.id], createdAt });
+  store.put('run', 'stuck', { id: 'stuck', role: 'worker', specialistId: agents.target.id, taskId: 't9', state: 'waiting', createdAt });
+  store.put('run', 'own-stuck', { id: 'own-stuck', role: 'worker', specialistId: agents.builder.id, taskId: 't8', state: 'waiting', createdAt });
+  return made;
+};
+
+for (const [tool, { args, read }] of Object.entries(LIMITED)) test(`${tool}: only Rex Agent and managers use it on what is not their own, and a refusal says who can`, async () => {
+  for (const who of Object.keys(setup().allowed)) {
+    const { store, desk, agents, allowed } = withThings(), before = read(store, agents), { data, error } = await call(desk, allowed[who], 'desk_run', { use: tool, input: args });
+    assert.ok(data, `${who}: ${error}`); assert.notDeepEqual(read(store, agents), before, `${who} changed it`);
+  }
+  const { store, desk, agents, refused } = withThings(), before = read(store, agents);
+  for (const [who, scope] of Object.entries(refused)) {
+    assert.match((await call(desk, scope, 'desk_run', { use: tool, input: args })).error || '', /Only Rex Agent or a manager agent.*The person can also/, who);
+    assert.deepEqual(read(store, agents), before, `${who} changed nothing`);
+  }
+});
+
+const OWN = {
+  desk_room_manage: { args: { roomId: 'own-room', name: 'Renamed' }, done: store => store.get('room', 'own-room').name === 'Renamed' },
+  desk_close_run: { args: { runId: 'own-stuck' }, done: store => store.get('run', 'own-stuck').state === 'stopped' },
+  desk_set_task_sources: { args: { sources: ['local'] }, done: (store, agents) => store.get('specialist', agents.builder.id).taskSources?.[0] === 'local' },
+};
+for (const [tool, { args, done }] of Object.entries(OWN)) test(`${tool}: a worker agent keeps what is its own in its chat, but its task run and its helper do not`, async () => {
+  const { store, desk, agents, refused } = withThings(), createdAt = new Date().toISOString();
+  store.put('run', 'builder-task', { id: 'builder-task', role: 'worker', specialistId: agents.builder.id, taskId: 't8', state: 'running', createdAt });
+  store.put('run', 'builder-helper', { id: 'builder-helper', role: 'helper', parentRunId: 'builder', state: 'running', createdAt });
+  for (const [role, runId] of [['worker', 'builder-task'], ['helper', 'builder-helper']]) {
+    assert.match((await call(desk, { role, runId }, 'desk_run', { use: tool, input: args })).error || '', /Only Rex Agent or a manager agent/, role);
+    assert.ok(!done(store, agents), `${role} changed nothing`);
+  }
+  const { error } = await call(desk, refused['a worker agent'], 'desk_run', { use: tool, input: args });
+  assert.ok(done(store, agents), error);
+});

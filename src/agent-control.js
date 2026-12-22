@@ -10,6 +10,13 @@ export function chatCaller(store, runId) {
   return agent && !agent.shadowOf ? agent : null;
 }
 
+// Rex Agent and managers may do it for all; any other agent only where own(agent) holds. rest: what others may do, and where the person does it.
+export function mayUse(store, runId, what, rest, own = () => false) {
+  const caller = chatCaller(store, runId);
+  if (caller && (caller.kind === 'main' || caller.manager || own(caller))) return caller;
+  throw new Error(`Only Rex Agent or a manager agent, from its own chat, can ${what}. ${rest}`);
+}
+
 // project: true for a setting every agent of the project follows, which an agent cannot set as its own.
 export function mayChange(store, runId, target, { project = false } = {}) {
   const caller = chatCaller(store, runId);

@@ -14,7 +14,7 @@ import { toolsOff, runAgentId, useIsOff } from './market.js';
 import { browserChoice, OBSCURA_TOOLS } from './agent-browser.js';
 import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
-import { mayChange } from './agent-control.js';
+import { mayChange, mayUse } from './agent-control.js';
 import { AI_PROVIDERS } from './codex.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
@@ -375,10 +375,11 @@ export function createMcp(desk, scope) {
       return { content: [{ type: 'image', data: readFileSync(shot.path).toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: JSON.stringify({ width: shot.width, height: shot.height, note: 'Positions in this picture go to desk_computer with fromScreenshot: true.' }) }] };
     } catch (error) { return { ...reply({ error: error.message }), isError: true }; }
   });
-  tool('desk_room_manage', 'Change a group chat the way the person asks: add agents, remove agents, or rename it. Do it at once and say in one line what changed. Without roomId it is the group chat you are answering in.',
+  tool('desk_room_manage', 'Change a group chat the way the person asks: add agents, remove agents, or rename it. Rex Agent and manager agents may change any group chat; any other agent only one it is in. A task run or helper never can. Do it at once and say in one line what changed. Without roomId it is the group chat you are answering in.',
     { roomId: z.string().optional(), add: z.array(z.string()).max(12).optional().describe('Agent names or handles to add.'), remove: z.array(z.string()).max(12).optional().describe('Agent names or handles to remove.'), name: z.string().min(1).max(80).optional().describe('New name for the room.') },
     input => {
       const run = scope.runId ? desk.store.get('run', scope.runId) : null, roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || '';
+      mayUse(desk.store, scope.runId, 'change any group chat', 'Any other agent only one it is in. The person can also do it in the group chat.', caller => Boolean(roomId) && desk.rooms.room(roomId).members.includes(caller.id));
       if (!roomId) throw new Error('Pass roomId (see desk_rooms).');
       const find = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); if (['rex', 'rex agent', 'main'].includes(key)) return 'main'; const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent.id; };
       const added = (input.add || []).map(find), removed = (input.remove || []).map(find);
@@ -388,9 +389,10 @@ export function createMcp(desk, scope) {
       const room = desk.rooms.room(roomId);
       return { room: room.name, members: room.members.map(id => desk.rooms.member(id).name), added: added.length, removed: removed.length };
     });
-  tool('desk_setting', 'Change a Rex Desk setting when the person asks. "freshChatAt": when a chat holds this many tokens after a reply it is compacted in place, same chat (Settings, Agents, "Compact a chat at"): 150000, 200000, 300000, or 0 for Off. Tell the person in one line what changed.',
+  tool('desk_setting', 'Rex Agent and manager agents only: change a Rex Desk setting when the person asks. "freshChatAt": when a chat holds this many tokens after a reply it is compacted in place, same chat (Settings, Agents, "Compact a chat at"): 150000, 200000, 300000, or 0 for Off. Tell the person in one line what changed.',
     { setting: z.enum(['freshChatAt']), value: z.union([z.literal(150000), z.literal(200000), z.literal(300000), z.literal(0)]) },
     input => {
+      mayUse(desk.store, scope.runId, 'change this setting', 'It counts for every agent. The person can also do it in Settings, Agents.');
       const saved = desk.store.saveConfig({ ...desk.store.publicConfig(), handoffTokens: input.value });
       return { setting: input.setting, value: saved.handoffTokens, shown: saved.handoffTokens ? `${saved.handoffTokens / 1000}k` : 'Off' };
     });
@@ -468,6 +470,7 @@ export function createMcp(desk, scope) {
     input => {
       const self = agentOf(), key = String(input.agent || '').replace(/^@/, '').toLowerCase();
       const target = key ? desk.specialists.list().find(item => [item.id, item.name, item.slug].some(field => String(field || '').toLowerCase() === key)) : self;
+      mayUse(desk.store, scope.runId, 'set where any agent takes its tasks from', 'Any other agent only its own. The person can also do it on the agent\'s card.', caller => caller.id === target?.id);
       if (!target) throw new Error(key ? `No agent "${input.agent}".` : 'Name the agent.');
       if (target.id !== self?.id) mayChange(desk.store, scope.runId, target);
       const updated = desk.specialists.update(target.id, { taskSources: input.sources }); return { agent: updated.name, sources: desk.specialists.sourceNames(updated) };
@@ -542,7 +545,8 @@ export function createMcp(desk, scope) {
     { path: z.string().min(3).describe('Absolute path of the picture file.'), confirmed: z.literal(true).describe('True only when the person said this picture is them.') },
     input => { const result = desk.memory.setPhotoFrom(input.path); desk.store.event(scope.runId || '', 'profile-photo-set', { path: input.path }, true); desk.store.emit?.('change', { kind: 'profile' }); return result; });
   tool('desk_second_brain', 'Record where the person\'s second brain (notes vault) is and how they want agents to use it, after asking them. Every agent then reads and updates it.', { path: z.string().min(2), how: z.string().max(800).optional() }, input => desk.memory.setSecondBrain(input));
-  tool('desk_close_run', 'Close a stuck run that is not working, so its task can get a new run. Use it only on a run of your own task, after you checked it is stuck (not working, nothing waiting for the person). Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { const target = desk.run(input.runId); if (desk.live.has(target.id)) throw new Error('That run is working right now. Ask the person to stop it.'); return desk.stop(target.id); });
+  tool('desk_close_run', 'Close a stuck run that is not working, so its task can get a new run. Rex Agent and manager agents may close any; any other agent only its own runs, from its own chat. Use it only after you checked it is stuck (not working, nothing waiting for the person). Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { mayUse(desk.store, scope.runId, 'close any run', 'Any other agent only its own. The person can also press Close run on its screen.', caller => { const run = desk.store.get('run', input.runId); return Boolean(run) && (run.roomAgent || run.specialistId) === caller.id; });
+    const target = desk.run(input.runId); if (desk.live.has(target.id)) throw new Error('That run is working right now. Ask the person to stop it.'); return desk.stop(target.id); });
   tool('desk_confirm_workflow', 'Record that the person checked the workflow of a project (after the first task you finished there and saved their answers with desk_learn_workflow). They are not asked again.', { project: z.string().min(1) }, input => desk.memory.confirmWorkflow(input.project));
   tool('desk_learn_workflow', 'Save one short rule about how work is done on a project, learned from what the person said or corrected (branch, pull request target, testing, sign-in, review, what never to touch). Every agent on that project gets it from now on. English, no secrets.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), rule: z.string().min(5).max(300), replaces: z.string().max(240).optional().describe('Words from an older rule this one replaces; that rule is removed.') }, input => { requireEnglish(input.rule, 'the rule'); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const agent = myAgent(); return desk.memory.learnWorkflow(project, input.rule, { replaces: input.replaces, by: agent?.name || 'agent' }); });
   tool('desk_workflow', 'Read how the person wants work done on a project: the rules agents learned from them.', { project: z.string().min(1) }, input => ({ text: desk.memory.workflow(input.project) || 'Nothing learned yet for this project.' }));
