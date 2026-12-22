@@ -142,6 +142,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Tasks, projects, and files
 
 - `src/local-tasks.js`: Rex Desk's own tasks, steps, and lanes
+- `src/agent-control.js`: who may change an agent through the agent tools (Rex Agent, managers, an agent itself)
 - `src/task-order.js`: check every task change passes
 - `src/providers.js`: sync from Flow, Morningmate, and other trackers
 - `src/connectors.js`: tracker definitions and saved connections
