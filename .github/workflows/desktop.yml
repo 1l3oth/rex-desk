@@ -205,28 +205,28 @@ jobs:
         env:
           CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
         run: node desktop/certum-login.mjs --env
-      # Logs SimplySign Desktop in with no person present: the same action, pinned to one reviewed commit, that other
-      # projects sign their Windows builds with. It types the e-mail and the one-time code into SimplySign's login window
-      # and waits until the certificate is in CurrentUser\My.
-      - name: Log SimplySign Desktop in
-        id: certum
+      # Logs SimplySign Desktop in with no person present, with the login script other projects sign their Windows builds with,
+      # pinned to one reviewed commit. Only its script runs, not the whole action: the action prints the certificate's name and
+      # hands it to every later step, and this log is public.
+      - name: Get the SimplySign login script
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
-        uses: jay0lee/certum-cloud-code-sign@a3324503499c49090869856eeeecfe95fb613d87 # v1
+        uses: actions/checkout@v4
         with:
-          username: ${{ secrets.CERTUM_USERNAME }}
-          totp_secret: ${{ env.CERTUM_TOTP_SECRET }}
-          totp_algorithm: ${{ env.CERTUM_TOTP_ALGORITHM }}
-          totp_digits: ${{ env.CERTUM_TOTP_DIGITS }}
-          totp_period: ${{ env.CERTUM_TOTP_PERIOD }}
-          cert_sha1: ${{ secrets.CERTUM_CERT_SHA1 }}
-          wait_for_cert_timeout: '120'
-      - name: Turn signing on for the build
+          repository: jay0lee/certum-cloud-code-sign
+          ref: a3324503499c49090869856eeeecfe95fb613d87 # v1
+          path: simplysign-login
+          persist-credentials: false
+      - name: Log SimplySign Desktop in
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
         shell: pwsh
+        env:
+          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
         run: |
-          "REXDESK_SIGN=1" >> $env:GITHUB_ENV
-          "REXDESK_SIGN_THUMBPRINT=${{ steps.certum.outputs.cert-thumbprint }}" >> $env:GITHUB_ENV
-          "REXDESK_SIGNTOOL=${{ steps.certum.outputs.signtool-path }}" >> $env:GITHUB_ENV
+          $env:CERTUM_APP_PATH = $env:SIMPLYSIGN_EXE
+          node simplysign-login/scripts/auth.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node desktop/certum-login.mjs --ready
       # stage.mjs copies this Node and the server into the payload; tauri build packs it into the installer.
       - run: npm run build -- --bundles ${{ matrix.bundle }}
         working-directory: desktop
@@ -235,11 +235,7 @@ jobs:
           REX_OFFICIAL_BUILD: ${{ github.repository == '1l3oth/rex-desk' && '1' || '' }}
       - name: Check the Windows signatures
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
-        shell: pwsh
-        run: |
-          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1
-          $files = @('desktop/src-tauri/target/release/rex-desk.exe') + (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe, desktop/src-tauri/target/release/bundle/msi/*.msi).FullName
-          foreach ($file in $files) { & $signtool.FullName verify /pa /v $file; if ($LASTEXITCODE) { throw "Not signed: $file" } }
+        run: node desktop/check-signed.mjs desktop/src-tauri/target/release
       # Linux: every package gets a detached GPG signature (.asc) and the SHA256SUMS list is signed too, with the Rex Desk
       # release key (LINUX_GPG_PRIVATE_KEY, LINUX_GPG_PASSPHRASE). Its public key is desktop/keys/rex-desk-linux.asc and
       # ships beside them. Without the secrets (forks, pull requests) the packages build unsigned and the run still passes.
