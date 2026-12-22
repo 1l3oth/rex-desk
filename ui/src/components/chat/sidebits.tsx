@@ -13,7 +13,7 @@ const ICONS: Record<string, ReactNode> = {
   connectors: <><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 0 1-10 0z" /><path d="M12 16v4" /></>,
   terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M7.5 10l3 2.5-3 2.5M13 15h4" /></>,
 };
-export type SideTab = { id: string; label: string; icon?: string; count?: number; owed?: boolean; group?: string };
+type SideTab = { id: string; label: string; icon?: string; count?: number; owed?: boolean; group?: string };
 export function SideTabs({ tabs, current, onPick, close }: { tabs: SideTab[]; current: string; onPick: (id: string) => void; close?: ReactNode }) {
   return (
     <div className="side-head stabs" role="toolbar">
@@ -48,7 +48,7 @@ export function Crew({ tasks, taskCount, subs, subCount, empty }: { tasks: React
   );
 }
 export const SideEmpty = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => <div className="side-body"><div className="side-empty">{icon}<p>{children}</p></div></div>;
-export const TEAM_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3" /><circle cx="5.5" cy="17" r="2.5" /><circle cx="18.5" cy="17" r="2.5" /><path d="M10.5 9.6 7 14.6M13.5 9.6 17 14.6" /></svg>;
+const TEAM_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3" /><circle cx="5.5" cy="17" r="2.5" /><circle cx="18.5" cy="17" r="2.5" /><path d="M10.5 9.6 7 14.6M13.5 9.6 17 14.6" /></svg>;
 
 // Sub-agents an agent started, read from its chat events. Each keeps its open or closed state across redraws.
 export type SubAgent = Sub & { who?: string; runId?: string };

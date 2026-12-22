@@ -19,7 +19,7 @@ type Snap = Snapshot & { usage?: Usage[]; config?: { provider?: string; models?:
 const toast = (text: string, bad = false) => useUi.getState().say(text, bad);
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 const snap = () => queryClient.getQueryData<Snap>(['state']);
-export const ACCOUNTS = ['agents-accounts'];
+const ACCOUNTS = ['agents-accounts'];
 const aiKey = (value?: string) => ['codex', 'gemini', 'openrouter'].includes(value || '') ? value! : 'claude';
 const NAMES = (): Record<string, [string, string, string]> => ({ claude: [t('Claude'), t('Claude Code'), t('Claude')], codex: [t('Codex'), t('Codex'), 'ChatGPT'], gemini: [t('Gemini'), t('Gemini'), t('Google')], openrouter: [t('OpenRouter'), t('OpenRouter'), 'OpenRouter'] });
 const LIMITS = (): [string, string][] => [['five_hour', '5 hours'], ['seven_day', t('Week')], ['seven_day_opus', t('Week, Opus')], ['seven_day_sonnet', t('Week, Sonnet')]];
