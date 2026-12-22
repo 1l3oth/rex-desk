@@ -44,7 +44,9 @@ test('an old answered question waits above the gap until scrolling up brings its
   await page.getByText('Reply number 1999').waitFor({ timeout: 20000 });
   await page.getByText('Asked new').first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText('Asked old').count(), 0, 'the question from before the loaded page is not shown on top of the newest messages');
-  await page.locator('#feed').evaluate(feed => { feed.scrollTop = 0; }); late();
+  // With the wheel, as a person does: a move by a script alone is taken back to the newest message.
+  late(); await page.mouse.move(400, 300);
+  for (let turn = 0; turn < 100 && !await page.getByText('Asked old').count(); turn++) { await page.mouse.wheel(0, -1500); await page.waitForTimeout(100); }
   await page.getByText('Asked old').first().waitFor({ timeout: 10000 });
 });
 
