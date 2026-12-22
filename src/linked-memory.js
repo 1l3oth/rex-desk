@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import disk from 'node:fs/promises';
 import path from 'node:path';
 import { looksSecret } from './agent-notes.js';
-import { openDisputes } from './memory-clash.js';
+import { disputeKey, openDisputes } from './memory-clash.js';
 
 export const LAYERS = ['user', 'project', 'manager', 'agent'];
 export const MEMORY_KINDS = ['note', 'entry', 'rule', 'lesson', 'safety', 'howto', 'hub', 'stopped'];
@@ -272,6 +272,6 @@ export function mergeNotes(local, remote) {
   const lineage = [...new Set([local.version, remote.version, ...(local.lineage || []), ...(remote.lineage || [])])].slice(0, VERSIONS * 2);
   const note = { ...local, body: lines.join('\n'), version: randomUUID(), baseVersion: local.version, lineage, updatedAt: now(), by: 'merge' };
   // A quiet join keeps its status: nobody will be asked, so it must not say it waits for the person's OK.
-  const ask = openDisputes({ ...note, status: 'active' }, [local.body, remote.body]).length > 0;
+  const open = openDisputes(note, [local.body, remote.body]), ask = open.length ? disputeKey(open) : '';
   return { take: 'merged', ask, note: { ...note, status: ask && local.status === 'confirmed' ? 'asked' : local.status } };
 }

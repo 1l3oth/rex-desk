@@ -57,6 +57,7 @@ test('a join that holds both sides asks nothing, and keeps the joined note and b
   const quiet = [
     ['the same words', PLANS, 'Intro.', 'Ship on Friday.', '-  Ship on **Friday**'],
     ['each side added its own', PLANS, 'Intro.', 'Intro.\nLikes green tea.', 'Intro.\nWorks at night from home.'],
+    ['a different thing is not liked', PLANS, 'Intro.', 'Likes coffee.', 'Does not like tea.'],
     ['one side only says more', PLANS, 'Intro.', 'Likes tea.', 'Likes tea with milk.'],
     ['an agent\'s own note', { layer: 'agent', scope: 'a-shop', name: 'Now' }, 'Intro.', 'Ship on Friday.', 'Ship on Monday.'],
     ['a project note', { layer: 'project', scope: 'shop', name: 'About' }, 'Intro.', 'Ship on Friday.', 'Ship on Monday.'],
@@ -71,13 +72,21 @@ test('a join that holds both sides asks nothing, and keeps the joined note and b
 });
 
 test('a real disagreement about the person is asked once per note, also when both computers join the same two copies', () => {
-  for (const [here, there] of [['Ship on Friday.', 'Ship on Monday.'], ['Wants dark mode.', 'Wants no dark mode.'], ['ខ្ញុំចូលចិត្តតែក្តៅ', 'ខ្ញុំចូលចិត្តតែត្រជាក់']]) assert.equal(clash(PLANS, 'Intro.', here, there).open.length, 1, here);
+  for (const [here, there] of [['Ship on Friday.', 'Ship on Monday.'], ['Wants dark mode.', 'Wants no dark mode.'], ['ខ្ញុំចូលចិត្តតែក្តៅ', 'ខ្ញុំចូលចិត្តតែត្រជាក់'],
+    ['Likes coffee.', 'Does not like coffee.'], ['Likes coffee.', "Doesn't like coffee."], ['커피를 좋아한다', '커피를 좋아하지 않는다'], ['ខ្ញុំចូលចិត្តកាហ្វេ', 'ខ្ញុំអត់ចូលចិត្តកាហ្វេ'], ['ប្រជុំថ្ងៃសុក្រ', 'ប្រជុំថ្ងៃចន្ទ'], ['Writes code in C++.', 'Writes code in C#.']]) assert.equal(clash(PLANS, 'Intro.', here, there).open.length, 1, here);
   const { a, b, la, mine, id, open } = clash(PLANS, 'Intro.', 'Ship on Friday.', 'Ship on Monday.', 'confirmed');
   assert.equal(la.get(id).status, 'asked'); assert.deepEqual(open[0].choices, ['Ship on Friday.', 'Ship on Monday.']);
   b.applyRemote('memnote', id, mine); // The other computer joins them too, with the sides swapped, and both send their question.
   assert.deepEqual(b.list('memcheck')[0].choices, ['Ship on Monday.', 'Ship on Friday.']);
   for (const [from, to] of [[a, b], [b, a]]) { send(from, to, 'memnote', id); for (const check of from.list('memcheck')) send(from, to, 'memcheck', check.id); }
   assert.equal(a.list('memcheck').length, 1); assert.equal(b.list('memcheck').length, 1);
+});
+
+test('a second disagreement on the same note does not replace the first', () => {
+  const { a, la, lb, b, id } = clash(PLANS, 'Intro.', 'Ship on Friday.', 'Ship on Monday.');
+  send(a, b, 'memnote', id); const joined = la.get(id).body;
+  la.save({ ...PLANS, body: `${joined}\nWants dark mode.` }); lb.save({ ...PLANS, body: `${joined}\nWants light mode.` }); send(b, a, 'memnote', id);
+  assert.equal(a.list('memcheck').filter(item => item.state === 'open').length, 2);
 });
 
 test('memory syncs, except a private agent\'s; Rex Agent\'s memory follows to every computer', () => {

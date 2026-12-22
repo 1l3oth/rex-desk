@@ -4,6 +4,7 @@ import { now } from '../src/store.js';
 import { createApp } from '../src/server.js';
 import { noteId } from '../src/linked-memory.js';
 import { knowledgeGraph, memoryGraph } from '../src/knowledge.js';
+import { rewriteStart } from '../ui/src/lib/memory-check.ts';
 import { temporary } from './helpers.js';
 
 async function desk() {
@@ -92,6 +93,37 @@ test('picking a side of a note over 4,000 characters saves all of it, also from 
   } finally { await close(); }
 });
 
+test('Rewrite starts from the whole note: the joined one, and also on a suggestion card an earlier version put up', async () => {
+  const { app, close } = await desk();
+  try {
+    const { desk: d, store } = app, linked = d.linked, long = Array.from({ length: 30 }, (_, n) => `Fact ${n} about how Rex likes to work, line ${n}.`).join('\n');
+    const joined = linked.save({ layer: 'user', name: 'Plans', body: 'Ship on Monday.\nShip on Friday.\nAllergic to peanuts.' });
+    check(store, 'merge|1', joined.id, ['Ship on Monday.', 'Ship on Friday.\nAllergic to peanuts.']);
+    const idea = linked.write({ agent: 'a-shop', project: 'shop', manager: false }, { layer: 'user', name: 'How Rex works', body: long }, { by: 'Shop agent' });
+    const id = d.checkIn.daily({ at: TEN }), fresh = store.get('interaction', id); assert.ok(long.length > 1000);
+    assert.deepEqual(fresh.memoryCheck.items.map(rewriteStart), [joined.body, long]);
+    const old = fresh.memoryCheck.items.map(({ full, ...item }) => { void full; return item; }); // As an earlier version made it.
+    store.put('interaction', id, { ...fresh, memoryCheck: { items: old } }); await d.checkIn.tidy();
+    const start = store.get('interaction', id).memoryCheck.items.map(rewriteStart); assert.deepEqual(start, [joined.body, long]);
+    d.answer(id, { action: 'accept', content: { q1: start[0].replace('Ship on Monday.\nShip on Friday.', 'Ship on Tuesday.'), q2: `${start[1]}\nOne more.` } });
+    assert.equal(linked.get(joined.id).body, 'Ship on Tuesday.\nAllergic to peanuts.'); assert.equal(linked.get(idea.id).body, `${long}\nOne more.`);
+  } finally { await close(); }
+});
+
+test('two disagreements on one note are asked one after the other; "Yes" closes only the one that was asked, and its twin', async () => {
+  const { app, close } = await desk();
+  try {
+    const { desk: d, store } = app, note = d.linked.save({ layer: 'user', name: 'Plans', body: 'Ship on Monday.\nShip on Friday.\nWants dark mode.\nWants light mode.' });
+    const days = ['Ship on Monday.', 'Ship on Friday.'], looks = ['Wants dark mode.', 'Wants light mode.'];
+    check(store, 'merge|1', note.id, days); check(store, 'merge|2', note.id, [...days].reverse()); check(store, 'merge|3', note.id, looks);
+    const first = store.get('interaction', d.checkIn.daily({ at: TEN })); assert.equal(first.memoryCheck.items.length, 1);
+    d.answer(first.id, { action: 'accept', content: { q1: 'Yes' } });
+    const open = store.list('memcheck').filter(entry => entry.state === 'open').map(entry => entry.id), askedLooks = first.memoryCheck.items[0].check === 'merge|3';
+    assert.deepEqual(open, askedLooks ? ['merge|1', 'merge|2'] : ['merge|3']);
+    const second = store.get('interaction', d.checkIn.daily({ at: new Date('2026-12-23T10:00:00') })); assert.equal(second.memoryCheck.items.length, 1);
+  } finally { await close(); }
+});
+
 test('2,000 needless open questions are closed once, in small steps, with no note changed; a waiting card loses them', async () => {
   const { app, close } = await desk();
   try {
@@ -104,13 +136,14 @@ test('2,000 needless open questions are closed once, in small steps, with no not
     }
     store.putMany(many);
     check(store, 'merge|real', real.id, ['Ship on Monday.', 'Ship on Friday.']);
+    store.put('memcheck', 'merge|early', { ...store.get('memcheck', 'merge|0'), id: 'merge|early', sure: true });
     const item = (field, noteId, id) => ({ field, key: `check:${id}`, noteId, kind: 'merge', check: id, choices: ['cut', 'short'] }), ask = fields => ({ kind: 'question', title: 'Is this right?', request: { requestedSchema: { type: 'object', properties: Object.fromEntries(fields.map(field => [field, { type: 'string', maxLength: 4000 }])), required: [] } } });
     const some = d.beginAsk('main-run', { ...ask(['q1', 'q2']), memoryCheck: { items: [item('q1', notes[0], 'merge|0'), item('q2', real.id, 'merge|real')] } }, { parked: true }).id;
     const none = d.beginAsk('main-run', { ...ask(['q1']), memoryCheck: { items: [item('q1', notes[1], 'merge|1')] } }, { parked: true }).id;
     const before = JSON.stringify([store.list('memnote'), store.list('memversion')]);
 
     const closed = await d.checkIn.tidy();
-    assert.equal(closed, 2000); assert.deepEqual(store.list('memcheck').filter(entry => entry.state === 'open').map(entry => entry.id), ['merge|real']);
+    assert.equal(closed, 2000); assert.deepEqual(store.list('memcheck').filter(entry => entry.state === 'open').map(entry => entry.id).sort(), ['merge|early', 'merge|real'], 'one made by this version waits for its joined note');
     assert.equal(JSON.stringify([store.list('memnote'), store.list('memversion')]), before, 'no note and no version changed');
     const card = store.get('interaction', some);
     assert.deepEqual(card.memoryCheck.items.map(entry => [entry.field, entry.choices]), [['q2', ['Ship on Monday.', 'Ship on Friday.']]], 'what stays is shown whole');

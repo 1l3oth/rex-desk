@@ -2,7 +2,7 @@
 // worth asking. A rule is never questioned for being rarely used; only what is unsure is asked.
 import path from 'node:path';
 import { logElsewhere } from './db-tidy.js';
-import { openDisputes, settle } from './memory-clash.js';
+import { covers, openDisputes, settle } from './memory-clash.js';
 import { nextSize } from './vault-copies.js';
 
 const ANSWER_MAX = 40000;
@@ -12,6 +12,8 @@ const day = (at = new Date()) => `${at.getFullYear()}-${String(at.getMonth() + 1
 const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 const clip = (text, size) => { const plain = String(text || '').replace(/\s+/g, ' ').trim(); return plain.length > size ? `${plain.slice(0, size - 1)}…` : plain; };
 
+// What the card shows, and the whole text Rewrite starts from when that is cut.
+const whole = body => { const text = clip(body, 600); return text === body ? { text } : { text, full: body }; };
 // Worth the person's time: two computers disagree about them and the note still says both. Other kinds of check are asked as they are.
 const worthAsking = (check, note) => Boolean(note) && (check.choices?.length !== 2 || openDisputes(note, check.choices).length > 0);
 // A confirmed note joined by an earlier version was marked as waiting for an OK, though no agent suggested anything.
@@ -52,7 +54,7 @@ export class MemoryCheckIn {
       const field = `q${index + 1}`;
       properties[field] = { type: 'string', title: `${item.question}\n"${clip(item.text, 280)}"`, maxLength: ANSWER_MAX, options: [{ label: 'Yes', description: 'It is right; stop asking.' }, { label: 'No', description: 'It is wrong; agents learn the opposite.' }] };
       const note = this.linked.get(item.noteId);
-      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, text: clip(item.text, 600), ...(clip(item.text, 600) === item.text ? {} : { full: item.text }), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}), ...(item.choices ? { choices: item.choices.map(choice => String(choice || '')) } : {}) });
+      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, ...whole(item.text), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}), ...(item.choices ? { choices: item.choices.map(choice => String(choice || '')) } : {}) });
     });
     const asked = this.desk.beginAsk(runId, { kind: 'question', method: 'desk', title: cardTitle(picked.length), message: 'One card a day for all agents. Pick Yes or No, or type what it should say instead. Anything left is asked again another day.', request: { requestedSchema: { type: 'object', properties, required: [] } }, memoryCheck: { items } }, { parked: true });
     this.store.put('meta', 'memory-checkin', { id: 'memory-checkin', day: today, at: at.toISOString(), interaction: asked.id, count: picked.length });
@@ -69,8 +71,10 @@ export class MemoryCheckIn {
     for (const item of interaction.memoryCheck?.items || []) {
       const choice = content[item.field], note = this.linked.get(item.noteId);
       if (!choice || !note) continue;
-      const check = item.check && this.store.get('memcheck', item.check), sides = check?.choices || item.choices || [];
-      const close = () => { if (check) this.store.put('memcheck', check.id, { ...check, state: 'answered', answer: choice, answeredAt: new Date().toISOString() }); };
+      const check = item.check && this.store.get('memcheck', item.check), sides = check?.choices || item.choices || [], disagreed = openDisputes(note, sides);
+      // An earlier version asked about one disagreement more than once: the answer closes those too, but not another one on the same note.
+      const same = check ? this.store.list('memcheck').filter(other => other.id === check.id || (disagreed.length && other.state === 'open' && other.noteId === note.id && other.choices?.length === 2 && covers(disagreed, openDisputes(note, other.choices)))) : [];
+      const close = () => { for (const one of same) this.store.put('memcheck', one.id, { ...one, state: 'answered', answer: choice, answeredAt: new Date().toISOString() }); };
       if (choice === 'Yes') { this.linked.setStatus(note.id, 'confirmed', { by: 'person' }); close(); done.push({ note: note.name, answer: 'confirmed' }); continue; }
       if (choice === 'No') {
         this.linked.setStatus(note.id, 'archived', { by: 'person' });
@@ -105,8 +109,8 @@ export class MemoryCheckIn {
       const seen = new Set(), items = [];
       for (const item of card.memoryCheck.items || []) {
         const note = this.linked.get(item.noteId), check = item.check && this.store.get('memcheck', item.check);
-        if (item.check ? !check || seen.has(item.noteId) || !worthAsking(check, note) : item.kind === 'suggestion' && !(note && suggested(note))) continue;
-        seen.add(item.noteId); items.push(check?.choices ? { ...item, choices: check.choices } : item);
+        if (item.check ? !check || seen.has(item.noteId) || !worthAsking(check, note) : !note || (item.kind === 'suggestion' && !suggested(note))) continue;
+        seen.add(item.noteId); items.push({ ...item, ...(check?.choices ? { choices: check.choices } : {}), ...whole(note.body) });
       }
       if (JSON.stringify(items) === JSON.stringify(card.memoryCheck.items)) continue;
       const asked = card.request?.requestedSchema || {}, properties = Object.fromEntries(items.map(item => [item.field, { ...asked.properties?.[item.field], maxLength: ANSWER_MAX }]));
@@ -119,8 +123,8 @@ export class MemoryCheckIn {
     for await (const rows of this.desk.vaultCopies.pages('memcheck')) for (let at = 0; at < rows.length;) {
       if (this.desk.closed) return null;
       const began = performance.now(), part = rows.slice(at, at + size); at += part.length;
-      // Read again: it may have been answered since the page was read. One whose note has not reached this computer yet is left alone.
-      const needless = part.filter(row => JSON.parse(row.value).state === 'open').map(row => this.store.get('memcheck', row.id)).filter(check => check?.state === 'open' && this.store.get('memnote', check.noteId) && !worthAsking(check, this.linked.get(check.noteId)));
+      // Read again: it may have been answered since the page was read. One whose note has not reached this computer yet, or made by this version (its joined note may still be on the way), is left alone.
+      const needless = part.filter(row => JSON.parse(row.value).state === 'open').map(row => this.store.get('memcheck', row.id)).filter(check => check?.state === 'open' && !check.sure && this.store.get('memnote', check.noteId) && !worthAsking(check, this.linked.get(check.noteId)));
       if (needless.length) this.store.putMany(needless.map(check => ({ kind: 'memcheck', id: check.id, value: { ...check, state: 'closed', closedAt: new Date().toISOString() } })));
       closed += needless.length; size = Math.min(20, nextSize(size, performance.now() - began)); await pause(this.wait);
     }
