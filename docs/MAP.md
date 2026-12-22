@@ -142,7 +142,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Tasks, projects, and files
 
 - `src/local-tasks.js`: Rex Desk's own tasks, steps, and lanes
-- `src/agent-control.js`: who may change an agent, a group chat, a run or a setting through the agent tools (Rex Agent, managers, an agent for its own). A new tool that stops a run or changes a group chat asks it too, and gets a row in `TOOLS` of `test/agent-control.test.js`
+- `src/agent-control.js`: who may change an agent, a group chat, a run or a setting through the agent tools: Rex Agent, managers, an agent for its own; stopping a working run and deleting a group chat is for Rex Agent only. A new tool that stops a run or changes a group chat asks it too, and gets a row in `TOOLS` of `test/agent-control.test.js`
 - `src/task-order.js`: check every task change passes
 - `src/providers.js`: sync from Flow, Morningmate, and other trackers
 - `src/connectors.js`: tracker definitions and saved connections

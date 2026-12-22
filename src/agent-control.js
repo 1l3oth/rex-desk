@@ -25,12 +25,12 @@ export function mainOnly(store, runId, what, rest) {
 }
 
 const ownerOf = run => run?.roomAgent || run?.specialistId || '';
-export const mayStop = (store, runId, target) => mayUse(store, runId, 'stop or close any run', 'Any other agent only its own. The person can also do it on its screen.', caller => Boolean(target) && ownerOf(target) === caller.id);
+export const mayClose = (store, runId, target) => mayUse(store, runId, 'close any run', 'Any other agent only its own. The person can also do it on its screen.', caller => Boolean(target) && ownerOf(target) === caller.id);
 
-// A tool that ends the run it is given: its own is fine. Outside apps share one key, so they may end any outside conversation, never an agent's run.
-export function mayEnd(store, scope, target) {
+// A tool that ends the run it is given ends only the caller's own. Outside apps have no run of their own: they name an outside conversation.
+export function mayEnd(scope, target) {
   if (target && (target.id === scope.runId || (scope.role === 'external' && !scope.runId && target.external))) return;
-  mayStop(store, scope.runId, target);
+  throw new Error('This ends only your own run. The person can also do it on its screen.');
 }
 
 // A handoff is cancelled from the chat of the agent that gave it, or by the very run that gave it: a task run never cancels what its agent gave elsewhere.
@@ -43,8 +43,6 @@ export const mayChangeRoom = (store, runId, room) => mayUse(store, runId, 'chang
 
 // Task tools bring agents into a group chat too. Naming only agents already in it changes nothing there.
 export const mayBringIn = (store, runId, room, agentIds) => { if (room && agentIds.some(id => id && !room.members.includes(id))) mayChangeRoom(store, runId, room); };
-
-export const mayDeleteRoom = (store, runId) => mayUse(store, runId, 'delete a group chat', 'The person can also do it in the group chat.');
 
 // project: true for a setting every agent of the project follows, which an agent cannot set as its own.
 export function mayChange(store, runId, target, { project = false } = {}) {

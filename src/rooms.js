@@ -225,8 +225,9 @@ export class Rooms {
     return name ? `${name} (the person, @you)` : start ? 'The person' : 'the person';
   }
   meetingRules(room, agentId) {
-    const host = room.host === HUMAN ? this.personLabel() : room.host ? this.member(room.host).name : '';
-    const head = `This is the meeting room "${room.name}"${host ? `, called by ${host}` : ''}${room.topic ? `, about: ${room.topic}` : ''}.`;
+    if (!room.host) return `This is the group chat "${room.name}"${room.topic ? `, about: ${room.topic}` : ''}.`;
+    const host = room.host === HUMAN ? this.personLabel() : this.member(room.host).name;
+    const head = `This is the meeting room "${room.name}", called by ${host}${room.topic ? `, about: ${room.topic}` : ''}.`;
     const ended = room.endedAt ? ' It has ended; answer only if you were asked something directly.' : '';
     const own = room.host === agentId ? ' You called it: when its goal is reached, end it with desk_meeting_end and a one-line summary of what was decided.' : ' Only the agent who called it (or the person) ends it. Leave with desk_meeting_leave when you are no longer needed; your work outside goes on meanwhile.';
     return head + ended + own;

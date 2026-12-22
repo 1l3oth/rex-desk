@@ -89,19 +89,23 @@ test('no agent changes Rex Agent', async () => {
 });
 
 // Every tool that ends in one of these actions: stop or close a run, change or delete a group chat, task sources, the app setting.
-// args: a call on what is not the caller's. read: what a refusal must leave alone. mainOnly: managers are refused too. may: a caller it is meant for.
+// args: a call on what is not the caller's. read: what a refusal must leave alone. mainOnly: managers are refused too. nobody: no agent may, not even Rex Agent. may: a caller it is meant for.
 const run = id => store => store.get('run', id).state, members = store => store.get('room', 'team-room').members.length;
+// With no chat named, these two use the one they are in, not the one of the task.
+const inOtherChat = ['a manager in a group chat', 'a worker agent in a group chat'];
 const TOOLS = {
-  desk_stop_run: { args: { runId: 'stuck' }, read: run('stuck') },
+  desk_stop_run: { args: { runId: 'stuck' }, read: run('stuck'), mainOnly: true },
   desk_close_run: { args: { runId: 'stuck' }, read: run('stuck') },
-  desk_finish: { args: { runId: 'stuck', summary: 'All done.', risk: { score: 1, requiresHumanReview: false, reason: 'Small.' } }, read: run('stuck') },
-  desk_disconnect: { args: { runId: 'outside' }, read: run('outside'), may: ['an outside app'] },
+  desk_finish: { args: { runId: 'stuck', summary: 'All done.', risk: { score: 1, requiresHumanReview: false, reason: 'Small.' } }, read: run('stuck'), nobody: true },
+  desk_disconnect: { args: { runId: 'outside' }, read: run('outside'), nobody: true, may: ['an outside app'] },
   desk_end_process: { args: { pid: 4242, reason: 'It is stuck' }, read: run('stuck'), mainOnly: true },
   desk_clone_kill: { args: { task: 'L77' }, read: store => Boolean(store.get('specialist', 'target-clone')), refusal: /./, sameProject: true },
   desk_room_manage: { args: { roomId: 'team-room', name: 'Taken' }, read: store => store.get('room', 'team-room').name },
-  desk_room_delete: { args: { room: 'team-room' }, read: store => Boolean(store.get('room', 'team-room')) },
+  desk_room_delete: { args: { room: 'team-room' }, read: store => Boolean(store.get('room', 'team-room')), mainOnly: true },
   desk_room_say: { args: { room: 'team-room', text: 'Hello' }, read: store => store.get('room', 'team-room').endedAt || '', mainOnly: true },
   desk_task_team: { args: { task: 'L78', add: ['Banker'], roomId: 'team-room' }, read: members },
+  'desk_task_team on a Rex Desk task already in the chat': { args: { task: 'L80', add: ['Banker'] }, read: members, skip: inOtherChat },
+  'desk_task_team on a tracker task already in the chat': { args: { task: '555', passTo: 'Banker' }, read: members, skip: inOtherChat },
   desk_assign_task: { args: { task: 'L78', agent: 'Banker', roomId: 'team-room' }, read: members },
   desk_setting: { args: { setting: 'freshChatAt', value: 150000 }, read: store => store.config().handoffTokens },
   desk_set_task_sources: { args: { agent: 'Target', sources: ['local'] }, read: (store, agents) => store.get('specialist', agents.target.id).taskSources },
@@ -117,6 +121,8 @@ const withThings = () => {
   store.put('run', 'outside', { id: 'outside', role: 'external', external: true, state: 'running', createdAt });
   store.put('specialist', 'target-clone', { ...store.get('specialist', agents.target.id), id: 'target-clone', name: 'Target clone', slug: 'target-clone', shadowOf: agents.target.id, shadowTask: 'cloned' });
   task('cloned', 'L77'); task('shared', 'L78');
+  const roomWork = { agentId: agents.target.id, roomId: 'team-room' }, team = [agents.target.id];
+  task('working', 'L80', { roomWork, team }); task('tracked', '555', { local: false, externalId: '555', roomWork, team });
   store.put('run', 'builder-room', { id: 'builder-room', role: 'specialist', specialistId: agents.builder.id, roomAgent: agents.builder.id, roomOf: 'own-room', state: 'running', createdAt });
   store.put('run', 'target-clone-chat', { id: 'target-clone-chat', role: 'specialist', specialistId: 'target-clone', state: 'running', createdAt });
   made.refused['a worker agent in a group chat'] = { role: 'specialist', runId: 'builder-room' };
@@ -127,19 +133,19 @@ const withThings = () => {
   return made;
 };
 
-for (const [tool, { args, read, mainOnly = false, sameProject = false, may = [], refusal }] of Object.entries(TOOLS)) test(`${tool}: ${mainOnly ? 'only Rex Agent uses' : 'only Rex Agent and managers use'} it on what is not their own, and a refusal changes nothing`, async () => {
-  const shared = withThings(), all = { ...shared.allowed, ...shared.refused };
-  for (const who of Object.keys(all)) {
-    const yes = may.includes(who) || (who in shared.allowed && (!mainOnly || who === 'Rex Agent') && !(sameProject && who === 'a manager of another project'));
-    const { store, desk, agents, allowed, refused } = yes ? withThings() : shared, before = read(store, agents), { error } = await useTool(desk, { ...allowed, ...refused }[who], tool, args);
+for (const [name, { args, read, mainOnly = false, nobody = false, sameProject = false, may = [], skip = [], refusal }] of Object.entries(TOOLS)) test(`${name}: ${nobody ? 'no agent uses' : mainOnly ? 'only Rex Agent uses' : 'only Rex Agent and managers use'} it on what is not their own, and a refusal changes nothing`, async () => {
+  const shared = withThings(), all = { ...shared.allowed, ...shared.refused }, tool = name.split(' ')[0];
+  const everything = store => JSON.stringify(['run', 'room', 'roommsg', 'task', 'team-task', 'specialist'].map(kind => store.list(kind)));
+  for (const who of Object.keys(all).filter(name => !skip.includes(name))) {
+    const yes = may.includes(who) || (!nobody && who in shared.allowed && (!mainOnly || who === 'Rex Agent') && !(sameProject && who === 'a manager of another project'));
+    const { store, desk, agents, allowed, refused } = yes ? withThings() : shared, before = read(store, agents), whole = everything(store), { error } = await useTool(desk, { ...allowed, ...refused }[who], tool, args);
     if (yes) { assert.notDeepEqual(read(store, agents), before, `${who} can: ${error}`); continue; }
-    assert.match(error || '', refusal || (mainOnly ? /Only the main agent.*The person can also/ : /Only Rex Agent or a manager agent.*The person can also|Worker token is restricted to its own run/), who);
-    assert.deepEqual(read(store, agents), before, `${who} changed nothing`);
+    assert.match(error || '', refusal || (nobody ? /only your own run|Worker token is restricted to its own run/ : mainOnly ? /Only the main agent.*The person can also/ : /Only Rex Agent or a manager agent.*The person can also/), who);
+    assert.deepEqual(read(store, agents), before, `${who} changed nothing`); assert.equal(everything(store), whole, `${who} left nothing behind`);
   }
 });
 
 const OWN = {
-  desk_stop_run: { args: { runId: 'own-stuck' }, done: store => store.get('run', 'own-stuck').state === 'stopped' },
   desk_close_run: { args: { runId: 'own-stuck' }, done: store => store.get('run', 'own-stuck').state === 'stopped' },
   desk_room_manage: { args: { roomId: 'own-room', name: 'Renamed' }, done: store => store.get('room', 'own-room').name === 'Renamed' },
   desk_task_team: { args: { task: 'L79', add: ['Target'], roomId: 'own-room' }, done: store => store.get('room', 'own-room').members.length === 2 },
@@ -179,6 +185,19 @@ test('desk_team_cancel: a handoff is cancelled from the chat of the agent that g
   }
   const { store, desk, refused } = make('boss-task');
   assert.ok((await useTool(desk, refused['a task run of a manager'], 'desk_team_cancel', { id: 'given' })).data); assert.equal(handoff(store), 'canceled');
+});
+
+test('desk_take_task: an agent that is no longer in the group chat of its task does not come back in by taking it', async () => {
+  const { store, desk, agents, refused } = withThings();
+  store.put('task', 'left', { ...store.get('task', 'working'), id: 'left', taskNumber: 'L81', assignee: agents.builder.id, roomWork: { agentId: agents.builder.id, roomId: 'team-room' } });
+  assert.match((await useTool(desk, refused['a worker agent in a group chat'], 'desk_take_task', { taskId: 'L81' })).error || '', /Only Rex Agent or a manager agent/);
+  assert.ok(!store.get('room', 'team-room').members.includes(agents.builder.id));
+});
+
+test('only a room made as a meeting is called one, and only there an agent is told how to leave it', () => {
+  const { desk, store, agents } = withThings(), room = store.get('room', 'team-room');
+  assert.doesNotMatch(desk.rooms.meetingRules(room, agents.target.id), /meeting/);
+  assert.match(desk.rooms.meetingRules({ ...room, host: agents.boss.id }, agents.target.id), /This is the meeting room "Team", called by Boss.*desk_meeting_leave/);
 });
 
 test('desk_remove_agent: a clone of a manager cannot remove an agent', async () => {

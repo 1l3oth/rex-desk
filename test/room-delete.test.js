@@ -52,7 +52,7 @@ test('a room with a message in the last day, or an agent answering in it, reads 
   desk.live.delete('room-turn');
 });
 
-test('Rex Agent deletes a chat only by its exact name, asks again for one in use, and a worker agent cannot delete', async () => {
+test('Rex Agent deletes a chat only by its exact name, asks again for one in use, and other agents cannot delete', async () => {
   const { store, desk, dara } = setup();
   const main = { role: 'coordinator', runId: 'main-chat' };
   const idle = desk.rooms.create('Old launch', [dara.id]); say(store, idle, 'done', old());
@@ -62,7 +62,7 @@ test('Rex Agent deletes a chat only by its exact name, asks again for one in use
   assert.ok(store.get('room', idle.id));
 
   store.put('run', 'dara-chat', { id: 'dara-chat', role: 'specialist', specialistId: dara.id, state: 'completed' });
-  assert.match((await run(desk, { role: 'specialist', runId: 'dara-chat' }, { room: 'Old launch' })).error, /Only Rex Agent or a manager agent/);
+  assert.match((await run(desk, { role: 'specialist', runId: 'dara-chat' }, { room: 'Old launch' })).error, /Only the main agent/);
   assert.ok(store.get('room', idle.id));
 
   assert.equal((await run(desk, main, { room: 'old launch' })).data.deleted, true);
