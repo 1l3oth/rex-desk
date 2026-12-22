@@ -11,7 +11,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const built = existsSync(path.join(root, 'public', 'app', 'index.html'));
 const at = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 const runs = [{ id: 'r-main', role: 'coordinator', main: true, computer: 'pc', state: 'finished', provider: 'claude' }];
-const state = { computer: 'pc', specialists: [{ id: 'main', kind: 'main', name: 'Main agent', runId: 'r-main' }], runs, tasks: [], interactions: [] };
+const state = { computer: 'pc', account: { id: 'mine' }, specialists: [{ id: 'main', kind: 'main', name: 'Main agent', runId: 'r-main' }], runs, tasks: [], interactions: [] };
 const long = Array.from({ length: 2000 }, (_, index) => index % 2
   ? { kind: 'agent-text', uid: `u${index}`, text: `Reply number ${index}`, createdAt: at(2000 - index) }
   : { kind: 'human-message', text: `Question number ${index}`, createdAt: at(2000 - index), sequence: index + 1 });
@@ -89,7 +89,8 @@ test('a chat opened before opens at once from the copy on this computer, then th
     await held; await route.fulfill({ json: [{ kind: 'agent-text', uid: 'a', text: 'Kept from last time', createdAt: at(2) }, { kind: 'agent-text', uid: 'b', text: 'Newer reply', createdAt: at(1) }] });
   } });
   await page.getByText('Kept from last time').waitFor({ timeout: 20000 });
-  await page.waitForFunction(() => Boolean(localStorage.getItem('rex-chat-copy:r-main')), null, { timeout: 10000 });
+  const copied = () => new Promise(resolve => { const ask = indexedDB.open('rex-last-desk', 1); ask.onsuccess = () => { const got = ask.result.transaction('kept').objectStore('kept').get('chat:r-main'); got.onsuccess = () => { ask.result.close(); resolve(Boolean(got.result)); }; }; });
+  for (let i = 0; i < 50 && !await page.evaluate(copied); i++) await page.waitForTimeout(200);
   slow = true;
   await page.reload();
   await page.getByText('Kept from last time').waitFor({ timeout: 10000 });

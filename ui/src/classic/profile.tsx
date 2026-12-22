@@ -12,6 +12,7 @@ import { startTour } from './tour';
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
 import { askConfirm } from '../../../public/confirm.js';
 import { signOutPhone } from '../lib/webpush';
+import { forgetDesk } from '../lib/last-desk';
 import { openStudy, useStudyOut } from '../components/study';
 import { modKey, useKeysHelp } from '../lib/keyboard';
 import { api } from '../lib/api';
@@ -49,7 +50,7 @@ export function Profile() {
   const logOut = async () => {
     setOpen(false);
     if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
-    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin';
+    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); await forgetDesk(); location.href = '/signin';
   };
   const studyOut = useStudyOut();
   const page = (tab = '') => { setOpen(false); void go({ to: '/$section', params: { section: 'settings' }, search: tab ? { tab } : {} }); };

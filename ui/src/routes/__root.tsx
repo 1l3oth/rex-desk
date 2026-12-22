@@ -226,6 +226,6 @@ function Offline() {
     const timer = setTimeout(() => void refetch(), 3000);
     return () => clearTimeout(timer);
   }, [isError, errorUpdatedAt, refetch]);
-  if (restoring || !isError || !data) return null;
+  if (restoring || !data || !(isError || data.kept)) return null;
   return <p data-feature="phone-offline" className="offline" role="status"><i className="of-dot" aria-hidden="true" />{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
 }
