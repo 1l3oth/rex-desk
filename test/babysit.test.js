@@ -260,6 +260,17 @@ test('Babysit dashboard: 2 agents and a clone update live as they work, a decisi
     assert.ok(decided.log.some(entry => entry.action === 'answered' && /Rule: Agents commit on the dev branch/.test(entry.reason)), 'the decision with its reason');
     assert.ok(decided.left.some(item => item.kind === 'question' && /export format/.test(item.text)), 'the unknown question is in Left for you');
     assert.equal(decided.agents.find(row => row.id === web.id).state, 'waiting');
+    const answeredRow = decided.log.find(entry => entry.action === 'answered');
+    assert.match(answeredRow.question, /Which branch should I commit the coupon fix to\?/, 'the page gets the question that was asked');
+    assert.equal(answeredRow.agentId, app.id); assert.equal(decided.agents.find(row => row.id === app.id).answer.text, 'Commit it on dev.');
+    assert.equal(decided.sitters[0].answered, 1, 'how many it answered by itself'); assert.equal(desk.babysit.view(manager.id).answered, 1);
+    assert.equal(decided.left.find(item => /export format/.test(item.text)).agentId, web.id);
+    const asked = store.get('babysit-log', decided.log.find(entry => entry.action === 'asked').id).ask;
+    const before = JSON.stringify([store.list('babysit'), store.list('babysit-log')]); desk.babysit.dashboard(); desk.babysit.view(manager.id);
+    assert.equal(JSON.stringify([store.list('babysit'), store.list('babysit-log')]), before, 'reading the page changes nothing');
+    await desk.answer(asked, { action: 'accept', content: { answer: 'CSV' } }); await wait(40);
+    assert.ok(desk.babysit.view(manager.id).log.some(entry => entry.action === 'answered' && /Your answer/.test(entry.reason)));
+    assert.equal(desk.babysit.view(manager.id).answered, 1, "the person's own answer is not counted as one Babysit gave");
 
     store.put('artifact', 'export-shot', { id: 'export-shot', runId: web.chat, taskId: exportTask.id, file: 'export.png', type: 'image/png', title: 'Export opens in Excel', result: 'passed', createdAt: new Date().toISOString() });
     desk.babysit.post(manager.id, { agent: web.id, kind: 'done', line: 'Export done, waiting for your OK.' });

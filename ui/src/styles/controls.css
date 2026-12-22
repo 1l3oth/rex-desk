@@ -7,6 +7,8 @@
 }
 :root[data-theme=dark] { --ctl-tile: color-mix(in srgb, var(--ink) 11%, var(--solid, var(--panel))); }
 
+:root:lang(ko) :is(.page.tk, .page.lt, .page.bby, .bby-pick) { word-break: keep-all; }
+
 .ctl { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; flex: none; height: var(--ctl-h); min-height: 0; margin: 0; padding: 0 var(--ctl-side); border: 0; border-radius: var(--ctl-corner); background: var(--ctl-fill); color: var(--ink); box-shadow: none; font: inherit; font-size: var(--ctl-text); font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; }
 .ctl:hover, .ctl[aria-expanded=true] { background: var(--ctl-over); color: var(--ink); text-decoration: none; }
 .ctl svg { flex: none; color: var(--muted); }

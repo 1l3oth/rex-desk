@@ -70,20 +70,20 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/clones-desktop.png)
 
 ### Babysit (`babysit`)
-- **Words on screen:** "Babysit for me", "Babysitting", "Babysit is learning first", "Learning first", "Left for you", "Watching", "Decisions", "That was wrong".
-- **UI:** `ui/src/components/chat/babysit.tsx` (picker, panel in the chat head float slot), menu item in `ui/src/components/chat/page.tsx`.
+- **Words on screen:** "Babysit for me", "Babysitting 3", "2 left for you", "Learning first", "Who should I watch?", "All of shop", "Start babysitting 3", "Pick someone first", "Open Babysit", "Change who", "Turn off".
+- **UI:** `ui/src/components/chat/babysit.tsx` (the picker, and the one line under the chat head that opens the page), `ui/src/styles/babysit.css`, menu items in `ui/src/components/chat/page.tsx`.
 - **Server:** `src/babysit.js`, `/api/babysit`, MCP `desk_babysit`; store `babysit`, `babysit-log`, `babysit-pause`; `heldBy` on interactions.
 - **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
 
 ### Babysit dashboard (`babysit-dashboard`)
-- **Words on screen:** "Babysit", "Nothing being babysat.", "Blockers and retries", "Agents", "Proof", "working", "waiting", "done today".
-- **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the Babysit panel "Dashboard" button).
+- **Words on screen:** "I answered 12 questions for you.", "2 are left for you.", "What I decided", "That was wrong", "What should it have done?", "Who I watch", "Stuck", "Getting better", "Choose who I watch".
+- **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the line in the chat or its "..." menu), `ui/src/styles/babysit.css`; tiles and step bars from `ui/src/styles/tasks.css`.
 - **Server:** `src/babysit.js` `dashboard()` and `post()`, `/api/babysit/dashboard`, MCP `desk_babysit` action `post`; skill `skills/rex-babysit-dashboard`.
 - **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
 
 ### Getting better (`getting-better`)
 - **Words on screen:** "Getting better", "Score from real results", "Lessons on trial", "Skill drafts", "What changed and why", "Kept", "Reverted", "Blocked".
-- **UI:** `ui/src/components/better.tsx`, a tab on the agent page (`ui/src/features/agents/page.tsx`) and a card on the Babysit dashboard.
+- **UI:** `ui/src/components/better.tsx`, a tab on the agent page (`ui/src/features/agents/page.tsx`) and a part of the Babysit page.
 - **Server:** `src/improve.js` (scores on tasks, trial lessons, skill drafts, model hints, safety lock), `/api/improve`, MCP `desk_getting_better`.
 - **Tests:** `test/improve.test.js`, `test/improve-browser.test.js`.
 

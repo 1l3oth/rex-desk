@@ -25,6 +25,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Needs you | `ui/src/components/tasks/inbox.tsx`; questions start in `src/coordinator.js` `ask`, `answer`; each question's notice (`src/notify.js`) opens that question, and an answered one shows its outcome (`settledEntry` in `ui/src/lib/inbox.ts`) |
 | The owner's name in rooms | `Desk.personName` in `src/coordinator.js` (account name, else the name in Settings); used by `src/rooms.js` prompts and the room member list |
 | A pull request already open | `publishChecks` in `src/coordinator.js` asks GitHub (`pullRequestState`); a merged or closed one makes way for a new one. `publish` pushes to an open one, also one opened outside Rex Desk (`openPullRequest`), and returns its link |
+| Babysit | `ui/src/features/pages/babysit.tsx` the page, `ui/src/components/chat/babysit.tsx` the picker and the one line in the chat; looks in `ui/src/styles/babysit.css`; `src/babysit.js` `dashboard` and `view` give the data |
 | Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List and who is working, `filter.tsx` the Filter menu, `lanes.tsx` Lanes and Tree, `task.tsx` task page, `activity.tsx` its line of time; looks in `ui/src/styles/tasks.css`; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
 | Sidebar | `ui/src/classic/rail.tsx`, groups in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |

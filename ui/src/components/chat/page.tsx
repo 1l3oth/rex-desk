@@ -203,7 +203,11 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
       { id: 'kill-clone', label: t`Kill clone`, icon: ICONS.close, run: () => void (async () => { if (!await askConfirm(clone.parent ? t`Kill this clone? ${clone.parent.name} takes the task over from here.` : t`Kill this clone?`, { ok: t`Kill clone`, danger: true })) return; await clone.kill(); })().catch(error => say((error as Error).message, true)) },
     ] }] : []),
     ...(sitter ? [{ title: t('Babysit'), items: [
-      { id: 'babysit', label: t('Babysit for me'), icon: ICONS.babysit, hint: t('Watch picked agents and unblock them from your rules and lessons'), on: Boolean(babysit.data?.on), run: () => { if (babysit.data?.on) void turnOff(sitter).catch(error => say((error as Error).message, true)); else openBabysit(sitter, run.id, !babysit.data?.tipSeen); } },
+      ...(babysit.data?.on ? [
+        { id: 'babysit-open', label: t('Open Babysit'), icon: ICONS.babysit, run: () => nav.open?.('babysit') },
+        { id: 'babysit-change', label: t('Change who'), icon: ICONS.add, run: () => openBabysit(sitter, run.id, false) },
+        { id: 'babysit-off', label: t('Turn off'), icon: ICONS.off, run: () => void turnOff(sitter) },
+      ] : [{ id: 'babysit', label: t('Babysit for me'), icon: ICONS.babysit, hint: t('Watch picked agents and unblock them from your rules and lessons'), run: () => openBabysit(sitter, run.id, !babysit.data?.tipSeen) }]),
     ] }] : []),
     ...(voice ? [{ title: t('Voice'), items: [
       { id: 'read-aloud', label: t('Read aloud'), icon: ICONS.speaker, on: reads.on, run: reads.toggle },
@@ -229,7 +233,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
 
   return (
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
-      <Stage feature="chat" title={title} float head={headEl} banner={banner} members={sitter ? <BabysitPanel sitter={sitter} runId={run.id} /> : null} feedRef={scroller} onScroll={onScroll}
+      <Stage feature="chat" title={title} float head={headEl} banner={banner} members={sitter ? <BabysitPanel sitter={sitter} /> : null} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
         side={agent ? <ClassicSide key={snap.kept ? 'kept' : 'desk'} snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => { if (usePanes.getState().side) togglePane('side'); }} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}

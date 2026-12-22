@@ -42,6 +42,7 @@ export const ICONS = {
   pin: svg(<><path d="M12 17v5" /><path d="M9 3h6l-.8 7 3.3 3.4V17h-11v-3.6L9.8 10Z" /></>, 1.75),
   app: svg(<><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></>, 1.75),
   claude: svg(<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z" />, 1.75),
+  off: svg(<><path d="M12 3v9" /><path d="M6.5 7a8 8 0 1 0 11 0" /></>, 1.75),
   task: svg(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>, 1.75),
 };
 const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL || '';
