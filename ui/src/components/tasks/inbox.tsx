@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { inboxEntries, settledEntry, type Entry } from '../../lib/inbox';
-import { FACE, IN_VIEW, behindFirst, isNarrow, lineUp, standAt, toBack, toFront } from '../../lib/desk-line';
+import { FACE, IN_VIEW, behindFirst, isNarrow, lineUp, shortAsk, standAt, toBack, toFront } from '../../lib/desk-line';
 import { flushHeld, hold, undoHeld, useHeld } from '../../lib/held';
 import { useTaskUi } from '../../lib/task-store';
 import type { Snapshot } from '../../lib/task-types';
@@ -9,7 +9,7 @@ import { Av, RexCore } from '../../classic/av';
 import { Stage } from '../../classic/stage';
 import { useDesk } from './bits';
 import { FrontAsk } from './desk-asks';
-import { DeskContext, type Desk, type Send } from './desk-sheet';
+import { DeskContext, type Desk, type Send, type Way } from './desk-sheet';
 import '../../styles/your-desk.css';
 
 const TG_ICON = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>;
@@ -17,6 +17,7 @@ const PHONE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" s
 const CHECK = <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 // Longer than a double click, so its second half never answers the next question.
 const PAUSE = 500;
+const CALM = { id: '', text: '' };
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function Face({ snap, entry, size = '' }: { snap: Snapshot; entry: Entry; size?: string }) {
@@ -49,8 +50,8 @@ function WholeLine({ snap, line, bring }: { snap: Snapshot; line: Entry[]; bring
 }
 
 function Undo() {
-  const { who, canUndo } = useHeld();
-  return <span className="yd-undo" role="status">{who ? <><span>{t`Sent to ${who}.`}</span>{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
+  const { who, about, canUndo } = useHeld();
+  return <span className="yd-undo" role="status">{who ? <><span>{about ? <b>{about}</b> : null}<small>{t`Sent to ${who}.`}</small></span>{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
 }
 
 type Box = { width: number; height: number; top: number };
@@ -77,7 +78,7 @@ function Crowd({ snap, line, box, bring, leaving }: { snap: Snapshot; line: Entr
 export function InboxPage({ linked = '' }: { linked?: string }) {
   const { snap } = useDesk();
   const { line: order, picked, nyOpen, set } = useTaskUi(), hidden = useHeld(state => state.hidden);
-  const [settledId, setSettledId] = useState(''), [leaving, setLeaving] = useState<Entry | null>(null), [box, setBox] = useState<Box | null>(null), [warning, setWarning] = useState({ id: '', text: '' });
+  const [settledId, setSettledId] = useState(''), [leaving, setLeaving] = useState<Entry | null>(null), [box, setBox] = useState<Box | null>(null), [warning, setWarning] = useState<{ id: string; text: string; way?: Way }>(CALM);
   const flying = useRef(false), free = useRef(0), stage = useRef<HTMLDivElement | null>(null), gone = useRef(0), quiet = useRef(0);
   const all = useMemo(() => snap ? inboxEntries(snap) : [], [snap]);
   const names = lineUp(order, all.map(entry => entry.id)), line = names.filter(id => !hidden.includes(id)).map(id => all.find(entry => entry.id === id)!);
@@ -106,13 +107,14 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   }, [showing]);
 
   if (!snap) return null;
-  const busy = () => flying.current || Date.now() < free.current, pause = () => { free.current = Date.now() + PAUSE; };
+  const busy = () => flying.current || Date.now() < free.current, rest = () => { free.current = Date.now() + PAUSE; };
+  const calm = () => { clearTimeout(quiet.current); setWarning(CALM); }, pause = () => { rest(); calm(); };
   const bring = (id: string) => { if (busy()) return; setSettledId(''); pause(); set({ line: toFront(names, id) }); };
   const later = () => { if (!line.length) return; pause(); set({ line: toBack(names, line[0].id) }); };
   // The answer flies to the agent, who goes back to work; the next one steps up. A press meant for this one never lands on the next.
-  const answer = (job: Send) => { if (busy() || !front) return false; setWarning({ id: '', text: '' }); flying.current = true; void give(job, front); return true; };
-  const give = async ({ from, send, restore, now, next }: Send, who: Entry) => {
-    const land = hold(who.who.name, { id: who.id, send, restore, failed: () => set({ line: behindFirst(useTaskUi.getState().line, who.id) }) }, { now });
+  const answer = (job: Send) => { if (busy() || !front) return false; calm(); flying.current = true; void give(job, front); return true; };
+  const give = async ({ from, send, restore, now, next, about }: Send, who: Entry) => {
+    const land = hold(who.who.name, { id: who.id, send, restore, failed: () => set({ line: behindFirst(useTaskUi.getState().line, who.id) }) }, { now, about: about || shortAsk(who.text) });
     const face = stage.current?.querySelector('.yd-agent.front');
     if (from && face && !still()) {
       const a = from.getBoundingClientRect(), b = face.getBoundingClientRect(), zoom = a.width / (from.offsetWidth || a.width) || 1;
@@ -125,17 +127,18 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
     setLeaving(who); clearTimeout(gone.current); gone.current = window.setTimeout(() => setLeaving(null), 700);
     flying.current = false; pause();
   };
-  const warn = (text: string) => { setWarning({ id: front?.id || '', text }); clearTimeout(quiet.current); quiet.current = window.setTimeout(() => setWarning({ id: '', text: '' }), 6000); };
+  // The way out can come up where the finger is: the second half of a double tap never presses it.
+  const warn = (text: string, way?: Way) => { clearTimeout(quiet.current); setWarning({ id: front?.id || '', text, way }); if (way) rest(); else quiet.current = window.setTimeout(calm, 6000); };
   const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause, warn };
   const standing = settled ? [settled] : line;
   return (
     <Stage feature="needs-you" title={t('Needs you')} chips={line.length ? <WholeLine snap={snap} line={line} bring={bring} /> : null} top feedClass="yd-feed">
       <DeskContext.Provider value={desk}>
-        <div className="yd" ref={measure}>
+        <div className="yd" ref={measure} onInput={() => { if (warning.way) calm(); }}>
           <div className={`yd-in${front ? '' : ' clear'}`}>
             {front && box ? <Crowd snap={snap} line={standing} box={box} bring={bring} leaving={leaving} /> : null}
             <div className="yd-top" aria-hidden="true"><svg preserveAspectRatio="none" viewBox="0 0 100 100"><path className="yd-wood" d="M0 9 Q50 -7 100 9 V100 H0Z" /><path className="yd-edge" d="M0 9 Q50 -7 100 9" vectorEffect="non-scaling-stroke" /></svg></div>
-            <div className="yd-told">{front && warning.id === front.id ? <p className="yd-warn" role="alert">{warning.text}</p> : null}<Undo /></div>
+            <div className="yd-told">{front && warning.id === front.id ? <div className="yd-warn" role="alert"><p>{warning.text}</p>{warning.way ? <button type="button" onClick={() => { if (!busy()) warning.way?.go(); }}>{warning.way.label}</button> : null}</div> : null}<Undo /></div>
             {front ? <FrontAsk key={front.id} snap={snap} entry={front} profile={profileOf(snap, front)} onDone={settled ? () => setSettledId('') : undefined} />
               : <div className="yd-clear"><h2>{t('Your desk is clear')}</h2><p>{t('Everyone is back at work. New questions come here by themselves.')}</p></div>}
           </div>

@@ -24,14 +24,14 @@ function Write({ box, placeholder, onSend, onRemove, noSend }: { box: Box; place
   return <Composer embedded onRemove={onRemove} noSend={noSend} handle={box.handle} chatKey={box.key} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
 }
 
-type Box = { key: string; handle: React.RefObject<BoxHandle | null>; read: () => { text: string; files: string[] } | null; stop: () => void };
+type Box = { key: string; handle: React.RefObject<BoxHandle | null>; read: () => { text: string; files: string[] } | null; stop: (no?: () => void) => void };
 function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
   const desk = useDeskLine(), { refresh } = useDesk(), tell = desk.warn, handle = useRef<BoxHandle>(null);
   const box: Box = {
     key, handle,
     read: () => { const inside = handle.current?.read() || { text: '', files: [], uploading: false }; if (!inside.uploading) return inside; tell(t('Wait for the upload to finish.')); return null; },
-    // On an approval the arrow means "not this way", so the message must not read as a yes with those words.
-    stop: () => tell(item.kind === 'approval' ? t('Nothing was sent: a yes cannot take your words along. Clear the box to say yes, or press the arrow to say no with your words.') : t('Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.')),
+    // no: an approval can send the words as a no, right from the warning.
+    stop: no => no ? tell(t('Yes starts at once, without your words.'), { label: t('Send the words, do not start yet'), go: no }) : tell(t('Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.')),
   };
   const sent = async (call: Promise<boolean>) => { const ok = await call; if (ok) { dropAskDraft(item.id); dropNotes(item.id); void refresh(); } return ok; };
   // What is still in the box goes along with the answer. Not with a yes: that starts at once and many agents never get to hear
@@ -40,7 +40,7 @@ function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
   const give = (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, more: string[] = [], own: string[] = []) => {
     if (desk.busy()) return false;
     const inside = box.read(); if (!inside) return false;
-    if ((inside.text || inside.files.length) && decision !== 'decline' && item.kind !== 'question') { box.stop(); return false; }
+    if ((inside.text || inside.files.length) && decision !== 'decline' && item.kind !== 'question') { box.stop(item.kind === 'approval' ? () => give('decline', content, null, more, own) : undefined); return false; }
     const files = [...new Set([...more, ...inside.files])], back = [...new Set([...own, ...inside.files])], feedback = [content.feedback, inside.text].filter(Boolean).join('\n');
     const whole = { ...content, ...(feedback ? { feedback } : {}), ...(files.length ? { files } : {}) };
     const taken = desk.answer({ from, next, now: files.length > 0, restore: back.length || inside.text ? () => putBack(key, spokenText(inside.text).text, back) : undefined, send: () => sent(answerNow(item, decision, whole, { shown: true })) });
@@ -74,7 +74,7 @@ function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
 
 // Several questions in one ask: one at a time, each with its own tiles. All answers go out together after the last.
 // An approval with fields is said yes to only with its own Yes button. Words in the box mean "not this way", as in the chat,
-// except where the approval asks for words itself ("Which version?"): there they are the answer that Yes takes along, so that box has no arrow.
+// except where the approval asks for words itself ("Which version?"): there they are the answer that Yes takes along, so that box has no arrow and Next is always there.
 function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const form = useAskForm(item), { questions, step } = form, { box, give, say: reply } = useSend(item, '', questions.length > 1 ? `ask:${item.id}:${questions[step].key}` : undefined), desk = useDeskLine(), say = desk.warn;
   const show = (to: number) => { if (questions[to]) seedFiles(questions.length > 1 ? `ask:${item.id}:${questions[to].key}` : `ask:${item.id}`, form.filesOf(questions[to].key)); };
@@ -85,7 +85,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const move = (to: number) => { if (desk.busy()) return; desk.pause(); show(to); form.setStep(to); };
   // Each question keeps its files until the whole answer has arrived, so a refused one can still be changed or skipped with them.
   // Words and files left in the box of another question (typed there, then Back) go along too.
-  const leave = (from: HTMLElement) => {
+  const leave = (from: HTMLElement | null) => {
     if (desk.busy()) return;
     const inside = box.read(); if (!inside) return;
     const others = questions.filter(other => other.key !== key).map(other => ({ title: other.field.title || other.key, ...leftIn(`ask:${item.id}:${other.key}`) }));
@@ -99,7 +99,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const number = isNumber(field), asksWords = field.type !== 'boolean' && !optionsOf(field).length;
   // Words beside a pick add to it; alone they are the answer. false: they do not fit here, and the person was told.
   const fill = (text: string, added: string[]) => {
-    if (approval && !asksWords && (text || added.length)) { box.stop(); return false; }
+    if (approval && !asksWords && (text || added.length)) { box.stop(() => leave(null)); return false; }
     const words = number || approval ? spokenText(text).text.trim() : text.trim();
     if (words && number && !Number.isFinite(Number(words))) { say(t('Type a number here.')); return false; }
     if (words) { if (form.picksNow(key).length) form.setNote(key, words); else form.set(key, words); }
@@ -108,7 +108,9 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const go = (decision: string, from: HTMLElement | null) => { if (last) finish(decision, from); else move(step + 1); };
   const on = (from: HTMLElement, decision = 'accept') => {
     if (desk.busy()) return;
-    const inside = box.read(); if (!inside || !fill(inside.text, inside.files)) return;
+    const inside = box.read(); if (!inside) return;
+    if (approval && asksWords && !last && question.required && !inside.text && !form.answerOf(key)) { say(t('Answer this one first.')); return; }
+    if (!fill(inside.text, inside.files)) return;
     box.handle.current?.clear(); go(decision, from);
   };
   const picks = (tile: HTMLElement) => { if (!(approval && last)) on(tile); };
@@ -132,7 +134,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
       row={<>{step ? <button type="button" className="yd-quiet" onClick={() => move(step - 1)}>{t('Back')}</button> : null}
         {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => on(event.currentTarget, 'always')}>{t('Always allow')}</button> : null}</>}
       skip={approval ? <button type="button" className="yd-quiet" onClick={event => leave(event.currentTarget)}>{t('No, not now')}</button> : <Skip onSkip={leave} />}
-      send={ready || approval && last ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null} />
+      send={ready || approval && (last || asksWords) ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null} />
   );
 }
 
@@ -142,7 +144,7 @@ function Review({ snap, item, ...sheet }: SheetProps & { snap: Snapshot; item: I
   const held = useHeld(state => state.hidden), pieces = inboxEntries(snap).filter(other => other.item?.kind === 'review' && other.who.name === entry.who.name && !held.includes(other.id));
   const at = pieces.findIndex(other => other.id === item.id), next = [...pieces.slice(at + 1), ...pieces.slice(0, Math.max(at, 0))][0]?.id || '';
   const { box, give, say } = useSend(item, next), { say: tell } = useDesk(), pictures = item.request?.pictures || [];
-  const okAll = (from: HTMLElement) => desk.answer({ from, now: true, send: async () => { try { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); await refresh(); return true; } catch (error) { tell((error as Error).message, true); return false; } } });
+  const okAll = (from: HTMLElement) => desk.answer({ from, now: true, about: t`Yes, all ${pieces.length}`, send: async () => { try { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); await refresh(); return true; } catch (error) { tell((error as Error).message, true); return false; } } });
   const askAll = () => { const inside = box.read(); if (!inside) return; if (inside.text || inside.files.length) box.stop(); else setSure(true); };
   if (sure) return (
     <Sheet key="all" {...sheet} text={t`Say yes to all ${pieces.length} from ${entry.who.name}?`} paper={<ul className="yd-paper yd-list">{pieces.map(other => <li key={other.id}>{other.text.replace(/^Is this OK\?\s*/, '')}</li>)}</ul>}

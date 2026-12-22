@@ -741,14 +741,14 @@ test('Needs you: the warning lies above the answers, on a computer and at phone 
     const [warning] = await box('.yd-warn'), [say] = await box('.yd-say h2'), [answers] = await box('.yd-on');
     assert.ok(warning.bottom <= answers.top + 1, `${width}x${height}: above the answers, which scroll in a short window`);
     assert.ok(warning.top >= say.bottom - 1, `${width}x${height}: below the question`);
-    await page.locator('.yd-warn').waitFor({ state: 'detached', timeout: 10000 });
+    await type(page, ''); await page.locator('.yd-warn').waitFor({ state: 'detached', timeout: 3000 });
   }
 });
 
 test('Needs you: a yes stops while words are in the box, and a No takes them along', { skip }, async t => {
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy', allowAlways: true }), hash: '/inbox' });
   await asks(page, 'The ask'); await type(page, 'only on staging');
-  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('Nothing was sent: a yes cannot').first().waitFor(); await quietly(page, sent); }
+  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('Yes starts at once').first().waitFor(); await quietly(page, sent); }
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging');
   await press(page, /No, not now/); await page.locator('.yd-undo button').click(); await asks(page, 'The ask'); await settle(page);
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging', 'Undo puts them back');
@@ -760,7 +760,7 @@ test('Needs you: an approval with fields stops too, and one that asks for words 
   const request = { requestedSchema: { properties: { branch: { type: 'string', title: 'Which branch?', enum: ['dev', 'master'] }, version: { type: 'string', title: 'Which version?' } }, required: ['branch', 'version'] } };
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', request), hash: '/inbox' });
   await asks(page, 'The ask'); await page.locator('.yd-label', { hasText: 'Which branch?' }).waitFor(); await type(page, 'only on staging');
-  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await page.getByText('Nothing was sent: a yes cannot').first().waitFor(); await quietly(page, sent);
+  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await page.getByText('Yes starts at once').first().waitFor(); await quietly(page, sent);
   await type(page, ''); await press(page, /^Next$/); await page.locator('.yd-label', { hasText: 'Which version?' }).waitFor(); await settle(page);
   assert.equal(await page.locator('.yd-say h2').innerText(), 'The ask', 'the big question stays the approval itself');
   assert.equal(await page.locator('.yd-on [data-action=send]').count(), 0, 'no arrow: Yes sends the words');
@@ -829,4 +829,73 @@ test('Needs you at phone size in Korean: no word breaks in the middle, No fits o
   await page.locator('.yd-count > button').click(); await page.locator('[data-ny-pick=q2]').click(); await settle(page); await settle(page);
   assert.deepEqual(await lines('.yd-tile mark'), [1, 1]);
   assert.ok(await page.locator('.yd-row').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight), 'Skip and Later are in view');
+});
+
+const LANGS = {
+  en: { next: 'Next', first: 'Answer this one first.', warn: 'Yes starts at once, without your words.', send: 'Send the words, do not start yet', sent: 'Sent to Builder chat.' },
+  km: { next: 'បន្ទាប់', warn: 'ចុច «បាទ/ចាស» វាចាប់ផ្ដើមភ្លាម ដោយគ្មានពាក្យរបស់អ្នក។', send: 'ផ្ញើពាក្យ តែកុំទាន់ចាប់ផ្ដើម', sent: 'បានផ្ញើទៅ Builder chat។' },
+  ko: { next: '다음', warn: '승인하면 쓴 내용 없이 바로 시작돼요.', send: '시작하지 않고 쓴 내용만 보내기', sent: 'Builder chat에게 보냈어요.' },
+};
+const SIZES = [[1280, 820], [390, 844], [390, 420]];
+const speak = async (page, lang) => { await page.evaluate(code => localStorage.setItem('rex-lang', code), lang); await page.reload(); await page.locator('.yd-on').waitFor({ timeout: 20000 }); await settle(page); };
+const place = (page, selector) => page.locator(selector).first().evaluate(node => { const { top, bottom, left, right, height } = node.getBoundingClientRect(); return { top, bottom, left, right, height }; });
+
+test('Needs you: words typed on an early step of an approval have a Next button, on a computer and at phone size, in every language', { skip }, async t => {
+  const request = { requestedSchema: { properties: { version: { type: 'string', title: 'Which version?' }, where: { type: 'string', title: 'Where?', options: [{ label: 'Site' }, { label: 'Shop' }] } }, required: ['version', 'where'] } };
+  const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', request), hash: '/inbox' });
+  for (const [lang, words] of Object.entries(LANGS)) for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height }); await page.evaluate(() => localStorage.removeItem('rex-desk-ask:z1')); await speak(page, lang);
+    const next = page.locator('.yd-row > .btn.primary');
+    await page.locator('.yd-label', { hasText: 'Which version?' }).waitFor(); await type(page, '1.2.0');
+    assert.equal(await next.innerText({ timeout: 3000 }), words.next, `${lang} ${width}x${height}`);
+    await next.click(); await page.locator('.yd-label', { hasText: 'Where?' }).waitFor(); await quietly(page, sent);
+  }
+  await page.evaluate(() => localStorage.removeItem('rex-desk-ask:z1')); await speak(page, 'en');
+  await press(page, /^Next$/); await page.getByText(LANGS.en.first).first().waitFor(); assert.equal(await page.locator('.yd-label').innerText(), 'Which version?', 'an empty box stays here');
+  await type(page, '1.2.0'); await settle(page); await press(page, /^Next$/); await page.locator('.yd-label', { hasText: 'Where?' }).waitFor(); await settle(page);
+  await tile(page, 'Site'); await press(page, /Yes, go ahead/); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { version: '1.2.0', where: 'Site' } });
+});
+
+test('Needs you: a yes with words in the box says in one line that it takes none, and one button sends them as a no', { skip }, async t => {
+  const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy' }), hash: '/inbox' });
+  const warning = page.locator('.yd-warn'), way = warning.locator('button');
+  for (const [lang, words] of Object.entries(LANGS)) for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height }); await speak(page, lang); await type(page, 'only on staging');
+    // The second half of a double press lands where the button comes up.
+    await page.locator('.yd-tile').first().click(); await warning.waitFor(); await way.click({ timeout: 3000, force: true }); await quietly(page, sent);
+    assert.equal(await warning.locator('p').innerText(), words.warn); assert.equal(await way.innerText(), words.send);
+    const line = await place(page, '.yd-warn p'), button = await place(page, '.yd-warn button'), box = await place(page, '.yd-warn'), on = await place(page, '.yd-on'), say = await place(page, '.yd-say h2');
+    assert.ok(button.top >= line.bottom && button.height >= (width < 700 ? 43.9 : 36) && box.left >= 0 && box.right <= width && box.bottom <= on.top + 1 && box.top >= say.bottom - 1, `${lang} ${width}x${height}: ${JSON.stringify({ line, button, box, on, say })}`);
+    await type(page, 'only on'); await warning.waitFor({ state: 'detached', timeout: 3000 }); await type(page, '');
+  }
+  await speak(page, 'en'); await type(page, 'only on staging'); await page.locator('.yd-tile').first().click(); await settle(page);
+  await page.waitForTimeout(6500); await way.click(); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'decline', content: { feedback: 'only on staging' } });
+});
+
+test('Needs you: the warning on a step of an approval sends the words and the files as a no too', { skip }, async t => {
+  const { page, waitSent } = await open(t, { state: oneAsk('approval', two), hash: '/inbox', routes: uploads });
+  await asks(page, 'The ask'); await attach(page); await type(page, 'only on staging'); await tile(page, 'Cart');
+  await page.locator('.yd-warn button').waitFor(); await settle(page); await page.locator('.yd-warn button').click();
+  assert.deepEqual(await answerOf(waitSent), { action: 'decline', content: { feedback: 'only on staging', files: ['D:/up/shot.txt'] } });
+});
+
+test('Needs you: the line with Undo names the question, cuts a long one, and moves no answer when it comes or goes', { skip }, async t => {
+  const long = 'Publish version 2.4 of the shop to every customer in the north and the south of the country before the weekend?';
+  const ask = (id, minutes, title, kind = 'approval') => ({ id, runId: 'r1', kind, state: 'pending', title, createdAt: at(minutes), request: kind === 'review' ? { pictures: [] } : { command: 'npm test' } });
+  const { page } = await open(t, { state: desk({ interactions: [ask('q1', 1, long), ask('q2', 2, 'Second one?'), ask('q3', 3, 'Is this OK? New cart page', 'review')] }), hash: '/inbox' });
+  for (const [lang, words] of Object.entries(LANGS)) for (const [width, height] of SIZES) {
+    const where = `${lang} ${width}x${height}`, pill = page.locator('.yd-undo');
+    await page.setViewportSize({ width, height }); await speak(page, lang); await asks(page, 'Publish version');
+    await page.locator('.yd-tile').nth(1).click(); await asks(page, 'Second one?'); await pill.locator('button').waitFor(); await settle(page);
+    assert.equal(await pill.locator('b').textContent({ timeout: 3000 }), long, where); assert.equal(await pill.locator('small').innerText(), words.sent, where);
+    assert.ok(await pill.locator('b').evaluate(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis' && node.getClientRects().length === 1), `${where}: one line, cut with dots`);
+    const undo = await place(page, '.yd-undo'), shown = await place(page, '.yd-tile'), say = await place(page, '.yd-say h2');
+    assert.ok(undo.left >= 0 && undo.right <= width && undo.top >= say.bottom - 1 && undo.bottom <= shown.top + 1, `${where}: ${JSON.stringify({ undo, shown, say })}`);
+    await pill.locator('button').waitFor({ state: 'detached', timeout: 9000 }); await page.waitForTimeout(100);
+    assert.ok(Math.abs((await place(page, '.yd-tile')).top - shown.top) < 1, `${where}: the answers stay where they are`);
+  }
+  await speak(page, 'en'); await bring(page, 'New cart page'); await settle(page); await page.locator('.yd-tile').first().click();
+  assert.equal(await page.locator('.yd-undo b').textContent(), 'New cart page');
 });

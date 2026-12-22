@@ -21,6 +21,9 @@ export function splitAsk(text: string): { head: string; rest: string } {
   return { head: unmark(head), rest: `${sentences.filter((_, index) => index !== at).join(' ')}${after}`.trim() };
 }
 
+// The question in one line, for the line with Undo. "Is this OK?" says nothing without the piece it is about.
+export const shortAsk = (text: string) => { const own = String(text || '').trim().replace(/^Is this OK\?\s*(?=\S)/, ''); return splitAsk(own).head || unmark(own.split('\n')[0]); };
+
 const pieces = (text: string) => [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)].map(part => part.segment);
 // The one stretch in which two lines differ: [same start, different middle, same end].
 export function changedPart(line: string, other: string): [string, string, string] {
