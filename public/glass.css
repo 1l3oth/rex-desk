@@ -232,12 +232,7 @@ html.has-win-bar .chat-shell{height:100dvh;padding-top:34px}
 .rail-tools .tool .av svg{display:block;margin:auto}
 .rail-tools .tool:hover{background:var(--raised);border-color:var(--line)}
 .rail-tools+.rail-foot{border-top:0}
-.tk-srow{display:flex;align-items:center;gap:2px}.tk-srow .tk-source{flex:1;min-width:0}
-.tk-sync{display:grid;place-items:center;flex:none;width:30px;height:30px;border:0;border-radius:8px;background:none;color:var(--muted)}
-.tk-sync:hover{background:var(--raised);color:var(--accent)}
-.tk-sync.busy svg{animation:tk-spin 1s linear infinite}
 @keyframes tk-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.tk-sync.busy svg{animation:none}}
 
 .icon-btn.head-add{width:34px;height:34px;border-radius:10px}
 .ra-dialog{width:min(720px,94vw);max-width:720px;max-height:min(760px,90vh);display:flex;flex-direction:column;gap:12px;padding:20px}
@@ -586,7 +581,7 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 @media (max-width:760px){.head-actions [data-action="room-end"],.head-actions [data-action^="away-"]{padding:0 10px;font-size:13px}.head-title{min-width:64px}}
 /* Badges, pills and chips: coloured text on its own tint is mixed toward the text colour, so it reads at 4.5:1 or more in every skin, light and dark. */
 .acct-default-badge,.tai-best,.pf-av,.chip.working{color:color-mix(in srgb,var(--accent) 55%,var(--ink))}
-.tprio,.place b.warn{color:color-mix(in srgb,var(--warn) 38%,var(--ink))}.tprio.urgent{color:color-mix(in srgb,var(--bad) 48%,var(--ink))}
+.place b.warn{color:color-mix(in srgb,var(--warn) 38%,var(--ink))}
 .tb-badge{background:color-mix(in srgb,var(--bad) 78%,#000)}.item .badge.warn{background:color-mix(in srgb,var(--warn) 70%,#000)}
 .src-mark.all{color:var(--ink)}
 /* The Default badge never touches the edge of its tab: tabs size to their names, and the badge keeps its own room. */
@@ -598,7 +593,6 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 .mo-badge.desk{color:color-mix(in srgb,var(--accent) 55%,var(--ink))}.mo-badge.outside{color:color-mix(in srgb,var(--warn) 55%,var(--ink))}
 .src-mark:not(.local,.orbit,.flow,.morningmate,.all){background:color-mix(in srgb,var(--muted) 62%,#000)}
 .btn.danger{color:color-mix(in srgb,var(--bad) 45%,var(--ink))}
-.tk-side .tk-source.on .src-mark.all{background:var(--panel);color:var(--ink)}
 /* A chat in its own window: the desktop layout at every size (desktop text sizes, never the phone one), no title bar
    (the chat's floating head moves the window), and the side panel beside the chat or, with no room, over it. */
 /* A chat in its own window has no page behind it (embed is see-through): it wears the skin's canvas, or the window shows through dark under light text. */

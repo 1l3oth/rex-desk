@@ -3,7 +3,7 @@ import type { Agent, Snapshot, Task } from './task-types';
 
 export const STATUSES = ['in_progress', 'in_review', 'todo', 'blocked', 'backlog', 'done'] as const;
 export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
-export const statusWord = (status = '') => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Backlog'), done: t('Done') } as Record<string, string>)[status] || status;
+export const statusWord = (status = '') => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Later'), done: t('Done') } as Record<string, string>)[status] || status;
 export const priorityWord = (priority = '') => ({ urgent: t('Urgent'), high: t('High'), normal: t('Normal'), low: t('Low') } as Record<string, string>)[priority] || priority;
 export const tone = (status = '') => ({ in_progress: 'busy', in_review: 'warn', blocked: 'bad', done: 'ok' } as Record<string, string>)[status] || '';
 
@@ -17,39 +17,74 @@ export function agentOnTask(snap: Snapshot, task: Task) {
   return run ? { run, agent: (snap.specialists || []).find(agent => agent.id === run.specialistId) } : null;
 }
 
+// Who holds the task: its clone, the agent working on it right now, or the one it is given to.
+export function holderOf(snap: Snapshot, task: Task): { agent: Agent | null; runId: string } {
+  const clone = (snap.specialists || []).find(item => item.shadowOf && item.shadowTask === task.id);
+  if (clone) return { agent: clone, runId: (clone as { runId?: string }).runId || '' };
+  const on = agentOnTask(snap, task);
+  if (on?.agent) return { agent: on.agent, runId: on.run.id };
+  return { agent: (task.assignee && agentsById(snap).get(task.assignee)) || null, runId: '' };
+}
+
+const BUSY = new Set(['busy', 'replying', 'waiting']);
+// The tasks being worked on right now, one per agent. An agent with several started tasks works on the one its status names, else the first in its line.
+export function workingNow(snap: Snapshot, tasks: Task[]) {
+  const out = new Map<string, { task: Task; agent: Agent; runId: string; rank: number }>();
+  for (const task of tasks) {
+    if (task.status === 'done') continue;
+    const { agent, runId } = holderOf(snap, task), on = Boolean(agentOnTask(snap, task)?.agent);
+    if (!agent || (!on && !(BUSY.has(String(agent.status?.state || '')) && (agent.shadowTask === task.id || task.status === 'in_progress')))) continue;
+    const place = snap.lanes?.[agent.id]?.indexOf(task.id) ?? -1, named = (agent.status as { taskId?: string } | undefined)?.taskId === task.id;
+    const rank = named || on || agent.shadowTask === task.id ? -1 : place < 0 ? 1e6 : place, held = out.get(agent.id);
+    if (!held || rank < held.rank) out.set(agent.id, { task, agent, runId, rank });
+  }
+  const order = (task: Task) => PRIORITIES.indexOf((task.priority || 'normal') as never);
+  return [...out.values()].sort((a, b) => order(a.task) - order(b.task) || String(a.task.dueDate || '9').localeCompare(String(b.task.dueDate || '9')));
+}
+
 export function agentsById(snap: Snapshot) {
   const main: Agent = snap.mainAgent || { id: 'main', name: 'Rex Agent', kind: 'main' };
   return new Map<string, Agent>([['main', main], ...(snap.specialists || []).map(agent => [agent.id, agent] as [string, Agent])]);
 }
 
-export type ListFilters = { text: string; source: string; state: 'open' | 'done' | 'all'; agent: string; priority: string };
-export const NO_FILTERS: ListFilters = { text: '', source: 'all', state: 'open', agent: '', priority: '' };
-export const isFiltering = (filters: ListFilters) => Boolean(filters.text || filters.agent || filters.priority || filters.state !== 'open');
+export type ListFilters = { text: string; source: string; state: 'open' | 'in_progress' | 'in_review' | 'done' | 'all'; agent: string; priority: string; project: string };
+export const NO_FILTERS: ListFilters = { text: '', source: 'all', state: 'open', agent: '', priority: '', project: '' };
+export const isFiltering = (filters: ListFilters) => Boolean(filters.text || filters.agent || filters.priority || filters.project || filters.source !== 'all' || filters.state !== 'open');
+export const projectOf = (task: Task) => (task.local ? task.projectSlug : task.projectName) || '';
 
-// The List view: which tasks show, in which groups. Rex Desk tasks group by status, tracker tasks by their source.
+// The List view: who is working on what, then the other tasks in groups. Tracker tasks group by their source.
 export function listView(snap: Snapshot, filters: ListFilters) {
   const everything = (snap.tasks || []).filter(task => !task.demo && (task.active || task.local));
   const inSource = (task: Task) => filters.source === 'all' || (filters.source === 'local' ? task.local : task.sourceId === filters.source);
-  const inState = (task: Task) => filters.state === 'all' || (filters.state === 'done' ? task.status === 'done' : task.status !== 'done');
-  const agentOf = (task: Task) => agentOnTask(snap, task)?.agent?.id || task.assignee || '';
-  const inPicks = (task: Task) => (!filters.agent || (filters.agent === 'none' ? !agentOf(task) : agentOf(task) === filters.agent)) && (!filters.priority || (task.priority || 'normal') === filters.priority);
+  const inState = (task: Task) => filters.state === 'all' || (filters.state === 'open' ? task.status !== 'done' : task.status === filters.state);
+  const inPicks = (task: Task) => {
+    const agent = holderOf(snap, task).agent?.id || '';
+    return (!filters.agent || (filters.agent === 'none' ? !agent : agent === filters.agent || task.assignee === filters.agent)) && (!filters.priority || (task.priority || 'normal') === filters.priority) && (!filters.project || projectOf(task) === filters.project);
+  };
   const needle = filters.text.toLowerCase().replace(/#/g, '').trim();
   const shown = everything.filter(inSource).filter(inState).filter(inPicks)
-    .filter(task => !needle || `${taskNumber(task)} ${taskName(task)} ${task.title} ${task.statusName || task.status || ''} ${task.projectName || ''} ${task.projectSlug || ''} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
-  const count = (test: (task: Task) => boolean) => everything.filter(test).filter(inState).filter(inPicks).length;
+    .filter(task => !needle || `${taskNumber(task)} ${taskName(task)} ${task.title} ${task.statusName || task.status || ''} ${projectOf(task)} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
+  const working = workingNow(snap, shown), busy = new Set(working.map(item => item.task.id));
   const byPriority = (a: Task, b: Task) => PRIORITIES.indexOf((a.priority || 'normal') as never) - PRIORITIES.indexOf((b.priority || 'normal') as never);
-  const local = shown.filter(task => task.local);
+  const rest = shown.filter(task => !busy.has(task.id)), local = rest.filter(task => task.local).sort(byPriority);
+  const group = (key: string, label: string, statuses: string[]) => ({ key, label, tasks: local.filter(task => statuses.includes(task.status || '')) });
   const groups: { key: string; label: string; tasks: Task[] }[] = [
-    ...STATUSES.map(status => ({ key: status, label: statusWord(status), tasks: local.filter(task => task.status === status).sort(byPriority) })),
+    group('started', t('Started'), ['in_progress', 'in_review']), group('next', t('Next'), ['todo', 'blocked']), group('later', t('Later'), ['backlog']),
     { key: 'other', label: t('Other'), tasks: local.filter(task => !STATUSES.includes(task.status as never)) },
-    ...(snap.config?.sources || []).map(source => ({ key: source.id, label: source.name, tasks: shown.filter(task => !task.local && task.sourceId === source.id) })),
-  ].filter(group => group.tasks.length);
-  const sources = [
-    { id: 'all', type: 'all', name: t('All tasks'), count: count(() => true) },
-    { id: 'local', type: 'local', name: t('Rex Desk tasks'), count: count(task => Boolean(task.local)) },
-    ...(snap.config?.sources || []).map(source => ({ id: source.id, type: source.type, name: source.name, count: count(task => task.sourceId === source.id) })),
-  ];
-  return { groups, shown, sources, open: everything.filter(task => task.status !== 'done').length };
+    ...(snap.config?.sources || []).map(source => ({ key: source.id, label: source.name, tasks: rest.filter(task => !task.local && task.sourceId === source.id) })),
+    group('done', t('Done'), ['done']),
+  ].filter(item => item.tasks.length);
+  return { working, groups, shown, projects: [...new Set(everything.map(projectOf).filter(Boolean))].sort() };
+}
+
+// The small words after a name in the list: urgent, what it waits for, or where it stands.
+export function rowNote(snap: Snapshot, task: Task) {
+  if (!task.local) return task.statusName || task.status || '';
+  if (task.status === 'done') return '';
+  const waits = (task.blockedBy || []).map(id => (snap.tasks || []).find(item => item.id === id)).filter((item): item is Task => Boolean(item) && item!.status !== 'done');
+  if (waits.length) return waits.length === 1 ? t`after ${taskName(waits[0])}` : t`after ${waits.length} tasks`;
+  if (task.waitingOn) return task.waitingOn.kind === 'ci' ? t('Waiting on CI') : t('Waiting on a background job');
+  return task.status === 'in_review' || task.status === 'blocked' ? statusWord(task.status) : task.status === 'in_progress' ? t('Paused') : '';
 }
 
 export const piecesOf = (all: Task[], task: Task) => all.filter(item => item.parentTaskId === task.id).sort((a, b) => numeric(a) - numeric(b));
@@ -99,6 +134,17 @@ export function linePlace(snap: Snapshot, task: Task) {
   const lane = (task.assignee && snap.lanes?.[task.assignee]) || [], index = lane.indexOf(task.id);
   if (!task.assignee || index < 0) return null;
   return { agent: agentsById(snap).get(task.assignee), index, where: index === 0 ? t('Now') : index === 1 ? t('Next') : t`${index + 1} of ${lane.length}` };
+}
+
+const DAY = 86400000;
+// "today", "tomorrow", a weekday within a week, else the date.
+export function dueWord(day: string, format: (day: Date, options: Intl.DateTimeFormatOptions) => string, now = new Date()) {
+  const at = new Date(`${day}T00:00`), days = Math.round((at.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / DAY);
+  if (days === 0) return t('due today');
+  if (days === 1) return t('due tomorrow');
+  const date = format(at, { month: 'short', day: 'numeric' });
+  if (days < 0) return t`late, was due ${date}`;
+  return t`due ${days < 7 ? format(at, { weekday: 'long' }) : date}`;
 }
 
 export type StepDots = { total: number; index: number; done: boolean; label: string };

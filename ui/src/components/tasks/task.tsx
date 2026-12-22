@@ -1,78 +1,121 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t, locale } from '../../lib/i18n';
+import { attachmentText, spokenText } from '../../lib/chat';
+import { useSnapshot } from '../../lib/query';
 import { markdown } from '../../lib/rich';
-import { centerTrack } from '../../lib/playbook';
-import { TaskTrack } from '../playbook';
-import { agentOnTask, canWaitFor, PRIORITIES, priorityWord, STATUSES, statusWord, taskName, taskNumber } from '../../lib/tasks';
+import { stepText } from '../../lib/playbook';
+import { agentOnTask, agentsById, canWaitFor, holderOf, isLate, PRIORITIES, priorityWord, projectOf, STATUSES, statusWord, stepDots, taskName, taskNumber, workingNow } from '../../lib/tasks';
 import { patchTask, saveTask, useDeskAction } from '../../lib/task-actions';
-import type { Playbook, Snapshot, Task } from '../../lib/task-types';
+import type { Agent, Playbook, Snapshot, Task } from '../../lib/task-types';
+import { DayField, ICONS, MenuButton, useNarrow, type MenuRow } from '../controls';
 import { Picker } from '../picker';
+import { openProject } from '../playbook';
+import { Composer } from '../chat/composer';
 import { askConfirm } from '../files/confirm';
-import { openPage } from '../chat/viewer';
 import { Stage } from '../../classic/stage';
-import { STATUS_TONE, XIcon, dayTime, useDesk, useProjects } from './bits';
+import { nowText } from '../../classic/rail';
+import { Activity } from './activity';
+import { BigFace, StepBar, XIcon, useDesk, useProjects } from './bits';
 import { LineBox, Pieces, useLaneMove } from './lanes';
 import { useNames } from './list';
+import '../../styles/tasks.css';
 
-const Md = ({ text, className = 'md' }: { text: string; className?: string }) => <div className={className} dangerouslySetInnerHTML={{ __html: markdown(text) }} />;
+const SIDE = 'rex-task-side';
+const sideKept = () => { try { return localStorage.getItem(SIDE) !== '0'; } catch { return true; } };
 
-// The playbook track, the same row the project page shows; the current step is centered in its row.
-function Track({ snap, task, book, part = 'all' }: { snap: Snapshot; task: Task; book: Playbook | null | undefined; part?: 'all' | 'steps' | 'events' }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (box.current) centerTrack(box.current); });
-  return <div ref={box} style={{ display: 'contents' }}><TaskTrack task={task as Parameters<typeof TaskTrack>[0]['task']} book={book as Parameters<typeof TaskTrack>[0]['book']} teamTasks={(snap as { teamTasks?: Parameters<typeof TaskTrack>[0]['teamTasks'] }).teamTasks} part={part} /></div>;
+/** A task page: the reading column in the middle of the room it has, its details on the right, and what the person can write floating at its foot. */
+function Frame({ id, menu, details, box = null, children }: { id: string; menu: MenuRow[]; details: ReactNode; box?: ReactNode; children: (inline: ReactNode) => ReactNode }) {
+  const { open } = useDesk();
+  const narrow = useNarrow(), [side, setSide] = useState(sideKept);
+  const toggle = () => { setSide(!side); try { localStorage.setItem(SIDE, side ? '0' : '1'); } catch { /* private window */ } };
+  const actions = <>
+    {narrow ? null : <button type="button" className="ctl icon" aria-pressed={side} aria-label={t('Details')} title={side ? t('Hide the details') : t('Show the details')} onClick={toggle}>{ICONS.pane}</button>}
+    {menu.length ? <MenuButton label={t('More for this task')} title={t('More')} className="icon" short button={ICONS.dots} rows={menu} /> : null}
+  </>;
+  return (
+    <Stage title={t('Tasks')} back={() => open('tasks')} top actions={actions}>
+      <div data-feature="task" className={`page lt${box ? ' boxed' : ''}`} data-lt={id}>
+        <div className="lt-room">
+          <div className="lt-scroll"><div className="lt-main">{children(narrow ? details : null)}</div></div>
+          {box ? <div className="lt-box">{box}</div> : null}
+        </div>
+        {!narrow && side ? <aside className="lt-side" aria-label={t('Details')}>{details}</aside> : null}
+      </div>
+    </Stage>
+  );
 }
 
-function Evidence({ snap, task }: { snap: Snapshot; task: Task }) {
-  const runs = new Set((snap.runs || []).filter(run => run.taskId === task.id).map(run => run.id));
-  const items = (snap.artifacts || []).filter(item => item.taskId === task.id || runs.has(item.runId)).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
+const Prop = ({ label, mark = null, tone = '', children }: { label: string; mark?: ReactNode; tone?: string; children: ReactNode }) => <div className={`lt-prop ${tone}`}><span>{label}</span><div>{mark}{children}</div></div>;
+
+// What the person writes in place: it grows with its words and saves when it loses focus; a refresh never replaces words being typed.
+function Words({ id, label, value, placeholder, className, max, oneLine = false, must = false, onSave }: { id: string; label: string; value: string; placeholder?: string; className: string; max?: number; oneLine?: boolean; must?: boolean; onSave: (value: string) => void }) {
+  const [draft, setDraft] = useState(value), [editing, setEditing] = useState(false), area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
+  useLayoutEffect(() => {
+    const box = area.current; if (!box) return;
+    const fit = () => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px`; };
+    fit(); let width = box.clientWidth;
+    const watch = new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; fit(); } }); watch.observe(box);
+    return () => watch.disconnect();
+  }, [draft]);
+  const done = () => { setEditing(false); if (must && !draft.trim()) setDraft(value); else if (draft !== value) onSave(oneLine ? draft.trim() : draft); };
+  return <label className={className}><textarea ref={area} id={id} rows={1} maxLength={max} aria-label={label} placeholder={placeholder} value={draft} onFocus={() => setEditing(true)} onChange={event => setDraft(event.target.value)} onBlur={done}
+    onKeyDown={event => { if (oneLine && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }} /></label>;
+}
+
+// Who has the task, what it is doing, and how far it is.
+function Progress({ snap, task, book, start }: { snap: Snapshot; task: Task; book?: Playbook | null; start?: () => Promise<void> }) {
+  const { open, openAgent } = useDesk(), [busy, setBusy] = useState(false);
+  const { agent, runId } = holderOf(snap, task); if (!agent) return null;
+  const on = workingNow(snap, snap.tasks || []).some(item => item.task.id === task.id), waiting = on && agent.status?.state === 'waiting', done = task.status === 'done';
+  const dots = stepDots(snap, task), steps = book?.steps || [], fits = dots && dots.index >= 0 && steps.length === dots.total;
+  const name = snap.taskSteps?.[task.id]?.[3] || (fits ? steps[dots.index].name : ''), next = fits ? steps[dots.index + 1]?.name : '', until = fits && !done ? stepText(steps[dots.index].doneWhen) : '';
+  const where = done ? t('This task is finished.') : dots && dots.index >= 0 && name ? `${t`${stepText(name)}, step ${dots.index + 1} of ${dots.total}`}${Number(task.stepRound) > 1 ? `, ${t`round ${Number(task.stepRound)}`}` : ''}${next ? `. ${t`Next is ${stepText(next)}`}` : ''}` : on ? t('Working on this now') : t`${agent.name} has this task`;
+  const say = done ? t`${agent.name} did this` : waiting ? t('Waiting for you') : on ? nowText((agent.status as { now?: unknown } | undefined)?.now) || t`${agent.name} is working on it` : ['in_progress', 'in_review'].includes(task.status || '') ? t`${agent.name} is paused` : t('Not started yet');
+  const chat = () => { if (on && runId) open('run', runId); else if (agent.kind === 'main') open('main'); else openAgent(agent); };
+  const go = async () => { setBusy(true); try { await start!(); } finally { setBusy(false); } };
+  const canStart = start && !on && !done && agent.kind !== 'main' && !agent.shadowOf;
   return (
-    <section className="tp-sec lt-sec">
-      <h3>{t('Test evidence')}{items.length ? <> <span>{items.length}</span></> : null}</h3>
-      {items.length ? <ul className="tp-ev">{items.slice(0, 60).map(item => {
-        const url = `/artifacts/${item.runId}/${encodeURIComponent(item.file)}`, type = item.type || '', result = item.result || (/^Passing/.test(item.title || '') ? 'passed' : /^Failing/.test(item.title || '') ? 'failed' : '');
-        const look = /^image\//.test(type) ? <img src={url} alt={item.title} loading="lazy" /> : /^video\//.test(type) ? <video src={url} preload="metadata" muted /> : null;
-        return (
-          <li key={`${item.runId}/${item.file}`}>
-            <a className={look ? 'ev-thumb' : 'ev-file'} href={url} target="_blank" rel="noopener noreferrer" onClick={event => { if (item.page) { event.preventDefault(); openPage(url, item.title || undefined); } }}>{look || (item.file.split('.').pop() || 'file').toUpperCase()}</a>
-            {result === 'passed' || result === 'failed' ? <span className={`ev-res ${result}`}>{result === 'passed' ? t('Passed') : t('Failed')}</span> : null}
-            <b>{item.title || item.file}</b>{item.note ? <small>{item.note}</small> : null}<small>{[item.from, dayTime(item.createdAt)].filter(Boolean).join(' · ')}</small>
-          </li>
-        );
-      })}</ul> : <p className="muted small">{t('Nothing yet. When an agent tests this task, its screenshots, recordings and test results show here.')}</p>}
+    <div className="lt-progress">
+      <div className={`lt-now${dots ? '' : ' flat'}`}><BigFace agent={agent} snap={snap} /><span><b>{say}</b><small title={until ? `${t('Done when')} ${until}` : undefined}>{where}</small></span>
+        {canStart ? <button type="button" className="ctl main" disabled={busy} aria-label={t`Start ${agent.name} on this`} onClick={() => void go()}>{task.status === 'in_progress' ? t('Carry on') : t('Start')}</button> : <button type="button" className="ctl" onClick={chat}>{t('Open chat')}</button>}</div>
+      <StepBar snap={snap} task={task} />
+      <p className="lt-where">{where}</p>
+    </div>
+  );
+}
+
+function FacePick({ snap, onPick }: { snap: Snapshot; onPick: (agent: Agent) => void }) {
+  const agents = (snap.specialists || []).filter(agent => !agent.shadowOf && agent.kind !== 'main');
+  return (
+    <section className="lt-pick"><h3>{t('Who should do it?')}</h3>
+      {agents.length ? <div className="lt-faces">{agents.map(agent => <button key={agent.id} type="button" title={agent.name} onClick={() => onPick(agent)}><BigFace agent={agent} snap={snap} /><span>{agent.name}</span></button>)}</div>
+        : <p className="lt-quiet">{t('Create an agent first (the + next to Agents), then assign this task to it.')}</p>}
     </section>
   );
 }
 
-function Working({ snap, task }: { snap: Snapshot; task: Task }) {
-  const { open } = useDesk();
-  const on = agentOnTask(snap, task);
-  if (!on?.agent) return null;
-  return <p className="assigned"><span className="dot working" /><strong>{on.agent.name}</strong> {t('is working on this.')} <button className="btn small" onClick={() => open('run', on.run.id)}>{t('Open the work')}</button></p>;
-}
-
 const assignPicks: Record<string, { agent?: string; room?: string }> = {};
-function Assign({ snap, task }: { snap: Snapshot; task: Task }) {
+function Assign({ snap, task, done }: { snap: Snapshot; task: Task; done?: () => void }) {
   const { refresh, say } = useDesk();
   const agents = snap.specialists || [], rooms = snap.rooms || [], kept = assignPicks[task.id] || {};
-  const [agent, setAgent] = useState((kept.agent && agents.some(item => item.id === kept.agent) ? kept.agent : '') || agents.find(item => item.status?.state !== 'busy')?.id || '');
+  const [agent, setAgent] = useState((kept.agent && agents.some(item => item.id === kept.agent) ? kept.agent : '') || task.assignee || agents.find(item => item.status?.state !== 'busy')?.id || '');
   const [room, setRoom] = useState(kept.room && rooms.some(item => item.id === kept.room) ? kept.room : '');
-  if (agentOnTask(snap, task)?.agent) return <Working snap={snap} task={task} />;
-  if (!agents.length) return <p className="muted">{t('Create an agent first (the + next to Agents), then assign this task to it.')}</p>;
+  if (!agents.length) return <p className="lt-quiet">{t('Create an agent first (the + next to Agents), then assign this task to it.')}</p>;
   const keep = (change: { agent?: string; room?: string }) => { assignPicks[task.id] = { ...assignPicks[task.id], ...change }; };
   const assign = async () => {
     if (!agent) return say(t('Pick an agent first.'), true);
-    try { const given = await api<{ queued?: boolean; message?: string }>(`/specialists/${agent}/assign`, { method: 'POST', data: { taskId: task.id, roomId: room } }); if (given?.queued && given.message) say(given.message); say(t('Assigned. The agent starts on it now.')); await refresh(); } catch (error) { say((error as Error).message, true); }
+    try { const given = await api<{ queued?: boolean; message?: string }>(`/specialists/${agent}/assign`, { method: 'POST', data: { taskId: task.id, roomId: room } }); if (given?.queued && given.message) say(given.message); say(t('Assigned. The agent starts on it now.')); await refresh(); done?.(); } catch (error) { say((error as Error).message, true); }
   };
   return (
-    <div className="assign">
-      <label>{t('Assign to')}<Picker id="assign-agent" label={t('Assign to')} searchable={agents.length > 6} value={agent} onChange={value => { setAgent(value); keep({ agent: value }); }}
-        items={agents.map(item => ({ value: item.id, label: item.name, hint: item.projectSlug, meta: item.status?.state === 'busy' ? 'busy' : '', disabled: item.status?.state === 'busy' }))} /></label>
-      <label>{t('Tell this room')}<Picker id="assign-room" label={t('Tell this room')} value={room} onChange={value => { setRoom(value); keep({ room: value }); }}
+    <div className="lt-assign">
+      <label><span>{t('Assign to')}</span><Picker id="assign-agent" label={t('Assign to')} searchable={agents.length > 6} value={agent} onChange={value => { setAgent(value); keep({ agent: value }); }}
+        items={agents.map(item => ({ value: item.id, label: item.name, hint: item.projectSlug, meta: item.status?.state === 'busy' ? t('Busy') : '', disabled: item.status?.state === 'busy' }))} /></label>
+      <label><span>{t('Tell this room')}</span><Picker id="assign-room" label={t('Tell this room')} value={room} onChange={value => { setRoom(value); keep({ room: value }); }}
         items={[{ value: '', label: t('No room') }, ...rooms.map(item => ({ value: item.id, label: item.name, hint: t`${(item.members || []).length} agents` }))]} /></label>
-      <button className="btn primary" onClick={() => void assign()}>{t('Assign')}</button>
+      <span className="lt-go"><button type="button" className="ctl main" onClick={() => void assign()}>{t('Assign')}</button>{done ? <button type="button" className="ctl text" onClick={done}>{t('Cancel')}</button> : null}</span>
     </div>
   );
 }
@@ -81,54 +124,31 @@ function TrackerTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: 
   useNames([task]);
   const source = (snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
   const when = (value?: string) => value ? new Date(value).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-  const fact = (label: string, value: React.ReactNode) => value ? <div className="tp-fact"><span>{label}</span><b>{value}</b></div> : null;
-  const comments = (task.comments || []).filter(item => item && (item.text || item.content || item.body));
+  const fact = (label: string, value?: string) => value ? <Prop label={label}><b>{value}</b></Prop> : null;
+  const details = <div className="lt-props">{fact(t('Status'), task.statusName || task.status)}{fact(t('Source'), source.name)}{fact(t('Project'), task.projectName)}{fact(t('Reporter'), task.reporter)}{fact(t('Assignees'), (task.assignees || []).join(', '))}{fact(t('Due'), when(task.dueDate))}{fact(t('Created'), when(task.createdAt))}
+    {task.url ? <a className="ctl lt-open" href={task.url} target="_blank" rel="noopener noreferrer">{t`Open in ${source.name || t('the task app')}`}</a> : null}</div>;
   return (
-    <Stage title={`#${taskNumber(task)} ${taskName(task)}`} meta={task.statusName || task.status || ''} top>
-      <div data-feature="task" className="page tp">
-        <div className="tp-main">
-          <div className="tp-head"><span className="tnum">#{taskNumber(task)}</span><h1>{taskName(task)}</h1>{task.titleEn && task.titleEn !== task.title ? <p className="orig">{task.title}</p> : null}</div>
-          <Track snap={snap} task={task} book={book} />
-          <section className="tp-sec"><h3>{t('Description')}</h3><Md className="md tp-desc" text={String(task.description || t('No description.')).slice(0, 12000)} /></section>
-          <Evidence snap={snap} task={task} />
-          {comments.length ? <section className="tp-sec"><h3>{t('Comments')} <span>{comments.length}</span></h3><ol className="lt-comments">{comments.slice(-30).map((item, index) => <li key={index}><div><strong>{item.author || item.by || item.name || t('Someone')}</strong> <time>{when(item.createdAt || item.at || item.date)}</time></div><Md text={String(item.text || item.content || item.body).slice(0, 3000)} /></li>)}</ol></section> : null}
-        </div>
-        <aside className="tp-side">
-          <section className="tp-box"><h3>{t('Work on it')}</h3><Assign snap={snap} task={task} /></section>
-          <section className="tp-box">
-            {fact(t('Status'), task.statusName || task.status || '')}
-            {fact(t('Source'), <><span className={`src-mark mini ${source.type}`} aria-hidden="true">{(source.name || '?')[0]}</span> {source.name}</>)}
-            {fact(t('Project'), task.projectName || '')}
-            {fact(t('Reporter'), task.reporter || '')}
-            {fact(t('Assignees'), (task.assignees || []).join(', '))}
-            {fact(t('Due'), when(task.dueDate))}
-            {fact(t('Created'), when(task.createdAt))}
-            {task.url ? <a className="btn small tp-open" href={task.url} target="_blank" rel="noopener noreferrer">{t`Open in ${source.name || 'the task app'}`}</a> : null}
-          </section>
-        </aside>
-      </div>
-    </Stage>
+    <Frame id={task.id} menu={[]} details={details}>{inline => <>
+      <p className="lt-id">{[projectOf(task) || source.name, taskNumber(task)].filter(Boolean).join(' · ')}</p>
+      <h2 className="lt-h">{taskName(task)}</h2>
+      {task.titleEn && task.titleEn !== task.title ? <p className="lt-quiet">{task.title}</p> : null}
+      {agentOnTask(snap, task)?.agent ? <Progress snap={snap} task={task} book={book} /> : <Assign snap={snap} task={task} />}
+      {inline}
+      {task.description?.trim() ? <div className="md lt-text" dangerouslySetInnerHTML={{ __html: markdown(task.description.slice(0, 12000)) }} /> : <p className="lt-quiet lt-text">{t('No description.')}</p>}
+      <Activity snap={snap} task={task} book={book} />
+    </>}</Frame>
   );
 }
 
-// A text box that saves when it loses focus; the person's typing is never replaced by a refresh while it has focus.
-function useDraft(value: string) {
-  const [draft, setDraft] = useState(value), [editing, setEditing] = useState(false);
-  useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
-  return { draft, setDraft, editing, setEditing };
-}
-
-const historyOpen: Record<string, boolean> = {};
+type Extra = '' | 'pieces' | 'waits' | 'parent' | 'room';
 function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Playbook | null }) {
-  const { open, refresh, say } = useDesk();
-  const move = useLaneMove();
-  const projects = useProjects();
-  const agents = snap.specialists || [], tasks = (snap.tasks || []).filter(item => item.local);
+  const { open, refresh, say } = useDesk(), move = useLaneMove(), act = useDeskAction(), projects = useProjects();
+  const [step, setStep] = useState(''), [extra, setExtra] = useState<Extra>('');
+  const agents = snap.specialists || [], tasks = (snap.tasks || []).filter(item => item.local), list = task.checklist || [], ticked = list.filter(item => item.done).length;
   const parent = task.parentTaskId ? tasks.find(item => item.id === task.parentTaskId) : null;
   const blockers = (task.blockedBy || []).map(id => tasks.find(item => item.id === id)).filter((item): item is Task => Boolean(item));
-  const title = useDraft(task.title), desc = useDraft(task.description || ''), tags = useDraft((task.tags || []).join(', '));
-  const act = useDeskAction();
-  const [step, setStep] = useState(''), [comment, setComment] = useState('');
+  const waiters = tasks.filter(item => item.blockedBy?.includes(task.id) && item.status !== 'done'), pieces = tasks.some(item => item.parentTaskId === task.id);
+  const { agent } = holderOf(snap, task), assignee = task.assignee ? agentsById(snap).get(task.assignee) : null;
   const stillOpen = (data: Record<string, unknown>, error: Error) => data.status === 'done' && /^Still open:/.test(error.message);
   const save = async (data: Record<string, unknown>): Promise<void> => {
     const shown = Object.fromEntries(Object.entries(data).filter(([key]) => ['title', 'description', 'status', 'priority', 'dueDate', 'checklist', 'blockedBy', 'parentTaskId'].includes(key)));
@@ -137,82 +157,94 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
       if (stillOpen(data, error as Error) && await askConfirm(t`${(error as Error).message.replace(/ Finish those first, or pass force\.$/, '')} Mark it done anyway?`)) return save({ ...data, force: true });
     }
   };
-  const field = (label: string, control: React.ReactNode) => <label className="lt-field"><span>{label}</span>{control}</label>;
-  const enterBlurs = (event: React.KeyboardEvent<HTMLElement>) => { if (event.key === 'Enter') { event.preventDefault(); (event.target as HTMLElement).blur(); } };
   const setAssignee = (value: string) => { if (value && !['done', 'backlog'].includes(task.status || '') && value !== task.assignee) void move(task.id, { action: 'move', agent: value }); else void save({ assignee: value }); };
+  const startWith = async (id: string) => { try { await api(`/specialists/${id}/assign`, { method: 'POST', data: { taskId: task.id, roomId: '' } }); say(t('Started.')); await refresh(); } catch (error) { say((error as Error).message, true); } };
+  // A free agent starts at once. A busy one, or a task that waits for another, only goes in line: starting it would push its own work aside.
+  const give = async (picked: Agent) => {
+    if (await move(task.id, { action: 'move', agent: picked.id }) === null) return;
+    const free = !['busy', 'replying', 'waiting'].includes(String(picked.status?.state || '')) && !blockers.some(item => item.status !== 'done');
+    if (free) await startWith(picked.id); else say(t`It is in ${picked.name}'s line.`);
+  };
   const addStep = async (event: React.FormEvent) => {
     event.preventDefault(); const text = step.trim(); if (!text) return;
-    setStep(''); await saveTask(task.id, { checklist: [...(task.checklist || []), { text, done: false }] }).catch(error => say((error as Error).message, true)); await refresh();
+    setStep(''); await saveTask(task.id, { checklist: [...list, { text, done: false }] }).catch(error => { setStep(text); say((error as Error).message, true); }); await refresh();
   };
-  const addComment = async (event?: React.FormEvent) => {
-    event?.preventDefault(); const text = comment.trim(); if (!text) return;
-    try { await api(`/local-tasks/${encodeURIComponent(task.id)}/comments`, { method: 'POST', data: { text } }); setComment(''); (document.activeElement as HTMLElement | null)?.blur(); await refresh(); } catch (error) { say((error as Error).message, true); }
+  const comment = async (text: string, files: string[]) => {
+    try { await api(`/local-tasks/${encodeURIComponent(task.id)}/comments`, { method: 'POST', data: { text: `${spokenText(text).text.trim()}${attachmentText(files)}`.trim() } }); await refresh(); return true; } catch (error) { say((error as Error).message, true); return false; }
   };
   const remove = async () => {
     if (!await askConfirm(t`Delete #${task.taskNumber}?\n\nIts comments go with it.`, { ok: t('Delete') })) return;
     try { await api(`/local-tasks/${encodeURIComponent(task.id)}`, { method: 'DELETE' }); open('tasks'); } catch (error) { say((error as Error).message, true); }
   };
-  const start = async () => { try { await api(`/specialists/${task.assignee}/assign`, { method: 'POST', data: { taskId: task.id, roomId: '' } }); say(t('Started.')); await refresh(); } catch (error) { say((error as Error).message, true); } };
-  const x = (label: string, run: () => void) => <button type="button" className="ag-x" aria-label={label} title={label} onClick={run}><XIcon /></button>;
-  const linkRow = (item: Task, extra: React.ReactNode) => (
-    <li key={item.id}><span className={`tstat ${STATUS_TONE[item.status || ''] || ''}`} title={t(item.statusName || '')} /><a href="#" onClick={event => { event.preventDefault(); open('task', item.id); }}><span className="tnum">#{item.taskNumber}</span> {item.title}</a><span className="lt-lstat">{item.statusName || ''}</span>{extra}</li>
-  );
-  const canBlock = canWaitFor(tasks, task), assignee = task.assignee ? agents.find(agent => agent.id === task.assignee) : null;
+  const reveal = (what: Extra, target: string) => { setExtra(what); requestAnimationFrame(() => { const at = document.querySelector<HTMLElement>(target); at?.scrollIntoView({ block: 'center' }); at?.focus({ preventScroll: true }); }); };
+  const under = (id: string): boolean => { for (let at = tasks.find(item => item.id === id), left = 20; at && left--; at = tasks.find(item => item.id === at!.parentTaskId)) if (at.id === task.id) return true; return false; };
+  const parents = tasks.filter(item => item.status !== 'done' && item.id !== task.parentTaskId && !under(item.id)), canBlock = canWaitFor(tasks, task);
+  const menu: MenuRow[] = [
+    ...(task.projectSlug ? [{ kind: 'run' as const, label: t('Edit the steps'), run: () => openProject(task.projectSlug!, 'playbook', task.playbook || 'task') }] : []),
+    { kind: 'run', label: t('Split into pieces'), run: () => reveal('pieces', '.tv-pieces input') },
+    ...(canBlock.length ? [{ kind: 'run' as const, label: t('Wait for another task'), run: () => reveal('waits', '[data-pick="lt-block-add"] button') }] : []),
+    ...(parents.length ? [{ kind: 'run' as const, label: t('Link a task'), run: () => reveal('parent', '[data-pick="lt-parent-add"] button') }] : []),
+    ...((snap.rooms || []).length && task.status !== 'done' ? [{ kind: 'run' as const, label: t('Tell a room'), run: () => reveal('room', '[data-pick="assign-room"] button') }] : []),
+    { kind: 'line' }, { kind: 'run', label: t('Delete task'), danger: true, run: () => void remove() },
+  ];
+  const x = (label: string, run: () => void) => <button type="button" className="ctl icon lt-x" aria-label={label} title={label} onClick={run}><XIcon /></button>;
+  const linkRow = (word: string, item: Task, end: ReactNode = null) => <li key={`${word}${item.id}`}><span className="lt-mark">{ICONS.link}</span><span>{word} <a href="#" onClick={event => { event.preventDefault(); open('task', item.id); }}>{item.title}</a> <small>{statusWord(item.status)}</small></span>{end}</li>;
   const projectItems = [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug })), ...(task.projectSlug && !projects.some(project => project.slug === task.projectSlug) ? [{ value: task.projectSlug, label: task.projectSlug }] : [])];
+  const details = (
+    <div className="lt-props">
+      <Prop label={t('Status')} mark={<i className={`tsk-dot ${task.status || ''}`} />}><Picker id="lt-status" label={t('Status')} value={task.status || ''} items={STATUSES.map(value => ({ value, label: statusWord(value) }))} onChange={value => void save({ status: value })} /></Prop>
+      <Prop label={t('Priority')} tone={['urgent', 'high'].includes(task.priority || '') && task.status !== 'done' ? 'hot' : ''}><Picker id="lt-priority" label={t('Priority')} value={task.priority || 'normal'} items={PRIORITIES.map(value => ({ value, label: priorityWord(value) }))} onChange={value => void save({ priority: value })} /></Prop>
+      <Prop label={t('Agent')} tone={task.assignee ? '' : 'none'} mark={assignee ? <BigFace agent={assignee} snap={snap} /> : null}><Picker id="lt-assignee" label={t('Agent')} value={task.assignee || ''} searchable={agents.length > 6} items={[{ value: '', label: t('Nobody yet') }, ...agents.map(item => ({ value: item.id, label: item.name, hint: item.projectSlug }))]} onChange={setAssignee} /></Prop>
+      <Prop label={t('Due')} tone={isLate(task) ? 'hot' : task.dueDate ? '' : 'none'}><DayField id="lt-due" label={t('Due')} empty={t('No day')} value={task.dueDate || ''} onChange={value => void save({ dueDate: value })} /></Prop>
+      <Prop label={t('Project')}><Picker id="lt-project" label={t('Project')} value={task.projectSlug || ''} items={projectItems} onChange={value => void save({ project: value })} /></Prop>
+      <Prop label={t('Source')}><b>Rex Desk</b></Prop>
+      <Prop label={t('Tags')}><Words id="lt-tags" className="lt-tags" label={t('Tags')} oneLine placeholder={t('Add tags')} value={(task.tags || []).join(', ')} onSave={value => void save({ tags: value })} /></Prop>
+    </div>
+  );
+  const box = <Composer embedded chatKey={`task:${task.id}`} commands={[]} placeholder={t('Comment on this task')} onSend={comment} />;
   return (
-    <Stage title={task.title} meta={task.projectSlug || t('Rex Desk task')} back={() => open('tasks')} top>
-      <div data-feature="task" className="page lt" data-lt={task.id}>
-        <div className="lt-main">
-          <Track snap={snap} task={task} book={book} part="steps" />
-          {agentOnTask(snap, task)?.agent ? <Working snap={snap} task={task} /> : assignee ? <p className="lt-start"><button className="btn primary small" onClick={() => void start()}>{t`Start ${assignee.name} on this`}</button></p> : null}
-          <LineBox snap={snap} task={task} />
-          <Pieces snap={snap} task={task} local={tasks} />
-          <section className="lt-sec"><h3>{t('Description')}</h3><textarea id="lt-desc" className="lt-desc" placeholder={t('What needs doing, and how to tell it is done.')} value={desc.draft} onFocus={() => desc.setEditing(true)} onChange={event => desc.setDraft(event.target.value)} onBlur={() => { desc.setEditing(false); if (desc.draft !== (task.description || '')) void save({ description: desc.draft }); }} /></section>
-          <section className="lt-sec">
-            <h3>{t('Checklist')}{task.checklist?.length ? <> <span>{t`${task.checklist.filter(item => item.done).length} of ${task.checklist.length}`}</span></> : null}</h3>
-            <ul className="lt-check">{(task.checklist || []).map((item, index) => (
-              <li key={index}><label><input type="checkbox" checked={item.done} onChange={event => void save({ checklist: (task.checklist || []).map((entry, at) => at === index ? { ...entry, done: event.target.checked } : entry) })} /><span>{item.text}</span></label>{x(t('Remove'), () => void save({ checklist: (task.checklist || []).filter((_, at) => at !== index) }))}</li>
-            ))}</ul>
-            <form className="lt-inline" onSubmit={event => void addStep(event)}><input name="text" type="text" maxLength={300} placeholder={t('Add a step…')} autoComplete="off" aria-label={t('Add a checklist step')} value={step} onChange={event => setStep(event.target.value)} /></form>
-          </section>
-          <Evidence snap={snap} task={task} />
-          <section className="lt-sec">
-            <h3>{t('Linked tasks')}</h3>
-            {parent ? <div className="lt-lgroup"><h4>{t('Part of')}</h4><ul className="lt-links">{linkRow(parent, x(t('Unlink from this task'), () => void save({ parentTaskId: '' })))}</ul></div> : null}
-            <div className="lt-lgroup">
-              <h4>{t('Waits for')}</h4>
-              {blockers.length ? <ul className="lt-links">{blockers.map(blocker => linkRow(blocker, x(t('Stop waiting for this task'), () => void save({ blockedBy: (task.blockedBy || []).filter(id => id !== blocker.id) }))))}</ul> : null}
-              {canBlock.length ? <Picker id="lt-block-add" label={t('Add a task it waits for')} value="" placeholder={t('Add a task it waits for…')} searchable={canBlock.length > 6} items={canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: item.statusName }))} onChange={value => { if (value) void save({ blockedBy: [...(task.blockedBy || []), value] }); }} /> : null}
-            </div>
-          </section>
-          <section className="lt-sec">
-            <h3>{t('Comments')}</h3>
-            {(task.comments || []).length ? <ol className="lt-comments">{(task.comments || []).map((item, index) => <li key={index}><div><strong>{item.by}</strong> <time>{dayTime(item.at)}</time></div><Md text={String(item.text || '')} /></li>)}</ol> : <p className="muted small">{t('No comments yet. Agents write here what they did and found.')}</p>}
-            <form className="lt-inline" onSubmit={event => void addComment(event)}><textarea name="text" rows={2} placeholder={t('Write a comment…')} aria-label={t('Write a comment')} value={comment} onChange={event => setComment(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void addComment(); } }} /><button className="btn small">{t('Comment')}</button></form>
-          </section>
-          <details className="lt-sec tv-history" open={historyOpen[task.id] || undefined} onToggle={event => { historyOpen[task.id] = (event.target as HTMLDetailsElement).open; }}><summary>{t('History')}</summary><Track snap={snap} task={task} book={book} part="events" /></details>
-        </div>
-        <aside className="lt-side">
-          {field(t('Task title'), <textarea id="lt-title" className="lt-title-field" rows={2} maxLength={200} aria-label={t('Task title')} value={title.draft} onFocus={() => title.setEditing(true)} onChange={event => title.setDraft(event.target.value)} onKeyDown={enterBlurs} onBlur={() => { title.setEditing(false); if (title.draft.trim() && title.draft.trim() !== task.title) void save({ title: title.draft }); }} />)}
-          {field(t('Status'), <Picker id="lt-status" label={t('Status')} value={task.status || ''} items={STATUSES.map(value => ({ value, label: statusWord(value) }))} onChange={value => void save({ status: value })} />)}
-          {field(t('Priority'), <Picker id="lt-priority" label={t('Priority')} value={task.priority || 'normal'} items={PRIORITIES.map(value => ({ value, label: priorityWord(value) }))} onChange={value => void save({ priority: value })} />)}
-          {field(t('Agent'), <Picker id="lt-assignee" label={t('Agent')} value={task.assignee || ''} items={[{ value: '', label: t('Nobody yet') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))]} onChange={setAssignee} />)}
-          {field(t('Project'), <Picker id="lt-project" label={t('Project')} value={task.projectSlug || ''} items={projectItems} onChange={value => void save({ project: value })} />)}
-          {field(t('Due'), <input id="lt-due" type="date" value={task.dueDate || ''} onChange={event => void save({ dueDate: event.target.value })} />)}
-          {field(t('Tags'), <input id="lt-tags" type="text" value={tags.draft} placeholder={t('ui, bug')} autoComplete="off" title={t('Separate tags with commas')} onFocus={() => tags.setEditing(true)} onChange={event => tags.setDraft(event.target.value)} onKeyDown={enterBlurs} onBlur={() => { tags.setEditing(false); if (tags.draft !== (task.tags || []).join(', ')) void save({ tags: tags.draft }); }} />)}
-          <p className="lt-made">{t`Made by ${task.createdBy || 'you'} · ${dayTime(task.createdAt)}`}</p>
-        </aside>
-        <div className="lt-del"><button className="btn small danger" onClick={() => void remove()}>{t('Delete task')}</button></div>
-      </div>
-    </Stage>
+    <Frame id={task.id} menu={menu} details={details} box={box}>{inline => <>
+      <p className="lt-id">{[task.projectSlug, task.taskNumber].filter(Boolean).join(' · ')}</p>
+      <h2 className="lt-h"><Words id="lt-title" className="lt-title" label={t('Task title')} max={200} oneLine must value={task.title} onSave={value => void save({ title: value })} /></h2>
+      {agent ? <Progress snap={snap} task={task} book={book} start={task.assignee ? () => startWith(task.assignee!) : undefined} /> : task.status === 'done' ? null : <FacePick snap={snap} onPick={picked => void give(picked)} />}
+      <LineBox snap={snap} task={task} />
+      {extra === 'room' ? <Assign snap={snap} task={task} done={() => setExtra('')} /> : null}
+      {inline}
+      <Words id="lt-desc" className="lt-text" label={t('Description')} placeholder={t('Say what needs doing, and how to tell it is done.')} value={task.description || ''} onSave={value => void save({ description: value })} />
+      <section className="lt-sec">
+        {list.length ? <h3>{t('Checklist')}<span>{t`${ticked} of ${list.length}`}</span><progress value={ticked} max={list.length} aria-label={t('Checklist')} /></h3> : null}
+        <ul className="lt-check">{list.map((item, index) => (
+          <li key={index}><label><input type="checkbox" checked={item.done} onChange={event => void save({ checklist: list.map((entry, at) => at === index ? { ...entry, done: event.target.checked } : entry) })} /><span>{item.text}</span></label>{x(t('Remove'), () => void save({ checklist: list.filter((_, at) => at !== index) }))}</li>
+        ))}<li><form onSubmit={event => void addStep(event)}><label>{ICONS.plus}<input name="text" type="text" maxLength={300} placeholder={list.length ? t('Add a step') : t('Add a checklist')} autoComplete="off" aria-label={t('Add a checklist step')} value={step} onChange={event => setStep(event.target.value)} /></label></form></li></ul>
+      </section>
+      {pieces || extra === 'pieces' ? <Pieces snap={snap} task={task} local={tasks} /> : null}
+      {parent || blockers.length || waiters.length || extra === 'waits' || extra === 'parent' ? <section className="lt-sec">
+        <h3>{t('Linked tasks')}</h3>
+        <ul className="lt-links">
+          {parent ? linkRow(t('Part of'), parent, x(t('Unlink from this task'), () => void save({ parentTaskId: '' }))) : null}
+          {blockers.map(item => linkRow(t('Waits for'), item, x(t('Stop waiting for this task'), () => void save({ blockedBy: (task.blockedBy || []).filter(id => id !== item.id) }))))}
+          {waiters.map(item => linkRow(t('Starts after this:'), item))}
+        </ul>
+        {canBlock.length && (blockers.length || extra === 'waits') ? <Picker id="lt-block-add" label={t('Add a task it waits for')} value="" placeholder={t('Add a task it waits for…')} searchable={canBlock.length > 6} items={canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: statusWord(item.status) }))} onChange={value => { if (value) void save({ blockedBy: [...(task.blockedBy || []), value] }); }} /> : null}
+        {extra === 'parent' ? <Picker id="lt-parent-add" label={t('Make this a part of')} value="" placeholder={t('Make this a part of…')} searchable={parents.length > 6} items={parents.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: statusWord(item.status) }))} onChange={value => { if (value) { setExtra(''); void save({ parentTaskId: value }); } }} /> : null}
+      </section> : null}
+      <Activity snap={snap} task={task} book={book} />
+    </>}</Frame>
   );
 }
 
+function Blank({ children }: { children: ReactNode }) {
+  const { open } = useDesk();
+  return <Stage title={t('Tasks')} back={() => open('tasks')} top><div data-feature="task" className="page tk"><div className="tsk-in">{children}</div></div></Stage>;
+}
+
 export function TaskPage({ id }: { id: string }) {
-  const { snap } = useDesk();
+  const { snap, open } = useDesk(), query = useSnapshot();
   const task = (snap?.tasks || []).find(item => item.id === id);
   const book = useQuery({ queryKey: ['playbook', task?.projectSlug || '', task?.playbook || 'task'], queryFn: () => api<Playbook>(`/playbook?project=${encodeURIComponent(task?.projectSlug || '')}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null), enabled: Boolean(task), staleTime: 30_000 }).data;
-  if (!snap) return null;
-  if (!task) return <Stage title={t('Task')} meta=""><div className="empty"><h2>{t('That task is gone.')}</h2></div></Stage>;
-  return task.local ? <LocalTask key={task.id} snap={snap} task={task} book={book} /> : <TrackerTask snap={snap} task={task} book={book} />;
+  if (!snap) return query.isError
+    ? <Blank><div className="tsk-none"><h2>{t('This task did not load')}</h2><p>{t('Your computer did not answer. Nothing is lost.')}</p><button type="button" className="ctl main" disabled={query.isFetching} onClick={() => void query.refetch()}>{query.isFetching ? t('Trying…') : t('Try again')}</button></div></Blank>
+    : <Blank><div className="lt-main tsk-wait" role="status" aria-label={t('Loading the task')}><i /><b /><i /><i /></div></Blank>;
+  if (!task) return <Blank><div className="tsk-none"><h2>{t('That task is gone.')}</h2><button type="button" className="ctl" onClick={() => open('tasks')}>{t('See all tasks')}</button></div></Blank>;
+  return task.local ? <LocalTask key={task.id} snap={snap} task={task} book={book} /> : <TrackerTask key={task.id} snap={snap} task={task} book={book} />;
 }

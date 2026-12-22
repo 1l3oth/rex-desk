@@ -70,17 +70,6 @@ export function timelineEvents(task: { id: string }, teamTasks: TeamTask[] = [],
   return out.filter((event): event is { at: string; text: string } => Boolean(event.at)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 
-// Center the current step by scrolling only the step row: scrollIntoView would also move the page.
-export function centerTrack(root: ParentNode = document) {
-  for (const track of root.querySelectorAll('.pbt .pbt-step.current')) {
-    const steps = track.closest('.pbt-steps');
-    if (!steps || steps.scrollWidth <= steps.clientWidth) continue;
-    steps.classList.add('clipped');
-    const box = steps.getBoundingClientRect(), cur = track.getBoundingClientRect();
-    steps.scrollLeft += (cur.left - box.left) - (steps.clientWidth - cur.width) / 2;
-  }
-}
-
 // The Progress section of a task page: the step row (when the task's playbook fits), a line on what is next, and what happened.
 export type TaskTrackView = { track: TrackView | null; done: boolean; next: { doneWhen: string } | null; quiet: string; events: { at: string; text: string }[]; editSlug: string };
 export function taskTrackView(task: { id: string; projectSlug?: string; status?: string; step?: string; stepRound?: number }, book: Playbook | null | undefined, teamTasks: Parameters<typeof timelineEvents>[1] = []): TaskTrackView {

@@ -219,15 +219,15 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/needs-you-desktop.png) ![phone](feature-map/needs-you-phone.png)
 
 ### Tasks (`tasks`)
-- **Words on screen:** "Add a task and press Enter", "New task title", "List", "Lanes", "Tree", "How to show tasks", "Show done", "Do next", "Do now", "synced just now".
-- **UI:** `ui/src/components/tasks/list.tsx`, `ui/src/components/tasks/lanes.tsx`, `ui/src/components/tasks/bits.tsx`.
+- **Words on screen:** "3 agents are working", "Open chat", "Add a task", "Next", "Later", "Nobody yet", "Search tasks", "Filter", "List", "Lanes", "Tree", "Do next", "Do now".
+- **UI:** `ui/src/components/tasks/list.tsx`, `ui/src/components/tasks/filter.tsx`, `ui/src/components/tasks/lanes.tsx`, `ui/src/components/tasks/bits.tsx`, `ui/src/components/controls.tsx`.
 - **Server:** `src/local-tasks.js`, `src/task-order.js`, `src/coordinator.js`; store `task`.
 - **Tests:** `test/new-look-tasks.test.js`, `test/tasks-lanes-person.test.js`, `test/task-order.test.js`, `test/local-tasks.test.js`, `test/task-graph.test.js`.
 - **Shots:** ![desktop](feature-map/tasks-desktop.png) ![phone](feature-map/tasks-phone.png)
 
 ### Task page (`task`)
-- **Words on screen:** "Test evidence", "Open the work", "Assign to", "Tell this room", "Work on it", "Description", "No description.", "Comments".
-- **UI:** `ui/src/components/tasks/task.tsx`, `ui/src/components/playbook.tsx` (the step track).
+- **Words on screen:** "Who should do it?", "Open chat", "Start", "Carry on", "Checklist", "Add a step", "Linked tasks", "Activity", "Comment on this task", "Details", "Assign to", "Tell this room".
+- **UI:** `ui/src/components/tasks/task.tsx`, `ui/src/components/tasks/activity.tsx` (its line of time).
 - **Tests:** `test/task-timeline.test.js`, `test/playbook-ui.test.js`, `test/step-signals.test.js`.
 - **Shots:** ![desktop](feature-map/task-desktop.png) ![phone](feature-map/task-phone.png)
 

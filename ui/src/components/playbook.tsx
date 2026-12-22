@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { t } from '../lib/i18n';
 import { api } from '../lib/api';
 import { useUi } from '../lib/ui-store';
-import { ownerKey, ownerName, stepText, taskTrackView, type Playbook, type Step, type TrackView } from '../lib/playbook';
+import { ownerKey, ownerName, stepText, type Playbook, type Step, type TrackView } from '../lib/playbook';
 import { nav } from '../classic/open';
 
 // The step row of a task, the Progress section of a task page, and a project's playbook with its editor.
@@ -25,19 +25,6 @@ export function Track({ view }: { view: TrackView }) {
 // Which tab and which playbook a project page opens on.
 export const useProjectView = create<{ tab: 'playbook' | 'memory'; kind: string }>(() => ({ tab: 'playbook', kind: 'task' }));
 export const openProject = (slug: string, tab: 'playbook' | 'memory' = 'playbook', kind = 'task') => { useProjectView.setState({ tab, kind }); nav.open?.('project', slug); };
-
-type TaskLike = { id: string; projectSlug?: string; status?: string; step?: string; stepRound?: number; taskNumber?: string | number; title?: string; playbook?: string; updatedAt?: string };
-const clock = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
-export function TaskTrack({ task, book, teamTasks, part = 'all' }: { task: TaskLike; book: Playbook | null | undefined; teamTasks?: Parameters<typeof taskTrackView>[2]; part?: 'all' | 'steps' | 'events' }) {
-  const view = taskTrackView(task, book, teamTasks);
-  if (part === 'steps' && !view.track) return null;
-  const track = view.track ? <Track view={view.track} /> : null;
-  const caption = !view.track ? null : view.next ? <p className="tp-track-next"><span>{t`Done when`}</span> {view.next.doneWhen}</p> : view.quiet ? <p className="tp-track-next tp-track-quiet">{view.quiet}</p> : null;
-  const log = view.events.length ? <ol className="tp-events">{view.events.map((event, index) => <li key={index}><span className="tp-ev-text">{event.text}</span><time>{clock(event.at)}</time></li>)}</ol>
-    : <p className="tp-track-next tp-track-quiet tp-events-none">{t`No steps yet. It fills in as agents work on this task.`}</p>;
-  const head = <div className="tp-track-head"><h3>{t`Progress`}</h3>{view.editSlug ? <button type="button" className="btn small tp-edit-steps" onClick={() => openProject(view.editSlug, 'playbook', task.playbook || 'task')}>{t`Edit steps`}</button> : null}</div>;
-  return <section className="tp-sec tp-track">{part === 'events' ? log : <>{head}{track}{caption}{part === 'all' ? log : null}</>}</section>;
-}
 
 const KEY = 'rex-playbook-seen';
 const seenHint = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return true; } };
@@ -90,6 +77,7 @@ function Editor({ slug, kind, steps, translate, owners, done }: { slug: string; 
   );
 }
 
+type TaskLike = { id: string; projectSlug?: string; status?: string; step?: string; stepRound?: number; taskNumber?: string | number; title?: string; playbook?: string; updatedAt?: string };
 export function PlaybookView({ slug, playbook, rules, tasks, owners, askMain, saved }: { slug: string; playbook: Playbook; rules: string; tasks: TaskLike[]; owners: string[]; askMain: (text: string) => Promise<void>; saved: (book: Playbook) => void }) {
   const [editing, setEditing] = useState(false), [hint, setHint] = useState(!seenHint());
   const steps = playbook.steps || [], translate = playbook.source ? playbook.source === 'default' : true, tr = (value?: string) => translate ? stepText(value) : String(value || '');

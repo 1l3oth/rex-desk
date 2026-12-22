@@ -27,10 +27,24 @@ export const dayTime = (value?: string) => value ? new Date(value).toLocaleStrin
 
 export const XIcon = () => <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>;
 
+const others = (snap: Snapshot) => (snap.specialists || []).filter(item => item.kind !== 'main').length;
+/** An agent's face at the size its place gives it. */
+export const BigFace = ({ agent, snap }: { agent: Agent; snap: Snapshot }) => <span className="tsk-face">{agent.kind === 'main' || agent.id === 'main' ? <RexCore agents={others(snap)} /> : <Av name={agent.name} agent={agent} />}</span>;
+
+export function StepBar({ snap, task }: { snap: Snapshot; task: Task }) {
+  const dots = stepDots(snap, task);
+  if (!dots || dots.total < 1) return null;
+  return <div className="tsk-steps" role="img" aria-label={dots.label}>{Array.from({ length: dots.total }, (_, index) => <i key={index} className={dots.done || index < dots.index ? 'done' : index === dots.index ? 'now' : ''} />)}</div>;
+}
+
+export const ago = (at?: string) => {
+  const minutes = at ? Math.round((Date.now() - new Date(at).getTime()) / 60000) : NaN;
+  return !(minutes >= 0) ? '' : minutes < 1 ? t('just now') : minutes < 60 ? t`${minutes} min ago` : minutes < 1440 ? t`${Math.round(minutes / 60)} h ago` : dayTime(at);
+};
+
 export function Face({ agent, snap }: { agent?: Agent | null; snap: Snapshot }) {
   if (!agent) return <span className="tv-face none" />;
-  const others = (snap.specialists || []).filter(item => item.kind !== 'main').length;
-  return <span className="tv-face" title={agent.name}>{agent.kind === 'main' || agent.id === 'main' ? <RexCore size="xs" agents={others} /> : <Av name={agent.name} agent={agent} size="xs" />}</span>;
+  return <span className="tv-face" title={agent.name}>{agent.kind === 'main' || agent.id === 'main' ? <RexCore size="xs" agents={others(snap)} /> : <Av name={agent.name} agent={agent} size="xs" />}</span>;
 }
 
 const working = (agent: Agent) => ['busy', 'replying', 'waiting'].includes(String(agent.status?.state || ''));

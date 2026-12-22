@@ -39,6 +39,7 @@ export type Task = {
   updatedAt?: string;
   step?: string;
   stepRound?: number;
+  stepHistory?: { to: string; at?: string; by?: string }[];
   playbook?: string;
   url?: string;
   waitingOn?: { kind?: string; label?: string };

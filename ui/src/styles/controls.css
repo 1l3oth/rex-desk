@@ -1,0 +1,97 @@
+/* One control family for Tasks, Babysit and Agents online: 32 px high on a computer, 40 on a phone, 48 for a row in a sheet. */
+:root {
+  --ctl-h: 32px; --ctl-side: 12px; --ctl-corner: 8px; --ctl-text: 14px;
+  --ctl-fill: color-mix(in srgb, var(--ink) 8%, transparent); --ctl-over: color-mix(in srgb, var(--ink) 13%, transparent);
+  --ctl-hair: color-mix(in srgb, var(--ink) 9%, transparent); --ctl-line: color-mix(in srgb, var(--ink) 16%, transparent);
+  --ctl-edge: var(--xm-gold, var(--accent)); --ctl-tile: var(--solid, var(--panel));
+}
+:root[data-theme=dark] { --ctl-tile: color-mix(in srgb, var(--ink) 11%, var(--solid, var(--panel))); }
+
+.ctl { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; flex: none; height: var(--ctl-h); min-height: 0; margin: 0; padding: 0 var(--ctl-side); border: 0; border-radius: var(--ctl-corner); background: var(--ctl-fill); color: var(--ink); box-shadow: none; font: inherit; font-size: var(--ctl-text); font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.ctl:hover, .ctl[aria-expanded=true] { background: var(--ctl-over); color: var(--ink); text-decoration: none; }
+.ctl svg { flex: none; color: var(--muted); }
+.ctl:disabled { opacity: .45; cursor: default; }
+.ctl:focus-visible, .ctl-seg button:focus-visible, .ctl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ctl.main { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.ctl.main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); color: var(--accent-ink); }
+.ctl.main svg, .ctl.set svg, .ctl.icon svg { color: inherit; }
+.ctl.text { padding: 0 8px; background: none; color: var(--muted); }
+.ctl.text:hover { background: var(--ctl-fill); color: var(--ink); }
+.ctl.icon { width: var(--ctl-h); padding: 0; background: none; }
+.ctl.icon:hover, .ctl.icon[aria-expanded=true], .ctl.icon[aria-pressed=true] { background: var(--ctl-fill); }
+.ctl.set { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+.ctl-seg { display: inline-flex; box-sizing: border-box; flex: none; height: var(--ctl-h); padding: 2px; border-radius: 8px; background: var(--ctl-fill); }
+.ctl-seg button { height: 100%; min-height: 0; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: var(--ctl-text); font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
+.ctl-seg button:hover { color: var(--ink); }
+.ctl-seg .on { background: var(--solid, var(--panel)); color: var(--ink); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent); }
+:root[data-theme=dark] .ctl-seg .on { background: color-mix(in srgb, var(--ink) 16%, var(--solid, var(--panel))); box-shadow: none; }
+
+/* Typing shows a grey line around the field; red is only for something wrong. */
+.ctl-field { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; height: var(--ctl-h); padding: 0 var(--ctl-side); border: 0; border-radius: var(--ctl-corner); background: var(--ctl-fill); color: var(--ink); font: inherit; font-size: var(--ctl-text); line-height: 20px; }
+.ctl-field:hover { background: var(--ctl-over); }
+.ctl-field:is(:has(input:focus), :focus-visible, [aria-expanded=true]) { outline: 2px solid color-mix(in srgb, var(--ink) 62%, transparent); outline-offset: -1px; background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.ctl-field input { flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; appearance: none; }
+.ctl-field input:focus-visible { outline: none; }
+.ctl-field input::placeholder { color: var(--muted); opacity: 1; }
+.ctl-field input::-webkit-search-cancel-button { display: none; }
+.ctl-field svg { flex: none; color: var(--muted); }
+.ctl-field.missing { box-shadow: inset 0 -2px 0 var(--bad); }
+.ctl-find { width: 240px; padding-left: 10px; }
+.ctl-find label { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 100%; }
+.ctl-find .ctl { width: 24px; height: 24px; margin-right: -4px; }
+.ctl-wrong { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); font-size: 13px; }
+button.ctl-field { cursor: pointer; white-space: nowrap; }
+
+/* A menu: floating with a side menu on a computer, a sheet on a phone. */
+.ctl-pops { position: fixed; z-index: 90; display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 4px; }
+.ctl-menu { box-sizing: border-box; width: 264px; max-height: 70vh; overflow-y: auto; padding: 4px; border: 1px solid var(--ctl-line); border-radius: 10px; background: var(--solid, var(--panel)); box-shadow: 0 14px 28px -12px color-mix(in srgb, var(--bg) 40%, var(--ink)); color: var(--ink); font-size: 14px; }
+:root[data-theme=dark] .ctl-menu { box-shadow: 0 14px 28px -12px var(--bg); }
+.ctl-menu.sub { width: 220px; }
+.ctl-menu.short { width: 220px; }
+.ctl-row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 32px; margin: 0; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+.ctl-row:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--ctl-fill); outline-offset: -2px; }
+.ctl-row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ctl-row em { overflow: hidden; max-width: 130px; color: var(--muted); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.ctl-row svg { flex: none; color: var(--muted); }
+.ctl-row[aria-checked=true] svg { color: var(--ink); }
+.ctl-row.danger { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); }
+.ctl-row.note { min-height: 40px; cursor: default; }
+.ctl-row.note:hover { background: none; }
+.ctl-row.note > span:first-child { color: var(--muted); }
+.ctl-menu hr { margin: 4px 8px; border: 0; border-top: 1px solid var(--ctl-hair); }
+
+.ctl-scrim { position: fixed; z-index: 90; inset: 0; background: color-mix(in srgb, var(--bg) 40%, transparent); }
+:root:not([data-theme=dark]) .ctl-scrim { background: color-mix(in srgb, var(--ink) 40%, transparent); }
+.ctl-sheet { position: fixed; z-index: 91; right: 0; bottom: 0; left: 0; box-sizing: border-box; max-height: 85dvh; overflow-y: auto; padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 16px 16px 0 0; background: var(--solid, var(--panel)); color: var(--ink); font-size: 16px; }
+.ctl-sheet::before { display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); content: ''; }
+.ctl-sheet header { display: grid; grid-template-columns: 80px minmax(0, 1fr) 80px; align-items: center; min-height: 44px; margin-bottom: 8px; font-weight: 650; text-align: center; }
+.ctl-sheet header > :first-child { justify-self: start; }
+.ctl-sheet header > :last-child { justify-self: end; }
+.ctl-sheet .ctl-seg { display: flex; margin-bottom: 16px; }
+.ctl-sheet .ctl-seg button { flex: 1; }
+.ctl-group { margin: 0 0 16px; overflow: hidden; border-radius: 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ctl-group .ctl-row { min-height: 48px; padding: 4px 14px 4px 16px; border-radius: 0; }
+.ctl-group .ctl-row + .ctl-row { box-shadow: inset 0 1px 0 var(--ctl-hair); }
+
+.ctl-month { position: fixed; z-index: 92; box-sizing: border-box; width: 268px; padding: 12px; border: 1px solid var(--ctl-line); border-radius: 10px; background: var(--solid, var(--panel)); color: var(--ink); }
+.ctl-month-head { display: flex; align-items: center; margin: 0 0 4px 8px; font-size: 14px; }
+.ctl-month-head b { flex: 1; font-weight: 600; }
+.ctl-days { display: grid; grid-template-columns: repeat(7, 1fr); }
+.ctl-days span { display: grid; place-items: center; height: 28px; color: var(--muted); font-size: 12px; }
+.ctl-days button { display: grid; place-items: center; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ctl-days button:hover { background: var(--ctl-fill); }
+.ctl-days button.out { color: var(--muted); }
+.ctl-days button[aria-current] { font-weight: 700; text-decoration: underline; }
+.ctl-days button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.ctl-days button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ctl-month-foot { display: flex; justify-content: space-between; margin-top: 8px; }
+
+@media (max-width: 760px) {
+  :root { --ctl-h: 40px; --ctl-side: 14px; --ctl-corner: 10px; --ctl-text: 15px; }
+  .ctl-field { font-size: 16px; }
+  .ctl-seg { height: 36px; }
+  .ctl-find .ctl { width: 32px; height: 32px; }
+  .ctl-month { width: 332px; }
+  .ctl-days button { height: 44px; font-size: 16px; }
+}

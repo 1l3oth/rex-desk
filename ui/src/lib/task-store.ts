@@ -9,7 +9,6 @@ const keep = (key: string, value: string) => { try { localStorage.setItem(key, v
 type TaskUi = {
   view: TaskView;
   filters: ListFilters;
-  project: string;
   chip: string;
   showDone: boolean;
   showBacklog: boolean;
@@ -31,7 +30,6 @@ type TaskUi = {
 export const useTaskUi = create<TaskUi>(set => ({
   view: read('rex-tasks-view', ['list', 'lanes', 'tree'], 'list') as TaskView,
   filters: NO_FILTERS,
-  project: '',
   chip: '',
   showDone: false,
   showBacklog: false,
