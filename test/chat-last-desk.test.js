@@ -159,3 +159,20 @@ test('nothing is saved from the kept desk, and settings and agent pages open wit
   assert.equal(await page.locator('[name="ta.0.username"]').inputValue(), 'qa@example.com', 'the page that waited has the real sign-ins');
   assert.equal(saved(), before, 'the settings, sign-ins, connections and rules are as they were');
 }));
+
+// The page is loaded on first use. Drawn again by a desk change, it swapped its loading version for the loaded one and started over.
+test('Settings opened from a chat stays on its tab, with what was typed, when the desk changes', { timeout: 120000 }, () => bench({ single: true, device: DEVICES[0].device }, async ({ app, proxy, context }) => {
+  fill(app.store);
+  const page = await context.newPage();
+  await page.goto(`${proxy.address}/#/chat/shop-chat`); await says(page, 'the button stays put');
+  await page.evaluate(() => { location.hash = '#/settings'; }); await page.locator('.settings-pop [data-st-section="projects"]').click();
+  const box = page.locator('.settings-pop [data-st-repo-path]'); await box.fill('D:/work/shop');
+  await page.evaluate(() => { document.querySelector('.settings-pop').dataset.same = 'yes'; });
+  for (const text of ['One more thing.', 'And another.']) {
+    const read = page.waitForResponse(response => response.url().endsWith('/api/state') && response.status() === 200, { timeout: 15000 });
+    const run = app.store.get('run', 'new-chat'); app.store.put('run', 'new-chat', { ...run, title: text }); app.store.event('new-chat', 'agent-text', { text }, true);
+    await read; await page.waitForTimeout(800);
+  }
+  assert.equal(await page.locator('.settings-pop[data-same="yes"]').count(), 1, 'the same window, not a new one');
+  assert.equal(await box.inputValue(), 'D:/work/shop', 'still on Projects with the typed folder');
+}));
