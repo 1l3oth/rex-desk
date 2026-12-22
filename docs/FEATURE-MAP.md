@@ -333,7 +333,7 @@ Each tab, its words and files:
 
 | Tab | Words on screen | UI | Server and tests |
 | --- | --- | --- | --- |
-| General | "Start Rex Desk when I sign in to Windows", "Make solid", "Follow Windows" | `ui/src/features/settings/tab-general.tsx` | `src/autostart.js`, `test/theme-default.test.js` |
+| General | "Start Rex Desk when I sign in to Windows", "Make solid", "Follow the system" | `ui/src/features/settings/tab-general.tsx` | `src/autostart.js`, `test/theme-default.test.js` |
 | Notifications | "Do not disturb", "Quiet hours every day", "Push to my phone", "Send a test notification" | `ui/src/features/settings/tab-notify.tsx` | `test/notify.test.js`, `test/webpush.test.js` |
 | Voice | "Controlling this computer", "Voice language", "Natural voices (Microsoft, free)", "Fish Audio (online)" | `ui/src/features/settings/tab-voice.tsx` | `src/tts.js`, `test/tts.test.js` |
 | AI | "AI accounts", "Manage accounts", "Default model", "Local AI", "Add a local server", "Updated today from", "Loading the models" | `ui/src/features/settings/tab-ai.tsx`, `ui/src/components/model-pick.tsx`, `ui/src/classic/tour-ai.tsx` (version line) | `src/local-ai.js`, `src/ollama-library.js`, `src/cli-updates.js`, `test/local-ai.test.js`, `test/cli-updates.test.js` |

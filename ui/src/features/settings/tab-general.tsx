@@ -48,9 +48,9 @@ export default function General() {
         <div className="st-solid"><SolidSlider /><button type="button" className="btn small" onClick={() => setSolid(100)}>{t('Make solid')}</button></div>
       </Field> : null}
       <Field label={t('Light or dark')}>
-        <select name="theme" defaultValue={w.rexTheme?.preference || 'system'}>{[['system', t('Follow Windows')], ['dark', t('Dark')], ['light', t('Light')]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select name="theme" defaultValue={w.rexTheme?.preference || 'system'}>{[['system', t('Follow the system')], ['dark', t('Dark')], ['light', t('Light')]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </Field>
-      {autostart.isFetched ? <Check name="autostart" on={Boolean(autostart.data?.enabled)} label={t('Start Rex Desk when I sign in to Windows')} help={t('So schedules, away mode and your phone keep working without opening the app.')} /> : null}
+      {autostart.data?.supported ? <Check name="autostart" on={Boolean(autostart.data.enabled)} label={t('Start Rex Desk when I sign in to Windows')} help={t('So schedules, away mode and your phone keep working without opening the app.')} /> : null}
     </Panel>
   );
 }
