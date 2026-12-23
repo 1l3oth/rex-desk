@@ -69,6 +69,8 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 240
     assert.deepEqual(await seen(names), want);
     const single = async list => { const heights = await list.evaluateAll(items => items.map(item => item.getBoundingClientRect().height)); assert.ok(Math.max(...heights) < 30, heights.join(' ')); };
     await single(names);
+    const sentence = () => page.locator('.bby-top p').innerText(), whole = async words => { assert.doesNotMatch(await sentence(), /…/, words); assert.match(await sentence(), /Shop Agent.*3/, words); };
+    assert.match(await sentence(), /and Shop Agent with 3 clones\.$/); await whole('en');
     await page.setViewportSize({ width: 1280, height: 820 }); await page.getByRole('button', { name: 'Change who' }).click();
     const picks = page.locator('.bby-faces button'), opened = () => picks.filter({ hasText: 'Slow photos' }).waitFor({ timeout: 20000 });
     await opened();
@@ -83,7 +85,7 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 240
     await fits('en, computer'); await page.setViewportSize({ width: 390, height: 844 }); await fits('en, phone');
     for (const code of ['km', 'ko']) {
       await page.evaluate(lang => localStorage.setItem('rex-lang', lang), code); await page.setViewportSize({ width: 1280, height: 820 }); await page.reload();
-      await page.locator('.head-actions .ctl').first().click(); await opened(); await fits(`${code}, computer`);
+      await page.locator('.head-actions .ctl').first().click(); await opened(); await whole(code); await fits(`${code}, computer`);
       await page.setViewportSize({ width: 390, height: 844 }); await fits(`${code}, phone`);
     }
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -96,7 +98,7 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 240
     put(); await page.evaluate(() => localStorage.setItem('rex-lang', 'en')); await page.reload(); await row('Design Agent').waitFor({ timeout: 20000 });
     const quiet = await row('Design Agent').innerText(); assert.doesNotMatch(quiet, /No answer yet|tokens/);
     const reasons = async () => { const more = page.locator('.bby-more button'); if (await more.count()) await more.first().click(); return page.locator('.bby-row:not(.watch) .bby-rule span').allInnerTexts(); };
-    const plain = await reasons(); assert.equal(plain.length, english.length); assert.ok(plain.includes('Publishing always stays with you.')); assert.doesNotMatch(plain.join(' '), /saved rule allows|push or release|babysitter|the person/);
+    const plain = await reasons(); assert.equal(plain.length, english.length); assert.ok(plain.includes('Publishing always stays with you.')); assert.equal(await page.locator('.bby-left', { hasText: 'It asked you directly, so I left it to you.' }).count(), 1); assert.doesNotMatch(plain.join(' '), /saved rule allows|push or release|babysitter|the person/);
     for (const code of ['km', 'ko']) {
       await page.evaluate(lang => localStorage.setItem('rex-lang', lang), code); await page.reload(); await row('Design Agent').waitFor({ timeout: 20000 });
       const shown = await reasons(); assert.equal(shown.length, english.length); assert.deepEqual(shown.filter(text => /[a-z]{3}/i.test(text)), [], code);
@@ -117,6 +119,13 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 240
       const box = card(title); assert.equal(await box.locator('.qtext').innerText(), title);
       assert.equal(await box.locator('.qsend, .qfield, .qinput').count(), 0); assert.equal(await box.locator('.qreply').count(), 1); assert.equal(await box.getByRole('button', { name: 'Skip', exact: true }).count(), 1);
     }
+    for (const [width, height] of [[1280, 820], [390, 844]]) {
+      await page.setViewportSize({ width, height }); await page.locator('.bby-line').waitFor(); await page.waitForTimeout(400);
+      for (const to of [0, 1e5]) { await page.locator('#feed').evaluate((feed, at) => { feed.scrollTop = at; }, to); await page.mouse.move(width / 2, height / 2); await page.mouse.wheel(0, to ? -60 : 60); await page.waitForTimeout(400);
+        const at = await page.evaluate(() => { const box = name => document.querySelector(name).getBoundingClientRect(); return { feed: box('#feed').top + (parseFloat(getComputedStyle(document.querySelector('#feed')).clipPath.split('(')[1]) || 0), behind: Boolean(document.elementFromPoint(innerWidth / 2, box('.bby-line').top - 4)?.closest('.feed-inner')), line: box('.bby-line').bottom, name: box('.ch-left').bottom, top: box('.ch-left').top }; });
+        assert.ok(!at.behind && at.top >= 0 && at.feed >= at.line && at.feed >= at.name, `${width}: nothing covers a message ${JSON.stringify(at)}`); }
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
     await type(card('Who checks a new page?'), 'I do'); assert.deepEqual(await got(first), { action: 'accept', content: { answer: 'I do' } });
     await card('Which money is shown first?').getByRole('button', { name: 'Skip', exact: true }).click(); assert.equal((await got(second)).action, 'decline');
 
