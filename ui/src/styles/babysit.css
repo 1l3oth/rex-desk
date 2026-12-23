@@ -146,7 +146,9 @@ p.bby-fix { margin-top: 4px; }
 @container (min-width: 301px) and (max-width: 340px) { .chat-head:not(:has(.ch-stop)) .bby-few .tsk-face + .tsk-face { display: none; } }
 @container (max-width: 280px) { .chat-head:has(.bby-pill) { gap: 4px; padding-right: 8px; padding-left: 8px; } }
 @container (max-width: 262px) { .ch-stop ~ .bby-pill .tsk-face + .tsk-face { display: none; } }
+/* The smallest chat while Stop shows: the gaps are as wide as letters, so the row stands on the chat's own colour and no message reads between the buttons. */
 @container (max-width: 240px) {
+  .chat-head:has(.bby-pill):has(.ch-stop) { background: var(--solid, var(--panel)); }
   .ch-stop ~ .bby-pill { justify-content: center; min-width: 40px; padding: 0 8px; }
   .ch-stop ~ .bby-pill .bby-few { display: none; }
 }

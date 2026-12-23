@@ -243,7 +243,10 @@ test('Babysit in the chat is one small pill beside "...", and nothing in the hea
     for (const code of ['en', 'km', 'ko']) {
       for (const width of [320, 390, 761, 800, 900, 1000, 1280]) { await at({ width, height: 820 }, code); assert.ok((await apart(`${code}, ${width}`)).includes('ch-stop')); await named(`${code}, ${width}`); }
     }
+    const strip = () => page.locator('.chat-head').evaluate(node => getComputedStyle(node).backgroundColor);
     await at({ width: 761, height: 820 }); assert.deepEqual(await named('smallest chat, working'), [true, 0]);
+    for (const theme of ['dark', 'light']) { await page.evaluate(name => localStorage.setItem('rex-desk-theme', name), theme); await at({ width: 761, height: 820 }); assert.doesNotMatch(await strip(), /rgba|\/|transparent/, `${theme}: no message reads between the buttons of the smallest chat`); }
+    for (const width of [800, 1280, 390]) { await at({ width, height: 820 }); assert.equal(await strip(), 'rgba(0, 0, 0, 0)', `${width}: no strip behind the row of a wider chat`); }
     store.put('run', boss.runId, { ...store.get('run', boss.runId), state: 'finished' });
     for (const [width, away, faces] of [[761, true, 1], [800, true, 2], [900, false, 2], [320, false, 1], [390, false, 2]]) { await at({ width, height: 820 }); await apart(`at rest, ${width}`); assert.deepEqual(await named(`at rest, ${width}`), [away, faces], `at rest, ${width}`); }
     store.put('run', boss.runId, { ...store.get('run', boss.runId), state: 'running' });
