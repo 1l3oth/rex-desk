@@ -70,7 +70,7 @@ function useStorage() {
   const client = useQueryClient();
   const [box, setBox] = useState({ place: '', folder: '', sort: 'size', query: '', selected: new Set<string>(), busy: '', done: {} as Record<string, any> });
   const set = (patch: Partial<typeof box>) => setBox(old => ({ ...old, ...patch }));
-  const storage = useQuery({ queryKey: ['storage'], queryFn: () => api<any>('/storage'), refetchInterval: query => ((query.state.data as any)?.counting || (query.state.data as any)?.clearing) ? 3000 : false });
+  const storage = useQuery({ queryKey: ['storage'], queryFn: () => api<any>('/storage'), refetchInterval: query => ((query.state.data as any)?.counting || (query.state.data as any)?.clearing || (query.state.data as any)?.waiting) ? 3000 : false });
   const billing = useQuery({ queryKey: ['billing', 'storage'], queryFn: () => api<any>('/billing', { timeout: 8000 }).catch(() => null) });
   const data = storage.data;
   const place = box.place && data?.places.some((item: any) => item.id === box.place) ? box.place : data?.places[0]?.id || '';
@@ -109,11 +109,14 @@ function useStorage() {
         set({ busy: 'twins' });
         try { const more = await api<any>('/storage/duplicates', { method: 'POST', data: {}, timeout: 600000 }); client.setQueryData(['storage'], (old: any) => ({ ...old, ...more })); } catch (error) { toast((error as Error).message, true); }
         set({ busy: '' });
+      } else if (action === 'unwait') { set({ busy: 'unwait' }); try { await api('/storage/clean', { method: 'POST', data: { id: button.dataset.id, stop: true } }); } finally { await reload(); set({ busy: '' }); }
       } else if (action === 'clean') {
         const id = button.dataset.id!, [label] = CLEAN_LABELS()[id] || [id];
-        if (id === 'raw-output' && !await askConfirm(t`Delete raw agent output older than 30 days? Messages and the agents' memory of their chats stay. You can keep working. If there is a lot, it can take a few minutes.`, { ok: t('Delete') })) return;
+        if (id === 'raw-output' && !await askConfirm(t`Delete raw agent output older than 30 days? Messages and the agents' memory of their chats stay. Agents working now finish first, then it starts. You can keep working.`, { ok: t('Delete') })) return;
         set({ busy: id });
-        try { const result = await api<any>('/storage/clean', { method: 'POST', data: { id }, timeout: 600000 }); setBox(old => ({ ...old, done: { ...old.done, [id]: result } })); toast(result.running ? t`${label}: still being cleared. It goes on by itself, and you can close Settings.` : result.kept > result.freed ? t`${label}: cleared.` : t`${label}: ${size(result.freed)} freed.`); } catch (error) { toast((error as Error).message, true); }
+        // Shows "Clearing now" while this request is still open.
+        if (id === 'raw-output') window.setTimeout(() => void client.refetchQueries({ queryKey: ['storage'] }), 500);
+        try { const result = await api<any>('/storage/clean', { method: 'POST', data: { id }, timeout: 600000 }); setBox(old => ({ ...old, done: { ...old.done, [id]: result } })); if (!result.waiting) toast(result.running ? t`${label}: still being cleared. It goes on by itself, and you can close Settings.` : result.kept > result.freed ? t`${label}: cleared.` : t`${label}: ${size(result.freed)} freed.`); } catch (error) { toast((error as Error).message, true); }
         await reload(); set({ busy: '' });
       }
     } catch (error) { toast((error as Error).message, true); }
@@ -139,11 +142,14 @@ function useStorage() {
   const cleanLabels = CLEAN_LABELS();
   const cleanCard = <section className="sg-card" aria-labelledby="sg-clean"><div className="sg-head"><h3 id="sg-clean">{t('Clean up')}</h3></div>{data.suggestions.length ? <ul className="sg-cleans">{data.suggestions.map((item: any) => {
     const [label, note] = cleanLabels[item.id] || [item.label, item.note], mine = box.done[item.id], raw = item.id === 'raw-output', clearing = raw && Boolean(data.clearing);
-    // A long clean-up answers before it is done; how it ended comes with the sizes.
-    const done = clearing ? { running: true } : raw && mine?.running ? data.cleared && { ...mine, ...data.cleared, running: false, after: Math.max(0, mine.before - data.cleared.freed) } : mine;
-    return <li className="sg-clean" key={item.id}><div className="sg-clean-text"><b>{label}</b><small>{note}</small>{done ? <span className="sg-done">{done.running ? t('Clearing now…') : done.kept > done.freed ? t`Cleared. Rex Desk keeps this ${size(done.kept)} of your disk and fills it before its chats and tasks take more.` : t`Freed ${size(done.freed)}: ${size(done.before)} before, ${size(done.after)} now.`}</span> : null}</div>
+    // Raw output can wait for agents and take minutes: how it stands and how it ended come with the sizes, so every page shows the same.
+    const waiting = raw ? Number(data.waiting) || 0 : 0, done = !raw ? mine : box.busy === item.id && !clearing ? null : data.cleared;
+    const line = waiting ? (waiting === 1 ? t('Waiting for 1 agent to finish. It starts by itself.') : t`Waiting for ${waiting} agents to finish. It starts by itself.`) : clearing ? t('Clearing now…')
+      : done ? (done.kept > done.freed ? t`Cleared. Rex Desk keeps this ${size(done.kept)} of your disk and fills it before its chats and tasks take more.` : t`Freed ${size(done.freed)}: ${size(done.before)} before, ${size(done.after)} now.`) : '';
+    const failed = raw && !waiting && !clearing && box.busy !== item.id && item.bytes > 0 && data.clearFailed;
+    return <li className="sg-clean" key={item.id}><div className="sg-clean-text"><b>{label}</b><small>{note}</small>{failed ? <span className="sg-done bad" role="status">{t('Not all of it was cleared. Try again.')}</span> : line ? <span className="sg-done" role="status">{line}</span> : null}</div>
       {item.bytes == null ? <><span className="sg-clean-size muted">{t('Not checked')}</span><button type="button" className="btn small" data-sg="twins" disabled={Boolean(box.busy)}>{box.busy === 'twins' ? t('Looking…') : t('Find duplicates')}</button></>
-        : <><span className="sg-clean-size">{item.bytes ? size(item.bytes) : t('Nothing')}</span><button type="button" className={`btn small${item.bytes ? ' primary' : ''}`} data-sg="clean" data-id={item.id} disabled={!item.bytes || Boolean(box.busy) || clearing}>{box.busy === item.id || clearing ? t('Cleaning…') : t('Clean up')}</button></>}</li>;
+        : <><span className="sg-clean-size">{item.bytes ? size(item.bytes) : t('Nothing')}</span>{waiting ? <button type="button" className="btn small" data-sg="unwait" data-id={item.id} disabled={Boolean(box.busy)}>{t('Cancel')}</button> : <button type="button" className={`btn small${item.bytes ? ' primary' : ''}`} data-sg="clean" data-id={item.id} disabled={!item.bytes || Boolean(box.busy) || clearing}>{box.busy === item.id || clearing ? t('Cleaning…') : t('Clean up')}</button>}</>}</li>;
   })}</ul> : <p className="muted">{t('Counting what Rex Desk keeps…')}</p>}</section>;
 
   const used = Object.fromEntries((usage?.places || []).map((item: any) => [item.id, item.bytes]));

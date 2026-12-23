@@ -25,6 +25,8 @@ const SLICE_MS = 20;
 const LOG_OWED = 500;
 // How long a click on Clean up waits for its answer; on a very big desk the work goes on after it.
 const ANSWER_MS = 5 * 60000;
+// How long the page still says how the last clean-up ended.
+const TOLD_MS = 24 * 3600000;
 const CHAT_KINDS = ['human-message', 'message', 'app-message', 'turn-start', 'agent-text', 'agent-text-partial', 'agent-tool', 'agent-tool-result', 'agent-result', 'agent-operation', 'agent-file', 'subagent-text', 'subagent-done'];
 const FRESH_MS = 30000;
 
@@ -79,7 +81,7 @@ export class Storage {
     if (op === 'oldCopies') return scan.oldCopies(args.scope);
     throw new Error('No such storage job.');
   }
-  close() { const worker = this.worker; this.worker = null; this.noWorker = true; void worker?.terminate().catch(() => {}); }
+  close() { this.stopWaiting(); const worker = this.worker; this.worker = null; this.noWorker = true; void worker?.terminate().catch(() => {}); }
 
   async summary({ findDuplicates = false, fresh = false, wait = true } = {}) {
     const kept = path.join(this.store.directory, 'storage-count.json');
@@ -96,12 +98,12 @@ export class Storage {
       return this.counting;
     };
     let data = null;
-    if (this.cache && !fresh) { data = this.cache.data; if (!this.clearing && Date.now() - this.cache.at > FRESH_MS) count().catch(() => {}); }
+    if (this.cache && !fresh) { data = this.cache.data; if (!this.clearing && !this.waiting && Date.now() - this.cache.at > FRESH_MS) count().catch(() => {}); }
     else if (wait) data = await count();
     else count().catch(() => {});
     if (findDuplicates) { const twins = await this.run('duplicates'); this.twins = { bytes: twins.reduce((sum, item) => sum + item.size, 0), count: twins.length }; }
     const suggestions = (data?.suggestions || []).map(item => item.id === 'duplicates' && this.twins ? { ...item, ...this.twins } : item);
-    return { usage: data?.usage || null, suggestions, places: this.places().map(({ id, label, directory }) => ({ id, label, directory })), counting: Boolean(this.counting), clearing: Boolean(this.clearing), cleared: this.cleared || null };
+    return { usage: data?.usage || null, suggestions, places: this.places().map(({ id, label, directory }) => ({ id, label, directory })), counting: Boolean(this.counting), waiting: this.waitingFor(), clearing: Boolean(this.clearing), ...this.lastClearing() };
   }
   forget() { this.forgotten = (this.forgotten || 0) + 1; if (this.cache) this.cache.at = 0; this.twins = null; }
   async usage() { return this.run('usage'); }
@@ -158,14 +160,19 @@ export class Storage {
     cloud.schedule?.();
   }
 
-  async clean(id, now = Date.now(), { answerMs = ANSWER_MS } = {}) {
+  async clean(id, now = Date.now(), { answerMs = ANSWER_MS, stop = false } = {}) {
     if (!['raw-output', 'old-media', 'duplicates', 'old-backups', 'old-copies'].includes(id)) throw new Error('No such clean-up.');
+    let work;
+    if (id === 'raw-output') {
+      if (stop) { this.stopWaiting(); return { id, waiting: 0, running: Boolean(this.clearing) }; }
+      if (this.waitForAgents(now)) return { id, waiting: this.waitingFor() };
+      work = this.startClearing(now); work.catch(() => {});
+    }
     const before = this.cache?.data?.usage?.total ?? (await this.usage()).total;
     let freed = 0, kept = 0, running = false;
     if (id === 'raw-output') {
-      this.startClearing(now);
-      let timer, done; try { done = await Promise.race([this.clearing, new Promise(resolve => { timer = setTimeout(resolve, answerMs, null); })]); } finally { clearTimeout(timer); }
-      if (done) ({ freed, kept } = done); else running = true;
+      let timer, done; try { done = await Promise.race([work, new Promise(resolve => { timer = setTimeout(resolve, answerMs, null); })]); } finally { clearTimeout(timer); }
+      if (done) return { id, ...done, running }; running = true;
     }
     else if (id === 'old-media') freed = this.remove(await this.run('oldMedia', { now })).freed;
     else if (id === 'duplicates') freed = this.remove(await this.run('duplicates')).freed;
@@ -176,18 +183,41 @@ export class Storage {
   }
   startClearing(now, options) {
     if (this.clearing) return this.clearing;
-    this.cleared = null;
-    this.clearing = this.dropRawOutput(now, options).then(result => {
-      this.cleared = result; const item = this.cache?.data?.suggestions?.find(one => one.id === 'raw-output'); if (item) Object.assign(item, { bytes: 0, count: 0 });
+    this.stopWaiting(); this.ended = null;
+    const clear = async () => { const before = this.cache?.data?.usage?.total ?? (await this.usage()).total, { freed, kept } = await this.dropRawOutput(now, options); return { before, after: Math.max(0, before - freed), freed, kept }; };
+    this.clearing = clear().then(result => {
+      this.ended = { at: Date.now(), cleared: result }; const item = this.cache?.data?.suggestions?.find(one => one.id === 'raw-output'); if (item) Object.assign(item, { bytes: 0, count: 0 });
       return result;
-    }).finally(() => { this.clearing = null; if (!this.store.closed) this.forget(); });
+    }, error => { this.ended = { at: Date.now(), failed: true }; throw error; }).finally(() => { this.clearing = null; if (!this.store.closed) this.forget(); });
     return this.clearing;
   }
+  lastClearing() { const { at, cleared = null, failed = false } = this.ended || {}; return at && Date.now() - at < TOLD_MS ? { cleared, clearFailed: failed } : { cleared: null, clearFailed: false }; }
+  // The turns agents are in right now. One that stands still for the person's answer is not working, nor is a chat open in the Claude app.
+  workingTurns() {
+    return [...(this.desk.live || [])].flatMap(([runId, { controller }]) => {
+      const run = this.store.get('run', runId); if (!run || run.inApp || run.state === 'waiting') return [];
+      return [{ runId, controller, agent: run.roomAgent || run.specialistId || (run.main ? 'main' : runId) }];
+    });
+  }
+  // A clean-up starts once the turns that ran at the click have ended; one that starts later is not waited for. Only in memory: after a restart
+  // nothing waits, nothing is gone, and the button is back.
+  waitForAgents(now) {
+    if (this.waiting) return true;
+    const turns = this.clearing ? [] : this.workingTurns(); if (!turns.length) return false;
+    const look = () => {
+      if (this.store.closed) return this.stopWaiting();
+      const working = new Set(this.workingTurns().map(turn => turn.controller)); this.waiting.turns = this.waiting.turns.filter(turn => working.has(turn.controller));
+      if (!this.waiting.turns.length) void this.startClearing(now).catch(error => console.error('clean-up:', error.message));
+    };
+    this.waiting = { turns, timer: setInterval(look, 500) }; this.waiting.timer.unref?.(); return true;
+  }
+  waitingFor() { return new Set((this.waiting?.turns || []).map(turn => turn.agent)).size; }
+  stopWaiting() { clearInterval(this.waiting?.timer); this.waiting = null; }
   // The time of a click on Clean up that is not finished yet. A file, because records go to the cloud and this is about the database here only.
   get clearMark() { return path.join(this.store.directory, 'storage-clearing.json'); }
-  // A clean-up cut off by a close goes on after the next start, for what was old enough at that click. Without a click nothing happens here.
+  // A clean-up cut off by a close, or failed, goes on after the next start, for what was old enough at that click. Without a click nothing happens here.
   async clearTick(now = Date.now(), { rest = 100 } = {}) {
-    if (this.clearing || this.trimming || now - (this.clearAt || 0) < 600000 || !existsSync(this.clearMark)) return null;
+    if (this.clearing || this.waiting || this.trimming || this.ended?.failed || now - (this.clearAt || 0) < 600000 || !existsSync(this.clearMark)) return null;
     this.clearAt = now; let asked = 0; try { asked = Number(JSON.parse(readFileSync(this.clearMark, 'utf8')).at) || 0; } catch { /* cut off while it was written: only the space is given back */ }
     return this.startClearing(asked, { rest });
   }

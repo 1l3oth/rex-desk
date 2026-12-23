@@ -1293,7 +1293,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/storage/reveal' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.storage.reveal(String(input.place || ''), String(input.path || ''))); }
       if (url.pathname === '/api/storage/delete' && request.method === 'POST') return json(response, 200, desk.storage.remove((await body(request)).items || []));
       if (url.pathname === '/api/storage/history' && request.method === 'PUT') { const result = desk.storage.setHistory((await body(request)).days); notify(); return json(response, 200, result); }
-      if (url.pathname === '/api/storage/clean' && request.method === 'POST') return json(response, 200, await desk.storage.clean(String((await body(request)).id || '')));
+      if (url.pathname === '/api/storage/clean' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.storage.clean(String(input.id || ''), Date.now(), { stop: input.stop === true })); }
       if (url.pathname === '/api/pins' && request.method === 'POST') return json(response, 200, desk.pins.add(await body(request), { by: 'you' }));
       const pinMatch = url.pathname.match(/^\/api\/pins\/([^/]+)$/);
       if (pinMatch && request.method === 'DELETE') return json(response, 200, desk.pins.remove(decodeURIComponent(pinMatch[1])));

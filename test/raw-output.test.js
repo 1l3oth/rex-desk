@@ -85,15 +85,65 @@ test('a size counted while the output went is not kept as the new one', async ()
   assert.equal((await storage.summary({ wait: false })).counting, false); store.close();
 });
 
+// Agents in a turn, as the desk keeps them: a live entry and a run record.
+function agents(desk) {
+  const { store, storage } = desk, live = new Map(); storage.desk.live = live;
+  return { start: (id, run = {}) => { store.put('run', id, { id, state: 'running', specialistId: id, ...run }); live.set(id, { controller: new AbortController() }); }, end: id => { live.delete(id); store.put('run', id, { ...store.get('run', id), state: 'finished' }); }, change: (id, state) => store.put('run', id, { ...store.get('run', id), state }) };
+}
+const soon = async (check, what) => { for (let i = 0; i < 300; i++) { if (await check()) return; await new Promise(resolve => { setTimeout(resolve, 25); }); } assert.fail(`${what} did not happen`); };
+
+test('a clean-up waits for the turns that run at the click, not for later ones or one that waits for an answer', async () => {
+  const desk = filled(40), { store, storage } = desk, work = agents(desk), raw = () => count(store.db, "kind='agent-raw'"), state = () => storage.summary({ wait: false });
+  work.start('one'); work.start('clone', { shadowOf: 'one' }); work.start('room', { roomAgent: 'two', specialistId: '', roomId: 'r1' }); work.start('two', { specialistId: 'two' }); work.start('asks', { state: 'waiting' }); work.start('app', { inApp: true });
+  const answer = await storage.clean('raw-output'); assert.equal(answer.waiting, 3, 'one agent in a room and in its chat is one'); assert.equal((await state()).waiting, 3); assert.equal((await storage.clean('raw-output')).waiting, 3, 'a second press joins');
+  work.start('late'); work.end('one'); work.start('one'); await soon(() => storage.waitingFor() === 2, 'the countdown'); assert.equal(raw(), 40);
+  work.change('clone', 'waiting'); await soon(() => storage.waitingFor() === 1, 'one that began to wait for an answer'); work.end('room'); await new Promise(resolve => { setTimeout(resolve, 700); }); assert.equal(raw(), 40); assert.equal(storage.waitingFor(), 1);
+  let runs = 0; const drop = storage.dropRawOutput.bind(storage); storage.dropRawOutput = (...input) => { runs++; return drop(...input); };
+  work.end('two'); await soon(async () => (await state()).cleared, 'the clean-up'); assert.equal(raw(), 0); assert.equal(runs, 1); assert.equal((await state()).waiting, 0); whole(store.db, 40); store.close();
+});
+
+test('the wait can be stopped, a closed desk forgets it, and with nobody working it clears at once', async () => {
+  const desk = filled(40), { store, storage } = desk, work = agents(desk), raw = () => count(store.db, "kind='agent-raw'"); work.start('one');
+  await storage.clean('raw-output'); const stopped = await storage.clean('raw-output', Date.now(), { stop: true }); assert.equal(stopped.waiting, 0); work.end('one'); await new Promise(resolve => { setTimeout(resolve, 900); }); assert.equal(raw(), 40);
+  work.start('one'); await storage.clean('raw-output'); storage.close(); work.end('one'); await new Promise(resolve => { setTimeout(resolve, 900); }); assert.equal(raw(), 40); assert.equal(existsSync(storage.clearMark), false, 'nothing goes on after the next start');
+  work.start('asks', { state: 'waiting' }); const done = await storage.clean('raw-output'); assert.equal(done.running, false); assert.equal(raw(), 0); whole(store.db, 40); store.close();
+});
+
+test('a clean-up that fails after its answer went out is kept as failed until the next one', async () => {
+  const { store, storage } = filled(10), hidden = store.chats.hidden.bind(store.chats); let fail; store.chats.hidden = () => new Promise(resolve => { fail = () => resolve(null); });
+  assert.equal((await storage.clean('raw-output', Date.now(), { answerMs: 20 })).running, true); fail(); await soon(async () => !storage.clearing, 'the end'); let now = await storage.summary({ wait: false }); assert.equal(now.clearFailed, true); assert.equal(now.cleared, null);
+  storage.clearAt = 0; void storage.clearTick(); assert.equal(storage.clearing, null, 'it does not start again by itself: the page asks the person');
+  store.chats.hidden = hidden; await storage.clean('raw-output'); now = await storage.summary({ wait: false }); assert.equal(now.clearFailed, false); assert.ok(now.cleared.freed + now.cleared.kept > 0); store.close();
+});
+
 const noPages = !existsSync(new URL('../public/app/index.html', import.meta.url)) && 'npm run build:ui first';
 test('the Storage page asks with Delete, says Clearing now, and shows how it ended and the new size by itself', { skip: noPages }, async t => {
   const app = await createApp({ dataDirectory: temporary('raw-page'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
   const { store } = app, { storage } = app.desk, clean = storage.clean.bind(storage); let end; store.saveConfig({ ...store.config(), tourDismissed: true });
   store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)').run('r', 'agent-raw', 0, JSON.stringify({ text: 'x'.repeat(200000) }), at(60), 'one');
-  storage.clean = id => clean(id, Date.now(), { answerMs: 50 }); storage.dropRawOutput = () => new Promise(resolve => { end = () => { store.db.exec("DELETE FROM events WHERE kind='agent-raw'"); resolve({ freed: 0, kept: 2 * 1024 * 1024 }); }; });
+  storage.clean = (id, now, options) => clean(id, now, { ...options, answerMs: 50 }); storage.dropRawOutput = () => new Promise(resolve => { end = () => { store.db.exec("DELETE FROM events WHERE kind='agent-raw'"); resolve({ freed: 0, kept: 2 * 1024 * 1024 }); }; });
   const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } }); await page.goto(`${app.address}/#/settings`); await page.locator('[data-st-section=storage]').click({ timeout: 60000 });
   const item = page.locator('.sg-clean').first(), button = item.locator('button'); await page.locator('[data-sg=clean][data-id=raw-output]:not([disabled])').click({ timeout: 30000 });
   assert.equal(await page.locator('[data-confirm=yes]').innerText(), 'Delete'); await page.locator('[data-confirm=yes]').click();
   await item.getByText('Clearing now…').waitFor({ timeout: 10000 }); assert.equal(await button.isDisabled(), true); end();
   await item.getByText('Cleared. Rex Desk keeps this 2.0 MB of your disk').waitFor({ timeout: 15000 }); assert.equal(await item.locator('.sg-clean-size').innerText(), 'Nothing'); assert.equal(await button.isDisabled(), true);
+});
+
+test('the Storage page says whom it waits for, lets the person stop, and tells the end and a late failure also when opened again', { skip: noPages }, async t => {
+  const app = await createApp({ dataDirectory: temporary('raw-wait'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
+  const { store } = app, { storage, live } = app.desk, clean = storage.clean.bind(storage); let end, fail; store.saveConfig({ ...store.config(), tourDismissed: true });
+  store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)').run('r', 'agent-raw', 0, JSON.stringify({ text: 'x'.repeat(200000) }), at(60), 'one');
+  storage.clean = (id, now, options) => clean(id, now, { ...options, answerMs: 50 }); storage.dropRawOutput = () => new Promise((resolve, reject) => { fail = () => reject(new Error('no')); end = () => { store.db.exec("DELETE FROM events WHERE kind='agent-raw'"); resolve({ freed: 0, kept: 2 * 1024 * 1024 }); }; });
+  const tidy = storage.hiddenTick.bind(storage); storage.hiddenTick = async () => null;
+  const start = id => { store.put('run', id, { id, title: id, role: 'worker', state: 'running', specialistId: id }); live.set(id, { controller: new AbortController() }); }, stop = id => { live.delete(id); store.put('run', id, { ...store.get('run', id), state: 'finished' }); };
+  const show = async () => { const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } }); await page.goto(`${app.address}/#/settings`); await page.locator('[data-st-section=storage]').click({ timeout: 60000 }); const item = page.locator('.sg-clean').first(); return { page, item, says: text => item.getByText(text).waitFor({ timeout: 20000 }), press: async () => { await page.locator('[data-sg=clean][data-id=raw-output]:not([disabled])').click({ timeout: 30000 }); await page.locator('[data-confirm=yes]').click(); } }; };
+  start('w1'); start('w2'); const one = await show(); await one.press(); await one.says('Waiting for 2 agents to finish. It starts by itself.'); stop('w1'); await one.says('Waiting for 1 agent to finish. It starts by itself.');
+  await one.item.getByRole('button', { name: 'Cancel' }).click(); await one.item.getByRole('button', { name: 'Clean up' }).waitFor({ timeout: 20000 }); assert.equal(storage.waitingFor(), 0); assert.equal(await one.item.locator('.sg-done').count(), 0);
+  await one.press(); await one.says('Waiting for 1 agent to finish.'); await one.page.close(); const two = await show(); await two.says('Waiting for 1 agent to finish.'); stop('w2'); await two.says('Clearing now…'); fail(); await two.says('Not all of it was cleared. Try again.'); await two.page.close();
+  const three = await show(); await three.says('Not all of it was cleared. Try again.'); await three.press(); await three.says('Clearing now…'); await three.page.close(); end();
+  const four = await show(); await four.says('Cleared. Rex Desk keeps this 2.0 MB of your disk'); assert.equal(await four.item.locator('.sg-clean-size').innerText(), 'Nothing'); await four.page.close();
+  // The daily tidy took the rest after a failure: nothing is left to try again.
+  store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)').run('r', 'agent-raw', 0, JSON.stringify({ text: 'x'.repeat(200000) }), at(60), 'two'); storage.forget();
+  const five = await show(); await five.press(); await five.says('Clearing now…'); fail(); await five.says('Not all of it was cleared. Try again.'); await five.page.close(); await tidy(Date.now(), { rest: 1 }); storage.forget();
+  const six = await show(); await six.says('Nothing'); assert.equal(await six.item.locator('.sg-done').count(), 0);
 });
