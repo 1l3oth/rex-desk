@@ -12,11 +12,11 @@ const { values: given } = parseArgs({ options: { app: { type: 'string' }, out: {
 const system = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
 const out = path.resolve(given.out), work = path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'click-app');
 for (const folder of [out, work]) mkdirSync(folder, { recursive: true });
-const note = path.join(work, 'demo-note.txt').replaceAll('\\', '/'), INSIDE = 'This file was opened by the click test.', ANSWER = 'Hello from the stand-in AI.';
+const note = path.join(work, 'note.txt').replaceAll('\\', '/'), INSIDE = 'This file was opened by the click test.', ANSWER = 'Hello from the stand-in AI.';
 writeFileSync(note, `${INSIDE}\n`);
 
 const steps = [], calls = [];
-const standIns = await startStandIns({ reply: () => `${ANSWER} I wrote it down in \`${note}\`.`, seen: (who, route) => calls.push(`${who} ${route}`) });
+const standIns = await startStandIns({ reply: () => `${ANSWER} I wrote it down in\n\n\`${note}\``, seen: (who, route) => calls.push(`${who} ${route}`) });
 const recording = record(path.join(work, 'frames'));
 let ui;
 const see = text => until(`the text "${text}"`, async () => (await ui.text()).toLowerCase().includes(text.toLowerCase()));
@@ -39,7 +39,7 @@ try {
   // The account row is at the very bottom of the window, so a window that is cut off fails here.
   await step('Finish the first run', 'Demo Person', async () => { await ui.type('What should agents call you?', 'Demo'); await ui.click('Next'); await see('A little about you'); await ui.click('Next'); await ui.click('I use Ollama'); await until('the first run to close', async () => !(await ui.text()).includes('Pick your AI')); });
   await step('Open the chat and send a message', ANSWER, async () => { await ui.type('Message', 'Hello, please write a note'); await ui.click('Send'); });
-  await step('Open a file', INSIDE, async () => { await ui.click(note); });
+  await step('Open a file', INSIDE, async () => { await ui.clickInText(note); });
   await step('Change a setting', 'Agents call you by this name.', async () => {
     await ui.click('Close all files'); await ui.click('Your account and settings'); await ui.click('Settings'); await ui.type('Your name', 'Demo Two');
     await ui.click('Voice and control'); await until('the other tab', async () => !(await ui.text()).includes('Agents call you by this name.')); await ui.click('General'); await until('the new name to be kept', () => ui.holds('Your name', 'Demo Two'), 15);
