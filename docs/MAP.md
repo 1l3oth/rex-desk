@@ -74,7 +74,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/server.js`: HTTP server, every route, startup, updates when idle, restart
 - `src/coordinator.js`: `Desk`: turns, queue, prompts, usage limits, steps, publishing
 - `src/store.js`: SQLite records, settings, encryption, versions
-- `src/db-tidy.js`: database compact, regroup and read-ahead before a desk opens, in a worker, with boot progress
+- `src/db-tidy.js`: database compact (small ones only) and read-ahead before a desk opens, in a worker, with boot progress
 - `src/mcp.js`: the `desk_*` tools agents call
 - `src/tool-views.js`: short views of big tool results (`desk_runs`), so agents read less
 - `src/stdio.js`: MCP over stdin and stdout, passed on to the running desk
@@ -194,6 +194,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/sealed.js`: locks a secret typed on another device
 - `src/keychain.js`: macOS Keychain
 - `src/native.js`: the app's own Windows program: sealing and staying awake
+- `src/node-version.js`: which Node versions are unsafe, for the installer build and a start from source
 - `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out
 - `src/turso.js`: cloud sync
 - `src/upload-queue.js`: changes waiting for the cloud, sent in steps that fit
