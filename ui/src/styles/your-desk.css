@@ -148,7 +148,10 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
 .yd-undo > span { min-width: 0; max-width: 360px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; }
 .yd-undo > span > * { overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 .yd-undo b { font-size: 15px; font-weight: 650; }
-.yd-undo small { font-size: 13px; font-weight: 500; }
+.yd-undo small { display: flex; font-size: 13px; font-weight: 500; white-space: pre; }
+.yd-undo small span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.yd-undo small .long + span { flex: none; max-width: calc(100% - 4em); }
+.yd-undo small .short { flex: none; }
 .yd-undo button { flex: none; min-height: 40px; margin-right: -14px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .yd-undo button:focus-visible { outline: 3px solid var(--solid, var(--panel)); outline-offset: -5px; }
 .stage-head:has(.yd-count) .head-title { overflow: visible; }

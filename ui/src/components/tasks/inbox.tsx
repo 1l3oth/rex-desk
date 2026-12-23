@@ -50,8 +50,10 @@ function WholeLine({ snap, line, bring }: { snap: Snapshot; line: Entry[]; bring
 }
 
 function Undo() {
-  const { who, about, canUndo } = useHeld();
-  return <span className="yd-undo" role="status">{who ? <><span>{about ? <b>{about}</b> : null}<small>{t`Sent to ${who}.`}</small></span>{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
+  const { who, about, said, canUndo } = useHeld();
+  // When the line is too long, a long answer is cut; a short one ("No") stays whole and a very long name is cut instead.
+  const [before, after] = said ? t`${'\n'}, sent to ${who}.`.split('\n') : ['', t`Sent to ${who}.`];
+  return <span className="yd-undo" role="status">{who ? <><span>{about ? <b>{about}</b> : null}<small>{said ? <span className={said.length > 14 ? 'long' : 'short'}>{before}{said}</span> : null}<span>{after}</span></small></span>{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
 }
 
 type Box = { width: number; height: number; top: number };
@@ -118,8 +120,8 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   const later = () => { if (!line.length) return; pause(); set({ line: toBack(names, line[0].id) }); };
   // The answer flies to the agent, who goes back to work; the next one steps up. A press meant for this one never lands on the next.
   const answer = (job: Send) => { if (busy() || !front) return false; calm(); flying.current = true; void give(job, front); return true; };
-  const give = async ({ from, send, restore, now, next, about }: Send, who: Entry) => {
-    const land = hold(who.who.name, { id: who.id, send, restore, failed: () => set({ line: behindFirst(useTaskUi.getState().line, who.id) }) }, { now, about: about || shortAsk(who.text) });
+  const give = async ({ from, send, restore, now, next, about, said }: Send, who: Entry) => {
+    const land = hold(who.who.name, { id: who.id, send, restore, failed: () => set({ line: behindFirst(useTaskUi.getState().line, who.id) }) }, { now, about: about || shortAsk(who.text), said });
     const face = stage.current?.querySelector('.yd-agent.front');
     if (from && face && !still()) {
       const a = from.getBoundingClientRect(), b = face.getBoundingClientRect(), zoom = a.width / (from.offsetWidth || a.width) || 1;

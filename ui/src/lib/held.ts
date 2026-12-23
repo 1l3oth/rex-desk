@@ -5,12 +5,12 @@ import { create } from 'zustand';
 export const UNDO_MS = 6000;
 type Job = { id: string; send: () => Promise<boolean>; restore?: () => void; failed?: () => void };
 
-export const useHeld = create<{ who: string; about: string; canUndo: boolean; hidden: string[] }>(() => ({ who: '', about: '', canUndo: false, hidden: [] }));
+export const useHeld = create<{ who: string; about: string; said: string; canUndo: boolean; hidden: string[] }>(() => ({ who: '', about: '', said: '', canUndo: false, hidden: [] }));
 let job: Job | null = null, timer = 0;
 
 const show = (id: string) => useHeld.setState(state => ({ hidden: state.hidden.filter(other => other !== id) }));
 const hide = (id: string) => useHeld.setState(state => ({ hidden: [...state.hidden.filter(other => other !== id), id] }));
-const quiet = () => { clearTimeout(timer); timer = 0; useHeld.setState({ who: '', about: '', canUndo: false }); };
+const quiet = () => { clearTimeout(timer); timer = 0; useHeld.setState({ who: '', about: '', said: '', canUndo: false }); };
 function deliver(one: Job) {
   void one.send().catch(() => false).then(sent => { if (!sent) { one.restore?.(); one.failed?.(); } show(one.id); });
 }
@@ -21,14 +21,14 @@ export function flushHeld() {
 }
 // now: it carries something Undo could not bring back (attached files), so it goes out at once.
 // It is kept from the first moment; call what this returns when its tile has reached the agent. Closing in between still sends it.
-// about: the question it answers, for the line with Undo.
-export function hold(who: string, one: Job, { now = false, about = '' } = {}) {
+// about: the question it answers, said: the answer, both for the line with Undo.
+export function hold(who: string, one: Job, { now = false, about = '', said = '' } = {}) {
   flushHeld(); job = one;
   return () => {
     if (job !== one) return;
     hide(one.id);
     if (now) { job = null; deliver(one); }
-    useHeld.setState({ who, about, canUndo: !now });
+    useHeld.setState({ who, about, said, canUndo: !now });
     timer = window.setTimeout(flushHeld, UNDO_MS);
   };
 }

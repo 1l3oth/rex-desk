@@ -24,6 +24,15 @@ function Write({ box, placeholder, onSend, onRemove, noSend }: { box: Box; place
   return <Composer embedded onRemove={onRemove} noSend={noSend} handle={box.handle} chatKey={box.key} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
 }
 
+// The answer in one line, for the line with Undo. words: they came from the message box, which is a no to an approval and never a skip.
+function saidIn(item: Interaction, decision: string, content: Record<string, unknown>, files: string[], words = false) {
+  const no = decision === 'decline' || words && item.kind === 'approval', { feedback, files: _, ...values } = content;
+  const one = (value: unknown): string => value === true ? t('Yes') : value === false ? t('No') : Array.isArray(value) ? value.join(', ') : spokenText(String(value ?? '')).text;
+  const parts = [...(no ? [] : Object.values(values).map(one)), one(feedback)].filter(Boolean), told = (parts.length ? parts : words ? files.map(file => file.split(/[\\/]/).pop()) : []).join(', ');
+  const head = item.kind === 'approval' ? no ? t('No') : decision === 'always' ? t('Always allow') : t('Yes') : words ? '' : no ? t('Skipped') : item.kind === 'review' ? t('Looks good') : '';
+  return [head, told].filter(Boolean).join(': ').replace(/\s+/g, ' ').replace(/[\s.,;:។]+$/, '');
+}
+
 type Box = { key: string; handle: React.RefObject<BoxHandle | null>; read: () => { text: string; files: string[] } | null; stop: (no?: () => void) => void };
 function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
   const desk = useDeskLine(), { refresh } = useDesk(), tell = desk.warn, handle = useRef<BoxHandle>(null);
@@ -31,26 +40,26 @@ function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
     key, handle,
     read: () => { const inside = handle.current?.read() || { text: '', files: [], uploading: false }; if (!inside.uploading) return inside; tell(t('Wait for the upload to finish.')); return null; },
     // no: an approval can send the words as a no, right from the warning.
-    stop: no => no ? tell(t('Yes starts at once, without your words.'), { label: t('Send the words, do not start yet'), go: no }) : tell(t('Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.')),
+    stop: no => no ? tell(t('If you say yes, it starts right away, without your words.'), { label: t('Send the words, do not start yet'), go: no }) : tell(t('Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.')),
   };
   const sent = async (call: Promise<boolean>) => { const ok = await call; if (ok) { dropAskDraft(item.id); dropNotes(item.id); void refresh(); } return ok; };
   // What is still in the box goes along with the answer. Not with a yes: that starts at once and many agents never get to hear
   // the words ("only on staging"), so it stops and says so.
   // more: files of all its questions. own: those of the one in front, which are in its box again when the answer is refused.
-  const give = (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, more: string[] = [], own: string[] = []) => {
+  const give = (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, more: string[] = [], own: string[] = [], said = '') => {
     if (desk.busy()) return false;
     const inside = box.read(); if (!inside) return false;
     if ((inside.text || inside.files.length) && decision !== 'decline' && item.kind !== 'question') { box.stop(item.kind === 'approval' ? () => give('decline', content, null, more, own) : undefined); return false; }
     const files = [...new Set([...more, ...inside.files])], back = [...new Set([...own, ...inside.files])], feedback = [content.feedback, inside.text].filter(Boolean).join('\n');
     const whole = { ...content, ...(feedback ? { feedback } : {}), ...(files.length ? { files } : {}) };
-    const taken = desk.answer({ from, next, now: files.length > 0, restore: back.length || inside.text ? () => putBack(key, spokenText(inside.text).text, back) : undefined, send: () => sent(answerNow(item, decision, whole, { shown: true })) });
+    const taken = desk.answer({ from, next, said: said || saidIn(item, decision, whole, files), now: files.length > 0, restore: back.length || inside.text ? () => putBack(key, spokenText(inside.text).text, back) : undefined, send: () => sent(answerNow(item, decision, whole, { shown: true })) });
     if (taken) handle.current?.clear();
     return taken;
   };
   // An answer that carries files goes out at once, with no Undo. A refused or undone one has its words and files in the box again.
   return {
     box, give,
-    say: (text: string, files: string[], values: Record<string, unknown> = {}, more: string[] = []) => desk.answer({ next, now: files.length + more.length > 0, restore: () => putBack(key, spokenText(text).text, files), send: () => sent(answerWithFeedback(item, text, [...new Set([...more, ...files])], values, { shown: true })) }),
+    say: (text: string, files: string[], values: Record<string, unknown> = {}, more: string[] = []) => desk.answer({ next, said: saidIn(item, '', { ...values, feedback: text }, [...more, ...files], true), now: files.length + more.length > 0, restore: () => putBack(key, spokenText(text).text, files), send: () => sent(answerWithFeedback(item, text, [...new Set([...more, ...files])], values, { shown: true })) }),
   };
 }
 const Skip = ({ onSkip }: { onSkip: (from: HTMLElement) => void }) => <button type="button" className="yd-quiet" title={t('Tell the agent you will not answer this')} onClick={event => onSkip(event.currentTarget)}>{t('Skip')}</button>;
@@ -93,7 +102,9 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     form.setFiles(key, inside.files); give('decline', feedback ? { feedback } : {}, from, [...form.files(), ...others.flatMap(other => other.files)]);
   };
   const finish = (decision: string, from?: HTMLElement | null) => {
-    const missing = form.missing(); if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
+    // Agents often leave out that a choice is required: a yes still never goes without it.
+    const answers = form.typed(), choice = approval ? questions.findIndex(({ key, field }) => !field.multiSelect && (field.type === 'boolean' || optionsOf(field).length) && !(key in answers)) : -1;
+    const missing = [form.missing(), choice].filter(at => at >= 0).sort((a, b) => a - b)[0] ?? -1; if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
     const feedback = form.feedback(); give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, form.files(), form.filesOf(key));
   };
   const number = isNumber(field), asksWords = field.type !== 'boolean' && !optionsOf(field).length;
@@ -145,7 +156,7 @@ function Review({ snap, item, ...sheet }: SheetProps & { snap: Snapshot; item: I
   const held = useHeld(state => state.hidden), pieces = inboxEntries(snap).filter(other => other.item?.kind === 'review' && other.who.name === entry.who.name && !held.includes(other.id));
   const at = pieces.findIndex(other => other.id === item.id), next = [...pieces.slice(at + 1), ...pieces.slice(0, Math.max(at, 0))][0]?.id || '';
   const { box, give, say } = useSend(item, next), { say: tell } = useDesk(), pictures = item.request?.pictures || [];
-  const okAll = (from: HTMLElement) => desk.answer({ from, now: true, about: t`Yes, all ${pieces.length}`, send: async () => { try { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); await refresh(); return true; } catch (error) { tell((error as Error).message, true); return false; } } });
+  const okAll = (from: HTMLElement) => desk.answer({ from, now: true, about: t`Say yes to all ${pieces.length} from ${entry.who.name}?`, said: t('Yes'), send: async () => { try { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); await refresh(); return true; } catch (error) { tell((error as Error).message, true); return false; } } });
   const askAll = () => { const inside = box.read(); if (!inside) return; if (inside.text || inside.files.length) box.stop(); else setSure(true); };
   if (sure) return (
     <Sheet key="all" {...sheet} text={t`Say yes to all ${pieces.length} from ${entry.who.name}?`} paper={<ul className="yd-paper yd-list">{pieces.map(other => <li key={other.id}>{other.text.replace(/^Is this OK\?\s*/, '')}</li>)}</ul>}
@@ -186,7 +197,8 @@ function MemoryAsk({ item, notes, ...sheet }: SheetProps & { item: Interaction; 
     const next = { ...answers, [note.field]: value };
     if (notes.some(other => !(other.field in next))) { desk.pause(); keep(next); return; }
     // The last one is not saved here, so Undo brings back that note with the ones before it still answered.
-    give('accept', Object.fromEntries(Object.entries(next).filter(([, words]) => words)), from);
+    const said = notes.filter(other => next[other.field]).map(other => ({ Yes: other.choices?.length === 2 ? t('Both are right') : t('Yes'), No: t('No') } as Record<string, string>)[next[other.field]] || next[other.field]).join(', ').replace(/\s+/g, ' ');
+    give('accept', Object.fromEntries(Object.entries(next).filter(([, words]) => words)), from, [], [], said || t('Skipped'));
   };
   const from = (side: number) => { const names = note.from; if (!names?.some(Boolean)) return undefined; return names[side] ? t`Saved on ${names[side]}` : t('Saved on your other computer'); };
   const { ask, why } = noteWords(note), pair = note.choices?.length === 2 ? note.choices : null;
@@ -218,8 +230,8 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
   if (entry.phone) {
     const { id, code: raw } = entry.phone, code = String(raw || '');
     return <Sheet {...sheet} more={t('Approve only if the phone shows this same code.')} paper={<div className="yd-paper yd-code" aria-label={t('Code')}>{code.slice(0, 3)} {code.slice(3)}</div>}
-      tiles={[{ key: 'yes', yes: true, label: t('Approve'), note: t('The code is the same'), press: from => desk.answer({ from, now: true, send: call('POST', '/phone-relay', { action: 'approve', device: id, code }) }) },
-        { key: 'no', label: t('Deny'), note: t('This phone stays out'), press: from => desk.answer({ from, now: true, send: call('POST', '/phone-relay', { action: 'deny', device: id }) }) }]} />;
+      tiles={[{ key: 'yes', yes: true, label: t('Approve'), note: t('The code is the same'), press: from => desk.answer({ from, said: t('Yes'), now: true, send: call('POST', '/phone-relay', { action: 'approve', device: id, code }) }) },
+        { key: 'no', label: t('Deny'), note: t('This phone stays out'), press: from => desk.answer({ from, said: t('No'), now: true, send: call('POST', '/phone-relay', { action: 'deny', device: id }) }) }]} />;
   }
   if (entry.tg) {
     const tg = entry.tg, read = () => markRead(tg.id).then(() => refresh()).then(() => true);
@@ -235,7 +247,7 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
   }
   if (entry.wake) {
     const path = `/rooms/x/wakes/${entry.wake.id}`;
-    return <Sheet {...sheet} tiles={[{ key: 'wake', yes: true, label: t('Wake it up'), note: t('It reads this and answers'), press: from => desk.answer({ from, send: call('POST', path, {}) }) }, { key: 'no', label: t('Dismiss'), note: t('Nothing is done'), press: from => desk.answer({ from, send: call('DELETE', path) }) }]} />;
+    return <Sheet {...sheet} tiles={[{ key: 'wake', yes: true, label: t('Wake it up'), note: t('It reads this and answers'), press: from => desk.answer({ from, said: t('Wake it up'), send: call('POST', path, {}) }) }, { key: 'no', label: t('Dismiss'), note: t('Nothing is done'), press: from => desk.answer({ from, send: call('DELETE', path) }) }]} />;
   }
   const item = entry.item!, shape = answerShape(item), notes = item.memoryCheck?.items || [];
   if (item.state && item.state !== 'pending') return <Sheet {...sheet} more={<p className="yd-outcome">{askOutcome(item)}</p>} tiles={onDone ? [{ key: 'done', label: t('Back to the line'), press: onDone }] : []} />;

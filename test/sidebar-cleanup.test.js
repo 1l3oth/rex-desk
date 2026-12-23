@@ -28,7 +28,7 @@ test('one add per section, Notifications apart from Needs you, and the computer 
   assert.doesNotMatch(rail, /rail-cta/, 'no second add button under a section');
   assert.doesNotMatch(rail, /place\('notices'/, 'Notifications is no longer a row beside Needs you');
   assert.match(rail, /className="rail-bell tile" data-action="nt-panel"[^>]*>.*snap\.notices\?\.unread/);
-  assert.match(rail, /place\('inbox', 'inbox', t\('Needs you'\), asks \+ tgUnread, true, t\('Replies and approvals waiting for you'\), t\('Replies and approvals'\)\)/);
+  assert.match(rail, /place\('inbox', 'inbox', t\('Needs you'\), inLine, true, t\('Replies and approvals waiting for you'\), t\('Replies and approvals'\)\)/);
   assert.doesNotMatch(rail, /newComputerCard|data-newpc/, 'no inline New computer card');
   assert.match(naming, /export function nameComputer\(\)/);
   assert.match(naming, /devices\?\.self\?\.named !== false/);

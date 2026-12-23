@@ -183,7 +183,7 @@ test('Needs you: agents stand in line, an answer sends the front one off, and La
   await asks(page, 'Which colour?'); await page.waitForTimeout(600);
   // A key answers, and Undo takes it back before the agent hears anything.
   await page.keyboard.press('1');
-  await page.locator('.yd-undo', { hasText: 'Sent to Builder chat.' }).waitFor();
+  await page.locator('.yd-undo', { hasText: 'Blue, sent to Builder chat.' }).waitFor();
   await asks(page, 'Run the tests?');
   assert.equal(await page.locator('.yd-count').innerText(), '3 in line');
   await page.locator('.yd-undo button').click();
@@ -748,7 +748,7 @@ test('Needs you: the warning lies above the answers, on a computer and at phone 
 test('Needs you: a yes stops while words are in the box, and a No takes them along', { skip }, async t => {
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy', allowAlways: true }), hash: '/inbox' });
   await asks(page, 'The ask'); await type(page, 'only on staging');
-  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('Yes starts at once').first().waitFor(); await quietly(page, sent); }
+  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('If you say yes, it starts right away').first().waitFor(); await quietly(page, sent); }
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging');
   await press(page, /No, not now/); await page.locator('.yd-undo button').click(); await asks(page, 'The ask'); await settle(page);
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging', 'Undo puts them back');
@@ -760,7 +760,7 @@ test('Needs you: an approval with fields stops too, and one that asks for words 
   const request = { requestedSchema: { properties: { branch: { type: 'string', title: 'Which branch?', enum: ['dev', 'master'] }, version: { type: 'string', title: 'Which version?' } }, required: ['branch', 'version'] } };
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', request), hash: '/inbox' });
   await asks(page, 'The ask'); await page.locator('.yd-label', { hasText: 'Which branch?' }).waitFor(); await type(page, 'only on staging');
-  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await page.getByText('Yes starts at once').first().waitFor(); await quietly(page, sent);
+  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await page.getByText('If you say yes, it starts right away').first().waitFor(); await quietly(page, sent);
   await type(page, ''); await press(page, /^Next$/); await page.locator('.yd-label', { hasText: 'Which version?' }).waitFor(); await settle(page);
   assert.equal(await page.locator('.yd-say h2').innerText(), 'The ask', 'the big question stays the approval itself');
   assert.equal(await page.locator('.yd-on [data-action=send]').count(), 0, 'no arrow: Yes sends the words');
@@ -832,9 +832,9 @@ test('Needs you at phone size in Korean: no word breaks in the middle, No fits o
 });
 
 const LANGS = {
-  en: { next: 'Next', first: 'Answer this one first.', warn: 'Yes starts at once, without your words.', send: 'Send the words, do not start yet', sent: 'Sent to Builder chat.' },
-  km: { next: 'បន្ទាប់', warn: 'ចុច «បាទ/ចាស» វាចាប់ផ្ដើមភ្លាម ដោយគ្មានពាក្យរបស់អ្នក។', send: 'ផ្ញើពាក្យ តែកុំទាន់ចាប់ផ្ដើម', sent: 'បានផ្ញើទៅ Builder chat។' },
-  ko: { next: '다음', warn: '승인하면 쓴 내용 없이 바로 시작돼요.', send: '시작하지 않고 쓴 내용만 보내기', sent: 'Builder chat에게 보냈어요.' },
+  en: { next: 'Next', first: 'Answer this one first.', warn: 'If you say yes, it starts right away, without your words.', send: 'Send the words, do not start yet', sent: 'No, sent to Builder chat.' },
+  km: { next: 'បន្ទាប់', warn: 'ចុច «បាទ/ចាស» វាចាប់ផ្ដើមភ្លាម ដោយគ្មានពាក្យរបស់អ្នក។', send: 'ផ្ញើពាក្យ តែកុំទាន់ចាប់ផ្ដើម', sent: 'ទេ បានផ្ញើទៅ Builder chat។' },
+  ko: { next: '다음', warn: '승인하면 쓴 내용 없이 바로 시작돼요.', send: '시작하지 않고 쓴 내용만 보내기', sent: '아니요, Builder chat에게 보냄.' },
 };
 const SIZES = [[1280, 820], [390, 844], [390, 420]];
 const speak = async (page, lang) => { await page.evaluate(code => localStorage.setItem('rex-lang', code), lang); await page.reload(); await page.locator('.yd-on').waitFor({ timeout: 20000 }); await settle(page); };
@@ -857,7 +857,7 @@ test('Needs you: words typed on an early step of an approval have a Next button,
   assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { version: '1.2.0', where: 'Site' } });
 });
 
-test('Needs you: a yes with words in the box says in one line that it takes none, and one button sends them as a no', { skip }, async t => {
+test('Needs you: a yes with words in the box says that it takes none, and one button sends them as a no', { skip }, async t => {
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy' }), hash: '/inbox' });
   const warning = page.locator('.yd-warn'), way = warning.locator('button');
   for (const [lang, words] of Object.entries(LANGS)) for (const [width, height] of SIZES) {
@@ -889,7 +889,7 @@ test('Needs you: the line with Undo names the question, cuts a long one, and mov
     const where = `${lang} ${width}x${height}`, pill = page.locator('.yd-undo');
     await page.setViewportSize({ width, height }); await speak(page, lang); await asks(page, 'Publish version');
     await page.locator('.yd-tile').nth(1).click(); await asks(page, 'Second one?'); await pill.locator('button').waitFor(); await settle(page);
-    assert.equal(await pill.locator('b').textContent({ timeout: 3000 }), long, where); assert.equal(await pill.locator('small').innerText(), words.sent, where);
+    assert.equal(await pill.locator('b').textContent({ timeout: 3000 }), long, where); assert.equal(await pill.locator('small').textContent(), words.sent, where);
     assert.ok(await pill.locator('b').evaluate(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis' && node.getClientRects().length === 1), `${where}: one line, cut with dots`);
     const undo = await place(page, '.yd-undo'), shown = await place(page, '.yd-tile'), say = await place(page, '.yd-say h2');
     assert.ok(undo.left >= 0 && undo.right <= width && undo.top >= say.bottom - 1 && undo.bottom <= shown.top + 1, `${where}: ${JSON.stringify({ undo, shown, say })}`);
@@ -961,4 +961,72 @@ test('Needs you in a short window: a tap in the moment a warning goes away answe
   await page.waitForFunction(() => window.tapped, null, { timeout: 15000 }); await quietly(page, sent);
   await press(page, /Yes, go ahead/); await sendNow(page);
   assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { version: '1.2.0' } });
+});
+
+test('Needs you: the number beside it in the sidebar and on the phone tab is the number in line', { skip }, async t => {
+  const ask = (id, minutes, more = {}) => ({ id, runId: 'r1', kind: 'approval', state: 'pending', title: `Ask ${id}?`, createdAt: at(minutes), request: { command: 'npm test' }, ...more });
+  const state = desk({ interactions: [ask('q1', 1), ask('q2', 2), ask('q3', 3, { heldBy: 'b1' })], wakes: [{ id: 'w1', runId: 'r1', roomId: 'room1', from: 'Checker', text: 'Wake up please', at: at(4) }],
+    phones: { pending: [{ id: 'p1', name: 'Pixel 10', code: '654321', createdAt: at(5) }] }, mcpExpired: [{ id: 'm1', name: 'slack', label: 'Slack', at: at(6) }], telegramInbox: [{ id: 'g1', chatName: 'Chat', text: 'Hello there', at: at(7), runId: 'r1', agentId: 'a1' }] });
+  const { page } = await open(t, { state, hash: '/inbox' });
+  const numbers = () => page.evaluate(() => [...document.querySelectorAll('.place > b, .tb-badge')].filter(node => `${node.parentElement.ariaLabel} ${node.parentElement.textContent}`.includes('Needs you')).map(node => node.textContent));
+  await asks(page, 'Ask q1?'); await settle(page);
+  assert.equal(await page.locator('.yd-count > button').innerText(), '6 in line'); assert.deepEqual(await numbers(), ['6', '6']);
+  await press(page, /No, not now/); await asks(page, 'Ask q2?'); await page.locator('.yd-undo button').waitFor();
+  assert.equal(await page.locator('.yd-count > button').innerText(), '5 in line'); assert.deepEqual(await numbers(), ['5', '5'], 'without the answer that waits for Undo');
+  await page.locator('.yd-undo button').click(); await asks(page, 'Ask q1?'); assert.deepEqual(await numbers(), ['6', '6']);
+});
+
+test('The pill at the top leaves out a question that Babysit is on', { skip }, async t => {
+  const ask = (id, minutes, runId, more = {}) => ({ id, runId, kind: 'approval', state: 'pending', title: `Ask ${id}?`, createdAt: at(minutes), request: {}, ...more });
+  const state = desk({ runs: [{ id: 'r1', specialistId: 'a1', state: 'idle' }, { id: 'r2', specialistId: 'a2', state: 'idle' }], specialists: [{ ...agents[0], runId: 'r1' }, { ...agents[1], runId: 'r2' }], interactions: [ask('q1', 9, 'r1', { heldBy: 'b1' }), ask('q2', 1, 'r2')] });
+  const { page } = await open(t, { state }), pill = page.locator('#island .isl-label');
+  await pill.waitFor({ timeout: 20000 }); assert.match(await pill.innerText(), /^Checker needs you/); assert.equal(await page.locator('#island .isl-count:not(.isl-one)').count(), 0, 'it counts one, not two');
+  state.interactions = [state.interactions[0]]; await page.reload(); await page.locator('.tk-list').getByText('Fix the cart').waitFor({ timeout: 20000 }); await settle(page);
+  assert.equal(await page.getByText('needs you', { exact: false }).locator('visible=true').filter({ hasText: 'Builder' }).count(), 0);
+});
+
+test('Needs you: the line with Undo says what was answered, for every kind of answer, and cuts only the answer', { skip }, async t => {
+  const small = page => page.locator('.yd-undo small').textContent();
+  const when = { requestedSchema: { properties: { when: { type: 'string', title: 'When?', options: [{ label: 'Today' }, { label: 'Monday' }] } }, required: ['when'] } }, words = { requestedSchema: { properties: { answer: { type: 'string' } } } };
+  const long = 'Ask me again when the winter sale is over and every shop in the north and in the south has sent its numbers';
+  const note = { field: 'q1', key: 'k', noteId: 'n', kind: 'suggestion', text: 'Likes tea' };
+  const whole = page => page.locator('.yd-undo small span').evaluateAll(nodes => nodes.map(node => { const words = document.createRange(); words.selectNodeContents(node); return words.getBoundingClientRect().width <= node.getBoundingClientRect().width + .02; }));
+  const cases = [
+    ['question', when, page => tile(page, 'Today'), 'Today'], ['question', when, page => press(page, /^Skip$/), 'Skipped'], ['question', words, page => write(page, long), long], ['question', words, page => write(page, 'Blue.\nOr red.'), 'Blue. Or red'],
+    ['approval', { command: 'x', allowAlways: true }, page => press(page, /Yes, go ahead/), 'Yes'], ['approval', { command: 'x', allowAlways: true }, page => press(page, /Always allow/), 'Always allow'],
+    ['approval', { command: 'x' }, async page => { await type(page, 'only on staging'); await press(page, /No, not now/); }, 'No: only on staging'], ['approval', { command: 'x' }, page => write(page, 'only on staging'), 'No: only on staging'],
+    ['approval', when, async page => { await tile(page, 'Monday'); await press(page, /Yes, go ahead/); }, 'Yes: Monday'],
+    ['review', { pictures: [] }, page => press(page, /Looks good/), 'Looks good'], ['review', { pictures: [] }, page => write(page, 'Bigger'), 'Bigger'],
+    ['question', { requestedSchema: { properties: { q1: { type: 'string' } } } }, page => press(page, /Yes, keep it/), 'Yes', { memoryCheck: { items: [note] } }],
+  ];
+  const state = desk(), { page } = await open(t, { state, hash: '/inbox' });
+  for (const [index, [kind, request, act, said, more]] of cases.entries()) {
+    state.interactions = [{ id: `c${index}`, runId: 'r1', kind, state: 'pending', title: 'The ask', createdAt: at(1), request, ...more }];
+    await speak(page, 'en'); await act(page); await page.locator('.yd-undo button').waitFor({ timeout: 5000 }).catch(() => assert.fail(`${kind}: ${said} was not taken`));
+    assert.equal(await small(page), `${said}, sent to Builder chat.`, `${kind}: ${said}`);
+    if (said === long) for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      assert.deepEqual(await whole(page), [false, true], `${width}x${height}`);
+      const pill = await place(page, '.yd-undo'); assert.ok(pill.left >= 0 && pill.right <= width && pill.height < 50, JSON.stringify(pill));
+    }
+    await page.setViewportSize({ width: 1280, height: 820 }); await page.locator('.yd-undo button').click(); await settle(page);
+  }
+  // A short answer is never the part that is cut: with a name like Release Agent all of it fits a phone, with a very long name the name gives way.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [title, fits] of [['Release Agent', true], ['The agent that looks after every shop', false]]) for (const lang of Object.keys(LANGS)) {
+    Object.assign(state, { specialists: [], runs: [{ id: 'r1', state: 'idle', title }], interactions: [{ id: 'n1', runId: 'r1', kind: 'approval', state: 'pending', title: 'The ask', createdAt: at(1), request: { command: 'x' } }] });
+    await speak(page, lang); await page.locator('.yd-tile').nth(1).click(); await page.locator('.yd-undo button').waitFor();
+    assert.deepEqual(await whole(page), [true, fits], `${lang}: ${await small(page)}`); await page.locator('.yd-undo button').click(); await settle(page);
+  }
+});
+
+test('Needs you: "Yes, go ahead" with nothing picked sends nothing and asks for it first', { skip }, async t => {
+  const when = { type: 'string', title: 'When?', options: [{ label: 'Today' }, { label: 'Monday' }] };
+  for (const required of [['when'], []]) {
+    const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { requestedSchema: { properties: { when }, required } }), hash: '/inbox' });
+    await asks(page, 'The ask'); await settle(page); await press(page, /Yes, go ahead/);
+    await page.locator('.yd-warn', { hasText: 'Answer this one first.' }).waitFor({ timeout: 3000 }); await quietly(page, sent);
+    await tile(page, 'Today'); await press(page, /Yes, go ahead/); await sendNow(page);
+    assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { when: 'Today' } });
+  }
 });

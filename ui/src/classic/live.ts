@@ -45,7 +45,7 @@ export const live: any = {
     else await api('/main', { method: 'POST', data: { prompt: text } });
     nav.open?.('main', ''); await queryClient.refetchQueries({ queryKey: ['state'] });
   },
-  pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && !useHeld.getState().hidden.includes(item.id) && (!runId || item.runId === runId)),
+  pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && !item.heldBy && !useHeld.getState().hidden.includes(item.id) && (!runId || item.runId === runId)),
   runById: (id: string) => (ui.snap?.runs || []).find((run: any) => run.id === id),
   draftKey: () => { const view = viewOf(); return `${view.type}:${view.id || ''}`; },
   openChatFor: (agentId: string) => {
