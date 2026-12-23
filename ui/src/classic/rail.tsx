@@ -9,6 +9,7 @@ import { stopAllClones } from '../lib/stop-clones';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, RexCore, WithDot } from './av';
+import { CloneLines } from './clone-lines';
 import { Profile } from './profile';
 import { useClassicOpen } from './open';
 import { newRoomDialog } from '../components/rooms/classic';
@@ -71,7 +72,13 @@ export function Rail() {
   const stateOf = (agent: any) => stopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
   // An agent whose clones work says so, unless it works itself; the Working filter shows it too, so rows, filter and the number at the top agree.
   const cloneWords = (agent: any) => { const count = ['busy', 'replying'].includes(agent.status?.state) ? 0 : clonesAtWork(snap, agent.id); return !count ? '' : count === 1 ? t('1 clone working') : t`${count} clones working`; };
-  const shownAs = (agent: any) => states.on === 'working' && clonesAtWork(snap, agent.id) ? 'working' : stateOf(agent);
+  const clonesHere = (agent: any) => specialists.filter(clone => clone.shadowOf === agent.id);
+  // With a state filter on, an agent shows for itself or for a clone in that state, and only those clones show under it.
+  const clonesShown = (agent: any) => clonesHere(agent).filter(clone => !states.on || stateOf(clone) === states.on);
+  const shownAs = (agent: any) => states.on && clonesShown(agent).length ? states.on : stateOf(agent);
+  // At rest itself while a clone works: full colour, no moon, no gray dot.
+  const awake = (agent: any) => !stopped(agent) && (agent.status?.state || 'idle') === 'idle' && clonesAtWork(snap, agent.id) > 0;
+  const dotOf = (agent: any) => awake(agent) ? '' : agentTone(agent, stopped(agent));
   // An agent the search and the state filter let through; a team or group with none of them hides its heading too.
   const shows = (agent: any) => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || shownAs(agent) === states.on); };
   const asks = (snap.interactions || []).filter((item: any) => item.state === 'pending' && !item.heldBy).length + (snap.mcpExpired || []).length;
@@ -139,20 +146,18 @@ export function Rail() {
     );
   };
 
+  const cloneLines = (clones: any[]) => <CloneLines clones={clones} tasks={snap.tasks || []} current={current} stateOf={stateOf} open={id => { document.querySelector('.chat-shell')?.classList.remove('show-rail'); open('specialist', id); }} />;
   const agentRow = (agent: any) => {
     const isStopped = stopped(agent), where = agent.device || '', state = agent.status?.state;
     const doing = nowText(agent.status?.now);
     const sub = isStopped ? [t('Stopped'), cloneWords(agent), where].filter(Boolean).join(' · ') : ['busy', 'replying'].includes(state) ? [doing || statusText(agent.status.label), where].filter(Boolean).join(' · ') : state === 'waiting' ? [statusText(agent.status.label), cloneWords(agent), where].filter(Boolean).join(' · ') : state === 'offline' ? t`Offline · ${where}` : [doing, cloneWords(agent) || (doing ? '' : t('Asleep')), where].filter(Boolean).join(' · ');
     const rowItem = item('specialist', agent.id, {
-      avatar: <WithDot dot={agentTone(agent, isStopped)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, name: agent.name, sub,
-      live: agent.device && state === 'offline' ? null : cloneWords(agent) ? { ...agent.status, warmUntil: '' } : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `${t('Folder')}: ${agent.projectPath}`].filter(Boolean).join(' · '),
+      avatar: <WithDot dot={dotOf(agent)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, name: agent.name, sub,
+      live: (agent.device && state === 'offline') || awake(agent) ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `${t('Folder')}: ${agent.projectPath}`].filter(Boolean).join(' · '),
       badge: agent.runId ? unread(`run:${agent.runId}`) : 0, isStopped, active: Boolean(agent.runId && agent.runId === current) || (path === '/specialist' && pageId === agent.id),
     });
-    const clones = specialists.filter(item => item.shadowOf === agent.id);
-    if (!clones.length) return rowItem;
-    const label = (clone: any) => { const task = (snap.tasks || []).find((item: any) => item.id === clone.shadowTask); return task ? t`${clone.name}, clone on #${task.taskNumber}` : t`${clone.name}, clone`; };
-    const working = (clone: any) => ['busy', 'replying', 'waiting'].includes(clone?.status?.state);
-    return <div className="cl-tree">{rowItem}<div className="cl-branch" role="group" aria-label={t('Clones')}>{clones.map(clone => <button key={clone.id} type="button" className={`mini${working(clone) ? ' on' : ''}${clone.runId && clone.runId === current ? ' sel' : ''}`} onClick={() => open('specialist', clone.id)} title={label(clone)} aria-label={label(clone)}><Av name={clone.name} agent={clone} size="xs" /></button>)}</div></div>;
+    const clones = clonesShown(agent);
+    return clones.length ? <div className="cl-tree">{rowItem}{cloneLines(clones)}</div> : rowItem;
   };
 
   const agentList = useMemo(() => {
@@ -167,10 +172,10 @@ export function Rail() {
     return { pinned, grouped, away, teams: [...teams].sort(([left], [right]) => Number(left === '') - Number(right === '') || teamName(left).localeCompare(teamName(right))) };
   }, [snap.sidebar, agents]);
 
-  const clonesCount = specialists.filter(item => item.shadowOf && ['busy', 'replying', 'waiting'].includes(item.status?.state || '')).length;
+  const clonesCount = specialists.filter(item => item.shadowOf).length;
   const list = (rows: any[], pinned = false) => <div className="drag-list" data-list="agents">{rows.map(agent => row('agents', agent, agentRow(agent), pinned, shownAs(agent)))}</div>;
   const anyShown = !filtering || agents.some(agent => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || shownAs(agent) === states.on); });
-  const chip = (state: string, label: string) => { const count = state === 'working' ? workingCount(snap) : agents.filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
+  const chip = (state: string, label: string) => { const count = state === 'working' ? workingCount(snap) : agents.flatMap(agent => [agent, ...clonesHere(agent)]).filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
   const tool = (name: 'search' | 'states', icon: ReactNode, label: string, isOpen: boolean, on: boolean) => <button type="button" className={`sec-tool${isOpen ? ' open' : ''}${on ? ' on' : ''}`} onClick={() => name === 'search' ? setSearch({ open: !search.open, text: search.open ? '' : search.text }) : setStates({ open: !states.open, on: states.open ? '' : states.on })} title={label} aria-label={label} aria-expanded={isOpen}>{icon}</button>;
   const groupsCount = (snap.sidebar?.groups || []).length;
 
@@ -214,10 +219,10 @@ export function Rail() {
     const groups = (snap.sidebar?.groups || []).filter((group: any) => group?.id && group?.name).map((group: any) => ({ ...group, list: (group.agents || []).filter((id: string) => byId.has(id) && !placed.has(id) && placed.add(id)).map((id: string) => byId.get(id)) }));
     const agentRow = (agent: any) => {
       const run = runs.find(item => item.id === agent.runId);
-      const node = phoneRow('specialist', agent.id, <WithDot dot={agentTone(agent, stopped(agent))}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, agent.name,
+      const node = phoneRow('specialist', agent.id, <WithDot dot={dotOf(agent)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, agent.name,
             [stopped(agent) ? t('Stopped') : agent.status?.state === 'idle' && cloneWords(agent) ? '' : statusText(agent.status?.label) || t('Idle'), cloneWords(agent), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unread(`run:${agent.runId}`) : 0, shownAs(agent));
-      const clones = specialists.filter(item => item.shadowOf === agent.id);
-      return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', node: clones.length && !node.props.hidden ? <div key={`tree:${agent.id}`} className="cl-tree">{node}<div className="cl-branch" role="group" aria-label={t('Clones')}>{clones.map(clone => <button key={clone.id} type="button" className={`mini${['busy', 'replying', 'waiting'].includes(clone?.status?.state) ? ' on' : ''}`} onClick={() => open('specialist', clone.id)} title={t`${clone.name}, clone`} aria-label={t`${clone.name}, clone`}><Av name={clone.name} agent={clone} size="xs" /></button>)}</div></div> : node };
+      const clones = clonesShown(agent);
+      return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', node: clones.length && !node.props.hidden ? <div key={`tree:${agent.id}`} className="cl-tree">{node}{cloneLines(clones)}</div> : node };
     };
     for (const agent of agents) if (!placed.has(agent.id)) rows.push(agentRow(agent));
     const newest = (list: any[]) => list.map(agentRow).sort((left, right) => String(right.at).localeCompare(String(left.at))).map(row => row.node);
@@ -227,7 +232,7 @@ export function Rail() {
     rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));
     return <div className="m-chats">
       {phoneRow('main', '', <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, t('Rex Agent'), main ? stateLabel(main) : t('Your helper for everything'), main?.updatedAt || '', unread('main:'), mainAtWork(snap) ? 'working' : '')}
-      {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones()}>{t('Stop all clones')}</button></div> : null}
+      {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones(clonesCount)}>{t('Stop all clones')}</button></div> : null}
       {agents.length ? <div className="group-new-row"><button type="button" className="group-new" data-action="group-new"><span>{FOLDER}</span><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div> : null}
       {grouped}{grouped.length && rows.length ? <p className="sub-sec m-rest-head">{t('Other chats')}</p> : null}
       {rows.map(item => item.node)}
@@ -273,11 +278,11 @@ export function Rail() {
           {agents.length >= 2 || filtering ? <>{tool('search', SEARCH_ICON, t('Filter agents or projects'), search.open || Boolean(search.text), Boolean(search.text))}{tool('states', FILTER_ICON, t('Show agents'), states.open || Boolean(states.on), Boolean(states.on))}</> : null}
           {plus('agents', t('New agent'))}
         </>, <>
-          {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones()}>{t('Stop all clones')}</button></div> : null}
+          {states.open || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}
+          {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones(clonesCount)}>{t('Stop all clones')}</button></div> : null}
           {agents.length ? <>
             <div className="group-new-row"><button type="button" className="group-new" data-action="group-new"><span>{FOLDER}</span><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div>
             {search.open || search.text ? <label className="rail-filter"><span>{SEARCH_ICON}</span><input type="search" autoFocus value={search.text} onChange={event => setSearch({ open: true, text: event.target.value })} onKeyDown={event => { if (event.key === 'Escape') setSearch({ open: false, text: '' }); }} placeholder={t('Filter agents or projects')} aria-label={t('Filter agents or projects')} /></label> : null}
-            {states.open || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}
             {agentList.pinned.length ? <>{subhead('pinned-agents', t('Pinned'), agentList.pinned.length, false)}{list(agentList.pinned, true)}</> : null}
             {agentList.grouped.map((group: any) => { const key = `group-${group.id}`, shut = folded(key); if (filtering && !group.list.some(shows)) return null; return <div key={key}>
               <div className="group-head"><button type="button" className={`sub-sec group-sec${shut ? ' shut' : ''}`} onClick={() => toggle(key)} aria-expanded={!shut}><span className="chev" aria-hidden="true">▾</span><span className="group-icon">{FOLDER}</span><span className="group-name">{group.name}</span><span className="cnt">{group.list.length}</span></button><button type="button" className="group-more" data-action="group-menu" data-group={group.id} title={t('Group options')} aria-label={t`Options for the group ${group.name}`}>{MORE}</button></div>

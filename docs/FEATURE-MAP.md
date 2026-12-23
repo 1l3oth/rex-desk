@@ -64,9 +64,9 @@ From a screenshot to the feature and its code, without searching.
 
 ### Clones (`clones`)
 - **Words on screen:** "Clones of", "Stop all clones", "Clone of", "Hand back to".
-- **UI:** `ui/src/components/chat/clones.tsx`.
+- **UI:** `ui/src/components/chat/clones.tsx`; the lines under an agent in the lists: `ui/src/classic/clone-lines.tsx`.
 - **Server:** `src/shadow-clone.js`, `/api/shadow/*`; store `shadow`.
-- **Tests:** `test/shadow-clone.test.js`, `test/shadow-clone-slots.test.js`, `test/clone-slash.test.js`.
+- **Tests:** `test/shadow-clone.test.js`, `test/shadow-clone-slots.test.js`, `test/clone-slash.test.js`, `test/clone-rows.test.js`.
 - **Shots:** ![desktop](feature-map/clones-desktop.png)
 
 ### Babysit (`babysit`)
