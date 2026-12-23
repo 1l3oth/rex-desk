@@ -13,6 +13,7 @@ export function plainProblem(error, folder, free = freeSpace) {
   return message;
 }
 import { spawn } from 'node:child_process';
+import { selectCommand } from './open-default.js';
 
 const releaseKeys = ['MCowBQYDK2VwAyEAJmCa3mqqjlD4lVjyGWHafrS3Sye2kdJDtyPJ1WndQtw=', 'MCowBQYDK2VwAyEA6MpHcyNjV9KlhtbrEsVhnAh+xCmlLoOXY0bJduoeXjk=']
   .map(key => createPublicKey(`-----BEGIN PUBLIC KEY-----
@@ -206,14 +207,13 @@ export class Updates {
     const manual = this.state.available?.manual || '';
     writeFileSync(path.join(this.directory, 'install-update.json'), JSON.stringify({ version, installer: this.file, app, at: new Date().toISOString(), ...(manual ? { manual } : {}) }));
   }
-  // Explorer's /select takes the path in quotes as one word (windowsVerbatimArguments); a name holding a quote is refused.
   reveal() {
     const file = this.state.installFailed?.installer || this.file || '', folder = path.resolve(this.directory);
     this.note('the person opened the installer folder to install by hand');
     if (!file || !existsSync(file) || path.dirname(path.resolve(file)) !== folder) throw new Error('The installer is not in the updates folder any more. Check for updates to download it again.');
     const windows = this.platform.startsWith('win32');
     if (windows && /["\r\n]/.test(file)) return Promise.resolve({ opened: false, folder });
-    const [command, args, options] = windows ? ['explorer.exe', [`/select,"${path.resolve(file)}"`], { windowsVerbatimArguments: true }]
+    const [command, args, options] = windows ? selectCommand(path.resolve(file), { platform: 'win32' })
       : [this.platform.startsWith('darwin') ? 'open' : 'xdg-open', [folder], {}];
     return new Promise(resolve => {
       let child;

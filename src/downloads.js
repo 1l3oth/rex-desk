@@ -1,9 +1,8 @@
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
-import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { openDefault } from './open-default.js';
+import { openDefault, showInFolder } from './open-default.js';
 
 // Download in the desktop app (L824): a click on Download hands the file to this computer, which saves it in Downloads
 // under a free name and answers where. The app then says "Saved to Downloads" with Show in folder, or a plain error.
@@ -43,7 +42,6 @@ export function showDownload(file, how = 'folder', { folder = downloadsFolder() 
   const target = path.resolve(String(file || '')), root = path.resolve(folder);
   if (path.dirname(target).toLowerCase() !== root.toLowerCase() || !existsSync(target) || !statSync(target).isFile()) throw Object.assign(new Error('That file is not in Downloads any more.'), { status: 404 });
   if (how === 'open') return openDefault(target);
-  const [command, args] = process.platform === 'win32' ? ['explorer.exe', [`/select,${target}`]] : process.platform === 'darwin' ? ['open', ['-R', target]] : ['xdg-open', [root]];
-  spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  showInFolder(target);
   return { shown: true };
 }

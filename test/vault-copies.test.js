@@ -67,8 +67,9 @@ test('putting back stopped halfway counts only what is still out, so the total s
 });
 
 test('the backup is shown by its own file or folder, never by a path from the page', async () => {
-  const { copies } = desk(30), opened = [], opener = (...args) => { opened.push(args); return { unref() {} }; }; assert.throws(() => copies.show(opener), /no backup/);
-  copies.start('remove'); await copies.job; const { backup } = copies.status(); copies.show(opener); assert.ok(JSON.stringify(opened[0]).includes(JSON.stringify(backup).slice(1, -1)) || opened[0][1][0] === path.dirname(backup));
+  const { copies } = desk(30), opened = [], opener = (...args) => { opened.push(args); return { on() {}, unref() {} }; }; assert.throws(() => copies.show(opener), /no backup/);
+  copies.start('remove'); await copies.job; const { backup } = copies.status(); copies.show(opener); const first = opened[0][1].join(' '); assert.ok(first.includes(process.platform === 'linux' ? path.dirname(backup) : backup), first); if (process.platform === 'win32') assert.equal(first, `/select,"${backup}"`);
+  copies.start('remove'); await copies.job; const kept = copies.saved().backups; assert.equal(kept.length, 2); copies.show(opener); assert.ok(opened[1][1].join(' ').includes(process.platform === 'linux' ? path.dirname(kept[1]) : kept[1]), 'with more backups, the newest one in its folder');
 });
 
 test('nothing goes when the backup does not read back, and it never starts by itself', async () => {

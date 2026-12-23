@@ -1,10 +1,9 @@
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { logElsewhere } from './db-tidy.js';
-import { openDefault } from './open-default.js';
+import { showInFolder } from './open-default.js';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -86,13 +85,11 @@ export class VaultCopies {
     this.job = (this.store.mover ? work() : logElsewhere(this.store.db, path.join(this.store.directory, 'desk.sqlite'), work)).catch(error => { this.save({ state: 'stopped', problem: error.message }); console.error('vault copies:', error.message); }).finally(() => { this.job = null; this.back = null; this.store.emit('change', { kind: 'meta' }); });
     return this.status();
   }
-  // Shows the backup on this computer: the one file in its folder, or the folder when there are more.
-  show(spawner = spawn) {
-    const { backups = [] } = this.saved(), file = backups[0]; if (!file) throw new Error('There is no backup to show.');
-    const target = backups.length > 1 ? path.dirname(file) : file; if (!existsSync(target)) throw new Error('That file is gone.');
-    if (backups.length > 1 || !['win32', 'darwin'].includes(process.platform)) return openDefault(path.dirname(file), { spawner });
-    const [command, args] = process.platform === 'win32' ? ['explorer.exe', [`/select,${file}`]] : ['open', ['-R', file]];
-    spawner(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return { opened: true };
+  // Shows the newest backup in its folder on this computer; earlier ones are beside it.
+  show(spawner) {
+    const file = this.saved().backups?.at(-1); if (!file) throw new Error('There is no backup to show.');
+    if (!existsSync(file)) throw new Error('That file is gone.');
+    return showInFolder(file, { spawner });
   }
   halted() { return this.stopping || this.desk.closed; }
   async close() { this.stopping = true; await this.job; }
