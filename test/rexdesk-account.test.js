@@ -307,6 +307,8 @@ test('a plan the owner grants in the admin is noticed by a signed-in desk, which
     await app.checkPlan();
     assert.ok(await until(() => app.store.cloud.enabled), 'the desk joined the cloud by itself');
     assert.equal(service.keys, 1); assert.ok(turso.seen.includes('database-key-1'));
+    // Written once the first upload is through, a moment after the backup is on.
+    await until(() => app.store.get('meta', 'account-join')?.state === 'joined');
     assert.equal(app.store.get('meta', 'account-join')?.state, 'joined');
     assert.ok(service.sessions.size === 1, 'no second sign-in was needed');
   } finally { await app.close(); }

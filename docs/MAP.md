@@ -196,6 +196,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/native.js`: the app's own Windows program: sealing and staying awake
 - `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out
 - `src/turso.js`: cloud sync
+- `src/upload-queue.js`: changes waiting for the cloud, sent in steps that fit
 - `src/turso-setup.js`: one-click Turso sign-in
 - `src/file-backup.js`: cloud copy of files
 - `src/notes-merge.js`: merges notes from two computers
