@@ -2,7 +2,7 @@ import http from 'node:http';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { relayFrame, readRelayFrame, RELAY_OP } from './phone-relay-frame.js';
 
-export const RELAY_URL = 'wss://api.rexdesk.dev/v1/relay/desk';
+const RELAY_URL = 'wss://api.rexdesk.dev/v1/relay/desk';
 const PENDING_MS = 10 * 60000, MAX_PENDING = 5, MAX_BODY = 50 * 1024 * 1024, CHUNK = 64 * 1024;
 const RETRY_MS = [2000, 5000, 15000, 30000, 60000], QUICK_MS = 500;
 const REPLACED_MS = 30000, MAX_REPLACED = 3, STABLE_MS = 60000, REPLACED_SLOW_MS = 5 * 60000;

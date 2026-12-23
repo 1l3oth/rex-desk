@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-export const LOCAL_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done'];
+const LOCAL_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done'];
 export const STATUS_NAMES = { backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', done: 'Done' };
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 const PHASE_STATUS = { working: 'in_progress', review: 'in_review', done: 'done' };

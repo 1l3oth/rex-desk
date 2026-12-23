@@ -58,8 +58,10 @@ export type Snapshot = {
   taskCounts?: { open?: number; waiting?: number; done?: number };
   tasks?: { id: string; title: string; status?: string; taskNumber?: string; externalId?: string }[];
   interactions?: Interaction[];
-  account?: { email?: string; role?: string };
+  account?: { id?: string; email?: string; role?: string };
   flags?: Record<string, boolean>;
   code?: string;
   build?: string;
+  // The last desk this browser kept, shown until the computer answers (lib/last-desk.ts).
+  kept?: boolean;
 };

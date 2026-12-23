@@ -2,22 +2,20 @@
 // those in the last messages the page or the chat copy holds.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { linksOf, LINKS_KEEP } from '../src/chat-links.js';
+import { quietRunner, testFolder } from './test-desk.js';
 
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const RUN = 'e767b000-1b2c-4d3e-8f90-a1b2c3d4e5f6';
 const OLD = 'https://example.com/specs/quarter-plan?v=2';
 
 test('a link shared 200 messages back is listed here and on another computer', { timeout: 60000 }, async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-chat-links-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const { dir, remove } = testFolder('chat-links');
   let home, work;
   try {
-    home = await createApp({ dataDirectory: path.join(dir, 'home'), port: 0, requireAccount: false, runnerFactory, catchUp: false });
-    work = await createApp({ dataDirectory: path.join(dir, 'work'), port: 0, requireAccount: false, runnerFactory, catchUp: false });
+    home = await createApp({ dataDirectory: path.join(dir, 'home'), port: 0, requireAccount: false, runnerFactory: quietRunner, catchUp: false });
+    work = await createApp({ dataDirectory: path.join(dir, 'work'), port: 0, requireAccount: false, runnerFactory: quietRunner, catchUp: false });
     const agent = home.desk.specialists.create({ name: 'Link Keeper', purpose: 'Keeps links' });
     home.store.put('run', RUN, { id: RUN, title: 'Link Keeper', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
     home.store.put('specialist', agent.id, { ...home.store.get('specialist', agent.id), runId: RUN });
@@ -38,8 +36,7 @@ test('a link shared 200 messages back is listed here and on another computer', {
     assert.deepEqual(there.map(item => item.url), ['https://docs.example.org/guide', OLD], 'the other computer lists them too');
   } finally {
     await home?.close?.(); await work?.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may still hold a file */ }
+    remove();
   }
 });
 

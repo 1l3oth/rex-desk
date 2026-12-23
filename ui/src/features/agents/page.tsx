@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 import { t, locale, statusText } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
 import { Picker } from '../../components/picker';
+import { ModelPick } from '../../components/model-pick';
 import { Av, RexCore } from '../../classic/av';
 import { Stage } from '../../classic/stage';
 import { agentTone } from '../../classic/rail';
@@ -229,7 +230,6 @@ function Setup({ agent, snap }: { agent: any; snap: any }) {
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<any>('/agents'), staleTime: 60_000 });
   const ai = aiId(agent.provider), choicesOfAi = snap.choices?.providers?.[ai] || snap.choices || {};
   const origin = agent.cloneOf ? (snap.specialists || []).find((item: any) => item.id === agent.cloneOf) : null;
-  const models = [{ value: '', label: t('Default'), hint: t('The model set in Settings') }, ...(choicesOfAi.models || []).map((model: any) => ({ value: model.id, label: model.label }))];
   const profiles = [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((accounts.data?.[ai]?.profiles) || []).filter((item: any) => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || ''))).map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))];
   const provider = (value: string) => run(async () => { if (agent.provider === value || !await confirmAiSwitch(agent.name, value)) return; await put(agent, { provider: value }); toast(t`${agent.name} now runs on ${aiName(value)}.`); await refresh(); });
   const profile = (value: string) => run(async () => { await put(agent, { profile: value }); toast(value ? t('This agent now uses that Claude account.') : t('This agent uses the same account as everyone.')); await refresh(); });
@@ -239,7 +239,7 @@ function Setup({ agent, snap }: { agent: any; snap: any }) {
     <Group title={t('AI')} note={t('Switching starts fresh with a summary of the chat.')}>
       <Row label="AI"><Picker id="sp-provider" label="AI" value={ai} onChange={value => void provider(value)} items={aiChoices().map((item: any) => ({ value: item.id, label: item.label, hint: item.hint }))} /></Row>
       <Row label={t('Account')}><Picker id="sp-profile" label={t('Account')} value={agent.profile || ''} onChange={value => void profile(value)} items={profiles} /></Row>
-      <Row label={t('Model')}><Picker id="sp-model" label={t('Model')} value={agent.model || ''} onChange={value => void model(value)} items={models} /></Row>
+      <Row label={<span id="sp-model-name">{t('Model')}</span>}><ModelPick id="sp-model" labelId="sp-model-name" ai={ai} aiLabel={aiName(ai)} value={agent.model || ''} models={choicesOfAi.models || []} error={choicesOfAi.modelsError} lead={[{ value: '', label: t('Default'), hint: t('The model set in Settings') }]} onChange={value => void model(value)} /></Row>
     </Group>
     {where || agent.remote || agent.noCloud ? <Group title={t('Where it works')} note={agent.pinned ? t('Set in Settings, Projects.') : ''}>
       {where ? <WhereRows agent={agent} snap={snap} /> : null}

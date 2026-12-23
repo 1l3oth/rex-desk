@@ -4,6 +4,7 @@ import { t } from '../../lib/i18n';
 import { LanguagePick } from '../../components/language-pick';
 import { askConfirm } from '../../../../public/confirm.js';
 import { signOutPhone } from '../../lib/webpush';
+import { forgetDesk } from '../../lib/last-desk';
 import { seeThroughHere, setSolid } from '../../../../public/see-through.js';
 import { SolidSlider } from '../../components/solid-slider';
 import { api, useSt } from './ctx';
@@ -20,7 +21,7 @@ export default function General() {
   const account = snap.account;
   const signOut = async () => {
     if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
-    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin';
+    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); await forgetDesk(); location.href = '/signin';
   };
   return (
     <Panel>
@@ -47,9 +48,9 @@ export default function General() {
         <div className="st-solid"><SolidSlider /><button type="button" className="btn small" onClick={() => setSolid(100)}>{t('Make solid')}</button></div>
       </Field> : null}
       <Field label={t('Light or dark')}>
-        <select name="theme" defaultValue={w.rexTheme?.preference || 'system'}>{[['system', t('Follow Windows')], ['dark', t('Dark')], ['light', t('Light')]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select name="theme" defaultValue={w.rexTheme?.preference || 'system'}>{[['system', t('Follow the system')], ['dark', t('Dark')], ['light', t('Light')]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </Field>
-      {autostart.isFetched ? <Check name="autostart" on={Boolean(autostart.data?.enabled)} label={t('Start Rex Desk when I sign in to Windows')} help={t('So schedules, away mode and your phone keep working without opening the app.')} /> : null}
+      {autostart.data?.supported ? <Check name="autostart" on={Boolean(autostart.data.enabled)} label={t('Start Rex Desk when I sign in to Windows')} help={t('So schedules, away mode and your phone keep working without opening the app.')} /> : null}
     </Panel>
   );
 }

@@ -28,6 +28,14 @@ Most tests are named after the file they cover: `src/waits.js` has `test/waits.t
 | Khmer text | `i18n` |
 | Code map | `map` |
 
+## Shared setup
+
+Do not copy the start of another test. Take it from here:
+
+- `test/test-desk.js`: a throwaway folder (`testFolder`), a shop project, desktop and phone sizes, two ready chats, and a stand-in between the page and the desk.
+- `test/test-browser.js`: a desk with a browser, or an iPhone page through the relay. A file that opens a browser imports this or `playwright` itself, so it waits for its turn.
+- `test/helpers.js`: the settings chip, model lists and a stand-in relay.
+
 ## Slow or flaky
 
 - A file that uses `playwright` starts a real browser. They take turns on one computer, so one can wait minutes. Run it alone.
@@ -39,3 +47,9 @@ Never change or delete a test to make it pass. Change it only when the behavior 
 ## Phone relay, end to end
 
 Unit tests cover frames and pairing. The full path needs the live relay: start the desk, sign in, open `web.rexdesk.app` at phone size with the same account, and check that the desk opens and a reply arrives. If you make a test account, remove it and its plan afterwards.
+
+## The installed app, on GitHub's machines
+
+Never build or open the desktop app here for a check. Run the **Desktop installers** workflow from your branch with channel `none`: it builds, installs and clicks through the app on Windows, Linux and Mac, and ships nothing.
+
+When it ends, whoever started it runs `node scripts/click-app/report.mjs <run number> <new folder>` and posts the lines and `result.html` in the chat. If GitHub had no free Mac, the Mac says "not tested": use **Re-run failed jobs**, and never report it as passed. "Picture not read" means the window had the text but the reader did not find it in the picture: open that picture and look.

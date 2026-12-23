@@ -33,6 +33,7 @@ import { githubAccounts, startGithubLogin, cancelGithubLogin, switchGithubAccoun
 import { autostartStatus, repairAutostart, setAutostart } from './autostart.js';
 import { issueBranch } from './branches.js';
 import { profileEnvironment, discoverProfiles } from './agents.js';
+import { CLI_PROVIDERS } from './cli-updates.js';
 import { kindOf, mimeOf } from './files.js';
 import { NEURAL_VOICES } from './voice-out.js';
 import { Speaker } from './tts.js';
@@ -85,7 +86,7 @@ function missingPage(response, store, key, peerFiles = null, { download = false 
 }
 // Over the phone relay the whole desk goes on every change: an agent's full instructions and a task's raw tracker copy are never shown
 // by the page, and together they were about a fifth of it (8.8 MB on a busy desk), enough to push a phone's read past its limit.
-export const relaySlim = snapshot => ({ runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
+const relaySlim = snapshot => ({ runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
 
 export const LOCAL_VOICE_WAIT_MS = 20000;
 // ffmpeg (REX_FFMPEG or PATH, not bundled) only turns Telegram voice notes (Ogg/Opus) into WAV; without it they are posted as audio.
@@ -121,6 +122,7 @@ import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
 import { devSkipSetup } from './dev-setup.js';
 import { allChatLinks, copiedLinks } from './chat-links.js';
+import { chatPage, chatSteps } from './chat-page.js';
 
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -181,6 +183,12 @@ async function body(request, limit = 2 * 1024 * 1024) {
   for await (const chunk of request) { input += chunk; if (Buffer.byteLength(input) > limit) throw new Error(`Request exceeds ${Math.round(limit / 1048576)} MB.`); }
   try { return input ? JSON.parse(input) : {}; } catch { throw new Error('Request body must be JSON.'); }
 }
+// ?talk=1 is a page counted in messages (chat-page.js); without it the newest rows of any kind, as older windows ask.
+const chatRows = (store, runId, url) => {
+  const number = name => Math.max(0, Math.floor(Number(url.searchParams.get(name)) || 0));
+  if (number('to')) return chatSteps(store.db, runId, number('from'), number('to'));
+  return url.searchParams.has('talk') ? chatPage(store.db, runId, { before: number('before'), newest: historyLimit(url, 60), since: number('since') }) : store.events(runId, { visible: true, limit: historyLimit(url) });
+};
 // Newest 500 messages (200 for a group chat) unless the page asks for more, like "Show in chat" of an old pin.
 const historyLimit = (url, fallback = 500) => Math.min(20000, Math.max(1, Number(url.searchParams.get('limit')) || fallback));
 // Stream through one open handle capped at the size read there, so a file that grows or is swapped never sends more than checked (413 over max).
@@ -218,7 +226,7 @@ export function serveFile(request, response, file, { sandbox = false, download =
 }
 
 // The installed app (REX_DESK_VERSION) uses 4317; a checkout is development on 4318; PORT overrides. A self-updated checkout with no port stays on 4317.
-export const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
+const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
 // A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
 const WAITING = Symbol('waiting');
@@ -281,7 +289,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let progressAt = 0;
   updates.onProgress = () => { if (Date.now() - progressAt > 500) { progressAt = Date.now(); notify(); } };
   let updateWhenIdle = false;
-  let bootStage = 'Starting Rex Desk';
+  let bootStage = 'Starting Rex Desk', openingId;
   let restartWanted = false, session = null, address = '', tursoPending = null, tursoFound = null, accountPending = null, accountFound = null;
   const accountOptions = { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) };
   const flagToken = () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '';
@@ -403,7 +411,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.mcpUrl = `${address}/mcp`; desk.reattachHosts(); desk.projectRules.watch(); void desk.findPullRequests();
     try { desk.splitJoinedReviews(); } catch (error) { store.event('', 'error', { message: `Splitting joined reviews: ${error.message}` }); }
     void desk.resumeInterrupted(); desk.reports.start(); desk.notifier.start(); void desk.fillEnglishNames(); desk.memory.ensure(); desk.rooms.cleanup(); desk.specialists.normalizeModels(); desk.specialists.ensureMain();
-    if (!process.env.NODE_TEST_CONTEXT) void desk.refreshAllModels().catch(error => store.event('', 'models-error', { message: error.message }));
+    if (!process.env.NODE_TEST_CONTEXT) {
+      void desk.refreshAllModels().then(notify, error => store.event('', 'models-error', { message: error.message }));
+      const first = setTimeout(() => { if (session?.desk === desk) void desk.cliUpdates.checkAll().then(notify, () => {}); }, 30000); first.unref?.();
+    }
     if (!process.env.NODE_TEST_CONTEXT) void desk.localAi.status().catch(() => {});
   }
   async function closeSession({ forget = false } = {}) {
@@ -414,6 +425,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
   }
   const speakerOf = () => (session.speaker ||= new Speaker(session.store));
+  // Which account's desk this is: a window shows the last desk it kept only for the same one (ui/src/lib/last-desk.ts).
+  const deskId = () => session.id || 'single';
   const role = () => accounts ? accounts.role(session?.email) : 'superadmin';
   const cookieOf = request => /(?:^|;\s*)rex_session=([^;]+)/.exec(request.headers.cookie || '')?.[1];
   // Lasts 30 days: a cookie with no lifetime is dropped when macOS restarts WebKit's network process, which signed the person out mid-work.
@@ -578,8 +591,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // Opening a remembered sign-in pulls the newest backup and can take a while; the server listens first or the desktop app counts it failed. Requests wait for it.
   let opening = Promise.resolve();
   if (!accounts) await openSession(null, null);
-  else { bootStage = 'Opening your desk'; opening = accounts.rememberedSession().then(remembered => remembered && openSession(remembered.entry, remembered.vaultKey, { staySignedIn: true, remembered: true })).catch(() => { session = null; }); }
-  void opening.finally(() => { bootStage = ''; });
+  else { bootStage = 'Opening your desk'; opening = accounts.rememberedSession().then(remembered => { openingId = remembered?.entry.id || ''; return remembered && openSession(remembered.entry, remembered.vaultKey, { staySignedIn: true, remembered: true }); }).catch(() => { session = null; }); }
+  void opening.finally(() => { bootStage = ''; openingId = ''; });
   function busyAgents(store) {
     if (!store) return [];
     // A chat open in the Claude app is a session waiting, not work; nor is an agent in Rex Desk's private copy (host.outside), which the update leaves running.
@@ -601,7 +614,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     response.once('close', () => { const item = inFlight.get(request); inFlight.delete(request); if (cuts && item) cuts.closed(request, response, item.what, item.at); });
     doing(requestName(request));
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
-    if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage });
+    if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage, account: session ? deskId() : openingId });
     if (!early) await opening;
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -759,7 +772,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -996,6 +1009,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/local-ai/setup' && request.method === 'POST') return json(response, 200, desk.localAi.setup());
       if (url.pathname === '/api/local-ai/pull' && request.method === 'POST') return json(response, 200, desk.localAi.pull((await body(request)).model));
       if (url.pathname === '/api/local-ai/models' && request.method === 'DELETE') { const status = await desk.localAi.remove(String(url.searchParams.get('model') || '')); desk.specialists.normalizeModels(); return json(response, 200, status); }
+      if (url.pathname === '/api/local-ai/suggestions' && request.method === 'GET') return json(response, 200, { items: await desk.localAi.suggestions() });
       if (url.pathname === '/api/local-ai/huggingface' && request.method === 'GET') return json(response, 200, { items: await desk.localAi.searchHuggingFace(url.searchParams.get('q')) });
       if (url.pathname === '/api/agents/tools' && request.method === 'GET') {
         const run = desk.toolsRunOf(url.searchParams.get('agent') || 'main'), slash = desk.slashTools(run);
@@ -1024,7 +1038,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/agents/add' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
       if (url.pathname === '/api/accounts/auto' && request.method === 'GET') return json(response, 200, { on: !store.get('accounts', 'auto')?.off });
       if (url.pathname === '/api/accounts/auto' && request.method === 'POST') { const on = (await body(request)).on !== false; store.put('accounts', 'auto', { id: 'auto', off: !on }); return json(response, 200, { on }); }
-      if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage().then(notify, () => {}); return json(response, 200, await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') })); }
+      if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage().then(notify, () => {}); const overview = await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') });
+        if (!process.env.NODE_TEST_CONTEXT) void desk.loadMissingModels(Object.keys(overview).filter(provider => overview[provider]?.profiles?.some(item => item.loggedIn))).then(ran => { if (ran) notify(); }, () => {});
+        return json(response, 200, overview); }
+      if (url.pathname === '/api/models/refresh' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude');
+        // A test desk never starts the person's real AI programs.
+        if (!process.env.NODE_TEST_CONTEXT || Object.hasOwn(desk, 'askModels')) { const asked = input.again ? desk.refreshModels({ provider }).catch(() => []) : desk.loadMissingModels([provider]); notify(); await asked; notify(); }
+        return json(response, 200, { error: desk.modelLoads.get(provider)?.error || '' }); }
+      if (url.pathname === '/api/cli/update' && request.method === 'POST') { const { provider } = await body(request); if (!CLI_PROVIDERS.includes(provider)) return json(response, 400, { error: 'Choose Claude Code, Codex or Gemini.' }); const job = desk.cliUpdates.check(provider); notify(); void job.then(notify); return json(response, 200, { started: true }); }
       if (url.pathname === '/api/agents/profile' && request.method === 'POST') {
         const input = await body(request);
         input.provider = aiProvider(input.provider || 'claude');
@@ -1319,13 +1340,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const copy = desk.peers.chatCopy(runId);
         if (copy) {
           // An agent's chat is in full on every computer (rex_chat); the copy's own short list is only for older versions.
-          const shared = action === 'messages' && store.syncedChat(runId) ? store.events(runId, { visible: true, limit: historyLimit(url) }) : [];
+          const shared = action === 'messages' && store.syncedChat(runId) ? chatRows(store, runId, url) : [];
           if (request.method === 'GET' && action === 'links') return json(response, 200, await copiedLinks(store, copy));
-          if (request.method === 'GET') return json(response, 200, action === 'messages' ? (shared.length ? shared : copy.events || []) : { ...copy.run, remote: copy.node, cloudCopy: true });
+          if (request.method === 'GET') return json(response, 200, action === 'messages' ? (shared.some(row => row.kind !== 'page') || url.searchParams.has('before') || url.searchParams.has('to') ? shared : copy.events || []) : { ...copy.run, remote: copy.node, cloudCopy: true });
           if (request.method === 'POST') return json(response, 200, await desk.peers.chatAction(copy, action, await body(request)));
         }
         if (request.method === 'GET') {
-          if (action === 'messages') return json(response, 200, store.events(runId, { visible: true, limit: historyLimit(url) }));
+          if (action === 'messages') return json(response, 200, chatRows(store, runId, url));
           if (action === 'links') return json(response, 200, await allChatLinks(store, runId));
           return json(response, 200, desk.run(runId));
         }
@@ -1594,7 +1615,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const roomMatch = url.pathname.match(/^\/api\/rooms\/([^/]+)\/(messages|members)(?:\/([^/]+))?$/);
       if (roomMatch) {
         const [, roomId, part, extra] = roomMatch;
-        if (part === 'messages' && request.method === 'GET') return json(response, 200, desk.rooms.messages(roomId, { after: Number(url.searchParams.get('after')) || 0, limit: historyLimit(url, 200) }));
+        if (part === 'messages' && request.method === 'GET') return json(response, 200, desk.rooms.messages(roomId, { after: Number(url.searchParams.get('after')) || 0, before: Number(url.searchParams.get('before')) || 0, limit: historyLimit(url, 200) }));
         if (part === 'messages' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.rooms.post(roomId, { text: input.text, to: input.to, replyTo: input.replyTo || '' })); }
         if (part === 'messages' && extra && request.method === 'DELETE') return json(response, 200, desk.rooms.deleteMessage(roomId, extra));
         if (part === 'members' && request.method === 'POST') return json(response, 200, desk.rooms.addMember(roomId, (await body(request)).agentId));
@@ -1735,7 +1756,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     void desk.storage.hiddenTick().catch(error => { if (!store.closed) store.event('', 'hidden-clean-error', { message: error.message }, true); });
     try { desk.storage.historyTick(); } catch (error) { store.event('', 'history-clean-error', { message: error.message }, true); }
     void desk.schedules.tick().catch(error => store.event('', 'schedule-message-error', { message: error.message }, true));
-    if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.refreshAllModels().catch(() => {}); }
+    if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.dailyModels().then(notify, () => {}); }
+    void desk.cliUpdates.tick().then(ran => { if (ran) notify(); }, () => {});
     if (++ticks % 8 === 0) void desk.findPullRequests();
     if (ticks % 4 === 0) remoteOpen(); // Tailscale may start after Rex Desk
     if (ticks % 4 === 0) void desk.worktrees.scan().catch(() => {});

@@ -4,6 +4,9 @@ import path from 'node:path';
 import { relayFrame, readRelayFrame, RELAY_OP } from '../src/phone-relay-frame.js';
 
 export const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+// The app has no model names of its own: a test that needs some says what this AI listed.
+export const CLAUDE_LISTED = [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }, { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }, { id: 'claude-fable-5-1', label: 'Fable 5.1' }];
+export const listClaudeModels = store => store.put('models', 'list', { id: 'list', items: CLAUDE_LISTED });
 
 // The message box keeps the AI, model, effort and permission behind one settings chip: these open it, list and pick the way a person does.
 const exact = text => new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`);

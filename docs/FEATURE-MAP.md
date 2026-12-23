@@ -149,6 +149,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `src/phone-relay.js`, `src/phone-relay-frame.js`, `/api/phone-relay`.
 - **Tests:** `test/relay-cut-off.test.js`, `test/relay-slow-iphone.test.js`, `test/phone-relay.test.js`, `test/phone-relay-frame.test.js`.
 
+### Chat waits for a slow desk (`chat-waiting`)
+- **Words on screen:** "Your computer answered too slowly. Trying again.", "Cannot reach your computer. Trying again." (one quiet line over the chat, never the "This page did not open" page).
+- **UI:** `ui/src/components/views.tsx` (`Waiting`), `ui/src/lib/api.ts` (`quietError`), `ui/src/components/chat/page.tsx`, `ui/src/components/rooms/room.tsx`, `ui/src/routes/chat.index.tsx`, `ui/src/routes/chat.$runId.tsx`, `ui/src/routes/room.$roomId.tsx`.
+- **Kept messages:** `ui/src/lib/last-desk.ts` (the last desk and the 24 chats opened last, in this browser, for one account, cleared on sign-out); `/api/boot` names the account while the desk opens.
+- **Tests:** `test/chat-slow-open.test.js`, `test/chat-last-desk.test.js`.
+
 ### Island (`island`)
 - **Words on screen:** "Needs you", "Working now", "See all tasks", "No agent is working right now." (the floating bar at the top).
 - **UI:** `ui/src/classic/island.tsx` (built with plain DOM, not React).
@@ -327,10 +333,10 @@ Each tab, its words and files:
 
 | Tab | Words on screen | UI | Server and tests |
 | --- | --- | --- | --- |
-| General | "Start Rex Desk when I sign in to Windows", "Make solid", "Follow Windows" | `ui/src/features/settings/tab-general.tsx` | `src/autostart.js`, `test/theme-default.test.js` |
+| General | "Start Rex Desk when I sign in to Windows", "Make solid", "Follow the system" | `ui/src/features/settings/tab-general.tsx` | `src/autostart.js`, `test/theme-default.test.js` |
 | Notifications | "Do not disturb", "Quiet hours every day", "Push to my phone", "Send a test notification" | `ui/src/features/settings/tab-notify.tsx` | `test/notify.test.js`, `test/webpush.test.js` |
 | Voice | "Controlling this computer", "Voice language", "Natural voices (Microsoft, free)", "Fish Audio (online)" | `ui/src/features/settings/tab-voice.tsx` | `src/tts.js`, `test/tts.test.js` |
-| AI | "AI accounts", "Manage accounts", "Default model", "Local AI", "Add a local server" | `ui/src/features/settings/tab-ai.tsx` | `src/local-ai.js`, `test/local-ai.test.js` |
+| AI | "AI accounts", "Manage accounts", "Default model", "Local AI", "Add a local server", "Updated today from", "Loading the models" | `ui/src/features/settings/tab-ai.tsx`, `ui/src/components/model-pick.tsx`, `ui/src/classic/tour-ai.tsx` (version line) | `src/local-ai.js`, `src/ollama-library.js`, `src/cli-updates.js`, `test/local-ai.test.js`, `test/cli-updates.test.js` |
 | Agents | "Shadow Clone", "Clones per agent", "Let agents act on their own", "Show task progress at the top" | `ui/src/features/settings/tab-agents.tsx` | `test/shadow-clone-slots.test.js` |
 | Projects | "Test sign-ins", "Work folder", "Branch names start with", "No projects yet." | `ui/src/features/settings/tab-projects.tsx` | `src/github.js`, `src/project-rules.js`, `test/project-rules.test.js` |
 | Connectors | "Task trackers", "Add connector", "MCP sign-ins", "Orbit account" | `ui/src/features/settings/tab-connectors.tsx` | `src/connectors.js`, `src/connector-catalog.js`, `src/mcp-signin.js`, `src/orbit.js`, `test/connectors.test.js` |

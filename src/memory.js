@@ -16,7 +16,7 @@ const MANIFESTS = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts'
 const SECRET_LINE = /(api[_-]?key|secret|passw(or)?d|passphrase|token|authorization|bearer|private[_-]?key)\s*[:=]\s*\S+/gi;
 
 const WORKFLOW_FILE = 400000;
-export const CHAT_STYLE = [
+const CHAT_STYLE = [
   '# How to write in chat',
   '',
   '- Write like a teammate in a group chat: short, plain words, no jargon.',
@@ -26,14 +26,14 @@ export const CHAT_STYLE = [
   '- One message per turn when you can. If you need something, ask one clear question.',
   '',
 ].join('\n');
-export const memoryHome = (env = process.env) => memoryFolder(env);
+const memoryHome = (env = process.env) => memoryFolder(env);
 export const redactText = text => String(text).replace(SECRET_LINE, '$1: [redacted]');
 const read = (file, limit) => { try { return redactText(readFileSync(file, 'utf8').slice(0, limit)); } catch { return ''; } };
 const exists = target => { try { return statSync(target); } catch { return null; } };
 export const PERSON_SECTIONS = { explain: 'How to explain things to me', personality: 'Personality', likes: 'Likes', dislikes: 'Dislikes', works: 'How they work', about: 'About them' };
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
-export const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner'];
+const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner'];
 export const STEP_SIGNAL_SET = new Set(STEP_SIGNALS);
 export const PLAYBOOK_TRACKS = {
   general: [
@@ -59,8 +59,8 @@ export const PLAYBOOK_TRACKS = {
     { name: 'Deliver', owner: 'agent', doneWhen: 'delivered to you', signal: 'owner' },
   ],
 };
-export const PLAYBOOK_KINDS = ['task', 'bug', 'feature'];
-export const PLAYBOOK_KIND_LABELS = { task: 'Everyday task', bug: 'Bug fix', feature: 'Plan or feature' };
+const PLAYBOOK_KINDS = ['task', 'bug', 'feature'];
+const PLAYBOOK_KIND_LABELS = { task: 'Everyday task', bug: 'Bug fix', feature: 'Plan or feature' };
 PLAYBOOK_TRACKS.bug = [
   { name: 'Find cause', owner: 'agent', doneWhen: 'the real cause is found and shown', signal: 'owner' },
   { name: 'Fix', owner: 'agent', doneWhen: 'the fix is in and the tests pass', signal: 'tests' },
@@ -80,7 +80,7 @@ PLAYBOOK_TRACKS.feature = [
   { name: 'Merge', owner: 'you', doneWhen: 'it is merged', signal: 'answered' },
 ];
 const playbookKind = kind => PLAYBOOK_KINDS.includes(String(kind || '')) ? String(kind) : 'task';
-export const PLAYBOOK_LIMITS = { min: 3, max: 8 };
+const PLAYBOOK_LIMITS = { min: 3, max: 8 };
 const stepId = (name, taken) => {
   const base = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'step';
   let id = base, n = 2;

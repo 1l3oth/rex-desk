@@ -3,6 +3,7 @@ import { LanguagePick } from '../components/language-pick';
 import { useEffect, useRef, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
+import { forgetDesk } from '../lib/last-desk';
 import { Picker } from '../components/picker';
 import { WinBar } from './__root';
 
@@ -50,7 +51,7 @@ function SignIn() {
 
   useEffect(() => {
     document.body.classList.add('signin-body');
-    void fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).then(found => { if (found.current) location.replace('/'); else setAuth(found); }).catch(error => setDown((error as Error).message));
+    void fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).then(found => { if (found.current) location.replace('/'); else { void forgetDesk(); setAuth(found); } }).catch(error => setDown((error as Error).message));
     const canvas = document.createElement('canvas'); canvas.className = 'si-scene'; canvas.setAttribute('aria-hidden', 'true'); document.body.prepend(canvas);
     const scenePath = '/login-scene.js'; // the shared scene file, loaded as is, like the classic page
     void import(/* @vite-ignore */ scenePath).then(module => { scene.current = module.mountLoginScene(canvas); }).catch(() => canvas.remove());

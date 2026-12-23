@@ -32,7 +32,8 @@ Find the job in the first table, open that file, and search for the name given. 
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
 | MCP connector sign-in | `src/mcp-signin.js` `start`, `renew` |
 | Notifications | `src/notify.js` `Notifier`; phone push in `src/webpush.js` and `public/sw.js` |
-| Models or efforts offered | `src/choices.js`, plus the file of that AI |
+| Models or efforts offered | `src/choices.js`, plus the file of that AI. Never write a model name in code: each AI's list is asked for at start, daily and after an update (`refreshModels` in `src/coordinator.js`); `scripts/model-ids-check.mjs` fails on a fixed one. Every place that picks a model uses `ui/src/components/model-pick.tsx` |
+| Keeping Claude Code, Codex and Gemini updated | `src/cli-updates.js`; its version line in Settings is `CliVersion` in `ui/src/classic/tour-ai.tsx` |
 | Stored records or settings | `src/store.js` |
 | What syncs to the cloud | `src/turso.js` `shared`, `enqueue` |
 | Plans and prices | The other repository, `rex-desk-api/src/billing.ts`; the desk only shows them |
@@ -63,7 +64,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Feature flags.** `FeatureFlags` in `src/feature-flags.js` keeps what the account server allows (`/v1/flags`, or `/flags` signed out) in `feature-flags.json` in the data folder, refreshes it in the background and never makes anything wait. `/api/state` hands it to the page as `flags`; `useFlag` in `ui/src/lib/flags.ts` hides a feature that is off. Admins switch flags per plan on the account server's Features page.
 
-**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/`, tries the installers, and publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`. An install that security software refused or ended before its first log line is `why: 'blocked'`, which the card shows as its own view; `desktop/src-tauri/windows/hooks.nsh` gives the update's installer window plain text.
+**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/` (one job per system), tries each installer and clicks through the installed app on all three systems (`scripts/click-app/`) as soon as its build is ready, and, only when all of that passed, publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`. An install that security software refused or ended before its first log line is `why: 'blocked'`, which the card shows as its own view; `desktop/src-tauri/windows/hooks.nsh` gives the update's installer window plain text.
 
 ## Server: `src/`
 
@@ -98,9 +99,11 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start
 - `src/agent-host.js`: that separate process
 - `src/line-rpc.js`: JSON-RPC client over a program's stdin and stdout
-- `src/models.js`: models the signed-in Claude Code offers
+- `src/models.js`: models the signed-in Claude Code offers, and the newest-of-each-family-first order
+- `src/cli-updates.js`: keeps each AI's own program updated (start, daily, or once its agents are idle) and its version record
+- `src/ollama-library.js`: model suggestions for Local AI, read from Ollama's library
 - `src/model-match.js`: finds the AI and model a person names in plain words ("Astra 6.3") across every AI
-- `src/choices.js`: model, effort, and mode lists
+- `src/choices.js`: effort and mode lists, and the models each AI last listed
 - `src/agents.js`: sign-in, status, and sign-out of AI accounts
 - `src/typesafe.js`: typed AI questions through OpenRouter
 
@@ -128,7 +131,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/memory-copy.js`: the one-time copy of today's memory (soul, memory, lessons, user.md, project pages, workflow rules, task notes) into linked notes; the notes vault is never copied, agents get only the pointer to it; each source is fingerprinted so it runs again safely, and only a clean count check switches agents over; old files stay as the backup
 - `src/rule-check.js`: the rule check before an agent acts: rules and lessons matching the message or task, safety rules and the person's rules from the last 14 days always in, the rest named so none is silent; plus the safety block for a chat start
 - `src/project-restore.js`: on a computer that received the memory, each agent's project comes back: cloned from the address in its project note when missing, pulled when there and clean, once per computer
-- `src/memory-checkin.js`: the daily "is this right?" card for all agents together: merges, agents' suggestions about the person, teammate and trial lessons, ranked, 3 to 5 at most; Yes confirms, Fix it saves the person's text, No archives the note and keeps the opposite as a lesson
+- `src/memory-checkin.js`: the daily "is this right?" card for all agents together: merges, agents' suggestions about the person, teammate and trial lessons, ranked, 3 to 5 at most; Yes confirms, Fix it saves the person's text, No archives the note and keeps the opposite as a lesson; once, it closes the needless questions of earlier versions
+- `src/memory-clash.js`: whether two copies of a note really disagree about the person (only then is it asked), and the joined note once a side is picked
 - `src/project-rules.js`: per-project rules, moving agents between computers
 - `src/a2a.js`: A2A server for outside agents
 - `src/net.js`: messages between two people's agents
@@ -139,6 +143,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Tasks, projects, and files
 
 - `src/local-tasks.js`: Rex Desk's own tasks, steps, and lanes
+- `src/agent-control.js`: who may change an agent through the agent tools (Rex Agent, managers, an agent itself)
 - `src/task-order.js`: check every task change passes
 - `src/providers.js`: sync from Flow, Morningmate, and other trackers
 - `src/connectors.js`: tracker definitions and saved connections
@@ -197,6 +202,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/peer-files.js`: files that are on another computer
 - `src/chat-split.js`: two copies of one chat after a move
 - `src/chat-links.js`: every link a chat shared, for the chat info Links list
+- `src/chat-page.js`: one page of a chat counted in messages, with the work steps between them as a number; older pages from a cursor
 - `src/chat-reads.js`: the last messages and links kept of each chat, so only new rows are read; long reads in a worker
 - `src/phone-relay.js`: phone through `api.rexdesk.dev`
 - `src/phone-relay-frame.js`: its binary frames
@@ -248,6 +254,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 - `ui/src/lib/boot.ts` and `FirstDesk` in `ui/src/routes/__root.tsx`: the start screen stays until the desk answers once, never an empty desk or an error
 - `ui/src/lib/last-chat.ts`: the last open chat and its scroll place, kept for the next start
+- `ui/src/lib/chat-log.ts`: a chat as the page holds it: its newest page, older pages and opened steps joined in one list
+- `ui/src/lib/older.ts`: older messages load while scrolling up, and the place being read stays
 - `ui/src/lib/markdown.ts`: message text
 - `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
 - `ui/src/components/study.tsx`: Learn Rex Desk, the courses of rexdesk.app shown inside the app (`/api/study` gets the one-time sign-in code)
@@ -260,8 +268,9 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
+- `ui/src/lib/stop-clones.ts`: the one question behind every Stop all clones button (agent list, phone list, an agent's chat)
 - `ui/src/components/chat/clones.tsx`: clones above an agent's chat; `cloneInfo` gives a clone's own chat its head badge, task chip and Hand back / Kill menu items
-- `ui/src/lib/chat-copy.ts`: the last messages of each opened chat kept in this browser, so a chat opens at once from that copy
+- `ui/src/lib/last-desk.ts`: a small copy of the last desk and the chats opened last, kept in this browser for one account, shown until the desk answers
 - `ui/src/components/chat/live-wait.tsx`: `LiveWait`, a chat with no copy yet shows the agent's plan step, its action and the files it touched over glass placeholder bubbles
 - `ui/src/components/chat/head.tsx` and `ui/src/lib/chat-head.ts`: the floating chat head (agent chats and group chats): one name pill (avatar with the activity badge, plan bar with the last steps on hover, the phone's back arrow, a dot while the chat is also open in the Claude app), Stop, and one More menu that holds everything else (side panel, own window, keep on top, see-through, Claude app, voice); in an own window it also drags the window and keeps the window buttons in the top-right corner; `Stage` with `float` lets the messages scroll under it
 - `ui/src/lib/detach.ts`: a chat in its own window (detach, bring back, see-through keys, `sideRoom`: the window grows to the right for the side panel, or the panel slides over as a sheet); the window itself is `detach` and its `grow` action in `desktop/src-tauri/src/main.rs`
@@ -271,7 +280,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/playbook.tsx`: playbook step row and editor; `ui/src/features/pages/project.tsx`: project page
 - `ui/src/components/notices.tsx`: notifications
 - `ui/src/components/palette.tsx`: Ctrl+K search
-- `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom)
+- `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
 
 ### Agents
@@ -341,6 +350,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 - `scripts/browser-test.js`: the recorded end-to-end test (`npm run test:browser`)
 - `scripts/verify.js`: syntax check of every file
+- `scripts/model-ids-check.mjs`: fixed model names written in code (runs in `npm test`)
 - `scripts/design-check.mjs`: new code in ui/src that breaks docs/DESIGN-RULES.md, or a centered page column that breaks docs/LAYOUT-RULES.md
 - `scripts/black-screen-heal-test.ps1`: freezes a test desk's WebView2 GPU process (port 4337, never 4317) and checks the window draws again by itself (`desktop/src-tauri/src/heal.rs`)
 - `scripts/webview2-watch.ps1`: read-only log of which WebView2 process is replaced while the window heals
@@ -348,12 +358,16 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/i18n-keys.mjs`: texts with no Khmer yet
 - `scripts/release-desktop.mjs`: publishes the installers
 - `scripts/try-installers.ps1`, `scripts/try-installers.sh`: try them in CI (every wait capped; `test/try-installers.test.js`)
+- `scripts/click-app/click-app.mjs`: the click test of the installed app in CI, step by step, with a picture of each and a video when it fails (`test/click-app.test.js`)
+  - `native.mjs` with `windows-ui.cs` and `macos-ui.swift` clicks on Windows and Mac; `linux.mjs` with `finder.mjs` on Linux; `wait.mjs` caps every wait
+  - `stand-ins.mjs`: the stand-in account service and AI, so no key is needed; `recorder.mjs`: pictures and video; `picture.mjs` (with `windows-read.ps1` on Windows): reads the words in a picture; `step.mjs`: when a step passes, and "picture not read" when a person must look at its picture; `spot.mjs`: where to press
+  - `report.mjs`: one result page and one line per system from a finished run; `ready.mjs`: says whether a version may go out, also without the Mac clicks when that was chosen and GitHub had no Mac
 - `scripts/computer-windows.ps1`: Windows worker of `src/computer.js`
 - `scripts/electron-isolation.cjs`: keeps a tested Electron app apart
 - `scripts/tidy-worktrees.mjs`: removes old loose worktrees
 - `scripts/make-tour-voice.js`: voices the Settings tours
 - `scripts/agent-guard.mjs`: hook that refuses dangerous commands (`.claude/settings.json`)
 - `scripts/start-flow-tomcat.ps1`, `scripts/war-check.mjs`, `scripts/war-setup.mjs`: Flow and Morningmate projects
-- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself; `desktop/build.mjs` runs `tauri build` and, with `REXDESK_SIGN=1`, signs the Windows app and installer with a certificate from the Windows store picked by `REXDESK_SIGN_THUMBPRINT` or `REXDESK_SIGN_SUBJECT`; `desktop/certum-login.mjs` logs SimplySign Desktop in on the Windows CI runner so it can sign; `desktop/keys/rex-desk-linux.asc` is the public key that checks the signed Linux packages
+- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself; `desktop/build.mjs` runs `tauri build` and, with `REXDESK_SIGN=1`, signs the Windows app and installer with a certificate from the Windows store picked by `REXDESK_SIGN_THUMBPRINT` or `REXDESK_SIGN_SUBJECT`; `desktop/certum-login.mjs` logs SimplySign Desktop in on the Windows CI runner so it can sign; `desktop/check-signed.mjs` fails the build when a Windows file is not signed, without naming the certificate in the log; `desktop/check-log.mjs` is the last job of a build and fails the run when its public logs show who signs, a key or a token (`test/public-logs.test.js` also reads the workflow files for steps that could); `desktop/keys/rex-desk-linux.asc` is the public key that checks the signed Linux packages
 - `skills/`: skills that ship with Rex Desk
 - `test/`: see [TESTING.md](TESTING.md)

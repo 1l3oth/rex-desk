@@ -1,30 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, writeFileSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { Memory, USER_STARTER } from '../src/memory.js';
 import { temporary } from './helpers.js';
+import { fakeTurso as fakeCloud } from './fake-cloud.js';
 
 const URL_ = 'libsql://rex-test.example.invalid';
 function fakeTurso() {
-  const remote = new DatabaseSync(':memory:'), network = { online: true, failRestore: false };
-  const clientFactory = () => ({
-    async batch(statements) {
-      if (!network.online) throw new Error('fetch failed'); remote.exec('BEGIN');
-      try { for (const statement of statements) typeof statement === 'string' ? remote.exec(statement) : remote.prepare(statement.sql).run(...statement.args); remote.exec('COMMIT'); }
-      catch (error) { remote.exec('ROLLBACK'); throw error; }
-    },
-    async execute({ sql, args }) {
-      if (!network.online) throw new Error('fetch failed');
-      if (network.failRestore && /FROM rex_records WHERE workspace=\? AND \(kind>\?/.test(sql)) throw new Error('fetch failed: timed out');
-      return { rows: remote.prepare(sql).all(...args) };
-    },
-    close() {},
-  });
-  return { remote, network, clientFactory };
+  const network = { online: true, failRestore: false };
+  return { network, ...fakeCloud((connection, sql) => {
+    if (!network.online) throw new Error('fetch failed');
+    if (network.failRestore && /FROM rex_records WHERE workspace=\? AND \(kind>\?/.test(sql)) throw new Error('fetch failed: timed out');
+  }) };
 }
 const open = async (directory, turso, extra = {}) => {
   const store = new Store(directory);

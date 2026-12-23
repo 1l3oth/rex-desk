@@ -132,11 +132,12 @@ To configure a Google Cloud OAuth client:
 
 ## Build the installers
 
-The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the Windows `.exe`, `.msi` and portable `.zip`, the macOS `.dmg` and the Linux `.deb` and `.AppImage` on GitHub. Its **try** job then installs the Windows and Linux packages on clean GitHub machines, opens them and checks that the server answers; on Windows it also upgrades the version people have now to the new one, for the `.exe` and the `.msi`. Start it from the Actions tab with **Run workflow** and fill in:
+The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the Windows `.exe`, `.msi` and portable `.zip`, the macOS `.dmg` and the Linux `.deb` and `.AppImage` on GitHub. Its **try** jobs then install the Windows and Linux packages on clean GitHub machines, open them and check that the server answers; on Windows they also upgrade the version people have now to the new one, for the `.exe` and the `.msi`. Its **click** jobs open the installed app on Windows, Linux and Mac and use it with real clicks: sign in, first run, a chat, a file, a setting. Nothing is uploaded or published until every build, try and click test has passed. Start it from the Actions tab with **Run workflow** and fill in:
 
 - **channel**: `beta` for a test release, `stable` for everyone, `none` to only build.
 - **version**: like `0.3.0`. Leave it empty to use the version in `desktop/src-tauri/tauri.conf.json`.
 - **notes**: what changed, shown in Settings → Updates.
+- **without_mac_clicks**: off. On, the version may go out when GitHub has no free Mac for the click test; one that ran and failed still stops it.
 
 The run signs the Windows installer with the release key, uploads every file to the downloads bucket under `releases/<version>/`, then replaces `<channel>/latest.json`, the small file installed apps read. It finishes by downloading the release back and checking the signature, so a run that ends green is a release people can install. Installed apps (Windows, and macOS on Apple Silicon) download it within six hours, or at Settings → Updates → Check now, then show a card with what changed and a **Restart to update** button. To follow test releases, start Rex Desk with the environment variable `REX_UPDATE_CHANNEL=beta`.
 

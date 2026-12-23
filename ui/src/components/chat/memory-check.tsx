@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { answerNow } from '../../lib/answer';
 import { t } from '../../lib/i18n';
+import { rewriteStart } from '../../lib/memory-check';
 import type { Interaction, MemoryCheckItem } from '../../lib/chat';
 import '../../styles/memory-check.css';
 
@@ -69,7 +70,7 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
     if (!last || sent) return;
     const next = { ...done }; delete next[last]; save(item.id, next); setDone(next); setLast(''); setSaid(t('Back.'));
   }
-  function rewrite() { if (!top || sent) return; setDraft(top.choices?.[0] || top.text || ''); setEditing(true); }
+  function rewrite() { if (!top || sent) return; setDraft(rewriteStart(top)); setEditing(true); }
   function key(event: KeyboardEvent<HTMLDivElement>) {
     if (editing) {
       if (event.key === 'Escape') { event.preventDefault(); setEditing(false); }

@@ -12,6 +12,8 @@ import { startTour } from './tour';
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
 import { askConfirm } from '../../../public/confirm.js';
 import { signOutPhone } from '../lib/webpush';
+import { forgetDesk, showsLastDesk } from '../lib/last-desk';
+import { useUi } from '../lib/ui-store';
 import { openStudy, useStudyOut } from '../components/study';
 import { modKey, useKeysHelp } from '../lib/keyboard';
 import { api } from '../lib/api';
@@ -48,8 +50,10 @@ export function Profile() {
   const version = snap.update?.current ? `v${snap.update.current}` : 'dev';
   const logOut = async () => {
     setOpen(false);
+    // Refused while the last desk shows: said here, before this phone's notices are stopped.
+    if (showsLastDesk()) { useUi.getState().say(t('Rex Desk is still opening. Nothing was changed. Try again in a moment.'), true); return; }
     if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
-    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin';
+    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); await forgetDesk(); location.href = '/signin';
   };
   const studyOut = useStudyOut();
   const page = (tab = '') => { setOpen(false); void go({ to: '/$section', params: { section: 'settings' }, search: tab ? { tab } : {} }); };

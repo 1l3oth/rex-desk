@@ -1,8 +1,9 @@
-import { Component } from 'react';
+import { Component, useEffect, useRef } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { t } from '../lib/i18n';
 import type { Agent } from '../lib/types';
+import { useSnapshot } from '../lib/query';
 
 // The page shape while data is on its way: never an empty screen.
 export function PageSkeleton({ rows = 5 }: { rows?: number }) {
@@ -12,6 +13,19 @@ export function PageSkeleton({ rows = 5 }: { rows?: number }) {
       <div className="skel-stack">{Array.from({ length: rows }, (_, index) => <div key={index} className="skel skel-row" />)}</div>
     </div>
   );
+}
+
+// The computer is slow or out of reach (Rex 12-22, a desk that took 6 minutes to open: "it should load the chat, not the
+// error"): the page keeps what it has, says so in one quiet line, and asks again every 3 s until it answers. The callers
+// ask with cancelRefetch false: a read still waiting on a slow desk is left to finish, not cut off and started over.
+export function Waiting({ error, retry }: { error: unknown; retry: () => void }) {
+  const again = useRef(retry); again.current = retry;
+  useEffect(() => { const timer = setInterval(() => again.current(), 3000); return () => clearInterval(timer); }, []);
+  const message = error instanceof Error && error.message ? error.message : t('Cannot reach your computer. Trying again.');
+  // The desk-wide line already says it (Offline in __root): one line, not two.
+  const desk = useSnapshot();
+  if (desk.data && (desk.isError || desk.data.kept)) return null;
+  return <p data-feature="chat-waiting" className="offline" role="status"><i className="of-dot" aria-hidden="true" />{message}</p>;
 }
 
 // Something failed: say what in plain words, and always offer a way back.

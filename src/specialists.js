@@ -1,7 +1,7 @@
 import { aiProvider } from './codex.js';
 import { randomUUID } from 'node:crypto';
 import { modelName, thisComputer } from './store.js';
-import { modelList, effortsFor } from './choices.js';
+import { listedModels, modelList, offeredModel, effortsFor } from './choices.js';
 import { redactText } from './memory.js';
 import { brainOf } from './shadow-clone.js';
 import { loosensSafety, SAFETY_REFUSED } from './improve.js';
@@ -13,7 +13,7 @@ import { dropRepeats } from './notes-merge.js';
 export const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const skillFile = name => path.join(SKILLS, name, 'SKILL.md');
 export const EXPLAIN_RENDER = `"${process.execPath}" "${path.join(SKILLS, 'rex-code-explainer', 'scripts', 'render.mjs')}"`;
-export const LOOP_EVERY = [15, 30, 60, 120, 240, 1440];
+const LOOP_EVERY = [15, 30, 60, 120, 240, 1440];
 const LOOP_DEFAULT = { on: true, idle: true, every: 60, prompt: '', hours: { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] } };
 const clock = (value, fallback) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : fallback;
 export const cleanHours = (hours = {}) => ({ on: Boolean(hours.on), start: clock(hours.start, '08:00'), end: clock(hours.end, '17:00'),
@@ -46,9 +46,9 @@ const slugOf = name => String(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
 // Ends early (10 min on the 1 h cache, 1 min on the 5 min one) so a message sent just before still finds it warm.
-export const warmFor = ttl => ttl >= 3600 ? ttl - 600 : Math.max(0, ttl - 60);
+const warmFor = ttl => ttl >= 3600 ? ttl - 600 : Math.max(0, ttl - 60);
 const warmUntil = run => { const last = run?.lastTokens; if (!last?.at || !last.cacheTtl) return ''; const until = new Date(last.at).getTime() + warmFor(last.cacheTtl) * 1000; return until > Date.now() ? new Date(until).toISOString() : ''; };
-export const LESSON_LIMIT = 30;
+const LESSON_LIMIT = 30;
 export class Specialists {
   constructor(desk) { this.desk = desk; this.store = desk.store; this.memory = desk.memory; }
   // The folder belongs to the computer that made the card; one not on this computer is never used (a missing drive letter fails with "UNKNOWN: unknown error").
@@ -88,7 +88,7 @@ export class Specialists {
     const sameModel = full && list.find(item => item.label.toLowerCase() === `${full[1]} ${full[2]}.${full[3]}`); if (sameModel) return sameModel.id;
     const word = text.toLowerCase(), family = /^[a-z]+$/.test(word) && list.find(item => item.id.toLowerCase().includes(word) || item.label.toLowerCase().includes(word));
     if (family) return family.id;
-    if (provider !== 'claude' && !list.length) return text;
+    if (!listedModels(this.store, provider).length && !text.startsWith('local:')) { const typed = offeredModel(this.store, provider, text); if (typed) return typed; }
     if (strict) throw new Error('Choose a model from the list.');
     return '';
   }

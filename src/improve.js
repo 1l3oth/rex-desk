@@ -10,8 +10,8 @@ const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
 const mean = list => list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : 0;
 export const TRIAL_TASKS = 3;
-export const SKILL_AFTER = 3;
-export const SKILL_PASS = 75;
+const SKILL_AFTER = 3;
+const SKILL_PASS = 75;
 const KEEP = 60;
 
 // Safety rules (confirm before acting, no deleting, no pushes, secrets, money) stay as the person set them.

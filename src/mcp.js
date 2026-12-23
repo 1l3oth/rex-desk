@@ -14,6 +14,8 @@ import { toolsOff, runAgentId, useIsOff } from './market.js';
 import { browserChoice, OBSCURA_TOOLS } from './agent-browser.js';
 import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
+import { mayChange } from './agent-control.js';
+import { AI_PROVIDERS } from './codex.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 import { findView, runsView } from './tool-views.js';
@@ -395,8 +397,8 @@ export function createMcp(desk, scope) {
   tool('desk_remove_agent', 'Remove an agent, only when the person asks you to (never on your own idea): the same as Remove on its card. Its card, soul and memory are deleted here and in the cloud; past runs stay. exportFirst (on by default) saves its SOUL.md and MEMORY.md first and returns where. Rex Agent may remove any agent; a manager agent only agents of its own project, from its own chat. Only Rex Agent may turn the export off. A task run never can. Nobody removes itself, Rex Agent, or an agent that is working (stop it first).',
     { agent: z.string().min(1).describe('Agent name, handle or id.'), exportFirst: z.boolean().default(true).describe('Save its SOUL.md and MEMORY.md first (default true).') },
     input => desk.removeAgent(scope.runId || '', input.agent, { exportFirst: input.exportFirst !== false }));
-  tool('desk_update_agent','Change an agent the way the person asks: rename it, change its rules, model, effort or AI (a model named in plain words, like "Astra 6.3" or "Opus 5.5", is looked up across every AI here and the AI switches to the one that has it), bring it to this computer (moveHere), or keep its project on the computer its agents work on (onlyOnItsComputer). Do it at once when they ask; tell them in one line what changed.',
-    { agent: z.string().describe('Agent name, handle or id.'), name: z.string().min(1).max(40).optional().describe('New name.'), rules: z.string().max(4000).optional(), model: z.string().optional(), effort: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Its own effort; empty lets each chat pick.'), provider: z.enum(['claude', 'codex', 'gemini']).optional(),
+  tool('desk_update_agent','Change an agent the way the person asks: rename it, change its rules, model, effort or AI (a model named in plain words, like "Astra" or "Opus", is looked up across every AI here and the AI switches to the one that has it), bring it to this computer (moveHere), or keep its project on the computer its agents work on (onlyOnItsComputer). Rex Agent and manager agents may change any agent but Rex Agent; any other agent only itself, in its own chat. Do it at once when they ask; tell them in one line what changed.',
+    { agent: z.string().describe('Agent name, handle or id.'), name: z.string().min(1).max(40).optional().describe('New name.'), rules: z.string().max(4000).optional(), model: z.string().optional(), effort: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Its own effort; empty lets each chat pick.'), provider: z.enum(AI_PROVIDERS).optional(),
       moveHere: z.boolean().optional().describe('Move the agent to the computer you run on, with its chat (like "Move to this computer").'),
       onlyOnItsComputer: z.boolean().optional().describe('true: the whole project of the agent runs only on the computer its agents work on (after moveHere, this one); false: it may move again. A project setting: every agent of that project follows it.'),
       manager: z.boolean().optional().describe('Rex Agent only, when the person asks: true marks the agent as a manager that may set the task order (desk_lane), false takes the mark away.') },
@@ -404,9 +406,10 @@ export function createMcp(desk, scope) {
       const key = String(input.agent || '').replace(/^@/, '').toLowerCase();
       const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key));
       if (!agent) throw new Error(`No agent "${input.agent}". Read desk_specialists.`);
+      if (input.manager !== undefined && orderCaller() !== 'main') throw new Error('Only Rex Agent, when the person asks, marks an agent as a manager. The person can also do it on the agent\'s card.');
+      mayChange(desk.store, scope.runId, agent, { project: input.onlyOnItsComputer !== undefined });
       const done = [];
       if (input.manager !== undefined) {
-        if (orderCaller() !== 'main') throw new Error('Only Rex Agent, when the person asks, marks an agent as a manager. The person can also do it on the agent\'s card.');
         desk.specialists.setManager(agent.id, input.manager); done.push(input.manager ? 'marked as a manager' : 'no longer a manager');
       }
       if (input.name && input.name !== agent.name) { desk.specialists.rename(agent.id, input.name); done.push(`renamed to ${input.name}`); }
@@ -460,12 +463,13 @@ export function createMcp(desk, scope) {
       if (input.playbook && input.playbook !== (before.playbook || 'task')) { const steps = desk.memory.playbook(updated.projectSlug, updated.playbook).steps; updated = desk.localTasks.moveStep(updated.id, steps[0]?.id || '', { by: author(), steps }); }
       const done = applyPlan(updated, plan, me);
       return done; });
-  tool('desk_set_task_sources', 'Record where a project keeps its tasks, after asking the person: "local" for Rex Desk tasks, and/or connected tracker names. The agent then lists only those. The main agent can set it for any agent; an agent can set its own.',
+  tool('desk_set_task_sources', 'Record where a project keeps its tasks, after asking the person: "local" for Rex Desk tasks, and/or connected tracker names. The agent then lists only those. Rex Agent and manager agents can set it for any agent; an agent can set its own.',
     { agent: z.string().optional().describe('Agent name or handle. Omit for yourself.'), sources: z.array(z.string()).min(1) },
     input => {
       const self = agentOf(), key = String(input.agent || '').replace(/^@/, '').toLowerCase();
       const target = key ? desk.specialists.list().find(item => [item.id, item.name, item.slug].some(field => String(field || '').toLowerCase() === key)) : self;
       if (!target) throw new Error(key ? `No agent "${input.agent}".` : 'Name the agent.');
+      if (target.id !== self?.id) mayChange(desk.store, scope.runId, target);
       const updated = desk.specialists.update(target.id, { taskSources: input.sources }); return { agent: updated.name, sources: desk.specialists.sourceNames(updated) };
     });
   tool('desk_sign_in', 'When a command-line tool needs the person to sign in (supabase login, gh auth login, vercel login, npm login, gcloud auth login, firebase login, az login…), ask with this instead of in chat. Rex Desk shows the person a card; they open a terminal running the command, sign in, and press "I\'m signed in". The tool saves the sign-in on this computer, so every agent can use it afterwards. Waits for the person.',

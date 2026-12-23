@@ -1,38 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { Store } from '../src/store.js';
-import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
+import { accountApp, browser, fakeTurso } from './fake-cloud.js';
 
 const passphrase = 'correct horse battery';
-function fakeTurso() {
-  const remote = new DatabaseSync(':memory:');
-  const clientFactory = () => ({
-    async batch(statements) {
-      remote.exec('BEGIN');
-      try { for (const statement of statements) typeof statement === 'string' ? remote.exec(statement) : remote.prepare(statement.sql).run(...statement.args); remote.exec('COMMIT'); }
-      catch (error) { remote.exec('ROLLBACK'); throw error; }
-    },
-    async execute({ sql, args }) { return { rows: remote.prepare(sql).all(...args) }; },
-    close() {},
-  });
-  return { remote, clientFactory };
-}
-async function accountApp(root, options = {}) {
-  const previous = process.env.REX_DATA_DIR; process.env.REX_DATA_DIR = root;
-  try { return await createApp({ port: 0, ...options }); } finally { if (previous === undefined) delete process.env.REX_DATA_DIR; else process.env.REX_DATA_DIR = previous; }
-}
-function browser(app) {
-  let cookie = '';
-  return async (route, { method = 'GET', data } = {}) => {
-    const response = await fetch(app.address + route, { method, headers: { 'x-rex-desk': '1', 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, ...(data ? { body: JSON.stringify(data) } : {}) });
-    const set = response.headers.get('set-cookie'); if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
-    return { status: response.status, body: await response.json() };
-  };
-}
 
 test('accounts gate the dashboard, the first account is superadmin, and each account sees only its own cloud backup', async () => {
   const app = await accountApp(temporary('accounts'));
@@ -106,6 +80,7 @@ test('the same account opens on another computer from its own Turso database and
   try {
     assert.match((await atWork('/api/auth/cloud', { method: 'POST', data: { url, authToken, email: 'owner@example.com', passphrase: 'wrong passphrase' } })).body.error, /password is wrong/);
     const opened = await atWork('/api/auth/cloud', { method: 'POST', data: { url, authToken, email: 'owner@example.com', passphrase } });
+    assert.equal(opened.status, 200, `opening the account at work failed: ${opened.body.error}`);
     assert.equal(opened.body.current.role, 'superadmin');
     assert.ok((await atWork('/api/state')).body.tasks.some(task => task.id === 'task-home'), 'Work restores what was done at home');
     work.store.put('task', 'task-work', { id: 'task-work', title: 'Created at work', active: true });

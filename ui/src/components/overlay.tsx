@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { create } from 'zustand';
+import { useKept } from '../lib/query';
 
 // Dialogs and menus opened from a click anywhere (a right click on an agent, a menu item): each is a React element drawn here, above the page.
 type Entry = { id: number; render: (close: () => void) => ReactNode };
@@ -11,6 +12,8 @@ export function showOverlay(render: (close: () => void) => ReactNode) {
   return closeOf(id);
 }
 export function OverlayHost() {
-  const list = useOverlays(state => state.list);
+  const list = useOverlays(state => state.list), kept = useKept();
+  // A dialog filled from the last desk closes when the real one comes, so nothing cut is saved from it.
+  useEffect(() => { if (kept) return () => useOverlays.setState({ list: [] }); }, [kept]);
   return <>{list.map(entry => <Fragment key={entry.id}>{entry.render(closeOf(entry.id))}</Fragment>)}</>;
 }

@@ -1,16 +1,16 @@
 // A page an agent shares reads inline in the chat at message width, in the same sandbox as the full view.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium, webkit, devices } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
 import { webkitTurn } from './webkit-turn.js';
+import { relay } from './phone-relay.js';
+import { quietRunner, testFolder } from './test-desk.js';
 
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Report</title><style>body{color:#222;font:16px sans-serif;margin:16px}h1{font-size:20px}</style></head><body><h1>Weekly report</h1>${Array.from({ length: 60 }, (_, i) => `<p>Line ${i + 1} of the report.</p>`).join('')}<script>document.title = 'ran'; try { parent.document.title = 'escaped'; } catch {}</script></body></html>`;
 const SHOTS = process.env.PAGE_PREVIEW_SHOTS || '';
 const LOOKS = [
@@ -20,20 +20,9 @@ const LOOKS = [
   { name: 'iphone', engine: webkit, options: { ...devices['iPhone 15'] }, theme: 'light', relay: true },
   { name: 'iphone-app', engine: webkit, options: { ...devices['iPhone 15'] }, theme: 'dark', relay: true, app: true },
 ];
-// The phone reaches the desk through the relay; this passes everything through like it does.
-function relay(target) {
-  const server = http.createServer((request, response) => {
-    const upstream = http.request({ host: '127.0.0.1', port: target, method: request.method, path: request.url, headers: request.headers }, reply => { response.writeHead(reply.statusCode, reply.headers); reply.pipe(response); });
-    upstream.on('error', () => response.destroy());
-    request.pipe(upstream);
-  });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
-}
-
 test('a shared page shows inline at message width, scrolls inside, cannot reach Rex Desk, and still opens full screen', { timeout: 240_000 }, async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-page-preview-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const { dir, remove } = testFolder('page-preview');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   try {
     await fetch(`${app.address}/api/config`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ ...app.store.config(), tourDismissed: true, name: 'Rex' }) });
     const runId = randomUUID();
@@ -80,7 +69,6 @@ test('a shared page shows inline at message width, scrolls inside, cannot reach 
     way.server.close();
   } finally {
     await app.close();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Windows can hold the folder a moment */ }
+    remove();
   }
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { shortView, keyboardGap } from '../ui/src/lib/full-height.ts';
 import { staleBuild } from '../ui/src/lib/stale-build.ts';
+import { chromium } from 'playwright';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const fake = ({ standalone = true, portrait = true, innerHeight = 812, agent = IPHONE, top = 62 } = {}) => {
@@ -69,4 +70,21 @@ test('a phone page left open on an old build loads the new one once the desk has
   assert.match(query, /staleBuild\(snap\?\.build\)/);
   assert.match(server, /data-rex-build="\$\{encodeURIComponent\(buildToken\(\)\)\}"/);
   assert.match(server, /build: encodeURIComponent\(buildToken\(\)\)/);
+});
+
+test('on a computer the shell fills the real page root by percentage at every text size, in the main window and in a chat window of its own', async () => {
+  const glass = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
+  assert.match(readFileSync(new URL('../ui/index.html', import.meta.url), 'utf8'), /<div id="root">/);
+  assert.match(glass, /@media \(min-width:761px\)\{#root\{height:100%\}#root>\.chat-shell\{height:100%;max-height:100%\}\}/);
+  for (const rule of glass.match(/html\.detached[^{}]*\.chat-shell\{[^}]*\}/g)) assert.doesNotMatch(rule, /dvh/, 'WebKit on Linux adds the zoom to screen-height units');
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const [classes, width] of [['', 1440], ['detached embed', 1000], ['detached embed', 520]]) for (const size of ['compact', 'normal', 'large']) {
+      await page.setViewportSize({ width, height: 881 });
+      await page.setContent(`<!doctype html><html class="${classes}" data-size="${size}"><style>*{box-sizing:border-box}body{margin:0}${glass}</style><body><div id="root"><div class="chat-shell"></div></div></body></html>`);
+      const height = await page.evaluate(() => document.querySelector('.chat-shell').getBoundingClientRect().height);
+      assert.ok(Math.abs(height - 881) < 1.5, `${classes || 'main window'} ${width} ${size}: ${height}`);
+    }
+  } finally { await browser.close(); }
 });

@@ -2,17 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
 
-export const REPEATS = PRESETS;
 const LATE_MS = 5 * 60000;
 // Loop guard for what an agent sets for itself: a few active follow-ups each, none sooner than this.
-export const AGENT_TIMERS_MAX = 10, AGENT_TIMER_MIN_MINUTES = 5, AGENT_REPEAT_MIN_MINUTES = 15;
+export const AGENT_TIMERS_MAX = 10;
+const AGENT_TIMER_MIN_MINUTES = 5, AGENT_REPEAT_MIN_MINUTES = 15;
 const pad = value => String(value).padStart(2, '0');
 export function inMinutes(minutes, from = new Date()) {
   const at = new Date(from.getTime() + Math.ceil(Number(minutes)) * 60000);
   return { date: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, time: `${pad(at.getHours())}:${pad(at.getMinutes())}` };
 }
 // Saved items from before the repeat rule keep their time + once/daily/weekdays/weekly and read as the same rule.
-export const ruleOf = (item, from = new Date()) => item.rule || makeRule({ ...item, repeat: item.repeat || 'once' }, { from: from.getTime() });
+const ruleOf = (item, from = new Date()) => item.rule || makeRule({ ...item, repeat: item.repeat || 'once' }, { from: from.getTime() });
 // A repeat whose next time is inside the agents' 5 minute floor starts at the time after it instead of being refused.
 const soonest = (rule, next, from, sent, agent) => (agent && next && rule.freq !== 'once' && next.getTime() - from.getTime() < AGENT_TIMER_MIN_MINUTES * 60000 - 60000 ? nextAt(rule, next.getTime(), sent) || next : next);
 export function nextRun(item, from = new Date()) { return nextAt(ruleOf(item, from), from.getTime(), Number(item.sent) || 0); }
@@ -30,7 +30,7 @@ export function describe(rule) {
 }
 
 // The desk_schedule fields as one repeat rule: a preset (once, daily, weekdays, weekly on days) or a custom rule, with start, end and inMinutes.
-export function scheduleInput(input = {}, from = new Date()) {
+function scheduleInput(input = {}, from = new Date()) {
   if (input.inMinutes) return { ...inMinutes(input.inMinutes, from), repeat: 'once', workHours: input.workHours };
   const end = input.end?.type === 'date' || input.end?.type === 'count' ? input.end : undefined;
   if (input.repeat !== 'custom') return { repeat: input.repeat || 'once', time: input.time, date: input.date || '', day: input.day ?? null, ...(input.days?.length ? { days: input.days } : {}), start: input.start, end, workHours: input.workHours };

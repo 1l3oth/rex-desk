@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import disk from 'node:fs/promises';
 import path from 'node:path';
 import { looksSecret } from './agent-notes.js';
+import { disputeKey, openDisputes } from './memory-clash.js';
 
 export const LAYERS = ['user', 'project', 'manager', 'agent'];
 export const MEMORY_KINDS = ['note', 'entry', 'rule', 'lesson', 'safety', 'howto', 'hub', 'stopped'];
-export const KEEP_KINDS = new Set(['rule', 'lesson', 'safety']);
-export const ACTIONS = ['commit', 'push', 'ui', 'release'];
-export const BODY_CAP = 4096, SUMMARY_CAP = 160, VERSIONS = 30, INDEX_TOKENS = 1000;
+const KEEP_KINDS = new Set(['rule', 'lesson', 'safety']);
+const ACTIONS = ['commit', 'push', 'ui', 'release'];
+export const BODY_CAP = 4096;
+const SUMMARY_CAP = 160, VERSIONS = 30, INDEX_TOKENS = 1000;
 export const tokensOf = text => Math.ceil(String(text || '').length / 4);
 const LAYER_TITLE = { user: 'About the person', project: 'Project', manager: 'Manager', agent: 'Your own' };
 const fileName = name => String(name).replace(/[\\/:*?"<>|\r\n\t]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100) || 'note';
@@ -43,21 +45,22 @@ export class LinkedMemory {
   }
   get(id) { const note = this.store.get('memnote', id); return note && !note.deleted ? note : null; }
   notes() { return this.store.list('memnote').filter(note => !note.deleted); }
-  check({ layer, scope = '', name, summary = '', body = '', kind = 'note', actions = [] }) {
+  check({ layer, scope = '', name, summary = '', body = '', kind = 'note', actions = [] }, { long = false } = {}) {
     if (!LAYERS.includes(layer)) throw new Error(`Pick a layer: ${LAYERS.join(', ')}.`);
     if (layer !== 'user' && !String(scope).trim()) throw new Error(`A ${layer} note needs its ${layer === 'project' ? 'project' : layer === 'agent' ? 'agent' : 'team'}.`);
     if (!slugOf(name)) throw new Error('Give the note a name.');
     if (!MEMORY_KINDS.includes(kind)) throw new Error(`Pick a kind: ${MEMORY_KINDS.join(', ')}.`);
     const text = String(body).replace(/\r\n/g, '\n').trim(), line = String(summary || text.split('\n').find(item => item.trim()) || '').replace(/^[#>*\-\s]+/, '').replace(/\s+/g, ' ').trim();
     if (!text) throw new Error('Write what the note says.');
-    if (Buffer.byteLength(text) > BODY_CAP) throw new Error(`That note is ${Math.ceil(Buffer.byteLength(text) / 1024)} KB; a note holds 4 KB. Split it into linked notes (one per ## section) under a hub note.`);
+    if (!long && Buffer.byteLength(text) > BODY_CAP) throw new Error(`That note is ${Math.ceil(Buffer.byteLength(text) / 1024)} KB; a note holds 4 KB. Split it into linked notes (one per ## section) under a hub note.`);
     if (looksSecret(text) || looksSecret(line) || looksSecret(name)) throw new Error('That looks like a key, token or password. Never keep secrets in memory; write where it is kept instead.');
     const tags = [...new Set([].concat(actions || []).map(String))];
     const unknown = tags.find(tag => !ACTIONS.includes(tag)); if (unknown) throw new Error(`Unknown action "${unknown}". Use: ${ACTIONS.join(', ')}.`);
     return { text, summary: line.length > SUMMARY_CAP ? `${line.slice(0, SUMMARY_CAP - 1)}…` : line, actions: tags };
   }
-  save(input, { by = '', why = '' } = {}) {
-    const { layer, scope = '', name, kind = 'note', source = '' } = input, checked = this.check(input);
+  // `long`: the person's own answer about a note, which a join of two copies can have made longer than an agent may write.
+  save(input, { by = '', why = '', long = false } = {}) {
+    const { layer, scope = '', name, kind = 'note', source = '' } = input, checked = this.check(input, { long });
     const id = noteId(layer, scope, name), before = this.store.get('memnote', id);
     if (before && !before.deleted && before.body === checked.text && before.summary === checked.summary && before.kind === kind && String(before.actions) === String(checked.actions)) return before;
     if (before && !before.deleted) this.keepVersion(before, by);
@@ -235,7 +238,7 @@ export class LinkedMemory {
 }
 
 // START.md: how many notes each folder holds and its main notes, never one line per note, so it stays small whatever the memory holds.
-export const START_ROOM = 40000;
+const START_ROOM = 40000;
 function startPage(folders, total) {
   const link = file => `notes/${file.split(path.sep).join('/').replace(/ /g, '%20')}`, count = number => `${number} note${number === 1 ? '' : 's'}`;
   const all = [...folders].sort(([left], [right]) => (left === 'person' ? -1 : right === 'person' ? 1 : left.localeCompare(right))), listed = all.slice(0, 150), share = Math.floor(START_ROOM / Math.max(1, listed.length));
@@ -268,5 +271,8 @@ export function mergeNotes(local, remote) {
     lines.splice(at + 1, 0, line); at += 1; have.add(line);
   }
   const lineage = [...new Set([local.version, remote.version, ...(local.lineage || []), ...(remote.lineage || [])])].slice(0, VERSIONS * 2);
-  return { take: 'merged', note: { ...local, body: lines.join('\n'), version: randomUUID(), baseVersion: local.version, lineage, updatedAt: now(), by: 'merge', status: local.status === 'confirmed' ? 'asked' : local.status } };
+  const note = { ...local, body: lines.join('\n'), version: randomUUID(), baseVersion: local.version, lineage, updatedAt: now(), by: 'merge' };
+  // A quiet join keeps its status: nobody will be asked, so it must not say it waits for the person's OK.
+  const open = openDisputes(note, [local.body, remote.body]), ask = open.length ? disputeKey(open) : '';
+  return { take: 'merged', ask, note: { ...note, status: ask && local.status === 'confirmed' ? 'asked' : local.status } };
 }

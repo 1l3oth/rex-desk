@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createHashHistory, createRouter } from '@tanstack/react-router';
 import { listenForChanges, queryClient } from './lib/query';
 import { rememberChat } from './lib/last-chat';
+import { showLastDesk } from './lib/last-desk';
 import { routeTree } from './routeTree.gen';
 import { AppErrorBoundary, PageSkeleton } from './components/views';
 import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
@@ -48,7 +49,7 @@ declare module '@tanstack/react-router' {
   interface Register { router: typeof router }
 }
 
-if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) listenForChanges(queryClient);
+if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) { listenForChanges(queryClient); void showLastDesk(queryClient); }
 router.subscribe('onResolved', ({ toLocation }) => rememberChat(toLocation.pathname));
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.

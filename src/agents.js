@@ -8,12 +8,12 @@ import { agyCommand, antigravityMcpInstalled, antigravityModels, parseAgyModels 
 import { checkOpenRouterKey, openrouterEnvironment, openrouterHome } from './openrouter.js';
 
 // Antigravity has no status command (listing models works only when signed in); its sign-in is `agy acp --login`.
-const cli = provider => provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider);
+export const cli = provider => provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider);
 const statusArgs = { claude: ['auth', 'status', '--json'], codex: ['login', 'status'], gemini: ['models'] };
 const loginArgs = { claude: ['auth', 'login'], codex: ['login'], gemini: ['acp', '--login'] };
 // Antigravity has no sign-out command (type /logout in the agy prompt), so Rex Desk opens agy in a window and says so.
 const logoutArgs = { claude: ['auth', 'logout'], codex: ['logout'] };
-export const CODEX_WINDOWS_INSTALL = "$rexArch = if (($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) -contains 'ARM64') { 'Arm64' } else { 'X64' }; "
+const CODEX_WINDOWS_INSTALL = "$rexArch = if (($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) -contains 'ARM64') { 'Arm64' } else { 'X64' }; "
   + "iex ([string](irm https://chatgpt.com/codex/install.ps1)).Replace('[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture', \"'$rexArch'\")";
 const installCommands = {
   // Installers use only what Windows and macOS already have. The Codex script reads OSArchitecture, missing on PowerShell 5.1,
@@ -82,6 +82,8 @@ export function profileEnvironment(provider, profile, env = process.env) {
   const result = { ...env, REX_AI_PROVIDER: aiProvider(provider) }, key = profileKey(aiProvider(provider));
   const selected = profile === undefined ? inheritedProfile(provider, env) : profile;
   if (selected) result[key] = path.resolve(selected); else delete result[key];
+  // Rex Desk's own port: a server an agent starts would try to listen on it.
+  delete result.PORT;
   // Antigravity keeps each Google sign-in apart only with its data folder moved; otherwise the token sits in the shared credential store.
   if (aiProvider(provider) === 'gemini') {
     if (selected) { result.ANTIGRAVITY_GEMINI_DIR = path.join(path.resolve(selected), '.gemini'); result.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'; }
@@ -89,7 +91,7 @@ export function profileEnvironment(provider, profile, env = process.env) {
   }
   return result;
 }
-export function profileLabel(provider, profile) {
+function profileLabel(provider, profile) {
   if (!profile) return `Default (~/.${aiProvider(provider)})`;
   const orca = canonical(profile).match(/\/orca\/claude-profiles\/([^/]+)\/home$/);
   return orca ? `Orca profile ${orca[1].slice(0, 8)}` : tilde(profile);
@@ -193,7 +195,7 @@ const LOCAL_ADDRESS = /^(https?:\/\/)?(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\
 const CODE_QUIET = 'Nothing came back yet. If the browser page still shows a code, paste the whole code again.';
 const SIGN_IN_HOSTS = { codex: ['openai.com', 'chatgpt.com'], claude: ['anthropic.com', 'claude.ai', 'claude.com'], gemini: ['google.com'] };
 
-export const accountKey = status => status?.loggedIn && status.account ? `${String(status.account).toLowerCase()}|${status.organization || ''}` : '';
+const accountKey = status => status?.loggedIn && status.account ? `${String(status.account).toLowerCase()}|${status.organization || ''}` : '';
 export class AgentProfiles {
   constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, stopProcessTree = stopTree, checkKey = checkOpenRouterKey, openWindow = null, roots = { home }, found = cliFound } = {}) { this.openWindow = openWindow; this.roots = roots; this.found = found; this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.stopTree = child => { try { stopProcessTree(child); } catch {} }; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
   openrouterKey() { const saved = this.store.get?.('secret', 'openrouter'); try { return saved ? this.store.decrypt(saved) : process.env.OPENROUTER_API_KEY || ''; } catch { return ''; } }
@@ -276,8 +278,9 @@ export class AgentProfiles {
     const statusOf = (provider, profile) => {
       const check = this.status(provider, profile, { refresh });
       if (quick) { check.catch(() => {}); return known(provider, profile); }
-      let timer; const late = new Promise(resolve => { timer = setTimeout(() => resolve(known(provider, profile)), wait); timer.unref?.(); });
-      return Promise.race([check, late]).finally(() => clearTimeout(timer));
+      let timer; const late = new Promise(resolve => { timer = setTimeout(resolve, wait); timer.unref?.(); });
+      // Read here, not in the timer: once the desk has closed the read fails, and nothing would catch that in a timer.
+      return Promise.race([check, late]).finally(() => clearTimeout(timer)).then(status => status || known(provider, profile));
     };
     const providers = await Promise.all(AI_PROVIDERS.map(async provider => {
       const selected = this.selected(provider), profiles = this.profiles(provider, { configured: selected });
@@ -495,7 +498,7 @@ export class AgentProfiles {
     } catch { return false; }
   }
 }
-export function publicStatus(status) {
+function publicStatus(status) {
   const { checkedAtMs, ...rest } = status;
   return rest;
 }

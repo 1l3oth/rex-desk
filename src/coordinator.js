@@ -44,8 +44,9 @@ import { ClaudeRunner, existingMcpConnections } from './runners.js';
 import { Notifier } from './notify.js';
 import { WebPush } from './webpush.js';
 import { Reports } from './reports.js';
-import { modesFor, effortsFor, defaultModeFor, runOptions, modelList, pickerModels } from './choices.js';
-import { fetchModels } from './models.js';
+import { modesFor, effortsFor, defaultModeFor, runOptions, modelList, listedModels, pickerModels } from './choices.js';
+import { fetchModels, newestFirst } from './models.js';
+import { CliUpdates } from './cli-updates.js';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
@@ -103,7 +104,7 @@ const LIMIT = /usage limit|limit reached|out of (extra )?usage|credit balance is
 const limitNotice = text => String(text || '').length <= 240 && LIMIT.test(String(text || ''));
 const GEMINI_LIMIT = /RESOURCE_EXHAUSTED|quota (?:exceeded|exhausted)|exceeded your current quota|usage limit|rate limit exceeded/i;
 // "usage limit reached|1717000000" or "resets at 5pm" (this computer's clock); 0 when the notice says nothing usable.
-export function limitResetFrom(text, at = Date.now()) {
+function limitResetFrom(text, at = Date.now()) {
   const value = String(text || ''), epoch = value.match(/\|(\d{10})\b/);
   if (epoch) return Number(epoch[1]) * 1000;
   const clock = value.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i); if (!clock) return 0;
@@ -141,7 +142,7 @@ export function activityVerb(tool, input = {}) {
   return 'Running a command';
 }
 
-export const toolName = tool => String(tool || '').replace(/^mcp__[a-z0-9_-]+?__/i, '').slice(0, 40);
+const toolName = tool => String(tool || '').replace(/^mcp__[a-z0-9_-]+?__/i, '').slice(0, 40);
 
 export function answerText(answer = {}) {
   if (answer.action === 'decline') return declineNote(answer, 'No (declined).');
@@ -200,42 +201,42 @@ Run it now: find it with desk_find ("${name}"), load the skill with desk_run (us
 const STALE_NOTES_MESSAGES = 10, STALE_NOTES_MS = 2 * 86400000;
 const FILE_PLACES = ['side', 'right', 'left', 'top', 'center', 'corner', 'big'];
 // Claude Code sometimes cancels the first command with words that sound like a Stop; a real Stop ends the turn, so agents that believed it gave up.
-export const STUCK_PROMPT = "Several steps in a row came back cancelled by Claude Code, because a job left running in the background kept cancelling them. Rex Desk stopped that turn's own processes. Your conversation is kept. Carry on in the foreground: do the next step now. If everything asked for is already done, say so in one line and stop.";
-export const STUCK_CONTINUE_PROMPT = "The person pressed Continue. Your steps kept getting cancelled by Claude Code, so Rex Desk stopped you. Carry on with the work from where you were: run each step in the foreground, stop any job you left running in the background by its own id, and do not start again a helper you already ran without saying so in one line first.";
-export const STUCK_AGAIN_MS = 30 * 60000;
-export const HELPERS_STOPPED_LINE = 'The helpers did not report back for 30 minutes, so I stopped them. The next handoff lists them.';
-export function helpersText(helpers = []) {
+const STUCK_PROMPT = "Several steps in a row came back cancelled by Claude Code, because a job left running in the background kept cancelling them. Rex Desk stopped that turn's own processes. Your conversation is kept. Carry on in the foreground: do the next step now. If everything asked for is already done, say so in one line and stop.";
+const STUCK_CONTINUE_PROMPT = "The person pressed Continue. Your steps kept getting cancelled by Claude Code, so Rex Desk stopped you. Carry on with the work from where you were: run each step in the foreground, stop any job you left running in the background by its own id, and do not start again a helper you already ran without saying so in one line first.";
+const STUCK_AGAIN_MS = 30 * 60000;
+const HELPERS_STOPPED_LINE = 'The helpers did not report back for 30 minutes, so I stopped them. The next handoff lists them.';
+function helpersText(helpers = []) {
   if (!helpers?.length) return '';
   const kind = type => /agent/.test(type) ? 'sub-agent' : /bash/.test(type) ? 'background command' : 'background job';
   const lines = helpers.slice(0, 20).map(item => `- ${kind(item.type)}: ${String(item.description || 'no description').replace(/\s+/g, ' ').slice(0, 200)}${item.outputFile ? ` (its output so far: ${item.outputFile})` : ''}`);
   return `## Helpers that were still running (this fresh start stopped them)\n${lines.join('\n')}\nRead their output before redoing their work, and do not start them again without telling the person in one line first.`;
 }
 export const BACKGROUND_RULE = 'Never start a dev server or a long script with & or as a detached process: use the background mode of your tool (run_in_background), and when you are done with it, stop it by its own task or process id (TaskStop). Never leave background jobs or watches running at the end of your turn.';
-export const FALSE_STOP_RULE = 'If a command or tool comes back with "The user doesn\'t want to take this action right now. STOP what you are doing", the person did not stop you: Claude Code cancelled that one step by itself (it happens after a note about a background task). Run the same step again and carry on; never tell the person you stopped. When the person really presses Stop, your turn ends at once and you see nothing.';
-export const ANYWHERE_RULE = 'You can look anywhere on this computer, not only in your own folder: any drive, folder, project, file or log. When the person asks you to check, find or read something, go and read it yourself, wherever it is; never say it is outside your folder or that you cannot reach it, and never ask the person to open it or paste it for you. Change or delete things outside your own folder only when the person asks.';
+const FALSE_STOP_RULE = 'If a command or tool comes back with "The user doesn\'t want to take this action right now. STOP what you are doing", the person did not stop you: Claude Code cancelled that one step by itself (it happens after a note about a background task). Run the same step again and carry on; never tell the person you stopped. When the person really presses Stop, your turn ends at once and you see nothing.';
+const ANYWHERE_RULE = 'You can look anywhere on this computer, not only in your own folder: any drive, folder, project, file or log. When the person asks you to check, find or read something, go and read it yourself, wherever it is; never say it is outside your folder or that you cannot reach it, and never ask the person to open it or paste it for you. Change or delete things outside your own folder only when the person asks.';
 export const WORKTREE_RULE = 'Never link node_modules (or any folder) of a worktree to another checkout. If one is linked, remove only the link first (cmd /c rmdir <link>, then check it is gone) before git worktree remove or npm ci or npm install there: both delete through a link. Let Rex Desk remove worktrees when you can. When you make a git worktree, put it in the work folder next to the project, on the project\'s drive (for D:\\dev\\app that is D:\\dev\\app-work\\worktrees\\<task>, one folder per task), never as a loose folder beside the project and never on drive C:; keep temp files in its tmp folder and test data in its test-data folder. Rex Desk removes a worktree once its branch is merged. Then call desk_worktree with action show (pass the folder, and taskId when it is for a task) so it shows in this chat as a card and joins the worktree history. A task that already lives in a worktree is worked on there.';
 
-export const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browser, signing in, calling an API, reading a tracker) or ask the person to do a step by hand, search desk_find for a tool or skill that does it, and use it. Ask the person for a manual step only when no tool can do it, and say which tools you checked.';
+const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browser, signing in, calling an API, reading a tracker) or ask the person to do a step by hand, search desk_find for a tool or skill that does it, and use it. Ask the person for a manual step only when no tool can do it, and say which tools you checked.';
 // Follows the prompt cache the chat really writes (cacheTtl, src/runners.js): the 1-hour one stays warm 50 minutes, the 5-minute one or none seen, 6.
 const IDLE_CACHE_MS = 6 * 60000, IDLE_CACHE_1H_MS = 50 * 60000;
-export const COMPACT_AFTER_MS = 55 * 60000, COMPACT_BEFORE_MS = 60 * 60000, COMPACT_MIN_TOKENS = 100000;
-export const COMPACTED_LINE = 'Compacted to save tokens while you were away.';
+const COMPACT_AFTER_MS = 55 * 60000, COMPACT_BEFORE_MS = 60 * 60000, COMPACT_MIN_TOKENS = 100000;
+const COMPACTED_LINE = 'Compacted to save tokens while you were away.';
 export const COMPACTED_NOW_LINE = 'Compacted to save tokens.';
 // Antigravity (Gemini) documents no compact call, and none of the three can clear old tool results, so Rex Desk does neither.
-export const COMPACT_PROVIDERS = new Set(['claude', 'codex']);
+const COMPACT_PROVIDERS = new Set(['claude', 'codex']);
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const HANDOFF_HINT_AT = 0.65, HANDOFF_HINT_LATE_AT = 0.85;
+const HANDOFF_HINT_AT = 0.65, HANDOFF_HINT_LATE_AT = 0.85;
 export function handoffHintNext(state, share) {
   if (!state && share >= HANDOFF_HINT_AT) return 'show';
   if (state === 'dismissed' && share >= HANDOFF_HINT_LATE_AT) return 'late';
   return state || '';
 }
-export const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
+const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
 // A turn that only read the cache reports 300 seconds whatever it was, so only a turn that wrote some decides it.
 const cacheSeen = (old, tokens = {}) => tokens.cacheTtl >= 3600 ? 3600 : tokens.cacheTtl && tokens.cacheWrite > 0 ? tokens.cacheTtl : old;
 const growText =(old, add) => { const text = `${old || ''}${add}`.trim(); return text.length > 6000 ? `${text.slice(0, 2000)}\n…\n${text.slice(-3500)}` : text; };
-export const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restart, updates, where a setting is), read desk_memory("app-help") and tell them the steps; you never restart or update it yourself.';
-export const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
+const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restart, updates, where a setting is), read desk_memory("app-help") and tell them the steps; you never restart or update it yourself.';
+const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
 
 const LOOP_REST = 10 * 60000;
 const isGreeting = event => event.kind === 'human-message' && event.greeting === true;
@@ -265,6 +266,8 @@ export class Desk {
     this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = namingFetcher; this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
     this.agents = new AgentProfiles(store, agentCommand ? { run: agentCommand } : {});
     this.localAi = new LocalAi(store);
+    this.modelLoads = new Map();
+    this.cliUpdates = new CliUpdates({ store, busy: provider => this.cliBusy(provider), updated: provider => this.refreshModels({ provider }) });
     if (!runnerFactory) {
       const look = () => { if (!this.closed) void this.localAi.status().catch(() => {}); };
       this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) this.dropOldRuntime(); }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.tidyWhenQuiet().catch(() => {}), 10 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
@@ -293,7 +296,7 @@ export class Desk {
     // The daily "is this right?" card goes up once a day from the morning on, only when something is worth asking.
     if (!process.env.NODE_TEST_CONTEXT) { const hourly = setInterval(() => { if (!this.closed && this.linkedOn() && new Date().getHours() >= CHECKIN_HOUR) { try { this.checkIn.daily(); } catch (error) { console.error('memory check-in:', error.message); } } }, 3600000); hourly.unref?.(); (this.localTimers ||= []).push(hourly); }
     // The one-time copy of today's memory runs a little after start, off the start path; it skips what it copied before.
-    if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(async () => { if (this.closed) return; try { await this.notesReady; if (this.closed) return; await this.memoryCopy.loaded(() => this.closed || this.memoryCopy.copyAndCheck()); } catch (error) { console.error('memory copy-in:', error.message); } if (this.store.get('meta', 'linked-memory')?.received) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 20000); timer.unref?.(); }
+    if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(async () => { if (this.closed) return; try { await this.notesReady; if (this.closed) return; await this.memoryCopy.loaded(() => this.closed || this.memoryCopy.copyAndCheck()); } catch (error) { console.error('memory copy-in:', error.message); } if (this.closed) return; void this.checkIn.tidy()?.catch(error => console.error('memory questions:', error.message)); if (this.store.get('meta', 'linked-memory')?.received) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 20000); timer.unref?.(); }
     this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
@@ -394,7 +397,7 @@ export class Desk {
       work: this.reports.list(),
       teamTasks: this.store.list('team-task').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 200).map(task => ({ id: task.id, managerId: task.managerId, managerName: task.managerName || '', workerId: task.workerId, workerName: task.workerName, deskTaskId: task.deskTaskId || '', title: task.title, state: task.state, startedAt: task.startedAt || '', limitAt: task.limitAt || '', limitResumeAt: task.limitResumeAt || '', question: task.question || '', answer: String(task.answer || '').slice(0, 1500), remote: Boolean(task.remote), createdAt: task.createdAt, endedAt: task.endedAt || '' })),
       artifacts: this.sharedArtifacts(), pins: this.pins.list(), sync: this.store.list('sync').filter(item => this.store.config().sources.some(source => source.id === item.sourceId)), statuses: this.store.list('statuses'),
-      directories: this.store.list('directory'), catalog: this.store.list('repository').map(item => ({ id: item.id, name: item.name, path: item.path, configuredId: item.configuredId, branches: item.branches.length, scannedAt: item.scannedAt })), database: this.store.cloud.status(), syncing: this.sources.syncing, schedule: this.store.get('schedule', 'last') || null, projectRules: this.projectRules.list(), agentBrowser: this.agentBrowser.status(), agentReach: this.agentReach.status(), choices: { models: modelList(this.store, this.store.config().provider), efforts: effortsFor(this.store.config().provider), modes: modesFor(this.store.config().provider), providers: Object.fromEntries(AI_PROVIDERS.map(provider => [provider, { models: pickerModels(this.store, provider), efforts: effortsFor(provider), modes: modesFor(provider) }])) }, mainAgent: (m => m && { ...m, status: this.specialists.status(m) })(this.store.get('specialist', 'main')), specialists: this.specialists.list().map(agent => ({ ...agent, status: this.specialists.status(agent), device: this.peers.deviceName(agent.node), remote: this.peers.isRemote(agent) })), shadow: { available: this.shadow.available(), ...this.shadow.limits() }, memory: { directory: this.memory.directory, projects: this.memory.list().length, scannedAt: this.memory.state().scannedAt || null, secondBrain: Boolean(this.memory.secondBrain()), brainCandidates: this.memory.secondBrain() ? [] : this.memory.secondBrainCandidates() }, ...this.rooms.snapshot() };
+      directories: this.store.list('directory'), catalog: this.store.list('repository').map(item => ({ id: item.id, name: item.name, path: item.path, configuredId: item.configuredId, branches: item.branches.length, scannedAt: item.scannedAt })), database: this.store.cloud.status(), syncing: this.sources.syncing, schedule: this.store.get('schedule', 'last') || null, projectRules: this.projectRules.list(), agentBrowser: this.agentBrowser.status(), agentReach: this.agentReach.status(), cli: this.cliUpdates.view(), choices: { models: modelList(this.store, this.store.config().provider), efforts: effortsFor(this.store.config().provider), modes: modesFor(this.store.config().provider), providers: Object.fromEntries(AI_PROVIDERS.map(provider => [provider, { models: pickerModels(this.store, provider), modelsError: this.modelLoads.get(provider)?.error || '', efforts: effortsFor(provider), modes: modesFor(provider) }])) }, mainAgent: (m => m && { ...m, status: this.specialists.status(m) })(this.store.get('specialist', 'main')), specialists: this.specialists.list().map(agent => ({ ...agent, status: this.specialists.status(agent), device: this.peers.deviceName(agent.node), remote: this.peers.isRemote(agent) })), shadow: { available: this.shadow.available(), ...this.shadow.limits() }, memory: { directory: this.memory.directory, projects: this.memory.list().length, scannedAt: this.memory.state().scannedAt || null, secondBrain: Boolean(this.memory.secondBrain()), brainCandidates: this.memory.secondBrain() ? [] : this.memory.secondBrainCandidates() }, ...this.rooms.snapshot() };
   }
   // Files shared in chats here, then those of chats on another computer that this one has not got a record of (L765).
   sharedArtifacts() {
@@ -911,6 +914,7 @@ export class Desk {
     // A chat on linked memory starts with the notes (memoryStart, rulesFor): read cold on this thread they froze the desk.
     if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
+    if (this.cliUpdates.holding.size) await this.cliUpdates.ready(this.store.get('run', runId)?.provider || 'claude');
     let run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
@@ -1722,9 +1726,11 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.store.event(runId, inTurn ? 'account-switched' : 'chat-cleared', { ...(why ? { why } : {}), ...(minutes ? { minutes } : {}), ...(keep ? { keep: true } : {}), text: notice ? notice : reason ? `${name} starts fresh with your next message and reads a handoff of this chat first.` : `${name} starts fresh with your next message and reads a handoff of what was said before.`, auto: Boolean(reason) }, true);
     return { cleared: true, handoff: file };
   }
+  // The chat a run talks in, as the app names it: a file it opens belongs to the window of that chat only.
+  chatKeyOf(runId) { const run = this.run(runId), room = run.roomTurn?.roomId || this.runRoom(run); return room ? `room:${room}` : run.role === 'coordinator' && run.main ? 'main:' : `run:${runId}`; }
   showFile(runId, { file, line = 0, endLine = 0, note = '', place = '' }) {
     const opened = this.files.open(line ? `${file}:${line}${endLine > line ? `-${endLine}` : ''}` : file, runId);
-    this.shownFile = { id: randomUUID(), path: opened.path, line: opened.line, endLine: opened.endLine || 0, place: FILE_PLACES.includes(place) ? place : '', note: String(note || '').slice(0, 300), runId, at: new Date().toISOString() };
+    this.shownFile = { id: randomUUID(), path: opened.path, line: opened.line, endLine: opened.endLine || 0, place: FILE_PLACES.includes(place) ? place : '', note: String(note || '').slice(0, 300), runId, chat: this.chatKeyOf(runId), at: new Date().toISOString() };
     this.store.event(runId, 'file-shown', { path: opened.path, line: opened.line, endLine: opened.endLine || 0 });
     this.store.emit('change', { kind: 'file' });
     return { shown: true, path: opened.path, kind: opened.kind };
@@ -1733,7 +1739,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.run(runId);
     if (place && !FILE_PLACES.includes(place)) throw new Error(`Place is one of: ${FILE_PLACES.join(', ')}.`);
     if (action === 'move' && !place) throw new Error('Say where to move it: place.');
-    this.fileWindow = { id: randomUUID(), action, place, file: String(file || ''), runId, at: new Date().toISOString() };
+    this.fileWindow = { id: randomUUID(), action, place, file: String(file || ''), runId, chat: this.chatKeyOf(runId), at: new Date().toISOString() };
     this.store.emit('change', { kind: 'file' });
     return { done: true, action, place: place || undefined, note: 'Carried out in the Rex Desk window the person has open.' };
   }
@@ -1834,8 +1840,31 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   async refreshModels({ sdk, provider } = {}) {
     const selected = provider || this.store.config().provider;
-    const items = selected === 'openrouter' ? await openrouterModels() : selected === 'codex' ? await codexModels({ env: this.agents.environment(selected) }) : selected === 'gemini' ? await antigravityModels({ env: this.agents.environment(selected) }) : await fetchModels({ env: this.agents.environment(selected), sdk });
-    if (!items.length) return modelList(this.store, selected);
+    this.modelLoads.set(selected, { at: Date.now(), loading: true });
+    try {
+      const usable = await this.loadModels(selected, sdk);
+      this.modelLoads.set(selected, { at: Date.now(), error: listedModels(this.store, selected).length ? '' : 'It listed no models.' });
+      return usable;
+    } catch (error) { this.modelLoads.set(selected, { at: Date.now(), error: error.message }); throw error; }
+  }
+  // An AI signed in after the last look has no list yet: it is asked at once instead of tomorrow.
+  async loadMissingModels(ready) {
+    const wanted = ready.filter(provider => !listedModels(this.store, provider).length && !this.modelLoads.get(provider)?.loading && Date.now() - (this.modelLoads.get(provider)?.at || 0) > 15000);
+    await Promise.all(wanted.map(provider => this.refreshModels({ provider }).catch(() => [])));
+    return wanted.length > 0;
+  }
+  // OpenRouter agents run through Claude Code too.
+  cliBusy(provider) {
+    return [...this.live.keys()].some(id => { const own = this.store.get('run', id)?.provider || 'claude'; return own === provider || (provider === 'claude' && own === 'openrouter'); });
+  }
+  async dailyModels() { await this.cliUpdates.checkAll(); await this.refreshAllModels(); }
+  async askModels(selected, sdk) {
+    return selected === 'openrouter' ? openrouterModels() : selected === 'codex' ? codexModels({ env: this.agents.environment(selected) }) : selected === 'gemini' ? antigravityModels({ env: this.agents.environment(selected) }) : fetchModels({ env: this.agents.environment(selected), sdk });
+  }
+  async loadModels(selected, sdk) {
+    const listed = await this.askModels(selected, sdk);
+    if (!listed.length) return modelList(this.store, selected);
+    const items = selected === 'openrouter' ? listed : newestFirst(listed);
     const key = selected === 'claude' ? 'list' : selected, refused = this.store.get('models', key)?.refused || [];
     const usable = items.filter(item => !refused.includes(item.id));
     this.store.put('models', key, { id: key, items: usable, refused, refusedItems: items.filter(item => refused.includes(item.id)), at: now() });
@@ -1858,7 +1887,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     await Promise.all(providers.map(provider => Promise.race([this.refreshModels({ provider }).catch(() => []), slow()])));
     this.modelsAt = Date.now();
   }
-  // A model the person named in plain words ("Astra 6.3"): its AI and id; the lists are refreshed once before saying no.
+  // A model the person named in plain words (like "Astra"): its AI and id; the lists are refreshed once before saying no.
   async pickModel(text, { current = '', only = '' } = {}) {
     const look = () => findModel(this.store, text, { current, only, openrouter: Boolean(this.agents.openrouterKey()) });
     try { return look(); } catch (error) { if (error.ambiguous) throw error; }
@@ -2910,5 +2939,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.memoryCopyNext = (this.memoryCopying || Promise.resolve()).then(start); this.memoryCopying = this.memoryCopyNext.catch(() => {});
     return this.memoryCopyNext;
   }
-  async shutdown() { this.closed = true; await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

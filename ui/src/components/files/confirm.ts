@@ -2,8 +2,10 @@ import { t } from '../../lib/i18n';
 
 // The classic confirm box (public/confirm.js): confirm() returns false at once in the macOS app, so it has its own.
 const RISKY = /^(?:delete|remove|clear|end|unsend|throw away|stop|sign (?:this computer )?out|keep .* out of)\b/i;
-export function askConfirm(message: string, { ok = '', danger = RISKY.test(String(message).trim()) } = {}): Promise<boolean> {
+export function askConfirm(message: string, { ok = '', danger = RISKY.test(String(message).trim()), holdMs = 0 } = {}): Promise<boolean> {
   const [title, ...rest] = String(message).split(/\n\s*\n/);
+  // holdMs: the second press of a double tap, or a held Enter, must not answer the question the first one opened.
+  const opened = Date.now(), tooSoon = () => Date.now() - opened < holdMs;
   return new Promise(resolve => {
     const back = document.createElement('div'), before = document.activeElement as HTMLElement | null;
     back.className = 'dialog-back confirm-back';
@@ -18,10 +20,10 @@ export function askConfirm(message: string, { ok = '', danger = RISKY.test(Strin
     const done = (answer: boolean) => { back.remove(); document.removeEventListener('keydown', key, true); before?.focus?.(); resolve(answer); };
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); done(false); }
-      else if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); done((document.activeElement as HTMLElement | null)?.dataset?.confirm !== 'no'); }
+      else if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); if (!tooSoon() && !(holdMs && event.repeat)) done((document.activeElement as HTMLElement | null)?.dataset?.confirm !== 'no'); }
       else if (event.key === 'Tab') { const buttons = [no, yes], at = buttons.indexOf(document.activeElement as HTMLButtonElement); event.preventDefault(); buttons[(at + (event.shiftKey ? -1 : 1) + 2) % 2].focus(); }
     };
-    back.addEventListener('click', event => { const button = (event.target as HTMLElement).closest<HTMLElement>('[data-confirm]'); if (button) done(button.dataset.confirm === 'yes'); else if (event.target === back) done(false); });
+    back.addEventListener('click', event => { if (tooSoon()) return; const button = (event.target as HTMLElement).closest<HTMLElement>('[data-confirm]'); if (button) done(button.dataset.confirm === 'yes'); else if (event.target === back) done(false); });
     document.addEventListener('keydown', key, true);
     document.body.append(back); yes.focus();
   });

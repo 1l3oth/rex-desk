@@ -23,7 +23,7 @@ const shown = (element: Element) => (element as HTMLElement).offsetParent !== nu
 const typing = (element: Element | null) => Boolean(element && (element.closest('input,textarea,select,[contenteditable=""],[contenteditable=true]')));
 const composer = () => [...document.querySelectorAll<HTMLTextAreaElement>('#composer textarea')].find(shown) || null;
 const chats = () => [...document.querySelectorAll<HTMLElement>('#rail .item')].filter(shown);
-const phone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches;
+export const phone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches;
 
 const state = { now: '', nowKey: '', before: '', spots: [] as HTMLElement[] };
 
@@ -36,7 +36,7 @@ if (channel && detachedHere) channel.onmessage = event => { if (!event.data?.foc
 // for a short while keep the cursor there, unless the person has put the focus somewhere else meanwhile.
 // Each new open starts a fresh try; a key or a click by the person ends the one before, so it never takes the focus from them.
 let turn = 0;
-export const stopFocusing = () => { turn++; };
+const stopFocusing = () => { turn++; };
 function focusComposer(until = performance.now() + 3000, placed = false, mine = ++turn) {
   if (mine !== turn) return;
   const now = document.activeElement, box = composer();

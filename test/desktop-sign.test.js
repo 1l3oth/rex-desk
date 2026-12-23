@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { signArgs, pickCert, findSigntool, TIMESTAMP } from '../desktop/build.mjs';
 import { temporary } from './helpers.js';
@@ -65,4 +66,39 @@ test('the CI login makes the same one-time code as the RFC 6238 SHA-256 example,
   assert.equal(totp(otp, 1111111109_000), '68084774');
   assert.equal(totp({ ...parseOtpUri(`otpauth://totp/x?secret=${secret}`) }, 59_000), '119246');
   assert.throws(() => parseOtpUri('https://example.com/?secret=AB'), /otpauth/);
+});
+
+test('the signature check says signed or not per file, fails on one unsigned file, and never names the certificate', async () => {
+  const { checkSigned } = await import('../desktop/check-signed.mjs');
+  const said = [], say = line => said.push(line);
+  checkSigned(['a/app.exe', 'a/setup.msi'], { run: () => 0, say });
+  assert.deepEqual(said, ['Signed: app.exe', 'Signed: setup.msi']);
+  assert.throws(() => checkSigned(['app.exe', 'setup.msi'], { run: file => file === 'app.exe' ? 0 : 1, say }), /Not signed: setup\.msi/);
+  assert.throws(() => checkSigned(['app.exe'], { run: () => null, say }), /Not signed/);
+  assert.throws(() => checkSigned([], { say }), /No files/);
+});
+
+test('the real signtool turns down an unsigned file and says nothing itself', t => {
+  try { findSigntool(); } catch { t.skip('no Windows SDK here'); return; }
+  const release = temporary('unsigned');
+  for (const file of ['rex-desk.exe', 'bundle/nsis/setup.exe', 'bundle/msi/setup.msi']) { mkdirSync(path.dirname(path.join(release, file)), { recursive: true }); writeFileSync(path.join(release, file), 'MZ not signed'); }
+  const ran = spawnSync(process.execPath, ['desktop/check-signed.mjs', release], { encoding: 'utf8' });
+  assert.equal(ran.status, 1);
+  assert.deepEqual(ran.stdout.trim().split(/\r?\n/), ['NOT signed: rex-desk.exe', 'NOT signed: setup.exe', 'NOT signed: setup.msi']);
+  assert.equal(ran.stderr.trim(), '::error::Not signed: rex-desk.exe, setup.exe, setup.msi');
+});
+
+test('signing turns on once the certificate is there, and stops with its identity unsaid when it never comes', async () => {
+  const { ready } = await import('../desktop/certum-login.mjs');
+  const envFile = path.join(temporary('sign-env'), 'env'); let looks = 0;
+  await ready({ sha1: 'aa 11', envFile }, { has: () => ++looks > 2, wait: () => {} });
+  assert.equal(readFileSync(envFile, 'utf8'), 'REXDESK_SIGN=1\nREXDESK_SIGN_THUMBPRINT=AA11\n');
+  await assert.rejects(ready({ sha1: 'AA11', envFile }, { has: () => false, wait: () => {}, tries: 2 }), error => !error.message.includes('AA11'));
+});
+
+test('the build workflow has no step that prints the certificate', () => {
+  const workflow = readFileSync('.github/workflows/desktop.yml', 'utf8');
+  assert.doesNotMatch(workflow, /verify \/pa/);
+  assert.doesNotMatch(workflow, /uses: jay0lee\/certum-cloud-code-sign/);
+  assert.match(workflow, /node desktop\/check-signed\.mjs desktop\/src-tauri\/target\/release/);
 });

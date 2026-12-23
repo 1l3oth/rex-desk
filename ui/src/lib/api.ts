@@ -1,9 +1,13 @@
 import { t } from './i18n';
+import { forgetDesk, showsLastDesk } from './last-desk';
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status = 0) { super(message); this.status = status; }
+  // Slow, out of reach or cut off: the computer may still answer, so pages keep what they show and try again quietly.
+  quiet: boolean;
+  constructor(message: string, status = 0, quiet = false) { super(message); this.status = status; this.quiet = quiet; }
 }
+export const quietError = (error: unknown) => error instanceof ApiError && error.quiet;
 
 const etags = new Map<string, string>();
 const bodies = new Map<string, unknown>();
@@ -12,6 +16,8 @@ type Options = { method?: string; data?: unknown; timeout?: number; etag?: boole
 
 // Same contract as the classic page: JSON over /api with the x-rex-desk header, plain errors, sign-in on 401.
 export async function api<T = unknown>(path: string, { method = 'GET', data, timeout = 0, etag = false, retried = false }: Options = {}): Promise<T> {
+  // The desk on screen is only the cut copy of the last one: saving from it would write the cut texts and empty lists back.
+  if (method !== 'GET' && showsLastDesk()) throw new ApiError(t('Rex Desk is still opening. Nothing was changed. Try again in a moment.'));
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-rex-desk': '1' };
   if (etag && etags.has(path)) headers['If-None-Match'] = etags.get(path)!;
   let response: Response;
@@ -22,7 +28,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
     response = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', ...(data === undefined ? {} : { body: JSON.stringify(data) }), ...(timeout ? { signal: stop.signal } : {}) });
   } catch (error) {
     const slow = stop.signal.aborted || (error as Error)?.name === 'TimeoutError' || (error as Error)?.name === 'AbortError';
-    throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'));
+    throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'), 0, true);
   } finally { clearTimeout(timer); }
   if (etag && response.status === 304) {
     if (bodies.has(path)) return bodies.get(path) as T;
@@ -31,7 +37,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
   }
   // A relay that drops mid-answer cuts the body off after a 200: that is a failed read, never an empty answer.
   const text = await response.text().catch(() => null);
-  if (text === null) throw new ApiError(t('The answer from your computer was cut off. Trying again.'));
+  if (text === null) throw new ApiError(t('The answer from your computer was cut off. Trying again.'), 0, true);
   let body: Record<string, unknown> = {};
   if (text) {
     try { body = JSON.parse(text); }
@@ -46,7 +52,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
       if (auth?.current) return api<T>(path, { method, data, timeout, etag, retried: true });
     }
     // An ended sign-in also stops this phone's notices first, as the classic page did (signOutPhone(null): no account call).
-    if (!location.hash.startsWith('#/signin')) { await import('../lib/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.hash = '#/signin'; }
+    if (!location.hash.startsWith('#/signin')) { await forgetDesk().catch(() => {}); await import('../lib/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.hash = '#/signin'; }
     throw new ApiError(t('Sign in to Rex Desk.'), 401);
   }
   if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status);

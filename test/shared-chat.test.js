@@ -110,16 +110,22 @@ test('a message that waited more than a day is not acted on late, and the chat s
   assert.equal(a.turns.length, 1, 'the agent did not get it');
 });
 
+// One agent's chat that went on in two ways, on the work laptop (a) and the home laptop (b).
+async function twoWays() {
+  const { a, b, records } = account();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Work laptop story' });
+  const runId = a.store.get('specialist', dara.id).runId;
+  await idle(a.desk, runId);
+  records(b, a);
+  b.store.event(runId, 'human-message', { text: 'Home laptop story' }, true);
+  b.store.db.prepare('UPDATE events SET pushed=NULL').run();
+  return { a, b, records, dara, runId };
+}
+
 test('a chat that went two ways on two computers is flagged, and the person picks the one every computer keeps', async () => {
   for (const keep of ['a', 'b']) {
-    const { a, b, records } = account();
-    const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
-    await a.desk.specialistTurn(dara.id, { prompt: 'Work laptop story' });
-    const runId = a.store.get('specialist', dara.id).runId;
-    await idle(a.desk, runId);
-    records(b, a);
-    b.store.event(runId, 'human-message', { text: 'Home laptop story' }, true);
-    b.store.db.prepare('UPDATE events SET pushed=NULL').run();
+    const { a, b, records, dara, runId } = await twoWays();
     assert.deepEqual(b.desk.chatSplits.detect(), [dara.id], 'the home laptop opens the question');
     await assert.rejects(() => b.desk.peers.chatAction({ id: runId, node: a.store.nodeId, agentId: dara.id }, 'say', { text: 'hi' }), /Pick the one to keep/);
     records(a, b); a.desk.chatSplits.detect();
@@ -140,6 +146,16 @@ test('a chat that went two ways on two computers is flagged, and the person pick
     }
     assert.equal(a.store.get('specialist', dara.id).node, picker.store.nodeId, 'the agent runs where the kept chat is');
   }
+});
+
+test('the picked chat is kept everywhere when the pick falls in the same millisecond as the last change it read', async () => {
+  const { a, b, records, dara } = await twoWays();
+  b.desk.chatSplits.detect(); records(a, b);
+  const real = Date.now, time = real() + 1000;
+  Date.now = () => time;
+  try { a.desk.chatSplits.detect(); records(b, a); b.desk.chatSplits.pick(dara.id, b.store.nodeId); records(a, b); } finally { Date.now = real; }
+  assert.equal(a.store.get('chatsplit', dara.id).open, false, 'the other computer takes the pick');
+  assert.equal(a.store.get('chatsplit', dara.id).kept, b.store.nodeId);
 });
 
 test('Rex Agent chats stay on their computer', async () => {

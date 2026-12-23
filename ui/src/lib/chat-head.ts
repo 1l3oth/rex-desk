@@ -40,6 +40,6 @@ export function planOf(task: HeadTask | null | undefined, book: Playbook | null 
 }
 
 export function trailOf(steps: ToolStep[], working: boolean, size = 5): TrailStep[] {
-  const last = steps.filter(step => step.role === 'tool').slice(-size);
+  const last = steps.filter(step => step.role === 'tool' && !('behind' in step)).slice(-size);
   return last.map((step, index) => ({ kind: kindOf(step), text: toolLine(step), current: working && index === last.length - 1 }));
 }

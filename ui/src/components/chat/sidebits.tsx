@@ -13,7 +13,7 @@ const ICONS: Record<string, ReactNode> = {
   connectors: <><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 0 1-10 0z" /><path d="M12 16v4" /></>,
   terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M7.5 10l3 2.5-3 2.5M13 15h4" /></>,
 };
-export type SideTab = { id: string; label: string; icon?: string; count?: number; owed?: boolean; group?: string };
+type SideTab = { id: string; label: string; icon?: string; count?: number; owed?: boolean; group?: string };
 export function SideTabs({ tabs, current, onPick, close }: { tabs: SideTab[]; current: string; onPick: (id: string) => void; close?: ReactNode }) {
   return (
     <div className="side-head stabs" role="toolbar">
@@ -48,7 +48,7 @@ export function Crew({ tasks, taskCount, subs, subCount, empty }: { tasks: React
   );
 }
 export const SideEmpty = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => <div className="side-body"><div className="side-empty">{icon}<p>{children}</p></div></div>;
-export const TEAM_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3" /><circle cx="5.5" cy="17" r="2.5" /><circle cx="18.5" cy="17" r="2.5" /><path d="M10.5 9.6 7 14.6M13.5 9.6 17 14.6" /></svg>;
+const TEAM_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3" /><circle cx="5.5" cy="17" r="2.5" /><circle cx="18.5" cy="17" r="2.5" /><path d="M10.5 9.6 7 14.6M13.5 9.6 17 14.6" /></svg>;
 
 // Sub-agents an agent started, read from its chat events. Each keeps its open or closed state across redraws.
 export type SubAgent = Sub & { who?: string; runId?: string };
@@ -63,7 +63,7 @@ export function subagentsFromEvents(events: ChatEvent[], extra: { who?: string; 
       continue;
     }
     const parent = event.parent ? subs.get(event.parent) : undefined;
-    if (parent) { if (event.kind === 'agent-tool') parent.steps.push({ tool: event.tool, input: event.input }); else if (event.kind === 'subagent-text') parent.text = event.text || ''; continue; }
+    if (parent) { if (event.kind === 'agent-tool') parent.steps.push({ tool: event.tool, input: event.input }); else if (event.kind === 'subagent-text') parent.text = event.text || ''; else if (event.kind === 'steps') parent.more = (parent.more || 0) + event.missing!; continue; }
     if (event.kind === 'subagent-done' && event.id) { const sub = subs.get(event.id); if (sub) Object.assign(sub, { done: true, failed: Boolean(event.failed), result: event.text, endedAt: event.createdAt }); }
   }
   return list;
@@ -73,8 +73,8 @@ export function SubAgentCard({ item, live, onJump }: { item: SubAgent; live: boo
   const input = item.input as { description?: string; type?: string; model?: string; prompt?: string };
   const state = item.done ? (item.failed ? 'failed' : 'done') : live ? 'working' : 'stopped';
   const label = { working: t('Working…'), done: t('Done'), failed: t('Failed'), stopped: t('Stopped') }[state];
-  const took = item.endedAt ? Math.max(1, Math.round((Date.parse(item.endedAt) - Date.parse(item.at)) / 1000)) : 0;
-  const meta = [item.who, input.type, input.model, item.steps.length === 1 ? t`${item.steps.length} step` : t`${item.steps.length} steps`, took ? (took < 60 ? `${took}s` : t`${Math.round(took / 60)} min`) : ''].filter(Boolean).join(' · ');
+  const count = item.steps.length + (item.more || 0), took = item.endedAt ? Math.max(1, Math.round((Date.parse(item.endedAt) - Date.parse(item.at)) / 1000)) : 0;
+  const meta = [item.who, input.type, input.model, count === 1 ? t`${count} step` : t`${count} steps`, took ? (took < 60 ? `${took}s` : t`${Math.round(took / 60)} min`) : ''].filter(Boolean).join(' · ');
   return (
     <details className={`subagent ${state}`} open={subOpen.has(item.id)} data-sub={item.id} onToggle={event => { if (event.currentTarget.open) subOpen.add(item.id); else subOpen.delete(item.id); }}>
       <summary><span className={`sa-dot ${state}`} /><span className="sa-main"><b>{t('Sub-agent')}{input.description ? `: ${input.description}` : ''}</b><small>{meta}</small></span><span className="sa-state">{label}</span></summary>

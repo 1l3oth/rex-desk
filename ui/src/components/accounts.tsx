@@ -7,7 +7,7 @@ import { signInDone } from '../lib/sign-in';
 import type { Snapshot } from '../lib/types';
 import { askConfirm } from '../../../public/confirm.js';
 import { showOverlay } from './overlay';
-import { Picker } from './picker';
+import { ModelPick, type ModelChoice } from './model-pick';
 
 // AI accounts: usage, sign in and out, switch account, add one, and the OpenRouter key.
 type Limit = { used: number | null; resetsAt?: number; label?: string };
@@ -15,11 +15,11 @@ type Profile = { profile: string; label: string; account?: string; loggedIn?: bo
 type List = { profiles: Profile[]; selected?: string; savedMissing?: boolean };
 type Accounts = Record<string, List | undefined>;
 type Usage = { provider: string; profile?: string; id?: string; at?: number; windows?: Record<string, Limit> };
-type Snap = Snapshot & { usage?: Usage[]; config?: { provider?: string; models?: Record<string, string> }; choices?: { providers?: Record<string, { models?: { id: string; label: string }[] }> } };
+type Snap = Snapshot & { usage?: Usage[]; config?: { provider?: string; models?: Record<string, string> }; choices?: { providers?: Record<string, { models?: ModelChoice[]; modelsError?: string }> } };
 const toast = (text: string, bad = false) => useUi.getState().say(text, bad);
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 const snap = () => queryClient.getQueryData<Snap>(['state']);
-export const ACCOUNTS = ['agents-accounts'];
+const ACCOUNTS = ['agents-accounts'];
 const aiKey = (value?: string) => ['codex', 'gemini', 'openrouter'].includes(value || '') ? value! : 'claude';
 const NAMES = (): Record<string, [string, string, string]> => ({ claude: [t('Claude'), t('Claude Code'), t('Claude')], codex: [t('Codex'), t('Codex'), 'ChatGPT'], gemini: [t('Gemini'), t('Gemini'), t('Google')], openrouter: [t('OpenRouter'), t('OpenRouter'), 'OpenRouter'] });
 const LIMITS = (): [string, string][] => [['five_hour', '5 hours'], ['seven_day', t('Week')], ['seven_day_opus', t('Week, Opus')], ['seven_day_sonnet', t('Week, Sonnet')]];
@@ -159,7 +159,7 @@ function Dialog({ close }: { close: () => void }) {
         {key.hasKey ? <div className="or-row"><button type="button" className="or-link bad" onClick={dropKey}>{t`Remove key`}</button></div> : null}
       </div>
       <p className="or-note">{t`The key stays encrypted on this computer and is never shown in a chat.`} <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">{t`Get a key`}</a></p>
-      {key.loggedIn ? <><h3 className="or-title">{t`Agents`}</h3><div className="or-group"><label className="or-row"><span>{t`Model`}</span><Picker id="acct-ormodel" compact label={t`Model`} value={chosen} onChange={model} items={[{ value: '', label: t('Claude Sonnet, latest') }, ...models.map(item => ({ value: item.id, label: item.label }))]} /></label></div>
+      {key.loggedIn ? <><h3 className="or-title">{t`Agents`}</h3><div className="or-group"><label className="or-row"><span>{t`Model`}</span><ModelPick id="acct-ormodel" compact ai="openrouter" aiLabel={t('OpenRouter')} value={chosen} models={models} error={snap()?.choices?.providers?.openrouter?.modelsError} lead={[{ value: '', label: t('Claude Sonnet, latest') }]} onChange={model} /></label></div>
         <p className="or-note">{t`Claude models work best. Other models may not handle every tool.`}</p></> : null}
     </>;
   };

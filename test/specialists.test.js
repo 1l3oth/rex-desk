@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { temporary } from './helpers.js';
+import { listClaudeModels, temporary } from './helpers.js';
 
 function setup() {
   const projects = temporary('projects'), directory = path.join(projects, 'shop');
@@ -53,7 +53,7 @@ test('rename moves the card; duplicate copies the rules under a new name', () =>
 });
 
 test('editing a specialist updates its rules and model; removing deletes the card', () => {
-  const { desk } = setup();
+  const { desk, store } = setup(); listClaudeModels(store);
   const agent = desk.specialists.create({ name: 'Shopkeeper', projectSlug: 'shop' });
   const updated = desk.specialists.update(agent.id, { rules: 'Ask before schema changes.', model: 'Opus 5.5' });
   assert.equal(updated.model, 'claude-opus-5-5', 'a typed model name becomes the listed id');
