@@ -1,7 +1,7 @@
 // Publishes Rex Desk to the downloads bucket, each system (Windows, Mac, Linux) on its own.
 //   <channel>/latest-<system>.json   the version that system has now; its installed apps read it
 //   <channel>/latest.json            worked out from those files, for apps up to 0.0.216 and the download page
-//   releases/<version>/              the installers of stable; those of beta are in beta/ there, so one channel never replaces a file the other names
+//   releases/<version>/              the installers; each other channel has its own folder in there, so none replaces a file another names
 // Usage: node scripts/release-desktop.mjs --files <folder> [--system windows|macos|linux] [--channel stable|beta] [--notes "What changed"] [--out <folder>] [--upload] [--force] [--keep <n>]
 //        node scripts/release-desktop.mjs --check --system <system> --version <version> [--channel ...]   may this system still get this version?
 //        node scripts/release-desktop.mjs --notes-only --version <version> --notes "..." [--system ...] [--channel ...]
