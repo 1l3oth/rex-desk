@@ -14,4 +14,14 @@ $shape.ScaledWidth = $decoder.PixelWidth * 2; $shape.ScaledHeight = $decoder.Pix
 $bitmap = Wait-For ($decoder.GetSoftwareBitmapAsync('Bgra8', 'Premultiplied', $shape, 'IgnoreExifOrientation', 'DoNotColorManage')) ([Windows.Graphics.Imaging.SoftwareBitmap])
 $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language 'en-US'))
 if (-not $engine) { throw 'Windows has no English text reader here.' }
-(Wait-For ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])).Lines | ForEach-Object { $_.Text }
+$lines = (Wait-For ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])).Lines
+$lines | ForEach-Object { $_.Text }
+# The reader can take a page for columns and cut a line in two, so the words are also joined by the row they stand on.
+$rows = @()
+foreach ($word in ($lines | ForEach-Object { $_.Words })) {
+  $box = $word.BoundingRect; $middle = $box.Y + $box.Height / 2
+  $row = $rows | Where-Object { [Math]::Abs($_.Middle - $middle) -lt [Math]::Max($_.Height, $box.Height) / 2 } | Select-Object -First 1
+  if (-not $row) { $row = [pscustomobject]@{ Middle = $middle; Height = $box.Height; Words = @() }; $rows += $row }
+  $row.Words += [pscustomobject]@{ X = $box.X; Text = $word.Text }
+}
+$rows | ForEach-Object { ($_.Words | Sort-Object X | ForEach-Object { $_.Text }) -join ' ' }

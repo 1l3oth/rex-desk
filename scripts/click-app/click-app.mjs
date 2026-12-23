@@ -12,7 +12,7 @@ const { values: given } = parseArgs({ options: { app: { type: 'string' }, out: {
 const system = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
 const out = path.resolve(given.out), work = path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'click-app');
 for (const folder of [out, work]) mkdirSync(folder, { recursive: true });
-const note = path.join(work, 'note.txt').replaceAll('\\', '/'), INSIDE = 'This file was opened by the click test.', ANSWER = 'Hello from the stand-in AI.';
+const note = path.join(work, 'demo-note.txt').replaceAll('\\', '/'), INSIDE = 'This file was opened by the click test.', ANSWER = 'Hello from the stand-in AI.';
 writeFileSync(note, `${INSIDE}\n`);
 
 const steps = [], calls = [];
