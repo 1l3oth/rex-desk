@@ -59,6 +59,20 @@ test('a project kept out of the cloud: its chats skip the cloud, the card stays 
   } finally { await close(); }
 });
 
+test('schedules follow the cloud setting of their agent', async () => {
+  const { store, desk, writes, agent, close } = setup(), rows = () => writes.filter(item => item.args.includes('schedmsg')).map(item => `${item.sql.split(' ')[0]} ${item.args.find(arg => /^s\d$/.test(arg))}`);
+  try {
+    agent('a1'); agent('other', { projectSlug: 'web' });
+    const save = (id, agentId, text = 'Round') => store.put('schedmsg', id, { id, agentId, text, on: true });
+    save('s1', 'a1'); save('s2', 'other'); assert.deepEqual(rows(), ['INSERT s1', 'INSERT s2']);
+    writes.length = 0; desk.projectRules.set('shop', { noCloud: true }); assert.deepEqual(rows(), ['DELETE s1']);
+    writes.length = 0; save('s1', 'a1', 'Changed'); save('s2', 'other', 'Changed'); assert.deepEqual(rows(), ['INSERT s2']); assert.equal(store.get('schedmsg', 's1').text, 'Changed');
+    // The setting was made with a version before this one.
+    writes.length = 0; store.put('cloudkept', 'a1', { id: 'a1', at: '2026-12-01T00:00:00.000Z', removed: 1 }); desk.projectRules.sweep(); desk.projectRules.sweep(); assert.deepEqual(rows(), ['DELETE s1'], 'once');
+    writes.length = 0; desk.projectRules.set('shop', { noCloud: false }); assert.deepEqual(rows(), ['INSERT s1']);
+  } finally { await close(); }
+});
+
 test('a project that runs only on its computer: its agent never starts elsewhere and cannot be moved', async () => {
   const { store, desk, agent, close } = setup();
   try {

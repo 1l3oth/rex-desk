@@ -47,7 +47,7 @@ export class ProjectRules {
     for (const agent of this.store.list('specialist')) {
       if (agent.kind === 'main') continue;
       const done = this.store.get('cloudkept', agent.id);
-      if (agent.noCloud && !done) { const result = cloud.forget(agent.id); this.store.put('cloudkept', agent.id, { id: agent.id, at: now(), removed: result.removed }); }
+      if (agent.noCloud && !done?.schedules) { const result = cloud.forget(agent.id); this.store.put('cloudkept', agent.id, { id: agent.id, at: now(), removed: result.removed, schedules: true }); }
       else if (!agent.noCloud && done) { this.store.delete('cloudkept', agent.id); cloud.restoreAgent(agent.id); }
     }
   }

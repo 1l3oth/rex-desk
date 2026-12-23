@@ -173,7 +173,7 @@ export class TursoSync {
     const drop = (kind, id) => { removed += 1; this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); if (SHARED.has(kind)) this.enqueue('DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=? AND id=?', [this.workspace, kind, id]); };
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     this.store.transaction(() => {
-      for (const kind of ['chatcopy', 'peercmd', 'chatfile']) for (const item of this.store.list(kind)) if (item.agentId === agentId) drop(kind, item.id);
+      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg']) for (const item of this.store.list(kind)) if (item.agentId === agentId) drop(kind, item.id);
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) drop(kind, item.id);
       for (const run of runs) {
         drop('run', run.id); this.enqueue('DELETE FROM rex_events WHERE workspace=? AND run_id=?', [this.workspace, run.id]);
@@ -219,7 +219,7 @@ export class TursoSync {
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     this.store.transaction(() => {
       for (const run of runs) { this.record('run', run.id, run); sent += 1; for (const row of this.store.db.prepare('SELECT * FROM events WHERE run_id=? ORDER BY sequence').all(run.id)) this.event(row); }
-      for (const kind of ['chatcopy', 'peercmd', 'chatfile']) for (const item of this.store.list(kind)) if (item.agentId === agentId) { this.record(kind, item.id, item); sent += 1; }
+      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg']) for (const item of this.store.list(kind)) if (item.agentId === agentId) { this.record(kind, item.id, item); sent += 1; }
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) { this.record(kind, item.id, item); sent += 1; }
     });
     this.schedule(); void this.files.run?.(); return { sent };

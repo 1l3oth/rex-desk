@@ -303,7 +303,7 @@ export class Store extends EventEmitter {
     if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
-    if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);
+    if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile' || kind === 'schedmsg') return this.privateAgent(value.agentId);
     if (kind === 'pin') return Boolean(value.agentId) && this.privateAgent(value.agentId);
     if (kind === 'agentnote' || kind === 'agentnotehist') return value.agentId === 'main' || this.privateAgent(value.agentId);
     // A private agent's memory never leaves this computer; Rex Agent's memory follows the person to every computer.
