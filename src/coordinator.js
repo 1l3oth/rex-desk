@@ -87,6 +87,7 @@ import { branchName, branchNameFromCli, isMostlyEnglish, sentenceCase } from './
 import { seedFlowWorktree, runtimeProfile } from './flow-runtime.js';
 import { assessRisk, automaticPrAllowed } from './risk.js';
 import { pullLiveCheckout } from './live-checkout.js';
+import { pushProblem } from './push-problem.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
 import { hideTelegramTag, TURN_FAILED } from './telegram.js';
@@ -2676,7 +2677,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const plan = await this.publishChecks(run, targetBranch); run = this.run(runId);
     if (direct) {
       try { await git(run.worktree, ['push', 'origin', `HEAD:refs/heads/${plan.target}`]); }
-      catch (error) { throw new Error(/non-fast-forward|rejected|fetch first/i.test(String(error.message)) ? `${plan.target} has commits this branch does not have. Rebase onto origin/${plan.target} (git fetch, then git rebase origin/${plan.target}), then push again.` : String(error.message).split('\n')[0]); }
+      catch (error) { throw new Error(pushProblem(error, plan.target)); }
       const pushed = { url: '', target: plan.target, head: plan.target, direct: true, commits: plan.commits.length, fingerprint: plan.fingerprint, createdAt: now() };
       this.patchRun(runId, { state: 'published', targetBranch: plan.target, pullRequests: [...this.pullRequests(run), pushed] });
       this.message(runId, `Pushed ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'} straight to ${plan.target}, without a pull request.`);
@@ -2688,7 +2689,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const head = plan.rebuild ? await this.rebuildForTarget(run, plan) : { branch: run.branch, worktree: run.worktree };
     try {
       // A rebuilt branch is cut afresh each time, so after its earlier pull request was merged or closed it no longer fast-forwards.
-      await git(head.worktree, ['push', '-u', ...(head.temporary ? ['--force'] : []), 'origin', head.branch]);
+      await git(head.worktree, ['push', '-u', ...(head.temporary ? ['--force'] : []), 'origin', head.branch]).catch(error => { throw new Error(pushProblem(error, head.branch)); });
       const task = this.task(run.taskId);
       const file = path.join(this.evidence.directory(runId), `pull-request-${slug(plan.target, 40)}.md`);
       if (run.adoptedFrom) writeFileSync(file, `${body || ''}\n`); else writeFileSync(file, `${body || run.summary || ''}\n${run.verification?.command ? `\nVerification: ${run.verification.command}\nResult: passed` : ''}\nTask: ${task.sourceName} ${task.externalId}\n${head.branch === run.branch ? '' : `\nThis branch was cut from ${plan.target} and holds only this run's ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'}.\n`}\nRecordings and test output are available in Rex Desk on this computer.\n`);

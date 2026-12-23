@@ -12,6 +12,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema, isInitializeRequest } fr
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { resolveCommand } from '../src/processes.js';
+import { gitLimit } from '../src/processes.js';
 import { codexDeskConnection, codexMcpServers } from '../src/codex.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,6 +56,11 @@ test('the token value is never in the server table (the thread-config payload) -
   assert.equal(entry.required, true);
   assert.ok(!JSON.stringify(servers).includes(token), 'token value absent from the whole mcp_servers payload');
   assert.ok(!entry.args.some(argument => argument.includes(token)), 'token not on the command line');
+});
+
+test('Codex waits for a Rex Desk tool as long as Claude does: a push with the project\'s own checks takes up to 20 minutes', () => {
+  const desk = codexDeskConnection({ token: 't', mcpUrl: URL_HERE }), entry = codexMcpServers(desk, { other: { command: 'x' } }, desk.env);
+  assert.equal(entry[desk.serverName].tool_timeout_sec, 86400); assert.ok(entry[desk.serverName].tool_timeout_sec * 1000 > gitLimit(['push'])); assert.equal(entry.other.tool_timeout_sec, undefined, 'other servers keep their own limit');
 });
 
 test('the desk server is added last and extraMcp can never take its name or overwrite it', () => {

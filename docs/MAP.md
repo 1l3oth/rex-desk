@@ -80,6 +80,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/stdio.js`: MCP over stdin and stdout, passed on to the running desk
 - `src/toolbox.js`: `desk_find` and `desk_run`: the person's other MCP tools and skills
 - `src/processes.js`: running programs (finds claude, codex and gh in their install folders when PATH is stale), git helpers, making worktrees, free ports
+- `src/push-problem.js`: why a git push failed, in one line for the person
 - `src/headless.js`: starts programs with no console window on Windows
 - `src/stall-watch.js`: logs every freeze over 2 seconds with what the server was doing
 - `src/keep-alive.js`: keeps idle local connections open so agent tool calls are not reset
@@ -243,7 +244,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/autostart.js`: starts at Windows sign-in
 - `src/awake.js`: keeps the computer awake
 - `src/monitor.js`: Memory page: running programs
-- `src/open-default.js`: opens a file or link in its usual program
+- `src/open-default.js`: opens a file or link in its usual program, and shows a file selected in its folder
 - `src/dev-setup.js`: development switch that skips setup
 - `src/anywhere.js`: removes leftover Jev startup entries
 

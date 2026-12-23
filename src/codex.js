@@ -30,11 +30,14 @@ export function appServerEnvironment(env = process.env) {
 const uniqueId = () => randomBytes(9).toString('hex');
 
 // Per-run unguessable server and token names: Codex deep-merges same-named server tables, so a fixed name could be overwritten.
+// Codex gives up on a tool after a minute by default. A push runs the project's own checks and an approval waits for the person, so Rex Desk's own
+// tools get a day, as with Claude (MCP_TOOL_TIMEOUT in runners.js) and in stdio.js.
+const TOOL_SECONDS = 86400;
 export function codexDeskConnection({ agentEnv = {}, token = '', mcpUrl = '', node = process.execPath, root = packageRoot } = {}) {
   const tokenVar = `REX_DESK_TOKEN_${uniqueId().toUpperCase()}`;
   const serverName = `rex_desk_${uniqueId()}`;
   const env = { ...codexEnvironment(agentEnv), REX_DESK_URL: mcpUrl || '', REX_DESK_TOKEN_VAR: tokenVar, [tokenVar]: token || '' };
-  const server = mcpUrl ? { command: node, args: [path.join(root, 'src', 'stdio.js')], env_vars: ['REX_DESK_URL', 'REX_DESK_TOKEN_VAR', tokenVar], required: true } : null;
+  const server = mcpUrl ? { command: node, args: [path.join(root, 'src', 'stdio.js')], env_vars: ['REX_DESK_URL', 'REX_DESK_TOKEN_VAR', tokenVar], required: true, tool_timeout_sec: TOOL_SECONDS } : null;
   const shellEnvironmentPolicy = { exclude: ['REX_DESK_TOKEN*', 'REX_AGENT_TOKEN', tokenVar] };
   return { tokenVar, serverName, server, env, shellEnvironmentPolicy };
 }
