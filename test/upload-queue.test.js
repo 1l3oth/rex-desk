@@ -12,7 +12,7 @@ const URL_ = 'libsql://rex-queue.example.invalid', until = async (check, why, ms
 // A desk joined to a fake cloud. slow says, for the statements of one write, how the cloud answers: '' takes it, a text is the error.
 async function desk(t, slow = () => '', options = {}) {
   const lines = [], sizes = [], turso = fakeTurso(), store = new Store(temporary('queue'));
-  const clientFactory = connection => { const client = turso.clientFactory(connection); return { ...client, async batch(statements, mode) { const why = slow(statements, connection); if (typeof statements[0] !== 'string' && /INSERT INTO rex_(shared|records|chat|events)/.test(statements[0].sql)) sizes.push({ rows: statements.length, bytes: JSON.stringify(statements.map(one => one.args)).length, ok: !why }); if (why) throw new Error(why); try { return await client.batch(statements, mode); } finally { options.answered?.(); } } }; };
+  const clientFactory = connection => { const client = turso.clientFactory(connection); return { ...client, async execute(one) { await options.pause?.(); const why = slow([one], connection); if (why) throw new Error(why); return client.execute(one); }, async batch(statements, mode) { await options.pause?.(); const why = slow(statements, connection); if (typeof statements[0] !== 'string' && /INSERT INTO rex_(shared|records|chat|events)/.test(statements[0].sql)) sizes.push({ rows: statements.length, bytes: JSON.stringify(statements.map(one => one.args)).length, ok: !why }); if (why) throw new Error(why); try { return await client.batch(statements, mode); } finally { options.answered?.(); } } }; };
   store.cloud = new TursoSync(store, { clientFactory, retryMs: 3600000, queue: { log: line => lines.push(line) }, ...options });
   await store.cloud.connect({ url: URL_, authToken: 'secret-key-1' });
   t.after(async () => { await store.cloud.close(); store.close(); });
@@ -44,6 +44,63 @@ test('a change that waits aside does not bring back what was deleted after it', 
   put(d, 'bad', { text: 'poison' }); put(d, 'kept', { text: 'poison' }); put(d, 'fine'); await d.cloud.flush(); assert.equal(d.waiting(), 4);
   d.cloud.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id IN (?)', [d.cloud.workspace, 'task', 'local:bad']); await d.cloud.flush(); assert.equal(d.waiting(), 3);
   block = false; d.store.db.exec('UPDATE cloud_queue SET held=1 WHERE held IS NOT NULL'); await d.cloud.flush(); assert.equal(d.waiting(), 0); assert.equal(d.value('bad'), null); assert.ok(d.value('kept'));
+});
+
+const tasks = d => d.count("SELECT COUNT(*) n FROM rex_records WHERE kind='task' AND value NOT LIKE '%poison%'");
+const again = d => d.store.db.exec('UPDATE cloud_queue SET held=1 WHERE held IS NOT NULL');
+
+test('three and more changes in a row that never go through do not hold up the good ones behind them', async t => {
+  const d = await desk(t, statements => (JSON.stringify(statements).includes('poison') ? 'SQLite error: row too big' : ''));
+  for (const id of ['x', 'y', 'z']) put(d, id, { text: 'poison' }); for (let at = 0; at < 50; at++) put(d, `t${at}`);
+  await d.cloud.flush(); assert.equal(tasks(d), 50, 'all good ones in one go'); assert.equal(d.waiting(), 6, 'the bad ones are kept'); assert.equal(d.cloud.state, 'connected');
+});
+
+test('many bad changes, in a row and between good ones: every good one goes up, and every bad one is kept', async t => {
+  const d = await desk(t, statements => (JSON.stringify(statements).includes('poison') ? 'SQLite error: row too big' : ''));
+  for (let at = 0; at < 100; at++) put(d, `bad${at}`, { text: 'poison' }); for (let at = 0; at < 90; at++) put(d, `t${at}`, at % 3 ? {} : { text: 'poison' });
+  let goes = 0; do { await d.cloud.flush(); goes++; } while (tasks(d) < 60 && goes < 6);
+  t.diagnostic(`${goes} goes`); assert.equal(tasks(d), 60); assert.ok(goes <= 5, `${goes} goes`); assert.equal(d.waiting(), 260);
+});
+
+test('a record that is edited again and again while it cannot go up is told all the same', async t => {
+  const d = await desk(t, statements => (JSON.stringify(statements).includes('poison') ? 'SQLite error: row too big' : ''));
+  for (let at = 0; at < 4; at++) { put(d, 'bad', { text: 'poison', at }); await d.cloud.flush(); }
+  assert.equal(d.cloud.status().stuck, 2); put(d, 'bad', { text: 'poison', at: 9 }); assert.equal(d.cloud.status().stuck, 2, 'the new edit keeps the count');
+  put(d, 'bad', { text: 'fine' }); await d.cloud.flush(); assert.equal(d.waiting(), 0); assert.equal(d.cloud.status().stuck, 0);
+});
+
+test('an edit made while the failing one is on its way keeps the count too', () => {
+  const queue = new UploadQueue(new DatabaseSync(':memory:')), sql = 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value';
+  queue.add('u', sql, ['w', 'k', 'a', '1']); const sent = queue.get('SELECT * FROM cloud_queue WHERE sequence>0').get(); queue.add('u', sql, ['w', 'k', 'a', '2']); queue.aside('u', { ...sent, tries: 2 });
+  assert.equal(queue.stuck('u'), 1); assert.equal(queue.due('u'), true, 'and goes up at once');
+});
+
+test('a change that was set aside does not go up behind a half-done clean-up that covers it', async t => {
+  let block = true, stretches = 0, d; d = await desk(t, statements => {
+    if (block && JSON.stringify(statements).includes('poison')) return 'SQLite error: row too big';
+    if (/^DELETE FROM rex_events/.test(statements[0].sql || '') && ++stretches === 3) { block = false; again(d); } return '';
+  });
+  const old = d.turso.remote.prepare("INSERT INTO rex_events(workspace,sequence,run_id,kind,visible,value,created_at) VALUES(?,?,'r','message',1,'x','2020-01-01')"); d.turso.remote.exec('BEGIN'); for (let at = 1; at <= 40000; at++) old.run(d.cloud.workspace, -at); d.turso.remote.exec('COMMIT');
+  const sql = 'INSERT INTO rex_events(workspace,sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,sequence) DO UPDATE SET value=excluded.value';
+  d.cloud.enqueue(sql, [d.cloud.workspace, 7, 'r', 'message', 1, 'poison', '2020-01-01']); d.cloud.enqueue(sql, [d.cloud.workspace, 8, 'r', 'message', 1, 'poison', '2030-01-01']); put(d, 'fine'); await d.cloud.flush(); assert.equal(d.waiting(), 2);
+  d.cloud.enqueue("DELETE FROM rex_events WHERE workspace=? AND created_at < ? AND kind IN (?)", [d.cloud.workspace, '2026-01-01', 'message']); await d.cloud.flush(); await d.cloud.flush();
+  assert.ok(stretches > 3); assert.equal(d.count('SELECT COUNT(*) n FROM rex_events WHERE sequence<8'), 0, 'nothing of the removed comes back'); assert.equal(d.count('SELECT COUNT(*) n FROM rex_events WHERE sequence=8'), 1, 'what it does not cover goes up'); assert.equal(d.waiting(), 0);
+});
+
+test('closing takes 5 seconds at most with a slow cloud, also while it is still connecting, and loses nothing', async t => {
+  let ms = 0; const pause = () => new Promise(resolve => { setTimeout(resolve, ms); }), late = []; const caught = error => late.push(error); process.on('unhandledRejection', caught); t.after(() => process.off('unhandledRejection', caught));
+  const make = async before => {
+    const turso = fakeTurso(), store = new Store(temporary('queue-close')), clientFactory = connection => { const client = turso.clientFactory(connection); return { ...client, async batch(...all) { await pause(); return client.batch(...all); }, async execute(one) { await pause(); return client.execute(one); } }; };
+    store.cloud = new TursoSync(store, { clientFactory, retryMs: 3600000, queue: { log() {} } }); ms = 0; await store.cloud.connect({ url: URL_, authToken: 'k' }); store.cloud.queue.pace = { rows: 1, bytes: 4096 }; store.cloud.queue.faster = () => {};
+    for (let at = 0; at < 40; at++) store.put('task', `local:t${at}`, { id: `local:t${at}`, title: 't' });
+    ms = 1000; before(store.cloud); const start = performance.now(); await store.cloud.close(); const took = performance.now() - start;
+    const left = store.db.prepare('SELECT args FROM cloud_outbox').all().map(row => row.args).join('\n'); store.close();
+    for (let at = 0; at < 40; at++) assert.ok(left.includes(`"local:t${at}"`) || turso.remote.prepare("SELECT 1 FROM rex_records WHERE id=?").get(`local:t${at}`), `t${at} is up or waits`);
+    return took;
+  };
+  const sending = await make(cloud => { void cloud.flush(); }), connecting = await make(cloud => { cloud.ready = false; void cloud.open(); });
+  await new Promise(resolve => { setTimeout(resolve, 2500); }); t.diagnostic(`${Math.round(sending)} and ${Math.round(connecting)} ms`);
+  assert.ok(sending < 5500 && connecting < 5500, `${sending} and ${connecting} ms`); assert.deepEqual(late, [], 'nothing goes on with a closed desk');
 });
 
 test('a cloud that answers nothing sets nothing aside: all changes wait and go up later', async t => {

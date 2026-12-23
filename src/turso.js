@@ -10,7 +10,7 @@ import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, requestLimit } from './upload-queue.js';
 export { FULL };
-const SPACE_MS = 30 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000;
+const CLOSE_MS = 5000, SPACE_MS = 30 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000;
 import { development } from './folders.js';
 
 const DEV_CLOUD_OFF = 'This is a development copy of Rex Desk, so cloud backup is off. Start it with REX_DEV_CLOUD=1 to use a cloud database.';
@@ -260,17 +260,21 @@ export class TursoSync {
     else if (!this.account.signedIn) { this.error = 'The cloud database no longer accepts its key. Your changes wait on this computer. Connect it again with a new key.'; this.notify(); }
   }
   open() {
-    if (!this.enabled || this.closed) return Promise.resolve(this.status());
+    if (this.closed) return Promise.resolve(null);
+    if (!this.enabled) return Promise.resolve(this.status());
     this.opening ||= this.connectNow().finally(() => { this.opening = null; });
     return this.opening;
   }
   retry() { if (this.closed) return Promise.resolve(); this.tellStill(); return this.ready && !this.account.due(this.connection) ? this.flush() : this.open(); }
+  // The desk may close at any await here (close() waits only a moment): from then on nothing of the desk is touched any more.
   async connectNow() {
     if (this.flushing) await this.flushing;
+    if (this.closed) return null;
     if (this.account.due(this.connection, { failing: ['offline', 'connecting'].includes(this.state) && !this.ready })) {
       const authToken = await this.account.freshKey();
       if (authToken) { this.connection = { ...this.connection, authToken }; writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 }); }
     }
+    if (this.closed) return null;
     this.state = 'connecting'; this.notify();
     try {
       this.client?.close();
@@ -299,20 +303,21 @@ export class TursoSync {
       for (const table of ['rex_shared', 'rex_presence']) await this.client.execute({ sql: `UPDATE ${table} SET workspace=? WHERE workspace IS NULL AND node IN (?, ?)`, args: [this.workspace, this.store.nodeId, this.workspace] }).catch(() => {});
       if (this.store.auth?.kdf) await this.client.batch([{ sql: 'INSERT INTO rex_workspaces(workspace,name,kdf,sealed_key,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET name=excluded.name,kdf=excluded.kdf,sealed_key=excluded.sealed_key,updated_at=excluded.updated_at',
         args: [this.workspace, this.store.auth.name, JSON.stringify(this.store.auth.kdf), this.store.auth.sealedKey, new Date().toISOString()] }], 'write');
+      if (this.closed) return null;
       const pending = existsSync(this.pendingRestore);
       if ((this.store.fresh || pending) && !existsSync(this.marker)) {
         if (!pending) writeFileSync(this.pendingRestore, new Date().toISOString(), { mode: 0o600 });
-        await this.restoreIfAvailable();
+        await this.restoreIfAvailable(); if (this.closed) return null;
         rmSync(this.pendingRestore, { force: true });
       }
       const marker = existsSync(this.marker) ? JSON.parse(readFileSync(this.marker, 'utf8')) : null;
       if (marker?.url !== this.connection.url || marker?.workspace !== this.workspace) this.seed();
       this.ready = true; this.error = '';
-      await this.flush();
+      await this.flush(); if (this.closed) return null;
       if (this.state === 'connected') writeFileSync(this.marker, JSON.stringify({ url: this.connection.url, workspace: this.workspace }), { mode: 0o600 });
       if (this.state === 'connected' && this.restoring) { this.restoring = false; void this.files.restoreMissing().then(result => { this.files.lastRestored = result.restored; if (result.restored) this.notify?.(); }, error => { this.files.error = String(error.message || error); }).finally(() => { if (this.state === 'connected') void this.files.run(); }); }
       else if (this.state === 'connected') void this.files.run();
-    } catch (error) { this.ready = false; this.fail(error); }
+    } catch (error) { if (this.closed) return null; this.ready = false; this.fail(error); }
     if (!this.retryTimer && !this.closed) { this.retryTimer = setInterval(() => void this.retry(), this.retryMs); this.retryTimer.unref(); }
     void this.checkSpace();
     if (!this.spaceTimer && !this.closed) { this.spaceTimer = setInterval(() => void this.checkSpace(), SPACE_MS); this.spaceTimer.unref(); }
@@ -431,7 +436,8 @@ export class TursoSync {
   }
   async flush() {
     if (this.flushing) return this.flushing;
-    if (!this.ready || this.closed) return this.status();
+    if (this.closed) return null;
+    if (!this.ready) return this.status();
     this.flushing = (async () => {
       await Promise.resolve();
       try {
@@ -493,13 +499,13 @@ export class TursoSync {
     this.notify();
     return this.status();
   }
+  // At most CLOSE_MS in all, however slow the cloud is. What is not up by then stays in the queue, also what was on its way: it is sent again.
   async close() {
-    clearTimeout(this.timer); clearInterval(this.retryTimer); clearInterval(this.filesTimer); clearTimeout(this.files.soonTimer);
-    if (this.files.running) await this.files.running.catch(() => {});
-    if (this.opening) await this.opening;
-    this.closing = Date.now() + 5000; clearTimeout(this.renewing);
-    let rest; if (this.ready) await Promise.race([this.flush(), new Promise(resolve => { rest = setTimeout(resolve, 8000); })]); clearTimeout(rest);
-    if (this.ready && this.client) await Promise.race([this.client.execute({ sql: 'UPDATE rex_presence SET at=0 WHERE node=? AND workspace=?', args: [this.store.nodeId, this.workspace] }).catch(() => {}), new Promise(resolve => setTimeout(resolve, 3000))]);
+    const until = Date.now() + CLOSE_MS; this.closing = until - 1500;
+    clearTimeout(this.timer); clearTimeout(this.renewing); clearInterval(this.retryTimer); clearInterval(this.filesTimer); clearTimeout(this.files.soonTimer);
+    const within = async (work, end) => { let timer; await Promise.race([Promise.resolve(work).catch(() => {}), new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, end - Date.now())); })]); clearTimeout(timer); };
+    await within((async () => { await this.files.running?.catch(() => {}); await this.opening; if (this.ready) await this.flush(); })(), until - 1000);
+    if (this.ready && this.client) await within(this.client.execute({ sql: 'UPDATE rex_presence SET at=0 WHERE node=? AND workspace=?', args: [this.store.nodeId, this.workspace] }), until);
     this.closed = true;
     clearInterval(this.retryTimer); clearInterval(this.spaceTimer); clearInterval(this.filesTimer);
     this.retryTimer = this.spaceTimer = this.filesTimer = null;

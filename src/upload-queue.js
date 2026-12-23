@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const MB = 1024 * 1024, MOST = { rows: 200, bytes: 2 * MB }, START = { rows: 50, bytes: MB };
 const WAITS = [60000, 10 * 60000, 3600000, 6 * 3600000, 24 * 3600000];
-const FAST_MS = 2000, SLOW_MS = 8000, SLICE_MS = 12, WINDOW = 2000, WIDEST = 200000;
+const FAST_MS = 2000, SLOW_MS = 8000, SLICE_MS = 12, MOST_ASIDE = 60, WINDOW = 2000, WIDEST = 200000;
 export const FULL = /size limit|SQLITE_FULL|database or disk is full|storage (quota|limit)|exceeded.*(storage|size)|writes? (are|is) blocked|write operations are forbidden/i;
 export const REJECTED = /HTTP status 40[13]\b|unauthori[sz]ed|\bjwt\b|(auth\w*|token|key)\b.{0,30}\b(invalid|expired|revoked|rejected)|(invalid|expired|revoked) (auth\w* )?(token|key)/i;
 export const NO_NETWORK = /fetch failed|network|ENOTFOUND|EAI_AGAIN|ECONN|ENET|EHOST|socket|offline|HTTP status 429/i;
@@ -72,11 +72,14 @@ export class UploadQueue {
   write(work) { const own = !this.db.isTransaction; if (own) this.db.exec('BEGIN IMMEDIATE'); try { work(); if (own) this.db.exec('COMMIT'); } catch (error) { if (own) this.db.exec('ROLLBACK'); throw error; } }
   add(destination, sql, args) {
     this.write(() => {
-      const about = markOf(sql, args), text = JSON.stringify(args);
-      if (about.mark) for (const row of this.get("SELECT sequence FROM cloud_queue WHERE destination=? AND mark=? AND (v='' OR v<?)").all(destination, about.mark, about.v)) this.forget(row.sequence);
+      const about = markOf(sql, args), text = JSON.stringify(args); let tries = 0;
+      if (about.mark) for (const row of this.get("SELECT sequence, tries FROM cloud_queue WHERE destination=? AND mark=? AND (v='' OR v<?)").all(destination, about.mark, about.v)) { tries = Math.max(tries, Number(row.tries || 0)); this.forget(row.sequence); }
       // What still waits of a chat that is removed need not go up first.
       if (about.kind === 'run') for (const row of this.get('SELECT sequence FROM cloud_queue WHERE destination=? AND lane=? AND run=?').all(destination, about.lane, about.run)) this.forget(row.sequence);
-      this.note(Number(this.get('INSERT INTO cloud_outbox(destination,sql,args) VALUES(?,?,?)').run(destination, sql, text).lastInsertRowid), destination, about, Buffer.byteLength(text));
+      const sequence = Number(this.get('INSERT INTO cloud_outbox(destination,sql,args) VALUES(?,?,?)').run(destination, sql, text).lastInsertRowid);
+      this.note(sequence, destination, about, Buffer.byteLength(text));
+      // Sent at once, but the times this record did not get through still count: else one that is edited often would never be told.
+      if (tries) this.get('UPDATE cloud_queue SET tries=? WHERE sequence=?').run(tries, sequence);
     });
     this.since ||= Date.now();
   }
@@ -86,7 +89,7 @@ export class UploadQueue {
     return known + (this.unread ? Math.max(0, this.unread - Number(this.get('SELECT min(sequence) AS low FROM cloud_outbox').get().low || this.unread)) : 0);
   }
   // Changes that could not go up several times, while others did.
-  stuck(destination) { return Number(this.get('SELECT COUNT(*) AS total FROM cloud_queue WHERE destination=? AND held IS NOT NULL AND tries>=3').get(destination).total); }
+  stuck(destination) { return Number(this.get('SELECT COUNT(*) AS total FROM cloud_queue WHERE destination=? AND tries>=3').get(destination).total); }
   due(destination, now = Date.now()) { return Boolean(this.get('SELECT 1 FROM cloud_queue WHERE destination=? AND (held IS NULL OR held<=?) LIMIT 1').get(destination, now)); }
   remove(rows) { this.write(() => { for (const row of rows) this.forget(row.sequence); }); }
   // Looks at the queue of an older version, which holds the same record many times: only its newest state stays. In short slices, so the app stays quick, and it goes on where it was after a restart.
@@ -165,24 +168,39 @@ export class UploadQueue {
   }
   slower(by = 4) { this.pace = { rows: Math.max(1, Math.floor(this.pace.rows / by)), bytes: Math.max(4096, Math.floor(this.pace.bytes / by)) }; }
   // Set aside for a while, never dropped. A newer state of the same record takes its place as soon as there is one.
-  aside(row) {
-    const saved = this.get('SELECT tries FROM cloud_queue WHERE sequence=?').get(row.sequence); if (!saved) return;
+  aside(destination, row) {
+    const saved = this.get('SELECT tries FROM cloud_queue WHERE sequence=?').get(row.sequence);
+    // It was changed while it was on its way: the newer state goes up at once, and this time counts for it too.
+    if (!saved) { if (row.mark) this.get('UPDATE cloud_queue SET tries=max(COALESCE(tries,0),?) WHERE destination=? AND mark=?').run(Number(row.tries || 0) + 1, destination, row.mark); return; }
     const tries = Number(saved.tries || 0) + 1;
     this.get('UPDATE cloud_queue SET tries=?, held=? WHERE sequence=?').run(tries, Date.now() + WAITS[Math.min(tries, WAITS.length) - 1], row.sequence);
   }
-  // A delete went up while older changes of its table wait: those it covers go too, or they would bring back what was deleted.
-  overtaken(destination, rows) {
+  // Older changes of the same table that a delete covers need not go up any more, and later they would bring back what it removed.
+  // In short slices: thousands may wait.
+  async overtaken(destination, rows, stop = () => false) {
     for (const row of rows) {
       if (row.kind === 'row') continue;
-      for (const { sequence } of this.get("SELECT sequence FROM cloud_queue WHERE destination=? AND lane=? AND sequence<? AND kind='row'").all(destination, row.lane, row.sequence)) {
-        const one = this.get('SELECT sequence, sql, args FROM cloud_outbox WHERE sequence=?').get(sequence);
-        const [, table, columns, values] = /^INSERT INTO (\w+)\(([^)]*)\) VALUES(\([?,\d]*\))(?: ON|$)/.exec(one?.sql || '') || []; if (!table) continue;
-        const scratch = new DatabaseSync(':memory:');
-        try {
-          scratch.exec(`CREATE TABLE ${table}(${columns})`); scratch.prepare(`INSERT INTO ${table}(${columns}) VALUES${values}`).run(...JSON.parse(one.args));
-          if (scratch.prepare(row.sql).run(...JSON.parse(row.args)).changes) this.remove([one]);
-        } catch { /* the delete looks at something this change does not say: it stays */ } finally { scratch.close(); }
-      }
+      const older = this.get("SELECT sequence FROM cloud_queue WHERE destination=? AND lane=? AND sequence<? AND kind='row' ORDER BY sequence").all(destination, row.lane, row.sequence); if (!older.length) continue;
+      const scratch = new DatabaseSync(':memory:'), forms = new Map(), args = JSON.parse(row.args), read = this.get('SELECT sequence, sql, args FROM cloud_outbox WHERE sequence=?');
+      const covers = one => {
+        let form = forms.get(one.sql);
+        if (form === undefined) {
+          const [, table, columns, values] = /^INSERT INTO (\w+)\(([^)]*)\) VALUES(\([?,\d]*\))(?: ON|$)/.exec(one.sql) || [];
+          // A delete that looks at something this change does not say leaves it.
+          try { if (table) { scratch.exec(`DROP TABLE IF EXISTS ${table}; CREATE TABLE ${table}(${columns})`); form = { table, put: scratch.prepare(`INSERT INTO ${table}(${columns}) VALUES${values}`), drop: scratch.prepare(row.sql) }; forms.clear(); } } catch { form = null; }
+          forms.set(one.sql, form ||= null);
+        }
+        if (!form) return false;
+        try { form.put.run(...JSON.parse(one.args)); const covered = Number(form.drop.run(...args).changes) > 0; if (!covered) scratch.exec(`DELETE FROM ${form.table}`); return covered; } catch { return false; }
+      };
+      try {
+        for (let at = 0; at < older.length && !stop();) {
+          const until = performance.now() + SLICE_MS, gone = [];
+          do { const one = read.get(older[at++].sequence); if (one && covers(one)) gone.push(one); } while (at < older.length && performance.now() < until);
+          if (gone.length) this.remove(gone);
+          await breath();
+        }
+      } finally { scratch.close(); }
     }
   }
   timed(client, statements, ms) {
@@ -218,11 +236,14 @@ export class UploadQueue {
   // Sends everything that is due. Throws when the cloud itself is the trouble (no network, full, key refused); one bad change is set aside instead.
   async drain(client, destination, { stop = () => false, sent = () => {}, slow = () => {}, swept = () => {}, redact = text => text } = {}) {
     await this.tidy(stop);
-    const state = { from: { sync: 0, all: 0 }, sweeps: new Map(), behind: new Map(), runs: new Map(), skip: new Set() }, suspects = [];
+    const state = { from: { sync: 0, all: 0 }, sweeps: new Map(), behind: new Map(), runs: new Map(), skip: new Set() }, suspects = [], begun = new Set();
     // A delete that waits after failing still keeps the later changes it is about behind it.
-    const waiting = () => { for (const row of this.get("SELECT sequence, lane, kind, run FROM cloud_queue WHERE destination=? AND held>? AND kind IN ('delete','wide','run') ORDER BY sequence DESC").all(destination, Date.now())) if (row.kind === 'run') state.runs.set(`${row.lane} ${row.run}`, row.sequence); else state.behind.set(row.lane, row.sequence); };
+    const waiting = () => { for (const row of this.get("SELECT sequence, lane, kind, run FROM cloud_queue WHERE destination=? AND held>? AND kind IN ('delete','wide','run') ORDER BY sequence DESC").all(destination, Date.now())) if (row.kind === 'run') state.runs.set(`${row.lane} ${row.run}`, row.sequence); else state.behind.set(row.lane, Math.min(row.sequence, state.behind.get(row.lane) ?? Infinity)); };
+    // Asked when nothing got through: does the cloud answer at all?
+    const answers = () => limit.run(this.waits.many, () => client.execute({ sql: 'SELECT 1', args: [] })).then(() => true, () => false);
+    const putAside = () => { for (const row of suspects.splice(0)) this.aside(destination, row); waiting(); };
     waiting();
-    let last = null, misses = 0, moved = false;
+    let last = null, misses = 0, lost = 0, moved = false;
     while (!stop()) {
       await breath(); if (stop()) break;
       const rows = this.next(destination, state);
@@ -241,23 +262,29 @@ export class UploadQueue {
           if (away && !few) throw error;
           slow(error);
           if (!few) continue;
-          // One change alone failed. It is the change when another one gets through after it, the cloud when three in a row do not.
+          // One change alone failed. It is the change when another one gets through after it, or when three in a row fail and the
+          // cloud still answers a simple question. After very many in a row this go ends; the next one goes on behind them.
           suspects.push(full[0]); state.skip.add(full[0].sequence);
-          if (suspects.length >= 3) throw error;
+          if (suspects.length < 3) continue;
+          if (!await answers()) throw error;
+          if (stop()) return;
+          lost += suspects.length; putAside(); last = null;
+          if (lost >= MOST_ASIDE) throw error;
           continue;
         }
         if (stop()) return;
-        this.remove(full); moved = true; this.since = Date.now(); this.overtaken(destination, full); this.faster(performance.now() - start, full.length); last = null;
-        for (const row of suspects.splice(0)) this.aside(row);
+        this.remove(full); moved = true; this.since = Date.now(); this.faster(performance.now() - start, full.length); last = null; lost = 0;
+        if (suspects.length) putAside();
         try { sent(full); } catch {}
+        await this.overtaken(destination, full, stop); if (stop()) return;
       }
       const [, first] = state.sweeps.entries().next().value || [];
       if (!first) { if (rows.length) continue; break; }
       const start = performance.now(), group = this.together(destination, { ...first, ...this.get('SELECT done, top FROM cloud_queue WHERE sequence=?').get(first.sequence) }, state);
       const settled = () => { for (const row of group.rows) { state.sweeps.delete(row.sequence); state.runs.delete(`${row.lane} ${row.run}`); if (state.behind.get(row.lane) === row.sequence) state.behind.delete(row.lane); } state.from = { sync: 0, all: 0 }; };
       try {
+        if (first.kind !== 'run' && group.row && !begun.has(first.sequence)) { await this.overtaken(destination, [group.row], stop); if (stop()) return; begun.add(first.sequence); }
         if (await this.sweep(client, group)) {
-          if (first.kind !== 'run' && group.row) this.overtaken(destination, [group.row]);
           if (group.row) swept(group.row.sql); settled(); waiting();
         }
         misses = 0; moved = true;
@@ -267,13 +294,14 @@ export class UploadQueue {
         if (FULL.test(reason) || REJECTED.test(reason) || (NO_NETWORK.test(reason) && !TIMEOUT.test(reason))) throw error;
         // Not that wide again soon: every try that is cut off costs the full time.
         this.widest = Math.max(1, Math.floor(this.span / 2)); this.span = Math.max(1, Math.floor(this.span / 4));
-        if (++misses >= 4) { for (const row of group.rows) this.aside(row); settled(); waiting(); misses = 0; }
+        if (++misses >= 4) { for (const row of group.rows) this.aside(destination, row); settled(); waiting(); misses = 0; }
       }
     }
     // Nothing else to compare with: the change that failed alone waits too, unless the cloud was the trouble.
     if (last && suspects.length && !stop()) {
-      try { await limit.run(this.waits.many, () => client.execute({ sql: 'SELECT 1', args: [] })); } catch { throw last; }
-      for (const row of suspects) this.aside(row);
+      if (!await answers()) throw last;
+      if (stop()) return;
+      putAside();
     }
     // Nothing went up and something still waits: the line has not moved, also when what failed was set aside.
     if (!stop() && (moved || !this.due(destination, Infinity))) this.since = 0;
