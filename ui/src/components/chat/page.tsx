@@ -29,7 +29,7 @@ import { PhoneCard } from '../webpush';
 import { ClassicSide, useSideTab } from '../../classic/side';
 import { Terminal } from './activity';
 import { CloneStrip, cloneInfo } from './clones';
-import { BabysitPanel, openBabysit, turnOff, useBabysit } from './babysit';
+import { BabysitPill, openBabysit, turnOff, useBabysit } from './babysit';
 import { LiveWait } from './live-wait';
 import { keepCopy, readCopy } from '../../lib/last-desk';
 import { chatPath, placeAhead } from '../../lib/last-chat';
@@ -220,7 +220,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const avatar = clone ? <span className="ch-clone">{face}<span className="ch-shadow" title={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} aria-label={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} /></span> : face;
   const headEl = <ChatHead title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
     working={stopping} onStop={() => void stop()} onProfile={run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined} menu={menu}
-    app={inAppOf(run)} />;
+    pill={sitter ? <BabysitPill sitter={sitter} /> : null} app={inAppOf(run)} />;
   const ring = <ContextRing run={run} working={working} />;
   const banner = run.main ? <><SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /><PhoneCard /></> : null;
   const typingName = provider(run.provider);
@@ -233,7 +233,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
 
   return (
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
-      <Stage feature="chat" title={title} float head={headEl} banner={banner} members={sitter ? <BabysitPanel sitter={sitter} /> : null} feedRef={scroller} onScroll={onScroll}
+      <Stage feature="chat" title={title} float head={headEl} banner={banner} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
         side={agent ? <ClassicSide key={snap.kept ? 'kept' : 'desk'} snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => { if (usePanes.getState().side) togglePane('side'); }} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}
