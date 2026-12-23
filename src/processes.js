@@ -16,8 +16,9 @@ export function userBinPath(current = '', home = os.homedir(), exists = existsSy
 }
 if (process.platform !== 'win32') process.env.PATH = userBinPath(process.env.PATH);
 const newFolder = args => args[0] === 'worktree' && args[1] === 'add';
-// Filling a new folder with a whole project takes many minutes on a busy hard disk; every other command is short.
-export const gitLimit = args => (newFolder(args) ? 30 : 2) * 60000;
+// Filling a new folder with a whole project takes many minutes on a busy hard disk, and a push first runs the project's own
+// checks (its pre-push hook); every other command is short.
+export const gitLimit = args => (newFolder(args) ? 30 : args[0] === 'push' ? 20 : 2) * 60000;
 export async function git(cwd, args, { env, limit = gitLimit(args) } = {}) {
   try {
     const { stdout } = await exec('git', ['-C', cwd, ...args], { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: limit, ...(env ? { env: { ...process.env, ...env } } : {}) });

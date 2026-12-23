@@ -12,8 +12,9 @@ function project(dir) {
   return dir;
 }
 
-test('filling a new work folder gets 30 minutes, any other git command 2', () => {
+test('filling a new work folder gets 30 minutes, a push with the project\'s own checks 20, any other git command 2', () => {
   assert.equal(gitLimit(['worktree', 'add', '-b', 'x', 'folder', 'main']), 30 * 60000);
+  for (const args of [['push', 'origin', 'HEAD:refs/heads/dev'], ['push', '-u', '--force', 'origin', 'topic']]) assert.equal(gitLimit(args), 20 * 60000, args.join(' '));
   for (const args of [['status'], ['worktree', 'list'], ['worktree', 'remove', 'folder']]) assert.equal(gitLimit(args), 2 * 60000, args.join(' '));
 });
 
