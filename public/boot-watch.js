@@ -81,17 +81,27 @@
   }
   // A relay drop or a phone waking from sleep fails a check or two for a few seconds; only a longer silence is a stopped server.
   const STOPPED_AFTER_MS = 15000;
-  let downSince = 0, cover = null, note = null, stopped = false, asking = false;
+  let downSince = 0, cover = null, note = null, noteHome = null, stopped = false, asking = false;
   // The desk stays on screen, unsent text included; only this small line says the server is away.
+  // It stands in the page's own place for it (ui/src/components/desk-note.tsx), or in the corner when there is no page yet.
+  const placeNote = () => {
+    const home = document.querySelector('.note-slot') || document.body;
+    if (home === noteHome && note.isConnected !== false) return;
+    // In the window bar a click or Tab opens the whole sentence.
+    if (home.closest?.('.win-bar')) note.tabIndex = 0; else note.removeAttribute?.('tabindex');
+    home.append(note); noteHome = home;
+  };
   const showNote = () => {
     // The network is back but the desk is not: "No connection" would be wrong now.
     if (cover?.dataset.kind === 'offline') { cover.remove(); cover = null; }
-    if (note || cover) return;
-    note = document.createElement('p'); note.className = 'offline reconnecting'; note.setAttribute('role', 'status'); note.dataset.feature = 'reconnecting';
-    note.innerHTML = '<i class="of-dot" aria-hidden="true"></i>' + L('Rex Desk is not answering. Reconnecting…', 'Rex Desk មិនឆ្លើយតបទេ។ កំពុងភ្ជាប់ឡើងវិញ…', 'Rex Desk가 응답하지 않아요. 다시 연결하는 중…');
-    document.body.append(note);
+    if (cover) return;
+    if (note) { placeNote(); return; }
+    const full = L('Rex Desk is not answering. Reconnecting…', 'Rex Desk មិនឆ្លើយតបទេ។ កំពុងភ្ជាប់ឡើងវិញ…', 'Rex Desk가 응답하지 않아요. 다시 연결하는 중…');
+    note = document.createElement('div'); note.title = full; note.className = 'offline reconnecting'; note.setAttribute('role', 'status'); note.dataset.feature = 'reconnecting';
+    note.innerHTML = '<i class="of-dot" aria-hidden="true"></i><span class="of-text" aria-hidden="true">' + L('Reconnecting…', 'កំពុងភ្ជាប់ឡើងវិញ…', '다시 연결하는 중…') + '</span><span class="of-full">' + full + '</span>';
+    placeNote();
   };
-  const hideNote = () => { note?.remove(); note = null; };
+  const hideNote = () => { note?.remove(); note = noteHome = null; };
   // Over every window of the app, but under the strip that keeps an iPhone's clock readable (chat.css, 94).
   const showCover = (kind, html) => {
     if (cover?.dataset.kind === kind) return;

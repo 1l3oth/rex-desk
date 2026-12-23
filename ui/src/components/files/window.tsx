@@ -8,6 +8,7 @@ import { phone } from '../../lib/keyboard';
 import { markdown } from '../../lib/rich';
 import { useUi } from '../../lib/ui-store';
 import { askConfirm } from './confirm';
+import { usePhone } from '../controls';
 import { codeMirror, extOf } from './codemirror';
 
 export type FileKind = 'text' | 'markdown' | 'html' | 'csv' | 'image' | 'video' | 'audio' | 'pdf' | 'sheet' | 'doc' | 'binary' | string;
@@ -402,6 +403,17 @@ function Body() {
   );
 }
 
+export const showFiles = () => { undodge(); put({ shown: true }); remember(); };
+export const useHiddenFiles = () => useFiles(state => (state.shown ? 0 : state.tabs.length));
+// The way back to hidden files. A phone and a chat's own window have no room for it in a bar: there it is in "..." (chat/head.tsx).
+export function useFilesInBar() { const narrow = usePhone(), page = document.documentElement.classList; return page.contains('has-win-bar') || (!page.contains('embed') && !narrow); }
+export function FilesButton() {
+  const { tabs, shown } = useFiles();
+  if (shown || !tabs.length) return null;
+  const unsaved = tabs.filter(dirty).length;
+  return <button type="button" className="fw-pill" title={tabs.map(item => item.name).join(', ')} onClick={showFiles}><span className="fw-pill-w">{t('Files')}</span> <span className="fw-pill-n">{tabs.length}</span>{unsaved ? <span className="fw-dot" role="img" aria-label={t`${unsaved} not saved`} title={t`${unsaved} not saved`} /> : null}</button>;
+}
+
 export function FileWindow() {
   const { tabs, active, second, shown, big } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null), [, setAway] = useState(0), any = tabs.length > 0;
   // Follows the message box while the file is open. Opening another chat brings another box, so it is looked up again when the page changes.
@@ -422,14 +434,11 @@ export function FileWindow() {
     return () => { section.removeEventListener('pointerdown', undo, true); section.removeEventListener('pointerdown', startMove); section.removeEventListener('pointerdown', focusPane); section.removeEventListener('wheel', holdWheel); };
   }, [any]);
   if (!any) return null;
-  const unsaved = tabs.filter(dirty).length;
-  const pill = !shown ? <button type="button" className="fw-pill" title={tabs.map(item => item.name).join(', ')} onClick={() => { undodge(); put({ shown: true }); remember(); }}><span className="fw-pill-ic" aria-hidden="true">&lt;/&gt;</span>{t('Files')}<span className="fw-pill-n">{tabs.length}</span>{unsaved ? <span className="fw-dot" title={t`${unsaved} not saved`} /> : null}</button> : null;
   const away = dodgeOn(), act = (run: () => unknown) => () => { void Promise.resolve(run()).catch((error: Error) => toast(error.message, true)); };
   const closeMenu = (event: React.MouseEvent) => (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
   // On the page body, not in the app frame: the frame is zoomed by the text size, and the window is placed in screen pixels.
   return createPortal(
     <>
-      {pill}
       <section ref={node} data-feature="files-window" className={`fw${big ? ' big' : ''}${shown && tab ? '' : ' hidden'}`} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
         <div className="fw-head">
           <div className="fw-tabs" role="tablist">

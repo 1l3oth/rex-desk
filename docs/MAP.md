@@ -288,6 +288,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/notices.tsx`: notifications
 - `ui/src/components/palette.tsx`: Ctrl+K search
 - `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
+- `ui/src/components/desk-note.tsx`: the one place for hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
 
 ### Agents
@@ -347,7 +348,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/picker.tsx`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
-- `public/boot-watch.js`: notice when the page fails to load, and show a small "Reconnecting" line while the server does not answer
+- `public/boot-watch.js`: notice when the page fails to load, and show a small "Reconnecting" line while the server does not answer (it puts the line in the page's `.note-slot`)
 - `public/theme.js`: theme and text size
 - `public/see-through.js`: see-through window value (Windows), shared by `ui/src/components/solid-slider.tsx` in the window bar and Settings
 - `public/win-bar.js`: desktop window bar

@@ -26,6 +26,7 @@ import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { TopPin } from '../components/chat/head';
+import { AwayWords, BarNotes, InNoteSlot, NoteBar, NoteSlot, noteTab } from '../components/desk-note';
 import { SolidSlider } from '../components/solid-slider';
 import { bringBack, chatKey, chatName, detach, detachedHere, homePath, leavesChat, mainRunOf, openInMain, seeThroughWorks, solidKey, useDetached } from '../lib/detach';
 import { dragOnMove } from '../lib/drag';
@@ -95,6 +96,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
   return (
     <>
       {detachedHere ? <DetachedFrame chat={chat} /> : <><WinBar /><RailEdge /></>}
+      {winBarKind() ? null : <NoteBar />}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         {detachedHere ? null : <aside data-feature="rail" className="rail" id="rail"><Rail /></aside>}
         <main className="stage" id="stage">{away ? <DetachedNote chat={chat} name={chatName(snap, chat)} /> : children ?? <Outlet />}</main>
@@ -152,7 +154,7 @@ export function WinBar({ bare = false }: { bare?: boolean }) {
   document.documentElement.classList.add('has-win-bar', `shell-${kind}`);
   return (
     <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
-      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span><span className="win-fill" />
+      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span>{bare ? <div className="win-notes"><NoteSlot /></div> : <BarNotes />}<span className="win-fill" />
       {bare ? null : <><WinMiddle /><TopPin className="win-btn" /></>}
       {kind === 'windows' ? <>
         <SolidSlider compact />
@@ -228,5 +230,6 @@ function Offline() {
     return () => clearTimeout(timer);
   }, [isError, errorUpdatedAt, refetch]);
   if (restoring || !data || !(isError || data.kept)) return null;
-  return <p data-feature="phone-offline" className="offline" role="status"><i className="of-dot" aria-hidden="true" />{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
+  const full = t('Cannot reach your computer. Showing the last desk and trying again.');
+  return <InNoteSlot><div data-feature="phone-offline" className="offline" role="status" tabIndex={noteTab()} title={full}><AwayWords full={full} /></div></InNoteSlot>;
 }

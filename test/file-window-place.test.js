@@ -7,6 +7,11 @@ import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
 import { needsPage, quietRunner, testFolder } from './test-desk.js';
 
+// A small window has no room for the Files button: it is in the "..." menu, with a dot on the button.
+const showFiles = async page => {
+  if (await page.locator('.win-bar .fw-pill').count()) return page.locator('.win-bar .fw-pill').click();
+  await page.locator('.chat-head .head-more').click(); await page.locator('.ch-menu [data-item="files"]').click();
+};
 const near = (a, b) => Math.abs(a - b) <= 2;
 
 test('the file window sits where it is told at the default text size, resizes with the pointer, and its buttons work', { skip: needsPage }, async () => {
@@ -125,9 +130,9 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
     await a.getByRole('heading', { name: 'Notes' }).waitFor({ timeout: 5000 }); // the file itself shows, not an empty box
     // Nothing was opened in the other windows, so after a reload they still show no Files button.
     await b.reload(); await b.waitForFunction(() => document.activeElement?.id === 'draft', null, { timeout: 20000 }); await b.waitForTimeout(800);
-    assert.equal(await b.locator('.fw-pill').count(), 0, 'a Files button in a window where nothing was opened');
+    assert.equal(await b.locator('.fw-pill, .ch-mark').count(), 0, 'a way to Files in a window where nothing was opened');
     app.desk.fileWindowOrder('chat-a', { action: 'hide' });
-    await a.locator('.fw-pill').waitFor({ timeout: 10000 });
+    await a.locator('.head-more .ch-mark').waitFor({ timeout: 10000 });
 
     await main.evaluate(() => window.__rexDetached([]));
     app.desk.showFile('chat-b', { file });
@@ -151,7 +156,7 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
     // The Files button, then typing, in the small window and in the main one.
     for (const page of [a, main]) {
       await page.locator('#draft').focus();
-      await page.locator('.fw-pill').click();
+      await showFiles(page);
       await page.waitForTimeout(700);
       assert.equal(await open(page), true, 'the Files button opened the file and it is still open');
       // The cursor is back in the message box by itself, as after every click, so the person just types.
@@ -178,7 +183,7 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
       assert.deepEqual(hit, { on: true, above: true, left: true }, 'the command list is over the file, right above the message box');
       await page.locator('#draft').fill(''); await rows.first().waitFor({ state: 'detached' });
       // Moved aside, its own buttons still take the first press, and the Files button brings it back.
-      await page.locator('.fw [data-fw="hide"]').click(); await page.locator('.fw-pill').click();
+      await page.locator('.fw [data-fw="hide"]').click(); await showFiles(page);
       await page.waitForTimeout(400); assert.equal(await open(page), true);
     }
 

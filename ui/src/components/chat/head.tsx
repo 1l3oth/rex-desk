@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { t } from '../../lib/i18n';
 import type { Badge, Plan, TrailStep } from '../../lib/chat-head';
@@ -9,6 +9,7 @@ import { useSnapshot } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
 import { useUi } from '../../lib/ui-store';
 import { showOverlay } from '../overlay';
+import { showFiles, useFilesInBar, useHiddenFiles } from '../files/window';
 import { useHoverGrace } from '../../lib/hover-grace';
 import { usePanes } from '../../classic/panes';
 import './head.css';
@@ -40,6 +41,7 @@ export const ICONS = {
   side: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M14.5 4v16" /></>, 1.75),
   back: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m13 9-3 3 3 3M10 12h7" /></>, 1.75),
   pin: svg(<><path d="M12 17v5" /><path d="M9 3h6l-.8 7 3.3 3.4V17h-11v-3.6L9.8 10Z" /></>, 1.75),
+  file: svg(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /></>, 1.75),
   app: svg(<><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></>, 1.75),
   claude: svg(<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z" />, 1.75),
   off: svg(<><path d="M12 3v9" /><path d="M6.5 7a8 8 0 1 0 11 0" /></>, 1.75),
@@ -61,7 +63,8 @@ function useWindowGroup(): MenuGroup {
   const path = useRouterState({ select: state => state.location.pathname }), { data: snap } = useSnapshot();
   const { side, toggle } = usePanes(), solid = useWindowSolid(), onTop = useKeepOnTop(), phone = useFlag('phone');
   const key = chatKey(path, mainRunOf(snap));
-  const items: MenuItem[] = [{ id: 'side', label: t('Side panel'), icon: ICONS.side, on: side, run: () => toggle('side') }];
+  const files = useHiddenFiles(), inBar = useFilesInBar(), items: MenuItem[] = files && !inBar ? [{ id: 'files', label: `${t('Files')} ${files}`, icon: ICONS.file, run: showFiles }] : [];
+  items.push({ id: 'side', label: t('Side panel'), icon: ICONS.side, on: side, run: () => toggle('side') });
   if (detachedHere) items.push({ id: 'main-window', label: t('Back to main window'), icon: ICONS.back, run: () => bringBack(key) });
   else if (key) items.push({ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(key); } });
   if (keepOnTopWorks()) items.push({ id: 'ontop', label: t('Keep on top'), hint: t('This window stays in front of other apps.'), icon: ICONS.pin, on: onTop, run: () => setKeepOnTop(!onTop) });
@@ -114,8 +117,20 @@ export function TopPin({ className }: { className: string }) {
 // A chat page without the chat head (Rex Agent before the first message) still moves and closes its own window.
 export const OwnWindowButtons = () => (detachedHere && shell() === 'windows' ? <span className="own-win"><TopPin className="ch-icon" />{WIN_BUTTONS}</span> : null);
 
+// A narrow head beside the Babysit pill keeps only the face (styles/babysit.css). "Reconnecting…" stands under the name, so it then takes the row at the top (chat.css, --note-h).
+function useFolded() {
+  const meta = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const node = meta.current; if (!node) return;
+    const look = () => { node.toggleAttribute('data-folded', node.offsetWidth <= 1); };
+    look(); const size = new ResizeObserver(look); size.observe(node);
+    return () => size.disconnect();
+  }, []);
+  return meta;
+}
+
 export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, pill = null, app = null }: ChatHeadProps) {
-  const windowGroup = useWindowGroup();
+  const windowGroup = useWindowGroup(), meta = useFolded();
   const face = <span className="ch-av">{avatar}{badge ? <span className={`ch-badge${badge === 'think' ? ' think' : ''}`} data-kind={badge} title={badgeText || badgeWord(badge)} aria-label={badgeText || badgeWord(badge)}>{ICONS[badge]}</span> : null}</span>;
   const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
   return (
@@ -130,9 +145,10 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
           {app ? (app.url ? <a className="ch-app" href={app.url} target="_blank" rel="noopener" aria-label={t('Open in Claude app')} title={t('Also open in the Claude app. Click to open it there.')} />
             : <span className="ch-app busy" role="img" aria-label={t('Connecting…')} title={t('Opening in the Claude app…')} />) : null}
         </span>
-        <span className="ch-meta">
+        <span className="ch-meta" ref={meta}>
           {onProfile ? <button type="button" className="ch-name" onClick={onProfile} title={t`Open ${title}'s profile`}>{title}</button> : <span className="ch-name">{title}</span>}
           <Progress plan={plan} trail={trail} sub={sub} working={working} />
+          <span className="ch-away" aria-hidden="true">{t('Reconnecting…')}</span>
         </span>
       </div>
       <span className="ch-grow" />
@@ -143,7 +159,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
         <div className="ch-pill ch-actions">
           {/* The main window shows its pin once, in the window bar. */}
           {detachedHere ? <TopPin className="ch-icon" /> : null}
-          <HeadMenu groups={groups} />
+          <HeadMenu groups={groups} mark={windowGroup.items[0].id === 'files'} />
         </div>
       </div>
     </div>
@@ -183,7 +199,7 @@ function Progress({ plan, trail, sub, working }: { plan: Plan | null; trail: Tra
 }
 
 // "..." opens on hover (a click or tap opens it too) and closes a moment after the pointer leaves.
-export function HeadMenu({ groups }: { groups: MenuGroup[] }) {
+export function HeadMenu({ groups, mark = false }: { groups: MenuGroup[]; /** A dot on the button: hidden files wait in the menu. */ mark?: boolean }) {
   const { open, setOpen, toggle, hover } = useHoverGrace();
   const wrap = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -204,6 +220,7 @@ export function HeadMenu({ groups }: { groups: MenuGroup[] }) {
     <div className="ch-more" ref={wrap} data-open={open || undefined} onKeyDown={onKey} {...hover}>
       <button ref={button} type="button" className="ch-icon head-more" aria-haspopup="menu" aria-expanded={open} aria-label={t('More')} title={open ? undefined : t('More')} onClick={toggle}>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+        {mark ? <span className="ch-mark" aria-hidden="true" /> : null}
       </button>
       {open ? (
         <div className="ch-menu" role="menu" aria-label={t('More')}>
