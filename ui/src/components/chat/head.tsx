@@ -7,7 +7,6 @@ import { dragOnMove, justDragged } from '../../lib/drag';
 import { keepOnTopWorks, setKeepOnTop, useKeepOnTop } from '../../lib/keep-on-top';
 import { useSnapshot } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
-import { RailToggle } from '../../classic/rail-toggle';
 import { useUi } from '../../lib/ui-store';
 import { showOverlay } from '../overlay';
 import { useHoverGrace } from '../../lib/hover-grace';
@@ -53,7 +52,6 @@ export type ChatHeadProps = {
   title: string; avatar: React.ReactNode; badge?: Badge; badgeText?: string; sub?: string; plan?: Plan | null; trail?: TrailStep[];
   working?: boolean; onStop?: () => void; stopTitle?: string; onProfile?: () => void; menu: MenuGroup[]; back?: () => void;
   /** The chat is also open in the Claude app: a small dot on the pill, which opens it there once its link is known. */ app?: { url?: string } | null;
-  /** Two or three named actions beside the title; the rest stays in "...". */ actions?: { id: string; label: string; on?: boolean; run: () => void }[];
 };
 
 // The window part of "...": the side panel, the chat's own window (or the way back), and the see-through level of an own window.
@@ -114,7 +112,7 @@ export function TopPin({ className }: { className: string }) {
 // A chat page without the chat head (Rex Agent before the first message) still moves and closes its own window.
 export const OwnWindowButtons = () => (detachedHere && shell() === 'windows' ? <span className="own-win"><TopPin className="ch-icon" />{WIN_BUTTONS}</span> : null);
 
-export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, app = null, actions = [] }: ChatHeadProps) {
+export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, app = null }: ChatHeadProps) {
   const windowGroup = useWindowGroup();
   const face = <span className="ch-av">{avatar}{badge ? <span className={`ch-badge${badge === 'think' ? ' think' : ''}`} data-kind={badge} title={badgeText || badgeWord(badge)} aria-label={badgeText || badgeWord(badge)}>{ICONS[badge]}</span> : null}</span>;
   const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
@@ -123,7 +121,6 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
       onClickCapture={event => { if (justDragged()) { event.preventDefault(); event.stopPropagation(); } }}
       onDoubleClick={event => { if (detachedHere && shell() && !(event.target as Element).closest('button, a, input')) askWindow('maximize'); }}>
       <div className="ch-pill ch-left">
-        {detachedHere ? null : <RailToggle className="rail-show" />}
         {detachedHere ? null : <button type="button" className="ch-back m-menu" onClick={() => document.querySelector('.chat-shell')?.classList.add('show-rail')} aria-label={t('Back to the list')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
         {back ? <button type="button" className="ch-back head-back" onClick={back} aria-label={t('Back')} title={t('Back')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button> : null}
         <span className="ch-avwrap">
@@ -140,7 +137,6 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
       <div className="ch-corner">
         {detachedHere && shell() === 'windows' ? WIN_BUTTONS : null}
         {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
-        {actions.length ? <div className="ch-acts" role="group" aria-label={t('Chat actions')}>{actions.map(action => <button key={action.id} type="button" className={`ch-act${action.on ? ' on' : ''}`} data-act={action.id} aria-pressed={action.on} onClick={action.run}>{action.label}</button>)}</div> : null}
         <div className="ch-pill ch-actions">
           {/* The main window shows its pin once, in the window bar. */}
           {detachedHere ? <TopPin className="ch-icon" /> : null}

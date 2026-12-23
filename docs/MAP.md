@@ -267,6 +267,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
+- `ui/src/lib/stop-clones.ts`: the one question behind every Stop all clones button (agent list, phone list, an agent's chat)
 - `ui/src/components/chat/clones.tsx`: clones above an agent's chat; `cloneInfo` gives a clone's own chat its head badge, task chip and Hand back / Kill menu items
 - `ui/src/lib/last-desk.ts`: a small copy of the last desk and the chats opened last, kept in this browser for one account, shown until the desk answers
 - `ui/src/components/chat/live-wait.tsx`: `LiveWait`, a chat with no copy yet shows the agent's plan step, its action and the files it touched over glass placeholder bubbles
@@ -358,8 +359,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/try-installers.ps1`, `scripts/try-installers.sh`: try them in CI (every wait capped; `test/try-installers.test.js`)
 - `scripts/click-app/click-app.mjs`: the click test of the installed app in CI, step by step, with a picture of each and a video when it fails (`test/click-app.test.js`)
   - `native.mjs` with `windows-ui.cs` and `macos-ui.swift` clicks on Windows and Mac; `linux.mjs` with `finder.mjs` on Linux; `wait.mjs` caps every wait
-  - `stand-ins.mjs`: the stand-in account service and AI, so no key is needed; `recorder.mjs`: pictures and video; `picture.mjs` (with `windows-read.ps1` on Windows): reads the words in a picture, so a step counts only when its text is really on screen
-  - `report.mjs`: one result page and one line per system from a finished run
+  - `stand-ins.mjs`: the stand-in account service and AI, so no key is needed; `recorder.mjs`: pictures and video; `picture.mjs` (with `windows-read.ps1` on Windows): reads the words in a picture; `step.mjs`: when a step passes, and "picture not read" when a person must look at its picture; `spot.mjs`: where to press
+  - `report.mjs`: one result page and one line per system from a finished run; `ready.mjs`: says whether a version may go out, also without the Mac clicks when that was chosen and GitHub had no Mac
 - `scripts/computer-windows.ps1`: Windows worker of `src/computer.js`
 - `scripts/electron-isolation.cjs`: keeps a tested Electron app apart
 - `scripts/tidy-worktrees.mjs`: removes old loose worktrees

@@ -30,12 +30,14 @@ test('the message box chip shows and changes the AI, model, effort and permissio
     assert.equal(await page.locator('#draft').getAttribute('placeholder'), 'Message, / for commands, hold Space to talk');
     assert.equal(await page.locator('.composer [data-pick="opt-model"]').count(), 0, 'the old pickers are gone from the foot');
     assert.deepEqual(await page.locator('.composer').evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node).borderTopWidth]), ['rgba(0, 0, 0, 0)', '0px'], 'nothing is drawn behind the floating box');
-    assert.equal(await chip.locator('.chip-model').innerText(), 'Model: Opus 5.5');
-    assert.equal(await chip.locator('svg, .chip-bars').count(), 0, 'a plain chip: no bars or shield, effort and permission live in its menu');
-    const full = await chip.getAttribute('data-tip');
+    assert.equal(await chip.locator('.chip-model').innerText(), 'Opus 5.5');
+    assert.equal(await chip.locator('.chip-bars i').count(), 5, 'one bar per effort level');
+    assert.equal(await chip.locator('.chip-bars i.on').count(), 2, 'medium fills two bars');
+    assert.equal(await chip.locator('.chip-shield.safe').count(), 1, 'auto shows the safe shield');
+    const full = await chip.getAttribute('title');
     for (const part of ['Claude Code', 'Opus 5.5', 'Effort: Medium', 'Permission: Auto']) assert.ok(full.includes(part), `hover text has ${part}: ${full}`);
 
-    await page.waitForFunction(() => document.querySelector('.composer .ring.ctx .ring-pct')?.textContent === 'Context 42%', null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('.composer .ring.ctx .ring-pct')?.textContent === '42', null, { timeout: 10000 });
     await page.locator('.composer .ring.ctx').click();
     await page.locator('#ctx-panel').waitFor();
     await page.keyboard.press('Escape'); await page.mouse.click(5, 5);
@@ -45,10 +47,11 @@ test('the message box chip shows and changes the AI, model, effort and permissio
     const pop = page.locator('.set-pop');
     assert.deepEqual(await chipOptions(page, 'opt-provider'), ['Claude Code', 'Codex', 'Gemini', 'OpenRouter', 'Local AI'], 'every AI is in the dropdown');
     await pop.locator('[data-effort="low"]').click();
-    assert.equal(await pop.locator('[data-effort="low"][aria-checked="true"]').count(), 1, 'low is picked');
+    assert.equal(await chip.locator('.chip-bars i.on').count(), 1, 'low fills one bar');
     await pop.locator('[data-pick="opt-mode"] .pick2-btn').click();
     await page.locator('.pop .pop-item', { hasText: 'Plan' }).first().click();
     assert.equal(await pop.count(), 1, 'picking from the permission list keeps the popup open');
+    assert.equal(await chip.locator('.chip-shield.safe').count(), 0, 'plan shows the plain shield');
     await page.screenshot({ path: path.join(process.env.REX_SHOT_DIR || dir, 'chip-open.png') });
     await page.keyboard.press('Escape');
     await pop.waitFor({ state: 'detached' });

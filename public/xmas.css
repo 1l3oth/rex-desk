@@ -1,0 +1,70 @@
+/* The Christmas theme (ui/src/classic/xmas.ts adds html.xmas while it is the picked theme).
+   Christmas colours over the whole app (red, evergreen, gold), snow behind the panels, lights on the message box, a frost
+   line on the panels, a seasonal line in empty states and a small sparkle. The status colours (good, warn, bad) stay as they
+   are. Loaded after khmer.css so it wins over every skin's own colours. */
+/* The Christmas colours: red, evergreen and gold over the whole app. The skin's own colours give way while it is on;
+   status colours (good, warn, bad) keep their meaning. Every text colour here passes AA on the panels it sits on. */
+/* Candy cane (light): warm snow-white panels, Christmas red for buttons, links and your own messages, evergreen glow. */
+html.xmas.xmas{--xm-gold:#c7862a;--xm-berry:#b3122e;--xm-pine:#1d6b3e;
+  --bg:color-mix(in srgb,#fbf6ee var(--solid-mix),rgba(255,250,242,.3));--panel:color-mix(in srgb,#fffdf8 var(--solid-mix),rgba(255,253,248,.4));
+  --raised:color-mix(in srgb,#f2eadc var(--solid-mix),rgba(255,246,232,.42));--glass:color-mix(in srgb,#fffdf8 var(--solid-mix),rgba(255,252,246,.86));--solid:#fffdf8;
+  --line:rgba(120,30,30,.14);--ink:#2a1a14;--muted:#6a574c;--accent:#b3122e;--accent-ink:#fff;--mine:rgba(179,18,46,.1);
+  --canvas:#eef0e4;--glow-a:rgba(196,30,58,.3);--glow-b:rgba(29,120,62,.55);--glow-c:rgba(232,180,90,.4);
+  --glass-edge:rgba(255,255,255,.8);--glass-shadow:0 18px 50px rgba(110,30,30,.16);--xm-frost:rgba(179,18,46,.55);
+  scrollbar-color:rgba(179,18,46,.3) transparent}
+/* Christmas Eve (dark): deep evergreen panels, warm candle-white text, Christmas red and gold. */
+html.xmas.xmas[data-theme=dark]{--xm-gold:#e9b949;--xm-berry:#f25c63;--xm-pine:#3fae6a;
+  --bg:color-mix(in srgb,#0d1f16 var(--solid-mix),rgba(6,20,12,.22));--panel:color-mix(in srgb,#112519 var(--solid-mix),rgba(30,70,45,.1));
+  --raised:color-mix(in srgb,#183323 var(--solid-mix),rgba(60,120,80,.12));--glass:color-mix(in srgb,#112519 var(--solid-mix),rgba(14,34,22,.86));--solid:#112519;
+  --line:rgba(233,185,73,.16);--ink:#f5efe2;--muted:#b4c2b0;--accent:#f25c63;--accent-ink:#2a0508;--mine:rgba(242,92,99,.2);
+  --canvas:#04110a;--glow-a:rgba(214,40,57,.5);--glow-b:rgba(22,120,70,.6);--glow-c:rgba(233,185,73,.4);
+  --glass-edge:rgba(233,185,73,.14);--glass-shadow:0 22px 60px rgba(0,0,0,.55);--xm-frost:rgba(233,185,73,.7);
+  scrollbar-color:rgba(233,185,73,.3) transparent}
+/* Headings and the brand name in gold (dark) or red (light), the active row marked in red. */
+html.xmas :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-berry)}
+html.xmas[data-theme=dark] :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-gold)}
+/* Working, replying and thinking show in evergreen, not the red accent, so they never read like Stop or an error. */
+html.xmas :is(.working,.busy,.replying,.thinking,.win-working,.item.is-working .avwrap,.sc-av.on,.ch-badge,.lw-dot,.lw-segs){--accent:var(--xm-pine)}
+html.xmas .btn.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink)}
+
+.xmas-snow{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+
+/* A thin line of frost resting on the top edge of the floating panels. */
+html.xmas:not([data-skin=cyberpunk],[data-skin=angkor]) :is(.rail,.stage-main,.stage>.side)::after{content:"";position:absolute;left:24px;right:24px;top:0;height:5px;z-index:6;pointer-events:none;
+  background:linear-gradient(var(--xm-frost),var(--xm-frost) 1px,color-mix(in srgb,var(--xm-frost) 35%,transparent) 2px,transparent 5px);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+
+/* Warm string lights hanging along the top edge of the message box: a thin wire, gold and candle-white bulbs, one cranberry,
+   and a slow twinkle where the two sets of bulbs fade in turn, in small steps so it repaints a few times a second, not every frame. */
+html.xmas:not([data-skin=tonle]) .composer:not(.composer-embedded)>.composer-inner{position:relative}
+html.xmas:not([data-skin=tonle]) .composer:not(.composer-embedded)>.composer-inner::before,html.xmas:not([data-skin=tonle]) .composer:not(.composer-embedded)>.composer-inner::after{content:"";position:absolute;left:16px;right:16px;top:-16px;height:14px;pointer-events:none;z-index:2;background-repeat:repeat-x;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+html.xmas:not([data-skin=tonle]) .composer:not(.composer-embedded)>.composer-inner::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14' viewBox='0 0 64 14'%3E%3Cpath d='M0 2Q16 7.5 32 2T64 2' fill='none' stroke='%23c9a25a' stroke-opacity='.45' stroke-width='.8'/%3E%3Ccircle cx='16' cy='8.5' r='4.5' fill='%23e8b45a' fill-opacity='.28'/%3E%3Crect x='15' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='16' cy='8.3' rx='1.9' ry='2.6' fill='%23e8b45a'/%3E%3C/svg%3E");animation:xm-twinkle 6s steps(8,jump-none) infinite}
+html.xmas:not([data-skin=tonle],[data-theme=dark]) .composer:not(.composer-embedded)>.composer-inner::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14' viewBox='0 0 64 14'%3E%3Cpath d='M0 2Q16 7.5 32 2T64 2' fill='none' stroke='%23a8865a' stroke-opacity='.45' stroke-width='.8'/%3E%3Ccircle cx='16' cy='8.5' r='4.5' fill='%23c7862a' fill-opacity='.28'/%3E%3Crect x='15' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='16' cy='8.3' rx='1.9' ry='2.6' fill='%23c7862a'/%3E%3C/svg%3E")}
+html.xmas:not([data-skin=tonle]) .composer:not(.composer-embedded)>.composer-inner::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='14' viewBox='0 0 256 14'%3E%3Ccircle cx='48' cy='8.5' r='4.5' fill='%23fff1d0' fill-opacity='.28'/%3E%3Crect x='47' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='48' cy='8.3' rx='1.9' ry='2.6' fill='%23fff1d0'/%3E%3Ccircle cx='112' cy='8.5' r='4.5' fill='%23fff1d0' fill-opacity='.28'/%3E%3Crect x='111' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='112' cy='8.3' rx='1.9' ry='2.6' fill='%23fff1d0'/%3E%3Ccircle cx='176' cy='8.5' r='4.5' fill='%23c23a52' fill-opacity='.28'/%3E%3Crect x='175' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='176' cy='8.3' rx='1.9' ry='2.6' fill='%23c23a52'/%3E%3Ccircle cx='240' cy='8.5' r='4.5' fill='%23fff1d0' fill-opacity='.28'/%3E%3Crect x='239' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='240' cy='8.3' rx='1.9' ry='2.6' fill='%23fff1d0'/%3E%3C/svg%3E");animation:xm-twinkle 6s steps(8,jump-none) -3s infinite}
+html.xmas:not([data-skin=tonle],[data-theme=dark]) .composer:not(.composer-embedded)>.composer-inner::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='14' viewBox='0 0 256 14'%3E%3Ccircle cx='48' cy='8.5' r='4.5' fill='%23e3a23a' fill-opacity='.28'/%3E%3Crect x='47' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='48' cy='8.3' rx='1.9' ry='2.6' fill='%23e3a23a'/%3E%3Ccircle cx='112' cy='8.5' r='4.5' fill='%23e3a23a' fill-opacity='.28'/%3E%3Crect x='111' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='112' cy='8.3' rx='1.9' ry='2.6' fill='%23e3a23a'/%3E%3Ccircle cx='176' cy='8.5' r='4.5' fill='%23c23a52' fill-opacity='.28'/%3E%3Crect x='175' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='176' cy='8.3' rx='1.9' ry='2.6' fill='%23c23a52'/%3E%3Ccircle cx='240' cy='8.5' r='4.5' fill='%23e3a23a' fill-opacity='.28'/%3E%3Crect x='239' y='3.6' width='2' height='1.6' rx='.4' fill='%238a7a5a'/%3E%3Cellipse cx='240' cy='8.3' rx='1.9' ry='2.6' fill='%23e3a23a'/%3E%3C/svg%3E")}
+@keyframes xm-twinkle{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* A quiet seasonal line under empty states; the words come from xmas.ts so they are translated. */
+html.xmas :is(.empty,.side-empty)>p:last-of-type::after{content:var(--xmas-line,"");display:block;margin-top:10px;font-size:12px;color:var(--muted);letter-spacing:.01em}
+html.xmas .welcome>p::after{content:var(--xmas-hello,"");display:block;margin-top:8px;font-size:12px;color:var(--muted);letter-spacing:.01em}
+
+/* A tiny gold sparkle on an agent's picture when it finishes. */
+.avwrap:has(>.xmas-spark){position:relative}
+.xmas-spark{position:absolute;right:-5px;top:-5px;width:12px;height:12px;pointer-events:none;z-index:3;background:var(--xm-gold);
+  clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);filter:drop-shadow(0 0 3px rgba(232,180,90,.9));animation:xm-spark 1.3s ease-out forwards}
+@keyframes xm-spark{0%{opacity:0;transform:scale(.3) rotate(0)}25%{opacity:1;transform:scale(1.15) rotate(25deg)}100%{opacity:0;transform:scale(.8) rotate(60deg)}}
+
+/* The still, phone and rest rules below use !important: the lights' own rule is far more specific and would win otherwise. */
+/* Phone: the same colours, fewer flakes (xmas.ts), lights that stay still and no frost line. */
+@media (max-width:760px){
+  html.xmas :is(.rail,.stage-main,.stage>.side)::after{content:none}
+  html.xmas .composer-inner::before,html.xmas .composer-inner::after{animation:none!important}
+}
+/* Reduced motion: lights stay lit and still, and the sparkle only fades. */
+@media (prefers-reduced-motion:reduce){
+  html.xmas .composer-inner::before,html.xmas .composer-inner::after{animation:none!important}
+  .xmas-spark{animation:xm-fade 1.3s ease-out forwards}
+}
+@keyframes xm-fade{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+html.xmas-rest .composer-inner::before,html.xmas-rest .composer-inner::after,html.fx-rest.xmas .composer-inner::before,html.fx-rest.xmas .composer-inner::after{animation-play-state:paused!important}

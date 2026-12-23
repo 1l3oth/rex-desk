@@ -214,14 +214,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const face = run.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={title} agent={agent || null} size="sm" />;
   // A clone's avatar carries a small shadow badge: it is a copy of its agent, working on one task.
   const avatar = clone ? <span className="ch-clone">{face}<span className="ch-shadow" title={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} aria-label={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} /></span> : face;
-  const sidePart = useSideTab(state => state.part), sideTab = useSideTab(state => state.tab);
-  const openSide = (tab: string, part = '') => { if (sideOn && sideTab === tab && (!part || sidePart === part)) { togglePane('side'); return; } setSideTab(tab); if (part) useSideTab.getState().setPart(part); if (!sideOn) togglePane('side'); };
-  const actions = agent ? [
-    { id: 'info', label: t('Info'), on: sideOn && sideTab === 'profile' && sidePart !== 'files', run: () => openSide('profile', 'media') },
-    { id: 'files', label: t('Files'), on: sideOn && sideTab === 'profile' && sidePart === 'files', run: () => openSide('profile', 'files') },
-    { id: 'team', label: t('Team'), on: sideOn && sideTab === 'team', run: () => openSide('team') },
-  ] : [];
-  const headEl = <ChatHead actions={actions} title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
+  const headEl = <ChatHead title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
     working={stopping} onStop={() => void stop()} onProfile={run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined} menu={menu}
     app={inAppOf(run)} />;
   const ring = <ContextRing run={run} working={working} />;
@@ -245,8 +238,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
           <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }}><CloneStrip snap={snap} run={run} /></span>
           {older ? <div ref={olderMark} className="load-earlier"><button type="button" className="btn small quiet" onClick={() => void near.run()}>{near.busy ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <LiveWait plan={planOf(headTask, book)} doing={live && activity?.verb ? nowText(activity) : ''} idle={doing ? nowText(doing) : ''} parentId={clone?.parent?.id} cloneId={clone ? agent?.id : undefined} /> : messages.isError && quietError(messages.error) ? <Waiting error={messages.error} retry={() => void messages.refetch({ cancelRefetch: false })} /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
-            : !rows.length && !waiting.length ? <div className="empty starters"><h2>{title}</h2><p>{t('Start with one of these, or write your own below.')}</p>
-              <div className="starter-row">{[t('What can you help me with?'), t('Pick up my next task'), t('Show my open tasks')].map(text => <button key={text} type="button" className="starter" onClick={() => void send(text, [])}>{text}</button>)}</div></div> : null}
+            : !rows.length && !waiting.length ? <div className="empty"><h2>{title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
           {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onSteps={rowSteps} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}
           {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="cleared"><span /><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}
           {waiting.map(item => {

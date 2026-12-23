@@ -54,7 +54,7 @@ function dialog(props: { title: string; nameValue?: string; projects?: Project[]
   root.render(<Dialog title={props.title} nameValue={props.nameValue || ''} projects={props.projects || null} submit={props.submit} close={close} />);
 }
 
-export async function newAgent(projectSlug = '') {
+export async function newAgent() {
   const memory = await queryClient.fetchQuery({ queryKey: ['memory'], queryFn: () => api<any>('/memory'), staleTime: 60_000 }).catch(() => null);
   const added = (projects: any[]) => { const paths = new Set((snap().config?.repositories || []).map((item: any) => String(item.path || '').replace(/\/+$/, '').toLowerCase())); return (projects || []).filter((project: any) => paths.has(String(project.path || '').replace(/\/+$/, '').toLowerCase())); };
   let projects = added(memory?.projects);
@@ -63,8 +63,7 @@ export async function newAgent(projectSlug = '') {
     await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh();
     projects = added((await queryClient.fetchQuery({ queryKey: ['memory'], queryFn: () => api<any>('/memory'), staleTime: 0 }).catch(() => null))?.projects);
   }
-  const preset = projects.some((project: any) => project.slug === projectSlug) ? projectSlug : '';
-  const choices = [{ slug: '', label: t('No project'), hint: t('An agent for anything: writing, research, study, planning'), selected: !preset }, ...projects.map((project: any) => ({ slug: project.slug, selected: project.slug === preset }))];
+  const choices = [{ slug: '', label: t('No project'), hint: t('An agent for anything: writing, research, study, planning'), selected: true }, ...projects.map((project: any) => ({ slug: project.slug }))];
   dialog({ title: t('New agent'), projects: choices, submit: async form => {
     if (!form.project && !String(form.purpose || '').trim()) throw new Error(t('Say what this agent is for.'));
     const created = await api<any>('/specialists', { method: 'POST', data: { name: form.name, projectSlug: form.project, purpose: form.purpose } }); await refresh(); open('specialist', created.id);

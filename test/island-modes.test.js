@@ -117,7 +117,7 @@ test('an iPhone with a Dynamic Island: compact and expanded grow from the camera
     assert.deepEqual([more.focus, more.draft], ['draft', 'typing ']);
     await shot(page, 'iphone-2-two-things');
 
-    await press(page, '#island .isl-prog-pill', 700);
+    await press(page, '#island .isl-prog-pill', 0); await page.waitForSelector('#island.open', { timeout: 30000 });
     assert.match((await look(page)).classes, /\bopen\b/, 'open while still pressed');
     await page.mouse.up(); await settle(page);
     const expanded = await look(page);

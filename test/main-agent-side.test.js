@@ -40,15 +40,14 @@ test('Rex Agent\'s side panel shows its profile like any other agent: picture, w
       await page.goto(`${base}/#/chat/${who === 'main' ? 'main-chat' : 'writer-chat'}`);
       const said = who === 'main' ? 'Hello from Rex Agent.' : 'Hello from Writer.';
       await page.waitForFunction(text => document.querySelector('#feed-inner')?.textContent.includes(text), said, { timeout: 15000 });
-      // The side panel starts closed; a closed one is still in the page, slid out of view.
-      if (!await page.locator('.aps-head').isVisible() || await page.evaluate(() => document.documentElement.classList.contains('side-off'))) {
+      if (!await page.locator('.aps-head').isVisible()) {
         if (device === 'phone') { await page.locator('.head-more').click(); await page.locator('.ch-item[data-item="side"]').click(); } else await page.keyboard.press('Control+.');
         await page.locator('.aps-head').waitFor({ timeout: 5000 }).catch(() => {});
       }
       if (!await page.locator('.aps-head').isVisible()) failed.push(`${device} ${theme} ${who}: the side panel does not open`);
       const seen = await page.evaluate(() => ({
         head: !!document.querySelector('.aps-head .av'), core: !!document.querySelector('.aps-head .rex-core'), about: document.querySelector('.aps-about')?.textContent || '',
-        sections: [...document.querySelectorAll('.aps-sec h3')].map(item => item.textContent), tabs: [...document.querySelectorAll('.side-head .stab')].map(item => item.textContent),
+        sections: [...document.querySelectorAll('.aps-sec h3')].map(item => item.textContent), tabs: [...document.querySelectorAll('.side-head .stab')].map(item => item.getAttribute('aria-label')),
       }));
       const label = `${device} ${theme} ${who}`;
       tabsOf[label] = seen.tabs.join(', ');

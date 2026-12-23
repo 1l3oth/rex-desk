@@ -43,6 +43,7 @@ export function classicCtx(snap: any, extra: Record<string, unknown> = {}) {
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const aiKey = (value: string) => ['codex', 'gemini', 'openrouter'].includes(value) ? value : 'claude';
 const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
+const OPEN_FULL = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>;
 
 function teamOf(snap: any, agentId: string) {
   const tasks = (snap.teamTasks || []).filter((task: any) => task.managerId === agentId || task.workerId === agentId);
@@ -215,7 +216,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
       <Row label={t('Account')}><Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
         items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} /></Row>
       {agent.main ? null : <WhereLine snap={snap} agent={agent} />}
-      <Row label={t('Tasks from')}>{sources.join(', ') || <span className="aps-empty">{t('Not set yet')}</span>}</Row>
+      <Row label={t('Tasks from')}>{sources.join(', ') || t('Not set yet')}</Row>
       {agent.remote && !agent.pinned ? <button type="button" className="btn small aps-wide" onClick={move}>{t('Move to this computer')}</button> : null}
     </Sec>
     <Tools id={agent.main ? 'main' : agent.id} />
@@ -231,7 +232,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
           <header className="aps-head">
             {agent.main ? <RexCore size="sm" agents={(snap.specialists || []).filter((item: any) => item.kind !== 'main').length} /> : agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" onClick={() => void import('../components/avatar-picker').then(module => module.openAvatarPicker(agent))} title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
             <div className="aps-who"><h2><button type="button" className="head-name" onClick={() => openProfile(agent.id)} title={t`Open ${agent.name}'s profile`}>{agent.name}</button></h2><p><span className={`dot ${stopped ? 'warn' : agent.status?.state ? agentTone(agent) : stateTone(run) === 'working' ? 'working' : ''}`} />{stopped ? t('Stopped') : statusText(agent.status?.label) || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug}>{agent.projectSlug}</a></>}</p></div>
-            <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')}>{t('Full profile')}</button>
+            <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')}>{OPEN_FULL}</button>
           </header>
           {profile}
         </div>

@@ -28,6 +28,7 @@ export async function open({ app, env }) {
     front,
     read,
     click: name => press(name, 'button'),
+    clickInText: name => press(name, 'button'),
     type: async (name, text) => { const id = await press(name, 'field'); await ask('POST', `${at}/element/${id}/clear`, {}); await ask('POST', `${at}/element/${id}/value`, { text }); },
     text: () => run('return document.body.innerText'),
     holds: (name, text) => run(`return (${find})(arguments[0], 'field')?.value === arguments[1]`, [name, text]),

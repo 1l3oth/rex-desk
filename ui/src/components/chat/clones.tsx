@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { queryClient } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 import { clonesOf } from '../../lib/clones';
+import { stopAllClones } from '../../lib/stop-clones';
 import type { Agent, Run, Snapshot } from '../../lib/types';
 import { Av } from '../../classic/av';
 
@@ -27,17 +28,12 @@ const kill = async (clone: string) => {
   say(done.queued ? done.message || '' : done.agent ? t`Clone stopped. ${done.agent} takes #${done.task} over.` : t`Clone stopped.`);
   void queryClient.invalidateQueries({ queryKey: ['shadow-view'] }); await refresh();
 };
-const stopAll = async (agent: string) => {
-  const done = await api<{ asked?: boolean; removed: string[] }>('/shadow/stop-all', { method: 'POST', data: { agent } });
-  say(done.asked && !done.removed.length ? t`Asked the other computer to stop its clones.` : done.removed.length === 1 ? t`Stopped 1 clone.` : t`Stopped ${done.removed.length} clones.`);
-  void queryClient.invalidateQueries({ queryKey: ['shadow-view'] }); await refresh();
-};
 
 function ClonePanel({ snap, agent, clones }: { snap: Snap; agent: Agent; clones: Clone[] }) {
   const view = useQuery({ queryKey: ['shadow-view', agent.id], queryFn: () => api<{ clones?: Live[] }>(`/shadow/view?agent=${encodeURIComponent(agent.id)}`), refetchInterval: 3000 });
   const byId = new Map((view.data?.clones || []).map(item => [item.clone, item]));
   return (
-    <div data-feature="clones" className="sc-panel"><div className="sc-panel-h"><b>{t`Clones of ${agent.name}`}</b><Act className="btn small danger" job={() => stopAll(agent.id)}>{t`Stop all clones`}</Act></div>
+    <div data-feature="clones" className="sc-panel"><div className="sc-panel-h"><b>{t`Clones of ${agent.name}`}</b><button type="button" className="btn small danger" onClick={() => void stopAllClones(agent)}>{t`Stop all clones`}</button></div>
       <ul>{clones.map(clone => {
         const live = byId.get(clone.id), task = taskOf(snap, clone.shadowTask);
         const step = live?.step ? `${live.step}${live.stepOf ? ` (${live.stepOf})` : ''}` : '';

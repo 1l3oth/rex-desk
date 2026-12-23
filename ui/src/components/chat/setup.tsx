@@ -53,8 +53,7 @@ export function SetupChecklist({ onAsk, onSettings, onAction }: SetupHandlers) {
   if (!snap) return null;
   const steps = setupSteps(snap, { accounts: accounts.data });
   if (!setupShows(steps, view)) return null;
-  // Signing in has one home, the account row at the foot of the sidebar, so the folded list points past it.
-  const done = steps.filter(step => step.done).length, open = view.open || view.shown, next = steps.find(step => !step.done && step.id !== 'account');
+  const done = steps.filter(step => step.done).length, open = view.open || view.shown, next = steps.find(step => !step.done);
   const doIt = (step: SetupStep) => step.done ? null
     : step.ask ? <button type="button" className="btn small" onClick={() => void onAsk(ASK[step.id])}>{t`Do it for me`}</button>
     : step.action ? <button type="button" className="btn small" onClick={() => onAction(step.action!)}>{t`Do it for me`}</button>

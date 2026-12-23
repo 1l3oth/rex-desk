@@ -14,9 +14,9 @@ const apply = (pane: Pane, off: boolean) => document.documentElement.classList.t
 
 export const usePanes = create<{ rail: boolean; side: boolean; toggle: (pane: Pane) => void }>(set => ({
   rail: read('rex-rail-off') !== '1',
-  // The side panel starts closed and opens on click; '0' is a saved open. On a phone (or in a chat's own window) it is a sheet over the chat and is not kept.
-  side: !phone() && read('rex-side-off') === '0',
-  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); if (pane === 'side') sideRoom(on); if (!(pane === 'side' && phone())) save(`rex-${pane}-off`, on ? (pane === 'side' ? '0' : '') : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
+  // On a phone (or in a chat's own window) the side panel is a sheet over the chat: it starts closed and its open state is not kept.
+  side: !phone() && read('rex-side-off') !== '1',
+  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); if (pane === 'side') sideRoom(on); if (!(pane === 'side' && phone())) save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
 }));
 
 // The glass level the classic look keeps (Settings, Transparency); 72 when never set.

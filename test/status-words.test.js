@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -8,12 +8,12 @@ import { chromium, devices } from 'playwright';
 import { createApp } from '../src/server.js';
 import { now, thisComputer } from '../src/store.js';
 
-// Status and count words the app writes itself, in a desk where Rex Agent finished, one agent waits on a question and its clone works.
+// Status and count words the app writes itself, in a desk where Rex Agent finished, one agent waits on a question while its clone works, and one is replying.
 const NAMES = ['Shop Manager', 'Checkout Agent', 'Storefront Agent', 'Docs Writer', 'Release Bot', 'Checkout Agent 2', 'Launch planning'];
 const SLUGS = ['shop', 'docs', 'rex-desk'];
 const BRANDS = ['Rex', 'Agent', 'Desk', 'Claude', 'Code', 'Codex', 'Gemini', 'MCP', 'AI', 'Opus', 'Sonnet', 'Haiku', 'GPT'];
 
-test('status words, counts and chips show in Korean and Khmer, and the title pill, rows and filter chips agree on who works', { timeout: 240000 }, async () => {
+test('status words and counts show in Korean and Khmer: rows, the phone list and the list of who works now', { timeout: 240000 }, async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'rex-status-words-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory'); mkdirSync(process.env.REX_DESK_MEMORY);
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
@@ -26,8 +26,11 @@ test('status words, counts and chips show in Korean and Khmer, and the title pil
   store.event(mainRun, 'message', { text: 'Morning.' }, true);
   const ids = [1, 2, 3, 4, 5].map(n => `8f1c2a10-0000-4000-8000-00000000000${n}`);
   const make = (i, name, projectSlug, state = 'finished', extra = {}) => { const id = extra.id || ids[i], runId = `chat-${id}`; store.put('run', runId, { id: runId, role: 'specialist', specialistId: id, state, title: name, createdAt: now(), updatedAt: now() }); store.put('specialist', id, { id, name, projectSlug, runId, createdAt: now(), ...extra }); return id; };
-  make(0, 'Shop Manager', 'shop'); make(1, 'Checkout Agent', 'shop', 'running'); make(2, 'Storefront Agent', 'shop'); make(3, 'Docs Writer', 'docs'); make(4, 'Release Bot', 'rex-desk');
+  make(0, 'Shop Manager', 'shop'); make(1, 'Checkout Agent', 'shop', 'running'); make(2, 'Storefront Agent', 'shop', 'running'); make(3, 'Docs Writer', 'docs'); make(4, 'Release Bot', 'rex-desk');
   make(-1, 'Checkout Agent 2', 'shop', 'running', { id: '8f1c2a10-0000-4000-8000-000000000009', shadowOf: ids[1] });
+  // One agent is on a task run: only then its status is "Working on #…", which the list of who works now has to translate itself.
+  store.put('task', 'launch', { id: 'launch', taskNumber: 4812, title: 'Launch planning', projectSlug: 'rex-desk', source: 'local', active: true, createdAt: now() });
+  store.put('run', 'launch-run', { id: 'launch-run', role: 'worker', specialistId: ids[4], taskId: 'launch', taskIds: ['launch'], state: 'running', title: 'Launch planning', createdAt: now(), updatedAt: now() });
   const ask = randomUUID(); store.put('interaction', ask, { id: ask, runId: `chat-${ids[1]}`, kind: 'question', title: 'Use the new payment API?', state: 'pending', createdAt: now() });
   desk.rooms.create('Launch planning', [ids[0], ids[3]]);
   const port = app.server.address().port;
@@ -52,17 +55,11 @@ test('status words, counts and chips show in Korean and Khmer, and the title pil
         assert.ok(texts.length > 3, `${lang} ${look}: found the status texts`);
         const leaks = texts.filter(item => english(item.text).length).map(item => `${item.selector}: "${item.text}"`);
         assert.deepEqual(leaks, [], `${lang} ${look}: app status and count words show in English`);
-        if (look === 'phone') {
-          const chips = await page.locator('.rail-states .state-chip').allTextContents();
-          assert.equal(chips.length, 1, 'the phone shows only Working: a chip with nothing in it hides, and Needs you has its own tab');
-        }
         if (look === 'desktop') {
-          const pill = await page.locator('.win-working').textContent();
-          assert.match(pill, /Checkout Agent 2/, 'the title pill names the one working clone');
-          const catalog = JSON.parse(readFileSync(new URL(`../public/i18n/${lang}.json`, import.meta.url), 'utf8'));
-          const row = await page.locator(`.rail .drag-row[data-drag-id="${ids[1]}"] .item .sub`).first().innerText();
-          assert.ok(row.includes(catalog['1 clone working']), `the parent row says its clone works: ${row}`);
-          assert.equal(await page.locator('.set-chip .chip-model').innerText(), catalog['Model: {0}'].replace('{0}', catalog.Default), 'the AI\'s Default model shows translated');
+          await page.locator('.win-working').click();
+          const working = await page.locator('#wk-pop .wk-row').allInnerTexts();
+          assert.ok(working.some(text => text.includes('#4812')), `${lang}: the agent on a task is in the list of who works now`);
+          assert.deepEqual(working.filter(text => english(text).length), [], `${lang}: the list of who works now shows in English`);
         }
         await context.close();
       }

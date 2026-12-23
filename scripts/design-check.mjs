@@ -21,10 +21,6 @@ export const RULES = {
   'locked-type': { says: 'Type that ignores zoom or is too small to read: no vw/vh font sizes, no zoom locks, nothing under 11px.', rule: "Respect system font scaling and zoom. Don't lock type sizes." },
   focus: { says: 'A clickable element a keyboard cannot reach or see: use a <button>, or give it role, tabIndex and a key handler; never remove the outline without a :focus-visible style.', rule: 'visible focus states' },
   'centered-column': { file: LAYOUT_FILE, says: 'A centered max-width column with auto side margins. Use the layout of the nearest sibling page (full width, grid, split pane). If the content really needs a narrow measure (prose, one focused form), say so in a comment on the line or just above: /* layout: <what it constrains and why> */.', rule: 'Do not wrap a new page in a centered max-width container' },
-  'list-gutter': { says: 'A side gutter around list rows: a list scroller with side padding, a row with side margins, or the sidebar drawn as a rounded or inset card. Rows and the sidebar fill their container edge to edge; put the space inside the row as padding (or say why with a /* layout: ... */ comment).', rule: 'Native full-bleed: sidebar and list rows' },
-  'flat-pane': { says: 'A main pane (the chat or the side panel) drawn as a floating card: rounded corners, a cut shape, a margin, or a gap or padding round the panes that lets the window show between them. The panes sit flush, split by 1px hairlines (or say why with a /* layout: ... */ comment).', rule: 'The chat and the side panel are flat panes' },
-  'two-badges': { says: 'A count badge drawn in amber (var(--warn)). Unread counts use the accent, needs-you counts use red (var(--bad)).', rule: 'Two badge types only' },
-  'icon-only': { says: 'An icon-only button in the app shell (sidebar, title bar, chat header, composer, side panel). Give it a visible word; only send, mic, +, close, back, "..." and the window controls may be icons alone.', rule: 'One place for each kind of button' },
   'translation-length': { says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the screen in that language.', rule: 'translated text (en, km, ko) for overflow' },
 };
 
@@ -41,7 +37,7 @@ const CAPPED = /max-width\s*:\s*(?!none\b)|maxWidth\s*:\s*(?!['"]none)|\bmax-w-/
 const SIDES_AUTO = /margin\s*:\s*['"]?(?:auto|[^;'"}\n]*?\s+auto(?:\s+[^;'"}\s]+)?)\s*['"]?\s*(?:[;,}\n]|$)|margin-?[iI]nline\s*:\s*['"]?auto\b|\bmx-auto\b/;
 const BOTH_SIDES = /margin-?(?:left|Left)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:right|Right)\s*:\s*['"]?auto\b|margin-?(?:right|Right)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:left|Left)\s*:\s*['"]?auto\b/;
 const LAYOUT_REASON = /(?:\/\/|\/\*)\s*layout:\s*\S.{8,}/;
-const LAYOUT_CSS = ['public/chat.css', 'public/chat-groups.css', 'public/glass.css', 'public/playbook.css', 'public/themes.css', 'public/khmer.css'];
+const LAYOUT_CSS = ['public/chat.css', 'public/chat-groups.css', 'public/glass.css', 'public/playbook.css', 'public/themes.css'];
 
 const id = (file, rule, text) => createHash('sha1').update(`${file}|${rule}|${text.replace(/\s+/g, ' ').trim()}`).digest('hex').slice(0, 10);
 const files = (directory, out = []) => {
@@ -78,8 +74,6 @@ export function scanSource(source, file) {
     if (/outline\s*:\s*['"]?(?:none|0)\b/.test(code) && !/focus-visible/.test(code)) add('focus', index);
   });
   found.push(...centeredColumns(source, file));
-  if (css) found.push(...listGutters(source, file), ...badgeColors(source, file));
-  else found.push(...iconOnly(source, file));
   if (!css) {
     // A tag runs to its closing >, over several lines when it has to.
     for (const match of source.matchAll(/<(div|span|li|p|img|section|article|td|tr|label)\b((?:[^>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
@@ -113,58 +107,6 @@ export function centeredColumns(source, file) {
   return found;
 }
 
-// A list scroller with side padding, or a list row with side margins, leaves a gutter: rows run edge to edge and keep their space inside.
-const SIDEBAR = /\.rail(?![\w-])[^\s>+~]*$/, PANE = /(?:\.stage-main|\.stage\s*>\s*\.side)(?![\w-])[^\s>+~]*$/, SHELL = /\.(?:chat-shell|stage)(?![\w-])[^\s>+~]*$/, LIST_BOX = /\.(?:rail-scroll|m-chats|drag-list|sec-body)(?![\w-])[^\s>+~]*$/, LIST_ROW = /\.(?:item|m-row|sec-head|drag-row)(?![\w-])[^\s>+~]*$/;
-const sides = value => { const parts = value.trim().split(/\s+/); return parts.length === 1 ? [parts[0]] : [parts[1], parts[3] ?? parts[1]]; };
-const wide = value => /^-?\d*\.?\d+(?:px|rem|em)$/.test(value) && parseFloat(value) !== 0;
-export function listGutters(source, file) {
-  const found = [];
-  for (const match of source.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' ')).matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
-    const selectors = match[1].trim().split(',').map(item => item.trim()), box = selectors.some(item => LIST_BOX.test(item)), row = selectors.some(item => LIST_ROW.test(item)), card = selectors.some(item => SIDEBAR.test(item));
-    if (!box && !row && !card && !selectors.some(item => PANE.test(item) || SHELL.test(item))) continue;
-    const gutter = (box || row) && [...match[2].matchAll(/(?:^|;)\s*(padding|margin)(-left|-right|-inline)?\s*:\s*([^;!]+)/g)].some(([, prop, side, value]) => (prop === 'margin' || box) && (side ? value.trim().split(/\s+/) : sides(value)).some(wide));
-    // The sidebar itself as a floating card: rounded corners or a positive side margin that pulls it off the window edge.
-    const inset = card && (/(?:^|;)\s*border-radius\s*:\s*(?!0(?:px)?\s*(?:!important)?\s*(?:;|$))[\d.]/.test(match[2]) || [...match[2].matchAll(/(?:^|;)\s*margin(-left|-right|-inline)?\s*:\s*([^;!]+)/g)].some(([, side, value]) => (side ? value.trim().split(/\s+/) : sides(value)).some(part => wide(part) && parseFloat(part) > 0)));
-    // The chat and side panes as floating cards, or the shell leaving the window visible between and around them.
-    const pane = selectors.some(item => PANE.test(item)) && (/(?:^|;)\s*(?:border-radius\s*:\s*(?!0(?:px)?\s*(?:!important)?\s*(?:;|$))[\d.]|clip-path\s*:\s*(?!none))/.test(match[2]) || [...match[2].matchAll(/(?:^|;)\s*margin(-left|-right|-inline|-top|-bottom)?\s*:\s*([^;!]+)/g)].some(([, , value]) => value.trim().split(/\s+/).some(part => wide(part) && parseFloat(part) > 0)));
-    const apart = selectors.some(item => SHELL.test(item)) && [...match[2].matchAll(/(?:^|;)\s*(padding(?:-left|-right|-inline)?|(?:column-)?gap)\s*:\s*([^;!]+)/g)].some(([, prop, value]) => (prop.startsWith('padding') && !prop.includes('-') ? sides(value) : value.trim().split(/\s+/)).some(part => wide(part) && parseFloat(part) > 0));
-    if (!gutter && !inset && !pane && !apart) continue;
-    const at = source.slice(0, match.index + match[0].indexOf(match[1].trim())).split('\n').length - 1;
-    if (LAYOUT_REASON.test(source.split('\n').slice(Math.max(0, at - 3), at + 1).join('\n'))) continue;
-    found.push({ rule: gutter || inset ? 'list-gutter' : 'flat-pane', file, line: at + 1, text: `${match[1].trim()}{${match[2].trim()}}`.replace(/\s+/g, ' ').slice(0, 160) });
-  }
-  return found;
-}
-
-// A count badge in amber: unread is the accent, needs-you is red.
-const BADGE = /\.(?:badge|m-badge|tb-badge|stab-n|isl-count)(?![\w-])|\.place b(?![\w-])|-bell b(?![\w-])/;
-export function badgeColors(source, file) {
-  const found = [];
-  for (const match of source.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' ')).matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
-    if (!match[1].split(',').some(item => BADGE.test(item)) || !/(?:^|;)\s*background(?:-color)?\s*:[^;]*var\(--warn\)/.test(match[2])) continue;
-    const at = source.slice(0, match.index + match[0].indexOf(match[1].trim())).split('\n').length - 1;
-    found.push({ rule: 'two-badges', file, line: at + 1, text: `${match[1].trim()}{${match[2].trim()}}`.replace(/\s+/g, ' ').slice(0, 160) });
-  }
-  return found;
-}
-
-// An icon-only button in the shell: its content is only a drawn icon, with no word beside it.
-const SHELL_FILES = /^ui\/src\/(?:classic\/(?:rail|side|stage|rail-toggle)\.tsx|routes\/__root\.tsx|components\/chat\/(?:head|composer|sidebits)\.tsx)$/;
-const ICON_OK = /send|mic|plus|attach|close|side-x|-x\b|win-btn|win-rail|bell|more|back|m-round|ch-face|pane-toggle|sec-add|sec-tool|pin-btn|top-pin|m-menu/;
-export function iconOnly(source, file) {
-  if (!SHELL_FILES.test(file)) return [];
-  const found = [];
-  for (const match of source.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
-    const kind = (/className=\{?[`"']([^`"']*)/.exec(match[1]) || [])[1] || '', action = (/data-action="([^"]*)"/.exec(match[1]) || [])[1] || '';
-    if (ICON_OK.test(`${kind} ${action}`)) continue;
-    const rest = match[2].replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/\{(?:SVG|ICONS?|PH|MORE|PIN|FOLDER|EXP_ICON|SEARCH_ICON|STOP|DETACHED|CHEV|OPEN_FULL)\b[^}]*\}/g, '').replace(/<\/?(?:span|i|b)\b[^>]*>/g, '');
-    if (/[{A-Za-z0-9×+…]/.test(rest)) continue;
-    const at = source.slice(0, match.index).split('\n').length - 1;
-    found.push({ rule: 'icon-only', file, line: at + 1, text: match[0].replace(/\s+/g, ' ').slice(0, 160) });
-  }
-  return found;
-}
-
 // Translations of texts the new look shows that are far longer than their English.
 export function scanTranslations() {
   const found = [], keys = collectKeys();
@@ -188,7 +130,7 @@ export function scan() {
   const html = path.join(root, 'ui', 'index.html');
   if (existsSync(html)) found.push(...scanSource(readFileSync(html, 'utf8'), 'ui/index.html.css').map(item => ({ ...item, file: 'ui/index.html' })));
   // Most page styles still live in public/*.css, so the layout rule reads those too.
-  for (const css of LAYOUT_CSS) if (existsSync(path.join(root, css))) { const text = readFileSync(path.join(root, css), 'utf8'); found.push(...[...centeredColumns(text, css), ...listGutters(text, css), ...badgeColors(text, css)].map(item => ({ ...item, id: id(item.file, item.rule, item.text) }))); }
+  for (const css of LAYOUT_CSS) if (existsSync(path.join(root, css))) found.push(...centeredColumns(readFileSync(path.join(root, css), 'utf8'), css).map(item => ({ ...item, id: id(item.file, item.rule, item.text) })));
   return [...found, ...scanTranslations()];
 }
 

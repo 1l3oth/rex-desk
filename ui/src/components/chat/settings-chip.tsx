@@ -14,6 +14,14 @@ const PROVIDERS: PickItem[] = [
   { value: 'openrouter', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') },
   { value: LOCAL, label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') },
 ];
+const SAFE = ['auto', 'acceptEdits'];
+const SHIELD = (mode: string) => (
+  <svg className={`chip-shield ${mode === 'bypassPermissions' ? 'risky' : SAFE.includes(mode) ? 'safe' : ''}`} viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" />
+    {mode === 'bypassPermissions' ? <path d="M12 8v5M12 16h.01" /> : SAFE.includes(mode) ? <path d="m9.5 12 1.7 1.8 3.6-3.6" /> : null}
+  </svg>
+);
+
 // One chip for the AI, model, effort and permission of the next message, and one popup to change them.
 export function SettingsChip({ chatKey, run, options, disabled = false }: { chatKey: string; run?: OptionRun | null; options: ChatOptions; disabled?: boolean }) {
   const say = useUi(state => state.say);
@@ -36,6 +44,7 @@ export function SettingsChip({ chatKey, run, options, disabled = false }: { chat
   const modes: PickItem[] = choices.modes.map(item => ({ value: item.id, label: t(item.label), hint: item.hint ? t(item.hint) : MODE_HINT[item.id] }));
   const picked = choices.models.find(item => item.id === model), modelName = picked ? modelLabel(picked) : choices.models.length ? aiName(provider) : model || t('Default');
   const modeName = modes.find(item => item.value === permissionMode)?.label || '';
+  const level = efforts.indexOf(effort) + 1;
   const full = [aiName(provider), modelName !== aiName(provider) ? modelName : '', effort ? t`Effort: ${EFFORT_LABEL[effort] || effort}` : '', modeName ? t`Permission: ${modeName}` : ''].filter(Boolean).join(' · ');
 
   const choose = (value: string) => { pickProvider(chatKey, value); setAsk(null); say(t`Your next message goes to ${aiName(value)}.`); };
@@ -55,9 +64,10 @@ export function SettingsChip({ chatKey, run, options, disabled = false }: { chat
       <input type="hidden" id="opt-model" value={model} readOnly />
       <input type="hidden" id="opt-effort" value={effort} readOnly />
       <input type="hidden" id="opt-mode" value={permissionMode} readOnly />
-      <button ref={chip} type="button" className="set-chip" data-action="settings" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} data-tip={full} aria-label={t`Agent settings: ${full}`} onClick={() => { setOpen(!open); setAsk(null); }}>
-        <span className="chip-model">{t`Model: ${modelName.replace(/ \(.*\)$/, '')}`}</span>
-        {permissionMode === 'bypassPermissions' ? <span className="chip-risky">{t('Full access')}</span> : null}
+      <button ref={chip} type="button" className="set-chip" data-action="settings" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} title={full} aria-label={t`Agent settings: ${full}`} onClick={() => { setOpen(!open); setAsk(null); }}>
+        <span className="chip-model">{modelName.replace(/ \(.*\)$/, '')}</span>
+        {efforts.length ? <><span className="chip-sep" /><span className="chip-bars" data-level={level} aria-hidden="true">{efforts.map((id, index) => <i key={id} className={index < level ? 'on' : ''} style={{ height: `${4 + Math.round((index + 1) * 8 / efforts.length)}px` }} />)}</span></> : null}
+        {permissionMode ? <><span className="chip-sep" />{SHIELD(permissionMode)}</> : null}
       </button>
       {open ? (
         <FloatPop ref={panel} anchor={chip} className="set-pop" role="dialog" label={t('Agent settings')}>

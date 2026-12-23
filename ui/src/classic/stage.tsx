@@ -2,7 +2,6 @@ import { t } from '../lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { usePanes } from './panes';
-import { RailToggle, shortcut } from './rail-toggle';
 import { useSnapshot } from '../lib/query';
 import { chatKey, detach, detachedHere, mainRunOf } from '../lib/detach';
 import { dragFromHead, OwnWindowButtons } from '../components/chat/head';
@@ -12,8 +11,9 @@ import { dragFromHead, OwnWindowButtons } from '../components/chat/head';
 export type StageHeadProps = { title: string; meta?: string; chips?: React.ReactNode; actions?: React.ReactNode; back?: () => void; onTitle?: () => void };
 
 export function LeadButtons({ back }: { back?: () => void }) {
+  const { rail, toggle } = usePanes();
   return <>
-    <RailToggle className="rail-show" />
+    <button type="button" className="pane-toggle" data-pane="rail" aria-pressed={rail} onClick={() => toggle('rail')} aria-label={t('Show or hide the list')} title={t('Show or hide the list (Ctrl+B)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M9.5 4v16" /></svg></button>
     <button type="button" className="m-menu" onClick={() => document.querySelector('.chat-shell')?.classList.add('show-rail')} aria-label={t('Back to the list')}><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
     {back ? <button type="button" className="head-back" onClick={back} aria-label={t('Back')} title={t('Back')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button> : null}
   </>;
@@ -21,7 +21,7 @@ export function LeadButtons({ back }: { back?: () => void }) {
 
 export function SideToggle() {
   const { side, toggle } = usePanes();
-  return <button type="button" className="pane-toggle" data-pane="side" aria-pressed={side} onClick={() => toggle('side')} aria-label={t('Show or hide the side panel')} data-tip={side ? t('Hide the side panel') : t('Show the side panel')} data-keys={shortcut('.')} aria-keyshortcuts="Control+."><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M14.5 4v16" /></svg></button>;
+  return <button type="button" className="pane-toggle" data-pane="side" aria-pressed={side} onClick={() => toggle('side')} aria-label={t('Show or hide the side panel')} title={t('Show or hide the side panel (Ctrl+.)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M14.5 4v16" /></svg></button>;
 }
 
 export function useDetachKey() {

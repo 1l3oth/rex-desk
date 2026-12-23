@@ -10,6 +10,7 @@ import { AppErrorBoundary, PageSkeleton } from './components/views';
 import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
 import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
+import { wireXmas } from './classic/xmas';
 import { wireRest } from './lib/rest';
 import { wireLive } from './classic/live';
 import { wireFullHeight } from './lib/full-height';
@@ -57,6 +58,7 @@ if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) add
 
 const alone = location.pathname === '/files';
 if (!alone) wireNameComputer((type, id) => nav.open?.(type, id));
+wireXmas();
 wireRest();
 wireSkins();
 if (!alone && !location.hash.startsWith('#/signin')) wireLive();

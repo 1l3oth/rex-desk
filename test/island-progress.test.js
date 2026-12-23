@@ -102,7 +102,7 @@ test('every live activity verb has a Khmer translation, so the activity line is 
 
 test('the read-aloud speaker stays on the progress pill and card when reading aloud is on', () => {
   const island = source('chat-island.js');
-  assert.match(island, /className="isl-pill isl-prog-pill">\{face\(progWho\(ctx, entry\)\)\}<div className="isl-prog-mini">\{stepLine\(progWho\(ctx, entry\)\.name, entry\)\}<\/div>[^\n]*\{speaker\(ctx\)\}<\/div>;/, 'the speaker is on the progress pill');
+  assert.match(island, /className="isl-pill isl-prog-pill">\{face\(progWho\(ctx, entry\)\)\}<div className="isl-prog-mini">\{track\(entry\)\}<\/div>[^\n]*\{speaker\(ctx\)\}<\/div>;/, 'the speaker is on the progress pill');
   assert.match(island, /const voice = speaker\(ctx\);[\s\S]*?<div className="isl-body isl-prog">[\s\S]*?\{voice \? <div className="isl-prog-voice">\{voice\}<\/div> : null\}/, 'and on the progress card');
   assert.match(island, /if \(!list\.length\) \{ state\.change = ''; if \(!state\.userOpen\) state\.open = false; \}/, 'an ask that ends folds the island unless the person opened it');
 });

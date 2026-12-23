@@ -22,7 +22,7 @@ From a screenshot to the feature and its code, without searching.
 ## Chat
 
 ### Chat (`chat`)
-- **Words on screen:** "Load earlier messages", "Show earlier messages", "Go to the newest messages", "New messages", "Start with one of these, or write your own below.", "What can you help me with?", "Pick up my next task", "Show my open tasks"
+- **Words on screen:** "Load earlier messages", "Show earlier messages", "Go to the newest messages", "New messages", "Nothing recorded yet."
 - **UI:** `ui/src/components/chat/page.tsx` (root: `Stage feature="chat"`), `ui/src/routes/chat.$runId.tsx`, `ui/src/routes/chat.index.tsx` (the main chat, Rex Agent), `ui/src/routes/index.tsx` (opens the last chat), `ui/src/components/chat/items.tsx`, `ui/src/components/chat/cards.tsx`, `ui/src/components/chat/activity.tsx`, `ui/src/components/chat/sidebits.tsx`, `ui/src/classic/stage.tsx` (the Stage frame every page sits in), `ui/src/lib/chat.ts`.
 - **Server:** `src/server.js` `/api/runs/:id/messages`, `/api/state`, `/api/events`; store `run`.
 - **Tests:** `test/chat-first-open.test.js`, `test/chat-opens-at-end.test.js`, `test/chat-long-follow.test.js`, `test/long-chat.test.js`, `test/new-look-chat.test.js`.
@@ -118,10 +118,10 @@ From a screenshot to the feature and its code, without searching.
 ## Lists and shell
 
 ### Sidebar (`rail`)
-- **Words on screen:** "Needs you", "Tasks", "Knowledge", "Search", "Playbooks", "Market", "Devices", "More" (named rows at the top; More holds "Memory", "AI usage", "Experimental"), "Show agents", "No agents in this group yet.", the agent rows with their states ("Working", "Needs you", "Queued", "Ready for review", "Cut off").
-- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom), `ui/src/lib/live.ts` (one source for each agent's status words, the title bar's working count and the filter chips).
+- **Words on screen:** "Rex Desk" with the bell at the top, "Places", "Show agents", "No agents in this group yet.", the agent rows with their states ("Working", "Needs you", "Queued", "Ready for review", "Cut off").
+- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom).
 - **Server:** `/api/sidebar`, `/api/sidebar/groups`.
-- **Tests:** `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`, `test/status-words.test.js`.
+- **Tests:** `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`.
 - **Shots:** ![desktop](feature-map/rail-desktop.png)
 
 ### Chat list (`chat-list`)
@@ -132,8 +132,8 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![phone](feature-map/chat-list-phone.png)
 
 ### Window bar and routes (no own root)
-- **Words on screen:** "Desk", "Chats", "Agents", "Tasks", "Group chats", "Market", "Files", "Minimize", "Agents working right now", "Hide the list", and the island step line such as "Builder: step 2 of 5".
-- **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Settings", "Keyboard shortcuts", "Help" with "Learn Rex Desk", "Take the tour", "About Rex Desk", then "Log out" or "Sign in").
+- **Words on screen:** "Desk", "Chats", "Agents", "Tasks", "Group chats", "Market", "Files", "Minimize", "Agents working right now".
+- **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Keyboard shortcuts").
 - **Tests:** `test/new-look.test.js`, `test/page-switch-fast.test.js`, `test/theme-menu.test.js`.
 
 ### Phone tab bar (`phone-tabs`)

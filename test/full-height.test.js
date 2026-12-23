@@ -82,7 +82,7 @@ test('on a computer the shell fills the real page root by percentage at every te
     const page = await browser.newPage();
     for (const [classes, width] of [['', 1440], ['detached embed', 1000], ['detached embed', 520]]) for (const size of ['compact', 'normal', 'large']) {
       await page.setViewportSize({ width, height: 881 });
-      await page.setContent(`<!doctype html><html class="${classes}" data-size="${size}"><style>body{margin:0}${glass}</style><body><div id="root"><div class="chat-shell"></div></div></body></html>`);
+      await page.setContent(`<!doctype html><html class="${classes}" data-size="${size}"><style>*{box-sizing:border-box}body{margin:0}${glass}</style><body><div id="root"><div class="chat-shell"></div></div></body></html>`);
       const height = await page.evaluate(() => document.querySelector('.chat-shell').getBoundingClientRect().height);
       assert.ok(Math.abs(height - 881) < 1.5, `${classes || 'main window'} ${width} ${size}: ${height}`);
     }

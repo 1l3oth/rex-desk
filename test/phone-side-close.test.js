@@ -27,7 +27,7 @@ test('on a phone the chat side panel starts closed, opens from its button in the
   try {
     const context = await browser.newContext({ ...PHONE, serviceWorkers: 'block' });
     // A side panel left open on the desktop must not open over the chat on a phone.
-    await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-side-off', '0'); });
+    await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-side-off', ''); });
     const page = await context.newPage();
     await page.goto(`${base}/#/run/agent-chat`);
     await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Answer 19'), null, { timeout: 20000 });

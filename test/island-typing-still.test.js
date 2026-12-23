@@ -75,7 +75,7 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     for (const [index, word] of words.entries()) {
       for (const letter of `${word} `) { await page.keyboard.insertText(letter); await page.waitForTimeout(25); }
       typed += `${word} `;
-      if (index % 4 === 3 && next < changes.length) { change(changes[next++]); await page.waitForFunction(name => document.querySelector('#island .isl-step')?.dataset.step === name, wanted[next - 1], { timeout: 15000 }).catch(() => {}); steps.push(await page.evaluate(() => document.querySelector('#island .isl-step')?.dataset.step)); }
+      if (index % 4 === 3 && next < changes.length) { change(changes[next++]); await page.waitForFunction(name => document.querySelector('#island .pbt-step.current .pbt-name')?.textContent === name, wanted[next - 1], { timeout: 15000 }).catch(() => {}); steps.push(await page.evaluate(() => document.querySelector('#island .pbt-step.current .pbt-name')?.textContent)); }
     }
     assert.deepEqual(steps, wanted, 'the island followed every step change');
     const seen = await page.evaluate(() => ({

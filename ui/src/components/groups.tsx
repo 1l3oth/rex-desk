@@ -55,7 +55,7 @@ export function groupDialog(group: Group | null = null, { withAgent = '' } = {})
 }
 
 // A menu: a sheet from the bottom on a phone, a small pop-up at the pointer on a computer.
-export type Item = { line: true } | { head: string } | { label: string; hint?: string; icon?: ReactNode; on?: boolean; danger?: boolean; run: () => unknown };
+type Item = { line: true } | { head: string } | { label: string; hint?: string; icon?: ReactNode; on?: boolean; danger?: boolean; run: () => unknown };
 function Menu({ items, at, label, close }: { items: Item[]; at: At; label: string; close: () => void }) {
   const pop = !matchMedia('(max-width:760px)').matches, box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -74,7 +74,7 @@ function Menu({ items, at, label, close }: { items: Item[]; at: At; label: strin
     </div>
   );
 }
-export const menu = (items: Item[], at: At, label: string) => showOverlay(close => <Menu items={items} at={at} label={label} close={close} />);
+const menu = (items: Item[], at: At, label: string) => showOverlay(close => <Menu items={items} at={at} label={label} close={close} />);
 const folderAv = <span className="av sm icon">{FOLDER_ICON}</span>;
 
 function agentMenu(agentId: string, at: At) {
@@ -85,7 +85,7 @@ function agentMenu(agentId: string, at: At) {
     ...(current ? [{ label: t`Take out of ${current.name}`, run: () => moveToGroup(agentId, '') }] : [])], at, agent.name);
 }
 
-export function groupMenu(groupId: string, at: At, extra: Item[] = []) {
+function groupMenu(groupId: string, at: At) {
   const group = groupsOf().find(item => item.id === groupId); if (!group) return;
   const agents = (group.agents || []).filter(id => agentsOf().some(agent => agent.id === id));
   menu([
@@ -99,7 +99,6 @@ export function groupMenu(groupId: string, at: At, extra: Item[] = []) {
       if (!await askConfirm(`${t`Delete the group ${group.name}?`}\n\n${t('Its agents stay. They go back to the agent list.')}`, { ok: t('Delete group'), danger: true })) return;
       await save(groupsOf().filter(item => item.id !== groupId));
     } },
-    ...(extra.length ? [{ line: true } as Item, ...extra] : []),
   ], at, t`Group ${group.name}`);
 }
 

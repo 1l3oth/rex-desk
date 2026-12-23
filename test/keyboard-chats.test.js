@@ -90,11 +90,9 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await page.evaluate(() => document.querySelector('#press-me').remove());
 
     await page.locator('#rail .item').first().focus();
-    const rowAt = () => page.evaluate(() => [...document.querySelectorAll('#rail .item, #rail .place')].indexOf(document.activeElement));
-    const first = await rowAt();
     // Up and Down walk the chat list with a visible focus ring.
     await page.keyboard.press('ArrowDown');
-    assert.equal(await rowAt(), first + 1, 'Down moves to the next row');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#rail .item, #rail .place')].indexOf(document.activeElement)), 1, 'Down moves to the next row');
     const ring = await page.evaluate(() => { const style = getComputedStyle(document.activeElement); return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0; });
     assert.ok(ring, 'the focused row shows a focus ring');
     const focused = await page.evaluate(() => { window.__spot = document.activeElement; return true; });
