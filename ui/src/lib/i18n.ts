@@ -10,6 +10,8 @@ export function dateText(date: Date, options: Intl.DateTimeFormatOptions) {
   const time = options.hour ? date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
   return [day, options.day ? date.getDate() : '', options.month ? KM_MONTHS[date.getMonth()] : '', options.year ? date.getFullYear() : '', time].filter(Boolean).join(' ');
 }
+// The same for a list of names: without Khmer, Intl.ListFormat would put an English "and" between them.
+export const nameList = (list: string[]) => language() !== 'km' ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(list) : list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} និង ${list.at(-1)}`;
 // An agent's status comes from the server in English (src/specialists.js); this shows it in the chosen language.
 import { t as tr, t } from '../../../public/i18n.js';
 export const statusText = (label?: string) => !label ? '' : label.startsWith('Working on ') ? tr`Works on ${label.slice(11)}` : label === 'Replying…' ? t('Replying…') : label === 'Replying in a room…' ? t('Replying in a room…') : label === 'Watching 1 agent' ? t('Watching 1 agent') : /^Watching \d+ agents$/.test(label) ? t`Watching ${label.split(' ')[1]} agents` : tr(label);

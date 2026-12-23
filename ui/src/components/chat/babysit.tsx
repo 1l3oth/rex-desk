@@ -16,13 +16,16 @@ import '../../styles/babysit.css';
 type Watched = { id: string; name: string };
 export type Learning = { project: string; waiting: number; asks: string[] };
 export type BabysitView = { sitter: string; on: boolean; tipSeen: boolean; agents?: string[]; projects?: string[]; answered?: number; watched: Watched[]; left: { id: string }[]; learning?: Learning[] };
-type Candidate = { id: string; name: string; project: string; clone: boolean; working: boolean; watched: boolean; takenBy: string };
+type Candidate = { id: string; name: string; project: string; clone: boolean; cloneTask?: string; working: boolean; watched: boolean; takenBy: string };
 type Candidates = { agents: Candidate[]; projects: string[] };
 
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 const key = (sitter: string) => ['babysit', sitter];
 export const reload = (sitter: string) => Promise.all([queryClient.invalidateQueries({ queryKey: key(sitter) }), queryClient.invalidateQueries({ queryKey: ['babysit-dashboard'] })]);
-export const plainName = (item: { name: string; clone?: boolean }) => item.clone ? t`${item.name} (clone)` : item.name;
+type Named = { name: string; clone?: boolean; cloneTask?: string };
+export const plainName = (item: Named) => item.clone ? t`Clone · ${item.cloneTask || item.name}` : item.name;
+/** An agent's name on one line. A clone is named by its task, which can be long, so it ends in dots. */
+export const Who = (item: Named) => item.clone ? <span className="bby-who" title={plainName(item)}>{plainName(item)}</span> : <>{item.name}</>;
 
 export function useBabysit(sitter: string, enabled = true) {
   return useQuery({ queryKey: key(sitter), queryFn: () => api<BabysitView>(`/babysit?sitter=${encodeURIComponent(sitter)}`), enabled: enabled && Boolean(sitter), refetchInterval: query => (query.state.data?.on ? 5000 : false), staleTime: 2000 });
@@ -80,7 +83,7 @@ function Picker({ sitter, runId, tip, close }: { sitter: string; runId: string; 
             <div className="bby-faces" role="group" aria-label={t('Agents and clones')}>{all.map(item => (
               <button key={item.id} type="button" className={on(item) ? 'on' : ''} aria-pressed={on(item)} disabled={!free(item)} onClick={() => agent(item)}>
                 <span className="bby-face"><FaceOf id={item.id} name={item.name} />{on(item) ? <i>{ICONS.tick}</i> : null}</span>
-                <span><b>{plainName(item)}</b><small>{item.takenBy ? t`${item.takenBy} watches` : [item.project, item.working ? t('working') : t('idle')].filter(Boolean).join(', ')}</small></span>
+                <span><b><Who {...item} /></b><small>{item.takenBy ? t`${item.takenBy} watches` : [item.project, item.working ? t('working') : t('idle')].filter(Boolean).join(', ')}</small></span>
               </button>
             ))}</div>
           </>}

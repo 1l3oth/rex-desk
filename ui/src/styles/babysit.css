@@ -33,6 +33,8 @@
 @media (hover: hover) { li.bby-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
 .bby-row > .tsk-face { width: 40px; height: 40px; }
 .bby-what > * { display: block; }
+.bby-who { display: inline-block; overflow: hidden; max-width: 70%; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+:is(.bby-name, .bby-faces b) > .bby-who { display: block; max-width: 100%; }
 .bby-what > b { font-size: 16px; font-weight: 600; }
 .bby-what > span, .bby-rule { color: var(--muted); font-size: 14.5px; }
 .bby-rule { display: flex; gap: 8px; padding-top: 20px; }
@@ -88,9 +90,10 @@ p.bby-fix { margin-top: 4px; }
 .bby-say { width: 0; min-width: 100%; margin: 8px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; text-wrap: pretty; }
 .bby-all { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 10px; }
 .bby-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0 -8px; }
-.bby-faces button { display: grid; align-content: start; justify-items: center; gap: 8px; box-sizing: border-box; width: 128px; padding: 12px 4px 10px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 14.5px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.bby-faces button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; gap: 8px; box-sizing: border-box; width: 128px; padding: 12px 4px 10px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 14.5px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
 .bby-faces button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .bby-faces button.on { background: var(--ctl-fill); }
+.bby-faces button > span:last-child { max-width: 100%; }
 .bby-faces b { font-weight: 550; }
 .bby-faces small { display: block; margin-top: 2px; font-size: 13px; }
 .bby-face { position: relative; display: block; }

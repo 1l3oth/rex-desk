@@ -309,3 +309,40 @@ test('Babysit page: the heading, the rows and the agent list agree on who waits,
     assert.equal(desk.specialists.status(store.get('specialist', manager.id)).label, 'Asleep');
   } finally { desk.babysit.close(); }
 });
+
+for (const [when, quiet] of [['while it learns', (desk, manager, app) => desk.babysit.set(manager.id, { agents: [app.id], runId: manager.chat })], ['while it is paused', (desk, manager, app) => { desk.memory.learnWorkflow('shop', 'Agents commit on the dev branch', { by: 'person' }); desk.babysit.set(manager.id, { agents: [app.id], runId: manager.chat }); desk.babysit.personTyped(app.chat); }]]) test(`Babysit page: a question asked ${when} is with the person in the agent list, the heading and the row`, async () => {
+  const { store, desk, manager, app } = setup();
+  try {
+    quiet(desk, manager, app);
+    if (when === 'while it learns') assert.equal(store.get('babysit', manager.id).learning.length, 1); else assert.ok(desk.babysit.paused(app.id));
+    store.put('run', app.chat, { ...store.get('run', app.chat), state: 'running' });
+    const id = ask(desk, app, 'Which day should the sale start?'); await wait(30);
+    const page = desk.babysit.dashboard();
+    assert.equal(desk.specialists.status(store.get('specialist', app.id)).label, 'Needs you');
+    assert.deepEqual(page.left.map(item => item.open.id), [id]); assert.equal(page.summary.waiting, 1);
+    assert.equal(page.agents.find(row => row.id === app.id).state, 'waiting');
+  } finally { desk.babysit.close(); }
+});
+
+test('Babysit page: a stuck row says whose move it is, and one agent is stuck once', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    desk.memory.learnWorkflow('shop', 'Flaky browser tests are rerun once', { by: 'person' });
+    desk.babysit.set(manager.id, { agents: [app.id, web.id], runId: manager.chat });
+    desk.babysit.post(manager.id, { agent: web.id, kind: 'blocker', line: 'The bank page does not open.' });
+    const mine = desk.babysit.dashboard().blockers;
+    assert.deepEqual(mine.map(item => [item.agentId, item.yours]), [[web.id, false]], 'the babysitter still has it');
+    desk.babysit.personTyped(web.chat);
+    assert.equal(desk.babysit.dashboard().blockers[0].yours, true, 'paused: only the person can move it');
+    for (let round = 0; round < 2; round++) {
+      const id = ask(desk, app, 'The browser test failed again, what now?'); await wait(30);
+      await desk.babysit.decide(manager.id, { event: eventFor(store, manager.id, id).id, decision: 'answer', answer: 'Rerun it once.', source: 'Flaky browser tests are rerun once' });
+    }
+    desk.babysit.post(manager.id, { agent: app.id, kind: 'blocker', line: 'The browser test keeps failing.' });
+    const third = ask(desk, app, 'The browser test failed again, what now?'); await wait(30);
+    const own = () => desk.babysit.dashboard().blockers.filter(item => item.agentId === app.id);
+    assert.deepEqual(own().map(item => [item.retries, item.yours]), [[2, true]], 'handed over, in one row');
+    store.put('interaction', third, { ...store.get('interaction', third), state: 'answered' });
+    assert.ok(own().every(item => !item.retries), 'once answered it no longer asks for the person');
+  } finally { desk.babysit.close(); }
+});

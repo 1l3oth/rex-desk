@@ -1,26 +1,26 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearch } from '@tanstack/react-router';
-import { dateText, locale, t } from '../../lib/i18n';
+import { dateText, nameList, t } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { stepText } from '../../lib/playbook';
 import { useUi } from '../../lib/ui-store';
 import { nav } from '../../classic/open';
 import { Stage } from '../../classic/stage';
-import { FaceOf, openBabysit, plainName, reload, turnOff, type Learning } from '../../components/chat/babysit';
+import { FaceOf, openBabysit, plainName, reload, turnOff, Who, type Learning } from '../../components/chat/babysit';
 import { Viewer, openImage, openPage } from '../../components/chat/viewer';
 import { ICONS, MenuButton, usePhone } from '../../components/controls';
 import { useAgentUi } from '../agents/store';
 
 // Babysit: one live page for everything the babysitters watch, read from runs, tasks, steps, proof and the decision log.
 type Open = { type: string; id: string };
-type Proof = { id: string; title: string; at: string; result: string; type: string; url: string; agent?: string; agentId?: string };
-type Row = { id: string; name: string; project: string; clone: boolean; runId: string; state: 'working' | 'waiting' | 'stuck' | 'done' | 'idle'; withMe?: boolean; pausedUntil: string;
+type Proof = { id: string; title: string; at: string; result: string; type: string; url: string; agent?: string; agentId?: string; clone?: boolean; cloneTask?: string };
+type Row = { id: string; name: string; project: string; clone: boolean; cloneTask?: string; runId: string; state: 'working' | 'waiting' | 'stuck' | 'done' | 'idle'; withMe?: boolean; pausedUntil: string;
   task: { id: string; title: string } | null; step: { name: string; index: number; total: number; round: number } | null;
   last: { text: string; at: string; kind: string } | null; answer: { text: string; at: string } | null; tokens: number; better: { average: number | null; change: number | null; drafts: number; last: { text: string; why: string } | null } | null; doneToday: number };
-type Left = { id: string; kind: 'result' | 'question'; agent: string; agentId: string; text: string; reason: string; open: Open };
-type Entry = { id: string; sitter: string; sitterName: string; at: string; agent: string; agentId: string; event: string; action: string; question: string; text: string; reason: string; wrong: { what: string } | null; proof: Proof[]; open: Open };
-type Blocker = { id: string; agent: string; agentId: string; clone?: boolean; task?: string; text: string; at: string; reason?: string; round?: number; retries?: number; open: Open };
+type Left = { id: string; kind: 'result' | 'question'; agent: string; agentId: string; clone?: boolean; cloneTask?: string; text: string; reason: string; open: Open };
+type Entry = { id: string; sitter: string; sitterName: string; at: string; agent: string; agentId: string; clone?: boolean; cloneTask?: string; event: string; action: string; question: string; text: string; reason: string; wrong: { what: string } | null; proof: Proof[]; open: Open };
+type Blocker = { id: string; agent: string; agentId: string; clone?: boolean; cloneTask?: string; task?: string; text: string; at: string; round?: number; retries?: number; yours: boolean; open: Open };
 type Sitter = { id: string; name: string; runId: string; answered: number; learning: Learning[] };
 type Page = { on: boolean; last: { id: string; name: string; tipSeen: boolean }; sitters: Sitter[]; summary: { working: number; waiting: number; done: number }; left: Left[]; agents: Row[]; blockers: Blocker[]; log: Entry[]; proof: Proof[] };
 
@@ -31,10 +31,14 @@ const clock = (at: string) => {
   const day = new Date(at), time = dateText(day, { hour: '2-digit', minute: '2-digit' });
   return day.toDateString() === new Date().toDateString() ? time : `${dateText(day, { month: 'short', day: 'numeric' })}, ${time}`;
 };
-const names = (list: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(list);
 const tokens = (count: number) => count >= 1e6 ? `${(count / 1e6).toFixed(1)}M` : count >= 1e3 ? `${Math.round(count / 1e3)}k` : String(count);
 const STATE: Record<Row['state'], () => string> = { working: () => t('Working'), waiting: () => t('Needs your answer'), stuck: () => t('Stuck'), done: () => t('Done'), idle: () => t('Idle') };
 const ASKED: Record<string, () => string> = { done: () => t('said it is done'), stuck: () => t('was stuck'), failed: () => t('stopped on an error'), idle: () => t('went quiet'), approval: () => t('asked for an OK') };
+const gaveUp = (times: number | string) => `${t`I tried ${times} times.`} ${t('It needs you now.')}`;
+const whyLeft = (reason: string) => { const times = reason.match(/^Tried (\d+) times on the same problem/)?.[1]; return times ? gaveUp(times) : reason === 'It asked you itself' ? t('It asked you itself') : t(reason); };
+const of = (item: { agent?: string; clone?: boolean; cloneTask?: string }) => ({ name: item.agent || '', clone: item.clone, cloneTask: item.cloneTask });
+// Inside a sentence a clone's task title is cut, by whole letters so Khmer stays readable.
+const inText = (item: Parameters<typeof plainName>[0]) => { const name = plainName(item), letters = item.clone ? [...new Intl.Segmenter().segment(name)].map(part => part.segment) : []; return letters.length > 32 ? `${letters.slice(0, 31).join('').trimEnd()}…` : name; };
 const go = (open: Open) => nav.open?.(open.type, open.id);
 const showProof = (item: Proof) => /^image\//.test(item.type) || /\.(png|jpe?g|gif|webp)$/i.test(item.url) ? openImage(item.url) : /\.html?$/i.test(item.url) ? openPage(item.url, item.title) : window.open(item.url, '_blank', 'noopener');
 const BOOK = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" /><path d="M5 17a3 3 0 0 1 3-3h11" /></svg>;
@@ -48,11 +52,11 @@ function Top({ data }: { data: Page }) {
   const { sitters, agents, left } = data, one = sitters.length === 1, answered = sitters.reduce((sum, item) => sum + item.answered, 0);
   const learn = sitters.flatMap(item => item.learning), waiting = learn.filter(item => item.waiting), asks = waiting.reduce((sum, item) => sum + item.waiting, 0);
   const first = learn.length > 0 && !answered && !left.length && !data.log.length;
-  const lesson = asks ? (asks === 1 ? t`Before I start on ${names(waiting.map(item => item.project))}, I have 1 question for you.` : t`Before I start on ${names(waiting.map(item => item.project))}, I have ${asks} questions for you.`) : t`Before I start on ${names(learn.map(item => item.project))}, I read how you work.`;
+  const lesson = asks ? (asks === 1 ? t`Before I start on ${nameList(waiting.map(item => item.project))}, I have 1 question for you.` : t`Before I start on ${nameList(waiting.map(item => item.project))}, I have ${asks} questions for you.`) : t`Before I start on ${nameList(learn.map(item => item.project))}, I read how you work.`;
   const did = answered === 1 ? t('I answered 1 question for you.') : answered ? t`I answered ${answered} questions for you.` : agents.length === 1 ? t('I am watching 1 agent.') : t`I am watching ${agents.length} agents.`;
   const rest = left.length === 1 ? t('1 is left for you.') : left.length ? t`${left.length} are left for you.` : answered || data.log.length ? t('Nothing is left for you.') : t('Nothing to answer yet.');
   const stuck = new Set(data.blockers.map(item => item.agentId)).size, held = stuck === 1 ? t('1 is stuck.') : stuck ? t`${stuck} are stuck.` : '';
-  const watching = (sitter: Sitter) => { const mine = agents.filter(item => (item as Row & { sitter?: string }).sitter === sitter.id).map(plainName); return mine.length ? t`${sitter.name} is watching ${names(mine)}.` : t`${sitter.name} is watching nobody right now.`; };
+  const watching = (sitter: Sitter) => { const mine = agents.filter(item => (item as Row & { sitter?: string }).sitter === sitter.id).map(inText); return mine.length ? t`${sitter.name} is watching ${nameList(mine)}.` : t`${sitter.name} is watching nobody right now.`; };
   const about = first ? t('Nothing is saved yet about how you want it handled. Until you answer, its agents ask you as before.') : !answered && !left.length && !data.log.length && one ? t('Each answer shows here with the rule I used. Publishing, money, deleting, sign-ins and product choices still come to you.') : '';
   const ask = waiting[0] ? <button type="button" className="ctl main" onClick={() => nav.open?.('inbox', waiting[0].asks[0] || '')}>{asks === 1 ? t('Answer 1 question') : t`Answer ${asks} questions`}</button> : null;
   return <>
@@ -67,8 +71,8 @@ function Top({ data }: { data: Page }) {
 function LeftTiles({ left }: { left: Left[] }) {
   return <More list={left.length} few={FEW}>{count => <section className="bby-left" aria-label={t('Left for you')}>{left.slice(0, count).map(item => (
     <article key={item.id} className="tsk-seat"><FaceOf id={item.agentId} name={item.agent} />
-      <div className="tsk-tile"><small>{item.agent} · {item.kind === 'result' ? t('Result') : t('Question')}</small><b className="bby-q">{item.text}</b>
-        <div className="tsk-foot"><span>{item.reason === 'It asked you itself' ? t('It asked you itself') : t(item.reason)}</span><button type="button" className="ctl main" onClick={() => go(item.open)}>{item.kind === 'result' ? t('Check') : t('Answer')}</button></div></div>
+      <div className="tsk-tile"><small><Who {...of(item)} /> · {item.kind === 'result' ? t('Result') : t('Question')}</small><b className="bby-q">{item.text}</b>
+        <div className="tsk-foot"><span>{whyLeft(item.reason)}</span><button type="button" className="ctl main" onClick={() => go(item.open)}>{item.kind === 'result' ? t('Check') : t('Answer')}</button></div></div>
     </article>
   ))}</section>}</More>;
 }
@@ -88,7 +92,7 @@ function Decision({ entry, runId, by }: { entry: Entry; runId?: string; by: bool
   return (
     <li className="bby-row">
       <FaceOf id={entry.agentId} name={entry.agent} />
-      <div className="bby-what"><span>{entry.agent}: {asked}{by ? ` · ${entry.sitterName}` : ''}</span><b>{entry.text}</b></div>
+      <div className="bby-what"><span><Who {...of(entry)} />: {asked}{by ? ` · ${entry.sitterName}` : ''}</span><b>{entry.text}</b></div>
       <div className="bby-rule">{mine ? BOOK : null}{why}</div>
       <div className="bby-end"><time dateTime={entry.at}>{clock(entry.at)}</time><span>
         {entry.wrong ? <small className="bby-marked">{ICONS.tick}{t('You marked this wrong')}</small> : mine && !open ? <button type="button" className="ctl" onClick={() => setOpen(true)}>{t('Mark as wrong')}</button> : null}
@@ -109,7 +113,7 @@ function Shared({ item }: { item: Proof }) {
   const result = item.result === 'passed' ? t('Passed') : item.result === 'failed' ? t('Failed') : '';
   return (
     <li className="bby-row"><FaceOf id={item.agentId || ''} name={item.agent || ''} />
-      <div className="bby-what"><span>{item.agent}: {t('shared proof')}</span><b>{item.title}</b></div>
+      <div className="bby-what"><span><Who {...of(item)} />: {t('shared proof')}</span><b>{item.title}</b></div>
       <div className="bby-rule">{result ? <b className={item.result}>{result}</b> : null}</div>
       <div className="bby-end"><time dateTime={item.at}>{clock(item.at)}</time><span><button type="button" className="ctl" onClick={() => showProof(item)}>{t('View')}</button></span></div></li>
   );
@@ -117,10 +121,10 @@ function Shared({ item }: { item: Proof }) {
 
 function Watched({ row }: { row: Row }) {
   const { step, last, answer } = row, news = last && ['start', 'done', 'blocker'].includes(last.kind) && (!answer || last.at > answer.at) ? last : null;
-  const doing = row.pausedUntil ? t('Paused while you talk to it') : row.state === 'waiting' ? <b className="tsk-waits">{STATE.waiting()}</b> : row.withMe ? t('I am on its question') : row.state === 'working' && last?.kind === 'live' ? last.text : STATE[row.state]();
+  const doing = row.state === 'waiting' ? <b className="tsk-waits">{STATE.waiting()}</b> : row.pausedUntil ? t('Paused while you talk to it') : row.withMe ? t('I am on its question') : row.state === 'working' && last?.kind === 'live' ? last.text : STATE[row.state]();
   return (
     <li className={`bby-row watch ${row.state}`}><FaceOf id={row.id} name={row.name} />
-      <div className="bby-what"><button type="button" className="bby-name" disabled={!row.runId} onClick={() => nav.open?.('run', row.runId)}>{plainName(row)}</button><small>{row.project ? `${row.project} · ` : ''}{doing}</small></div>
+      <div className="bby-what"><button type="button" className="bby-name" disabled={!row.runId} onClick={() => nav.open?.('run', row.runId)}><Who {...row} /></button><small>{row.project ? `${row.project} · ` : ''}{doing}</small></div>
       <div className="bby-task">{row.task ? <button type="button" onClick={() => nav.open?.('task', row.task!.id)}>{row.task.title}</button> : <small>{t('No task')}</small>}
         {step ? <span className="bby-step"><span className="tsk-steps" role="img" aria-label={t`Step ${step.index + 1} of ${step.total}: ${stepText(step.name)}`}>{Array.from({ length: step.total }, (_, index) => <i key={index} className={row.state === 'done' || index < step.index ? 'done' : index === step.index ? 'now' : ''} />)}</span><small>{stepText(step.name)}, {t`${step.index + 1} of ${step.total}`}{step.round > 1 ? `, ${t`round ${step.round}`}` : ''}</small></span> : null}</div>
       <div className="bby-last">{news ? <><small>{t`Latest, ${clock(news.at)}`}</small><span>{news.text}</span></> : answer ? <><small>{t`Last answer, ${clock(answer.at)}`}</small><span>{answer.text}</span></> : <small>{t('No answer yet')}</small>}</div>
@@ -129,7 +133,7 @@ function Watched({ row }: { row: Row }) {
 }
 
 function Better({ row }: { row: Row }) {
-  const better = row.better!, change = better.change || 0, name = plainName(row);
+  const better = row.better!, change = better.change || 0, name = inText(row);
   const score = better.average === null ? t`${name} has no score yet` : change > 0 ? t`${name} scores ${better.average}, up ${change}` : change < 0 ? t`${name} scores ${better.average}, down ${-change}` : t`${name} scores ${better.average}`;
   return (
     <li className="bby-row"><FaceOf id={row.id} name={row.name} />
@@ -154,8 +158,8 @@ function On({ data }: { data: Page }) {
     {data.left.length ? <LeftTiles left={data.left} /> : null}
     {data.blockers.length ? <Part title={t('Stuck')} note={data.blockers.length}><ul>{data.blockers.map(item => (
       <li key={item.id} className="bby-row stuck"><FaceOf id={item.agentId} name={item.agent} />
-        <div className="bby-what"><span>{plainName({ name: item.agent, clone: item.clone })}{item.task ? `: ${item.task}` : ''}</span><b>{item.text || t('It stopped and did not say why')}</b></div>
-        <div className="bby-rule"><span>{item.retries ? t`Tried ${item.retries} times` : item.round && item.round > 1 ? t`Tried ${item.round} times` : item.reason ? t(item.reason) : ''}</span></div>
+        <div className="bby-what"><span><Who {...of(item)} />{item.task && item.task !== item.cloneTask ? `: ${item.task}` : ''}</span><b>{item.text || t('It stopped and did not say why')}</b></div>
+        <div className="bby-rule"><span>{item.retries ? gaveUp(item.retries) : [(item.round || 1) > 1 ? t`It tried ${item.round} times.` : '', item.yours ? t('It needs you now.') : t('I am still on it.')].filter(Boolean).join(' ')}</span></div>
         <div className="bby-end"><time dateTime={item.at}>{clock(item.at)}</time><span><button type="button" className="ctl" onClick={() => go(item.open)}>{t('Open')}</button></span></div></li>
     ))}</ul></Part> : null}
     {rows.length ? <Part title={t('What I decided')} note={t('newest first')}><More list={rows.length} few={FEW}>{count => <ul>{rows.slice(0, count)}</ul>}</More></Part> : null}
