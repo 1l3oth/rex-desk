@@ -11,7 +11,7 @@ test('the island answers through the same Needs you form and API, and stays hidd
   assert.match(island, /name="decision" value="decline"/);
   // The reply is the chat message box (words, pictures and files), its draft kept per ask (L660).
   assert.match(island, /<Composer embedded chatKey=\{`ask:\$\{item\.id\}`\}/);
-  assert.match(island, /const show = Boolean\(state\.done \|\| list\.length \|\| prog\.length \|\| aloudHere\(ctx\)\)/);
+  assert.match(island, /const show = !atDesk && Boolean\(state\.done \|\| list\.length \|\| prog\.length \|\| aloudHere\(ctx\)\)/);
   assert.match(chat, /api\(`\/interactions\/\$\{form\.dataset\.interaction\}\/answer`/);
   assert.match(chat, /syncIsland\(live\)/);
 });
