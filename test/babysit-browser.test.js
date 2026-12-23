@@ -36,19 +36,17 @@ test('iPhone: a manager turns on Babysit for a whole project, sees its decisions
       await page.getByRole('button', { name: 'All of shop' }).click();
       await page.getByRole('button', { name: 'Start babysitting 2' }).click();
       await page.locator('[data-feature="babysit"]').waitFor({ timeout: 15000 });
-      assert.match(await page.locator('.bby-line').innerText(), /Babysitting 2/);
+      assert.equal((await page.locator('.bby-pill').innerText()).trim(), '2', 'a phone shows the faces and the number');
       assert.equal(store.get('babysit', boss.id).tipSeen, true, 'the tip shows once');
 
       const question = desk.beginAsk(checkout.runId, { kind: 'question', title: 'Which branch should I commit the coupon fix to?', request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } } }, { parked: true }).id;
       await new Promise(resolve => setTimeout(resolve, 200));
       const event = store.get('babysit', boss.id).open.find(item => item.ref === `interaction:${question}`);
       await desk.babysit.decide(boss.id, { event: event.id, decision: 'answer', answer: 'Commit it on dev.', source: 'Agents commit on the dev branch, never on their own branches' });
-      await page.locator('.bby-line').getByText('answered 1').waitFor({ timeout: 15000 });
-      const line = await page.evaluate(() => { const box = document.querySelector('.bby-line').getBoundingClientRect(), text = document.querySelector('.bby-text'); return { left: box.left, right: innerWidth - box.right, cut: text.scrollWidth - text.clientWidth }; });
-      assert.ok(line.left >= 0 && line.right >= 0 && line.cut <= 0, `the line fits the phone: ${JSON.stringify(line)}`);
+      await page.locator('.bby-pill[aria-label="Babysitting 2, answered 1. Open Babysit"]').waitFor({ timeout: 15000 });
       if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, 'babysit-iphone.png') });
 
-      await page.locator('.bby-line').click();
+      await page.locator('.bby-pill').click();
       await page.getByRole('heading', { name: 'I answered 1 question for you. Nothing is left for you.' }).waitFor({ timeout: 20000 });
       assert.ok(await page.evaluate(() => { const row = document.querySelector('.bby-row').getBoundingClientRect(); return row.left <= 1 && innerWidth - row.right <= 1 && document.querySelector('.head-actions').getBoundingClientRect().right > innerWidth - 20; }), 'rows run edge to edge and the menu sits at the right');
       assert.equal(await page.locator('.bby-row.watch').count(), 2, 'the page lists both watched agents');

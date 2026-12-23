@@ -52,6 +52,7 @@ const badgeWord = (kind: Badge) => ({ edit: t('Editing files'), search: t('Readi
 export type ChatHeadProps = {
   title: string; avatar: React.ReactNode; badge?: Badge; badgeText?: string; sub?: string; plan?: Plan | null; trail?: TrailStep[];
   working?: boolean; onStop?: () => void; stopTitle?: string; onProfile?: () => void; menu: MenuGroup[]; back?: () => void;
+  /** One more pill beside "...". */ pill?: React.ReactNode;
   /** The chat is also open in the Claude app: a small dot on the pill, which opens it there once its link is known. */ app?: { url?: string } | null;
 };
 
@@ -92,7 +93,7 @@ function PhoneDialog({ close }: { close: () => void }) {
 // (lib/drag.ts), so a plain click still opens the profile and a double click zooms the window.
 export function dragFromHead(event: React.MouseEvent) {
   if (!detachedHere || !shell()) return;
-  if ((event.target as Element).closest('input, a, .ch-more, .top-pin, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
+  if ((event.target as Element).closest('input, a, .ch-more, .bby-pill, .top-pin, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
   dragOnMove(event);
 }
 
@@ -113,7 +114,7 @@ export function TopPin({ className }: { className: string }) {
 // A chat page without the chat head (Rex Agent before the first message) still moves and closes its own window.
 export const OwnWindowButtons = () => (detachedHere && shell() === 'windows' ? <span className="own-win"><TopPin className="ch-icon" />{WIN_BUTTONS}</span> : null);
 
-export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, app = null }: ChatHeadProps) {
+export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, pill = null, app = null }: ChatHeadProps) {
   const windowGroup = useWindowGroup();
   const face = <span className="ch-av">{avatar}{badge ? <span className={`ch-badge${badge === 'think' ? ' think' : ''}`} data-kind={badge} title={badgeText || badgeWord(badge)} aria-label={badgeText || badgeWord(badge)}>{ICONS[badge]}</span> : null}</span>;
   const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
@@ -137,7 +138,8 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
       <span className="ch-grow" />
       <div className="ch-corner">
         {detachedHere && shell() === 'windows' ? WIN_BUTTONS : null}
-        {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
+        {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')} aria-label={t('Stop')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
+        {pill}
         <div className="ch-pill ch-actions">
           {/* The main window shows its pin once, in the window bar. */}
           {detachedHere ? <TopPin className="ch-icon" /> : null}

@@ -70,14 +70,14 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/clones-desktop.png)
 
 ### Babysit (`babysit`)
-- **Words on screen:** "Babysit for me", "Babysitting 3", "2 left for you", "Learning first", "Who should I watch?", "All of shop", "Start babysitting 3", "Pick someone first", "Open Babysit", "Change who", "Turn off".
-- **UI:** `ui/src/components/chat/babysit.tsx` (the picker, and the one line under the chat head that opens the page), `ui/src/styles/babysit.css`, menu items in `ui/src/components/chat/page.tsx`.
+- **Words on screen:** "Babysit for me", "Babysitting 3", "2 for you", "2 questions", "answered 3", "Learning first", "Who should I watch?", "All of shop", "Start babysitting 3", "Pick someone first", "Open Babysit", "Change who", "Turn off".
+- **UI:** `ui/src/components/chat/babysit.tsx` (the picker, and the pill beside "..." in the chat head that opens the page; faces and a number only when the head is narrow), `ui/src/styles/babysit.css`, menu items in `ui/src/components/chat/page.tsx`.
 - **Server:** `src/babysit.js`, `/api/babysit`, MCP `desk_babysit`; store `babysit`, `babysit-log`, `babysit-pause`; `heldBy` on interactions.
 - **Tests:** `test/babysit.test.js`, `test/babysit-look-browser.test.js`, `test/babysit-browser.test.js`.
 
 ### Babysit dashboard (`babysit-dashboard`)
 - **Words on screen:** "I answered 12 questions for you.", "2 are left for you.", "1 is stuck.", "What I decided", "Mark as wrong", "You marked this wrong", "What should it have done?", "Who I watch", "Stuck", "Getting better", "Choose who I watch".
-- **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the line in the chat or its "..." menu), `ui/src/styles/babysit.css`; tiles and step bars from `ui/src/styles/tasks.css`.
+- **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the pill in the chat head or its "..." menu), `ui/src/styles/babysit.css`; tiles and step bars from `ui/src/styles/tasks.css`.
 - **Server:** `src/babysit.js` `dashboard()` and `post()`, `/api/babysit/dashboard`, MCP `desk_babysit` action `post`; skill `skills/rex-babysit-dashboard`.
 - **Tests:** `test/babysit.test.js`, `test/babysit-look-browser.test.js`, `test/babysit-browser.test.js`.
 

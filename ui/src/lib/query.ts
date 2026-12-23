@@ -95,7 +95,7 @@ export function listenForChanges(client: QueryClient) {
     else void freshen(client, ['messages']);
   };
   const onChange = (event: Event) => {
-    let runId = ''; try { runId = String(JSON.parse((event as MessageEvent).data)?.runId || ''); } catch { /* no body */ }
+    let runId = ''; try { const data = JSON.parse((event as MessageEvent).data); runId = String(data?.runId || ''); if (data?.babysit) void freshen(client, ['babysit']); } catch { /* no body */ }
     if (!pending) { chats = runId ? new Set([runId]) : null; pending = true; }
     else if (chats) { if (runId) chats.add(runId); else chats = null; }
     const since = performance.now() - last;
@@ -110,7 +110,7 @@ export function listenForChanges(client: QueryClient) {
   const open = () => {
     stream = new EventSource('/api/events');
     stream.addEventListener('change', onChange);
-    stream.addEventListener('open', () => { wait = 1000; chats = null; refresh(); });
+    stream.addEventListener('open', () => { wait = 1000; chats = null; refresh(); void freshen(client, ['babysit']); });
     stream.addEventListener('partial', onPartialEvent);
     stream.addEventListener('error', () => {
       if (stopped || stream.readyState !== EventSource.CLOSED) return;

@@ -95,18 +95,19 @@ function Picker({ sitter, runId, tip, close }: { sitter: string; runId: string; 
 }
 export const openBabysit = (sitter: string, runId: string, tip: boolean) => showOverlay(close => <Picker sitter={sitter} runId={runId} tip={tip} close={close} />);
 
-/** One slim line under the chat head while Babysit is on; it opens the page. */
-export function BabysitPanel({ sitter }: { sitter: string }) {
+/** The small pill beside "..." in the chat head while Babysit is on; it opens the page. In a narrow head only the faces and the number stay. */
+export function BabysitPill({ sitter }: { sitter: string }) {
   const data = useBabysit(sitter).data;
   if (!data?.on) return null;
-  const asks = (data.learning || []).reduce((sum, item) => sum + item.waiting, 0), left = data.left.length;
+  const count = data.watched.length, learning = Boolean(data.learning?.length), asks = (data.learning || []).reduce((sum, item) => sum + item.waiting, 0), left = data.left.length, waits = asks + left;
+  const questions = asks === 1 ? t('1 question for you') : t`${asks} questions for you`;
+  const spoken = [learning && t('Learning first'), t`Babysitting ${count}`, learning && !asks && t('reading how you work'), asks && questions, left && t`${left} left for you`, data.answered && t`answered ${data.answered}`].filter(Boolean).join(', ');
   return (
-    <button type="button" data-feature="babysit" className="bby-line" onClick={() => nav.open?.('babysit')}>
-      <span className="bby-few">{data.watched.slice(0, 3).map(item => <FaceOf key={item.id} id={item.id} name={item.name} />)}</span>
-      <span className="bby-text">{asks ? <><b>{t('Learning first')}</b>, {asks === 1 ? t('1 question for you') : t`${asks} questions for you`}</>
-        : data.learning?.length ? <><b>{t('Learning first')}</b>, {t('reading how you work')}</>
-        : <><b>{t`Babysitting ${data.watched.length}`}</b>{data.answered ? <>, {t`answered ${data.answered}`}</> : null}{left ? <>, <b><span className="wide">{t`${left} left for you`}</span><span className="slim">{t`${left} left`}</span></b></> : null}</>}</span>
-      {ICONS.more}
+    <button type="button" data-feature="babysit" className="ch-pill bby-pill" aria-label={`${spoken}. ${t('Open Babysit')}`} title={spoken} onClick={() => nav.open?.('babysit')}>
+      {count ? <span className="bby-few">{data.watched.slice(0, 2).map(item => <FaceOf key={item.id} id={item.id} name={item.name} />)}</span> : null}
+      <span className="wide">{learning ? t('Learning first') : t`Babysitting ${count}`}</span>
+      {waits ? <mark><span className="wide">{left ? t`${waits} for you` : asks === 1 ? t('1 question') : t`${asks} questions`}</span><span className="slim">{waits}</span></mark>
+        : <>{data.answered ? <small className="wide">{t`answered ${data.answered}`}</small> : null}<span className="slim">{count}</span></>}
     </button>
   );
 }
