@@ -347,6 +347,11 @@ export class Peers {
     this.store.put('peercmd', id, { id, target: agent.node, action, agentId: agent.id, input: packed, at: now(), n: sendOrder(), done: false });
     return { queued: true, message: this.seen(agent.node) ? `Sent to ${agent.name} on ${this.deviceName(agent.node)} through the shared database. It starts in a few seconds.` : `${agent.name} is offline: ${this.deviceName(agent.node)} is off. It gets this when it is back.` };
   }
+  // A message under its own id: sending it again never makes a second one.
+  sayOnce(agent, id, text) {
+    if (!this.store.get('peercmd', id)) this.store.put('peercmd', id, { id, target: agent.node, action: 'say', agentId: agent.id, input: { text }, at: now(), n: sendOrder(), done: false });
+    return id;
+  }
   async runCommand(command) {
     if (!command || command.done || command.target !== this.self.id || this.running?.has(command.id)) return;
     (this.running ||= new Set()).add(command.id);
