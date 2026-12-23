@@ -144,7 +144,7 @@ test('the chat line says who, what and why with Undo, and the profile has the mo
       const dev = desk.specialists.create({ name: phone ? 'Dev two' : 'Dev one', purpose: 'Builds' }), chat = `chat-${phone}`, task = `job-${phone}`;
       store.put('run', chat, { id: chat, title: dev.name, role: 'specialist', specialistId: dev.id, provider: 'claude', model: 'mid-9', cardModel: 'mid-9', state: 'finished', createdAt: new Date().toISOString() });
       store.put('specialist', dev.id, { ...store.get('specialist', dev.id), model: 'mid-9', runId: chat });
-      const give = () => { const record = { id: task, workerId: dev.id, title: 'Rename the button', state: 'working', startedAt: new Date().toISOString(), createdAt: new Date().toISOString(), ai: { by: 'Boss', kind: 'simple' } }; store.put('team-task', task, record); desk.taskModels.begin(dev.id, record); desk.taskModels.say(dev.id); };
+      const give = () => { const record = { id: task, managerId: 'main', managerRunId: '', workerId: dev.id, workerName: dev.name, text: 'Rename it.', title: 'Rename the button', state: 'working', startedAt: new Date().toISOString(), createdAt: new Date().toISOString(), ai: { by: 'Boss', kind: 'simple' } }; store.put('team-task', task, record); desk.taskModels.begin(dev.id, record); desk.taskModels.say(dev.id); };
       give();
       const context = await browser.newContext({ ...(phone ? devices['Pixel 7'] : { viewport: { width: 1280, height: 900 } }), locale: 'en-US', serviceWorkers: 'block' });
       await context.addInitScript(() => { localStorage.setItem('rex-lang', 'en'); localStorage.setItem('rex-install-guide-seen', '1'); });
