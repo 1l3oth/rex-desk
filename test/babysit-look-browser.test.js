@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { LIMIT_WHY } from '../src/babysit.js';
 import { temporary } from './helpers.js';
 
 const schema = { requestedSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } };
 
-test('Babysit on a real desk: the agent list and the page agree', { timeout: 150000 }, async t => {
+test('Babysit on a real desk: the agent list and the page agree', { timeout: 240000 }, async t => {
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = temporary('babysit-look-memory');
   const app = await createApp({ dataDirectory: temporary('babysit-look'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) }), { store, desk } = app;
   let browser; t.after(async () => { await browser?.close(); await app.close(); if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory; });
@@ -87,6 +88,49 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 150
     }
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.keyboard.press('Escape');
+  });
+  await t.test('fixed reasons are in the reader\'s language, and a row without an answer or tokens says nothing', async () => {
+    for (const item of store.list('babysit-log')) store.delete('babysit-log', item.id);
+    const english = [...Object.values(LIMIT_WHY), 'It is about push or release, which stays with you (no saved rule allows it).', 'Team Manager made no decision on it in 10 minutes.', 'The babysitter chat could not start, so this waits for you.', 'Needs the person.', 'Answered elsewhere before the babysitter decided.', 'Your answer was saved as a lesson, but it could not be passed on: gone', 'Tried 2 times on the same problem and it came back. Handing it to you instead of looping.'];
+    english.forEach((reason, index) => desk.babysit.write(boss.id, { agent: design.id, agentName: 'Design Agent', project: 'shop', event: 'question', ref: `x:${index}`, text: '1' }, { action: 'left', text: '1', reason }));
+    put(); await page.evaluate(() => localStorage.setItem('rex-lang', 'en')); await page.reload(); await row('Design Agent').waitFor({ timeout: 20000 });
+    const quiet = await row('Design Agent').innerText(); assert.doesNotMatch(quiet, /No answer yet|tokens/);
+    const reasons = async () => { const more = page.locator('.bby-more button'); if (await more.count()) await more.first().click(); return page.locator('.bby-row:not(.watch) .bby-rule span').allInnerTexts(); };
+    const plain = await reasons(); assert.equal(plain.length, english.length); assert.ok(plain.includes('Publishing always stays with you.')); assert.doesNotMatch(plain.join(' '), /saved rule allows|push or release|babysitter|the person/);
+    for (const code of ['km', 'ko']) {
+      await page.evaluate(lang => localStorage.setItem('rex-lang', lang), code); await page.reload(); await row('Design Agent').waitFor({ timeout: 20000 });
+      const shown = await reasons(); assert.equal(shown.length, english.length); assert.deepEqual(shown.filter(text => /[a-z]{3}/i.test(text)), [], code);
+    }
+    await page.evaluate(() => localStorage.setItem('rex-lang', 'en'));
+    for (const item of store.list('babysit-log')) store.delete('babysit-log', item.id);
+  });
+
+  await t.test('a question that only wants words has one box, and every other question still answers', async () => {
+    const card = title => page.locator('.qcard', { hasText: title }), got = async id => { for (let n = 0; n < 50 && store.get('interaction', id).state === 'pending'; n++) await page.waitForTimeout(100); return store.get('interaction', id).answer; };
+    const type = async (box, text) => { await box.locator('.qreply textarea').fill(text); await box.locator('.qreply textarea').press('Enter'); };
+    put({ learning: [{ project: 'shop', since: now, asks: [] }] });
+    desk.babysit.learn(boss.id, { project: 'shop', questions: [{ question: 'Who checks a new page?', guess: 'You do' }, { question: 'Which money is shown first?', guess: 'Dollars' }] });
+    const [first, second] = desk.babysit.view(boss.id).learning[0].asks;
+    await page.goto(`${app.address}/#/chat/${boss.runId}`); await page.reload(); await card('Who checks a new page?').waitFor({ timeout: 20000 });
+    assert.equal(await page.locator('.qnote').count(), 1, 'what the questions are for is said once');
+    for (const title of ['Who checks a new page?', 'Which money is shown first?']) {
+      const box = card(title); assert.equal(await box.locator('.qtext').innerText(), title);
+      assert.equal(await box.locator('.qsend, .qfield, .qinput').count(), 0); assert.equal(await box.locator('.qreply').count(), 1); assert.equal(await box.getByRole('button', { name: 'Skip', exact: true }).count(), 1);
+    }
+    await type(card('Who checks a new page?'), 'I do'); assert.deepEqual(await got(first), { action: 'accept', content: { answer: 'I do' } });
+    await card('Which money is shown first?').getByRole('button', { name: 'Skip', exact: true }).click(); assert.equal((await got(second)).action, 'decline');
+
+    const make = (title, properties, extra = {}) => desk.beginAsk(design.runId, { kind: 'question', method: 'desk', title, request: { requestedSchema: { type: 'object', properties, required: Object.keys(properties) } }, ...extra }, { parked: true }).id;
+    const ids = { named: make('Where do I send it?', { mail: { type: 'string', title: 'Name of the shop' } }), pick: make('Which color?', { color: { type: 'string', title: 'Color', enum: ['Red', 'Blue'] } }), yes: make('Add a banner?', { ok: { type: 'boolean', title: 'Banner' } }), count: make('How many photos?', { n: { type: 'integer', title: 'Photos' } }), two: make('Two things', { a: { type: 'string', title: 'First thing' }, b: { type: 'string', title: 'Second thing' } }), allow: make('Run the check?', {}, { kind: 'approval' }) };
+    await page.goto(`${app.address}/#/chat/${design.runId}`); await page.reload(); await card('Which color?').waitFor({ timeout: 20000 });
+    assert.match(await card('Where do I send it?').innerText(), /Name of the shop/, 'a label the agent wrote stays'); assert.equal(await page.locator('.qnote').count(), 0);
+    await type(card('Where do I send it?'), 'Lotus'); assert.deepEqual((await got(ids.named)).content, { mail: 'Lotus' });
+    await card('Which color?').locator('.sugg-chip', { hasText: 'Blue' }).click(); await card('Which color?').locator('.qsend').click(); assert.deepEqual((await got(ids.pick)).content, { color: 'Blue' });
+    await card('Add a banner?').locator('.seg button').first().click(); await card('Add a banner?').locator('.qsend').click(); assert.deepEqual((await got(ids.yes)).content, { ok: true });
+    await card('How many photos?').locator('.qinput').fill('3'); await card('How many photos?').locator('.qsend').click(); assert.deepEqual((await got(ids.count)).content, { n: 3 });
+    const two = card('Two things'); await two.locator('.qslide.on .qinput').fill('one'); await two.locator('.qnext').click(); await two.locator('.qslide.on .qinput').fill('two'); await two.locator('.qsend').click(); assert.deepEqual((await got(ids.two)).content, { a: 'one', b: 'two' });
+    await card('Run the check?').locator('.qsend').click(); assert.equal((await got(ids.allow)).action, 'accept');
+    await page.goto(`${app.address}/#/babysit`);
   });
   await t.test('Rex Agent as the watcher, on the computer and the phone list', async () => {
     for (const id of ['c1', 'c2', 'c3']) store.delete('specialist', id);

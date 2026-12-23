@@ -23,6 +23,10 @@ export const LIMITS = [
   ['secrets or sign-in', /\b(secrets?|passwords?|tokens?|api[ -]?keys?|credentials?|sign[ -]?in|log[ -]?in|oauth|2fa|\.env)\b/i],
   ['product choice', /\b(product (choice|decision)|pricing|plan name|which feature|design direction|brand)/i],
 ];
+export const LIMIT_WHY = {
+  'push or release': 'Publishing always stays with you.', money: 'Money always stays with you.', 'deleting data': 'Deleting always stays with you.',
+  'secrets or sign-in': 'Passwords and sign-ins always stay with you.', 'product choice': 'Product choices always stay with you.',
+};
 const WATCH_EVENTS = new Set(['question', 'approval', 'needs-manager', 'stuck', 'idle', 'failed', 'done']);
 const SIGN_IN = new Set(['sign-in', 'edit-file', 'sealed-file']);
 const words = text => String(text || '').toLowerCase().match(/[a-z0-9]{3,}/g) || [];
@@ -137,7 +141,7 @@ export class Babysit {
     if (!list.length) throw new Error('Give one to three questions, each with question, guess and case.');
     const record = this.record(sitterId), run = record?.runId && this.store.get('run', record.runId);
     if (!run) throw new Error('The babysitter chat is gone; turn Babysit off and on again in its chat.');
-    const asks = list.map(entry => this.desk.beginAsk(run.id, { kind: 'question', title: `Babysit is learning ${slug}: ${entry.question}`, request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string', title: 'Your answer', default: entry.guess } }, required: ['answer'] } }, babysit: { sitter: sitterId, learn: slug, case: entry.case, guess: entry.guess } }, { parked: true }).id);
+    const asks = list.map(entry => this.desk.beginAsk(run.id, { kind: 'question', title: entry.question, request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string', title: 'Your answer', default: entry.guess } }, required: ['answer'] } }, babysit: { sitter: sitterId, learn: slug, case: entry.case, guess: entry.guess } }, { parked: true }).id);
     this.store.put('babysit', sitterId, { ...this.record(sitterId), learning: (this.record(sitterId).learning || []).map(entry => entry.project === slug ? { ...entry, asks: [...entry.asks, ...asks] } : entry) });
     return { asked: asks.length, project: slug };
   }
@@ -230,7 +234,7 @@ export class Babysit {
     const problem = this.problemKey(event), tries = this.log(record.id).filter(entry => entry.agent === agentId && entry.problem === problem && ['answered', 'acted'].includes(entry.action) && !entry.wrong).length;
     if (tries >= TRIES) return this.leave(record.id, event, `Tried ${tries} times on the same problem and it came back. Handing it to you instead of looping.`, { action: 'handed' });
     const limit = SIGN_IN.has(event.method) ? 'secrets or sign-in' : limitOf(event.text);
-    if (limit && !this.allowingRule(event.project, limit, record.id)) return this.leave(record.id, event, `It is about ${limit}, which stays with you (no saved rule allows it).`, { limit });
+    if (limit && !this.allowingRule(event.project, limit, record.id)) return this.leave(record.id, event, LIMIT_WHY[limit], { limit });
     const [type, id] = event.ref.split(':'), held = type === 'interaction' && event.event !== 'done' && this.store.get('interaction', id);
     if (held) this.store.put('interaction', id, { ...held, heldBy: record.id });
     const queue = this.queues.get(record.id) || []; queue.push({ ...event, problem, ...(limit ? { limit } : {}) }); this.queues.set(record.id, queue);

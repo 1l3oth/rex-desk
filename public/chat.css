@@ -229,6 +229,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .qtext{font-size:13.5px;line-height:1.5;color:var(--muted)}
 .qfield{gap:4px!important}.qfield>span{font-size:13px;font-weight:600;color:var(--ink)!important}
 .qcard .qinput,.qcard select{padding:7px 11px;border-radius:10px;font-size:13.5px}
+.qcard.words .qtext{color:var(--ink);font-size:15px;font-weight:600}.qnote{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
 .send-btn.wide{height:32px;padding:0 16px;font-size:13px}.qcard .row{gap:6px}.qhint{font-size:11px}
 
 .sugg{display:flex;flex-direction:column;gap:6px}

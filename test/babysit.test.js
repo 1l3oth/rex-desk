@@ -79,7 +79,7 @@ test('Babysit end to end: answers what saved rules cover (citing them), asks one
     await wait(20);
     assert.equal(store.get('interaction', qPush).state, 'pending', 'a push is never answered by the babysitter');
     const leftPush = desk.babysit.log(manager.id).find(entry => entry.ref === `interaction:${qPush}`);
-    assert.equal(leftPush.action, 'left'); assert.match(leftPush.reason, /push or release/);
+    assert.equal(leftPush.action, 'left'); assert.match(leftPush.reason, /^Publishing always stays with you\.$/);
     assert.ok(store.list('notice').some(item => item.kind === 'ask' && /Left for you · App/.test(item.title)), 'the push request reaches the person');
 
     const task = await desk.localTasks.create({ title: 'Coupon total is wrong', project: 'shop', assignee: app.id });
@@ -168,6 +168,7 @@ test('Babysit learns first when nothing is saved: asks the person starter questi
     const learnt = desk.babysit.learn(manager.id, { project: 'shop', questions: [{ question: 'Which branch do agents commit to?', guess: 'dev', case: 'choosing the branch to commit to' }, { question: 'May I approve screenshots alone?', guess: 'Yes, when they cover desktop and phone', case: 'approving screenshots' }] });
     assert.equal(learnt.asked, 2);
     const starter = desk.babysit.view(manager.id).learning[0];
+    assert.deepEqual(starter.asks.map(id => store.get('interaction', id).title), ['Which branch do agents commit to?', 'May I approve screenshots alone?'], 'the title is the question alone');
     assert.equal(starter.waiting, 2); assert.equal(store.get('interaction', starter.asks[0]).request.requestedSchema.properties.answer.default, 'dev', 'each with the guess as the default');
     desk.answer(starter.asks[0], { action: 'accept', content: { answer: 'dev, never own branches' } }); await wait(10);
     assert.equal(desk.babysit.view(manager.id).learning.length, 1, 'still learning until every starter question is answered');
