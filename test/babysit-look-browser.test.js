@@ -271,4 +271,21 @@ test('Babysit in the chat is one small pill beside "...", and nothing in the hea
       await pill.focus(); await page.keyboard.press('Enter'); await page.locator('.bby-top').waitFor({ timeout: 20000 }); await page.goBack(); await pill.waitFor({ timeout: 20000 });
     }
   });
+
+  await t.test('turned on or off outside the page, the pill and the menu follow by themselves', async () => {
+    await at(COMPUTER); desk.babysit.set(boss.id, { on: false }); await page.reload();
+    const more = page.locator('.ch-actions button').last(), item = name => page.getByRole('menuitem', { name });
+    await more.waitFor({ timeout: 20000 }); await page.waitForTimeout(2500);
+    assert.equal(await pill.count(), 0);
+    let asked = 0; const count = request => { if (/\/api\/babysit\?/.test(request.url())) asked++; };
+    page.on('request', count); await page.waitForTimeout(6000); page.off('request', count);
+    assert.equal(asked, 0, 'an open chat does not keep asking while Babysit is off');
+    store.put('run', boss.runId, { ...store.get('run', boss.runId), state: 'running' });
+    desk.babysit.set(boss.id, { agents: team.map(agent => agent.id), runId: boss.runId });
+    await pill.waitFor({ timeout: 5000 });
+    await more.click(); await item('Turn off').waitFor({ timeout: 5000 }); assert.equal(await item('Babysit for me').count(), 0); await page.keyboard.press('Escape');
+    desk.babysit.set(boss.id, { on: false });
+    await pill.waitFor({ state: 'detached', timeout: 3000 });
+    await more.click(); await item('Babysit for me').waitFor({ timeout: 5000 });
+  });
 });

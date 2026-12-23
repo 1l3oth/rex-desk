@@ -286,7 +286,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const voice = voiceFactory ? voiceFactory() : new Voice(process.env.REX_VOICE_DIR || path.join(dataRoot, 'voice'));
   const clients = new Set();
   // A new event names its chat, so open pages refetch only that chat's messages.
-  const notify = change => { const data = change?.kind === 'event' && change.runId ? JSON.stringify({ runId: change.runId }) : '{}'; for (const client of clients) client.write(`event: change\ndata: ${data}\n\n`); };
+  const notify = change => { const data = change?.kind === 'event' && change.runId ? JSON.stringify({ runId: change.runId }) : change?.kind === 'babysit' ? '{"babysit":true}' : '{}'; for (const client of clients) client.write(`event: change\ndata: ${data}\n\n`); };
   let progressAt = 0;
   updates.onProgress = () => { if (Date.now() - progressAt > 500) { progressAt = Date.now(); notify(); } };
   let updateWhenIdle = false;
