@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { TursoSync } from '../src/turso.js';
+import { Schedules as Schedules218 } from './fixtures/schedules-0.0.218.js';
 import { fakeTurso } from './fake-cloud.js';
 import { temporary } from './helpers.js';
 
@@ -127,13 +128,27 @@ test('missed for three days while the computer slept or Rex Desk was closed: sta
   assert.equal(two.sent.length, 1); assert.equal(new Date(two.desk.schedules.list()[0].nextAt).getTime(), at(24, '09:30').getTime()); two.store.close();
 });
 
-test('a chat left on "queued" or "verifying" with no turn behind it does not hold a schedule for ever, and keeps what it was going to be told', async () => {
+test('a chat left on "queued" or "verifying" with no turn behind it does not hold a schedule for ever', async () => {
   for (const state of ['queued', 'verifying']) {
     const { store, desk, sent, agentOf } = setup(), agent = agentOf('Mai');
-    store.put('run', 'Mai-chat', { ...store.get('run', 'Mai-chat'), state, followUp: 'Earlier words', updatedAt: at(1, '09:00').toISOString() });
+    store.put('run', 'Mai-chat', { ...store.get('run', 'Mai-chat'), state, updatedAt: at(1, '09:00').toISOString() });
     desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10'));
     for (const time of ['19:29', '19:39', '19:40']) await desk.schedules.tick(at(22, time));
-    assert.equal(sent.length, 1, state); if (state === 'queued') assert.deepEqual(store.get('run', 'Mai-chat').queued, ['Earlier words']);
+    assert.equal(sent.length, 1, state);
+  }
+});
+
+test('a Telegram message left in a chat that never started gets its answer on Telegram, also the first one of a chat, and the schedule goes after it', async () => {
+  for (const first of [false, true]) {
+    const { store, desk, agentOf } = setup(), agent = agentOf('Mai'); delete desk.specialistTurn;
+    const turns = [], replyTo = { agentId: agent.id, linkId: 'telegram-1', chatId: '555', keys: [] }; let open = '';
+    desk.telegram = { onTurnStart: (runId, key, to) => { open = to?.chatId || ''; }, onTurnEnd: () => { open = ''; return null; } };
+    desk.runnerFactory = options => ({ start: async prompt => { turns.push({ prompt: `${prompt || ''}${options.run.instructions || ''}${options.run.followUp || ''}`, chat: open }); }, interrupt: async () => {} });
+    store.put('run', 'Mai-chat', { ...store.get('run', 'Mai-chat'), provider: 'claude', cwd: temporary('due-cwd'), state: 'queued', ...(first ? { instructions: 'Ship it?' } : { followUp: 'Ship it?', sessionId: 's-1' }), replyTo, updatedAt: at(1, '09:00').toISOString() });
+    desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10'));
+    for (const time of ['19:29', '19:39', '19:40', '19:41']) { await desk.schedules.tick(at(22, time)); await waitFor(() => !desk.live.size, 'the turn ends'); }
+    assert.equal(turns[0]?.chat, '555', 'the answer goes to Telegram'); assert.match(turns[0].prompt, /Ship it\?/); assert.doesNotMatch(turns[0].prompt, /Ping/);
+    assert.equal(turns.filter(turn => /Ping/.test(turn.prompt)).length, 1); assert.equal(turns.at(-1).chat, '', 'the answer to the schedule does not');
   }
 });
 
@@ -147,122 +162,80 @@ test('a one-time schedule from more than a day ago is switched off with one line
   assert.equal(store.get('schedmsg', old.id).on, false); assert.equal(lines('Mai-chat').length, 1); assert.match(lines('Mai-chat')[0], /2026-12-22 19:29.*more than a day ago/);
 });
 
+test('fifty minutes without internet never turn off a repeat every 15 minutes', async () => {
+  const { store, desk, sent, agentOf, lines } = setup(), agent = agentOf('Mai'), turn = desk.specialistTurn; desk.specialistTurn = async () => { throw new Error('No network.'); };
+  const item = desk.schedules.create(agent.id, { text: 'Round', repeat: 'custom', rule: { freq: 'minutes', every: 15, window: { start: '08:00', end: '18:00' } } }, at(22, '09:50'));
+  for (let step = 0; step <= 70 * 4; step++) { if (step === 50 * 4) desk.specialistTurn = turn; await desk.schedules.tick(new Date(at(22, '10:00').getTime() + step * 15000)); }
+  assert.equal(store.get('schedmsg', item.id).on, true); assert.equal(sent.length, 1, 'at 11:00, the first time after it is back'); assert.equal(lines('Mai-chat').length, 1);
+});
+
+test('one kept for work hours over a weekend is not old on Monday, also when the agent is at its limit or busy then', async () => {
+  for (const why of ['limit', 'busy']) {
+    const { store, desk, sent, agentOf } = setup(), made = agentOf('Mai'); store.put('specialist', made.id, { ...made, loop: { ...made.loop, hours: { ...hours, days: [1, 2, 3, 4, 5] } } });
+    const item = desk.schedules.create(made.id, { text: 'Ping', repeat: 'once', date: '2026-12-25', time: '19:29' }, at(25, '19:10'));
+    for (const time of ['19:29', '19:32']) await desk.schedules.tick(at(25, time));
+    const free = desk.specialists.status, limited = desk.idleCheck.limited;
+    if (why === 'limit') desk.idleCheck.limited = () => true; else { desk.schedules.busy = () => true; }
+    for (const time of ['10:00', '10:01', '10:02']) await desk.schedules.tick(at(28, time));
+    assert.equal(sent.length, 0); assert.equal(store.get('schedmsg', item.id).on, true, why);
+    desk.idleCheck.limited = limited; desk.specialists.status = free; delete desk.schedules.busy; await desk.schedules.tick(at(28, '11:00')); assert.equal(sent.length, 1, why);
+    const late = desk.schedules.create(made.id, { text: 'Late', repeat: 'once', date: '2026-12-25', time: '19:29' }, at(25, '19:10'));
+    await desk.schedules.tick(at(29, '10:30')); assert.equal(sent.length, 1, 'a day after the work hours began it is old'); assert.equal(store.get('schedmsg', late.id).on, false);
+  }
+});
+
+test('an old one-time schedule saved before the repeat rule is switched off too', async () => {
+  const { store, desk, sent, agentOf } = setup(), agent = agentOf('Mai');
+  for (const repeat of ['once', undefined]) store.put('schedmsg', `old-${repeat}`, { id: `old-${repeat}`, agentId: agent.id, text: 'Old', repeat, time: '19:29', date: '2026-12-20', nextAt: at(20, '19:29').toISOString(), on: true, sent: 0 });
+  await desk.schedules.tick(at(22, '19:29')); assert.equal(sent.length, 0); assert.ok(desk.schedules.list().every(item => item.on === false));
+});
+
 test('a signed-out agent with a repeat every 15 minutes: the message, its start and the error are in the chat once, and the repeat turns off', async () => {
   const { store, desk, agentOf, lines } = setup(), agent = agentOf('Mai'); delete desk.specialistTurn;
   let starts = 0; desk.runnerFactory = () => ({ start: async () => { starts++; throw new Error('Not signed in.'); }, interrupt: async () => {} });
   const item = desk.schedules.create(agent.id, { text: 'Round', repeat: 'custom', rule: { freq: 'minutes', every: 15, window: { start: '08:00', end: '18:00' } } }, at(22, '09:50'));
-  for (let step = 0; step <= 180 * 4; step++) { await desk.schedules.tick(new Date(at(22, '10:00').getTime() + step * 15000)); await waitFor(() => !desk.live.size, 'the turn ends'); }
+  for (let step = 0; step <= 7 * 240; step++) { await desk.schedules.tick(new Date(at(22, '10:00').getTime() + step * 15000)); await waitFor(() => !desk.live.size, 'the turn ends'); }
   const shown = store.events('Mai-chat', { visible: true }), count = kind => shown.filter(event => event.kind === kind).length;
-  assert.ok(starts >= 9 && starts <= 18, `${starts} starts in 3 hours`); assert.equal(store.get('schedmsg', item.id).on, false);
+  assert.ok(starts >= 20 && starts <= 32, `${starts} starts in 7 hours`); assert.equal(store.get('schedmsg', item.id).on, false);
   assert.deepEqual([count('human-message'), count('schedule-fired'), count('error')], [1, 1, 1]); assert.equal(lines('Mai-chat').length, 2); assert.match(lines('Mai-chat')[1], /off now: Not signed in/);
   await desk.specialistTurn(agent.id, { prompt: 'Hello' }); await waitFor(() => !desk.live.size, 'the turn ends');
   assert.equal(store.events('Mai-chat', { visible: true }).filter(event => event.kind === 'error').length, 2, 'the same error after a message of the person is shown');
 });
 
-// How 0.0.218 sends: every computer sends its own copy of a schedule whose agent works on it, and knows nothing of the other's.
-function old218(side) {
-  const { store, desk } = side;
-  side.tick = async when => {
-    for (const item of store.list('schedmsg').filter(entry => entry.on && !entry.pending && Date.parse(entry.nextAt) <= when.getTime() && desk.peers.owns(entry.agentId))) {
-      if (side.isBusy) { if (item.held !== 'busy') store.put('schedmsg', item.id, { ...item, held: 'busy' }); continue; }
-      await desk.specialistTurn(item.agentId, { prompt: `Scheduled message from the person (set for ${item.time}):\n${item.text}` }); desk.schedules.clock = when; desk.schedules.sent(item.id, when);
-    }
-  };
-}
-// Computer A made the schedules, the agent works on B now, and both use one cloud database.
-async function twoComputers(t, { repeat = 'once', copyOnB = true, oldB = false } = {}) {
+// Computer A made the schedules, the agent works on B now, and both use one cloud database: B got its copy from there.
+async function twoComputers(t, { repeat = 'once', old = '' } = {}) {
   const hub = fakeTurso(), folders = [temporary('due-a'), temporary('due-b')], join = async (side, first) => {
     side.store.cloud = new TursoSync(side.store, { clientFactory: hub.clientFactory, retryMs: 1000 });
     if (first) await side.store.cloud.connect({ url: 'libsql://rex-test.example.invalid', authToken: 'made-up' }); else await side.store.cloud.open();
-    side.desk.peers.online = () => side.other !== 'off'; side.tick = when => side.desk.schedules.tick(when);
     t.after(async () => { await side.store.cloud.close?.(); side.store.close(); }); return side;
   };
   const a = await join(setup(folders[0]), true), agent = a.agentOf('Mai');
   const item = a.desk.schedules.create(agent.id, { text: 'Ping', repeat, date: '2026-12-22', time: '19:29' }, at(22, '19:10')); await a.store.cloud.flush();
   for (const file of ['workspace.id', 'vault.key', 'turso.connection']) copyFileSync(path.join(folders[0], file), path.join(folders[1], file));
-  const b = await join(setup(folders[1])); if (oldB) old218(b);
-  for (const row of a.store.db.prepare("SELECT kind,id,value FROM records WHERE kind IN ('specialist','run','schedmsg')").all()) if (copyOnB || row.kind !== 'schedmsg') b.store.db.prepare('INSERT OR REPLACE INTO records(kind,id,value) VALUES(?,?,?)').run(row.kind, row.id, row.value);
-  if (!copyOnB) b.store.db.exec("DELETE FROM records WHERE kind='schedmsg'"); // connecting brought one
-  b.store.rewritten(); assert.equal(b.store.list('schedmsg').length, copyOnB ? 1 : 0);
-  const moved = { ...b.store.get('specialist', agent.id), node: b.store.nodeId, movedAt: new Date().toISOString() };
-  for (const side of [a, b]) { side.store.remote = true; side.store.put('specialist', agent.id, moved); side.store.remote = false; }
-  const commands = async () => { await a.store.cloud.flush(); for (const command of a.store.list('peercmd').filter(entry => !entry.done)) { const sent = { ...command }; if (!b.store.get('peercmd', command.id)) b.store.put('peercmd', command.id, sent); await b.desk.peers.runCommand(b.store.get('peercmd', command.id)); a.store.put('peercmd', command.id, { ...sent, done: true, error: b.store.get('peercmd', command.id).error }); } };
-  const run = async (from, minutes, day = 22) => { for (let step = 0; step <= minutes * 4; step++) { const when = new Date(at(day, from).getTime() + step * 15000); await a.tick(when); await b.tick(when); await b.store.cloud.flush(); await commands(); } };
-  return { a, b, item, agent, run };
+  const b = await join(setup(folders[1])); assert.ok(b.store.get('schedmsg', item.id), 'the cloud brought the copy');
+  for (const [name, side] of [['a', a], ['b', b]]) { side.desk.peers.online = () => true; if (old === name) side.desk.schedules = new Schedules218(side.store, side.desk); }
+  const moved = { ...a.store.get('specialist', agent.id), node: b.store.nodeId, movedAt: new Date().toISOString() };
+  for (const side of [a, b]) { side.store.remote = true; side.store.put('run', 'Mai-chat', a.store.get('run', 'Mai-chat')); side.store.put('specialist', agent.id, moved); side.store.remote = false; }
+  const run = async (from, minutes, day = 22) => { for (let step = 0; step <= minutes * 4; step++) { const when = new Date(at(day, from).getTime() + step * 15000); for (const side of [a, b]) { await side.desk.schedules.tick(when); await side.store.cloud.flush(); } } };
+  return { hub, a, b, item, agent, run };
 }
+const raw = (store, id) => store.db.prepare("SELECT value FROM records WHERE kind='schedmsg' AND id=?").get(id)?.value;
 
-for (const oldB of [false, true]) test(`two computers with one cloud, the agent's own on ${oldB ? '0.0.218' : 'the new version'}: each schedule starts once, on that computer, with or without a copy there`, async t => {
-  for (const repeat of ['once', 'daily']) for (const copyOnB of [true, false]) {
-    const { a, b, item, run } = await twoComputers(t, { repeat, copyOnB, oldB }), what = `${repeat}, ${copyOnB ? 'a copy' : 'no copy'} there`;
-    await run('19:28', 6);
-    assert.equal(a.sent.length, 0, what); assert.equal(b.sent.length, 1, what);
-    assert.equal(a.store.get('schedmsg', item.id).on, repeat === 'daily', what);
-    if (repeat === 'daily') { await run('19:28', 6, 23); assert.equal(b.sent.length, 2, `${what}, the next day`); }
-    assert.equal(a.sent.length, 0, what);
+for (const old of ['', 'a', 'b']) test(`two computers with one cloud copy${old ? `, ${old === 'b' ? "the agent's own" : 'the other one'} on 0.0.218` : ''}: a schedule starts once, on the agent's own computer`, async t => {
+  for (const repeat of ['once', 'daily']) {
+    const { a, b, run } = await twoComputers(t, { repeat, old }); await run('19:28', 6);
+    assert.equal(a.sent.length, 0, repeat); assert.equal(b.sent.length, 1, repeat);
+    await run('19:28', 6, 23); assert.equal(b.sent.length, repeat === 'daily' ? 2 : 1, repeat); assert.equal(a.sent.length, 0, repeat);
   }
 });
 
-for (const oldB of [false, true]) test(`the agent's own computer is busy${oldB ? ' and on 0.0.218' : ''}: this one does not send for it, also after a restart`, async t => {
-  const { a, b, item, run } = await twoComputers(t, { oldB });
-  b.isBusy = true; const free = b.desk.specialists.status; b.desk.specialists.status = agent => ({ ...free.call(b.desk.specialists, agent), state: 'replying', runId: '' });
-  await run('19:28', 8); assert.equal(b.sent.length, 0); assert.equal(a.sent.length, 0); assert.equal(b.store.get('schedmsg', item.id).held, 'busy');
-  await a.store.cloud.pullLatest(); a.desk.schedules.away = new Map(); await run('19:36', 1); assert.equal(b.sent.length, 0);
-  b.isBusy = false; b.desk.specialists.status = free; await run('19:37', 5);
-  assert.equal(b.sent.length, 1); assert.equal(a.sent.length, 0); assert.equal(a.store.get('schedmsg', item.id).on, false);
-});
-
-test('the other computer is off: it waits with one line, and starts there once when that one is back', async t => {
-  const { a, b, run } = await twoComputers(t, { copyOnB: false });
-  a.other = 'off'; await run('19:28', 20); assert.equal(b.sent.length, 0); assert.equal(a.store.list('peercmd').length, 0); assert.equal(a.lines('Mai-chat').length, 1); assert.match(a.lines('Mai-chat')[0], /other computer/);
-  a.other = ''; await run('19:49', 4); assert.equal(b.sent.length, 1);
-});
-
-test('sent on the other computer and then the agent comes back: not started again here', async t => {
-  const { a, b, agent, run } = await twoComputers(t);
-  a.tick = async () => {}; await run('19:28', 3); assert.equal(b.sent.length, 1);
-  a.store.put('specialist', agent.id, { ...a.store.get('specialist', agent.id), node: a.store.nodeId });
-  await a.desk.schedules.tick(at(22, '20:30')); await a.desk.schedules.tick(at(22, '20:31')); assert.equal(a.sent.length, 0);
-});
-
-function handedOver() {
-  const side = setup(), agent = side.agentOf('Mai'); side.desk.peers.online = () => true;
-  const item = side.desk.schedules.create(agent.id, { text: 'Ping', repeat: 'daily', time: '19:29' }, at(22, '19:10'));
-  side.store.put('specialist', agent.id, { ...agent, node: 'other-computer' }); return { ...side, agent, item, command: () => side.store.list('peercmd').at(-1) };
-}
-test('removing, pausing or changing a schedule takes back what the other computer has not seen yet', async () => {
-  for (const act of ['remove', 'pause', 'change']) {
-    const { desk, item, command } = handedOver(); await desk.schedules.tick(at(22, '19:29')); assert.equal(command().done, false);
-    if (act === 'remove') desk.schedules.remove(item.id); else if (act === 'pause') desk.schedules.toggle(item.id, false); else desk.schedules.update(item.id, { text: 'Other', repeat: 'daily', time: '21:00' }, at(22, '19:30'));
-    assert.equal(command().done, true, act);
-  }
-});
-
-test('the agent moved on before the other computer saw the message: it is taken back and starts here, once', async () => {
-  const { store, desk, sent, agent, command, item } = handedOver(); await desk.schedules.tick(at(22, '19:29'));
-  store.put('specialist', agent.id, { ...store.get('specialist', agent.id), node: store.nodeId });
-  await desk.schedules.tick(at(22, '19:40')); await desk.schedules.tick(at(22, '19:41'));
-  assert.equal(sent.length, 1); assert.equal(command().done, true); assert.equal(store.get('schedmsg', item.id).sent, 1);
-});
-
-test('the agent moved to the other computer: its schedule starts it there, once, and never on both', async () => {
-  const net = {}, wire = async (peer, method, route) => {
-    const url = new URL(route, 'http://x'), desk = net[new URL(peer.url).hostname].desk;
-    if (url.pathname === '/api/peer/hello') return desk.peers.self;
-    if (url.pathname === '/api/peer/pull') return desk.peers.serve({ since: Number(url.searchParams.get('since')), filesSince: Number(url.searchParams.get('files')) });
-    throw new Error(`no route ${route}`);
-  };
-  net.a = setup(); net.b = setup(); const { a, b } = net;
-  a.desk.peers.transport = wire; b.desk.peers.transport = wire; b.desk.peers.join(a.desk.peers.key());
-  const read = async (to, name) => { await to.desk.peers.pullFrom({ id: net[name].store.nodeId, url: `http://${name}` }); };
-  const agent = a.agentOf('Mai');
-  const item = a.desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10'));
-  await read(b, 'a'); b.store.put('specialist', agent.id, { ...b.store.get('specialist', agent.id), node: b.store.nodeId, movedAt: new Date().toISOString() });
-  await read(a, 'b'); assert.ok(a.desk.peers.isRemote(a.store.get('specialist', agent.id)));
-  await a.desk.schedules.tick(at(22, '19:29')); await a.desk.schedules.tick(at(22, '19:30'));
-  await read(b, 'a'); await waitFor(() => b.sent.length, 'the agent starts on its own computer');
-  await read(a, 'b'); await a.desk.schedules.tick(at(22, '19:31')); await read(b, 'a'); await a.desk.schedules.tick(at(22, '19:32'));
-  await b.desk.schedules.tick(at(22, '19:33'));
-  const old = a.desk.schedules.create(agent.id, { text: 'Old', repeat: 'once', date: '2026-12-22', time: '20:00' }, at(22, '19:40'));
-  await a.desk.schedules.tick(at(28, '09:00')); await read(b, 'a'); assert.equal(a.store.get('schedmsg', old.id).on, false, 'one from days ago does not start out of the blue');
-  assert.equal(a.sent.length, 0); assert.equal(b.sent.length, 1); assert.match(b.sent[0].prompt, /Ping/); assert.equal(a.store.get('schedmsg', item.id).on, false);
+test('a schedule of an agent that works on another computer stays byte for byte the same here, whatever the cloud says', async t => {
+  const { hub, a, item, agent } = await twoComputers(t), put = (id, extra) => a.store.put('schedmsg', id, { ...item, id, ...extra });
+  put('old', { nextAt: at(1, '09:00').toISOString() }); put('daily', { repeat: 'daily', rule: { freq: 'days', every: 1, times: ['19:29'], tz: item.rule.tz, anchor: '2026-12-20' } });
+  put('sending', { pending: { runId: 'gone', delivery: 'gone', due: item.nextAt } }); put('held', { held: 'busy' }); put('failing', { tries: 2, error: 'No network.' }); put('moved', {}); put('removed', {}); put('gone-agent', { agentId: 'nobody' });
+  await a.store.cloud.flush(); hub.remote.exec("DELETE FROM rex_records WHERE kind='schedmsg' AND id='removed'");
+  hub.remote.prepare("UPDATE rex_records SET value=? WHERE kind='schedmsg' AND id='moved'").run(JSON.stringify({ ...item, id: 'moved', nextAt: at(30, '09:00').toISOString() }));
+  const ids = a.store.list('schedmsg').map(one => one.id), before = ids.map(id => raw(a.store, id)); assert.equal(ids.length, 9);
+  for (const online of [true, false]) { a.desk.peers.online = () => online; for (let step = 0; step < 400; step++) await a.desk.schedules.tick(new Date(at(online ? 22 : 24, '19:28').getTime() + step * (step < 200 ? 15000 : 600000))); }
+  assert.deepEqual(ids.map(id => raw(a.store, id)), before); assert.equal(a.sent.length, 0); assert.equal(a.store.list('peercmd').length, 0); assert.deepEqual(a.lines('Mai-chat'), []); assert.ok(agent.id);
 });
