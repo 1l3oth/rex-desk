@@ -1176,7 +1176,8 @@ ${message}` : message;
       }
       turnFailed = !controller.signal.aborted;
       this.patchRun(runId, { state: controller.signal.aborted ? 'stopped' : 'failed', error: friendlyDiskError(error.message), endedAt: now() });
-      this.store.event(runId, 'error', { message: friendlyDiskError(error.message), ...(error.why ? { why: error.why } : {}) }, true);
+      // A schedule tried again with the same outcome: the chat has this error already.
+      this.store.event(runId, 'error', { message: friendlyDiskError(error.message), ...(error.why ? { why: error.why } : {}) }, !(run.triedAgain && run.triedAgain === friendlyDiskError(error.message)));
       if (run.role === 'helper') this.helperDone(runId, friendlyDiskError(error.message));
     } finally {
       this.clearActivity(runId);
@@ -1923,14 +1924,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { for (const task of this.store.listBy('task', 'active', 1).filter(item => !item.demo && !item.titleEn).slice(0, limit)) await this.englishName(task.id).catch(() => {}); }
     finally { this.namingBusy = false; }
   }
-  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, greeting = false, telegram, outside = false, shown = '' }) {
+  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, again = false, greeting = false, telegram, outside = false, shown = '' }) {
     const agent = this.specialists.get(agentId), turn = roomId ? { roomId, messageId } : null;
     this.projectRules.guard(agent);
     if (!roomId && agent.kind === 'main') {
       const main = latestLocalMain(this.store.list('run'));
       if (!main) return this.startMain({ prompt, telegram, ...(outside ? { outside } : {}) });
       if (this.live.has(main.id)) { await this.say(main.id, prompt, outside ? { outside } : {}, { raw: true }); return main; }
-      await this.resume(main.id, { prompt, silent: true, telegram, ...(outside ? { outside } : {}) }); return this.run(main.id);
+      await this.resume(main.id, { prompt, silent: true, telegram, again, ...(outside ? { outside } : {}) }); return this.run(main.id);
     }
     const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = (runId ? this.store.get('run', runId) : null) || (!roomId && agent.kind !== 'main' ? this.peers?.chatOf?.(agent.id) : null);
     // An agent on another computer has its chat there: making one here would point it at a chat its own computer never gets.
@@ -1951,7 +1952,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       await this.say(run.id, prompt, outside ? { outside } : {}, { raw: true }); return run;
     }
     if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex' }, true); await this.resume(run.id, { provider: agent.provider, prompt, silent: true, greeting, telegram }); return this.run(run.id); }
-    await this.resume(run.id, { provider: agent.provider, prompt, silent: Boolean(roomId) || quiet, roomTurn: turn, greeting, telegram, ...(outside ? { outside } : {}) }); return this.run(run.id);
+    await this.resume(run.id, { provider: agent.provider, prompt, silent: Boolean(roomId) || quiet, roomTurn: turn, greeting, telegram, again, ...(outside ? { outside } : {}) }); return this.run(run.id);
   }
   teamSession(managerId, prompt) {
     const agent = this.specialists.get(managerId), main = agent.kind === 'main';
@@ -2434,7 +2435,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.store.event(runId, 'error', { message: error.message }, true);
     });
   }
-  async resume(runId, { prompt = '', targetBranch, execution, silent = false, roomTurn, greeting = false, telegram, sendId, ...picked } = {}) {
+  async resume(runId, { prompt = '', targetBranch, execution, silent = false, again = false, roomTurn, greeting = false, telegram, sendId, ...picked } = {}) {
     let run = this.run(runId);
     if ((run.resumeAt || run.limitReplyTo) && !this.live.has(runId)) {
       telegram ||= run.limitReplyTo || undefined;
@@ -2459,7 +2460,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       (this.starting ||= new Set()).add(runId);
       if (!run.freshBatch && String(prompt).trim()) this.patchRun(runId, { freshBatch: [String(prompt).trim()], ...this.sentMark(runId, sendId) });
       void this.freshStart(runId, away)
-        .then(() => { this.starting.delete(runId); return this.resume(runId, { prompt, targetBranch, execution, silent: true, roomTurn, greeting, telegram, ...picked }); })
+        .then(() => { this.starting.delete(runId); return this.resume(runId, { prompt, targetBranch, execution, silent: true, again, roomTurn, greeting, telegram, ...picked }); })
         .catch(error => {
           this.starting.delete(runId);
           const current = this.store.get('run', runId); if (current) this.store.put('run', runId, { ...current, queued: [...(current.freshBatch || [String(prompt).trim()]), ...(current.queued || [])].filter(Boolean), freshBatch: undefined, freshRetry: true });
@@ -2472,7 +2473,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const carriedTokens = carried ? Math.round(carried.length / 4) : 0;
     if (!sameProvider) this.store.event(runId, 'provider-switch', { text: `Switched from ${providerLabel(run.provider)} to ${providerLabel(provider)}. The earlier conversation was handed over.`, from: run.provider, to: provider, ...(carriedTokens ? { usage: { input: carriedTokens } } : {}) }, true);
     if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
-    const batchDone = { ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
+    const batchDone = { triedAgain: again ? run.error || '' : undefined, ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
     if (run.handoffFile && !run.sessionId) {
       this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null), ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}), endedAt: null, ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), execution: 'headless' });
       void this.drain(); return this.run(runId);

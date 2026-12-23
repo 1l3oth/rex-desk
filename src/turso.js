@@ -335,6 +335,11 @@ export class TursoSync {
       for (const row of this.store.db.prepare('SELECT * FROM events ORDER BY sequence').all()) this.event(row);
     });
   }
+  // One record as the cloud has it now; undefined when it has none.
+  async latest(kind, id) {
+    const [row] = (await this.client.execute({ sql: 'SELECT value FROM rex_records WHERE workspace=? AND kind=? AND id=?', args: [this.workspace, kind, id] })).rows;
+    return row ? readValue(row.value).value : undefined;
+  }
   async cloudRecords() {
     const rows = []; let kind = '', id = '';
     for (;;) {

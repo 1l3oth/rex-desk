@@ -158,7 +158,7 @@ test('desk_schedule: the manager sets a weekday 09:00 schedule for itself, and i
     const due = new Date(made.data.nextAt);
     await desk.schedules.tick(due);
     assert.equal(sent.length, 1); assert.equal(sent[0].agentId, manager.id);
-    assert.match(sent[0].prompt, /^Scheduled message you set for yourself \(set for 09:00\):\nRun the Orbit triage/);
+    assert.match(sent[0].prompt, /^Scheduled message you set for yourself \(set for \d{4}-\d\d-\d\d 09:00\):\nRun the Orbit triage/);
     const next = new Date(store.get('schedmsg', made.data.id).nextAt);
     assert.ok(next > due && ![0, 6].includes(next.getDay()), 'moves to the next weekday');
     assert.equal((await callTool(desk, scope, 'desk_schedule', { action: 'remove', id: made.data.id })).data.removed, true);
