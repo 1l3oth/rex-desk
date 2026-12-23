@@ -37,9 +37,9 @@ async function withDesk(job) {
     store.put('interaction', 'stock-ask', { id: 'stock-ask', runId: chat('Stock Agent'), kind: 'question', title: 'Order more?', state: 'pending', createdAt: now() });
     store.put('run', 'main-run', { id: 'main-run', role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: 'claude', state: 'running', createdAt: now(), taskIds: [] });
     browser = await chromium.launch();
-    const open = async (lang, phone, view = '') => {
+    const open = async (lang, phone, view = '', saved = {}) => {
       const context = await browser.newContext({ ...(phone ? devices['Pixel 7'] : { viewport: { width: 1280, height: 900 } }), locale: 'en-US', serviceWorkers: 'block' });
-      await context.addInitScript(({ lang, phone }) => { localStorage.setItem('rex-lang', lang); localStorage.setItem('rex-install-guide-seen', '1'); if (!phone) window.__REX_SHELL = 'windows'; }, { lang, phone });
+      await context.addInitScript(({ lang, phone, saved }) => { for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value); localStorage.setItem('rex-lang', lang); localStorage.setItem('rex-install-guide-seen', '1'); if (!phone) window.__REX_SHELL = 'windows'; }, { lang, phone, saved });
       const page = await context.newPage(); await page.goto(`http://127.0.0.1:${app.server.address().port}/?lang=${lang}#/chat${view && `/${chat(view)}`}`);
       await page.locator(phone ? '.m-row' : '.rail .item').filter({ hasText: 'Shop Agent' }).first().waitFor({ timeout: 30000 });
       return page;
@@ -112,5 +112,80 @@ for (const [place, { phone = false, view = '', bar, left }] of Object.entries(PL
     assert.equal(clonesLeft(store), left, 'the second press stops them');
     assert.equal(store.list('specialist').filter(agent => PEOPLE.some(([name]) => name === agent.name)).length, PEOPLE.length, 'the agents stay');
     assert.ok((await line(page, phone, 'Docs Agent')).startsWith(words.asleep), 'the row is asleep again');
+  }
+}));
+
+// Docs Agent's two clones: one works on a task with a long name, the other waits for the person. Video Agent's clone has no task, Shop Agent's was stopped.
+const LONG = 'Check every link on the help pages and write down the ones that no longer open anywhere';
+const LINE_WORDS = { en: ['Clone', 'Needs you'], km: ['ក្លូន', 'ត្រូវការអ្នក'], ko: ['분신', '확인 필요'] };
+function setLines(store) {
+  store.put('task', 'long-task', { ...store.get('task', 'open-task'), id: 'long-task', taskNumber: 4813, title: LONG });
+  const change = (name, extra) => { const clone = store.list('specialist').find(agent => agent.name === name); store.put('specialist', clone.id, { ...clone, ...extra }); return clone.runId; };
+  change('Docs Agent 2', { shadowTask: 'long-task' });
+  store.put('interaction', 'clone-ask', { id: 'clone-ask', runId: change('Docs Agent 3', {}), kind: 'question', title: 'Which one?', state: 'pending', createdAt: now() });
+  const stoppedRun = change('Shop Agent 2', {}); store.put('run', stoppedRun, { ...store.get('run', stoppedRun), state: 'interrupted', stuckStopped: true });
+}
+const tree = (page, phone, name) => page.locator(phone ? '.m-chats .cl-tree' : '.rail .drag-row .cl-tree').filter({ hasText: name });
+
+test('each clone has one line with its task and state, and a press opens that clone', { timeout: 240000 }, () => withDesk(async ({ store, open }) => {
+  setLines(store);
+  for (const [lang, [clone, needs]] of Object.entries(LINE_WORDS)) for (const phone of [false, true]) {
+    const page = await open(lang, phone), where = `${lang} ${phone ? 'phone' : 'computer'}`, docs = tree(page, phone, 'Docs Agent').locator('.cl-line');
+    assert.equal(await docs.count(), 2, `${where}: a line per clone`);
+    const works = docs.filter({ hasText: LONG }), waits = docs.filter({ hasText: 'Winter sale' });
+    assert.deepEqual((await works.innerText()).split(/\s*\n\s*/), [clone, LONG], where);
+    assert.deepEqual((await waits.innerText()).split(/\s*\n\s*/), [clone, 'Winter sale', needs], where);
+    assert.equal(await works.locator('.mini.on').count(), 1, `${where}: the ring turns while it works`);
+    assert.equal(await waits.locator('.mini.on').count(), 0, `${where}: no turning ring while it waits`);
+    const box = await works.boundingBox(), cut = await works.locator('.cl-task').evaluate(node => ({ cut: node.scrollWidth > node.clientWidth, dots: getComputedStyle(node).textOverflow }));
+    assert.ok(phone ? box.height >= 44 && box.height < 50 : box.height < 32, `${where}: one line, ${box.height} px high`); assert.deepEqual(cut, { cut: true, dots: 'ellipsis' }, where);
+    const list = await page.locator(phone ? '.m-chats' : '.rail').boundingBox(); assert.ok(box.x + box.width <= list.x + list.width + 1, `${where}: inside the list`);
+    const stoppedLine = tree(page, phone, 'Shop Agent').locator('.cl-line');
+    assert.equal(await stoppedLine.locator('.mini.on, .mini.ask').count(), 0, `${where}: a stopped clone does not turn`);
+    if (lang === 'en') {
+      await (phone ? works.tap() : works.click());
+      const id = store.list('specialist').find(agent => agent.name === 'Docs Agent 2').runId;
+      await page.waitForFunction(id => location.hash.includes(id), id); await page.locator('#prompt, .composer textarea').first().waitFor({ state: 'visible' });
+      if (!phone) assert.equal(await docs.filter({ hasText: LONG }).getAttribute('aria-current'), 'page', 'the open clone is marked');
+    }
+    await page.context().close();
+  }
+}));
+
+test('an agent whose clone works is awake, one without a working clone sleeps', { timeout: 120000 }, () => withDesk(async ({ open }) => {
+  for (const phone of [false, true]) {
+    const page = await open('en', phone), row = name => tree(page, phone, name).locator(phone ? '.m-row' : '.item'), where = phone ? 'phone' : 'computer';
+    for (const name of ['Shop Agent', 'Docs Agent']) { assert.equal(await row(name).locator('.sdot').count(), 0, `${where}: ${name} has no dot`); assert.equal(await row(name).evaluate(node => node.classList.contains('is-asleep')), false, `${where}: ${name} is awake`); }
+    assert.equal(await row('Video Agent').locator('.sdot').count(), 1, where); if (!phone) assert.ok(await row('Video Agent').evaluate(node => node.classList.contains('is-asleep')), 'its clone rests, so it sleeps');
+    await page.context().close();
+  }
+}));
+
+test('the filter buttons sit under the filter icon, above Stop all clones', { timeout: 120000 }, () => withDesk(async ({ open }) => {
+  const page = await open('en', false); await page.locator('.sec-tool').nth(1).click();
+  const top = async selector => (await page.locator(selector).boundingBox()).y;
+  assert.ok(await top('.sec-body .rail-states') < await top('.sec-body .cl-stopall')); assert.ok(await top('.sec-body .rail-states') > (await page.locator('.sec-tool').nth(1).boundingBox()).y);
+}));
+
+test('Needs you counts a clone that waits and shows its agent', { timeout: 120000 }, () => withDesk(async ({ store, open }) => {
+  setLines(store);
+  for (const phone of [false, true]) {
+    const page = await open('en', phone), where = phone ? 'phone' : 'computer'; if (!phone) await page.locator('.sec-tool').nth(1).click();
+    const chip = page.locator(phone ? '.m-head .state-chip' : '.sec-body .state-chip').nth(1);
+    assert.equal(await chip.locator('span').innerText(), '2', `${where}: Stock Agent and Docs Agent's clone`); await chip.click();
+    const names = []; for (const [name] of PEOPLE) if (await page.locator(phone ? '.m-row' : '.rail .drag-row').filter({ hasText: name }).first().isVisible()) names.push(name);
+    assert.deepEqual(names, ['Docs Agent', 'Stock Agent'], where);
+    await page.context().close();
+  }
+}));
+
+test('the last Stop all clones button is red in the Water Festival look too', { timeout: 120000 }, () => withDesk(async ({ open }) => {
+  for (const theme of ['dark', 'light']) {
+    const page = await open('en', false, '', { 'rex-desk-skin': 'waterfest', 'rex-desk-theme': theme, 'rex-theme': theme });
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.skin), 'waterfest');
+    await page.locator('.sec-body .cl-stopall button').click();
+    const look = await page.locator('.confirm [data-confirm="yes"]').evaluate(node => { const style = getComputedStyle(node); return [style.backgroundColor, style.backgroundImage, style.color]; });
+    assert.deepEqual(look, ['rgb(207, 34, 46)', 'none', 'rgb(255, 255, 255)'], theme);
+    await page.context().close();
   }
 }));
