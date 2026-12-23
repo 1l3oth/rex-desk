@@ -127,19 +127,19 @@ export class ChatReads {
     }
     this.worker.postMessage(message);
   }
-  settle(job, failed = '') { if (job.hidden) return job.hidden([]); for (const ready of job.ready) { try { ready(failed); } catch { /* the next change asks again */ } } }
+  settle(job, failed = '') { if (job.hidden) return job.hidden(failed ? null : []); for (const ready of job.ready) { try { ready(failed); } catch { /* the next change asks again */ } } }
   answered({ id, rows, error }) {
     // First what went while the worker read: this answer may still carry it, and only a job on the list is marked for that.
     if (this.store.closed) return; this.drain();
     const job = this.jobs.get(id); this.jobs.delete(id); if (!job) return;
     if (error) console.error('chat reader:', error);
-    if (job.hidden) return job.hidden(rows || []);
+    if (job.hidden) return job.hidden(error ? null : rows || []);
     const kept = this[job.what === 'tail' ? 'tails' : 'links'].get(job.runId);
     // Only an answer that starts where the kept part ends is added.
     if (!error && !job.stale && (kept?.through || 0) === job.after) { if (job.what === 'tail') this.addTail(job.runId, job.top, rows); else { this.addLinks(job.runId, job.top, rows); this.save(job.runId, this.links.get(job.runId)); } }
     this.settle(job, error);
   }
-  // Old hidden rows to remove, found and read into Windows' memory by the worker, so removing them doesn't wait for the disk.
+  // Old hidden rows to remove, found and read into Windows' memory by the worker, so removing them doesn't wait for the disk. null: they could not be read.
   hidden(raw, old, from, limit) { return new Promise(resolve => { const id = ++this.number; this.jobs.set(id, { key: `hidden:${id}`, runId: '', hidden: resolve }); this.send({ id, what: 'hidden', raw, old, from, limit }); }); }
 
   clear() { this.tails.clear(); this.links.clear(); for (const job of this.jobs.values()) job.stale = true; }

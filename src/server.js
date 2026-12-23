@@ -1293,7 +1293,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/storage/reveal' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.storage.reveal(String(input.place || ''), String(input.path || ''))); }
       if (url.pathname === '/api/storage/delete' && request.method === 'POST') return json(response, 200, desk.storage.remove((await body(request)).items || []));
       if (url.pathname === '/api/storage/history' && request.method === 'PUT') { const result = desk.storage.setHistory((await body(request)).days); notify(); return json(response, 200, result); }
-      if (url.pathname === '/api/storage/clean' && request.method === 'POST') return json(response, 200, await desk.storage.clean(String((await body(request)).id || '')));
+      if (url.pathname === '/api/storage/clean' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.storage.clean(String(input.id || ''), Date.now(), { stop: input.stop === true })); }
       if (url.pathname === '/api/pins' && request.method === 'POST') return json(response, 200, desk.pins.add(await body(request), { by: 'you' }));
       const pinMatch = url.pathname.match(/^\/api\/pins\/([^/]+)$/);
       if (pinMatch && request.method === 'DELETE') return json(response, 200, desk.pins.remove(decodeURIComponent(pinMatch[1])));
@@ -1755,6 +1755,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     void desk.loopTick().catch(error => store.event('', 'loop-error', { message: error.message }, true));
     void desk.resumeTick().catch(error => store.event('', 'resume-error', { message: error.message }, true));
     void desk.storage.hiddenTick().catch(error => { if (!store.closed) store.event('', 'hidden-clean-error', { message: error.message }, true); });
+    void desk.storage.clearTick().catch(error => { if (!store.closed) store.event('', 'hidden-clean-error', { message: error.message }, true); });
     try { desk.storage.historyTick(); } catch (error) { store.event('', 'history-clean-error', { message: error.message }, true); }
     void desk.schedules.tick().catch(error => store.event('', 'schedule-message-error', { message: error.message }, true));
     if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.dailyModels().then(notify, () => {}); }

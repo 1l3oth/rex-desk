@@ -199,7 +199,8 @@ export function logMover(db, file, { every = 5000, calm = 30000 } = {}) {
   worker.once('error', error => { console.error('database log:', error.message); back(); }); worker.once('exit', back); worker.unref();
   db.exec(`PRAGMA wal_autocheckpoint=${LOG_PAGES_MOST}`);
   // Returns once the worker has let go of the file, so the desk's own close is the last one and the file can be replaced.
-  return { worker, stop() { back(); Atomics.store(flags, STOP, 1); Atomics.notify(flags, STOP); if (Atomics.load(flags, STATE) === OPEN) Atomics.wait(flags, STATE, OPEN, 10000); } };
+  // now(): moves it at once, for work that writes a lot. owed(): how many pages still wait to be moved (0 once the worker has ended and this connection does it).
+  return { worker, now() { Atomics.notify(flags, STOP); }, owed() { if (stopped) return 0; const { log, checkpointed } = db.prepare('PRAGMA wal_checkpoint(NOOP)').get(); return Number(log) - Number(checkpointed); }, stop() { back(); Atomics.store(flags, STOP, 1); Atomics.notify(flags, STOP); if (Atomics.load(flags, STATE) === OPEN) Atomics.wait(flags, STATE, OPEN, 10000); } };
 }
 function keepMoving({ file, flags, every, calm }) {
   if (Atomics.load(flags, STOP)) return;
@@ -209,7 +210,10 @@ function keepMoving({ file, flags, every, calm }) {
     db = new DatabaseSync(file); db.exec('PRAGMA busy_timeout=5000');
     // Each move costs the desk one short disk write when its log starts over, so a quiet desk moves it less often.
     let wait = every;
-    while (Atomics.wait(flags, STOP, 0, wait) === 'timed-out') wait = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get().log >= LOG_PAGES ? every : calm;
+    for (;;) {
+      Atomics.wait(flags, STOP, 0, wait); if (Atomics.load(flags, STOP)) break;
+      wait = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get().log >= LOG_PAGES ? every : calm;
+    }
   } finally { db?.close(); Atomics.store(flags, STATE, CLOSED); Atomics.notify(flags, STATE); }
 }
 function moveLog(file) {
