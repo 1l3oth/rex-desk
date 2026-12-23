@@ -299,8 +299,9 @@ export class Store extends EventEmitter {
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   isPrivate(kind, value) {
     if (!value) return false;
+    // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // blocksent keeps the last soul, memory and lessons an agent was sent, and cli the versions installed here: they stay on this computer.
-    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies') return true;
+    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile' || kind === 'schedmsg' || kind === 'schedgone') return this.privateAgent(value.agentId);

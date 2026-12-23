@@ -41,6 +41,7 @@ export function uploadedOf(pending) {
   return { shared, chat, rows, records };
 }
 
+const SCHEDULE_KINDS = ['schedmsg', 'schedgone'];
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
@@ -168,13 +169,13 @@ export class TursoSync {
     return scanned(result.rows.filter(row => row.node !== this.store.nodeId).map(({ node, ...row }) => ({ ...row })), result.rows);
   }
   event(row) { if (!Number(row.visible) || this.store.privateRun(row.run_id) || this.store.backupOff('chats') || this.store.mainRun(row.run_id)) return; this.enqueue('INSERT INTO rex_events(workspace,sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,sequence) DO UPDATE SET run_id=excluded.run_id,kind=excluded.kind,visible=excluded.visible,value=excluded.value,created_at=excluded.created_at', [this.workspace, Number(row.sequence), row.run_id, row.kind, row.visible, row.value, row.created_at]); }
-  forget(agentId) {
+  forget(agentId, { schedules = true } = {}) {
     if (!this.enabled) return { removed: 0 };
     let removed = 0;
     const drop = (kind, id) => { removed += 1; this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); if (SHARED.has(kind)) this.enqueue('DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=? AND id=?', [this.workspace, kind, id]); };
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     this.store.transaction(() => {
-      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone']) for (const item of this.store.list(kind)) if (item.agentId === agentId) drop(kind, item.id);
+      for (const kind of ['chatcopy', 'peercmd', 'chatfile', ...(schedules ? SCHEDULE_KINDS : [])]) for (const item of this.store.list(kind)) if (item.agentId === agentId) drop(kind, item.id);
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) drop(kind, item.id);
       for (const run of runs) {
         drop('run', run.id); this.enqueue('DELETE FROM rex_events WHERE workspace=? AND run_id=?', [this.workspace, run.id]);
@@ -214,13 +215,13 @@ export class TursoSync {
     });
     if (part === 'files') void this.files.run?.();
   }
-  restoreAgent(agentId) {
+  restoreAgent(agentId, { schedules = true } = {}) {
     if (!this.enabled) return { sent: 0 };
     let sent = 0;
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     this.store.transaction(() => {
       for (const run of runs) { this.record('run', run.id, run); sent += 1; for (const row of this.store.db.prepare('SELECT * FROM events WHERE run_id=? ORDER BY sequence').all(run.id)) this.event(row); }
-      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone']) for (const item of this.store.list(kind)) if (item.agentId === agentId) { this.record(kind, item.id, item); sent += 1; }
+      for (const kind of ['chatcopy', 'peercmd', 'chatfile', ...(schedules ? SCHEDULE_KINDS : [])]) for (const item of this.store.list(kind)) if (item.agentId === agentId) { this.record(kind, item.id, item); sent += 1; }
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) { this.record(kind, item.id, item); sent += 1; }
     });
     this.schedule(); void this.files.run?.(); return { sent };
@@ -352,6 +353,12 @@ export class TursoSync {
       after = Number(page.rows.at(-1).sequence);
     }
   }
+  // Agents whose schedules were kept off the cloud and are this computer's own: when they may go up again, the cloud does not have them yet.
+  keptSchedules(local) {
+    const mine = new Set(); for (const row of local.values()) if (row.kind === 'cloudkept' && JSON.parse(row.value).schedules === this.store.nodeId) mine.add(row.id);
+    for (const agent of this.store.list('specialist')) if (agent.noCloud && agent.node === this.store.nodeId) mine.add(agent.id);
+    return mine;
+  }
   // Schedules change on both computers, so the two copies are put together instead of the cloud's taking the place of the one here.
   takeSchedules(rows, local) {
     const db = this.store.db, put = db.prepare("INSERT INTO records(kind,id,value) VALUES('schedmsg',?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value"), drop = db.prepare("DELETE FROM records WHERE kind='schedmsg' AND id=?"), off = [];
@@ -373,7 +380,7 @@ export class TursoSync {
     if (this.state !== 'connected' || this.status().pending) return { pulled: false, reason: this.error || 'Local changes are still uploading.' };
     const remote = await this.cloudRecords();
     if (!remote.length) return { pulled: false, reason: 'The cloud copy is empty.' };
-    const db = this.store.db, key = (kind, id) => `${kind}\u0000${id}`, own = row => row.kind === 'peers' && row.id === 'main';
+    const db = this.store.db, key = (kind, id) => `${kind}\u0000${id}`, own = row => (row.kind === 'peers' && row.id === 'main') || row.kind === 'cloudkept';
     const arrived = [];
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
@@ -381,20 +388,25 @@ export class TursoSync {
     // The same two rules as in applyRemote: vault copies taken out here stay out, and one that must stay here is not dropped.
     const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
     const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row) && row.kind !== 'schedmsg');
-    let off = [];
+    const kept = this.keptSchedules(local); let off = [];
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
       for (const row of changed) put.run(row.kind, row.id, row.value);
       // Asked after the new rows are in: a note that just arrived can link to a copy, which then stays.
       this.store.privateAgents = null; this.store.rewritten();
       const stays = new Set([...local.values()].filter(row => row.kind === 'memnote' && !remoteKeys.has(key(row.kind, row.id)) && this.store.keepsNote?.(JSON.parse(row.value))).map(row => row.id));
-      const gone = [...local.values()].filter(row => !own(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
+      const back = [...local.values()].filter(row => SCHEDULE_KINDS.includes(row.kind) && !remoteKeys.has(key(row.kind, row.id)) && kept.has(JSON.parse(row.value).agentId));
+      const removed = new Set([...local.values(), ...remote].filter(row => row.kind === 'schedgone').map(row => row.id)), stay = new Set(back.filter(row => row.kind === 'schedgone' || !removed.has(row.id)));
+      const gone = [...local.values()].filter(row => !own(row) && !stay.has(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
       for (const row of gone) drop.run(row.kind, row.id);
       this.store.privateAgents = null;
+      for (const row of stay) this.record(row.kind, row.id, JSON.parse(row.value));
       off = this.takeSchedules(remote.filter(row => row.kind === 'schedmsg'), local);
     });
     this.store.rewritten(); this.schedule();
+    // Only once: from now on what is missing in the cloud was removed there.
+    for (const id of kept) if (!this.store.privateAgent(id)) { this.store.delete('cloudkept', id); this.restoreAgent(id, { schedules: false }); }
     if (off.length) this.onSchedulesOff?.(off);
     const records = { rows: remote }, events = { rows: arrived };
     this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token'));
