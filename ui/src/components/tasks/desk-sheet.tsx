@@ -10,10 +10,11 @@ import { openProfile } from '../../features/agents/store';
 export type Send = { from?: HTMLElement | null; send: () => Promise<boolean>; restore?: () => void; now?: boolean; next?: string; /** The question it answers, when that is more than the one in front. */ about?: string; /** The answer in a few words. */ said?: string };
 // A way out right under a warning.
 export type Way = { label: string; go: () => void };
-// warn: a line right above the answers, never on top of them. With a way out it stays until the words or the question change.
+// warn: a line right above the answers, never on top of them. With a way out it stays until the question or what is in the box changes.
+// boxed: it speaks of what is in the box, so it goes when that changes (changed).
 // answer says whether it was taken. pause: the question changed, so a second click of the same press lands on nothing.
-export type Desk = { answer: (job: Send) => boolean; later: () => void; count: number; busy: () => boolean; pause: () => void; warn: (text: string, way?: Way) => void };
-export const DeskContext = createContext<Desk>({ answer: () => false, later: () => {}, count: 0, busy: () => false, pause: () => {}, warn: () => {} });
+export type Desk = { answer: (job: Send) => boolean; later: () => void; count: number; busy: () => boolean; pause: () => void; warn: (text: string, way?: Way, boxed?: boolean) => void; changed: () => void };
+export const DeskContext = createContext<Desk>({ answer: () => false, later: () => {}, count: 0, busy: () => false, pause: () => {}, warn: () => {}, changed: () => {} });
 export const useDeskLine = () => useContext(DeskContext);
 
 export type Tile = { key: string; label: React.ReactNode; note?: string; yes?: boolean; on?: boolean; pick?: boolean; press: (tile: HTMLButtonElement) => void };
@@ -47,14 +48,14 @@ function Tiles({ tiles, first }: { tiles: Tile[]; first: number }) {
 
 export type SheetProps = {
   entry: Entry; profile?: string; text: string; /** Small words under the question, after its own rest. */ more?: React.ReactNode; step?: string;
-  paper?: React.ReactNode; tiles?: Tile[]; write?: React.ReactNode; big?: boolean; /** What the answer is, when the question above does not say it. */ label?: string; /** Buttons only this question has. */ row?: React.ReactNode; skip?: React.ReactNode; send?: React.ReactNode; children?: React.ReactNode;
+  paper?: React.ReactNode; tiles?: Tile[]; write?: React.ReactNode; big?: boolean; /** What the answer is, when the question above does not say it. */ label?: string; /** Buttons only this question has. */ row?: React.ReactNode; skip?: React.ReactNode; send?: React.ReactNode; /** Stands at the start of the row, the others at its end. */ lead?: React.ReactNode; children?: React.ReactNode;
 };
 
 // The row under the answers is the same everywhere: your own words, what only this question has, Skip, Later, Send.
 // An approval or shared piece has no Skip: No, not now and Change it already say it, and the agent would hear the same.
 // Later needs someone else in line. A phone, sign-in or room wake-up takes no words: no agent is there to read them.
 // One question: big words beside the agent, and on the desk what it is about, the answers as tiles, and a box for your own words.
-export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, label = '', row = null, skip = null, send = null, children = null }: SheetProps) {
+export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, label = '', row = null, skip = null, send = null, lead = null, children = null }: SheetProps) {
   const desk = useDeskLine(), named = useId(), { head, rest } = splitAsk(text);
   const later = desk.count > 1 ? <button type="button" className="yd-quiet" onClick={() => { if (!desk.busy()) desk.later(); }} title={t('Let this one wait and take the next')}>{t('Later')}</button> : null;
   const facts = [waited(entry.at), step].filter(Boolean);
@@ -71,7 +72,7 @@ export function Sheet({ entry, profile = '', text, more = null, step = '', paper
         {label ? <p className="yd-label" id={named}>{label}</p> : null}
         {paper || tiles.length ? <div className={`yd-main${paper ? ' with-paper' : ''}`}>{paper}{tiles.length ? <Tiles tiles={tiles} first={1} /> : null}</div> : null}
         {big && write ? <div className="yd-big">{write}</div> : null}
-        <div className="yd-row">{!big && write ? <div className="yd-write">{write}</div> : <span className="yd-gap" />}{row}{skip}{later}{send}</div>
+        <div className="yd-row">{lead ? <span className="yd-lead">{lead}</span> : null}{!big && write ? <div className="yd-write">{write}</div> : <span className="yd-gap" />}{lead ? <span className="yd-tail">{row}{skip}{later}{send}</span> : <>{row}{skip}{later}{send}</>}</div>
       </div>
     </>
   );

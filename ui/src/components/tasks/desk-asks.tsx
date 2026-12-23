@@ -21,7 +21,8 @@ const runTitle = (snap: Snapshot, runId = '') => { const run = (snap.runs || [])
 
 // The chat's own message box on the desk (L660): words, pasted or dropped pictures and files go to the agent.
 function Write({ box, placeholder, onSend, onRemove, noSend }: { box: Box; placeholder: string; onSend: (text: string, files: string[]) => boolean; onRemove?: (path: string) => void; noSend?: boolean }) {
-  return <Composer embedded onRemove={onRemove} noSend={noSend} handle={box.handle} chatKey={box.key} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
+  const desk = useDeskLine();
+  return <Composer embedded onBox={desk.changed} onRemove={onRemove} noSend={noSend} handle={box.handle} chatKey={box.key} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
 }
 
 // The answer in one line, for the line with Undo. words: they came from the message box, which is a no to an approval and never a skip.
@@ -33,14 +34,24 @@ function saidIn(item: Interaction, decision: string, content: Record<string, unk
   return [head, told].filter(Boolean).join(': ').replace(/\s+/g, ' ').replace(/[\s.,;:។]+$/, '');
 }
 
+// What is in the box, by its name: "your words" is wrong when only a file is there.
+const inBox = ({ text, files }: { text: string; files: string[] }) => text ? files.length ? 'both' : 'words' : files.length > 1 ? 'files' : 'file';
+const yesWithout = { words: () => t('If you say yes, it starts right away, without your words.'), file: () => t('If you say yes, it starts right away, without your file.'), files: () => t('If you say yes, it starts right away, without your files.'), both: () => t('If you say yes, it starts right away, without your words and files.') };
+const sendInstead = { words: () => t('Send the words, do not start yet'), file: () => t('Send the file, do not start yet'), files: () => t('Send the files, do not start yet'), both: () => t('Send the words and files, do not start yet') };
+const stillThere = { words: () => t('Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.'), file: () => t('Nothing was sent: your file is still in the box. Press the arrow to send it, or clear the box first.'), files: () => t('Nothing was sent: your files are still in the box. Press the arrow to send them, or clear the box first.'), both: () => t('Nothing was sent: your words and files are still in the box. Press the arrow to send them, or clear the box first.') };
+
 type Box = { key: string; handle: React.RefObject<BoxHandle | null>; read: () => { text: string; files: string[] } | null; stop: (no?: () => void) => void };
 function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
   const desk = useDeskLine(), { refresh } = useDesk(), tell = desk.warn, handle = useRef<BoxHandle>(null);
   const box: Box = {
     key, handle,
     read: () => { const inside = handle.current?.read() || { text: '', files: [], uploading: false }; if (!inside.uploading) return inside; tell(t('Wait for the upload to finish.')); return null; },
-    // no: an approval can send the words as a no, right from the warning.
-    stop: no => no ? tell(t('If you say yes, it starts right away, without your words.'), { label: t('Send the words, do not start yet'), go: no }) : tell(t('Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.')),
+    // no: an approval can send what is in the box as a no, right from the warning, and never an empty one.
+    stop: no => {
+      const full = () => { const inside = box.read(); return inside && (inside.text || inside.files.length) ? inside : null; }, inside = full(); if (!inside) return;
+      const kind = inBox(inside);
+      if (no) tell(yesWithout[kind](), { label: sendInstead[kind](), go: () => { if (full()) no(); } }, true); else tell(stillThere[kind](), undefined, true);
+    },
   };
   const sent = async (call: Promise<boolean>) => { const ok = await call; if (ok) { dropAskDraft(item.id); dropNotes(item.id); void refresh(); } return ok; };
   // What is still in the box goes along with the answer. Not with a yes: that starts at once and many agents never get to hear
@@ -85,13 +96,15 @@ function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
 // An approval with fields is said yes to only with its own Yes button. Words in the box mean "not this way", as in the chat,
 // except where the approval asks for words itself ("Which version?"): there they are the answer that Yes takes along, so that box has no arrow and Next is always there.
 function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
-  const form = useAskForm(item), { questions, step } = form, { box, give, say: reply } = useSend(item, '', questions.length > 1 ? `ask:${item.id}:${questions[step].key}` : undefined), desk = useDeskLine(), say = desk.warn;
+  const form = useAskForm(item), { questions, step } = form, { box, give, say: reply } = useSend(item, '', questions.length > 1 ? `ask:${item.id}:${questions[step].key}` : undefined), desk = useDeskLine(), say = desk.warn, came = useRef<{ box: DOMRect; at: number } | null>(null);
   const show = (to: number) => { if (questions[to]) seedFiles(questions.length > 1 ? `ask:${item.id}:${questions[to].key}` : `ask:${item.id}`, form.filesOf(questions[to].key)); };
   useState(() => show(step));
   const question = questions[step], last = step >= questions.length - 1, approval = item.kind === 'approval';
   if (!question) return <Sheet {...sheet} tiles={[{ key: 'yes', yes: true, label: item.kind === 'approval' ? t('Yes, go ahead') : t('Got it'), press: tile => give('accept', {}, tile) }]} skip={<Skip onSkip={from => give('decline', {}, from)} />} />;
   const { key, field } = question, picked = form.picks[key] || [];
-  const move = (to: number) => { if (desk.busy()) return; desk.pause(); show(to); form.setStep(to); };
+  const move = (to: number, from: HTMLElement | null = null) => { if (desk.busy()) return; came.current = from && { box: from.getBoundingClientRect(), at: Date.now() }; desk.pause(); show(to); form.setStep(to); };
+  // A quick second tap on the spot that brought this step up never says yes. Next has another place than Yes; a tile can lie anywhere.
+  const again = (button: HTMLElement) => { const was = came.current, box = button.getBoundingClientRect(); return Boolean(was && Date.now() - was.at < 1500 && was.box.left < box.right && was.box.right > box.left && was.box.top < box.bottom && was.box.bottom > box.top); };
   // Each question keeps its files until the whole answer has arrived, so a refused one can still be changed or skipped with them.
   // Words and files left in the box of another question (typed there, then Back) go along too.
   const leave = (from: HTMLElement | null) => {
@@ -117,7 +130,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     if (words) { if (form.picksNow(key).length) form.setNote(key, words); else form.set(key, words); }
     form.setFiles(key, added); return true;
   };
-  const go = (decision: string, from: HTMLElement | null) => { if (last) finish(decision, from); else move(step + 1); };
+  const go = (decision: string, from: HTMLElement | null) => { if (last) finish(decision, from); else move(step + 1, from); };
   const on = (from: HTMLElement, decision = 'accept') => {
     if (desk.busy()) return;
     const inside = box.read(); if (!inside) return;
@@ -140,13 +153,17 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   // An approval keeps its own question in big letters on every step ("Publish the setup guide?"); what it needs to know is the label of the answer.
   const title = questions.length === 1 && !field.title ? sheet.text : field.title || key, about = title === sheet.text ? '' : sheet.text;
   const ready = field.multiSelect || !question.required || form.answerOf(key), typed = spokenText(form.noteOf(key) || (picked.length ? '' : form.answerOf(key))).text;
+  const back = step ? <button type="button" className="yd-quiet yd-back" onClick={() => move(step - 1)}>{t('Back')}</button> : null;
+  const always = approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => { if (!again(event.currentTarget)) on(event.currentTarget, 'always'); }}>{t('Always allow')}</button> : null;
+  const main = ready || approval && (last || asksWords) ? <button type="button" className="btn primary" onClick={event => { if (!(approval && last && again(event.currentTarget))) on(event.currentTarget); }}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null;
+  // After other steps, Yes stands at the start of the row and Back where Next was: a second tap on Next says yes to nothing.
+  const apart = Boolean(approval && last && step);
   return (
     <Sheet key={key} {...sheet} text={approval ? sheet.text : title} more={approval ? null : about || null} label={approval && about ? title : ''} step={questions.length > 1 ? t`${step + 1} of ${questions.length}` : ''} tiles={tiles} big={!tiles.length}
       write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or say no, and why') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} onRemove={form.takeOut} noSend={approval && asksWords} />}
-      row={<>{step ? <button type="button" className="yd-quiet" onClick={() => move(step - 1)}>{t('Back')}</button> : null}
-        {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => on(event.currentTarget, 'always')}>{t('Always allow')}</button> : null}</>}
+      lead={apart ? <>{main}{always}</> : null} row={apart ? null : <>{back}{always}</>}
       skip={approval ? <button type="button" className="yd-quiet" onClick={event => leave(event.currentTarget)}>{t('No, not now')}</button> : <Skip onSkip={leave} />}
-      send={ready || approval && (last || asksWords) ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null} />
+      send={apart ? back : main} />
   );
 }
 

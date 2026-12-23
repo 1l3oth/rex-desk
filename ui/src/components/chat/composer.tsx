@@ -75,13 +75,13 @@ async function upload(file: File): Promise<Upload> {
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false, handle, onRemove, noSend = false }: {
+export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false, handle, onRemove, onBox, noSend = false }: {
   chatKey: string; placeholder: string; working?: boolean; disabled?: boolean; commands: Command[];
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
   options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
   mentions?: Tag[]; tasks?: Tag[]; top?: React.ReactNode; foot?: React.ReactNode; onKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean; handle?: React.Ref<BoxHandle>;
-  /** A file was taken out: whoever keeps the files of this box forgets it too. */ onRemove?: (path: string) => void; /** The page's own button sends what is in the box. */ noSend?: boolean;
+  /** A file was taken out: whoever keeps the files of this box forgets it too. */ onRemove?: (path: string) => void; /** The words or the files in the box changed. */ onBox?: () => void; /** The page's own button sends what is in the box. */ noSend?: boolean;
 }) {
   const say = useUi(state => state.say);
   const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -106,6 +106,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     // Put the old height back before the new one, so the box grows smoothly instead of jumping.
     area.style.height = was || next; void area.offsetHeight; area.style.transition = ''; area.style.height = next;
   }, [text]);
+
+  const boxed = useRef(false), tellBox = useRef(onBox);
+  tellBox.current = onBox;
+  useEffect(() => { if (boxed.current) tellBox.current?.(); boxed.current = true; }, [text, files.length]);
 
   const slash = /^\/(\w*)$/.exec(text.trim());
   const change = (value: string) => { setText(value); setDraft(chatKey, value); setPick(0); if (!value) dictated.current = false; };

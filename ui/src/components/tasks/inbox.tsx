@@ -80,7 +80,7 @@ function Crowd({ snap, line, box, bring, leaving }: { snap: Snapshot; line: Entr
 export function InboxPage({ linked = '' }: { linked?: string }) {
   const { snap } = useDesk();
   const { line: order, picked, nyOpen, set } = useTaskUi(), hidden = useHeld(state => state.hidden);
-  const [settledId, setSettledId] = useState(''), [leaving, setLeaving] = useState<Entry | null>(null), [box, setBox] = useState<Box | null>(null), [warning, setWarning] = useState<{ id: string; text: string; way?: Way }>(CALM);
+  const [settledId, setSettledId] = useState(''), [leaving, setLeaving] = useState<Entry | null>(null), [box, setBox] = useState<Box | null>(null), [warning, setWarning] = useState<{ id: string; text: string; way?: Way; boxed?: boolean }>(CALM);
   const flying = useRef(false), free = useRef(0), stage = useRef<HTMLDivElement | null>(null), gone = useRef(0), quiet = useRef(0);
   const all = useMemo(() => snap ? inboxEntries(snap) : [], [snap]);
   const names = lineUp(order, all.map(entry => entry.id)), line = names.filter(id => !hidden.includes(id)).map(id => all.find(entry => entry.id === id)!);
@@ -136,13 +136,14 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   };
   // The way out can come up where the finger is: the second half of a double tap never presses it.
   // In a short window (460 px, as in your-desk.css) a warning moves the answers when it comes and when it goes: a tap at that moment counts for nothing.
-  const warn = (text: string, way?: Way) => { clearTimeout(quiet.current); setWarning({ id: front?.id || '', text, way }); if (way || short()) rest(); if (!way) quiet.current = window.setTimeout(() => { calm(); if (short()) rest(); }, 6000); };
-  const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause, warn };
+  const warn = (text: string, way?: Way, boxed = false) => { clearTimeout(quiet.current); setWarning({ id: front?.id || '', text, way, boxed }); if (way || short()) rest(); if (!way) quiet.current = window.setTimeout(() => { calm(); if (short()) rest(); }, 6000); };
+  const changed = () => { if (!warning.boxed) return; calm(); if (short()) rest(); };
+  const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause, warn, changed };
   const standing = settled ? [settled] : line;
   return (
     <Stage feature="needs-you" title={t('Needs you')} chips={line.length ? <WholeLine snap={snap} line={line} bring={bring} /> : null} top feedClass="yd-feed">
       <DeskContext.Provider value={desk}>
-        <div className="yd" ref={measure} onInput={() => { if (warning.way) calm(); }}>
+        <div className="yd" ref={measure}>
           <div className={`yd-in${front ? '' : ' clear'}`}>
             {front && box ? <Crowd snap={snap} line={standing} box={box} bring={bring} leaving={leaving} /> : null}
             <div className="yd-top" aria-hidden="true"><svg preserveAspectRatio="none" viewBox="0 0 100 100"><path className="yd-wood" d="M0 9 Q50 -7 100 9 V100 H0Z" /><path className="yd-edge" d="M0 9 Q50 -7 100 9" vectorEffect="non-scaling-stroke" /></svg></div>
