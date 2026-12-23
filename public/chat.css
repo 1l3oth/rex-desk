@@ -258,8 +258,8 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .md hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 .md del{opacity:.7}.md em{font-style:italic}
 .md .md-table{overflow-x:auto;margin:6px 0 10px;border:1px solid var(--line);border-radius:10px}
-/* Columns size to their content and the table scrolls sideways when it is wider than the chat, instead of squeezing one column so a long link wraps over many lines. A single long token (file path, code) wraps inside a capped width. */
-.md table{border-collapse:collapse;width:max-content;font-size:13.5px}
+/* Columns size to their content and the table scrolls sideways when it is wider than the chat, instead of squeezing one column so a long link wraps over many lines. A smaller table fills its frame, and a header row with no words is not shown. A single long token (file path, code) wraps inside a capped width. */
+.md table{border-collapse:collapse;width:max-content;min-width:100%;font-size:13.5px}.md thead:not(:has(th:not(:empty))){display:none}
 .md th,.md td{padding:6px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere;max-width:46ch}
 .md th{background:var(--raised);font-weight:600;white-space:nowrap;max-width:none}.md tr:last-child td{border-bottom:0}
 .md .a-center{text-align:center}.md .a-right{text-align:right}
