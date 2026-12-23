@@ -136,8 +136,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     toEnd();
     setOutbox(current => [...current, away]);
     try {
-      if (voice || WORKING.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, ...picked, ...(voice ? { voice: true } : {}) } });
-      else await api(`/runs/${run.id}/resume`, { method: 'POST', data: { prompt: text, ...picked } });
+      if (voice || WORKING.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, typed: Boolean(typed), ...picked, ...(voice ? { voice: true } : {}) } });
+      else await api(`/runs/${run.id}/resume`, { method: 'POST', data: { prompt: text, typed: Boolean(typed), ...picked } });
     } catch (error) { setOutbox(current => current.filter(item => item !== away)); throw error; }
     setOutbox(current => current.map(item => item === away ? { ...item, sent: true } : item));
     options.sent();
@@ -268,7 +268,7 @@ function Welcome({ snap }: { snap: Snapshot }) {
   const say = useUi(state => state.say);
   const start = async (text: string, files: string[]) => {
     if (options.localNeedsSetup) { say(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true); return false; }
-    await api('/main', { method: 'POST', data: { prompt: `${text || t('See the attached files.')}${attachmentText(files)}`, ...options.payload() } });
+    await api('/main', { method: 'POST', data: { prompt: `${text || t('See the attached files.')}${attachmentText(files)}`, typed: Boolean(text), ...options.payload() } });
     options.sent();
     await client.invalidateQueries({ queryKey: ['state'] });
     return true;

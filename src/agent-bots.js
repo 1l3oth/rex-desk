@@ -264,7 +264,7 @@ export class AgentBots {
       if (String(chat.id) !== String(record.ownerChatId)) return say(chat.id, 'This agent only talks to its owner.');
       if (!text) return this.textOnly(agentId, message, say);
       if (text.startsWith('/')) return say(chat.id, `You are talking with ${agentName}. Write a message and it goes to them.`);
-      return this.route(agentId, chat, text, record.ownerName || 'the person');
+      return this.route(agentId, chat, text, record.ownerName || 'the person', { typed: !message.forward_origin && !message.forward_date });
     }
     if (!['group', 'supergroup'].includes(chat.type)) return;
     if (message.from?.is_bot || String(message.from?.id || '') === String(record.botId)) return;
@@ -325,7 +325,7 @@ export class AgentBots {
     this.store.put('agentbot', agentId, { ...record, pending: [...(record.pending || []), { id: String(chat.id), title: String(chat.title || '').slice(0, 80) }].slice(-20) });
     this.store.emit?.('change', { kind: 'connector' });
   }
-  async route(agentId, chat, text, who, { outside = false } = {}) {
+  async route(agentId, chat, text, who, { outside = false, typed = false } = {}) {
     const bridge = this.desk.telegram, link = linkOf(agentId);
     if (agentId === 'main') this.desk.specialists.ensureMain();
     const tag = bridge.chatTag(link, chat.id), key = randomUUID().replaceAll('-', '').slice(0, 12);
@@ -334,7 +334,7 @@ export class AgentBots {
     const prompt = fromTelegram(text, key, `Telegram, ${String(who).replace(/\s+/g, ' ').slice(0, 40)}. ${how} (${tag})`);
     const replyTo = { agentId, linkId: link, chatId: String(chat.id), at: new Date().toISOString(), keys: [key] };
     this.store.put('tgqueued', key, { id: key, ...replyTo, keys: undefined });
-    try { await this.desk.specialistTurn(agentId, { prompt, telegram: replyTo, ...(outside ? { outside } : {}) }); } catch (error) { this.store.delete('tgqueued', key); throw error; }
+    try { await this.desk.specialistTurn(agentId, { prompt, telegram: replyTo, ...(outside ? { outside } : {}), ...(typed ? { typed } : {}) }); } catch (error) { this.store.delete('tgqueued', key); throw error; }
     bridge.noteInbox(agentId, { values: { chatName: `${this.agent(agentId)?.name || 'Agent'} bot: ${who}` } }, tag, text);
   }
   async send(agentId, text, to = 'owner', { runId = '' } = {}) {

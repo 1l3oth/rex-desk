@@ -288,7 +288,7 @@ export class Store extends EventEmitter {
   isPrivate(kind, value) {
     if (!value) return false;
     // blocksent keeps the last soul, memory and lessons an agent was sent, and cli the versions installed here: they stay on this computer.
-    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies') return true;
+    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'pushpass') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);

@@ -3497,5 +3497,8 @@
  "Could not get suggestions from Ollama. Type a model name below.": "មិនអាចទទួលបានការណែនាំពី Ollama ទេ។ វាយឈ្មោះម៉ូដែលខាងក្រោម។",
  "A model name from ollama.com": "ឈ្មោះម៉ូដែលពី ollama.com",
  "{0} · {1} downloads": "{0} · ទាញយក {1} ដង",
- "Rex Desk is still opening. Nothing was changed. Try again in a moment.": "Rex Desk កំពុងបើកនៅឡើយ។ គ្មានអ្វីត្រូវបានផ្លាស់ប្ដូរទេ។ សូមព្យាយាមម្ដងទៀតបន្តិចទៀតនេះ។"
+ "Rex Desk is still opening. Nothing was changed. Try again in a moment.": "Rex Desk កំពុងបើកនៅឡើយ។ គ្មានអ្វីត្រូវបានផ្លាស់ប្ដូរទេ។ សូមព្យាយាមម្ដងទៀតបន្តិចទៀតនេះ។",
+ "{0}, then {1}": "{0} រួច {1}",
+ "You told {0} \"{1}\". {2} sends {3} of {4} straight to {5}.": "អ្នកបានប្រាប់ {0} ថា \"{1}\"។ {2} នឹងបញ្ជូន {3} នៃ {4} ត្រង់ទៅ {5}។",
+ "You told {0} \"{1}\". {2} sends {3} of {4} as a pull request into {5}.": "អ្នកបានប្រាប់ {0} ថា \"{1}\"។ {2} នឹងបញ្ជូន {3} នៃ {4} ជា pull request ទៅ {5}។"
 }

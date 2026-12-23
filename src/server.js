@@ -1370,8 +1370,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (action === 'fresh') return json(response, 200, await desk.freshStart(runId));
           if (action === 'handoff-hint') return json(response, 200, desk.dismissHandoffHint(runId));
           if (action === 'continue') return json(response, 200, await desk.continueStuck(runId));
-          if (action === 'say') return json(response, 200, await desk.say(runId, input.text, input));
-          if (action === 'resume') return json(response, 200, await desk.resume(runId, input));
+          if (action === 'say') return json(response, 200, await desk.say(runId, input.text, { ...input, typed: input.typed === true }));
+          if (action === 'resume') return json(response, 200, await desk.resume(runId, { ...input, typed: input.typed === true }));
           if (action === 'verify') return json(response, 200, await desk.verify(runId));
           if (action === 'publish') return json(response, 200, await desk.publish(runId, { ...input, approved: true }));
         }

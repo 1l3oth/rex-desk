@@ -25,6 +25,7 @@ export type ChatEvent = {
   resumed?: boolean;
   visible?: boolean;
   resumeAt?: string;
+  /** push-passed: whose words, what goes out and where. */ quote?: string; manager?: string; agent?: string; commit?: string; project?: string; first?: string; target?: string; way?: string;
   title?: string;
   cost?: number;
   paidByApi?: boolean;
@@ -119,6 +120,13 @@ const sameReplyThisTurn = (items: Item[], text: string) => {
 };
 const lastReply = (items: Item[]) => [...items].reverse().find(item => item.role === 'agent') as Extract<Item, { role: 'agent' }> | undefined;
 
+// A push the person typed to a manager, passed on to the agent that holds the work.
+const pushText = (event: ChatEvent) => {
+  const where = event.first ? t`${event.first}, then ${event.target}` : event.target;
+  return event.way === 'direct' ? t`You told ${event.manager} "${event.quote}". ${event.agent} sends ${event.commit} of ${event.project} straight to ${where}.`
+    : t`You told ${event.manager} "${event.quote}". ${event.agent} sends ${event.commit} of ${event.project} as a pull request into ${where}.`;
+};
+
 // The same reading of a run's events as the classic chat: messages, steps, helpers, notes, in time order.
 export function transcript(all: ChatEvent[], showEarlier = false): { items: Item[]; hasEarlier: boolean } {
   const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && at(event) > latest ? at(event) : latest, '');
@@ -169,6 +177,7 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: when });
     else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, at: when });
     else if (event.kind === 'task-report') items.push({ role: 'report', report: event, at: when });
+    else if (event.kind === 'push-passed') items.push({ role: 'status', text: pushText(event), at: when });
     else if (event.kind === 'account-limit' && event.resumeAt) items.push({ role: 'status', text: limitWaitText(event), at: when });
     else if (['provider-switch', 'account-switched', 'compacted'].includes(event.kind)) { const item = { role: 'status' as const, text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, at: when, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
     else if (event.visible) items.push({ role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: when });

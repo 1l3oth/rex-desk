@@ -99,7 +99,7 @@ function PopUp({ pop, data }: { pop: Pop; data: Snap }) {
     event.preventDefault(); const words = text.trim(); if (!words) return;
     try {
       if (item.target.type === 'room') await api(`/rooms/${item.target.id}/messages`, { method: 'POST', data: { text: words } });
-      else { const runId = item.target.type === 'main' ? (data.runs || []).find(run => (run as { main?: boolean }).main)?.id : item.target.id; if (runId) await api(`/runs/${runId}/say`, { method: 'POST', data: { text: words } }); }
+      else { const runId = item.target.type === 'main' ? (data.runs || []).find(run => (run as { main?: boolean }).main)?.id : item.target.id; if (runId) await api(`/runs/${runId}/say`, { method: 'POST', data: { text: words, typed: true } }); }
       await read(item.key); dropPop(pop.id); say(t('Sent.')); await refresh();
     } catch (error) { say((error as Error).message, true); }
   };

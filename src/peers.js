@@ -657,7 +657,7 @@ export class Peers {
     const options = action === 'stop' ? {} : Object.fromEntries(['model', 'effort', 'permissionMode'].filter(key => input[key]).map(key => [key, String(input[key])]));
     if (Object.keys(options).length) Object.assign(packed, options, { provider: String(input.provider || '') });
     if (action !== 'stop' && this.store.syncedChat(copy.id)) {
-      if (!shown?.uid) this.store.event(copy.id, 'human-message', { text: keepLines(text), via: 'rex', from: this.self.id }, true);
+      if (!shown?.uid) this.store.event(copy.id, 'human-message', { text: keepLines(text), via: 'rex', from: this.self.id, ...(input.typed === true ? { typed: true } : {}) }, true);
       const row = shown?.uid ? shown : this.store.db.prepare('SELECT uid, kind, visible, value, created_at FROM events WHERE run_id=? ORDER BY sequence DESC LIMIT 1').get(copy.id);
       if (row?.uid) { packed.uid = row.uid; packed.echo = { ...row }; }
     }

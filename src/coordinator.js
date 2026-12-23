@@ -86,6 +86,7 @@ import { branchName, branchNameFromCli, isMostlyEnglish, sentenceCase } from './
 import { seedFlowWorktree, runtimeProfile } from './flow-runtime.js';
 import { assessRisk, automaticPrAllowed } from './risk.js';
 import { pullLiveCheckout } from './live-checkout.js';
+import { PushPass } from './push-pass.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
 import { hideTelegramTag, TURN_FAILED } from './telegram.js';
@@ -297,6 +298,7 @@ export class Desk {
     if (!process.env.NODE_TEST_CONTEXT) { const hourly = setInterval(() => { if (!this.closed && this.linkedOn() && new Date().getHours() >= CHECKIN_HOUR) { try { this.checkIn.daily(); } catch (error) { console.error('memory check-in:', error.message); } } }, 3600000); hourly.unref?.(); (this.localTimers ||= []).push(hourly); }
     // The one-time copy of today's memory runs a little after start, off the start path; it skips what it copied before.
     if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(async () => { if (this.closed) return; try { await this.notesReady; if (this.closed) return; await this.memoryCopy.loaded(() => this.closed || this.memoryCopy.copyAndCheck()); } catch (error) { console.error('memory copy-in:', error.message); } if (this.closed) return; void this.checkIn.tidy()?.catch(error => console.error('memory questions:', error.message)); if (this.store.get('meta', 'linked-memory')?.received) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 20000); timer.unref?.(); }
+    this.pushPass = new PushPass(this, publishIntent);
     this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
@@ -687,17 +689,17 @@ export class Desk {
     const spoken = picked.voice ? this.spoken(runId, line) : '';
     const busy = this.live.has(runId) || Boolean(picked.echoed && run.state === 'queued');
     if (spoken) {
-      if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...(picked.outside ? { outside: true } : {}) }, true); return { queued: true }; }
-      if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', ...(picked.outside ? { outside: true } : {}) }, true);
+      if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...(picked.typed ? { typed: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true); return { queued: true }; }
+      if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', ...(picked.typed ? { typed: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
       await this.resume(runId, { provider: picked.provider || run.provider, prompt: spoken, silent: true, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId });
       return { sent: true };
     }
     if (busy) {
       this.store.put('run', runId, { ...run, ...runOptions({ provider: run.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(run.queued || []), skillCall(line, line.startsWith('/') ? this.slashTools(run) : null)], ...this.sentMark(runId, picked.sendId), updatedAt: now() });
-      if (!picked.echoed) this.store.event(runId, 'human-message', { text: hideTelegramTag(line), via: 'rex', queued: true, ...(picked.outside ? { outside: true } : {}) }, true);
+      if (!picked.echoed) this.store.event(runId, 'human-message', { text: hideTelegramTag(line), via: 'rex', queued: true, ...(picked.typed ? { typed: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
       return { queued: true };
     }
-    await this.resume(runId, { provider: picked.provider || run.provider, prompt: text, silent: Boolean(picked.echoed), model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId });
+    await this.resume(runId, { provider: picked.provider || run.provider, prompt: text, silent: Boolean(picked.echoed), typed: picked.typed, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId });
     return { sent: true };
   }
   reattachHosts() {
@@ -792,7 +794,7 @@ export class Desk {
     if (this.store.list('run').some(run => run.role === 'coordinator' && (!run.main || run.computer === thisComputer()) && !terminalStates.has(run.state))) throw new Error('The main agent is already running. Talk to it in its chat.');
     const run = { id: id(), role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: aiProvider(picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), taskIds: [], prompt: String(prompt).trim().slice(0, 4000), execution: 'headless', ...(telegram ? { replyTo: telegram } : {}), ...runOptions({ ...picked, provider: picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider }, this.store) };
     this.store.put('run', run.id, run);
-    if (run.prompt) this.store.event(run.id, 'human-message', { text: hideTelegramTag(run.prompt), via: 'rex', ...(picked.outside ? { outside: true } : {}) }, true);
+    if (run.prompt) this.store.event(run.id, 'human-message', { text: hideTelegramTag(run.prompt), via: 'rex', ...(picked.typed ? { typed: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
     void this.drain(); return this.run(run.id);
   }
   async addProject(folder, { baseBranch = '', targetBranch = '', by = 'main agent', change = true, agentId = '' } = {}) {
@@ -1899,13 +1901,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { for (const task of this.store.listBy('task', 'active', 1).filter(item => !item.demo && !item.titleEn).slice(0, limit)) await this.englishName(task.id).catch(() => {}); }
     finally { this.namingBusy = false; }
   }
-  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, greeting = false, telegram, outside = false, shown = '' }) {
+  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, greeting = false, telegram, outside = false, typed = false, shown = '' }) {
     const agent = this.specialists.get(agentId), turn = roomId ? { roomId, messageId } : null;
+    const from = { ...(outside ? { outside } : {}), ...(typed && !outside ? { typed } : {}) };
     this.projectRules.guard(agent);
     if (!roomId && agent.kind === 'main') {
       const main = latestLocalMain(this.store.list('run'));
-      if (!main) return this.startMain({ prompt, telegram, ...(outside ? { outside } : {}) });
-      if (this.live.has(main.id)) { await this.say(main.id, prompt, outside ? { outside } : {}, { raw: true }); return main; }
+      if (!main) return this.startMain({ prompt, telegram, ...from });
+      if (this.live.has(main.id)) { await this.say(main.id, prompt, from, { raw: true }); return main; }
       await this.resume(main.id, { prompt, silent: true, telegram, ...(outside ? { outside } : {}) }); return this.run(main.id);
     }
     const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = (runId ? this.store.get('run', runId) : null) || (!roomId && agent.kind !== 'main' ? this.peers?.chatOf?.(agent.id) : null);
@@ -1918,16 +1921,16 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
         title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
         projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}) };
       this.store.put('run', created.id, created); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
-      if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(outside ? { outside: true } : {}) }, true);
+      if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...from }, true);
       void this.drain(); return created;
     }
     if (this.live.has(run.id)) {
       if (turn) { const current = this.store.get('run', run.id); this.store.put('run', run.id, { ...current, queuedRooms: [...(current.queuedRooms || []), { entry: String(prompt).trim(), ...turn }] }); }
       if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex', queued: true }, true); await this.say(run.id, prompt, { echoed: true, ...(outside ? { outside } : {}) }, { raw: true }); return run; }
-      await this.say(run.id, prompt, outside ? { outside } : {}, { raw: true }); return run;
+      await this.say(run.id, prompt, from, { raw: true }); return run;
     }
     if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex' }, true); await this.resume(run.id, { provider: agent.provider, prompt, silent: true, greeting, telegram }); return this.run(run.id); }
-    await this.resume(run.id, { provider: agent.provider, prompt, silent: Boolean(roomId) || quiet, roomTurn: turn, greeting, telegram, ...(outside ? { outside } : {}) }); return this.run(run.id);
+    await this.resume(run.id, { provider: agent.provider, prompt, silent: Boolean(roomId) || quiet, roomTurn: turn, greeting, telegram, ...from }); return this.run(run.id);
   }
   teamSession(managerId, prompt) {
     const agent = this.specialists.get(managerId), main = agent.kind === 'main';
@@ -2424,13 +2427,13 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (run.specialistId && run.role === 'specialist') this.projectRules.guard(this.store.get('specialist', run.specialistId));
     const starting = this.starting?.has(runId);
     if (run.freshRetry && !starting) {
-      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(picked.outside ? { outside: true } : {}) }, true);
+      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(picked.typed ? { typed: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
       prompt = [...(run.queued || []), String(prompt).trim()].filter(Boolean).join('\n'); silent = true;
       this.patchRun(runId, { queued: [], freshRetry: undefined, threadUnchecked: undefined, freshBatch: [prompt], ...this.sentMark(runId, sendId) }); run = this.run(runId);
     }
     const away = starting ? null : idle || this.sessionAway(run, provider);
     if (starting || away) {
-      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
+      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}), ...(picked.typed ? { typed: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
       if (starting) { const entry = String(prompt).trim(), waiting = this.run(runId); if (entry) this.patchRun(runId, { queued: [...(waiting.queued || []), entry], ...(roomTurn?.roomId ? { queuedRooms: [...(waiting.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) }); return this.run(runId); }
       (this.starting ||= new Set()).add(runId);
       if (!run.freshBatch && String(prompt).trim()) this.patchRun(runId, { freshBatch: [String(prompt).trim()], ...this.sentMark(runId, sendId) });
@@ -2447,7 +2450,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const carried = sameProvider ? '' : this.conversationDigest(runId, run.provider);
     const carriedTokens = carried ? Math.round(carried.length / 4) : 0;
     if (!sameProvider) this.store.event(runId, 'provider-switch', { text: `Switched from ${providerLabel(run.provider)} to ${providerLabel(provider)}. The earlier conversation was handed over.`, from: run.provider, to: provider, ...(carriedTokens ? { usage: { input: carriedTokens } } : {}) }, true);
-    if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
+    if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(picked.typed ? { typed: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
     const batchDone = { ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
     if (run.handoffFile && !run.sessionId) {
       this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null), ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}), endedAt: null, ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), execution: 'headless' });
@@ -2671,12 +2674,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async removeWorktree(run, directory) {
     try { await safeRemoveWorktree(this.repositoryFor(run).path, directory, { force: true }); } catch {}
   }
-  async publish(runId, { title, body, targetBranch, approved = false, direct = false } = {}) {
+  async publish(runId, { title, body, targetBranch, approved = false, direct = false, commit = '', still } = {}) {
     let run = this.run(runId);
     if (!approved) throw new Error('Publishing requires explicit approval from the dashboard.');
     const plan = await this.publishChecks(run, targetBranch); run = this.run(runId);
+    if (commit && (await git(run.worktree, ['rev-parse', 'HEAD'])).trim() !== commit) throw new Error('The commit changed after the push was passed on.');
+    const ended = still?.(); if (ended) throw new Error(`Nothing was pushed. ${ended}`);
     if (direct) {
-      try { await git(run.worktree, ['push', 'origin', `HEAD:refs/heads/${plan.target}`]); }
+      try { await git(run.worktree, ['push', 'origin', `${commit || 'HEAD'}:refs/heads/${plan.target}`]); }
       catch (error) { throw new Error(/non-fast-forward|rejected|fetch first/i.test(String(error.message)) ? `${plan.target} has commits this branch does not have. Rebase onto origin/${plan.target} (git fetch, then git rebase origin/${plan.target}), then push again.` : String(error.message).split('\n')[0]); }
       const pushed = { url: '', target: plan.target, head: plan.target, direct: true, commits: plan.commits.length, fingerprint: plan.fingerprint, createdAt: now() };
       this.patchRun(runId, { state: 'published', targetBranch: plan.target, pullRequests: [...this.pullRequests(run), pushed] });
@@ -2689,7 +2694,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const head = plan.rebuild ? await this.rebuildForTarget(run, plan) : { branch: run.branch, worktree: run.worktree };
     try {
       // A rebuilt branch is cut afresh each time, so after its earlier pull request was merged or closed it no longer fast-forwards.
-      await git(head.worktree, ['push', '-u', ...(head.temporary ? ['--force'] : []), 'origin', head.branch]);
+      await git(head.worktree, ['push', '-u', ...(head.temporary && !commit ? ['--force'] : []), 'origin', head.branch]);
       const task = this.task(run.taskId);
       const file = path.join(this.evidence.directory(runId), `pull-request-${slug(plan.target, 40)}.md`);
       if (run.adoptedFrom) writeFileSync(file, `${body || ''}\n`); else writeFileSync(file, `${body || run.summary || ''}\n${run.verification?.command ? `\nVerification: ${run.verification.command}\nResult: passed` : ''}\nTask: ${task.sourceName} ${task.externalId}\n${head.branch === run.branch ? '' : `\nThis branch was cut from ${plan.target} and holds only this run's ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'}.\n`}\nRecordings and test output are available in Rex Desk on this computer.\n`);
@@ -2721,24 +2726,27 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return this.store.events(run.id, { visible: true, limit: 200 }).filter(event => event.kind === 'human-message' && !event.outside && Date.parse(event.createdAt) >= since).map(event => String(event.text || ''));
   }
   publishAsk(run) { const said = this.recentAsks(run).filter(text => publishWords.test(text)).at(-1); return said ? publishIntent(said) : ''; }
+  // The configured project a folder belongs to, by the git folder its worktrees share.
+  async repositoryOf(folder) {
+    const common = longPath(path.resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim())).toLowerCase();
+    return this.store.config().repositories.find(item => [path.join(longPath(item.path), '.git').toLowerCase(), longPath(item.path).toLowerCase()].includes(common));
+  }
   personAskedToPublish(run) { return ['pr', 'direct'].includes(this.publishAsk(run)); }
   personAskedDirect(run) { return this.publishAsk(run) === 'direct'; }
-  async adoptRoomWork(runId, { worktree, taskId = '', targetBranch = '' } = {}) {
+  async adoptRoomWork(runId, { worktree, taskId = '', targetBranch = '', onto = '' } = {}) {
     const session = this.run(runId), agentId = session.roomAgent || session.specialistId || '';
     if (!worktree) throw new Error('This chat has no Rex Desk run. Pass worktree: the folder of the git worktree you worked in.');
     if (taskId && !this.store.get('task', taskId)) throw new Error(`No task "${taskId}" (see desk_tasks).`);
     const folder = path.resolve(worktree); if (!existsSync(folder)) throw new Error(`${folder} does not exist.`);
     const branch = (await git(folder, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
     if (!branch || branch === 'HEAD') throw new Error(`${folder} is not on a branch. Check out the work branch first.`);
-    const common = longPath(path.resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim())).toLowerCase();
-    const known = () => this.store.config().repositories.find(item => [path.join(longPath(item.path), '.git').toLowerCase(), longPath(item.path).toLowerCase()].includes(common));
-    let repository = known();
+    let repository = await this.repositoryOf(folder);
     if (!repository) {
       const gitFolder = path.resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim());
       const checkout = path.basename(gitFolder).toLowerCase() === '.git' ? path.dirname(gitFolder) : '';
       if (!checkout) throw new Error(`${folder} belongs to a bare git folder (${gitFolder}), so Rex Desk cannot tell which project it is. Tell the person.`);
       await this.addProject(checkout, { by: (agentId && agentId !== 'main' ? this.store.get('specialist', agentId)?.name : '') || 'Rex Agent', change: false });
-      repository = known();
+      repository = await this.repositoryOf(folder);
       if (!repository) throw new Error(`${folder} is a worktree of ${checkout}, which Rex Desk could not add as a project.`);
     }
     const roomId = session.roomTurn?.roomId || session.roomOf || '';
@@ -2753,7 +2761,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     }
     const existing = this.store.list('run').find(item => item.adoptedFrom === folder && item.branch === branch);
     const target = targetBranch || existing?.targetBranch || repository.targetBranch || repository.baseBranch;
-    const baseCommit = (await git(folder, ['merge-base', 'HEAD', `origin/${repository.baseBranch || target}`]).catch(() => git(folder, ['merge-base', 'HEAD', `origin/${target}`]))).trim();
+    const baseCommit = (await git(folder, ['merge-base', 'HEAD', `origin/${onto || repository.baseBranch || target}`]).catch(() => git(folder, ['merge-base', 'HEAD', `origin/${target}`]))).trim();
     const verification = { fingerprint: await fingerprint(folder), command: '', result: 'not run by Rex Desk', at: now(), fromRoom: true };
     const record = { ...(existing || { id: id(), createdAt: now(), provider: session.provider, execution: 'headless', role: 'worker', specialistId: agentId === 'main' ? '' : agentId, roomId }),
       title: existing?.title || `${task.taskNumber || task.externalId || ''} ${task.title || ''}`.trim(), state: 'ready_for_review', phase: 'review', worktree: folder, branch, baseCommit,
@@ -2762,12 +2770,22 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.store.put('run', record.id, record);
     return record.id;
   }
-  async requestPublish(runId, options = {}) {
-    const project = this.store.config().repositories.find(item => item.id === this.run(runId).repositoryId);
+  // callerId is the chat that calls. A push the person typed to a manager counts only for the agent it was passed on to.
+  async requestPublish(runId, input = {}, callerId = runId) {
+    let options = { title: input.title, body: input.body, targetBranch: input.targetBranch, direct: input.direct, worktree: input.worktree, taskId: input.taskId };
+    const project = this.store.config().repositories.find(item => item.id === this.run(runId).repositoryId), own = this.publishAsk(this.run(runId));
+    const passed = project?.push === 'direct' || own === 'direct' ? {} : await this.pushPass.find(this.run(runId), callerId ? this.store.get('run', callerId) : null, options, own);
+    if (passed.pass) {
+      const { pass, step, target } = passed, direct = pass.way === 'direct';
+      return this.pushPass.use(pass, step, async still => {
+        const work = this.run(runId).worktree ? runId : await this.adoptRoomWork(runId, { ...options, targetBranch: target, onto: direct ? target : '' });
+        return this.publish(work, { ...options, targetBranch: target, approved: true, direct, commit: pass.commit, still });
+      });
+    }
     if (project?.push === 'direct' || (!options.direct && this.personAskedDirect(this.run(runId)))) options = { ...options, direct: true, byProject: project?.push === 'direct' };
     if (options.direct) {
       const session = this.run(runId);
-      if (!options.byProject && !this.personAskedDirect(session)) throw new Error('A direct push needs the person to say so (like "no PR" or "push to main"). Open a draft pull request instead, or ask them.');
+      if (!options.byProject && !this.personAskedDirect(session)) throw new Error('A direct push needs the person to say so (like "no PR" or "push to main"). Open a draft pull request instead, or ask them.' + (passed.why ? ` ${passed.why}` : ''));
       const target = session.worktree ? runId : await this.adoptRoomWork(runId, options);
       return this.publish(target, { ...options, approved: true, direct: true });
     }

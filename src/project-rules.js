@@ -133,7 +133,7 @@ export class ProjectRules {
   sendHere(runId, agent, action, input = {}) {
     const store = this.store, text = String((action === 'say' ? input.text : input.prompt) || '').trim();
     if (!text) throw new Error('Write a message first.');
-    store.event(runId, 'human-message', { text: keepLines(text), via: input.voice ? 'voice' : 'rex', moving: true }, true);
+    store.event(runId, 'human-message', { text: keepLines(text), via: input.voice ? 'voice' : 'rex', moving: true, ...(input.typed === true ? { typed: true } : {}) }, true);
     const shown = store.db.prepare('SELECT uid, kind, visible, value, created_at FROM events WHERE run_id=? ORDER BY sequence DESC LIMIT 1').get(runId);
     const id = randomUUID(), pending = { id, runId, agentId: agent.id, action, input, text, shown: shown ? { ...shown } : null, at: now(), order: Date.now() * 1000 + ((this.sent = ((this.sent || 0) + 1) % 1000)) };
     store.put('movesend', id, pending);
