@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync,
 import { link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { HUMAN } from './rooms.js';
 import { keepLines, savesLater } from './store.js';
-import { UnsavedNotice } from './unsaved-notice.js';
+import { UnsavedNotice, plainError, whyUnread, READ_FAILED } from './unsaved-notice.js';
 import { effortsFor, modesFor, offeredModel } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
@@ -165,7 +165,7 @@ export class Peers {
     try {
       do {
         page = await this.transport(peer, 'GET', `/api/peer/pull?since=${cursor}&files=${filesCursor}`);
-        if (page.node?.id && peer.id && page.node.id !== peer.id) throw new Error('A different computer answers at that address now.');
+        if (page.node?.id && peer.id && page.node.id !== peer.id) throw plainError('A different computer answers at that address now.');
         await this.applyAll(page.changes || [], { part: peer.id }); this.applyFiles(page.files || []);
         cursor = page.cursor; filesCursor = page.filesCursor || filesCursor;
       } while (page.more);
@@ -180,8 +180,10 @@ export class Peers {
       if (this.stopped || this.store.closed) return;
       const was = this.online(peer.id);
       if (was) { this.live.set(peer.id, { ...this.live.get(peer.id), at: 0 }); this.store.emit('change', { kind: 'peers' }); }
-      const fresh = this.settings();
-      if (fresh.peers.find(item => item.id === peer.id)?.error !== error.message) this.store.put('peers', 'main', { ...fresh, peers: fresh.peers.map(item => item.id === peer.id ? { ...item, error: error.message } : item) });
+      const fresh = this.settings(), words = whyUnread(error, this.unsavedNotice.places());
+      if (fresh.peers.find(item => item.id === peer.id)?.error === words) return;
+      console.error(`${now()} Reading from another computer failed: ${error.message}`);
+      this.store.put('peers', 'main', { ...fresh, peers: fresh.peers.map(item => item.id === peer.id ? { ...item, error: words, plain: words } : item) });
     }
   }
   // Settles when every change is in. A packet starts only when the one before it is done, so two never mix.
@@ -259,7 +261,7 @@ export class Peers {
       return { ...result, value };
     };
     await this.inTurns('sync: records', changes.filter(change => !toAgent(change) && !command(change)), apply);
-    for (const item of uploads) await this.bringUpload(item);
+    for (const item of uploads) this.fileTried(item.id, await this.bringUpload(item));
     // Stored and handed over in one turn: a message known here but never handed over would be lost when the desk closes in between.
     await this.inTurns('sync: room messages', changes.filter(toAgent), change => { const { isNew, value } = apply(change); if (isNew) this.handOver(value); });
     // Commands go in together, so a look at the waiting ones never finds the second without the first.
@@ -639,20 +641,43 @@ export class Peers {
     if (!sent || !item.data) return '';
     const name = uploadName(item), data = Buffer.from(item.data, 'base64');
     const same = file => { try { return readFileSync(file).equals(data); } catch { return false; } };
-    let target = path.join(this.store.media('uploads'), sent[1], name);
+    let target;
+    try { target = path.join(this.store.media('uploads'), sent[1], name); } catch (error) { failed.error = error.code || error.message; failed.cause = error; return ''; }
     if (existsSync(target) && !same(target)) target = path.join(this.store.media('uploads'), `${sent[1]}-${createHash('sha256').update(data).digest('hex').slice(0, 12)}`, name);
-    if (existsSync(target)) { if (same(target)) return target; failed.error = 'a different file is already in its place'; return ''; }
-    try { mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, data, { flag: 'wx' }); return target; } catch (error) { if (same(target)) return target; failed.error = error.code || error.message; return ''; }
+    if (existsSync(target)) { if (same(target)) return target; failed.error = 'a different file is already in its place'; failed.cause = Object.assign(new Error(failed.error), { code: 'EEXIST', syscall: 'open' }); return ''; }
+    try { mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, data, { flag: 'wx' }); return target; } catch (error) { if (same(target)) return target; failed.error = error.code || error.message; failed.cause = error; return ''; }
   }
   // The usual case, a file that is not here yet, is written off this thread and shows only once it is whole. saveUpload settles every other case.
+  // Gives back why the file is not on the disk, or nothing.
   async bringUpload(item) {
-    const sent = /[\\/]uploads[\\/]([0-9a-f-]{36})[\\/][^\\/]+$/i.exec(String(item.path || '')); if (!sent) return;
-    const target = path.join(this.store.media('uploads'), sent[1], uploadName(item)), part = `${target}.${randomUUID()}.part`, data = Buffer.from(item.data, 'base64');
+    const sent = /[\\/]uploads[\\/]([0-9a-f-]{36})[\\/][^\\/]+$/i.exec(String(item.path || '')); if (!sent) return null;
+    let folder; try { folder = this.store.media('uploads'); } catch (error) { return error; }
+    const target = path.join(folder, sent[1], uploadName(item)), part = `${target}.${randomUUID()}.part`, data = Buffer.from(item.data, 'base64');
     try {
-      const here = await readFile(target).catch(() => null); if (here?.equals(data)) return;
-      if (!here) { await mkdir(path.dirname(target), { recursive: true }); await writeFile(part, data, { flag: 'wx' }); await link(part, target); return; }
+      const here = await readFile(target).catch(() => null); if (here?.equals(data)) return null;
+      if (!here) { await mkdir(path.dirname(target), { recursive: true }); await writeFile(part, data, { flag: 'wx' }); await link(part, target); return null; }
     } catch { /* a disk without links, or another file came first */ } finally { await rm(part, { force: true }).catch(() => {}); }
-    if (!this.store.closed) this.saveUpload(item);
+    if (this.store.closed) return null;
+    const failed = {}; this.saveUpload(item, failed); return failed.cause || null;
+  }
+  // Chat files whose record is in but that are not on the disk yet. Their record does not come a second time, so they are kept by name, also over a restart.
+  get unwritten() { return this.unwrittenIds ||= new Set(this.store.get('meta', `unwritten-files:${this.store.nodeId}`)?.ids || []); }
+  fileTried(id, error) {
+    const ids = this.unwritten, had = ids.has(id);
+    if (error) { ids.delete(id); ids.add(id); this.unsavedNotice.failed('files', error); } else if (!ids.delete(id)) return;
+    if (had !== Boolean(error)) { try { this.store.put('meta', `unwritten-files:${this.store.nodeId}`, { ids: [...ids] }); } catch (failure) { console.error(`${now()} ${failure.message}`); } }
+    if (!ids.size) this.unsavedNotice.saved('files', Infinity);
+  }
+  // Again until each is written. After a few that fail the rest waits for the next time, and those go first then.
+  async writeFiles() {
+    if (!this.unwritten.size) { this.unsavedNotice.saved('files', Infinity); return; }
+    let failures = 0;
+    for (const id of [...this.unwritten]) {
+      if (failures >= 3 || this.stopped || this.store.closed) return;
+      const item = this.store.get('chatfile', id), error = item?.data ? await this.bringUpload(item) : null;
+      if (this.stopped || this.store.closed) return;
+      this.fileTried(id, error); if (error) failures += 1;
+    }
   }
   async arrivedFiles(text, { wait = 15000, step = 500, remote = false } = {}) {
     const missing = () => [...String(text ?? '').matchAll(/^- (.+)$/gm)].map(match => match[1].trim())
@@ -668,6 +693,7 @@ export class Peers {
       const item = [chatFileId(file), legacyFileId(file)].map(id => this.store.get('chatfile', id)).find(found => found?.data);
       if (!item) return remote ? `- ${file.split(/[\\/]/).pop()} (this file did not arrive from the other computer; it is not on this one)` : line;
       const failed = {}, saved = this.saveUpload({ ...item, path: file }, failed);
+      if (saved) this.fileTried(item.id, null);
       return saved ? `- ${saved}` : `- ${file.split(/[\\/]/).pop()} (this file came from the other computer but could not be saved on this one: ${failed.error || 'unknown error'})`;
     });
   }
@@ -840,6 +866,9 @@ export class Peers {
   }
 
   start() {
+    // What an older version stored here gets the plain words too.
+    const known = this.settings(), old = peer => peer.error && peer.plain !== peer.error;
+    if (known.peers.some(old)) this.save({ peers: known.peers.map(peer => old(peer) ? { ...peer, error: READ_FAILED, plain: READ_FAILED } : peer) });
     this.pendingCommands(); this.watchChats(); this.refreshSecure();
     const bounded = (step, ms = this.stepMs ?? STEP_MS) => Promise.race([Promise.resolve().then(step).catch(() => {}), new Promise(resolve => { const timer = setTimeout(resolve, ms); timer.unref?.(); })]);
     const tick = async () => {
@@ -880,6 +909,7 @@ export class Peers {
         this.timers.set('presence', Date.now() + (linked ? CLOUD_BEAT_MS : 30000)); this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence({ read }));
       }
       else if (cloud && (this.timers.get('look') || 0) <= Date.now() && (linked ? this.quietPeer() : [...(this.cloudSeen?.keys() || [])].some(node => this.seen(node)))) { this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence({ write: false })); }
+      if ((this.timers.get('files') || 0) <= Date.now()) { this.timers.set('files', Date.now() + 60000); await bounded(() => this.writeFiles()); }
       if ((this.timers.get('secure') || 0) <= Date.now()) { this.timers.set('secure', Date.now() + 300000); void this.https.check(); }
     };
     const run = () => { if (this.ticking) { this.again = true; return; } this.ticking = true; void tick().finally(() => { this.ticking = false; if (this.again) { this.again = false; run(); } }); };
@@ -894,8 +924,8 @@ export class Peers {
     const response = await fetch(`${peer.url}${route}`, { method, signal: AbortSignal.timeout(6000),
       headers: { 'content-type': 'application/json', 'x-rex-desk': '1', 'x-rex-peer-key': this.key(), 'x-rex-peer-node': this.self.id, 'x-rex-peer-name': encodeURIComponent(this.self.name), 'x-rex-peer-url': this.selfUrl() },
       body: data === undefined || method === 'GET' ? undefined : JSON.stringify(data) });
-    const text = await response.text(); let answer = {}; try { answer = text ? JSON.parse(text) : {}; } catch { throw new Error(`${peer.url} is not a Rex Desk.`); }
-    if (response.status === 401) throw new Error('That computer has a different key. Copy the key from it and press Join.');
+    const text = await response.text(); let answer = {}; try { answer = text ? JSON.parse(text) : {}; } catch { throw plainError(`${peer.url} is not a Rex Desk.`); }
+    if (response.status === 401) throw plainError('That computer has a different key. Copy the key from it and press Join.');
     if (!response.ok) throw new Error(answer.error || `${peer.url} answered ${response.status}.`);
     return answer;
   }
