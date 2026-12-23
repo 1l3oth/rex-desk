@@ -260,6 +260,10 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
     const again = async () => { if (busy) return; setBusy(true); try { const { url } = await api<{ url: string }>('/mcp-sign-in/start', { method: 'POST', data: { name: mcp.name } }); window.open(url, '_blank', 'noopener'); } catch (error) { say((error as Error).message, true); } finally { setBusy(false); } };
     return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), note: t('The sign-in page opens next'), press: () => void again() }]} />;
   }
+  if (entry.net) {
+    const { net } = entry;
+    return <Sheet {...sheet} more={net.kind === 'talk' && net.text && net.reason !== 'agent-asked' ? <q>{net.text}</q> : null} tiles={[{ key: 'open', yes: true, label: t('Open'), note: t('You answer it on Agents online'), press: () => open('net', net.kind === 'talk' ? net.id : '') }]} />;
+  }
   if (entry.wake) {
     const path = `/rooms/x/wakes/${entry.wake.id}`;
     return <Sheet {...sheet} tiles={[{ key: 'wake', yes: true, label: t('Wake it up'), note: t('It reads this and answers'), press: from => desk.answer({ from, said: t('Wake it up'), send: call('POST', path, {}) }) }, { key: 'no', label: t('Dismiss'), note: t('Nothing is done'), press: from => desk.answer({ from, send: call('DELETE', path) }) }]} />;

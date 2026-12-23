@@ -9,7 +9,7 @@ import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
 import { useHeld } from '../lib/held';
-import { inboxEntries } from '../lib/inbox';
+import { inboxEntries, netEntries } from '../lib/inbox';
 import { trackView } from '../lib/playbook';
 import { Fragment, useRef, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -31,16 +31,19 @@ let ctxRef = null, island = null, leaving = 0, view = null, workRoot = null;
 const face = person => <Av name={person.name} agent={person.agent} size="sm" />;
 
 function who(ctx, item) {
+  if (item.net) return { name: item.who.name, agent: item.who.agent };
   const snap = ctx.ui.snap, run = ctx.runById(item.runId), agents = snap.specialists || [];
   if (run?.role === 'coordinator' && run.main) return { name: t('Rex Agent'), agent: agents.find(agent => agent.id === 'main') || null };
   const agent = agents.find(entry => entry.id === (run?.roomAgent || run?.specialistId)) || null;
   return { name: agent?.name || run?.title || t('Agent'), agent };
 }
 
-const asks = ctx => ctx.pending().slice().sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
+const online = ctx => netEntries(ctx.ui.snap).map(entry => ({ ...entry, title: entry.text, createdAt: entry.at }));
+const asks = ctx => [...ctx.pending(), ...online(ctx)].sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
 // The number the Needs you page shows: phones, sign-ins and wake-ups wait there too.
 const inLine = ctx => inboxEntries(ctx.ui.snap).filter(entry => !useHeld.getState().hidden.includes(entry.id)).length;
 const kindOf = item => {
+  if (item.net) return 'net';
   if (item.kind === 'review') return 'review';
   const properties = Object.keys(item.request?.requestedSchema?.properties || {});
   return item.kind === 'approval' && !properties.length && !item.request?.questions?.length ? 'approval' : 'other';
@@ -73,6 +76,7 @@ function IslandReply({ item }) {
 }
 function actions(ctx, item) {
   const kind = kindOf(item), openButton = <button type="button" className="isl-btn" data-island-open={item.id}>{t`Open`}</button>;
+  if (kind === 'net') return <div className="isl-act"><button type="button" className="isl-btn primary" data-island-net={item.net.kind === 'talk' ? item.net.id : ''}>{t`Open`}</button></div>;
   if (state.change === item.id) return <IslandReply item={item} />;
   const reply = label => <button type="button" className="isl-btn" data-island-change-open>{label}</button>;
   if (kind === 'approval') return <form className="isl-act" data-interaction={item.id} data-island-form noValidate><button className="isl-btn" name="decision" value="decline" formNoValidate>{t`Deny`}</button>{reply(t('Reply'))}{openButton}<button className="isl-btn primary" name="decision" value="accept">{t`Approve`}</button></form>;
@@ -178,6 +182,8 @@ function centerCurrent() {
   }
 }
 
+// The Agents online page shows its own new cards, so the pill only counts them there.
+const onNet = () => /^#\/(?:net|exp)\b/.test(location.hash);
 export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
   drawWorking();
@@ -185,7 +191,7 @@ export function syncIsland(ctx = ctxRef) {
   // The Needs you page says it all itself: nothing shows over it, and a new question joins the line there.
   const { atDesk } = useTaskUi.getState();
   if (atDesk) { state.open = false; state.userOpen = false; state.hover = false; }
-  if (state.seen && !atDesk) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
+  if (state.seen && !atDesk) { const fresh = list.findIndex(item => !state.seen.has(item.id) && !(item.net && onNet())); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   state.seen = new Set([...(state.seen || []), ...ids]);
   if (!list.length) { state.change = ''; if (!state.userOpen) state.open = false; }
   if (!prog.length && !list.length) state.open = false;
@@ -307,6 +313,8 @@ export function wireIsland(ctx) {
     if (stepBy) { state.index = Math.max(0, state.index + Number(stepBy.dataset.islandStep)); state.change = ''; state.hover = false; state.sig = ''; syncIsland(); return; }
     if (event.target.closest('[data-island-change-open]')) { state.change = asks(ctx)[state.index]?.id || ''; state.hover = false; state.sig = ''; syncIsland(); setTimeout(() => island.querySelector('textarea')?.focus()); return; }
     if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
+    const online = event.target.closest('[data-island-net]');
+    if (online) { fold(); ctx.open('net', online.dataset.islandNet); return; }
     const go = event.target.closest('[data-island-open]');
     if (go) { openInNeedsYou(ctx, go.dataset.islandOpen); return; }
     const progOpen = event.target.closest('[data-prog-open]');

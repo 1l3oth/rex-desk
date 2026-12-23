@@ -1,10 +1,11 @@
 import { t } from './i18n';
-import type { Agent, Expired, Interaction, PhoneAsk, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
+import { netWords } from './net-words';
+import type { Agent, Expired, Interaction, NetWaiting, PhoneAsk, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
 
 export type Who = { name: string; project: string; agent: Agent | null };
 export type Entry = {
   id: string;
-  kind: 'ask' | 'wake' | 'phone' | 'mcp' | 'telegram';
+  kind: 'ask' | 'wake' | 'phone' | 'mcp' | 'telegram' | 'net';
   who: Who;
   at: string;
   text: string;
@@ -14,6 +15,7 @@ export type Entry = {
   phone?: PhoneAsk;
   mcp?: Expired;
   tg?: TelegramRow;
+  net?: NetWaiting;
 };
 
 const plain = (text = '') => String(text).replace(/mcp__[a-z0-9_]+?__/gi, '');
@@ -30,7 +32,14 @@ function asker(snap: Snapshot, runId = ''): Who {
   return { name: who?.name || title || t('Agent'), project: who?.projectSlug || run?.projectSlug || '', agent: who };
 }
 
-// Everything waiting on the person, newest first: questions and approvals, room wake-ups, phones, expired sign-ins, Telegram.
+/** What waits on the Agents online page. */
+export const netEntries = (snap: Snapshot): Entry[] => (snap.netWaiting || []).map(net => {
+  const agent = net.agentId === 'main' ? { ...(snap.mainAgent || { id: 'main', kind: 'main' }), name: t('Rex Agent') } as Agent : (snap.specialists || []).find(item => item.id === net.agentId) || null;
+  return { id: `net:${net.id}`, kind: 'net' as const, net, who: { name: agent?.name || net.agent, project: agent?.projectSlug || '', agent }, at: net.at, text: netWords(net), sub: t('Agents online') };
+});
+
+// Everything waiting on the person, newest first: questions and approvals, room wake-ups, phones, expired sign-ins, Telegram, and what comes in online.
+// Every number of what needs the person is the length of this list.
 export function inboxEntries(snap: Snapshot): Entry[] {
   const desk: Who = { name: t('Rex Desk'), project: '', agent: null };
   const entries: Entry[] = [
@@ -42,6 +51,7 @@ export function inboxEntries(snap: Snapshot): Entry[] {
     ...(snap.phones?.pending || []).map(phone => ({ id: `phone:${phone.id}`, kind: 'phone' as const, phone, who: desk, at: phone.createdAt || '', text: t`${phone.name} wants to open your desk`, sub: t('Phone') })),
     ...(snap.mcpExpired || []).map(row => ({ id: `mcp:${row.id}`, kind: 'mcp' as const, mcp: row, who: desk, at: row.at || '', text: t`${row.label || row.name} sign-in expired`, sub: t('Sign-in') })),
     ...(snap.telegramInbox || []).filter(row => !row.read).map(row => ({ id: `tg:${row.id}`, kind: 'telegram' as const, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram') })),
+    ...netEntries(snap),
   ];
   return entries.sort((left, right) => String(right.at).localeCompare(String(left.at)));
 }
