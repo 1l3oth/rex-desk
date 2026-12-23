@@ -23,6 +23,7 @@ test('a table fills its frame, a wider one scrolls inside it, and an empty heade
       return [name, { gap: Math.round(frame.getBoundingClientRect().left + frame.clientLeft + frame.clientWidth - cells.at(-1).getBoundingClientRect().right), scrolls: frame.scrollWidth > frame.clientWidth + 1, head: table.tHead.getBoundingClientRect().height, page: document.documentElement.scrollWidth > innerWidth }];
     })), Object.keys(tables));
     for (const name of ['small', 'long', 'noHead']) assert.ok(seen[name].gap <= 1, `${name} at ${width}: ${seen[name].gap} px empty beside the last column`);
+    for (const name of ['small', 'long', 'noHead']) assert.equal(seen[name].scrolls, false, `${name} at ${width}: its text wraps and nothing is cut off`);
     assert.equal(seen.wide.scrolls, true, `a table wider than ${width} scrolls inside its frame`);
     assert.equal(seen.wide.page, false, 'the page itself does not scroll sideways');
     assert.equal(seen.noHead.head, 0, 'a header row with no words is not shown'); assert.ok(seen.small.head > 10, 'a header with words is');
