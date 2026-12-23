@@ -549,6 +549,28 @@ test('A task page tells its story in one line of time, folds the early part, and
   assert.ok(Math.abs(gaps[0]) < 2 && Math.abs(gaps[1]) < 9, `the message box is in the middle, in line with the text: ${gaps}`);
 });
 
+test('Lists, code and tables in a comment use the full width of the comment, and the timeline line stays out of them', { skip }, async t => {
+  const long = 'the words of this line go on for long enough to need more than one row in a narrow column';
+  const text = `Checked:\n\n- First, ${long}\n- Second, ${long}\n  - Inside, ${long}\n    - Deeper, ${long}\n  - Inside too, ${long}\n\n1. One, ${long}\n2. Two, ${long}\n   - Under two, ${long}\n\n\`\`\`\nnpm run check\n\`\`\`\n\n| Part | Result |\n| --- | --- |\n| Cart | Works |`;
+  for (const touch of [false, true]) {
+    const state = desk(); state.tasks[0].comments = [{ by: 'Builder', at: at(30), text }, { by: 'you', at: at(20), text: 'Thanks' }];
+    const { page } = await open(t, { state, hash: '/task?id=t1', touch }); if (touch) await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.lt-act .md table').waitFor({ timeout: 20000 });
+    const seen = await page.evaluate(() => {
+      const box = document.querySelector('.lt-act .md:has(table)'), edge = box.getBoundingClientRect(), line = item => getComputedStyle(item, '::before').content;
+      return {
+        items: [...box.querySelectorAll('li')].map(item => ({ says: item.textContent.slice(0, 12), short: Math.round(edge.right - item.getBoundingClientRect().right), width: item.getBoundingClientRect().width / edge.width, display: getComputedStyle(item).display, line: line(item) })),
+        rows: [...document.querySelectorAll('.lt-act > li')].map(item => ({ display: getComputedStyle(item).display, line: line(item) })),
+        inside: [...box.querySelectorAll('pre, .md-table')].every(item => item.getBoundingClientRect().right <= edge.right + 1), sideways: document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+    assert.equal(seen.items.length, 8);
+    for (const item of seen.items) assert.ok(item.display === 'list-item' && item.line === 'none' && Math.abs(item.short) <= 1 && item.width > 0.65, `${touch ? 'phone' : 'computer'}: ${JSON.stringify(item)}`);
+    assert.ok(seen.rows.length > 1 && seen.rows.every((row, index) => row.display === 'grid' && (row.line === 'none') === (index === seen.rows.length - 1)), `the timeline itself stays: ${JSON.stringify(seen.rows)}`);
+    assert.ok(seen.inside && !seen.sideways);
+  }
+});
+
 test('A tracker task tells the picked room, and a task being worked on opens the work', { skip }, async t => {
   const rooms = [{ id: 'room1', name: 'Shop room', members: ['a1'] }];
   const first = await open(t, { state: desk({ rooms }), hash: '/task?id=x1' });

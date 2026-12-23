@@ -158,10 +158,10 @@
 .lt-links .lt-mark { width: 18px; }
 
 .lt-act { margin: 0; padding: 0; list-style: none; }
-.lt-act li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 14px; padding-bottom: 20px; font-size: 14.5px; line-height: 1.5; }
-.lt-act li:not(:last-child)::before { position: absolute; top: 32px; bottom: 4px; left: 13px; width: 1px; background: var(--ctl-line); content: ''; }
-.lt-act li > div { min-width: 0; padding-top: 2px; overflow-wrap: anywhere; }
-.lt-act li > .ctl { justify-self: start; height: 28px; margin-left: -8px; }
+.lt-act > li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 14px; padding-bottom: 20px; font-size: 14.5px; line-height: 1.5; }
+.lt-act > li:not(:last-child)::before { position: absolute; top: 32px; bottom: 4px; left: 13px; width: 1px; background: var(--ctl-line); content: ''; }
+.lt-act > li > div { min-width: 0; padding-top: 2px; overflow-wrap: anywhere; }
+.lt-act > li > .ctl { justify-self: start; height: 28px; margin-left: -8px; }
 .lt-act .move > div { color: var(--muted); }
 .lt-act b { color: var(--ink); font-weight: 600; }
 .lt-act time { margin-left: 8px; color: var(--muted); font-size: 13.5px; }
