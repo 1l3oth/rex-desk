@@ -1,8 +1,10 @@
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { logElsewhere } from './db-tidy.js';
+import { openDefault } from './open-default.js';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -21,7 +23,7 @@ const untouchedCopy = (note, changed = new Set()) => Boolean(note && !note.delet
 
 export class VaultCopies {
   constructor(desk, { wait = 25 } = {}) {
-    this.desk = desk; this.store = desk.store; this.linked = desk.linked; this.wait = wait; this.job = null; this.stopping = false; this.edited = null; this.links = null; this.own = false;
+    this.desk = desk; this.store = desk.store; this.linked = desk.linked; this.wait = wait; this.job = null; this.back = null; this.stopping = false; this.edited = null; this.links = null; this.own = false;
     this.store.on('change', event => {
       if (event?.kind === 'memnote' && !this.own) this.links = null;
       if (event?.kind === 'memversion' && !event.id) this.forget();
@@ -72,7 +74,7 @@ export class VaultCopies {
   }
   status() {
     const { state = '', backups = [], removed = 0, restored = 0, total = 0, problem = '', kept = null, others = null, at = '' } = this.saved(), plan = this.job ? null : this.plan();
-    return { state: !this.job && ['backup', 'removing', 'restoring'].includes(state) ? 'stopped' : state, running: Boolean(this.job), backup: backups.length > 1 ? path.dirname(backups[0]) : backups[0] || '', removed, restored, total, problem, kept: plan ? { changed: plan.changed.length, linked: plan.linked.length } : kept, left: plan ? plan.remove.length : null, others, at };
+    return { state: !this.job && ['backup', 'removing', 'restoring'].includes(state) ? 'stopped' : state, running: Boolean(this.job), backup: backups.length > 1 ? path.dirname(backups[0]) : backups[0] || '', removed, restored: this.back ?? restored, total, problem, kept: plan ? { changed: plan.changed.length, linked: plan.linked.length } : kept, left: plan ? plan.remove.length : null, others, at };
   }
   start(action) {
     if (action === 'stop') { this.stopping = true; return this.status(); }
@@ -81,8 +83,16 @@ export class VaultCopies {
     if (!['remove', 'restore'].includes(action)) throw new Error('Pick remove, stop or restore.');
     this.stopping = false;
     const work = async () => (action === 'remove' ? this.remove() : this.restore());
-    this.job = (this.store.mover ? work() : logElsewhere(this.store.db, path.join(this.store.directory, 'desk.sqlite'), work)).catch(error => { this.save({ state: 'stopped', problem: error.message }); console.error('vault copies:', error.message); }).finally(() => { this.job = null; this.store.emit('change', { kind: 'meta' }); });
+    this.job = (this.store.mover ? work() : logElsewhere(this.store.db, path.join(this.store.directory, 'desk.sqlite'), work)).catch(error => { this.save({ state: 'stopped', problem: error.message }); console.error('vault copies:', error.message); }).finally(() => { this.job = null; this.back = null; this.store.emit('change', { kind: 'meta' }); });
     return this.status();
+  }
+  // Shows the backup on this computer: the one file in its folder, or the folder when there are more.
+  show(spawner = spawn) {
+    const { backups = [] } = this.saved(), file = backups[0]; if (!file) throw new Error('There is no backup to show.');
+    const target = backups.length > 1 ? path.dirname(file) : file; if (!existsSync(target)) throw new Error('That file is gone.');
+    if (backups.length > 1 || !['win32', 'darwin'].includes(process.platform)) return openDefault(path.dirname(file), { spawner });
+    const [command, args] = process.platform === 'win32' ? ['explorer.exe', [`/select,${file}`]] : ['open', ['-R', file]];
+    spawner(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return { opened: true };
   }
   halted() { return this.stopping || this.desk.closed; }
   async close() { this.stopping = true; await this.job; }
@@ -141,12 +151,12 @@ export class VaultCopies {
   quietly(work) { this.own = true; try { return work(); } finally { this.own = false; } }
   // Puts back what is missing. A note that is there now stays as it is, so nothing written since is lost.
   async restore() {
-    const { backups = [], problem = '' } = this.saved(); let restored = 0, batch = [], size = 10, spent = 0;
+    const { backups = [], problem = '', removed = 0 } = this.saved(); let restored = 0, batch = [], size = 10, spent = 0;
     this.save({ state: 'restoring', restored: 0 });
-    const flush = async () => { const began = performance.now(); this.store.putMany(batch); size = nextSize(size, performance.now() - began + spent); spent = 0; restored += batch.filter(item => item.kind === 'memnote').length; batch = []; await pause(this.wait); };
+    const flush = async () => { const began = performance.now(); this.store.putMany(batch); size = nextSize(size, performance.now() - began + spent); spent = 0; this.back = restored += batch.filter(item => item.kind === 'memnote').length; batch = []; await pause(this.wait); };
     // Newest first, so a note in several backups comes back as it was last.
     for (const file of [...backups].reverse()) for await (const { row } of this.rows(file)) {
-      if (this.halted()) { this.save({ state: 'stopped', restored }); return; }
+      if (this.halted()) { this.save({ state: 'stopped', restored, removed: Math.max(0, removed - restored) }); return; }
       const began = performance.now(), there = !KINDS.includes(row.kind) || batch.some(item => item.id === row.id && item.kind === row.kind) || this.store.get(row.kind, row.id); spent += performance.now() - began;
       if (there) { if (spent > 50) { spent = 0; await pause(this.wait); } continue; }
       batch.push({ kind: row.kind, id: row.id, value: JSON.parse(row.value) }); if (batch.length >= size) await flush();

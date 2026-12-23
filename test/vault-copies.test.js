@@ -60,6 +60,17 @@ test('stopped halfway it says so, goes on later with its first backup, and that 
   again.start('restore'); await again.job; const back = texts(); for (const [id, text] of all) assert.equal(back.get(id), text, id);
 });
 
+test('putting back stopped halfway counts only what is still out, so the total stays the same', async () => {
+  const { store, copies } = desk(); copies.start('remove'); await copies.job; const put = store.putMany.bind(store); let batches = 0; store.putMany = (...args) => { put(...args); if (++batches === 3) copies.start('stop'); };
+  copies.start('restore'); await copies.job; store.putMany = put; const half = copies.status(); assert.equal(half.state, 'stopped'); assert.ok(half.left > 0); assert.equal(half.removed + half.left, 447);
+  copies.start('remove'); await copies.job; assert.deepEqual([copies.status().state, copies.status().removed, copies.status().total], ['done', 447, 447]);
+});
+
+test('the backup is shown by its own file or folder, never by a path from the page', async () => {
+  const { copies } = desk(30), opened = [], opener = (...args) => { opened.push(args); return { unref() {} }; }; assert.throws(() => copies.show(opener), /no backup/);
+  copies.start('remove'); await copies.job; const { backup } = copies.status(); copies.show(opener); assert.ok(JSON.stringify(opened[0]).includes(JSON.stringify(backup).slice(1, -1)) || opened[0][1][0] === path.dirname(backup));
+});
+
 test('nothing goes when the backup does not read back, and it never starts by itself', async () => {
   const { copies, names, store } = desk(120);
   assert.equal(copies.status().state, ''); assert.throws(() => copies.start('restore'), /no backup/); assert.throws(() => copies.start('anything'), /Pick/);
