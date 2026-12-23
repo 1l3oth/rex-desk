@@ -16,6 +16,8 @@ import { markdown } from '../lib/rich';
 import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { nav } from './open';
+import { useHeld } from '../lib/held';
+import { useTaskUi } from '../lib/task-store';
 
 const viewOf = (): { type: string; id: string } => {
   const [path, query = ''] = location.hash.replace(/^#/, '').split('?'), parts = path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -43,7 +45,7 @@ export const live: any = {
     else await api('/main', { method: 'POST', data: { prompt: text } });
     nav.open?.('main', ''); await queryClient.refetchQueries({ queryKey: ['state'] });
   },
-  pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && (!runId || item.runId === runId)),
+  pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && !item.heldBy && !useHeld.getState().hidden.includes(item.id) && (!runId || item.runId === runId)),
   runById: (id: string) => (ui.snap?.runs || []).find((run: any) => run.id === id),
   draftKey: () => { const view = viewOf(); return `${view.type}:${view.id || ''}`; },
   openChatFor: (agentId: string) => {
@@ -69,6 +71,8 @@ export function wireLive() {
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
   wireIsland(live); addEventListener('hashchange', () => syncIsland(live));
+  // Once the page's own update is over: the pill draws late inside one, and would be measured with its old words.
+  useTaskUi.subscribe((now, was) => { if (now.front !== was.front || now.atDesk !== was.atDesk) queueMicrotask(() => syncIsland(live)); });
   initGroups();
   // A file link anywhere (a reply, a task, a card) opens in the file window, as classic wireFiles did.
   document.addEventListener('click', event => {

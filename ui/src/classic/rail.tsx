@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { useHeld } from '../lib/held';
+import { inboxEntries } from '../lib/inbox';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -81,8 +83,8 @@ export function Rail() {
   const dotOf = (agent: any) => awake(agent) ? '' : agentTone(agent, stopped(agent));
   // An agent the search and the state filter let through; a team or group with none of them hides its heading too.
   const shows = (agent: any) => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || shownAs(agent) === states.on); };
-  const asks = (snap.interactions || []).filter((item: any) => item.state === 'pending' && !item.heldBy).length + (snap.mcpExpired || []).length;
-  const tgUnread = (snap.telegramInbox || []).filter((row: any) => !row.read).length;
+  const held = useHeld(state => state.hidden);
+  const line = useMemo(() => inboxEntries(snap), [snap]), inLine = line.filter(entry => !held.includes(entry.id)).length;
   const busy = agents.filter(agent => agent.status?.state === 'busy').length;
   const tasks = (snap.tasks || []).filter((task: any) => task.active && !task.demo);
   const openTasks = snap.taskCounts ? (snap.taskCounts.open || 0) + (snap.taskCounts.waiting || 0) : tasks.filter((task: any) => task.status !== 'done').length;
@@ -255,7 +257,7 @@ export function Rail() {
   const phoneTab = (run: () => void, label: string, icon: ReactNode, on = false, badge = 0) => <button type="button" className={on ? 'on' : ''} onClick={run}><span>{icon}</span>{badge ? <span className="tb-badge">{badge}</span> : null}<span>{label}</span></button>;
   const phoneTabs = <nav data-feature="phone-tabs" className="m-tabs" aria-label={t('Sections')}>
     {phoneTab(() => document.querySelector('.rail-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }), t('Chats'), ic(<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />), true)}
-    {phoneTab(() => open('inbox'), t('Needs you'), ic(<><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z" /></>), false, asks + tgUnread)}
+    {phoneTab(() => open('inbox'), t('Needs you'), ic(<><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z" /></>), false, inLine)}
     {phoneTab(() => open('tasks'), t('Tasks'), ic(<><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></>))}
     {phoneTab(() => void go({ to: '/$section', params: { section: 'settings' } }), t('Settings'), ic(SETTINGS_GEAR))}
   </nav>;
@@ -269,7 +271,7 @@ export function Rail() {
         <div className="sec-body top">
           {item('main', '', { avatar: <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : nowText((mainLive as any).now) || (mainLive.state === 'idle' ? ((mainLive as any).watching ? statusText((mainLive as any).label) : t('Asleep')) : main ? stateLabel(main) : t('Not started')), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
           <nav className="places" aria-label={t('Places')}>
-            {place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
+            {place('inbox', 'inbox', t('Needs you'), inLine, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
             {place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary)}
             {place('person', 'person', t('Knowledge'), 0)}
             <button type="button" className="place" data-palette-open title={t`Search or jump to anything (${isMac() ? '⌘ K' : t('Ctrl K')})`} aria-label={t('Search')}><span className="av sm icon">{SVG.search}</span></button>

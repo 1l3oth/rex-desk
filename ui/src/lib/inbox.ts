@@ -9,7 +9,6 @@ export type Entry = {
   at: string;
   text: string;
   sub: string;
-  unread?: boolean;
   item?: Interaction;
   wake?: Wake;
   phone?: PhoneAsk;
@@ -23,7 +22,7 @@ function asker(snap: Snapshot, runId = ''): Who {
   const run = (snap.runs || []).find(item => item.id === runId);
   const agents = snap.specialists || [];
   // Only an agent's own chat speaks as the agent; any other run of it shows under the run's title, as in the classic page.
-  const main = run && !run.roomAgent && run.role === 'coordinator' && run.main ? { ...(snap.mainAgent || { id: 'main', kind: 'main' }), name: t('Rex Agent'), projectSlug: 'all projects' } as Agent : null;
+  const main = run && !run.roomAgent && run.role === 'coordinator' && run.main ? { ...(snap.mainAgent || { id: 'main', kind: 'main' }), name: t('Rex Agent'), projectSlug: t('all projects') } as Agent : null;
   const own = run && !run.roomAgent && run.specialistId ? agents.find(item => item.id === run.specialistId && item.runId === run.id) || null : null;
   const room = run?.roomAgent ? agents.find(item => item.id === run.roomAgent) || null : null, who = main || own || room;
   const task = run?.taskId ? (snap.tasks || []).find(item => item.id === run.taskId) : null;
@@ -38,11 +37,11 @@ export function inboxEntries(snap: Snapshot): Entry[] {
     ...(snap.interactions || []).filter(item => item.state === 'pending' && !item.heldBy).map(item => { const who = asker(snap, item.runId); return { id: item.id, kind: 'ask' as const, item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project }; }),
     ...(snap.wakes || []).map(wake => {
       const who = asker(snap, wake.runId), room = (snap.rooms || []).find(item => item.id === wake.roomId);
-      return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || 'a room'}` };
+      return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || t('a room')}` };
     }),
     ...(snap.phones?.pending || []).map(phone => ({ id: `phone:${phone.id}`, kind: 'phone' as const, phone, who: desk, at: phone.createdAt || '', text: t`${phone.name} wants to open your desk`, sub: t('Phone') })),
     ...(snap.mcpExpired || []).map(row => ({ id: `mcp:${row.id}`, kind: 'mcp' as const, mcp: row, who: desk, at: row.at || '', text: t`${row.label || row.name} sign-in expired`, sub: t('Sign-in') })),
-    ...(snap.telegramInbox || []).map(row => ({ id: `tg:${row.id}`, kind: 'telegram' as const, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram'), unread: !row.read })),
+    ...(snap.telegramInbox || []).filter(row => !row.read).map(row => ({ id: `tg:${row.id}`, kind: 'telegram' as const, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram') })),
   ];
   return entries.sort((left, right) => String(right.at).localeCompare(String(left.at)));
 }
@@ -62,17 +61,6 @@ export function askOutcome(item: Interaction) {
   return t('The agent stopped waiting for this before it was answered.');
 }
 
-export type Grouping = 'time' | 'agent' | 'project';
-export function groupEntries(entries: Entry[], by: Grouping) {
-  const sections = new Map<string, Entry[]>();
-  for (const entry of entries) {
-    const label = by === 'agent' ? entry.who.name : by === 'project' ? entry.who.project || t('No project') : '';
-    if (!sections.has(label)) sections.set(label, []);
-    sections.get(label)!.push(entry);
-  }
-  return [...sections].map(([label, list]) => ({ label, entries: list }));
-}
-
 // One question with a plain text or pick-one answer is answered right in the list; anything bigger opens the full card.
 export function answerShape(item: Interaction) {
   if (item.kind === 'file' || item.kind === 'terminal') return 'card';
@@ -81,6 +69,16 @@ export function answerShape(item: Interaction) {
   if (request.questions?.length) return 'card';
   if (item.kind === 'approval') return properties.length ? 'card' : 'approval';
   return properties.length === 1 && [undefined, 'string'].includes(properties[0][1].type) && !properties[0][1].multiSelect ? 'text' : 'card';
+}
+
+// How long someone has been standing in line, in words.
+export function waited(value: string, now = Date.now()) {
+  const minutes = Math.max(0, Math.round((now - new Date(value).getTime()) / 60000));
+  if (!Number.isFinite(minutes)) return '';
+  if (minutes < 1) return t('just came');
+  if (minutes < 60) return t`waiting ${minutes} min`;
+  const hours = Math.round(minutes / 60); if (hours < 24) return hours === 1 ? t('waiting 1 hour') : t`waiting ${hours} hours`;
+  const days = Math.round(hours / 24); return days === 1 ? t('waiting 1 day') : t`waiting ${days} days`;
 }
 
 export function ago(value: string, now = Date.now()) {

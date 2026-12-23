@@ -75,7 +75,7 @@ test('a real disagreement about the person is asked once per note, also when bot
   for (const [here, there] of [['Ship on Friday.', 'Ship on Monday.'], ['Wants dark mode.', 'Wants no dark mode.'], ['ខ្ញុំចូលចិត្តតែក្តៅ', 'ខ្ញុំចូលចិត្តតែត្រជាក់'],
     ['Likes coffee.', 'Does not like coffee.'], ['Likes coffee.', "Doesn't like coffee."], ['커피를 좋아한다', '커피를 좋아하지 않는다'], ['ខ្ញុំចូលចិត្តកាហ្វេ', 'ខ្ញុំអត់ចូលចិត្តកាហ្វេ'], ['ប្រជុំថ្ងៃសុក្រ', 'ប្រជុំថ្ងៃចន្ទ'], ['Writes code in C++.', 'Writes code in C#.']]) assert.equal(clash(PLANS, 'Intro.', here, there).open.length, 1, here);
   const { a, b, la, mine, id, open } = clash(PLANS, 'Intro.', 'Ship on Friday.', 'Ship on Monday.', 'confirmed');
-  assert.equal(la.get(id).status, 'asked'); assert.deepEqual(open[0].choices, ['Ship on Friday.', 'Ship on Monday.']);
+  assert.equal(la.get(id).status, 'asked'); assert.deepEqual(open[0].choices, ['Ship on Friday.', 'Ship on Monday.']); assert.deepEqual(open[0].nodes, [a.nodeId, b.nodeId], 'each side knows the computer that wrote it');
   b.applyRemote('memnote', id, mine); // The other computer joins them too, with the sides swapped, and both send their question.
   assert.deepEqual(b.list('memcheck')[0].choices, ['Ship on Monday.', 'Ship on Friday.']);
   for (const [from, to] of [[a, b], [b, a]]) { send(from, to, 'memnote', id); for (const check of from.list('memcheck')) send(from, to, 'memcheck', check.id); }

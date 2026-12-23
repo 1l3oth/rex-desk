@@ -20,6 +20,8 @@ const deskStatuses = [['new', 'New'], ['investigating', 'Investigating'], ['wait
 export const deskStatusLabels = Object.fromEntries(deskStatuses);
 export const deskStatus = value => (deskStatusLabels[String(value || '').trim().toLowerCase()] ? String(value).trim().toLowerCase() : '');
 export const now = () => new Date().toISOString();
+// The computer that wrote a copy last is in its stamp: time.count.computer.
+const savedBy = copy => String(copy._v || '').split('.')[2] || copy.node || '';
 export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname();
 const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
@@ -227,7 +229,7 @@ export class Store extends EventEmitter {
     this.put('memnote', merged.id, merged);
     if (!ask) return;
     const check = `merge|${merged.id}|${ask}`;
-    this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], sure: true, state: 'open', at: now() });
+    this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], nodes: [local, remote].map(savedBy), sure: true, state: 'open', at: now() });
   }
   applyRemote(kind, key, value, deleted = false, version = '') {
     if (!shared(kind, key)) return { changed: false };

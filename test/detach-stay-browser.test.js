@@ -38,9 +38,8 @@ test('a chat in its own window never leaves its chat: Needs you opens in the mai
     await open.waitFor({ timeout: 30000 });
     await open.click();
     await main.waitForFunction(() => location.hash.startsWith('#/inbox'), null, { timeout: 10000 });
-    await main.locator('.ny-item.on[data-ny-pick="review-1"]').waitFor({ timeout: 15000 });
-    assert.equal(await main.locator('.ny-item.on').count(), 1, 'only the clicked question is picked');
-    assert.ok(await main.locator('.ny-item[data-ny-pick="review-1"]').evaluate(row => { const box = row.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }), 'the clicked question is in view');
+    await main.locator('.yd-say', { hasText: 'Review the cart fix' }).waitFor({ timeout: 15000 });
+    assert.ok(await main.locator('.yd-say h2').evaluate(row => { const box = row.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }), 'the clicked question is in view');
     assert.equal(new URL(chat.url()).hash, `#/chat/${runId}`, 'the chat window stays on its chat');
     assert.ok(await chat.getByText('The cart fix is ready for your review.').isVisible());
     await chat.evaluate(() => { location.hash = '#/settings'; });

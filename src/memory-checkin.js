@@ -2,11 +2,11 @@
 // worth asking. A rule is never questioned for being rarely used; only what is unsure is asked.
 import path from 'node:path';
 import { logElsewhere } from './db-tidy.js';
-import { covers, openDisputes, settle } from './memory-clash.js';
+import { covers, differing, openDisputes, settle } from './memory-clash.js';
 import { nextSize } from './vault-copies.js';
 
-const CHECKIN_MAX = 5, ANSWER_MAX = 40000;
-export const CHECKIN_HOUR = 9;
+const ANSWER_MAX = 40000;
+export const CHECKIN_MAX = 5, CHECKIN_HOUR = 9;
 const WEIGHT = { merge: 4, conflict: 4, suggestion: 3, teammate: 2, trial: 1 };
 const day = (at = new Date()) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
@@ -28,7 +28,7 @@ export class MemoryCheckIn {
     const out = [], asked = new Set();
     for (const check of this.store.list('memcheck').filter(item => item.state === 'open')) {
       const note = this.linked.get(check.noteId); if (asked.has(check.noteId) || !worthAsking(check, note)) continue;
-      out.push({ key: `check:${check.id}`, check: check.id, noteId: note.id, kind: check.kind || 'merge', question: check.question, text: note.body, at: check.at, ...(Array.isArray(check.choices) && check.choices.length === 2 ? { choices: check.choices } : {}) }); asked.add(note.id);
+      out.push({ key: `check:${check.id}`, check: check.id, noteId: note.id, kind: check.kind || 'merge', question: check.question, text: note.body, at: check.at, ...(Array.isArray(check.choices) && check.choices.length === 2 ? { choices: check.choices, nodes: check.nodes } : {}) }); asked.add(note.id);
     }
     for (const note of this.linked.notes()) {
       if (asked.has(note.id) || ['confirmed', 'archived'].includes(note.status)) continue;
@@ -42,6 +42,12 @@ export class MemoryCheckIn {
     if (note.layer !== 'agent') return note.by && note.by !== 'Rex Desk' ? note.by : 'An agent';
     return note.scope === 'main' ? 'Rex Agent' : this.store.get('specialist', note.scope)?.name || note.by || 'An agent';
   }
+  // The computer behind each side, by name. Left out when it says nothing: an older question, or both from one computer.
+  savedOn(nodes) {
+    if (nodes?.length !== 2 || !nodes.every(Boolean) || nodes[0] === nodes[1]) return {};
+    const { peers } = this.desk, known = node => node === peers.self.id || peers.byNode(node)?.name || peers.cloudSeen?.get(node)?.name;
+    return { from: nodes.map(node => (known(node) ? peers.deviceName(node) : '')) };
+  }
   // Puts up today's card when there is something worth asking and no card is already waiting. Returns its id, or '' when none.
   daily({ at = new Date() } = {}) {
     const today = day(at), mark = this.store.get('meta', 'memory-checkin') || {};
@@ -54,7 +60,7 @@ export class MemoryCheckIn {
       const field = `q${index + 1}`;
       properties[field] = { type: 'string', title: `${item.question}\n"${clip(item.text, 280)}"`, maxLength: ANSWER_MAX, options: [{ label: 'Yes', description: 'It is right; stop asking.' }, { label: 'No', description: 'It is wrong; agents learn the opposite.' }] };
       const note = this.linked.get(item.noteId);
-      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, ...whole(item.text), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}), ...(item.choices ? { choices: item.choices.map(choice => String(choice || '')) } : {}) });
+      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, ...whole(item.text), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}), ...(item.choices ? { choices: item.choices.map(choice => String(choice || '')), differ: differing(note, item.choices), ...this.savedOn(item.nodes) } : {}) });
     });
     const asked = this.desk.beginAsk(runId, { kind: 'question', method: 'desk', title: cardTitle(picked.length), message: 'One card a day for all agents. Pick Yes or No, or type what it should say instead. Anything left is asked again another day.', request: { requestedSchema: { type: 'object', properties, required: [] } }, memoryCheck: { items } }, { parked: true });
     this.store.put('meta', 'memory-checkin', { id: 'memory-checkin', day: today, at: at.toISOString(), interaction: asked.id, count: picked.length });
@@ -110,7 +116,7 @@ export class MemoryCheckIn {
       for (const item of card.memoryCheck.items || []) {
         const note = this.linked.get(item.noteId), check = item.check && this.store.get('memcheck', item.check);
         if (item.check ? !check || seen.has(item.noteId) || !worthAsking(check, note) : !note || (item.kind === 'suggestion' && !suggested(note))) continue;
-        seen.add(item.noteId); items.push({ ...item, ...(check?.choices ? { choices: check.choices } : {}), ...whole(note.body) });
+        seen.add(item.noteId); items.push({ ...item, ...(check?.choices ? { choices: check.choices, differ: differing(note, check.choices) } : {}), ...whole(note.body) });
       }
       if (JSON.stringify(items) === JSON.stringify(card.memoryCheck.items)) continue;
       const asked = card.request?.requestedSchema || {}, properties = Object.fromEntries(items.map(item => [item.field, { ...asked.properties?.[item.field], maxLength: ANSWER_MAX }]));

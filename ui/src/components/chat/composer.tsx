@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { VOICE_NOTE, uploadUrl } from '../../lib/chat';
 import { useUi } from '../../lib/ui-store';
@@ -55,21 +55,33 @@ const saveDrafts = () => { clearTimeout(draftsTimer); try { sessionStorage.setIt
 const keepDrafts = () => { clearTimeout(draftsTimer); draftsTimer = window.setTimeout(saveDrafts, 300); };
 addEventListener('pagehide', saveDrafts);
 export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey, text); keepDrafts(); };
+// Words and files of an answer that was taken back or refused: they are in the box again when its question is.
+const names = new Map<string, string>(), returned = new Map<string, Upload[]>();
+const uploadsOf = (paths: string[]): Upload[] => paths.map(path => ({ name: names.get(path) || path.split(/[\\/]/).pop() || path, path }));
+export const putBack = (chatKey: string, text: string, paths: string[] = []) => { setDraft(chatKey, text); returned.set(chatKey, uploadsOf(paths)); };
+// Files saved with an unfinished answer show in its box again, unless the box already knows better.
+export const seedFiles = (chatKey: string, paths: string[]) => { if (paths.length && !returned.has(chatKey)) returned.set(chatKey, uploadsOf(paths)); };
+// What was left in a box that is not on the screen now.
+export const leftIn = (chatKey: string) => ({ text: (drafts.get(chatKey) || '').trim(), files: (returned.get(chatKey) || []).filter(file => file.path).map(file => file.path) });
+// For a page whose own buttons answer too: what is still in the box, and emptying it once it went along.
+export type BoxHandle = { read: () => { text: string; files: string[]; uploading: boolean }; clear: () => void };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 async function upload(file: File): Promise<Upload> {
   const response = await fetch(`/api/uploads?name=${encodeURIComponent(file.name || 'pasted-file')}`, { method: 'POST', headers: { 'x-rex-desk': '1' }, body: file });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || !body.path) throw new Error(body.error ? t(body.error) : t('Upload failed.'));
+  names.set(body.path, body.name || file.name);
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false }: {
+export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false, handle, onRemove, onBox, noSend = false }: {
   chatKey: string; placeholder: string; working?: boolean; disabled?: boolean; commands: Command[];
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
   options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
   mentions?: Tag[]; tasks?: Tag[]; top?: React.ReactNode; foot?: React.ReactNode; onKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
-  /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean;
+  /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean; handle?: React.Ref<BoxHandle>;
+  /** A file was taken out: whoever keeps the files of this box forgets it too. */ onRemove?: (path: string) => void; /** The words or the files in the box changed. */ onBox?: () => void; /** The page's own button sends what is in the box. */ noSend?: boolean;
 }) {
   const say = useUi(state => state.say);
   const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -79,7 +91,12 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const [pick, setPick] = useState(0);
   const [plusOpen, setPlusOpen] = useState(false);
 
-  useEffect(() => { setText(drafts.get(chatKey) || ''); setFiles([]); }, [chatKey]);
+  const inside = useRef({ text, files }); inside.current = { text, files };
+  useEffect(() => {
+    setText(drafts.get(chatKey) || ''); setFiles(returned.get(chatKey) || []);
+    // A Needs you question that has to wait keeps its files, as it keeps its words.
+    return () => { const ready = inside.current.files.filter(file => file.path); if (embedded && (ready.length || returned.has(chatKey))) returned.set(chatKey, ready); };
+  }, [chatKey, embedded]);
   useLayoutEffect(() => {
     const area = box.current; if (!area) return;
     const was = area.style.height; area.style.transition = 'none'; area.style.height = 'auto';
@@ -89,6 +106,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     // Put the old height back before the new one, so the box grows smoothly instead of jumping.
     area.style.height = was || next; void area.offsetHeight; area.style.transition = ''; area.style.height = next;
   }, [text]);
+
+  const boxed = useRef(false), tellBox = useRef(onBox);
+  tellBox.current = onBox;
+  useEffect(() => { if (boxed.current) tellBox.current?.(); boxed.current = true; }, [text, files.length]);
 
   const slash = /^\/(\w*)$/.exec(text.trim());
   const change = (value: string) => { setText(value); setDraft(chatKey, value); setPick(0); if (!value) dictated.current = false; };
@@ -130,6 +151,12 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     }
   }
 
+  const empty = () => { endDictation(); live.reset(); change(''); setFiles([]); returned.delete(chatKey); inside.current = { text: '', files: [] }; };
+  useImperativeHandle(handle, () => ({
+    read: () => { const words = inside.current.text.trim(), all = inside.current.files; return { text: words + (words && dictated.current ? VOICE_NOTE : ''), files: all.filter(file => file.path).map(file => file.path), uploading: all.some(file => !file.path) }; },
+    clear: empty,
+  }));
+
   async function send() {
     if (busy) return;
     const command = slash && matches.length ? matches[Math.min(pick, matches.length - 1)] : null;
@@ -137,11 +164,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     const typed = text.trim(), ready = files.filter(file => file.path);
     if (!typed && !ready.length) return;
     if (files.some(file => !file.path)) { say(t('Wait for the upload to finish.'), true); return; }
-    endDictation(); live.reset();
     setBusy(true);
     const words = typed + (typed && dictated.current ? VOICE_NOTE : '');
     // Emptied before the send answers, so keys typed meanwhile start a new message instead of joining this one.
-    change(''); setFiles([]);
+    empty();
     const sent = await onSend(words, ready.map(file => file.path)).catch(error => { say((error as Error).message, true); return false; });
     setBusy(false);
     if (!sent && !(drafts.get(chatKey) || '')) {
@@ -203,7 +229,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
       if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
     }} />;
   const voiceAndSend = <><MicButton onStart={live.onStart} onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
-    <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}>{ICON.up}</button></>;
+    {noSend ? null : <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}>{ICON.up}</button>}</>;
   const filePicker = <input ref={picker} type="file" id={embedded ? undefined : 'file-input'} multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />;
 
   return (
@@ -216,7 +242,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
             <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
               {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <span>{ICON.file}</span>}
               <span className="nm">{file.name}</span>{file.path ? null : <span className="sp" />}
-              <button type="button" aria-label={t('Remove')} onClick={() => setFiles(current => current.filter((_, at) => at !== index))}>×</button>
+              <button type="button" aria-label={t('Remove')} onClick={() => { returned.delete(chatKey); setFiles(current => current.filter((_, at) => at !== index)); if (file.path) onRemove?.(file.path); }}>×</button>
             </span>
           ))}
         </div>

@@ -37,6 +37,12 @@ export function openDisputes(note, sides) {
   return disputes(sides[0], sides[1]).filter(pair => pair.every(line => held.has(mark(line))));
 }
 
+// For the question itself: per side only the lines that differ, each once.
+export function differing(note, sides) {
+  const pairs = openDisputes(note, sides);
+  return pairs.length ? [0, 1].map(side => [...new Set(pairs.map(pair => pair[side].trim()))]) : null;
+}
+
 // One name for a disagreement, the same on both computers whichever side came first.
 export const disputeKey = pairs => createHash('sha256').update(JSON.stringify(pairs.map(pair => pair.map(mark).sort().join('|')).sort())).digest('hex').slice(0, 16);
 // Does one answer settle all of these too?

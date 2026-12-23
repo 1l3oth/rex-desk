@@ -1,0 +1,227 @@
+/* Needs you: the person's desk. Agents stand behind its curved edge, the question is beside the one in front, the answers lie on the desk. */
+.feed.yd-feed { padding: 0; overflow: hidden; display: flex; }
+.feed.yd-feed > #feed-inner { max-width: none; margin: 0; padding: 0; flex: 1; display: flex; min-height: 0; }
+.feed.yd-feed > .live-reply { display: none; }
+.yd { flex: 1; min-width: 0; min-height: 0; container: yd / size;
+  --yd-wood: color-mix(in srgb, var(--ink) 6%, var(--solid, var(--panel))); --yd-tile: var(--solid, var(--panel)); --yd-tile-up: var(--solid, var(--panel));
+  word-break: keep-all; --yd-edge: var(--xm-gold, var(--accent)); --yd-line: color-mix(in srgb, var(--ink) 16%, transparent); }
+html[data-theme=dark] .yd { --yd-tile: color-mix(in srgb, var(--ink) 11%, var(--solid, var(--panel))); --yd-tile-up: color-mix(in srgb, var(--ink) 17%, var(--solid, var(--panel))); }
+html.xmas:not([data-theme=dark]) .yd { --yd-wood: color-mix(in srgb, var(--warn) 11%, var(--solid)); }
+.yd-in { position: relative; height: 100%; display: grid; grid-template-rows: 46% 72px minmax(0, 1fr); grid-template-columns: 290px minmax(0, 1fr); }
+.yd-crowd { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.yd-top { grid-area: 2 / 1 / 4 / 3; position: relative; z-index: 1; pointer-events: none; }
+.yd-top svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.yd-wood { fill: var(--yd-wood); }
+.yd-edge { fill: none; stroke: var(--yd-edge); stroke-width: 2; }
+
+/* 200 x 200 (FACE in lib/desk-line.ts), standing on its lower middle; only the place and the size change. */
+.yd-agent { position: absolute; left: -100px; top: -200px; width: 200px; height: 200px; padding: 0; border: 0; background: none; color: inherit; transform-origin: 50% 100%; transition: transform .55s cubic-bezier(.22, .9, .3, 1), opacity .4s; }
+button.yd-agent { cursor: pointer; }
+button.yd-agent:hover { filter: brightness(1.12); }
+.yd-agent:focus-visible { outline: 6px solid var(--accent); outline-offset: 4px; border-radius: 50%; }
+.yd-agent > .av { width: 100%; height: 100%; border-radius: 50%; font-size: 72px; }
+.yd-agent > .av img { width: 100%; height: 100%; border-radius: 50%; }
+.yd-agent > .av:is(.icon, .ny-device) svg { width: 50%; height: 50%; }
+.yd-ok { position: absolute; right: 0; top: 0; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--good); color: var(--solid, var(--panel)); transform: scale(0); transition: transform .25s; }
+.yd-agent:is(.told, .bye) .yd-ok { transform: none; }
+.yd-tip { position: absolute; z-index: 30; width: max-content; max-width: 240px; max-height: 96px; overflow: hidden; padding: 8px 12px; border: 1px solid var(--yd-line); border-radius: 10px; background: var(--yd-tile-up); color: var(--ink); font-size: 13px; line-height: 1.35; pointer-events: none; }
+.yd-tip b { display: block; }
+.yd-over { position: absolute; z-index: 30; right: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+
+.yd-say { grid-area: 1 / 2; z-index: 2; position: relative; align-self: center; max-height: 100%; min-width: 0; margin: 0 64px 0 0; padding: 20px 0 24px; overflow-y: auto; animation: yd-say .3s cubic-bezier(.22, .9, .3, 1); }
+.yd-say:has(h2) { max-width: 620px; }
+.yd-say h2 { margin: 0; font-size: 33px; font-weight: 650; letter-spacing: -.01em; line-height: 1.22; text-wrap: balance; overflow-wrap: anywhere; }
+.yd-say h2.mid { font-size: 24px; line-height: 1.3; }
+.yd-who span { white-space: nowrap; }
+.yd-who { margin: 0 0 8px; color: var(--muted); font-size: 14.5px; }
+.yd-who :is(b, .head-name) { color: var(--ink); font-weight: 650; font-size: inherit; }
+.yd-rest { margin-top: 10px; color: var(--muted); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.yd-rest.alone { color: var(--ink); }
+.yd-name { display: block; margin-top: 2px; }
+.yd-name b { color: var(--ink); font-weight: 600; }
+.yd-outcome { margin: 0; color: var(--ink); }
+
+/* On the desk's edge, right above the answers: over the line of agents for a moment, never over the question or the answers. */
+.yd-told { grid-area: 2 / 1 / 3 / 3; z-index: 30; align-self: end; justify-self: center; max-width: min(720px, calc(100% - 32px)); margin: 0 0 6px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.yd-told > * { pointer-events: auto; }
+.yd-warn { margin: 0; padding: 12px 20px; border-radius: 12px; background: var(--bad); color: var(--solid, var(--panel)); font-size: 18px; font-weight: 600; line-height: 1.4; text-align: center; text-wrap: balance; animation: yd-on .2s ease-out; }
+.yd-warn p { margin: 0; }
+.yd-warn button { min-height: 44px; max-width: 100%; margin: 8px 0 0; padding: 6px 20px; border: 0; border-radius: 999px; background: var(--solid, var(--panel)); color: var(--ink); font: inherit; font-size: 16px; line-height: 1.3; cursor: pointer; }
+.yd-warn button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* A long question scrolls above the warning instead of going under it. */
+.yd-in:has(.yd-warn button) .yd-say { max-height: calc(100% - 104px); }
+.yd-on { grid-area: 3 / 1 / 4 / 3; z-index: 2; position: relative; min-width: 0; min-height: 0; padding: 4px 64px 24px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; animation: yd-on .25s ease-out; }
+.yd-label { flex: none; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.yd-main { flex: 1 1 auto; min-height: 120px; max-height: 222px; display: flex; gap: 14px; }
+.yd-main.with-paper { max-height: 420px; }
+.yd-paper { flex: 1.7 1 0; min-width: 0; margin: 0; border: 1px solid var(--yd-line); border-radius: 14px; background: var(--yd-tile); color: var(--ink); overflow: hidden; }
+.yd-tiles { flex: 2 1 0; min-width: 0; display: grid; gap: 14px; grid-template-columns: repeat(var(--yd-n, 2), minmax(0, 1fr)); grid-auto-rows: minmax(72px, 1fr); }
+.yd-main:has(.many) { max-height: none; flex: 0 0 auto; }
+.yd-tiles.many { grid-auto-rows: minmax(96px, auto); }
+.yd-main.with-paper .yd-tiles { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.yd-tile { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 16px 20px; border: 1px solid var(--yd-line); border-radius: 16px; background: var(--yd-tile); color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--ink) 40%, transparent); transition: transform .16s, background-color .16s; overflow: hidden; }
+html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
+.yd-tile:hover { transform: translateY(-4px); background: var(--yd-tile-up); }
+.yd-tile:active { transform: translateY(1px); }
+.yd-tile b { font-size: 21px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.yd-tile.long { overflow-y: auto; justify-content: flex-start; }
+.yd-tile.long b { margin-top: auto; padding-right: 24px; font-size: 17px; font-weight: 550; line-height: 1.4; }
+.yd-tile small { color: color-mix(in srgb, var(--ink) 80%, transparent); font-size: 14px; line-height: 1.35; }
+.yd-tile.yes { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.yd-tile.yes:hover { background: color-mix(in srgb, var(--accent) 90%, var(--accent-ink)); }
+.yd-tile.yes small { color: inherit; font-weight: 600; }
+.yd-tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--yd-tile)); }
+.yd-tile mark { -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--warn) 26%, transparent); color: inherit; display: inline-block; max-width: 100%; }
+.yd-line { display: block; }
+.yd-key { position: absolute; right: 14px; top: 14px; min-width: 26px; height: 26px; border: 1px solid currentColor; border-radius: 6px; opacity: .6; display: grid; place-items: center; font: inherit; font-size: 13px; font-weight: 600; }
+.yd :is(.yd-tile, .yd-quiet, .yd-writes, .yd-tag, .yd-turn button, .yd-paper):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.yd-tile.yes:focus-visible { outline-color: var(--ink); }
+
+.yd-row { flex: none; display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; min-height: 48px; }
+.yd-write, .yd-gap { flex: 1; min-width: 0; }
+.yd-quiet { min-height: 48px; padding: 0 14px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 15px; white-space: nowrap; cursor: pointer; }
+.yd-quiet:hover { background: var(--yd-tile, var(--raised)); }
+.yd-lead, .yd-tail { flex: none; display: flex; justify-content: flex-end; gap: 8px; max-width: 100%; }
+/* Back stands where Next was, at least as wide. */
+.yd-tail .yd-back { min-width: 104px; }
+:is(.yd-row, .yd-lead) > .btn { min-height: 48px; padding: 0 20px; border-radius: 14px; font-size: 15px; }
+.yd .composer.composer-embedded .box2 { border-radius: 14px; background: var(--yd-tile); border-color: var(--yd-line); }
+.yd textarea::placeholder { color: color-mix(in srgb, var(--ink) 78%, transparent); opacity: 1; }
+.yd-writes { width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid var(--yd-line); border-radius: 14px; background: var(--yd-tile); color: color-mix(in srgb, var(--ink) 78%, transparent); font: inherit; font-size: 15px; text-align: left; cursor: text; }
+.yd-writes:hover { background: var(--yd-tile-up); }
+.yd-big { flex: 1 1 auto; max-height: 260px; min-height: 120px; display: flex; }
+.yd-big > .composer.composer-embedded, .yd-big .composer-inner { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.yd-big .box2 { flex: 1; flex-wrap: wrap; align-content: space-between; align-items: flex-end; padding: 14px; }
+.yd-big .composer .box2 textarea { order: -1; flex: 1 0 100%; font-size: 20px; line-height: 1.4; }
+.yd-big .box2 > .menu-host + .icon-btn { margin-right: auto; }
+
+.yd-cmd { padding: 14px 16px; overflow: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.yd-note { padding: 16px 20px; overflow-y: auto; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.yd-list { padding: 16px 20px 16px 40px; overflow-y: auto; font-size: 15px; line-height: 1.6; }
+.yd-code { display: grid; place-items: center; font-family: var(--mono); font-size: 40px; font-weight: 650; }
+.yd-compare { position: relative; min-height: 160px; }
+.yd-compare > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--yd-tile); }
+.yd-compare > img.after { clip-path: inset(0 0 0 var(--yd-cut)); }
+.yd-compare > i { position: absolute; top: 0; bottom: 0; left: var(--yd-cut); width: 3px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+.yd-compare > i::after { content: ""; position: absolute; left: -12px; top: 50%; width: 28px; height: 28px; margin-top: -14px; border: 3px solid var(--accent-ink); border-radius: 50%; background: var(--accent); }
+.yd-compare > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.yd-compare:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.yd-tag { position: absolute; left: 8px; bottom: 8px; min-height: 32px; padding: 0 10px; border: 1px solid var(--yd-line); border-radius: 8px; background: var(--yd-tile-up); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+.yd-tag.right { left: auto; right: 8px; }
+.yd-tag.full { left: auto; right: 8px; bottom: auto; top: 8px; }
+.yd-shot { display: flex; flex-direction: column; min-height: 160px; }
+.yd-look { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.yd-look :is(img, video) { width: 100%; height: 100%; min-height: 0; object-fit: contain; cursor: zoom-in; }
+.yd-look video { cursor: auto; }
+.yd-gone { color: var(--muted); }
+.yd-shot figcaption { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border-top: 1px solid var(--yd-line); font-size: 13px; }
+.yd-shot figcaption > span:first-child { flex: 1; min-width: 0; }
+.yd-shot figcaption b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.yd-shot figcaption small { display: block; max-height: 60px; overflow-y: auto; color: var(--muted); font-size: 12.5px; }
+.yd-turn { flex: none; display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.yd-turn button { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer; }
+.yd-turn button:hover { background: var(--yd-tile-up); }
+.yd-edit { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.yd-edit textarea { flex: 1; min-height: 120px; width: 100%; padding: 16px 20px; resize: none; border: 1px solid var(--yd-line); border-radius: 14px; background: var(--yd-tile); color: var(--ink); font: inherit; font-size: 16px; line-height: 1.5; }
+.yd-edit textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.yd-edit + .yd-row { display: none; }
+.yd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* The file and sign-in cards keep their own controls; the question they repeat is already said above. */
+.yd-card .card { margin: 0; border-color: var(--yd-line); background: var(--yd-tile); box-shadow: none; }
+.yd-card :is(.qhead, .qtext) { display: none; }
+
+.yd-clear { grid-area: 1 / 1 / 2 / 3; z-index: 2; align-self: center; padding: 0 24px; text-align: center; }
+.yd-clear h2 { margin: 0; font-size: 34px; font-weight: 650; }
+.yd-clear p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+.yd-in.clear .yd-top { opacity: .55; }
+
+.yd-count { position: relative; flex: none; }
+.yd-count > .yd-quiet { min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.yd-count > .yd-quiet:hover { background: var(--raised); color: var(--ink); }
+.yd-all { position: absolute; z-index: 40; left: 0; top: calc(100% + 8px); width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--solid, var(--panel)); }
+.yd-all button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.yd-all button:is(:hover, [aria-current=true]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.yd-all button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.yd-all button > span:last-child { min-width: 0; flex: 1; }
+.yd-all :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yd-all b { font-size: 13.5px; font-weight: 600; }
+.yd-all small { color: var(--muted); font-size: 12.5px; }
+.yd-undo { max-width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-radius: 999px; background: var(--ink); color: var(--solid, var(--panel)); font-size: 16px; font-weight: 600; white-space: nowrap; animation: yd-on .2s ease-out; }
+.yd-undo:empty { display: none; }
+.yd-undo > span { min-width: 0; max-width: 360px; min-height: 48px; display: flex; flex-direction: column; justify-content: center; }
+.yd-undo > span > * { overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
+.yd-undo b { font-size: 15px; font-weight: 650; }
+.yd-undo small { display: flex; font-size: 13px; font-weight: 500; white-space: pre; }
+.yd-undo small span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.yd-undo small .long + span { flex: none; max-width: calc(100% - 4em); }
+.yd-undo small .short { flex: none; }
+.yd-undo button { flex: none; min-height: 40px; margin-right: -14px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.yd-undo button:focus-visible { outline: 3px solid var(--solid, var(--panel)); outline-offset: -5px; }
+.stage-head:has(.yd-count) .head-title { overflow: visible; }
+
+@keyframes yd-say { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes yd-on { from { opacity: 0; } }
+
+@container yd (max-width: 639.98px) {
+  .yd-in { grid-template-rows: 42% 40px minmax(0, 1fr); grid-template-columns: 20px minmax(0, 1fr); }
+  .yd-say { align-self: start; max-height: calc(100% - 96px); margin: 0 20px 0 0; padding: 20px 0 0; }
+  .yd-say h2 { font-size: 24px; }
+  .yd-say h2.mid { font-size: 19px; }
+  .yd-on { padding: 4px 16px 16px; gap: 10px; }
+  /* Never smaller than its answers: a short window scrolls, so the message box does not lie over them. */
+  .yd-main { flex-direction: column; flex-shrink: 0; max-height: 290px; gap: 10px; }
+  .yd-main.with-paper { max-height: none; }
+  .yd-main:has(.long small) { max-height: none; flex: none; }
+  .yd-main:has(.long small) .yd-tiles { grid-auto-rows: minmax(58px, auto); gap: 8px; }
+  .yd-main:has(.long small) .yd-tile { padding: 8px 16px; }
+  .yd-tiles, .yd-tiles.many { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(58px, 1fr); gap: 10px; }
+  .yd-tiles.one { flex: none; grid-auto-rows: minmax(88px, auto); }
+  .yd-main:has(.one) { flex: none; }
+  .yd-main.with-paper .yd-tiles { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .yd-main.with-paper .yd-tile small { display: none; }
+  .yd-main.with-paper .yd-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .yd-row { flex-wrap: wrap; gap: 4px; }
+  .yd-row > .yd-write { flex-basis: 100%; order: -1; }
+  .yd-lead { margin-right: auto; }
+  .yd-tail { margin-left: auto; }
+  .yd-lead, .yd-tail { gap: 4px; }
+  .yd-tail .yd-back { min-width: 72px; }
+  .yd-row textarea::placeholder { white-space: nowrap; }
+  .yd-tile { justify-content: center; padding: 12px 16px; }
+  .yd-tile b { font-size: 18px; }
+  .yd-tile.long b { margin: auto 0 0; padding: 0; font-size: 16px; line-height: 1.5; }
+  .yd-tile.long small { margin-bottom: auto; }
+  .yd-warn { padding: 10px 16px; font-size: 16px; }
+  .yd-undo button { min-height: 44px; margin-right: -16px; }
+  .yd-key { display: none; }
+  .yd-tile.on::after { content: "✓"; position: absolute; right: 14px; top: 14px; }
+  .yd-paper { flex: 1 1 120px; min-height: 120px; }
+  .yd-quiet { padding: 0 10px; }
+  .yd-turn button { width: 44px; height: 44px; }
+  .yd-big { max-height: 290px; }
+}
+/* A low computer window: a tile is never smaller than its words, and they stay clear of its number. */
+@container yd (min-width: 640px) and (max-height: 640px) {
+  .yd-main:not(:has(.many, .long)) { min-height: auto; }
+  .yd-main > .yd-paper { contain: size; }
+  .yd-tile { padding: 10px 16px; }
+  .yd-tile b { padding-right: 28px; font-size: 18px; }
+  .yd-key { right: 10px; top: 10px; }
+}
+/* A short window, or the keyboard up on a phone: the question and its box count, the line waits out of view. */
+@container yd (max-height: 460px) {
+  .yd-in { grid-template-rows: auto minmax(54px, auto) minmax(0, 1fr); grid-template-columns: 0 minmax(0, 1fr); }
+  /* The place of Undo stays free, so the answers never move under a finger when it comes or goes. */
+  .yd-crowd, .yd-edge { display: none; }
+  .yd-say, .yd-in:has(.yd-warn button) .yd-say { max-height: 120px; margin: 0; padding: 12px 24px 6px; }
+  .yd-say h2, .yd-say h2.mid { font-size: 18px; }
+  .yd-on { padding: 4px 24px 12px; }
+  .yd-main { flex-shrink: 0; }
+}
+@media (max-width: 760px) {
+  .stage-head .head-title:has(.yd-count) { flex: 1; flex-direction: row; align-items: center; }
+  .yd-count { margin-left: auto; }
+  .yd-count > .yd-quiet { min-height: 44px; }
+  .yd-all { left: auto; right: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .yd-say, .yd-on, .yd-warn, .yd-undo { animation: none; } .yd-agent, .yd-tile, .yd-ok { transition: none; } }

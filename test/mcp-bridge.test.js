@@ -198,12 +198,12 @@ test('a phone is told to finish sign-in on the computer running Rex Desk, and ge
     assert.equal(expired[0].elsewhere, true);
     // The phone's Settings, Connectors and Needs you rows (React) say where to finish, with no button to start a sign-in.
     const read = file => readFileSync(new URL(`../ui/src/${file}`, import.meta.url), 'utf8');
-    const connectors = read('features/settings/tab-connectors.tsx'), inbox = read('components/tasks/inbox.tsx');
+    const connectors = read('features/settings/tab-connectors.tsx'), inbox = read('components/tasks/desk-asks.tsx');
     assert.match(connectors, /if \(item\.elsewhere && item\.state !== 'connected'\) return \{ sub: <>[^\n]*t\('Finish sign-in on the computer running Rex Desk\.'\)[^\n]*button: null \};/, 'no sign-in link or button on a phone');
     assert.match(connectors, /\{item\.elsewhere \? null : <button type="button" className="btn small quiet" data-mcp-start=\{item\.name\}>/, 'the computer itself keeps its button');
-    assert.match(inbox, /const how = away \? /);
+    assert.match(inbox, /const how = mcp\.elsewhere \? /);
     assert.match(inbox, /t\('Finish sign-in on the computer running Rex Desk\.'\)/);
-    assert.match(inbox, /\{away \? null : <div className="ny-dact"><button className="btn primary"[^\n]*\{t\('Sign in again'\)\}/, 'Needs you has no Sign in again on a phone');
+    assert.match(inbox, /tiles=\{mcp\.elsewhere \? \[\] : \[\{[^\n]*t\('Sign in again'\)/, 'Needs you has no Sign in again on a phone');
     assert.equal(expired[0].elsewhere, true);
   } finally { await app.close(); }
 });

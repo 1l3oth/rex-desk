@@ -1,3 +1,4 @@
+import type { MemoryCheckItem } from './chat';
 import type { Agent as BaseAgent, Run as BaseRun, Snapshot as BaseSnapshot } from './types';
 
 // The /api/state fields the Tasks and Needs you pages read, kept here so the shared types stay small.
@@ -56,6 +57,7 @@ export type Interaction = {
   state?: string;
   title?: string;
   createdAt?: string;
+  memoryCheck?: { items: MemoryCheckItem[] };
   answer?: { action?: string; content?: Record<string, unknown> };
   request?: { command?: unknown; input?: unknown; allowAlways?: boolean; questions?: unknown[]; pictures?: Picture[]; requestedSchema?: { properties?: Record<string, Field>; required?: string[] } };
 };
