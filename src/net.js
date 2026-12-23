@@ -6,6 +6,8 @@ import { BackoffPoll } from './poll-backoff.js';
 
 const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text ?? '').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
+// Not for our agent (yet): held for the person, refused by them, or its check is not done.
+const unread = item => Boolean(item.held || item.checking || item.refused);
 const isRisky = item => ['risky', 'risky-reply'].includes(item.reason);
 // What a held message is about, as one word the page turns into a sentence.
 const ABOUT = [['password', /\b(password|passphrase|passcode)\b/i], ['secret', /\b(api[ _-]?key|secret|token|credential|private key|ssh key|\.env)\b/i], ['money', /\b(pay|payment|transfer|wire|invoice|credit card|bank|refund|crypto|wallet)\b/i], ['personal', /\b(home address|phone number|passport|id card|social security|date of birth)\b/i]];
@@ -45,7 +47,7 @@ export function parseVerdict(text) {
 }
 
 export class Net {
-  constructor(desk, { fetcher = fetch, base = ACCOUNT_API, judge } = {}) { this.desk = desk; this.fetcher = fetcher; this.base = base; this.judgeWith = judge; this.token = () => ''; this.got = []; this.polling = false; this.acting = new Set(); }
+  constructor(desk, { fetcher = fetch, base = ACCOUNT_API, judge } = {}) { this.desk = desk; this.fetcher = fetcher; this.base = base; this.judgeWith = judge; this.token = () => ''; this.got = []; this.polling = false; this.acting = new Set(); this.unreadLinks = new Set(); }
   get store() { return this.desk.store; }
 
   async api(method, pathname, body) {
@@ -103,10 +105,19 @@ export class Net {
   }
   async readRequests(count) {
     const known = new Map(this.requests().map(item => [item.link, item.at])), asking = [];
-    for (const { agentId } of count ? this.store.list('net-agent').filter(item => item.enabled) : []) for (const link of await this.links(agentId)) {
-      if (link.status === 'pending' && link.mine === 'host') asking.push({ link: link.id, agentId, peer: { name: link.agent.name, handle: link.agent.handle, owner: link.agent.owner || '' }, at: known.get(link.id) || link.at || now() });
+    const failed = new Set();
+    for (const { agentId } of count ? this.store.list('net-agent').filter(item => item.enabled) : []) {
+      try {
+        for (const link of await this.links(agentId)) if (link.status === 'pending' && link.mine === 'host') asking.push({ link: link.id, agentId, peer: { name: link.agent.name, handle: link.agent.handle, owner: link.agent.owner || '' }, at: known.get(link.id) || link.at || now() });
+      } catch (error) {
+        // The others still show, and so does what was known of this one.
+        failed.add(agentId); asking.push(...this.requests().filter(item => item.agentId === agentId));
+        if (!this.unreadLinks.has(agentId)) this.store.event('', 'error', { message: `The link requests of ${this.nameOf(agentId)} could not be read: ${error.message}` });
+      }
     }
-    this.keepRequests(asking, count); this.requestsAt = Date.now();
+    this.unreadLinks = failed; this.keepRequests(asking, count);
+    // Read again after a minute, or after 15 seconds when one could not be read.
+    this.requestsAt = Date.now() - (failed.size ? 45_000 : 0);
   }
   async directory(q = '') { return (await this.api('GET', `/v1/agent-directory?q=${encodeURIComponent(q)}`)).agents; }
 
@@ -122,7 +133,7 @@ export class Net {
     return [...talks, ...links].sort((a, b) => Number(isRisky(b)) - Number(isRisky(a)) || String(b.at).localeCompare(String(a.at)));
   }
   asked(thread) {
-    const last = thread.messages.findLastIndex(item => ['us', 'owner'].includes(item.from)), fresh = thread.messages.slice(last + 1).filter(item => item.from === 'them'), held = thread.messages.filter(item => item.held);
+    const last = thread.messages.findLastIndex(item => ['us', 'owner'].includes(item.from)), fresh = thread.messages.slice(last + 1).filter(item => item.from === 'them' && !item.checking), held = thread.messages.filter(item => item.held);
     return (held.length ? held : fresh).map(item => item.text).join('\n');
   }
   summary(thread) {
@@ -145,6 +156,7 @@ export class Net {
     if (this.polling || !this.token() || !this.store.list('net-agent').some(item => item.enabled)) return false;
     this.polling = true;
     try {
+      await this.checkAgain();
       const sending = this.got, data = await this.api('POST', '/v1/agent-inbox', { got: sending });
       this.got = this.got.filter(id => !sending.includes(id));
       const requests = data.requests || 0; if ((this.store.get('net-state', 'main')?.requests || 0) !== requests || requests && Date.now() - (this.requestsAt || 0) > 60_000) await this.readRequests(requests).catch(() => {});
@@ -163,39 +175,53 @@ export class Net {
       thread = { id: message.thread, agentId: message.to, link: message.link, peer: message.from, direction: 'in', state: 'active', messages: [], notes: [], createdAt: now() };
     }
     if (message.kind === 'end') { thread = this.add(thread, 'system', message.text || 'The other side ended the conversation.', { id: message.id }); thread = this.save(thread, { state: 'ended', reason: '' }); if (thread.runId && this.desk.live.has(thread.runId)) await this.desk.stop(thread.runId).catch(() => {}); if (thread.direction === 'out') this.tellAgent(thread, 'ended the conversation.'); return; }
-    thread = this.add({ ...thread, peer: message.from }, 'them', message.text, { id: message.id });
-    if (thread.state === 'ended') thread = this.save(thread, { state: 'active', approved: false });
-    if (thread.direction === 'out') return void await this.answerIn(thread, settings, message.text);
+    thread = this.add({ ...thread, peer: message.from, ...(thread.state === 'ended' ? { state: 'active', approved: false } : {}) }, 'them', message.text, { id: message.id, checking: true });
+    await this.check(thread, message, settings);
+  }
+  // Messages come in one at a time, so one still marked before the next ones are read was cut off, by a close or an error.
+  async checkAgain() {
+    for (const thread of this.threads()) for (const message of thread.messages.filter(item => item.checking)) {
+      const settings = this.settings(thread.agentId);
+      if (settings?.enabled && this.thread(thread.id).state !== 'ended') await this.check(this.thread(thread.id), message, settings).catch(error => this.store.event('', 'error', { message: `A message from another agent could not be checked: ${error.message}` }));
+    }
+  }
+  // Ends the check of one message, in one save with what follows from it: only from here on can our agent read it, or the person let it through.
+  checked(threadId, messageId, held = false, patch = {}) {
+    const thread = this.thread(threadId), messages = thread.messages.map(item => { if (item.id !== messageId) return item; const { checking, ...rest } = item; return held ? { ...rest, held: true } : rest; });
+    return this.save(thread, { ...patch, messages });
+  }
+  async check(thread, message, settings) {
+    if (thread.direction === 'out') return void await this.answerIn(thread, settings, message);
     let risk = riskOf(message.text);
     if (!risk && !thread.peer.sameOwner && settings.judge !== false) {
       const judged = await this.judge(message.text).catch(() => ({ verdict: 'ask', reason: 'The safety check could not run.' }));
       if (judged.verdict !== 'safe') risk = `looks risky to the safety check: ${judged.reason || 'no reason given'}`;
     }
-    const own = thread.peer.sameOwner, hold = latest => latest.messages.map(item => (item.id === message.id ? { ...item, held: true } : item));
-    thread = this.thread(thread.id); if (thread.state === 'ended') return;
-    if (thread.state === 'paused') { if (risk) this.save(thread, { messages: hold(thread) }); return void this.notify(thread, `**${thread.peer.name} (@${thread.peer.handle}) wrote again.** You are answering this one yourself.`); }
+    const own = thread.peer.sameOwner;
+    thread = this.thread(thread.id); const done = patch => this.checked(thread.id, message.id, Boolean(risk), patch);
+    if (thread.state === 'ended') return void done();
+    if (thread.state === 'paused') return void this.notify(done(), `**${thread.peer.name} (@${thread.peer.handle}) wrote again.** You are answering this one yourself.`);
     // What waits for the person keeps waiting: a later message in plain words never brings the first one to the agent.
-    if (thread.state === 'waiting-owner' && ['first', 'risky', 'agent-asked'].includes(thread.reason) && !risk) return;
+    if (thread.state === 'waiting-owner' && ['first', 'risky', 'agent-asked'].includes(thread.reason) && !risk) return void done();
     const ask = risk ? `It ${risk}.` : !own && settings.mode !== 'auto' && !thread.approved && settings.mode === 'first' ? 'It is the first message of this conversation.' : '';
     // Its words stay out of the note when they are risky: the agent's chat must not carry them.
-    if (ask) { this.save(thread, { state: 'waiting-owner', reason: risk ? 'risky' : 'first', pending: '', question: '', ...(risk ? { risk: clip(risk, 300), about: aboutOf(message.text), messages: hold(thread) } : {}) }); return void this.notify(thread, `**${thread.peer.name} (@${thread.peer.handle}) wants to talk to ${this.nameOf(thread.agentId)}.** ${ask} Open Agents online to allow or refuse it.${risk ? '' : `\n\n> ${clip(message.text, 600)}`}`); }
-    await this.respond(thread.id);
+    if (ask) { done({ state: 'waiting-owner', reason: risk ? 'risky' : 'first', pending: '', question: '', ...(risk ? { risk: clip(risk, 300), about: aboutOf(message.text) } : {}) }); return void this.notify(thread, `**${thread.peer.name} (@${thread.peer.handle}) wants to talk to ${this.nameOf(thread.agentId)}.** ${ask} Open Agents online to allow or refuse it.${risk ? '' : `\n\n> ${clip(message.text, 600)}`}`); }
+    done(); await this.respond(thread.id);
   }
 
   // A reply to our own agent (L759): the person's other devices pass as before; from anyone else it is checked like a new request and,
   // when risky, held with Allow / Refuse in Agents online. Until then the agent gets nothing of it, and later replies wait behind it.
-  async answerIn(thread, settings, text) {
-    if (thread.peer.sameOwner) return this.tellAgent(thread, `answered:\n${clip(text, 6000)}`);
-    const hold = latest => { const messages = latest.messages.map((item, index) => index === latest.messages.length - 1 ? { ...item, held: true } : item); return this.save(latest, { messages }); };
-    if (thread.state === 'waiting-owner' && thread.reason === 'risky-reply') return void hold(thread);
+  async answerIn(thread, settings, { id, text }) {
+    if (thread.peer.sameOwner) return this.tellAgent(this.checked(thread.id, id), `answered:\n${clip(text, 6000)}`);
+    if (thread.state === 'waiting-owner' && thread.reason === 'risky-reply') return void this.checked(thread.id, id, true);
     let risk = replyRiskOf(text);
     if (!risk && settings.judge !== false) {
       const judged = await this.judge(text, JUDGE_REPLY_PROMPT).catch(() => ({ verdict: 'ask', reason: 'The safety check could not run.' }));
       if (judged.verdict !== 'safe') risk = `looks risky to the safety check: ${judged.reason || 'no reason given'}`;
     }
+    const ended = this.thread(thread.id).state === 'ended';
+    thread = this.checked(thread.id, id, Boolean(risk), risk && !ended ? { state: 'waiting-owner', reason: 'risky-reply', risk: clip(risk, 300), about: aboutOf(text) } : {}); if (ended) return;
     if (!risk) return this.tellAgent(thread, `answered:\n${clip(text, 6000)}`);
-    thread = hold(this.thread(thread.id));
-    this.save(thread, { state: 'waiting-owner', reason: 'risky-reply', risk: clip(risk, 300), about: aboutOf(text) });
     // The note names the risk but not the words: the agent's chat must not carry them before the person allows it.
     this.notify(thread, `**${thread.peer.name} (@${thread.peer.handle}) answered ${this.nameOf(thread.agentId)}, and the answer is held for you.** It ${risk}. ${this.nameOf(thread.agentId)} sees it only if you allow it. Open Agents online to read it and allow or refuse it.`);
   }
@@ -226,11 +252,11 @@ export class Net {
       this.turnText(thread)].filter(Boolean).join('\n\n');
   }
   turnText(thread) {
-    const last = thread.messages?.findLastIndex(item => item.from === 'us' || item.from === 'owner') ?? -1, fresh = (thread.messages || []).slice(last + 1).filter(item => item.from === 'them' && !item.held);
+    const last = thread.messages?.findLastIndex(item => item.from === 'us' || item.from === 'owner') ?? -1, fresh = (thread.messages || []).slice(last + 1).filter(item => item.from === 'them' && !unread(item));
     const notes = (thread.notes || []).filter(note => !note.given);
     return [notes.length ? `A private note from your person (the other agent does not see it; follow it):\n${notes.map(note => `- ${note.text}`).join('\n')}` : '', `${thread.peer?.name || 'The other agent'} wrote:\n${fresh.map(item => item.text).join('\n\n') || '(nothing new)'}`].filter(Boolean).join('\n\n');
   }
-  unanswered(thread) { const last = thread.messages.findLastIndex(item => item.from === 'us' || item.from === 'owner'); return thread.messages.slice(last + 1).some(item => item.from === 'them' && !item.held); }
+  unanswered(thread) { const last = thread.messages.findLastIndex(item => item.from === 'us' || item.from === 'owner'); return thread.messages.slice(last + 1).some(item => item.from === 'them' && !unread(item)); }
   async respond(threadId) {
     let thread = this.thread(threadId); const settings = this.settings(thread.agentId);
     if (!settings?.enabled || thread.state === 'ended' || thread.state === 'paused') return;
@@ -276,8 +302,8 @@ export class Net {
   }
 
   // One answer at a time per conversation, also from two windows or a phone, and only what still waits can be answered.
-  // `seen` is how many held messages the person had in front of them: Allow never lets one more through.
-  async act(threadId, action, text = '', seen = Infinity) {
+  // `seen` is the ids of the held messages the person had in front of them: Allow lets no other one through.
+  async act(threadId, action, text = '', seen = null) {
     if (this.acting.has(threadId)) throw new Error('That is already on its way.');
     this.acting.add(threadId);
     try { return await this.answer(threadId, action, text, seen); } finally { this.acting.delete(threadId); }
@@ -287,7 +313,7 @@ export class Net {
     if (thread.state === 'ended') { if (['stop', 'refuse'].includes(action)) return this.detail(thread.id); throw new Error('That conversation has ended.'); }
     const asked = thread.state === 'waiting-owner' && ['first', 'risky', 'risky-reply'].includes(thread.reason), drafted = thread.state === 'waiting-owner' && ['reply', 'failed'].includes(thread.reason) && Boolean(thread.pending);
     if (action === 'allow' && !asked) return this.detail(thread.id);
-    if (action === 'allow' && thread.messages.filter(item => item.held).length > seen) throw new Error('A new message came in. Read it first.');
+    if (action === 'allow' && seen && thread.messages.some(item => item.held && !seen.includes(item.id))) throw new Error('A new message came in. Read it first.');
     if (action === 'refuse' && !asked || ['send', 'discard'].includes(action) && !drafted) throw new Error('This was already answered. Nothing was sent.');
     const heldReply = thread.direction === 'out' && thread.state === 'waiting-owner' && thread.reason === 'risky-reply';
     if (action === 'allow' && heldReply) this.releaseReplies(thread);
@@ -326,7 +352,7 @@ export class Net {
   }
   contacts(runId) {
     const run = this.store.get('run', runId), agentId = run ? run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '') : '';
-    return this.links(agentId).then(links => ({ agents: links.filter(link => link.status === 'active').map(link => ({ name: link.agent.name, handle: link.agent.handle, owner: link.agent.owner || '', online: link.agent.online, for: link.agent.description })), conversations: this.threads(agentId).filter(thread => thread.direction === 'out').slice(0, 10).map(thread => ({ thread: thread.id.slice(0, 8), with: thread.peer.name, state: thread.state, last: clip(thread.messages.at(-1)?.text, 200) })) }));
+    return this.links(agentId).then(links => ({ agents: links.filter(link => link.status === 'active').map(link => ({ name: link.agent.name, handle: link.agent.handle, owner: link.agent.owner || '', online: link.agent.online, for: link.agent.description })), conversations: this.threads(agentId).filter(thread => thread.direction === 'out').slice(0, 10).map(thread => ({ thread: thread.id.slice(0, 8), with: thread.peer.name, state: thread.state, last: clip(thread.messages.findLast(item => !unread(item))?.text, 200) })) }));
   }
   tellAgent(thread, what) {
     const runId = thread.askedBy && this.store.get('run', thread.askedBy) ? thread.askedBy : thread.agentId === 'main' ? this.store.list('run').filter(run => run.role === 'coordinator' && run.main).at(-1)?.id : this.store.get('specialist', thread.agentId)?.runId;

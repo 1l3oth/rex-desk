@@ -52,7 +52,7 @@ export function useOnce() {
   };
   return { busy, once };
 }
-export const talkAct = async (id: string, action: string, text = '', seen = 0) => { const next = await post<Detail>(`/net/threads/${encodeURIComponent(id)}`, { action, text, seen }); queryClient.setQueryData(['net-talk', id], next); await reload(); return next; };
+export const talkAct = async (id: string, action: string, text = '', seen: string[] = []) => { const next = await post<Detail>(`/net/threads/${encodeURIComponent(id)}`, { action, text, seen }); queryClient.setQueryData(['net-talk', id], next); await reload(); return next; };
 export const linkAct = async (agentId: string, link: string, action: 'approve' | 'remove' | 'block') => { await post(`${agentPath(agentId)}/links`, { link, action }); await reload(); };
 export const save = async (agentId: string, data: Partial<Mine>) => { await post(agentPath(agentId), data); await reload(); };
 export const copy = async (text: string) => { await navigator.clipboard.writeText(text); say(t('Copied.')); };

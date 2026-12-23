@@ -30,11 +30,11 @@ function Answer({ talk }: { talk: Detail }) {
   const name = talk.peer.name, agent = talk.agent, waits = talk.state === 'waiting-owner', reason = waits ? talk.reason : '', written = waits && ['reply', 'failed'].includes(reason) ? talk.pending || '' : '';
   const to: To = talk.direction === 'out' ? 'say' : chosen[talk.id] || (written || reason === 'failed' || talk.state === 'paused' ? 'say' : 'note'), theirs = to === 'say' && Boolean(written);
   const key = `${talk.id}:${to}:${theirs ? written : ''}`, value = texts[key] ?? (theirs ? written : '');
-  const act = (action: string, seen = 0) => () => void once(() => talkAct(talk.id, action, '', seen));
+  const act = (action: string, seen: string[] = []) => () => void once(() => talkAct(talk.id, action, '', seen));
   useLayoutEffect(() => { const box = area.current; if (!box) return; box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px`; }, [value, key]);
   if (isRisky({ reason })) {
-    const held = talk.messages.filter(item => item.held).length;
-    return <div className="onl-box care"><div className="onl-top">{ICONS.warn}<span><b>{riskTitle(talk.about || '')}. {riskAdvice(talk.about || '')}</b><br />{held > 1 ? t`${agent} has not read these messages.` : t`${agent} has not read this message.`}</span></div>
+    const held = talk.messages.filter(item => item.held).map(item => item.id || '');
+    return <div className="onl-box care"><div className="onl-top">{ICONS.warn}<span><b>{riskTitle(talk.about || '')}. {riskAdvice(talk.about || '')}</b><br />{held.length > 1 ? t`${agent} has not read these messages.` : t`${agent} has not read this message.`}</span></div>
       <div className="onl-acts"><button type="button" className="ctl" disabled={busy} onClick={act('allow', held)}><span className="onl-cut">{t`Let ${agent} read it`}</span></button><button type="button" className="ctl main" disabled={busy} onClick={act('refuse')}>{t('Do not answer')}</button></div></div>;
   }
   if (reason === 'first') return <div className="onl-box"><div className="onl-top"><span>{t`${name} is new to you. Allow lets them talk with ${agent}.`}</span></div><div className="onl-acts"><button type="button" className="ctl" disabled={busy} onClick={act('refuse')}>{t('Refuse')}</button><button type="button" className="ctl main" disabled={busy} onClick={act('allow')}>{t('Allow')}</button></div></div>;
