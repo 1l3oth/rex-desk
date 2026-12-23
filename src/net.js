@@ -6,8 +6,10 @@ import { BackoffPoll } from './poll-backoff.js';
 
 const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text ?? '').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
-// Not for our agent (yet): held for the person, refused by them, or its check is not done.
-const unread = item => Boolean(item.held || item.checking || item.refused);
+// Not for our agent (yet): held for the person, refused by them, still held when the talk ended, or its check is not done.
+const unread = item => Boolean(item.held || item.checking || item.refused || item.dropped);
+// What was said since our last answer, and what that answer did not cover: it came, or its check ended, while the answer was written.
+const open = messages => { const last = messages.findLastIndex(item => ['us', 'owner'].includes(item.from)); return messages.filter((item, at) => item.from === 'them' && (at > last || item.late)); };
 const isRisky = item => ['risky', 'risky-reply'].includes(item.reason);
 // What a held message is about, as one word the page turns into a sentence.
 const ABOUT = [['password', /\b(password|passphrase|passcode)\b/i], ['secret', /\b(api[ _-]?key|secret|token|credential|private key|ssh key|\.env)\b/i], ['money', /\b(pay|payment|transfer|wire|invoice|credit card|bank|refund|crypto|wallet)\b/i], ['personal', /\b(home address|phone number|passport|id card|social security|date of birth)\b/i]];
@@ -133,7 +135,7 @@ export class Net {
     return [...talks, ...links].sort((a, b) => Number(isRisky(b)) - Number(isRisky(a)) || String(b.at).localeCompare(String(a.at)));
   }
   asked(thread) {
-    const last = thread.messages.findLastIndex(item => ['us', 'owner'].includes(item.from)), fresh = thread.messages.slice(last + 1).filter(item => item.from === 'them' && !item.checking), held = thread.messages.filter(item => item.held);
+    const fresh = open(thread.messages).filter(item => !unread(item)), held = thread.messages.filter(item => item.held);
     return (held.length ? held : fresh).map(item => item.text).join('\n');
   }
   summary(thread) {
@@ -174,20 +176,21 @@ export class Net {
       if (this.threads(message.to).filter(item => item.state !== 'ended').length >= NET_LIMITS.waitingThreads) { await this.api('POST', `/v1/agents/${settings.remoteId}/messages`, { link: message.link, thread: message.thread, kind: 'end', text: 'This agent is busy. Try again later.' }).catch(() => {}); return; }
       thread = { id: message.thread, agentId: message.to, link: message.link, peer: message.from, direction: 'in', state: 'active', messages: [], notes: [], createdAt: now() };
     }
-    if (message.kind === 'end') { thread = this.add(thread, 'system', message.text || 'The other side ended the conversation.', { id: message.id }); thread = this.save(thread, { state: 'ended', reason: '' }); if (thread.runId && this.desk.live.has(thread.runId)) await this.desk.stop(thread.runId).catch(() => {}); if (thread.direction === 'out') this.tellAgent(thread, 'ended the conversation.'); return; }
+    if (message.kind === 'end') { thread = this.add(thread, 'system', message.text || 'The other side ended the conversation.', { id: message.id }); thread = this.save(thread, this.closed(thread)); if (thread.runId && this.desk.live.has(thread.runId)) await this.desk.stop(thread.runId).catch(() => {}); if (thread.direction === 'out') this.tellAgent(thread, 'ended the conversation.'); return; }
     thread = this.add({ ...thread, peer: message.from, ...(thread.state === 'ended' ? { state: 'active', approved: false } : {}) }, 'them', message.text, { id: message.id, checking: true });
     await this.check(thread, message, settings);
   }
   // Messages come in one at a time, so one still marked before the next ones are read was cut off, by a close or an error.
   async checkAgain() {
-    for (const thread of this.threads()) for (const message of thread.messages.filter(item => item.checking)) {
+    for (const thread of this.threads()) for (const message of thread.messages.filter(item => item.checking && !item.refused)) {
       const settings = this.settings(thread.agentId);
       if (settings?.enabled && this.thread(thread.id).state !== 'ended') await this.check(this.thread(thread.id), message, settings).catch(error => this.store.event('', 'error', { message: `A message from another agent could not be checked: ${error.message}` }));
     }
   }
   // Ends the check of one message, in one save with what follows from it: only from here on can our agent read it, or the person let it through.
+  // In a talk that has ended nobody can let it through any more.
   checked(threadId, messageId, held = false, patch = {}) {
-    const thread = this.thread(threadId), messages = thread.messages.map(item => { if (item.id !== messageId) return item; const { checking, ...rest } = item; return held ? { ...rest, held: true } : rest; });
+    const thread = this.thread(threadId), messages = thread.messages.map(item => { if (item.id !== messageId) return item; const { checking, ...rest } = item; return held && !item.refused ? { ...rest, [thread.state === 'ended' ? 'dropped' : 'held']: true } : rest; });
     return this.save(thread, { ...patch, messages });
   }
   async check(thread, message, settings) {
@@ -252,17 +255,19 @@ export class Net {
       this.turnText(thread)].filter(Boolean).join('\n\n');
   }
   turnText(thread) {
-    const last = thread.messages?.findLastIndex(item => item.from === 'us' || item.from === 'owner') ?? -1, fresh = (thread.messages || []).slice(last + 1).filter(item => item.from === 'them' && !unread(item));
+    const fresh = open(thread.messages || []).filter(item => !unread(item));
     const notes = (thread.notes || []).filter(note => !note.given);
     return [notes.length ? `A private note from your person (the other agent does not see it; follow it):\n${notes.map(note => `- ${note.text}`).join('\n')}` : '', `${thread.peer?.name || 'The other agent'} wrote:\n${fresh.map(item => item.text).join('\n\n') || '(nothing new)'}`].filter(Boolean).join('\n\n');
   }
-  unanswered(thread) { const last = thread.messages.findLastIndex(item => item.from === 'us' || item.from === 'owner'); return thread.messages.slice(last + 1).some(item => item.from === 'them' && !unread(item)); }
+  unanswered(thread) { return open(thread.messages).some(item => !unread(item)); }
+  waitsForUs(thread) { return this.unanswered(thread) || Boolean(thread.notes?.some(note => !note.given)); }
   async respond(threadId) {
     let thread = this.thread(threadId); const settings = this.settings(thread.agentId);
     if (!settings?.enabled || thread.state === 'ended' || thread.state === 'paused') return;
+    if (!this.waitsForUs(thread)) return void (thread.queued && this.save(thread, { queued: false }));
     if (this.count(thread.agentId) >= (settings.repliesPerDay || NET_LIMITS.repliesPerDay)) return void await this.end(thread, 'This agent has reached its limit for today. Try again tomorrow.');
     if (this.liveFor(thread.agentId)) return void this.save(thread, { queued: true });
-    thread = this.save(thread, { state: 'active', reason: '', queued: false, turnAt: now() });
+    thread = this.save(thread, { state: 'active', reason: '', queued: false, turnAt: now(), given: open(thread.messages).filter(item => !unread(item)).map(item => item.id) });
     const text = this.turnText(thread);
     const existing = thread.runId ? this.store.get('run', thread.runId) : null;
     // A first turn builds its prompt when it starts, so its notes count as given only when it ends.
@@ -286,19 +291,26 @@ export class Net {
     }
     thread = this.store.get('net-thread', thread.id);
     if (thread?.state === 'active' && this.unanswered(thread)) return void await this.respond(thread.id).catch(() => {});
-    const next = this.threads(run.netAgent).reverse().find(item => item.queued && item.state === 'active'); if (next) await this.respond(next.id).catch(() => {});
+    const next = this.threads(run.netAgent).reverse().find(item => item.queued && item.state === 'active' && this.waitsForUs(item)); if (next) await this.respond(next.id).catch(() => {});
   }
-  async send(thread, text, from = 'us') {
+  // An answer covers what our agent was given for it; the person's own words cover all they could read.
+  async send(thread, text, from = 'us', byHand = false) {
     const settings = this.remote(thread.agentId), words = clip(text, NET_LIMITS.messageChars);
     await this.api('POST', `/v1/agents/${settings.remoteId}/messages`, { link: thread.link, thread: thread.id, text: words }); this.wake();
     this.count(thread.agentId, 1);
-    return this.add(this.thread(thread.id), from, words);
+    thread = this.thread(thread.id); const waits = new Set(open(thread.messages)), covered = item => (byHand ? !unread(item) : !thread.given || thread.given.includes(item.id));
+    return this.add({ ...thread, messages: thread.messages.map(item => { if (!waits.has(item)) return item; const { late, ...rest } = item; return covered(item) ? rest : { ...rest, late: true }; }) }, from, words);
   }
-  async end(thread, why = 'The owner ended the conversation.', tell = true) {
+  // What an ended talk leaves behind when it opens again: nothing held, and nothing the person refused. Refusing a request covers all of it.
+  closed(thread, refused = false) {
+    const no = new Set(refused && thread.direction !== 'out' ? open(thread.messages) : refused ? thread.messages.filter(item => item.held) : []);
+    return { state: 'ended', reason: '', risk: '', about: '', pending: '', question: '', queued: false, messages: thread.messages.map(item => { if (!item.held && !no.has(item)) return item; const { held, ...rest } = item; return { ...rest, [no.has(item) ? 'refused' : 'dropped']: true }; }) };
+  }
+  async end(thread, why = 'The owner ended the conversation.', tell = true, refused = false) {
     if (thread.runId && this.desk.live.has(thread.runId)) await this.desk.stop(thread.runId).catch(() => {});
     const settings = this.settings(thread.agentId);
     if (tell && settings?.remoteId) await this.api('POST', `/v1/agents/${settings.remoteId}/messages`, { link: thread.link, thread: thread.id, kind: 'end', text: why }).catch(() => {});
-    return this.save(this.add(this.thread(thread.id), 'system', why), { state: 'ended', reason: '', pending: '', queued: false });
+    thread = this.add(this.thread(thread.id), 'system', why); return this.save(thread, this.closed(thread, refused));
   }
 
   // One answer at a time per conversation, also from two windows or a phone, and only what still waits can be answered.
@@ -318,8 +330,8 @@ export class Net {
     const heldReply = thread.direction === 'out' && thread.state === 'waiting-owner' && thread.reason === 'risky-reply';
     if (action === 'allow' && heldReply) this.releaseReplies(thread);
     else if (action === 'allow') { thread = this.save(thread, { approved: true, state: 'active', reason: '', risk: '', about: '', messages: thread.messages.map(item => (item.held ? { ...item, held: false } : item)) }); await this.respond(thread.id); }
-    else if (action === 'refuse' && heldReply) { thread = await this.end(thread, 'The owner refused this reply.'); this.save(thread, { risk: '', messages: thread.messages.map(item => (item.held ? { ...item, held: false, refused: true } : item)) }); this.tellAgent(thread, 'sent an answer that your person read and refused, so you do not get it. The conversation is ended.'); }
-    else if (action === 'refuse' || action === 'stop') await this.end(thread, action === 'refuse' ? 'The owner refused this request.' : 'The owner ended the conversation.');
+    else if (action === 'refuse' && heldReply) { thread = await this.end(thread, 'The owner refused this reply.', true, true); this.tellAgent(thread, 'sent an answer that your person read and refused, so you do not get it. The conversation is ended.'); }
+    else if (action === 'refuse' || action === 'stop') await this.end(thread, action === 'refuse' ? 'The owner refused this request.' : 'The owner ended the conversation.', true, action === 'refuse');
     else if (action === 'note') {
       if (!words) throw new Error('Write the note.');
       thread = this.add({ ...thread, notes: [...(thread.notes || []), { text: clip(words, 2000), at: now(), given: false }] }, 'owner-note', words);
@@ -328,8 +340,8 @@ export class Net {
     }
     else if (action === 'takeover') { if (thread.runId && this.desk.live.has(thread.runId)) await this.desk.stop(thread.runId).catch(() => {}); this.save(this.thread(thread.id), { state: 'paused', reason: '', pending: '' }); }
     else if (action === 'handback') { if (thread.state !== 'paused') return this.detail(thread.id); thread = this.save(thread, { state: 'active', reason: '', approved: true }); if (this.unanswered(thread)) await this.respond(thread.id); }
-    else if (action === 'say') { if (!words) throw new Error('Write the message.'); await this.send(thread, words, 'owner'); thread = this.thread(thread.id); if (thread.state === 'waiting-owner' && ['failed', 'agent-asked'].includes(thread.reason)) this.save(thread, { state: 'paused', reason: '', pending: '', question: '' }); }
-    else if (action === 'send') { const reply = words || thread.pending; if (!reply) throw new Error('There is no reply waiting.'); await this.send(thread, reply, words && words !== thread.pending ? 'owner' : 'us'); this.save(this.thread(thread.id), { state: 'active', reason: '', pending: '', approved: true }); }
+    else if (action === 'say') { if (!words) throw new Error('Write the message.'); await this.send(thread, words, 'owner', true); thread = this.thread(thread.id); if (thread.state === 'waiting-owner' && ['failed', 'agent-asked'].includes(thread.reason)) this.save(thread, { state: 'paused', reason: '', pending: '', question: '' }); }
+    else if (action === 'send') { const reply = words || thread.pending; if (!reply) throw new Error('There is no reply waiting.'); await this.send(thread, reply, words && words !== thread.pending ? 'owner' : 'us'); thread = this.save(this.thread(thread.id), { state: 'active', reason: '', pending: '', approved: true }); if (this.unanswered(thread)) await this.respond(thread.id); }
     else if (action === 'discard') this.save(thread, { state: 'paused', reason: '', pending: '' });
     else throw new Error(`Unknown action ${action}.`);
     return this.detail(threadId);
