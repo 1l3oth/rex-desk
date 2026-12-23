@@ -170,7 +170,7 @@ test('Babysit in the chat is one small pill beside "...", and nothing in the hea
       const box = node => { const { left, right, top, bottom } = node.getBoundingClientRect(); return { left, right, top, bottom }; };
       const head = document.querySelector('.chat-head'), shown = node => node.getClientRects().length && getComputedStyle(node).opacity !== '0';
       const parts = [...head.querySelectorAll('.ch-left, .ch-win, .ch-stop, .bby-pill, .ch-actions')].filter(shown).map(node => ({ name: node.className, ...box(node) }));
-      const spills = [...head.querySelectorAll('.ch-left *, .bby-pill *')].filter(node => node.getClientRects().length && !node.closest('.ch-app, .ch-badge, .ch-shadow, .av')).filter(node => { const own = node.getBoundingClientRect(), pill = node.closest('.ch-pill').getBoundingClientRect(); return own.width > 1 && (own.right > pill.right + 1 || own.left < pill.left - 1); }).map(node => node.className);
+      const spills = [...head.querySelectorAll('.ch-left *, .bby-pill *')].filter(node => node.getClientRects().length && !node.closest('.ch-app, .ch-badge, .ch-shadow, .av') && !(node.closest('.ch-meta')?.offsetWidth <= 1)).filter(node => { const own = node.getBoundingClientRect(), pill = node.closest('.ch-pill').getBoundingClientRect(); return own.width > 1 && (own.right > pill.right + 1 || own.left < pill.left - 1); }).map(node => node.className);
       return { head: box(head), parts, spills };
     });
     assert.deepEqual(seen.spills, [], why); const middle = seen.parts.map(part => (part.top + part.bottom) / 2);
@@ -215,7 +215,12 @@ test('Babysit in the chat is one small pill beside "...", and nothing in the hea
     await states('two left', 'Babysitting 4 2 for you', '2', 'Babysitting 4, 2 left for you, answered 1. Open Babysit');
   });
 
-  await t.test('the amber is readable in dark and light', async () => {
+  // The name is whole, or cut with enough left to know it by, or away with only the face showing; it can always be read out.
+  const named = async why => {
+    const seen = await page.evaluate(() => { const name = document.querySelector('.ch-name'); return { away: name.closest('.ch-meta').offsetWidth <= 1, wide: name.clientWidth, whole: name.scrollWidth <= name.clientWidth, said: name.innerText, faces: [...document.querySelectorAll('.bby-pill .tsk-face')].filter(node => node.getClientRects().length).length }; });
+    assert.equal(seen.said, long, why); assert.ok(seen.away || seen.whole || seen.wide >= 56, `${why}: ${JSON.stringify(seen)}`); return [seen.away, seen.faces];
+  };
+  await t.test('nothing shows through the pill, and the amber is readable, in dark and light', async () => {
     for (const theme of ['dark', 'light']) {
       await page.evaluate(name => localStorage.setItem('rex-desk-theme', name), theme); await at(COMPUTER);
       const ratio = await page.locator('.bby-pill mark').evaluate(node => {
@@ -224,6 +229,11 @@ test('Babysit in the chat is one small pill beside "...", and nothing in the hea
         const [low, high] = [light(style.backgroundColor), light(style.color)].sort((a, b) => a - b); return (high + .05) / (low + .05);
       });
       assert.ok(ratio >= 4.5, `${theme}: ${ratio}`);
+      for (const over of [false, true]) {
+        if (over) await pill.hover(); else await page.mouse.move(640, 500);
+        const back = await pill.evaluate(node => getComputedStyle(node, '::before').backgroundColor);
+        assert.ok(!/rgba|\/|transparent/.test(back), `${theme}, pointer over it ${over}: ${back}`);
+      }
     }
   });
 
@@ -231,8 +241,12 @@ test('Babysit in the chat is one small pill beside "...", and nothing in the hea
     store.put('specialist', boss.id, { ...store.get('specialist', boss.id), name: long });
     store.put('run', boss.runId, { ...store.get('run', boss.runId), state: 'running' });
     for (const code of ['en', 'km', 'ko']) {
-      for (const width of [320, 390, 761, 800, 900, 1000, 1280]) { await at({ width, height: 820 }, code); assert.ok((await apart(`${code}, ${width}`)).includes('ch-stop')); }
+      for (const width of [320, 390, 761, 800, 900, 1000, 1280]) { await at({ width, height: 820 }, code); assert.ok((await apart(`${code}, ${width}`)).includes('ch-stop')); await named(`${code}, ${width}`); }
     }
+    await at({ width: 761, height: 820 }); assert.deepEqual(await named('smallest chat, working'), [true, 0]);
+    store.put('run', boss.runId, { ...store.get('run', boss.runId), state: 'finished' });
+    for (const [width, away, faces] of [[761, true, 1], [800, true, 2], [900, false, 2], [320, false, 1], [390, false, 2]]) { await at({ width, height: 820 }); await apart(`at rest, ${width}`); assert.deepEqual(await named(`at rest, ${width}`), [away, faces], `at rest, ${width}`); }
+    store.put('run', boss.runId, { ...store.get('run', boss.runId), state: 'running' });
     await at({ width: 1000, height: 820 }); const chat = () => page.locator('.chat-head').evaluate(node => node.clientWidth), before = await chat(); await page.keyboard.press('Control+.'); await page.waitForTimeout(500); assert.notEqual(await chat(), before, 'the side panel turned over'); await apart('the side panel turned over');
     const own = await browser.newPage({ viewport: { width: 480, height: 600 } }); await own.addInitScript(() => { window.__REX_SHELL = 'windows'; });
     await own.goto(`${app.address}/?embed=1&detached=1#/chat/${boss.runId}`); await own.locator('.bby-pill').waitFor({ timeout: 20000 });
