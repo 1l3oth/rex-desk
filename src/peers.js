@@ -6,7 +6,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { HUMAN } from './rooms.js';
-import { keepLines } from './store.js';
+import { keepLines, savesLater } from './store.js';
 import { effortsFor, modesFor, offeredModel } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
@@ -21,7 +21,7 @@ let sent = 0;
 const sendOrder = () => (sent = Math.max(sent + 1, Date.now() * 1000));
 const byTime = commands => commands.filter(Boolean).sort((left, right) => String(left.at || '').localeCompare(String(right.at || '')) || (Number(left.n) || 0) - (Number(right.n) || 0));
 const CHAT_DEEP_MS = 6 * 3600000, CHAT_DEEP_SPAN = 24 * 3600000;
-const SAFETY_MS = 5 * 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_BYTES = 16000;
+const SAFETY_MS = 5 * 60000, SAVE_WAIT_MS = 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_BYTES = 16000;
 const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
@@ -183,9 +183,36 @@ export class Peers {
   }
   // Settles when every change is in. A packet starts only when the one before it is done, so two never mix.
   applyAll(changes, options) {
+    changes = changes.filter(change => !change.damaged || this.leaveOut(change));
     for (const change of changes) { this.store.sawStamp(change.v); this.store.sawStamp(change.value?._v); }
-    const job = (this.applying || Promise.resolve()).then(() => this.applyPacket(changes, options)); this.applying = job.catch(() => {});
+    const job = (this.applying || Promise.resolve()).then(() => this.applyPacket(changes, options)); this.applying = job.catch(error => { if (savesLater(error)) this.unsaved = true; });
     return job;
+  }
+  // A record that can never be saved does not hold up the others: it is left out and written down once, also after a restart.
+  leaveOut({ kind, id, v }) {
+    const key = [kind, id, v].join('|');
+    try {
+      const known = this.store.get('meta', 'sync-damaged')?.keys || [];
+      if (!known.includes(key)) {
+        const from = this.deviceName(String(v || '').split('.').slice(2).join('.')), what = kind === 'chat' ? 'A chat message' : 'A record';
+        this.store.put('meta', 'sync-damaged', { keys: [...known, key].slice(-500) });
+        this.store.event('', 'error', { message: `${what} from ${from} is damaged and cannot be saved here, so it was left out (${kind} ${String(id).slice(0, 80)}). Everything else came in.` });
+      }
+    } catch { /* not written down now: the next look tries again */ }
+    return false;
+  }
+  takeChat(rows) {
+    const damaged = []; let total;
+    try { total = this.store.applyChatEvents(rows, { damaged: row => { damaged.push(row); } }); } catch (error) { if (savesLater(error)) this.unsaved = true; throw error; }
+    for (const row of damaged) this.leaveOut({ kind: 'chat', id: row.uid, v: row.v });
+    return total;
+  }
+  // While saving fails, each look at the same place waits longer, up to a minute.
+  saveWait(part) {
+    const failed = this.saveFails ||= {};
+    if (!this.unsaved) { delete failed[part]; return 0; }
+    this.unsaved = false; failed[part] = (failed[part] || 0) + 1;
+    return Math.min(SAVE_WAIT_MS, (this.moreMs ?? MORE_MS) * 2 ** (failed[part] - 1));
   }
   // The desk answers between two turns. When it closes in between, this fails: the read position is not saved, so the rest comes again.
   async inTurns(name, items, work) {
@@ -205,14 +232,24 @@ export class Peers {
     await this.inTurns('sync: removed notes', groups, group => {
       const gone = group.filter(change => { const note = this.store.get('memnote', change.id); return note && !this.store.keepsNote?.(note) && !this.store.newerThan('memnote', change.id, change.v); }).map(change => change.id);
       if (gone.length < 2) return;
-      const drop = () => this.store.deleteMany('memnote', gone, { cloud: !cloud }), copies = this.desk.vaultCopies; if (copies) copies.quietly(drop); else drop();
+      const drop = () => this.store.deleteMany('memnote', gone, { cloud: !cloud }), copies = this.desk.vaultCopies;
+      try { if (copies) copies.quietly(drop); else drop(); } catch (error) { if (savesLater(error)) throw error; return; }
       for (const id of gone) taken.add(id);
     });
     changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id)));
-    const uploads = [], arrived = [], toAgent = change => change.kind === 'roommsg' && Boolean(change.value?.to?.some(target => target !== HUMAN)), command = change => change.kind === 'peercmd';
+    const uploads = [], arrived = [], toAgent = change => change.kind === 'roommsg' && Array.isArray(change.value?.to) && change.value.to.some(target => target !== HUMAN), command = change => change.kind === 'peercmd';
     const apply = change => {
-      const value = change.kind === 'roommsg' && change.value ? { ...change.value, tasks: this.desk.rooms.tasksIn(change.value.text) } : change.value;
-      const result = this.store.applyRemote(change.kind, change.id, value, change.deleted, change.v);
+      let value = change.value, result, had = true;
+      try {
+        if (value && (typeof value !== 'object' || Array.isArray(value))) throw new TypeError('Not a record.');
+        if (change.kind === 'roommsg' && value) { value = { ...value, tasks: this.desk.rooms.tasksIn(value.text) }; had = Boolean(this.store.get('roommsg', change.id)); }
+        result = this.store.applyRemote(change.kind, change.id, value, change.deleted, change.v);
+      } catch (error) {
+        // Saved, and only something that listens for it failed: it counts as in, or a message would never be handed over.
+        if (!had && this.store.get('roommsg', change.id)?._v === value._v) result = { changed: true, isNew: true };
+        else if (savesLater(error) || this.stopped || this.store.closed) throw error;
+        else { this.leaveOut(change); return { changed: false, value }; }
+      }
       if (result.changed && change.kind === 'task') this.tasksArrived = true;
       if (result.changed && change.kind === 'chatfile' && value?.data) { uploads.push(value); this.unmoved = (this.unmoved || 0) + value.data.length; }
       return { ...result, value };
@@ -384,9 +421,9 @@ export class Peers {
     const back = this.swept ? SWEEP_BACK_MS : STALE_CHAT_MS, since = (Date.now() - back).toString(36).padStart(9, '0');
     const rows = await this.store.cloud.pullCommands(since);
     if (!Array.isArray(rows)) return 0;
-    this.swept = true;
     const missing = rows.filter(row => row.value?.target === this.self.id && !row.value.done && !this.store.get('peercmd', row.id)?.done);
     if (missing.length) await this.applyAll(missing);
+    this.swept = true;
     return missing.length;
   }
   pendingCommands() { for (const command of byTime(this.store.list('peercmd').filter(item => !item.done && item.target === this.self.id))) void this.runCommand(command); }
@@ -408,7 +445,7 @@ export class Peers {
       if (!Array.isArray(rows)) return false;
       const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
       if (!count) { finished = true; break; }
-      if (rows.length) total += step(`sync chat: applyChatEvents (${rows.length} rows, page ${page + 1})`, () => this.store.applyChatEvents(rows));
+      if (rows.length) total += step(`sync chat: applyChatEvents (${rows.length} rows, page ${page + 1})`, () => this.takeChat(rows));
       step('sync chat: mark computers heard', () => { for (const row of rows) { const [time, , ...node] = String(row.v).split('.'); if (String(row.v) <= read || Date.now() - (parseInt(time, 36) || 0) > CLOUD_MS) continue; this.hear(node.join('.')); } });
       newest = last > newest ? last : newest; since = last;
       if (count < 500) { finished = true; break; }
@@ -446,7 +483,7 @@ export class Peers {
         const rows = await waitStep(`sync shared: cloud page ${page + 1}`, () => this.store.cloud.pullShared(since));
         if (!Array.isArray(rows)) return false;
         if (rows.filter(row => row.kind === 'memnote' && row.deleted).length > 25) await this.desk.vaultCopies?.load();
-        await this.applyAll(rows, { cloud: true });
+        await this.applyAll(rows, { cloud: true }); this.store.cloud.tookIn?.(rows);
         for (const row of rows || []) { const [time, , ...node] = String(row.v).split('.'), stamp = parseInt(time, 36) || 0, from = node.join('.'); if (from && stamp > ((this.newestFrom ||= new Map()).get(from) || 0)) { if (this.newestFrom.has(from)) this.hear(from); this.newestFrom.set(from, stamp); } }
         const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
         if (last) { newest = Math.max(newest, parseInt(last.split('.')[0], 36) || 0); if (last > newestV) newestV = last; }
@@ -774,9 +811,11 @@ export class Peers {
     const due = this.due ||= {};
     if (Array.isArray(body.records) && body.records.length) {
       // Marked as read only once they are in: until then the next read of the cloud still brings them.
-      this.applyAll(body.records).then(() => { const seen = this.store.cloud?.pulled; if (seen) for (const item of body.records) seen.set(`${item.kind}\u001f${item.id}`, item.v); }, () => {});
+      this.applyAll(body.records).then(() => { const seen = this.store.cloud?.pulled; if (seen) for (const item of body.records) seen.set(`${item.kind}\u001f${item.id}`, item.v); }, () => { if (body.shared && !this.stopped) this.hint('shared', String(body.shared)); });
     }
-    if (Array.isArray(body.rows) && body.rows.length) step('sync note: chat messages', () => this.store.applyChatEvents(body.rows));
+    if (Array.isArray(body.rows) && body.rows.length) {
+      try { step('sync note: chat messages', () => this.takeChat(body.rows)); } catch { if (body.chat) this.hint('chat', String(body.chat)); }
+    }
     if (body.shared && (body.more || !Array.isArray(body.records))) this.hint('shared', String(body.shared));
     if (body.chat && (body.more || !Array.isArray(body.rows))) this.hint('chat', String(body.chat));
     if ('shared' in due || 'chat' in due) this.kick?.();
@@ -799,7 +838,7 @@ export class Peers {
       for (const peer of this.settings().peers) {
         if (this.timers.get(peer.id) > Date.now()) continue;
         await bounded(() => this.pullFrom(peer));
-        this.timers.set(peer.id, Date.now() + (this.direct(peer.id) ? 2500 : 10000));
+        this.timers.set(peer.id, Date.now() + Math.max(this.saveWait(peer.id), this.direct(peer.id) ? 2500 : 10000));
       }
       this.desk.phoneRelay?.ensure?.();
       const linked = this.linked(), safety = linked && !this.quietPeer() ? SAFETY_MS : FALLBACK_MS, due = this.due ||= {}, catchUp = this.catchUp; this.catchUp = false;
@@ -811,10 +850,11 @@ export class Peers {
           let result;
           try { result = await bounded(async () => { const answer = await pull(options); return answer === false ? null : answer && typeof answer === 'object' ? answer : { done: true }; }); }
           finally { reading[part] = false; doing(''); }
-          const later = late[part]; delete late[part];
+          const later = late[part], wait = this.saveWait(part); delete late[part];
           if (result?.done) { delete cursor[part]; if (due[part] === from) delete due[part]; }
           else if (result?.next) { cursor[part] = String(result.next); due[part] ||= String(result.next); more[part] = Date.now() + (this.moreMs ?? MORE_MS); }
           if (later) this.hint(part, later);
+          if (wait) more[part] = Date.now() + wait;
         };
         const options = after ? { after } : from ? { from } : undefined;
         if (catchUp || (this.timers.get(timer) || 0) <= Date.now()) { this.timers.set(timer, Date.now() + safety); await read(options); }
