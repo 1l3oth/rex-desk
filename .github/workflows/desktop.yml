@@ -37,6 +37,11 @@ on:
         required: false
         type: boolean
         default: false
+      without_mac_clicks:
+        description: "Let this version go out when GitHub has no free Mac for the click test. A Mac test that ran and failed still stops it"
+        required: false
+        type: boolean
+        default: false
   push:
     tags: ['desktop-v*']
 
@@ -436,12 +441,34 @@ jobs:
           name: tried-macos
           path: result
 
+  # Says whether this version may go out. It runs also when a job before it did not pass, and then fails and names it.
+  ready:
+    needs: [build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos]
+    if: always() && !inputs.notes_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Was every system built, tried and clicked through?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          WITHOUT_MAC_CLICKS: ${{ inputs.without_mac_clicks }}
+        run: node scripts/click-app/ready.mjs
+
   # The only job that holds the release key and the bucket keys; the build jobs above run third-party code without them.
   # It and "release" wait for every system that ships: each build, each try that installs and opens it, and each click test.
   publish:
-    needs: [try-windows, try-linux, click-windows, click-linux, click-macos]
+    needs: [try-windows, try-linux, click-windows, click-linux, click-macos, ready]
     # Only master ships: a run started from another branch builds, but its code never gets the release key or reaches people.
-    if: github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
+    if: (success() || (always() && inputs.without_mac_clicks && needs.ready.result == 'success')) && github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -470,9 +497,9 @@ jobs:
         run: node scripts/release-desktop.mjs --files dist --channel "$CHANNEL" --notes="$NOTES" --upload
 
   release:
-    needs: [try-windows, try-linux, click-windows, click-linux, click-macos]
+    needs: [try-windows, try-linux, click-windows, click-linux, click-macos, ready]
     # Channel "none" is build only: no pre-release either.
-    if: inputs.channel != 'none'
+    if: (success() || (always() && inputs.without_mac_clicks && needs.ready.result == 'success')) && inputs.channel != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -554,7 +581,7 @@ jobs:
   # shows who signs, a key or a token. It prints counts only.
   check-logs:
     name: check logs
-    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos, publish, release]
+    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos, ready, publish, release]
     if: always()
     runs-on: windows-latest
     timeout-minutes: 15

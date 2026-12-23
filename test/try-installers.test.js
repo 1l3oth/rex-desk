@@ -18,9 +18,13 @@ test('nothing reaches people before every system was built, tried and clicked th
   assert.ok(ships.length >= 8, ships.join());
   for (const job of ['publish', 'release']) {
     assert.deepEqual(ships.filter(name => !waitsFor(job).has(name)), [], `${job} waits for every build and try`);
-    assert.doesNotMatch(jobs[job].match(/^ {4}if: .*$/m)[0], /always\(|failure\(|cancelled\(/, `${job} must not run after a failed check`);
+    const when = jobs[job].match(/^ {4}if: (.*)$/m)[1], only = "(success() || (always() && inputs.without_mac_clicks && needs.ready.result == 'success')) && ";
+    assert.ok(when.startsWith(only), `${job} runs only after every check passed, or "ready" allowed the missing Mac clicks`);
+    assert.doesNotMatch(when.slice(only.length), /\|\||always\(|failure\(|cancelled\(/, job);
   }
-  for (const name of ships) assert.doesNotMatch(jobs[name], /continue-on-error/, name);
+  assert.deepEqual(needs('ready').sort(), ships.sort(), '"ready" looks at every build, try and click test');
+  assert.match(workflow, /without_mac_clicks:\n.*\n {8}required: false\n {8}type: boolean\n {8}default: false\n/);
+  for (const name of [...ships, 'ready']) assert.doesNotMatch(jobs[name], /continue-on-error/, name);
 });
 
 test('each system is tried as soon as its own build is ready', () => {

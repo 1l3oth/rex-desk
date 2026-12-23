@@ -52,4 +52,4 @@ Unit tests cover frames and pairing. The full path needs the live relay: start t
 
 Never build or open the desktop app here for a check. Run the **Desktop installers** workflow from your branch with channel `none`: it builds, installs and clicks through the app on Windows, Linux and Mac, and ships nothing.
 
-When it ends, whoever started it runs `node scripts/click-app/report.mjs <run number> <new folder>` and posts the lines and `result.html` in the chat. If GitHub had no free Mac, the Mac says "not tested": use **Re-run failed jobs**, and never report it as passed.
+When it ends, whoever started it runs `node scripts/click-app/report.mjs <run number> <new folder>` and posts the lines and `result.html` in the chat. If GitHub had no free Mac, the Mac says "not tested": use **Re-run failed jobs**, and never report it as passed. "Picture not read" means the window had the text but the reader did not find it in the picture: open that picture and look.

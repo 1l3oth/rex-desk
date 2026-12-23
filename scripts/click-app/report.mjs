@@ -24,9 +24,10 @@ export function read(run, folder) {
     return { system, name: NAMES[system], state, why, steps: result?.steps || [], pictures, video: existsSync(path.join(home, 'video.webm')) };
   });
 }
-export const line = item => `${item.name}: ${item.state}${item.why ? ` (${item.why})` : `, ${item.steps.length} of ${item.steps.length} steps`}`;
+const unread = item => { const names = item.steps.filter(step => step.look).map(step => step.name); return names.length ? `. Picture not read, look at it: ${names.join(', ')}` : ''; };
+export const line = item => `${item.name}: ${item.state}${item.why ? ` (${item.why})` : `, ${item.steps.length} of ${item.steps.length} steps`}${unread(item)}`;
 export function page(title, systems) {
-  const shot = (file, step) => `<figure><img src="data:image/png;base64,${readFileSync(file).toString('base64')}" alt="${safe(step?.name)}"><figcaption>${step?.passed ? '✓' : '✕'} ${safe(step?.name)}</figcaption></figure>`;
+  const shot = (file, step) => `<figure><img src="data:image/png;base64,${readFileSync(file).toString('base64')}" alt="${safe(step?.name)}"><figcaption>${step?.passed ? '✓' : '✕'} ${safe(step?.name)}${step?.look ? ` (${safe(step.look)})` : ''}</figcaption></figure>`;
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${safe(title)}</title>
 <style>:root{color-scheme:light dark}body{font:15px/1.5 system-ui;margin:0;padding:24px}h1{font-size:20px;margin:0 0 12px}h2{font-size:16px;margin:28px 0 4px}p{margin:0 0 10px}ul{margin:0;padding-left:18px}.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}figure{margin:0}img{width:100%;border:1px solid #8886;border-radius:6px}figcaption{font-size:13px}</style>
 <h1>${safe(title)}</h1><ul>${systems.map(item => `<li><b>${safe(line(item))}</b></li>`).join('')}</ul>

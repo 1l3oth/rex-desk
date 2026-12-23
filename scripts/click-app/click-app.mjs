@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { startStandIns } from './stand-ins.mjs';
-import { says } from './picture.mjs';
 import { record, shoot } from './recorder.mjs';
+import { check } from './step.mjs';
 import { until } from './wait.mjs';
 
 const { values: given } = parseArgs({ options: { app: { type: 'string' }, out: { type: 'string' }, video: { type: 'boolean' } } });
@@ -20,13 +20,11 @@ const standIns = await startStandIns({ reply: () => `${ANSWER} I wrote it down i
 const recording = record(path.join(work, 'frames'));
 let ui;
 const see = text => until(`the text "${text}"`, async () => (await ui.text()).toLowerCase().includes(text.toLowerCase()));
-// A step is done only when its picture shows `text`: the window can know a text before it has drawn it.
 async function step(name, text, act) {
   const started = Date.now(), picture = path.join(out, `${String(steps.length + 1).padStart(2, '0')}-${name.toLowerCase().replace(/[^a-z]+/g, '-')}.png`);
   try {
-    await act(); await see(text);
-    await until(`"${text}" to be in the picture`, async () => { await ui.front(); shoot(picture); return says(await ui.read(picture), text); }, 45);
-    steps.push({ name, passed: true, seconds: Math.round((Date.now() - started) / 1000) }); console.log(`passed  ${name}`);
+    const { look } = await check({ text, act, windowText: () => ui.text(), shoot: async () => { await ui.front(); shoot(picture); }, read: () => ui.read(picture) });
+    steps.push({ name, passed: true, ...(look ? { look } : {}), seconds: Math.round((Date.now() - started) / 1000) }); console.log(`passed  ${name}${look ? ` (${look}: look at it)` : ''}`);
   } catch (error) {
     try { shoot(picture); } catch (problem) { console.log(`no picture: ${problem.message}`); }
     steps.push({ name, passed: false, why: error.message }); console.log(`FAILED  ${name}: ${error.message}`); throw error;

@@ -137,6 +137,7 @@ The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the
 - **channel**: `beta` for a test release, `stable` for everyone, `none` to only build.
 - **version**: like `0.3.0`. Leave it empty to use the version in `desktop/src-tauri/tauri.conf.json`.
 - **notes**: what changed, shown in Settings → Updates.
+- **without_mac_clicks**: off. On, the version may go out when GitHub has no free Mac for the click test; one that ran and failed still stops it.
 
 The run signs the Windows installer with the release key, uploads every file to the downloads bucket under `releases/<version>/`, then replaces `<channel>/latest.json`, the small file installed apps read. It finishes by downloading the release back and checking the signature, so a run that ends green is a release people can install. Installed apps (Windows, and macOS on Apple Silicon) download it within six hours, or at Settings → Updates → Check now, then show a card with what changed and a **Restart to update** button. To follow test releases, start Rex Desk with the environment variable `REX_UPDATE_CHANNEL=beta`.
 
