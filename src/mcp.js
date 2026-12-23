@@ -16,6 +16,7 @@ import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
 import { mayChange } from './agent-control.js';
 import { AI_PROVIDERS } from './codex.js';
+import { aiProblem, aiState } from './clone-ai.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 import { findView, runsView } from './tool-views.js';
@@ -577,8 +578,19 @@ export function createMcp(desk, scope) {
   };
   const cloneCaller = () => desk.shadow.callerFrom(scope.runId || '');
   tool('desk_clone', 'Shadow Clone, manager agents and Rex Agent only: propose cloning an agent so its tasks are worked at the same time, one clone per task. It never starts anything by itself: the proposal goes to the person in Needs you with the cost, and clones start only after they say OK (a No starts nothing). Clones per agent and clones on this computer are capped by the person in Settings > Agents (3 and 5 unless changed). Propose only when the tasks are independent and the person would want them done at once. Worker agents cannot clone; the person can also type /clone in an agent\'s chat.',
-    { agent: z.string().min(1).describe('Agent name or handle.'), tasks: z.array(z.string().min(1)).min(1).max(10).describe('Task numbers (like L204), one clone each.'), why: z.string().min(3).max(500).describe('Why cloning helps here, in plain words for the person.') },
-    async input => { const agent = findAgent(input.agent); return desk.shadow.propose(scope.runId || '', agent.id, input.tasks.map(item => findTask(item).id), { why: input.why }); });
+    { agent: z.string().min(1).describe('Agent name or handle.'), tasks: z.array(z.string().min(1)).min(1).max(10).describe('Task numbers (like L204), one clone each.'), why: z.string().min(3).max(500).describe('Why cloning helps here, in plain words for the person.'),
+      ai: z.array(z.object({ task: z.string().min(1), model: z.string().max(80).optional().describe('A model in plain words, like "Sonnet".'), provider: z.enum(AI_PROVIDERS).optional(), effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(), why: z.string().min(3).max(200).describe('Why this one, in a few plain words, like "Tests from examples".') })).max(10).optional().describe('Only for tasks that need another AI, model or effort than the agent itself has. The person sees each pick with its reason and can change it.') },
+    async input => {
+      const agent = findAgent(input.agent), picks = {};
+      cloneCaller();
+      for (const item of input.ai || []) {
+        const own = agent.provider || 'claude', found = item.model ? await desk.pickModel(item.model, { current: own, only: item.provider || '' }) : null, provider = found?.provider || item.provider || own;
+        const problem = provider === own ? '' : aiProblem(provider, await aiState(desk, provider));
+        if (problem) throw new Error(`${problem} Pick another AI for ${item.task}, or leave it on ${agent.name}'s own.`);
+        picks[findTask(item.task).id] = { provider, model: found?.model || (provider === own ? agent.model || '' : ''), effort: item.effort || (provider === own ? agent.effort || '' : ''), why: item.why };
+      }
+      return desk.shadow.propose(scope.runId || '', agent.id, input.tasks.map(item => findTask(item).id), { why: input.why, picks });
+    });
   tool('desk_clones', 'Shadow Clone: see live what each of your clones is doing (its task and step, working or not, its last actions and tool calls, the files it changed, its folder). A manager or Rex Agent may name another agent of its project.',
     { agent: z.string().optional().describe('Leave out for your own clones; a manager or Rex Agent then sees every clone it may see.') },
     async input => { const caller = desk.shadow.chatCaller(scope.runId || ''); if (!input.agent && (caller.kind === 'main' || caller.manager)) return desk.shadow.viewAll(caller); const agent = input.agent ? findAgent(input.agent) : caller; desk.shadow.checkCaller(caller, agent); return desk.shadow.view(agent.id); });

@@ -1410,6 +1410,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const waiter = this.waiters.get(interactionId);
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');
     validateAnswer(interaction, answer);
+    if (interaction.cloneOk && answer.action === 'accept') this.shadow.picksOf(interaction, answer);
     this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now(), ...(by ? { answeredBy: by } : {}) });
     if (interaction.memoryCheck) { try { this.checkIn.answered(interaction, answer); } catch (error) { this.store.event(interaction.runId, 'error', { message: `Memory check-in: ${error.message}` }, true); } return { answered: true, delivered: false }; }
     if (interaction.improve) { try { this.improve.answered(interaction, answer); } catch (error) { this.store.event(interaction.runId, 'error', { message: `Getting better: ${error.message}` }, true); } return { answered: true, delivered: false }; }
@@ -1417,7 +1418,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     // A risky A2A message held for the person (L759): the answer goes to the A2A task, never to the agent, which never saw the message.
     if (interaction.a2aTask) { void answerHeldA2a(this, interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `A2A: ${error.message}` }, true)); return { answered: true, delivered: false }; }
     const change = String(answer.content?.change || '').trim();
-    if (interaction.cloneOk && answer.action === 'accept') void this.shadow.approved(interaction).catch(error => this.store.event(interaction.runId, 'error', { message: `Shadow Clone: ${error.message}` }, true));
+    if (interaction.cloneOk && answer.action === 'accept') void this.shadow.approved(interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `Shadow Clone: ${error.message}` }, true));
     if (answer.action === 'accept' && !change && interaction.kind !== 'question' && !interaction.cloneOk && this.reviewsAllOk(interaction)) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person', taskId: interaction.kind === 'review' ? interaction.taskId || '' : '' });
     if (!waiter) { if (!quiet) this.deliverAnswer(interaction, answer, by); return { answered: true, delivered: !quiet }; }
     this.waiters.delete(interactionId); waiter.resolve(answer);

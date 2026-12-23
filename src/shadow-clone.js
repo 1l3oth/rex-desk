@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { git, createWorktree, slug as slugOf } from './processes.js';
 import { workFolder } from './work-folder.js';
 import { rank } from './toolbox.js';
+import { cleanPick, pickName, pickProblem } from './clone-ai.js';
 
 
 export const PER_AGENT = 3, ON_COMPUTER = 5, LOW_MEMORY = 1024 ** 3;
@@ -34,12 +35,34 @@ export class ShadowClones {
   constructor(desk) {
     this.desk = desk; this.store = desk.store; this.sweepTimer = null;
     this.store.on?.('change', event => {
-      if (!['task', 'run', 'specialist'].includes(event?.kind) || this.sweepTimer || !this.store.list('specialist').some(item => item.shadowOf)) return;
+      if (!['task', 'run', 'specialist'].includes(event?.kind) || this.sweepTimer || !(this.line().length || this.store.list('specialist').some(item => item.shadowOf))) return;
       this.sweepTimer = setTimeout(() => { this.sweepTimer = null; void this.tick(); }, 1500); this.sweepTimer.unref?.();
     });
     if (!this.store.get('shadow', 'manual-clones')) { const timer = setTimeout(() => void this.migrate().catch(() => {}), 0); timer.unref?.(); }
   }
-  async tick() { try { await this.sweep(); } catch {} }
+  async tick() { try { await this.sweep(); } catch {} try { await this.nextInLine(); } catch {} }
+  // Tasks the person OK'd clones for that had no free place yet: each starts by itself when one comes free.
+  line() { return this.store.get('shadow', 'line')?.items || []; }
+  setLine(items) { this.store.put('shadow', 'line', { id: 'line', items }); }
+  async nextInLine() {
+    if (this.lining || !this.line().length || !this.available()) return [];
+    this.lining = true; const started = [];
+    try {
+      for (const item of this.line()) {
+        const parent = this.store.get('specialist', item.agentId), task = this.store.get('task', item.taskId);
+        if (parent && !this.here(parent)) continue;
+        const gone = !parent || !task || task.status === 'done' || this.clonesOf(item.agentId).some(clone => clone.shadowTask === item.taskId);
+        if (!gone && this.room(item.agentId)) continue;
+        this.setLine(this.line().filter(entry => entry.taskId !== item.taskId));
+        if (gone) continue;
+        const { made, waiting } = await this.startMany(item.agentId, [item.taskId], { by: item.by, picks: item.pick ? { [item.taskId]: item.pick } : {}, line: true });
+        started.push(...made);
+        if (parent.runId && this.store.get('run', parent.runId) && made.length) this.store.event(parent.runId, 'message', { message: `A place came free: a clone started on #${made[0].task}.` }, true);
+        if (waiting.length && this.line().some(entry => entry.taskId === item.taskId)) break;
+      }
+    } finally { this.lining = false; }
+    return started;
+  }
   async migrate() {
     if (this.store.get('shadow', 'manual-clones')) return { removed: [] };
     this.store.put('shadow', 'manual-clones', { id: 'manual-clones', at: now() });
@@ -64,7 +87,8 @@ export class ShadowClones {
     if (input.op === 'stopAll') return this.stopAll({ agentId: String(input.agentId || ''), by });
     if (input.op === 'start') {
       const ids = [].concat(input.tasks || []).map(key => this.store.list('task').find(item => item.id === key || String(item.taskNumber || '') === String(key))?.id).filter(Boolean);
-      return this.startMany(String(input.agentId || ''), ids, { by });
+      const picks = Object.fromEntries(Object.entries(input.picks || {}).map(([key, pick]) => [ids.find(id => id === key || String(this.store.get('task', id)?.taskNumber || '') === key), pick]).filter(([id, pick]) => id && pick).map(([id, pick]) => [id, { provider: String(pick.provider || ''), model: String(pick.model || ''), effort: String(pick.effort || '') }]));
+      return this.startMany(String(input.agentId || ''), ids, { by, picks, line: input.line === true });
     }
     throw new Error('Unknown Shadow Clone command.');
   }
@@ -108,7 +132,7 @@ export class ShadowClones {
     if (brainOf(this.store, caller.id) !== brainOf(this.store, agent.id)) throw new Error('An agent may only see or stop its own clones.');
   }
 
-  propose(runId, agentId, taskIds = [], { why = '' } = {}) {
+  propose(runId, agentId, taskIds = [], { why = '', picks = {} } = {}) {
     this.requireAvailable();
     const caller = this.callerFrom(runId), parent = this.desk.specialists.get(brainOf(this.store, agentId));
     if (parent.kind === 'main' || !parent.projectSlug) throw new Error(`${parent.name} has no project to clone on.`);
@@ -128,30 +152,49 @@ export class ShadowClones {
     if (!cloned.length) throw new Error(`${parent.name} is working on ${kept.map(task => `#${task.taskNumber}`).join(', ')} right now and carries on with it, so no clone is needed.`);
     const count = Math.min(cloned.length, free);
     if (!count) throw new Error(this.room(parent.id) || 'No room for another clone now.');
-    const list = [...kept, ...cloned].map(task => `#${task.taskNumber} ${task.title}${kept.includes(task) ? ` (${parent.name} keeps this one itself: it is working on it now)` : ''}`).join('\n');
+    const own = { provider: parent.provider || 'claude', model: parent.model || '', effort: parent.effort || '' };
+    const rows = cloned.map((task, index) => {
+      const asked = picks[task.id], pick = asked ? cleanPick(this.store, asked) : own;
+      return { taskId: task.id, number: String(task.taskNumber), title: task.title, ...pick, why: String(asked?.why || '').slice(0, 200), waits: index >= count };
+    });
+    const list = [...kept, ...cloned].map(task => `#${task.taskNumber} ${task.title}${cloned.includes(task) ? `: ${pickName(this.store, rows.find(row => row.taskId === task.id))}` : ''}${kept.includes(task) ? ` (${parent.name} keeps this one itself: it is working on it now)` : ''}`).join('\n');
     const title = `Clone ${parent.name} ${count} ${count === 1 ? 'time' : 'times'}, one clone per task, so they work at the same time? It uses about ${count + 1} times the tokens and memory of one agent while they work.`;
-    const body = `${caller.name} proposes it.${why ? `\nWhy: ${String(why).slice(0, 500)}` : ''}\nTasks:\n${list}${cloned.length > count ? `\nOnly ${count} can start now (at most ${perAgent} per agent and ${onComputer} on this computer, set in Settings > Agents); the rest wait in line.` : ''}\nEach clone works in its own folder and is removed when its task is done.`;
-    const asked = this.desk.beginAsk(runId, { kind: 'approval', method: 'shadow-clone', title: title.slice(0, 300), request: { input: body }, cloneOk: { agentId: parent.id, taskIds: cloned.map(task => task.id), by: caller.name } }, { parked: true });
+    const body = `${caller.name} proposes it.${why ? `\nWhy: ${String(why).slice(0, 500)}` : ''}\nTasks:\n${list}${cloned.length > count ? `\nOnly ${count} can start now (at most ${perAgent} per agent and ${onComputer} on this computer, set in Settings > Agents); the others start by themselves when a place comes free.` : ''}\nEach clone works in its own folder and is removed when its task is done.`;
+    const asked = this.desk.beginAsk(runId, { kind: 'approval', method: 'shadow-clone', title: title.slice(0, 300), request: { input: body }, cloneOk: { agentId: parent.id, taskIds: cloned.map(task => task.id), by: caller.name },
+      clonePlan: { agent: { id: parent.id, name: parent.name, ...own }, by: caller.name, why: String(why || '').slice(0, 500), rows, count, kept: kept.map(task => ({ number: String(task.taskNumber), title: task.title })), limits: { perAgent, onComputer, full: perAgent - busy.filter(item => item.shadowOf === parent.id).length <= onComputer - busy.length ? 'agent' : 'computer' } } }, { parked: true });
     return { proposed: true, question: asked.id, agent: parent.name, tasks: [...kept, ...cloned].map(task => task.taskNumber), clones: count, ...(waits ? { leftOut: `${waits}. Do these in order, or propose them when the first is done.` } : {}), note: 'It is in Needs you. Nothing starts until the person says OK; their answer comes to your chat.' };
   }
-  async approved(interaction) {
+  // The AI of each clone as the person left it on the card: their change wins over what was proposed.
+  picksOf(interaction, answer) {
+    const changed = answer?.content?.clones && typeof answer.content.clones === 'object' ? answer.content.clones : {}, ids = interaction.cloneOk.taskIds;
+    if (Object.keys(changed).some(id => !ids.includes(id))) throw new Error('That task is not on this card.');
+    return Object.fromEntries((interaction.clonePlan?.rows || []).map(row => [row.taskId, changed[row.taskId] ? cleanPick(this.store, changed[row.taskId]) : { provider: row.provider, model: row.model, effort: row.effort }]));
+  }
+  async approved(interaction, answer) {
     const ok = interaction?.cloneOk; if (!ok) return null;
-    const result = await this.startMany(ok.agentId, ok.taskIds, { by: `${ok.by}, with your OK` });
+    const result = await this.startMany(ok.agentId, ok.taskIds, { by: `${ok.by}, with your OK`, picks: this.picksOf(interaction, answer), line: true });
     const run = this.store.get('run', interaction.runId);
     if (run) this.store.event(run.id, 'message', { message: `Shadow Clone: ${this.summary(result, 'start')}` }, true);
     return result;
   }
-  async startMany(agentId, taskIds, { by = 'you' } = {}) {
+  async startMany(agentId, taskIds, { by = 'you', picks = {}, line = false } = {}) {
     this.requireAvailable();
     const home = this.store.get('specialist', brainOf(this.store, agentId));
-    if (home && !this.here(home)) return this.elsewhere(home.node, { op: 'start', agentId: home.id, tasks: taskIds.map(id => this.store.get('task', id)?.taskNumber || id), by });
+    if (home && !this.here(home)) return this.elsewhere(home.node, { op: 'start', agentId: home.id, tasks: taskIds.map(id => this.store.get('task', id)?.taskNumber || id), by, line, picks: Object.fromEntries(Object.entries(picks).map(([id, pick]) => [String(this.store.get('task', id)?.taskNumber || id), pick])) });
     const made = [], waiting = [];
     for (const id of taskIds) {
       const task = this.store.get('task', id); if (!task) continue;
-      try { made.push(await this.clone(agentId, id, { by, takeOwn: true })); }
+      const pick = picks[id] || null;
+      if (line && home && this.room(home.id)) {
+        this.setLine([...this.line().filter(item => item.taskId !== id), { agentId: home.id, taskId: id, by, pick }]);
+        waiting.push({ task: task.taskNumber, why: 'starts by itself when a place comes free', line: true }); continue;
+      }
+      const problem = pick ? await pickProblem(this.desk, pick, home?.provider || 'claude') : '';
+      if (problem) { waiting.push({ task: task.taskNumber, why: `${problem} Nothing was swapped: pick another AI for it` }); continue; }
+      try { made.push(await this.clone(agentId, id, { by, takeOwn: true, pick })); }
       catch (error) { waiting.push({ task: task.taskNumber, why: error.message }); }
     }
-    if (!made.length && waiting.length) this.nothingStarted(home, waiting);
+    if (!made.length && waiting.some(item => !item.line)) this.nothingStarted(home, waiting);
     return { made, waiting };
   }
   nothingStarted(parent, waiting) {
@@ -264,6 +307,7 @@ export class ShadowClones {
   }
   async stopAll({ agentId = '', by = 'you', before = '' } = {}) {
     const removed = [], root = agentId ? brainOf(this.store, agentId) : '', asked = new Set();
+    if (!before && this.line().length) this.setLine(root ? this.line().filter(item => item.agentId !== root) : []);
     for (const clone of this.store.list('specialist').filter(item => item.shadowOf && (!root || item.shadowOf === root) && (!before || String(item.createdAt || '') < before))) {
       if (!this.here(clone) && !(before && this.store.list('run').some(run => run.specialistId === clone.id))) { if (!before && !asked.has(clone.node)) { asked.add(clone.node); this.elsewhere(clone.node, { op: 'stopAll', agentId: root, by }); } continue; }
       try { await this.kill(clone.id, { by, takeOver: false }); removed.push(clone.id); } catch {}
@@ -284,7 +328,7 @@ export class ShadowClones {
     const worker = this.store.list('run').find(run => run.role === 'worker' && (run.taskId === task.id || (run.taskIds || []).includes(task.id)) && live(run));
     return worker ? 'a task run' : '';
   }
-  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null, handOver = false, replacing = '', takeOwn = false } = {}) {
+  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null, handOver = false, replacing = '', takeOwn = false, pick = null } = {}) {
     this.requireAvailable();
     const parent = this.desk.specialists.get(brainOf(this.store, agentId));
     if (parent.kind === 'main' || !parent.projectSlug) throw new Error(`${parent.name} has no project playbook to clone on.`);
@@ -314,7 +358,7 @@ export class ShadowClones {
     const folder = place.folder || '', where = folder ? { cloneFolder: folder, ...(place.base ? { cloneBase: place.base, cloneHome: place.home } : {}) } : {};
     const clone = { id, name: parent.name, slug: `${parent.slug}-clone-${id.slice(0, 6)}`, shadowOf: parent.id, shadowTask: task.id, avatar: parent.avatar || '', cover: parent.cover || '',
       projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, shadowBase: place.base || '', shadowHome: place.home || '', repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '', unsure: [...(parent.unsure || [])],
-      provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '', node: this.store.nodeId, noCloud: Boolean(parent.noCloud), createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
+      ...(pick ? { provider: pick.provider, model: pick.model || '', effort: pick.effort || '', profile: pick.provider === (parent.provider || 'claude') ? parent.profile || '' : '' } : { provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '' }), node: this.store.nodeId, noCloud: Boolean(parent.noCloud), createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
     this.store.put('specialist', id, clone); this.claimed.delete(task.id);
     const onPlaybook = (task.playbook || 'task') === picked && steps.some(step => step.id === task.step);
     this.store.put('task', task.id, { ...this.desk.localTasks.get(task.id), playbook: picked, ...where, updatedAt: now() });
@@ -336,7 +380,7 @@ export class ShadowClones {
       if (step && !steps.some(item => item.id === step)) throw new Error(`No step "${step}" in this playbook.`);
       if (step) this.desk.localTasks.moveStep(taskId, step, { by, steps });
       let made;
-      try { made = await this.clone(parentId, taskId, { by, caller, handOver: true, replacing: holder?.id || '' }); }
+      try { made = await this.clone(parentId, taskId, { by, caller, handOver: true, replacing: holder?.id || '', pick: holder?.provider ? { provider: holder.provider, model: holder.model, effort: holder.effort } : null }); }
       catch (error) { if (step && (this.desk.localTasks.get(taskId).step || '') !== before) this.desk.localTasks.moveStep(taskId, before, { by, steps }); throw error; }
       const still = holder && this.store.get('specialist', holder.id);
       if (still && still.shadowTask === taskId) this.store.put('specialist', still.id, { ...still, shadowTask: '', shadowFolder: '', updatedAt: now() });

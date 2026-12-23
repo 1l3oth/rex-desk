@@ -50,7 +50,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Waits and jobs.** `desk_wait` and `desk_job` reach `Waits` in `src/waits.js`. `check` looks on a timer and `wake` starts the next turn.
 
-**Shadow clone.** `ShadowClones.clone` makes a worktree (`worktree`, `linkPackages`), `prompt` briefs the clone, and `bringBack` merges its commits. `src/link-guard.js` `safeRemoveWorktree` removes the `node_modules` link before the folder. A clone keeps the AI, model and effort it started with (`Specialists.update`); `propose` leaves out tasks that wait on an open task.
+**Shadow clone.** `ShadowClones.clone` makes a worktree (`worktree`, `linkPackages`), `prompt` briefs the clone, and `bringBack` merges its commits. `src/link-guard.js` `safeRemoveWorktree` removes the `node_modules` link before the folder. A clone keeps the AI, model and effort it started with (`Specialists.update`); `propose` leaves out tasks that wait on an open task, and puts the AI of each clone on the card (`clonePlan`); the person's change comes back in the answer (`picksOf`). OK'd tasks without a free place wait in `line` and start in `nextInLine`.
 
 **Phone.** The desk keeps one socket to `api.rexdesk.dev` (`PhoneRelay` in `src/phone-relay.js`, frames in `src/phone-relay-frame.js`). Each request is replayed on the local server, so the phone shows the same `public/` files. The other end is `rex-desk-api/src/relay.ts`. The relay's edge cuts a working socket every hour or two (code 1006): the desk dials back in half a second, and the phone's `public/boot-watch.js` says "server stopped" only after 15 s without an answer.
 
@@ -118,6 +118,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/schedules.js`: scheduled messages
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work
 - `src/shadow-clone.js`: clones: one copy of an agent per task
+- `src/clone-ai.js`: the AI, model and effort of a clone: which AIs can be used now, what is only on Claude, and checking a pick
 - `src/babysit.js`: Babysit for me: a manager or Rex Agent watches picked agents, answers from saved rules, asks real gaps once, keeps hard limits with the person, checks proof
 - `src/improve.js`: Getting better: scores each finished task from real signals, trial lessons kept or reverted by later scores, skill drafts after 3 similar tasks (eval plus the person's OK), cheaper-model suggestions, never loosens safety rules
 - `src/handoff.js`: text to paste into another AI
@@ -268,6 +269,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
 - `ui/src/lib/stop-clones.ts`: the one question behind every Stop all clones button (agent list, phone list, an agent's chat)
+- `ui/src/components/chat/clone-card.tsx`: the card that asks for clones: one line per task with its AI, which can be changed there; `aiText` names an AI, model and effort
 - `ui/src/components/chat/clones.tsx`: clones above an agent's chat; `cloneInfo` gives a clone's own chat its head badge, task chip and Hand back / Kill menu items
 - `ui/src/lib/last-desk.ts`: a small copy of the last desk and the chats opened last, kept in this browser for one account, shown until the desk answers
 - `ui/src/components/chat/live-wait.tsx`: `LiveWait`, a chat with no copy yet shows the agent's plan step, its action and the files it touched over glass placeholder bubbles

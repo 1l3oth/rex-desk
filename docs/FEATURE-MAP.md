@@ -10,7 +10,7 @@ From a screenshot to the feature and its code, without searching.
 
 | Where | Features |
 | --- | --- |
-| Chat | Chat, Chat header, Message box, Sending state, Live reply, Decision card, Work report, Clones, Pins, Picture viewer, Voice mode, Setup list, Side panel |
+| Chat | Chat, Chat header, Message box, Sending state, Live reply, Decision card, Clone card, Work report, Clones, Pins, Picture viewer, Voice mode, Setup list, Side panel |
 | Lists and shell | Sidebar, Chat list, Window bar and routes, Phone tab bar, More sheet, Phone offline bar, Island, Notifications, Command palette, Keyboard shortcuts, Update card, Support card, Guide, Errors and loading |
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
@@ -61,6 +61,12 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/components/chat/sidebits.tsx` (`WorkReport`).
 - **Server:** `src/team.js`, `src/reports.js`.
 - **Tests:** `test/team-reports.test.js`, `test/handed-job-card.test.js`.
+
+### Clone card (`clone-card`)
+- **Words on screen:** "Start 3 clones of ..., so 3 tasks run at the same time?", "Same as ...", "Your pick", "runs on another AI: what it does not get", "Uses about 4 times one agent.", "Start 3 clones", "Not now".
+- **UI:** `ui/src/components/chat/clone-card.tsx` (shown by `decision.tsx` and Needs you), `ui/src/styles/clone-card.css`.
+- **Server:** `src/clone-ai.js`, `src/shadow-clone.js` (`propose`, `picksOf`, `nextInLine`), `/api/shadow/ais`, MCP `desk_clone`; `clonePlan` on the interaction.
+- **Tests:** `test/clone-ai.test.js`, `test/shadow-clone-approve.test.js`.
 
 ### Clones (`clones`)
 - **Words on screen:** "Clones of", "Stop all clones", "Clone of", "Hand back to".

@@ -8,6 +8,7 @@ import { clonesOf } from '../../lib/clones';
 import { stopAllClones } from '../../lib/stop-clones';
 import type { Agent, Run, Snapshot } from '../../lib/types';
 import { Av } from '../../classic/av';
+import { aiText } from './clone-card';
 
 // Above an agent's chat: its clones at work, with Open and Kill; in a clone's own chat, what it works on, Hand back and Kill clone.
 type Task = { id: string; taskNumber?: string | number; title: string; playbook?: string };
@@ -40,7 +41,7 @@ function ClonePanel({ snap, agent, clones }: { snap: Snap; agent: Agent; clones:
         const files = live?.changedFiles?.length ? t`${live.changedFiles.length} files changed` : '', where = live?.on ? t`on ${live.on}` : '';
         return (
           <li key={clone.id} className="sc-row"><span className={`sc-av${working(clone) ? ' on' : ''}`}><Av name={clone.name} agent={clone} size="xs" /></span>
-            <span className="sc-main"><b>{task ? `#${task.taskNumber} ${task.title}` : t('No task')}</b><small>{[step, working(clone) ? t('Working') : t('Idle'), files, where].filter(Boolean).join(' · ')}</small>{live?.lastAction ? <small className="sc-last">{live.lastAction}</small> : null}</span>
+            <span className="sc-main"><b>{task ? `#${task.taskNumber} ${task.title}` : t('No task')}</b><small>{[aiText(snap as Snapshot, clone as { provider?: string; model?: string; effort?: string }), step, working(clone) ? t('Working') : t('Idle'), files, where].filter(Boolean).join(' · ')}</small>{live?.lastAction ? <small className="sc-last">{live.lastAction}</small> : null}</span>
             <span className="sc-acts"><button type="button" className="btn small" data-open="specialist" data-id={clone.id}>{t`Open`}</button><Act className="btn small danger" title={t`Stop this clone; ${agent.name} takes the task over from here`} job={() => kill(clone.id)}>{t`Kill`}</Act></span></li>
         );
       })}</ul>

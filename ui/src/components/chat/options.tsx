@@ -20,7 +20,7 @@ type Field = typeof FIELDS[number];
 type Mine = Partial<Record<Field, string>> & { sentAt?: number; before?: Partial<Record<Field, string>> };
 type Pick = { provider?: string; modelPicked?: string; mine?: Mine };
 
-const isLocalId = (id?: string) => String(id || '').startsWith('local:');
+export const isLocalId = (id?: string) => String(id || '').startsWith('local:');
 export const sentProvider = (provider: string) => (provider === LOCAL ? 'claude' : provider);
 export const EFFORT_LABEL: Record<string, string> = { low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') };
 export const EFFORT_HINT: Record<string, string> = { low: t('Fast, light thinking'), medium: t('Balanced'), high: t('Thinks longer'), xhigh: t('Thinks a lot longer'), max: t('Longest thinking, slowest') };
@@ -59,7 +59,7 @@ function providerOf(snap: OptionSnap | undefined, run: OptionRun | null | undefi
   return own === 'claude' && isLocalId(run ? run.model : snap?.config?.models?.claude) ? LOCAL : own;
 }
 
-function choicesFor(snap: OptionSnap | undefined, provider: string): Choices {
+export function choicesFor(snap: OptionSnap | undefined, provider: string): Choices {
   const all = snap?.choices || { models: [], efforts: [], modes: [] };
   if (provider !== LOCAL && provider !== 'claude') return all.providers?.[provider] || all;
   const claude = all.providers?.claude || all, local = provider === LOCAL;

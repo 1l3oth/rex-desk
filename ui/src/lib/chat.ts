@@ -182,6 +182,7 @@ export type Interaction = {
   request?: { requestedSchema?: { properties?: Record<string, Field>; required?: string[] }; questions?: { id?: string; question: string; options?: Option[]; multiSelect?: boolean }[]; command?: string; input?: unknown; allowAlways?: boolean };
   answer?: { action?: string; content?: Record<string, unknown> };
   memoryCheck?: { items: MemoryCheckItem[] };
+  clonePlan?: unknown;
 };
 export type Option = { label: string; description?: string };
 export type MemoryCheckItem = { field: string; key: string; noteId: string; kind: string; question?: string; text?: string; full?: string; name?: string; who?: string; check?: string; choices?: string[] };

@@ -42,6 +42,7 @@ import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
 import { PhoneRelay, waitingPage, phoneOffPage } from './phone-relay.js';
 import { PeerFiles, RETRY_REASONS, dataKey, servableFile, openedInside } from './peer-files.js';
 import { handoffPrompt } from './handoff.js';
+import { aiStates, onlyOnClaude } from './clone-ai.js';
 import { cachedTaskImage, cachedTaskMedia } from './images.js';
 import { weeklyReport } from './report.js';
 import { Computer } from './computer.js';
@@ -1556,6 +1557,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (input.action === 'clear') return json(response, 200, sitting.clear(sitter, String(input.entry || '')));
         return json(response, 200, sitting.set(sitter, { on: input.on !== false, agents: Array.isArray(input.agents) ? input.agents : [], projects: Array.isArray(input.projects) ? input.projects : [], runId: String(input.runId || '') }));
       }
+      if (url.pathname === '/api/shadow/ais' && request.method === 'GET') return json(response, 200, { ais: await aiStates(desk), claudeOnly: onlyOnClaude(desk, desk.specialists.get(String(url.searchParams.get('agent') || ''))) });
       if (url.pathname === '/api/shadow/view' && request.method === 'GET') return json(response, 200, await desk.shadow.view(String(url.searchParams.get('agent') || '')));
       if (url.pathname === '/api/shadow/kill' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.kill(String(input.clone || ''), { by: 'you' })); }
       if (url.pathname === '/api/shadow/stop-all' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.stopAll({ agentId: String(input.agent || ''), by: 'you' })); }
