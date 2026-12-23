@@ -3,6 +3,7 @@ import { watchStalls, watchAnswers, openRequests, doing, requestName } from './s
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
+import { prepareNetwork } from './reach.js';
 import { openDefault } from './open-default.js';
 import { saveDownload, showDownload } from './downloads.js';
 import { aiProvider } from './codex.js';
@@ -545,6 +546,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         accountFound = { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
         return json(response, 200, requireAccount ? { found: Boolean(database), ...accountView() } : { found: true, email: signedIn.user?.email || '' });
       }
+      catch (error) { if (!error.reason) throw error; return json(response, 503, { error: error.message, reason: error.reason }); }
       finally { if (done && accountPending === pending) accountPending = null; }
     }
     if (url.pathname === '/api/auth/account-forget') { accountPending?.cancel(); accountPending = null; accountFound = null; return json(response, 200, { ok: true }); }
@@ -1778,6 +1780,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // A failing background job is logged, not fatal: Node would otherwise end the whole server and every agent's chat.
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
   const life = exitLog({ file: path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-alive.json'), version: process.env.REX_DESK_VERSION || '' });
+  prepareNetwork();
   const app = await createApp({ catchUp: true });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
   if (new URL(app.address).port === '4317') {

@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { failReason, reach } from './reach.js';
 
 export const ACCOUNT_API = (process.env.REX_DESK_API || 'https://api.rexdesk.dev').replace(/\/$/, '');
 // The website whose Study page (the courses) is shown inside the app.
@@ -9,12 +10,23 @@ export const STUDY_SITE = new URL(process.env.REX_DESK_SITE || 'https://rexdesk.
 const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px;background:#16181d;color:#e6e8eb">Signed in. You can close this tab and go back to Rex Desk.</body>';
 const BAD_PAGE = '<!doctype html><meta charset="utf-8"><body style="font:18px system-ui;padding:40px">This sign-in is not the one Rex Desk is waiting for. Start it again from Rex Desk.</body>';
 
+const logged = new Map();
+// The first two parts of the path only: a file's name can follow them. The same failure is written once in 10 minutes.
+function logUnreached(method, pathname, reason) {
+  const line = `${method} ${pathname.split(/[/?]/).slice(0, 3).join('/')} ${reason}`;
+  if (Date.now() - (logged.get(line) || 0) < 600000) return;
+  logged.set(line, Date.now()); console.error(`${new Date().toISOString()} Account service not reached: ${line}`);
+}
+
 export async function callAccountApi(fetcher, base, method, pathname, { token, body } = {}) {
   let response;
   try {
-    response = await fetcher(`${base}${pathname}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) });
-  } catch { throw new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'); }
+    response = await reach(() => fetcher(`${base}${pathname}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) }));
+  } catch (error) {
+    const reason = failReason(error); logUnreached(method, pathname, reason);
+    throw Object.assign(new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'), { reason });
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.error?.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: data.error?.code || '' });
   return data;

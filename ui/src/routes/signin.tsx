@@ -18,7 +18,7 @@ const ICON = {
 async function post(path: string, data: unknown) {
   const response = await fetch(`/api${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify(data) });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error ? t(body.error) : t`Request failed (${response.status})`);
+  if (!response.ok) throw Object.assign(new Error(body.error ? t(body.error) : t`Request failed (${response.status})`), { reason: body.reason || '' });
   return body;
 }
 // The server answers in about 20 s with { waiting: true }; ask again, since a Mac webview cuts one long request at about a minute.
@@ -30,8 +30,8 @@ async function waitForBrowserSignIn(path: string, waiting: () => boolean) {
   return null;
 }
 
-type State = { tab: string; error: string; email: string; account: '' | 'waiting' | 'found'; offline: boolean; switching: boolean; provider: string; authUrl: string; busy: string };
-const START: State = { tab: '', error: '', email: '', account: '', offline: false, switching: false, provider: '', authUrl: '', busy: '' };
+type State = { tab: string; error: string; email: string; account: '' | 'waiting' | 'found'; unreached: string; switching: boolean; provider: string; authUrl: string; busy: string };
+const START: State = { tab: '', error: '', email: '', account: '', unreached: '', switching: false, provider: '', authUrl: '', busy: '' };
 
 const Secret = ({ label, name = 'passphrase', complete = 'current-password', focus = false }: { label: string; name?: string; complete?: string; focus?: boolean }) =>
   <label className="st-field"><span>{label}</span><input name={name} type="password" autoComplete={complete} minLength={8} required autoFocus={focus} /></label>;
@@ -62,7 +62,7 @@ function SignIn() {
 
   const startAccount = (provider: string, form?: HTMLFormElement | null) => {
     const email = (form?.elements.namedItem('email') as HTMLInputElement | null)?.value || s.email;
-    set({ provider, authUrl: '', email, account: 'waiting', error: '', offline: false });
+    set({ provider, authUrl: '', email, account: 'waiting', error: '', unreached: '' });
     void (async () => {
       try {
         const { url } = await post('/auth/account-start', { provider }); set({ authUrl: url }); window.open(url, '_blank', 'noopener');
@@ -71,8 +71,8 @@ function SignIn() {
         if (auth.requireAccount) { setAuth({ ...auth, account: found }); set({ account: '' }); }
         else set({ account: 'found', email: email || found?.email || '' });
       } catch (error) {
-        const message = (error as Error).message;
-        if (auth.requireAccount && /could not reach its account service/i.test(message)) set({ account: '', offline: true, error: '' });
+        const { message, reason } = error as Error & { reason?: string };
+        if (auth.requireAccount && reason) set({ account: '', unreached: reason, error: '' });
         else set({ account: '', error: message });
       }
     })();
@@ -111,11 +111,12 @@ function SignIn() {
   if (auth.requireAccount) {
     const account = auth.account;
     let body: React.ReactNode;
-    if (!account && s.offline) {
-      // The account service cannot be reached: a workspace already on this computer still opens with its passphrase.
-      body = <><h2 className="si-title">{t('You are offline')}</h2><p className="si-note">{t('Rex Desk cannot reach its account service. A desk already on this computer opens with its password; sign in to your Rex Desk account again when you are back online.')}</p>
-        <form id="si-form" data-mode="offline" onSubmit={submit}>{known.length ? <><OfflineDesk known={known} /><Secret label={t('Password')} focus /><Stay /><Submit label={t('Open my desk')} /></> : <p className="si-note warn">{t('This computer has no desk yet, so the first sign-in needs the internet.')}</p>}
-          <button type="button" className="btn si-submit" onClick={() => set({ offline: false, error: '' })}>{t('Try the Rex Desk sign-in again')}</button><ErrorLine /></form></>;
+    if (!account && s.unreached) {
+      // The browser finished the sign-in, so the person is online: only Rex Desk's own connection failed.
+      body = <><h2 className="si-title">{t('Rex Desk could not connect')}</h2><p className="si-note">{t('Your browser signed in, but Rex Desk could not reach its account service. Try again first. If it stays like this, a VPN, antivirus or office network on this computer may be blocking Rex Desk.')}</p>
+        <button type="button" className="btn primary si-submit" onClick={() => set({ unreached: '', error: '' })}>{t('Try again')}</button>
+        {known.length ? <form id="si-form" data-mode="offline" onSubmit={submit}><p className="si-note">{t('A desk already on this computer opens with its password.')}</p><OfflineDesk known={known} /><Secret label={t('Password')} /><Stay /><Submit label={t('Open my desk')} /><ErrorLine /></form> : null}
+        <p className="si-foot">{t`If you ask for help, send this code: ${s.unreached}`}</p></>;
     } else if (!account) {
       const waiting = s.account === 'waiting', occupied = auth.occupied && !s.switching;
       const way = (provider: string, icon: React.ReactNode, label: string, primary = false) => <button type="button" className={`btn${primary ? ' primary' : ''} si-way`} data-account data-provider={provider} onClick={() => startAccount(provider)}><span>{icon}</span>{label}</button>;

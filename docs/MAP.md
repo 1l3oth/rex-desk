@@ -81,6 +81,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/headless.js`: starts programs with no console window on Windows
 - `src/stall-watch.js`: logs every freeze over 2 seconds with what the server was doing
 - `src/keep-alive.js`: keeps idle local connections open so agent tool calls are not reset
+- `src/reach.js`: network settings for slow lines and office certificates, why a call failed, one safe retry
 - `src/cut-log.js`: logs every connection the server cuts or that ends before its answer
 - `src/exit-log.js`: logs why the server exits, or that the last one was stopped from outside
 - `src/app-guard.js`: stops agents from harming Rex Desk itself
