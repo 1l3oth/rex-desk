@@ -433,9 +433,9 @@ export class Desk {
     if (at >= 0) { this.store.put('run', runId, { ...run, queued: queued.filter((_, index) => index !== at) }); return { unsent: true, seen: false }; }
     return { unsent: true, seen: this.live.has(runId) || !['queued'].includes(run.state) };
   }
-  expectDelivery(id, { agentId, text }) { this.store.put('delivery', id, { id, agentId, text: String(text || '').trim(), state: 'waiting', runId: '', at: now() }); }
+  expectDelivery(id, { agentId, text, show }) { this.store.put('delivery', id, { id, agentId, text: String(text || '').trim(), state: 'waiting', runId: '', at: now(), ...(show ? { show } : {}) }); }
   forgetDelivery(id) { if (id && this.store.get('delivery', id)) this.store.delete('delivery', id); }
-  setDelivery(id, patch) { const item = this.store.get('delivery', id); if (item) this.store.put('delivery', id, { ...item, ...patch }); }
+  setDelivery(id, patch) { const item = this.store.get('delivery', id); if (!item) return; this.store.put('delivery', id, { ...item, ...patch }); if (patch.state === 'taken' && item.state !== 'taken' && item.show) this.schedules.started(item); }
   waitingDeliveries(run, entries) {
     const agentId = !run || run.roomAgent || run.roomOf || run.teamOf ? '' : run.role === 'coordinator' && run.main ? 'main' : run.role === 'specialist' ? run.specialistId || '' : '';
     if (!agentId) return [];

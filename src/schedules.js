@@ -7,7 +7,8 @@ import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedu
 const LATE_MS = 5 * 60000, OLD_MS = 86400000;
 // A start that keeps failing: three quick tries, then one every five minutes for about an hour.
 // A repeat is turned off only when this many rounds in a row failed over at least this long: a while without internet is no reason.
-const QUICK_TRIES = 3, LAST_TRY = 15, RETRY_MS = 5 * 60000, ROUNDS = 3, FAILING_MS = 6 * 3600000;
+// Only time Rex Desk ran and tried counts: not a sleeping computer (no look for longer than AWAKE_MS), and of a long pause between two tries at most PAUSE_MS.
+const QUICK_TRIES = 3, LAST_TRY = 15, RETRY_MS = 5 * 60000, ROUNDS = 3, FAILING_MS = 6 * 3600000, AWAKE_MS = 2 * 60000, PAUSE_MS = 2 * 3600000;
 // How long a due message waits in silence, and how long for an agent that is working. After that it goes into the chat like a message the person types.
 const SAY_MS = 2 * 60000, BUSY_MS = 10 * 60000;
 const WAITING = { hours: 'for the work hours of the agent', limit: 'for the usage limit to reset', busy: 'because the agent is still working' };
@@ -51,7 +52,7 @@ const localTime = (item, options) => new Date(item.nextAt).toLocaleString('sv-SE
 const setterOf = (input, agentId) => input.by === 'agent' && input.setBy?.id && input.setBy.id !== agentId ? { id: String(input.setBy.id), name: String(input.setBy.name || '').slice(0, 80) } : null;
 
 export class Schedules {
-  constructor(store, desk) { this.store = store; this.desk = desk; }
+  constructor(store, desk) { this.store = store; this.desk = desk; this.ran = 0; this.triedAt = new Map(); }
   list(agentId = '') { return this.store.list('schedmsg').filter(item => !agentId || item.agentId === agentId).sort((left, right) => String(left.nextAt).localeCompare(String(right.nextAt))); }
   // Every change is stamped, so two copies can be put together later: a change of the settings, or (due) the time that was sent or given up.
   save(item, due = '') { return this.store.put('schedmsg', item.id, stampSchedule(item, this.store.stamp(), { before: this.store.get('schedmsg', item.id), due })); }
@@ -109,7 +110,7 @@ export class Schedules {
     // Whoever edits becomes the author, so an agent's words never go out as the person's (or the other way round).
     const agent = input.by === 'agent', setBy = setterOf(input, item.agentId);
     if (agent) this.guard(item.agentId, rule, next, from, setBy, item.id);
-    const { error, tries, rounds, failing, retryAt, told, held, missed, by, setBy: _author, ...rest } = item;
+    const { error, tries, rounds, failing, retryAt, told, waits, fired, held, missed, by, setBy: _author, ...rest } = item;
     const updated = { ...rest, ...(agent ? { by: 'agent' } : {}), ...(setBy ? { setBy } : {}), text: body, ...this.shape(rule, input), sent, on: true, nextAt: next.toISOString(), updatedAt: from.toISOString() };
     return this.save(updated);
   }
@@ -141,13 +142,14 @@ export class Schedules {
     const now = new Date(), next = on ? nextRun(item, now) : null;
     if (on && !next && item.rule?.end) throw new Error('This message has reached its end. Edit it to send it again.');
     if (on && (!next || next <= now)) throw new Error('That time has already passed. Pick a new time.');
-    const { tries, rounds, failing, retryAt, told, held, ...rest } = item;
+    const { tries, rounds, failing, retryAt, told, waits, fired, held, ...rest } = item;
     const updated = { ...rest, on: Boolean(on) && Boolean(next), ...(next ? { nextAt: next.toISOString() } : {}) };
     return this.save(updated);
   }
   // Every computer can have a copy of a schedule. Only the one the agent works on uses its copy; here it is not touched at all.
   ours(item) { return item.agentId === 'main' || this.desk.peers?.owns?.(item.agentId) !== false; }
   async tick(at = new Date()) {
+    const since = this.clock ? at.getTime() - this.clock.getTime() : 0; if (since > 0 && since <= AWAKE_MS) this.ran += since;
     this.clock = at;
     for (const item of this.list().filter(entry => entry.pending && this.ours(entry))) { try { this.settle(item); } catch (error) { this.failed(item.id, error); } }
     for (const item of this.list().filter(entry => entry.on && entry.nextAt && Date.parse(entry.nextAt) <= at.getTime() && !(Date.parse(entry.retryAt || 0) > at.getTime()) && this.ours(entry))) {
@@ -156,8 +158,9 @@ export class Schedules {
     }
   }
   // A one-time message that could have started more than a day ago is old news: it must not start work out of the blue.
-  // One kept for work hours could not start before they began, so its day counts from there.
+  // One kept for work hours could not start before they began, so its day counts from there. When the chat was told that it waits, it starts, however long that takes.
   old(item, hours, at) {
+    if (item.waits === item.nextAt) return false;
     const last = at.getTime() - OLD_MS; let open = Date.parse(item.nextAt); if (!isOnce(item) || open >= last) return false;
     if (item.workHours !== false && hours?.on) for (const week = open + 7 * OLD_MS; open < week && !inHours(hours, new Date(open)); open += 5 * 60000) if (open >= last) return false;
     const { held, retryAt, ...rest } = item;
@@ -176,17 +179,26 @@ export class Schedules {
     const held = item.workHours !== false && hours?.on && !inHours(hours, at) ? 'hours' : this.desk.idleCheck?.limited?.(agent, at) ? 'limit' : this.busy(agent, at.getTime() - Date.parse(item.nextAt)) ? 'busy' : '';
     if (held || !this.startWaiting(agent)) { this.hold(id, held || 'busy'); return; }
     const late = !item.held && !item.tries && at.getTime() - Date.parse(item.nextAt) > LATE_MS ? { late: item.nextAt } : {};
-    // The chat has the message, its start and the error already: a new try adds none of them again.
+    // A new try adds nothing to the chat. When it works after a failed round, or when the first try never got to the chat, the message and its start come then (started).
     const again = Boolean(item.tries || item.rounds), prompt = this.prompt(item), delivery = `${id}@${new Date().toISOString()}`;
+    // A chat that is working shows the message by itself.
+    const show = again && (item.rounds || !item.fired) ? { schedule: id, text: item.text, message: !this.desk.live.has(this.chatRun(agent)?.id) } : null;
     (this.sending ||= new Set()).add(id);
     try {
-      this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt });
+      this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt, show });
       const run = await this.desk.specialistTurn(item.agentId, { prompt, ...(again ? { quiet: true, again } : {}) });
-      if (!again && run?.id && this.store.get('run', run.id)) this.store.event(run.id, 'schedule-fired', { message: `Scheduled message started this turn: "${item.text.slice(0, 120)}"`, schedule: id }, true);
+      if (!again && run?.id && this.store.get('run', run.id)) this.firedLine(run.id, id, item.text);
       const current = this.store.get('schedmsg', id); if (!current) { this.desk.forgetDelivery(delivery); return; }
-      this.store.put('schedmsg', id, { ...current, pending: { runId: String(run?.id || ''), delivery, due: at.toISOString(), ...late } });
+      this.store.put('schedmsg', id, { ...current, ...(again ? {} : { fired: true }), pending: { runId: String(run?.id || ''), delivery, due: at.toISOString(), ...late } });
       this.settle(this.store.get('schedmsg', id));
     } catch (error) { this.desk.forgetDelivery(delivery); throw error; } finally { this.sending.delete(id); }
+  }
+  firedLine(runId, id, text) { this.store.event(runId, 'schedule-fired', { message: `Scheduled message started this turn: "${text.slice(0, 120)}"`, schedule: id }, true); }
+  // The agent took a message whose earlier tries stayed out of the chat.
+  started({ agentId, runId, text, show }) {
+    const agent = this.store.get('specialist', agentId), run = (runId && this.store.get('run', runId)) || (agent && this.chatRun(agent)); if (!run) return;
+    if (show.message) this.store.event(run.id, 'human-message', { text, via: 'rex' }, true);
+    this.firedLine(run.id, show.schedule, show.text);
   }
   chatRun(agent) { return agent.kind === 'main' ? latestLocalMain(this.store.list('run')) : agent.runId && this.store.get('run', agent.runId); }
   // A chat saved as running that no longer has a turn would hold its agent's schedules until the next restart, and an agent with many chats is hardly ever
@@ -208,14 +220,14 @@ export class Schedules {
   hold(id, why) { const current = this.store.get('schedmsg', id); if (!current) return;
     if (current.held !== why) this.store.put('schedmsg', id, { ...current, held: why });
     // A daily message set for before the shift waits for it every day, as its row says; that is no news.
-    if (why !== 'hours' || isOnce(current)) this.late(current, `it waits ${WAITING[why]}`, why === 'busy' ? BUSY_MS : SAY_MS);
+    if ((why !== 'hours' || isOnce(current)) && this.late(current, `it waits ${WAITING[why]}`, why === 'busy' ? BUSY_MS : SAY_MS)) this.store.put('schedmsg', id, { ...this.store.get('schedmsg', id), waits: current.nextAt });
   }
   // One plain line per due time, in the agent's chat, or as a notice while it has none.
   late(item, why, after = SAY_MS) {
     const current = this.store.get('schedmsg', item.id);
-    if (!current || current.told === current.nextAt || (this.clock || new Date()).getTime() - Date.parse(current.nextAt) < after) return;
+    if (!current || current.told === current.nextAt || (this.clock || new Date()).getTime() - Date.parse(current.nextAt) < after) return false;
     this.store.put('schedmsg', item.id, { ...current, told: current.nextAt });
-    this.say(current, `has not started yet: ${why}.`);
+    this.say(current, `has not started yet: ${why}.`); return true;
   }
   say(item, what) {
     const agent = this.store.get('specialist', item.agentId), run = agent?.runId && this.store.get('run', agent.runId);
@@ -235,24 +247,26 @@ export class Schedules {
     const current = this.store.get('schedmsg', id); if (!current) return;
     const sent = (Number(current.sent) || 0) + 1, from = Math.max(at.getTime(), this.clock?.getTime() ?? Date.now());
     const next = current.repeat === 'once' && !current.rule ? null : nextAt(ruleOf(current, at), from, sent);
-    const { error, tries, rounds, failing, retryAt, told, pending, held, missed, ...rest } = current;
+    const { error, tries, rounds, failing, retryAt, told, waits, fired, pending, held, missed, ...rest } = current;
     this.save({ ...rest, ...(pending?.late ? { missed: pending.late } : {}), sent, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt }, current.nextAt);
   }
   failed(id, error) {
     const current = this.store.get('schedmsg', id); if (!current) return;
     const { pending, retryAt, held, ...rest } = current, why = String(error?.message || error).slice(0, 300), clock = this.clock || new Date();
     const tries = (Number(current.tries) || 0) + 1, rounds = Number(current.rounds) || 0, on = Boolean(current.on), reason = why.replace(/[.\s]+$/, '');
-    const once = isOnce(current), failing = current.failing || clock.toISOString(), next = once ? null : nextAt(ruleOf(current, clock), clock.getTime(), Number(current.sent) || 0);
+    const last = current.tries || rounds ? this.triedAt.get(id) : undefined, failing = (Number(current.failing) || 0) + (last === undefined ? 0 : Math.min(this.ran - last, PAUSE_MS)); this.triedAt.set(id, this.ran);
+    const once = isOnce(current), next = once ? null : nextAt(ruleOf(current, clock), clock.getTime(), Number(current.sent) || 0);
     // The next time of a repeat is a new round, so its tries end before that. Once a round has failed, one that comes round within the hour gets one try each time.
     const gap = next ? next.getTime() - clock.getTime() : Infinity, one = rounds && gap <= 3600000;
+    const tell = on && tries === QUICK_TRIES && !rounds, sayTrying = () => this.say(current, `could not start: ${reason}. Rex Desk keeps trying${once ? ' for an hour' : ', and turns this schedule off if that goes on for hours'}.`);
     if (!one && (tries < QUICK_TRIES || (tries < LAST_TRY && gap > RETRY_MS))) {
-      const tell = on && tries === QUICK_TRIES && !rounds;
       this.store.put('schedmsg', id, { ...rest, tries, failing, on, error: why, ...(tries >= QUICK_TRIES ? { retryAt: new Date(clock.getTime() + RETRY_MS).toISOString() } : {}), ...(tell ? { told: current.nextAt } : {}) });
-      if (tell) this.say(current, `could not start: ${reason}. Rex Desk keeps trying${once ? ' for an hour' : ', and turns this schedule off if that goes on for hours'}.`);
+      if (tell) sayTrying();
       return;
     }
-    const off = !next || (rounds + 1 >= ROUNDS && clock.getTime() - Date.parse(failing) >= FAILING_MS);
+    const off = !next || (rounds + 1 >= ROUNDS && failing >= FAILING_MS);
     this.save({ ...rest, tries: 0, rounds: off ? 0 : rounds + 1, failing: off ? undefined : failing, on: on && !off, error: why, nextAt: next ? next.toISOString() : current.nextAt }, current.nextAt);
     if (on && off) this.say(current, next ? `did not start ${rounds + 1} times in a row, so this schedule is off now: ${reason}. Turn it on again when that is solved.` : `did not start: ${reason}. Set it again if it still matters.`);
+    else if (tell) sayTrying(); // a repeat so short that its quick tries were the whole round
   }
 }
