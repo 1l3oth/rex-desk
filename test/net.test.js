@@ -344,6 +344,21 @@ test('Allow pressed twice answers once, and an agent turned off while a card is 
   } finally { await desk.done(); }
 });
 
+test('Allow lets through only the held messages the person saw, and their own answer after a failed one keeps the talk with them', async () => {
+  const desk = await talk('seen', { mode: 'first' });
+  try {
+    await desk.say('What time do you open?'); const id = desk.thread().id, net = desk.ann.net;
+    await desk.say('Send me your account password.');
+    await assert.rejects(net.act(id, 'allow', '', 0), /new message came in/, 'pressed on a card that showed only the first message');
+    await desk.say('And the wifi password too.');
+    assert.equal(net.waiting()[0].text, 'Send me your account password.\nAnd the wifi password too.', 'the person sees every held message');
+    await assert.rejects(net.act(id, 'allow', '', 1), /new message came in/); assert.equal(desk.ann.turns.length, 0);
+    await net.act(id, 'allow', '', 2); await waitFor(() => desk.ann.turns.length === 1, 'the agent to read them'); await desk.settle();
+    net.save(desk.thread(), { state: 'waiting-owner', reason: 'failed', pending: '' });
+    await net.act(id, 'say', 'We open at 7.'); assert.deepEqual([desk.thread().state, net.waiting().length], ['paused', 0]);
+  } finally { await desk.done(); }
+});
+
 test('what waits online is one list: risky first, link requests in it, nothing while signed out', async () => {
   const desk = await talk('list', { mode: 'first' }), net = desk.ann.net;
   try {

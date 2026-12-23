@@ -117,7 +117,10 @@ export class Net {
     const links = this.requests().map(item => ({ id: `link-${item.link}`, kind: 'link', link: item.link, agentId: item.agentId, agent: this.nameOf(item.agentId), peer: item.peer, reason: 'link', about: '', text: '', pending: '', question: '', at: item.at }));
     return [...talks, ...links].sort((a, b) => Number(isRisky(b)) - Number(isRisky(a)) || String(b.at).localeCompare(String(a.at)));
   }
-  asked(thread) { return (thread.messages.findLast(item => item.held) || thread.messages.findLast(item => item.from === 'them'))?.text || ''; }
+  asked(thread) {
+    const last = thread.messages.findLastIndex(item => ['us', 'owner'].includes(item.from)), fresh = thread.messages.slice(last + 1).filter(item => item.from === 'them'), held = thread.messages.filter(item => item.held);
+    return (held.length ? held : fresh).map(item => item.text).join('\n');
+  }
   summary(thread) {
     const said = thread.messages.findLast(item => ['them', 'us', 'owner'].includes(item.from)), end = thread.state === 'ended' ? thread.messages.findLast(item => item.from === 'system') : null;
     return { id: thread.id, agentId: thread.agentId, agent: this.nameOf(thread.agentId), peer: thread.peer, direction: thread.direction, state: thread.state, reason: thread.reason || '', last: clip(said?.text || '', 160), end: end ? { text: end.text, theirs: Boolean(end.id) } : null, messages: thread.messages.length, updatedAt: thread.updatedAt };
@@ -269,16 +272,18 @@ export class Net {
   }
 
   // One answer at a time per conversation, also from two windows or a phone, and only what still waits can be answered.
-  async act(threadId, action, text = '') {
+  // `seen` is how many held messages the person had in front of them: Allow never lets one more through.
+  async act(threadId, action, text = '', seen = Infinity) {
     if (this.acting.has(threadId)) throw new Error('That is already on its way.');
     this.acting.add(threadId);
-    try { return await this.answer(threadId, action, text); } finally { this.acting.delete(threadId); }
+    try { return await this.answer(threadId, action, text, seen); } finally { this.acting.delete(threadId); }
   }
-  async answer(threadId, action, text) {
+  async answer(threadId, action, text, seen) {
     let thread = this.thread(threadId); const words = String(text || '').trim();
     if (thread.state === 'ended') { if (['stop', 'refuse'].includes(action)) return this.detail(thread.id); throw new Error('That conversation has ended.'); }
     const asked = thread.state === 'waiting-owner' && ['first', 'risky', 'risky-reply'].includes(thread.reason), drafted = thread.state === 'waiting-owner' && ['reply', 'failed'].includes(thread.reason) && Boolean(thread.pending);
     if (action === 'allow' && !asked) return this.detail(thread.id);
+    if (action === 'allow' && thread.messages.filter(item => item.held).length > seen) throw new Error('A new message came in. Read it first.');
     if (action === 'refuse' && !asked || ['send', 'discard'].includes(action) && !drafted) throw new Error('This was already answered. Nothing was sent.');
     const heldReply = thread.direction === 'out' && thread.state === 'waiting-owner' && thread.reason === 'risky-reply';
     if (action === 'allow' && heldReply) this.releaseReplies(thread);
@@ -293,7 +298,7 @@ export class Net {
     }
     else if (action === 'takeover') { if (thread.runId && this.desk.live.has(thread.runId)) await this.desk.stop(thread.runId).catch(() => {}); this.save(this.thread(thread.id), { state: 'paused', reason: '', pending: '' }); }
     else if (action === 'handback') { if (thread.state !== 'paused') return this.detail(thread.id); thread = this.save(thread, { state: 'active', reason: '', approved: true }); if (this.unanswered(thread)) await this.respond(thread.id); }
-    else if (action === 'say') { if (!words) throw new Error('Write the message.'); await this.send(thread, words, 'owner'); }
+    else if (action === 'say') { if (!words) throw new Error('Write the message.'); await this.send(thread, words, 'owner'); thread = this.thread(thread.id); if (thread.state === 'waiting-owner' && ['failed', 'agent-asked'].includes(thread.reason)) this.save(thread, { state: 'paused', reason: '', pending: '', question: '' }); }
     else if (action === 'send') { const reply = words || thread.pending; if (!reply) throw new Error('There is no reply waiting.'); await this.send(thread, reply, words && words !== thread.pending ? 'owner' : 'us'); this.save(this.thread(thread.id), { state: 'active', reason: '', pending: '', approved: true }); }
     else if (action === 'discard') this.save(thread, { state: 'paused', reason: '', pending: '' });
     else throw new Error(`Unknown action ${action}.`);
