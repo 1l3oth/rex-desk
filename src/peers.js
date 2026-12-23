@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { HUMAN } from './rooms.js';
 import { keepLines } from './store.js';
 import { effortsFor, modesFor, offeredModel } from './choices.js';
@@ -25,7 +26,7 @@ const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
 const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
-const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
+const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024, MOVE_BYTES = 1024 * 1024;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 // What a chat shared (names, not the files) rides with its copy, so the chat info lists on another computer show every shared
@@ -479,20 +480,50 @@ export class Peers {
       .map(item => Object.fromEntries(Object.entries(item).filter(([, value]) => JSON.stringify(value ?? '').length < 20000)));
     const shared = sharedList(listed);
     const body = JSON.stringify({ slim, events, asks, shared, links }), hash = createHash('sha256').update(body).digest('base64url');
-    if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, shared, links, at: now() });
+    if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) {
+      this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, shared, links, at: now() });
+      // The old key stays until the files are in: a quit before that looks at them again, but never sends this copy twice.
+      this.store.put('copymark', runId, { key: '', files: {}, ...mark, id: runId, hash });
+    }
     this.copied.set(runId, hash);
-    this.sharePictures(events, run.specialistId); const files = this.shareEvidence(runId, run.specialistId, listed, mark?.files || {});
-    if (mark?.key !== key || mark?.hash !== hash || JSON.stringify(mark?.files || {}) !== JSON.stringify(files)) this.store.put('copymark', runId, { id: runId, key, hash, files });
+    return this.shareFiles(runId, async () => {
+      await this.sharePictures(events, run.specialistId);
+      const was = this.store.get('copymark', runId), files = await this.shareEvidence(runId, run.specialistId, listed, was?.files || {});
+      if (!files || !this.stillCopies(runId)) return;
+      if (was?.key !== key || was?.hash !== hash || JSON.stringify(was?.files || {}) !== JSON.stringify(files)) this.store.put('copymark', runId, { id: runId, key, hash, files });
+    });
   }
-  sharePictures(events, agentId = '') {
+  // One look at a chat's files at a time: a change meanwhile asks for one more, with the newest list. Settles when the files are in, and never fails.
+  shareFiles(runId, look) {
+    const looks = this.looks ||= new Map(), open = looks.get(runId);
+    if (open) { open.next = look; return open.done; }
+    const job = { next: look }; looks.set(runId, job);
+    job.done = (async () => {
+      while (job.next) { const run = job.next; job.next = null; try { await run(); } catch { /* the next change looks again */ } }
+      looks.delete(runId);
+    })();
+    return job.done;
+  }
+  // The desk can close, or the chat can go or move to another computer, while a file is read.
+  stillCopies(runId) { return !this.stopped && !this.store.closed && this.copies(this.store.get('run', runId)); }
+  // Looked at and read off this thread: on a busy disk each file is a wait, and a chat can hold hundreds.
+  async fileSize(file) { try { const found = await stat(file); return found.isFile() ? found.size : null; } catch { return null; } }
+  async shareFile(id, file, size, record, wanted = () => !this.stopped && !this.store.closed) {
+    const has = () => this.store.field('chatfile', id, 'size') === size;
+    if (!wanted() || has()) return;
+    const data = (await readFile(file)).toString('base64');
+    if (!wanted() || has()) return;
+    this.store.put('chatfile', id, { id, ...record, size, data, at: now() });
+    this.unmoved = (this.unmoved || 0) + size;
+  }
+  async sharePictures(events, agentId = '') {
     const uploads = path.resolve(this.store.media('uploads')).toLowerCase();
     for (const event of events) {
       for (const match of String(event.text || '').matchAll(/^- (.+)$/gm)) {
         const file = path.resolve(match[1].trim());
-        if (!file.toLowerCase().startsWith(uploads + path.sep) || !existsSync(file)) continue;
-        const id = chatFileId(file), size = statSync(file).size;
-        if (size > PICTURE_BYTES || this.store.field('chatfile', id, 'size') === size) continue;
-        this.store.put('chatfile', id, { id, path: file, name: path.basename(file), size, data: readFileSync(file).toString('base64'), agentId, at: now() });
+        if (!file.toLowerCase().startsWith(uploads + path.sep)) continue;
+        const size = await this.fileSize(file); if (size === null || size > PICTURE_BYTES) continue;
+        await this.shareFile(chatFileId(file), file, size, { path: file, name: path.basename(file), agentId });
       }
     }
   }
@@ -553,16 +584,15 @@ export class Peers {
     });
   }
   // known: the sizes already copied (from the copymark), so the stored picture is not read back only to learn its size.
-  shareEvidence(runId, agentId = '', artifacts = null, known = {}) {
+  async shareEvidence(runId, agentId, artifacts, known = {}) {
     const files = {}, folder = this.store.media('artifacts');
-    for (const artifact of (artifacts || this.store.listBy('artifact', 'runId', runId)).filter(item => PICTURE.test(item.file) || isPageArtifact(item))) {
+    for (const artifact of artifacts.filter(item => PICTURE.test(item.file) || isPageArtifact(item))) {
       const file = path.join(folder, runId, path.basename(artifact.file));
-      if (!existsSync(file)) continue;
-      const id = evidenceId(runId, artifact.file), size = statSync(file).size;
-      if (size > PICTURE_BYTES) continue;
-      files[id] = size;
-      if (known[id] === size || (known[id] === undefined && this.store.field('chatfile', id, 'size') === size)) continue;
-      this.store.put('chatfile', id, { id, path: `evidence:${runId}/${artifact.file}`, name: path.basename(artifact.file), size, data: readFileSync(file).toString('base64'), agentId, at: now() });
+      const size = await this.fileSize(file); if (!this.stillCopies(runId)) return null;
+      if (size === null || size > PICTURE_BYTES) continue;
+      const id = evidenceId(runId, artifact.file); files[id] = size;
+      if (known[id] !== size) await this.shareFile(id, file, size, { path: `evidence:${runId}/${artifact.file}`, name: path.basename(artifact.file), agentId }, () => this.stillCopies(runId));
+      if (this.unmoved > MOVE_BYTES) { this.unmoved = 0; await this.store.mover?.moved(); }
     }
     return files;
   }
@@ -599,7 +629,7 @@ export class Peers {
       for (const runId of runs) {
         await new Promise(resolve => setTimeout(resolve, 50));
         if (this.stopped) return;
-        try { this.copyChat(runId, byRun.get(runId) || []); } catch {}
+        try { await this.copyChat(runId, byRun.get(runId) || []); } catch {}
       }
     })();
   }

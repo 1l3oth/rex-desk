@@ -131,7 +131,7 @@ test('a personal chat with an agent on another computer is read and written thro
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   carry(a, b, ['specialist', 'chatcopy']);
   const shown = b.desk.snapshot().runs.find(run => run.id === runId);
@@ -146,7 +146,7 @@ test('a personal chat with an agent on another computer is read and written thro
   await waitFor(() => a.turns.some(turn => /How is the shop today/.test(turn.prompt)));
   await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId); carry(a, b, ['chatcopy']);
+  await a.desk.peers.copyChat(runId); carry(a, b, ['chatcopy']);
   const after = b.desk.peers.chatCopy(runId);
   assert.ok(after.events.some(event => /How is the shop today/.test(event.text || '')), 'the person\'s message is in the chat on both computers');
   await assert.rejects(() => b.desk.peers.chatAction(after, 'publish', {}), /Open this chat on .* to do that/);
@@ -166,7 +166,7 @@ test('the same message to an agent on another computer is sent once, and its cha
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   for (let index = 0; index < 5; index++) a.desk.store.event(runId, 'human-message', { text: 'Introduce yourself.' }, true);
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const events = a.desk.store.get('chatcopy', runId).events;
   assert.equal(events.filter(event => event.text === 'Introduce yourself.').length, 1);
 });
@@ -179,7 +179,7 @@ test('a question an agent on another computer is waiting on shows here and is an
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   const answered = a.desk.ask(runId, { kind: 'approval', method: 'approval', title: 'Restart Rex Desk?', request: { command: 'restart' } });
   await waitFor(() => a.desk.store.list('interaction').some(item => item.runId === runId && item.state === 'pending'));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   carry(a, b, ['specialist', 'chatcopy']);
   const ask = b.desk.snapshot().interactions.find(item => item.runId === runId);
@@ -199,7 +199,7 @@ test('a picture attached in a chat on another computer shows here too', async ()
   await a.desk.specialistTurn(dara.id, { prompt: `Look at this.\n\nAttached files (read them from these paths):\n- ${picture}` });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   b.desk.peers.applyAll(['specialist', 'chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   const shown = b.desk.peers.chatPicture(picture);
   assert.deepEqual([...shown.data], [137, 80, 78, 71, 1, 2, 3]);
@@ -212,7 +212,7 @@ test('a file attached here for an agent on another computer is saved there, and 
   await a.desk.specialistTurn(dara.id, { prompt: 'Hello' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   carry(a, b, ['specialist', 'chatcopy']);
   const folder = path.join(b.desk.store.directory, 'uploads', '7a1e2c3a-1111-4222-8333-444455556666'); mkdirSync(folder, { recursive: true });
@@ -235,7 +235,7 @@ test('a screenshot an agent on another computer saved as evidence shows here too
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   const folder = a.desk.evidence.directory(runId); writeFileSync(path.join(folder, 'proof.png'), Buffer.from([137, 80, 78, 71, 5]));
   a.desk.evidence.attach(runId, 'proof.png', 'Proof', 'image/png');
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   b.desk.peers.applyAll(['chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   assert.deepEqual([...b.desk.peers.evidencePicture(runId, 'proof.png').data], [137, 80, 78, 71, 5]);
 });
@@ -294,7 +294,7 @@ test('a page an agent on another computer shared is unpacked here when opened', 
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   const folder = a.desk.evidence.directory(runId); writeFileSync(path.join(folder, 'explain.html'), '<!doctype html><h1>How it works</h1>');
   a.desk.evidence.attach(runId, 'explain.html', 'How it works', 'text/html');
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   b.desk.peers.applyAll(['chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   assert.equal(b.desk.peers.evidencePicture(runId, 'explain.html'), null, 'it is not a picture');
   assert.equal(b.desk.peers.restoreEvidence(runId, 'explain.html'), true, 'but the page came with the chat and is written here');
@@ -557,17 +557,17 @@ test('a restart does not rewrite chat copies that did not change: the copymark s
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId, []);
+  await a.desk.peers.copyChat(runId, []);
   assert.ok(a.desk.store.get('chatcopy', runId), 'the first sweep copies the chat');
   assert.ok(a.desk.store.get('copymark', runId)?.key, 'and marks what it copied');
   assert.equal(a.desk.store.isPrivate('copymark', a.desk.store.get('copymark', runId)), true, 'the mark stays on this computer');
   a.desk.peers.copied = new Map();
   const writes = [], put = a.desk.store.put.bind(a.desk.store);
   a.desk.store.put = (kind, ...rest) => { writes.push(kind); return put(kind, ...rest); };
-  a.desk.peers.copyChat(runId, []);
+  await a.desk.peers.copyChat(runId, []);
   assert.deepEqual(writes, [], 'the sweep after a restart writes nothing for an unchanged chat');
   a.desk.store.event(runId, 'human-message', { text: 'One more thing.' }, true);
-  a.desk.peers.copyChat(runId, []);
+  await a.desk.peers.copyChat(runId, []);
   assert.ok(writes.includes('chatcopy'), 'a new message is copied');
   assert.ok(a.desk.peers.chatCopy?.(runId) || a.desk.store.get('chatcopy', runId).events.some(event => /One more thing/.test(event.text || '')));
 });
@@ -584,7 +584,7 @@ test('messages from the other computer while the agent is mid-turn all reach it,
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   carry(a, b, ['specialist', 'chatcopy']);
   await a.desk.resume(runId, { prompt: 'Work on the shop.' });
@@ -613,7 +613,7 @@ test('a message whose shared row was uploaded late, behind the read cursor, is s
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   b.desk.peers.applyAll(['specialist', 'chatcopy'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'resume', { prompt: 'Relay did not answer now' });
   const late = b.desk.store.list('peercmd').map(value => ({ kind: 'peercmd', id: value.id, deleted: false, value, v: value._v }));

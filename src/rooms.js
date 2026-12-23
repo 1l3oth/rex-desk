@@ -197,7 +197,7 @@ export class Rooms {
     const seq = this.room(roomId).seq + 1;
     const message = { id: randomUUID(), roomId, seq, threadId: parent ? (parent.threadId || parent.id) : '', replyTo, from, text: body, to: paused ? targets.filter(target => target === HUMAN) : (targets.length ? targets : [HUMAN]),
       tasks: this.tasksIn(body), hops, paused, at: now(), ...(instruction ? { instruction: String(instruction).slice(0, 4000) } : {}), ...(telegramSender ? { telegram: { agentId: telegramSender.agentId, groupId: String(telegramSender.groupId), messageId: String(telegramSender.messageId) } } : {}) };
-    if (from.type === 'human') try { this.desk.peers?.sharePictures([{ text: body }]); } catch { /* a file that cannot be read stays here */ }
+    const files = from.type === 'human' ? this.desk.peers?.sharePictures([{ text: body }]).catch(() => { /* a file that cannot be read stays here */ }) : null;
     this.store.put('room', roomId, { ...this.room(roomId), seq }); this.store.put('roommsg', message.id, message);
     if (telegramSender?.messageId) {
       const mapping = { id: `${telegramSender.agentId}:${telegramSender.groupId}:${telegramSender.messageId}`, roomId, roomMessageId: message.id, agentId: telegramSender.agentId, groupId: String(telegramSender.groupId), telegramMessageId: String(telegramSender.messageId), at: now() };
@@ -212,6 +212,7 @@ export class Rooms {
     if (fromAgentId && room.away?.on && room.away.every === 'auto' && fromAgentId === this.lead(room)) { const next = /next check-?in:?\s*(\d{1,3})\s*(h|hour|min)/i.exec(body); if (next) this.store.put('room', roomId, { ...this.room(roomId), away: { ...this.room(roomId).away, nextMinutes: Math.min(240, Math.max(5, Number(next[1]) * (/^h/i.test(next[2]) ? 60 : 1))) } }); }
     if (!fromAgentId && !system && !telegramSender && room.away?.on && !body.startsWith('/')) void this.endAway(roomId, { back: true }).catch(error => this.store.event('', 'room-error', { roomId, message: error.message }, true));
     else await this.deliver(room, message);
+    await files;
     return { id: message.id, seq, delivered: message.to, paused };
   }
   system(roomId, text) {

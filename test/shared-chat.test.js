@@ -228,7 +228,7 @@ test('a file attached on one computer gets its own copy on the other, and an age
   const { a, b, records } = account();
   const folder = '5b0f5c1e-8d4a-4c55-9a3e-2f7d1c9e4b21', sent = path.join(a.store.media('uploads'), folder, 'bug.png');
   mkdirSync(path.dirname(sent), { recursive: true }); writeFileSync(sent, Buffer.from('picture bytes'));
-  a.desk.peers.sharePictures([{ text: `Look at this\n- ${sent}` }]);
+  await a.desk.peers.sharePictures([{ text: `Look at this\n- ${sent}` }]);
   records(b, a);
   const copy = path.join(b.store.media('uploads'), folder, 'bug.png');
   assert.equal(readFileSync(copy, 'utf8'), 'picture bytes', 'saved on the receiving computer as soon as it arrives');
@@ -429,7 +429,7 @@ test('an agent waits for a file attached on the other computer before it starts,
   const windows = (...parts) => parts.join(String.fromCharCode(92));
   const other = windows('F:', 'daraboth', 'Rex Desk', 'uploads', folder, 'late.png'), copy = path.join(b.store.media('uploads'), folder, 'late.png');
   const waiting = b.desk.peers.arrivedFiles(`Look\n- ${other}`, { wait: 3000, step: 20 });
-  setTimeout(() => { a.desk.peers.sharePictures([{ text: `Look\n- ${sent}` }]); records(b, a); }, 100);
+  setTimeout(async () => { await a.desk.peers.sharePictures([{ text: `Look\n- ${sent}` }]); records(b, a); }, 100);
   assert.equal(await waiting, `Look\n- ${copy}`, 'started only once the file was here, with the local copy');
   const gone = windows('F:', 'nowhere', 'uploads', '0e1d2c3b-4a59-4687-9a8b-7c6d5e4f3a21', 'gone.png');
   assert.equal(await b.desk.peers.arrivedFiles(`- ${gone}`, { wait: 60, step: 20 }), `- ${gone} (this file did not arrive from the other computer)`);

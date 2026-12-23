@@ -69,3 +69,16 @@ test('when the worker ends, the desk moves the log itself again', async () => {
     assert.ok(await until(() => db.prepare('PRAGMA wal_autocheckpoint').get().wal_autocheckpoint === 1000));
   } finally { db.close(); gone(dir); }
 });
+
+test('whoever writes a lot can ask for the log to be moved now, and an ask ends when the desk closes', async () => {
+  const dir = folder(), store = new Store(dir), file = path.join(dir, 'desk.sqlite');
+  store.moveLogElsewhere({ every: 600000, calm: 600000 });
+  for (let round = 1; round <= 2; round++) {
+    const before = statSync(file).size;
+    store.put('note', `n${round}`, { id: `n${round}`, text: 'x'.repeat(500000) });
+    assert.equal(statSync(file).size, before, 'still in the log only');
+    await store.mover.moved();
+    assert.ok(statSync(file).size > before + 400000, 'moved because it was asked, not by the clock');
+  }
+  const { mover } = store, asked = mover.moved(); store.close(); await asked; await mover.moved(); gone(dir);
+});
