@@ -67,7 +67,8 @@ export class UploadQueue {
     this.unread = Number(this.get('SELECT size FROM cloud_queue WHERE sequence=0').get()?.size || 0); this.since = top ? Date.now() : 0;
   }
   mark(at) { this.unread = at; this.get("INSERT INTO cloud_queue(sequence,destination,size) VALUES(0,'',?) ON CONFLICT(sequence) DO UPDATE SET size=excluded.size").run(at); }
-  note(sequence, destination, { lane, kind, run, mark, v }, size) { this.get('INSERT INTO cloud_queue(sequence,destination,lane,kind,run,size,mark,v) VALUES(?,?,?,?,?,?,?,?)').run(sequence, destination, lane, kind, run, size, mark, v); }
+  // The number is that of the change itself, so a line already under it is a leftover of one that is gone: it is replaced.
+  note(sequence, destination, { lane, kind, run, mark, v }, size) { this.get('INSERT OR REPLACE INTO cloud_queue(sequence,destination,lane,kind,run,size,mark,v) VALUES(?,?,?,?,?,?,?,?)').run(sequence, destination, lane, kind, run, size, mark, v); }
   forget(sequence) { this.get('DELETE FROM cloud_outbox WHERE sequence=?').run(sequence); this.get('DELETE FROM cloud_queue WHERE sequence=?').run(sequence); }
   write(work) { const own = !this.db.isTransaction; if (own) this.db.exec('BEGIN IMMEDIATE'); try { work(); if (own) this.db.exec('COMMIT'); } catch (error) { if (own) this.db.exec('ROLLBACK'); throw error; } }
   add(destination, sql, args) {

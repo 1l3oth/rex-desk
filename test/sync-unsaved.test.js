@@ -5,6 +5,7 @@ import { copyFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { Store, savesLater } from '../src/store.js';
+import { Desk } from '../src/coordinator.js';
 import { Peers } from '../src/peers.js';
 import { TursoSync } from '../src/turso.js';
 import { fakeTurso } from './fake-cloud.js';
@@ -116,11 +117,10 @@ test('while saving fails the cloud is read less and less often, the desk answers
 });
 
 const stampOf = step => `${Date.now().toString(36).padStart(9, '0')}.000${step}.other`;
-// The upload queue here already has a line under the number the next change gets.
+// A table of this computer refuses the change, as a number that is already taken does.
 function clash(store) {
-  const next = Number(store.db.prepare("SELECT seq FROM sqlite_sequence WHERE name='cloud_outbox'").get()?.seq || 0) + 1, add = store.db.prepare("INSERT OR IGNORE INTO cloud_queue(sequence,destination) VALUES(?,'somewhere else')");
-  for (let step = 0; step < 50; step++) add.run(next + step);
-  return () => store.db.exec("DELETE FROM cloud_queue WHERE destination='somewhere else'");
+  const queue = store.cloud.queue; queue.note = () => { throw Object.assign(new Error('UNIQUE constraint failed: cloud_queue.sequence'), { code: 'ERR_SQLITE_ERROR', errcode: 1555 }); };
+  return () => { delete queue.note; };
 }
 
 test('a clash in the upload queue of this computer loses no record: the packet fails and comes again', async t => {
@@ -156,4 +156,44 @@ test('one damaged record that comes through the cloud and the direct link is log
   b.peers.desk.rooms.tasksIn = () => { throw new TypeError('text.match is not a function'); };
   await b.peers.applyAll([{ kind: 'roommsg', id: 'm-odd', v, value }], { cloud: true }); await b.peers.applyAll([{ kind: 'roommsg', id: 'm-odd', value }]);
   assert.equal(logged(b.store).length, 1);
+});
+
+const MIN = 60000, told = store => store.events('', { visible: false, limit: 500 }).filter(event => /your other computers/i.test(event.message || '')).map(event => event.message);
+const stuck = [['the disk is full', fullDisk, /drive \w: is full|disk is full/], ['the database is locked', lock, /virus scanner or a backup/], ['its own table is in the way', clash, /UNIQUE constraint/]];
+for (const [name, stop, why] of stuck) test(`saving that keeps failing while ${name} is said once in plain words, and once when it works again`, async t => {
+  const { a, b } = await twoComputers(t), clock = t.mock.method(Date, 'now'), start = Date.now(), printed = t.mock.method(console, 'error', () => {}); let at = start; clock.mock.mockImplementation(() => at);
+  a.store.put('pin', 'big', { id: 'big', text: 'x'.repeat(60000) }); await a.store.cloud.flush(); await b.store.cloud.flush();
+  const free = stop(b.store), lines = () => [...told(b.store), ...printed.mock.calls.map(call => String(call.arguments[0])).filter(line => /your other computers/.test(line))];
+  for (at = start; at < start + 4 * MIN; at += MIN) assert.equal(await b.peers.pullTurso(), false);
+  assert.deepEqual(lines(), [], 'a short one is not worth a message');
+  for (; at < start + 30 * MIN; at += MIN) await b.peers.pullTurso();
+  assert.equal(new Set(lines().map(line => line.replace(/^\S+Z /, '').replaceAll('**', ''))).size, 1); assert.ok(told(b.store).length <= 1 && printed.mock.calls.length <= 1); assert.match(lines()[0], why);
+  free(); at += MIN; assert.equal(await b.peers.pullTurso(), true); at += MIN; await b.peers.pullTurso();
+  assert.equal(b.store.get('pin', 'big').text.length, 60000);
+  const said = told(b.store); assert.equal(said.length, 2, said.join('\n')); assert.match(said[0], /not been coming in since .*cannot save them/); assert.match(said[1], /Saving works again/);
+});
+
+test('small changes that still fit do not hide that a big one cannot be saved', async t => {
+  const store = new Store(temporary('unsaved-small')), { peers } = deskOf(store), full = () => Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 }); t.after(() => store.close());
+  const notice = peers.unsavedNotice, start = Date.now();
+  for (let at = start; at <= start + 6 * MIN; at += MIN) { notice.failed('shared', full(), at); notice.saved('chat', at, at); }
+  assert.equal(told(store).length, 1); notice.saved('shared', start + 6 * MIN, start + 7 * MIN); assert.equal(told(store).length, 1, 'a read that began before the last failure does not end it');
+  notice.saved('shared', start + 7 * MIN, start + 7 * MIN + 1); assert.equal(told(store).length, 2);
+  for (const at of [20, 60, 100]) notice.failed('shared', full(), start + at * MIN); assert.equal(told(store).length, 2, 'single failures far apart are not one stretch');
+});
+
+test('a stretch that was told goes on after a restart, and only on this computer', async t => {
+  const directory = temporary('unsaved-restart'), full = Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 }), start = Date.now(); let store = new Store(directory);
+  for (const at of [0, 5]) deskNotice(store).failed('shared', full, start + at * MIN); assert.equal(told(store).length, 1);
+  store.close(); store = new Store(directory); t.after(() => store.close());
+  for (const at of [6, 12]) deskNotice(store).failed('shared', full, start + at * MIN); assert.equal(told(store).length, 1);
+  deskNotice(store).saved('shared', start + 60 * MIN, start + 60 * MIN); assert.equal(told(store).length, 2);
+  store.put('meta', 'sync-unsaved', { node: 'other', since: start, parts: ['shared'] }); notices.delete(store); deskNotice(store).saved('shared', start + 61 * MIN, start + 61 * MIN); assert.equal(told(store).length, 2);
+});
+const notices = new Map(), deskNotice = store => notices.get(store) || (notices.set(store, deskOf(store).peers.unsavedNotice), notices.get(store));
+
+test('the line goes to the chat of the main agent when there is one', () => {
+  const store = new Store(temporary('unsaved-main')); store.put('run', 'main-1', { id: 'main-1', role: 'coordinator', main: true });
+  assert.equal(Desk.prototype.tellMain.call({ store }, 'Hello', { syncUnsaved: true }), true);
+  assert.deepEqual(store.events('main-1', { visible: true }).map(event => [event.kind, event.text]), [['message', 'Hello']]); store.close();
 });

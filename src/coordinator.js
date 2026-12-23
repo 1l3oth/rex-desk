@@ -314,10 +314,9 @@ export class Desk {
     this.agentBrowser = new AgentBrowser(this); this.evidence.agentBrowser = () => this.agentBrowser;
     this.agentReach = new AgentReach(this);
     if (store.cloud) store.cloud.onSpace = (level, space) => {
-      const main = this.store.list('run').filter(run => run.role === 'coordinator' && run.main && run.computer === thisComputer()).at(-1) || this.store.list('run').filter(run => run.role === 'coordinator' && run.main).at(-1);
       const mb = bytes => Math.round(bytes / 1024 ** 2), gb = bytes => (bytes / 1024 ** 3).toFixed(bytes >= 1024 ** 3 ? 1 : 2);
       const text = level === 'still' ? `**Your cloud backup has not moved for ${space.minutes} minutes** (${space.waiting} changes wait). Nothing is lost: everything is on this computer, and it keeps trying by itself. Until it moves, your other computers do not see the newest changes from here. You can follow it in Settings, Account and backup.` : level === 'database' ? `**Your chats and settings take more cloud space than your plan has** (${mb(space.database.used)} of ${mb(space.database.limit)} MB). Nothing is lost: everything stays on this computer too. To make room, choose how long to keep chat history in Settings, Storage. Until then the cloud may be slow or stop taking new changes.` : level >= 95 ? `**Your cloud space is almost full** (${gb(space.files.used)} of ${gb(space.files.limit)} GB). Chats and changes keep syncing; new files wait here until there is room. Add 5 GB on rexdesk.app/pricing, or delete big files you no longer need.` : `**Your cloud space is 80% full** (${gb(space.files.used)} of ${gb(space.files.limit)} GB). Nothing to do yet; when it fills up, new files wait on this computer. You can add 5 GB on rexdesk.app/pricing.`;
-      if (main) this.store.event(main.id, 'message', { text, cloudSpace: level }, true);
+      this.tellMain(text, { cloudSpace: level });
     };
     this.projectRules = new ProjectRules(this);
     this.chatSplits = new ChatSplits(this);
@@ -327,6 +326,12 @@ export class Desk {
     this.worktreeRoot = path.join(workFolder('', store.directory), 'worktrees');
     mkdirSync(this.worktreeRoot, { recursive: true });
     mkdirSync(path.join(store.directory, 'coordinator'), { recursive: true });
+  }
+  // What the person must know about the app itself goes to the chat of the main agent on this computer. False when there is none yet.
+  tellMain(text, more = {}) {
+    const mains = this.store.list('run').filter(run => run.role === 'coordinator' && run.main), main = mains.filter(run => run.computer === thisComputer()).at(-1) || mains.at(-1);
+    if (main) this.store.event(main.id, 'message', { text, ...more }, true);
+    return Boolean(main);
   }
   run(runId) { const run = this.store.get('run', runId); if (!run) throw new Error('Run not found.'); return run; }
   task(taskId) { const task = this.store.get('task', taskId); if (!task) throw new Error('Task not found.'); return task; }

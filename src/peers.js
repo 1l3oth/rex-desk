@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync,
 import { link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { HUMAN } from './rooms.js';
 import { keepLines, savesLater } from './store.js';
+import { UnsavedNotice } from './unsaved-notice.js';
 import { effortsFor, modesFor, offeredModel } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
@@ -49,7 +50,7 @@ const cleanUrl = value => { const text = String(value || '').trim().replace(/\/+
 
 export class Peers {
   constructor(desk, { transport, tailscale } = {}) {
-    this.desk = desk; this.store = desk.store; this.live = new Map(); this.timers = new Map(); this.notes = new Map();
+    this.desk = desk; this.store = desk.store; this.live = new Map(); this.timers = new Map(); this.notes = new Map(); this.unsavedNotice = new UnsavedNotice(this);
     this.transport = transport || ((peer, method, route, data) => this.http(peer, method, route, data));
     this.https = new PhoneHttps({ store: this.store, port: () => this.port, ...(tailscale ? { run: tailscale } : {}), onAddress: url => { this.secure = url; } });
   }
@@ -158,18 +159,20 @@ export class Peers {
   async pullFrom(peer) {
     doing('sync: reading another computer');
     if (!peer) return;
+    const start = Date.now();
     const settings = this.settings(), merged = Boolean(settings.notesMerged?.[peer.id]);
     let cursor = settings.cursors?.[peer.id] || 0, filesCursor = merged ? settings.files?.[peer.id] || 0 : 0, page;
     try {
       do {
         page = await this.transport(peer, 'GET', `/api/peer/pull?since=${cursor}&files=${filesCursor}`);
         if (page.node?.id && peer.id && page.node.id !== peer.id) throw new Error('A different computer answers at that address now.');
-        await this.applyAll(page.changes || []); this.applyFiles(page.files || []);
+        await this.applyAll(page.changes || [], { part: peer.id }); this.applyFiles(page.files || []);
         cursor = page.cursor; filesCursor = page.filesCursor || filesCursor;
       } while (page.more);
       const fresh = this.settings();
       this.store.put('peers', 'main', { ...fresh, cursors: { ...fresh.cursors, [peer.id]: cursor }, files: { ...fresh.files, [peer.id]: filesCursor }, notesMerged: { ...fresh.notesMerged, [peer.id]: true },
         peers: fresh.peers.map(item => item.id === peer.id ? { ...item, name: page.node?.name || item.name, lastSeen: now(), error: '' } : item) });
+      this.unsavedNotice.saved(peer.id, start);
       const was = this.online(peer.id);
       this.live.set(peer.id, { at: Date.now(), ...page.live });
       if (!was) this.store.emit('change', { kind: 'peers' });
@@ -185,7 +188,7 @@ export class Peers {
   applyAll(changes, options) {
     const damaged = changes.filter(change => change.damaged); if (damaged.length) changes = changes.filter(change => !change.damaged);
     for (const change of changes) { this.store.sawStamp(change.v); this.store.sawStamp(change.value?._v); }
-    const job = (this.applying || Promise.resolve()).then(async () => { await this.applyPacket(changes, options); for (const change of damaged) this.leaveOut(change); }); this.applying = job.catch(error => { if (savesLater(error)) this.unsaved = true; });
+    const job = (this.applying || Promise.resolve()).then(async () => { await this.applyPacket(changes, options); for (const change of damaged) this.leaveOut(change); }); this.applying = job.catch(error => { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed(options?.part || 'shared', error); } });
     return job;
   }
   // A record that can never be saved does not hold up the others: it is left out and written down once, also after a restart.
@@ -205,7 +208,7 @@ export class Peers {
       const total = this.store.applyChatEvents(rows, { damaged: row => { damaged.push(row); } });
       for (const row of damaged) this.leaveOut({ kind: 'chat', id: row.uid, v: row.v });
       return total;
-    } catch (error) { if (savesLater(error)) this.unsaved = true; throw error; }
+    } catch (error) { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed('chat', error); } throw error; }
   }
   // While saving fails, each look at the same place waits longer, up to a minute.
   saveWait(part) {
@@ -424,18 +427,19 @@ export class Peers {
   // The shared cursor skips a row uploaded minutes after it was stamped, so messages to this computer are looked for again.
   async sweepCommands() {
     if (!this.store.cloud?.ready || !this.store.cloud.pullCommands) return 0;
-    const back = this.swept ? SWEEP_BACK_MS : STALE_CHAT_MS, since = (Date.now() - back).toString(36).padStart(9, '0');
+    const start = Date.now(), back = this.swept ? SWEEP_BACK_MS : STALE_CHAT_MS, since = (Date.now() - back).toString(36).padStart(9, '0');
     const rows = await this.store.cloud.pullCommands(since);
     if (!Array.isArray(rows)) return 0;
     const missing = rows.filter(row => row.value?.target === this.self.id && !row.value.done && !this.store.get('peercmd', row.id)?.done);
-    if (missing.length) await this.applyAll(missing);
-    this.swept = true;
+    if (missing.length) await this.applyAll(missing, { part: 'commands' });
+    this.unsavedNotice.saved('commands', start); this.swept = true;
     return missing.length;
   }
   pendingCommands() { for (const command of byTime(this.store.list('peercmd').filter(item => !item.done && item.target === this.self.id))) void this.runCommand(command); }
 
   async pullChats({ from = '', after = '', overlap = 120000 } = {}) {
     if (!this.store.cloud?.ready || !this.store.cloud.pullChat) return false;
+    const start = Date.now();
     const settings = step('sync chat: read peer settings', () => this.settings()), again = settings.chatNode !== this.self.id || settings.chatRead !== 2;
     let since = again ? '' : String(settings.chatAt || ''), newest = since, total = 0; const read = String(settings.chatAt || '');
     const safety = overlap > 0, going = safety && !again && settings.chatDeepFrom ? String(settings.chatDeepFrom) : '';
@@ -456,10 +460,11 @@ export class Peers {
       newest = last > newest ? last : newest; since = last;
       if (count < 500) { finished = true; break; }
     }
-    const start = after || from, through = !deep && finished && start && settings.chatDeepFrom && start <= String(settings.chatDeepFrom);
+    const begin = after || from, through = !deep && finished && begin && settings.chatDeepFrom && begin <= String(settings.chatDeepFrom);
     const look = deep && !finished ? { chatDeepFrom: since } : again || deep || through ? { chatDeepAt: Date.now(), chatDeepFrom: '' } : {};
     const calm = safety ? { chatSettled: newest && Date.now() >= (parseInt(newest.split('.')[0], 36) || 0) + overlap + SETTLE_MS ? newest : '' } : {};
     if (again || deep || newest !== String(settings.chatAt || '') || (safety && calm.chatSettled !== String(settings.chatSettled || ''))) step('sync chat: save read position', () => this.save({ chatAt: newest, chatNode: this.self.id, chatRead: 2, ...look, ...calm }));
+    if (finished) this.unsavedNotice.saved('chat', start);
     return finished ? { done: true, total } : { done: false, next: since, total };
   }
   pushChats() {
@@ -478,6 +483,7 @@ export class Peers {
 
   async pullTurso({ from = '', after = '', overlap = 120000 } = {}) {
     if (!this.store.cloud?.ready) return false;
+    const start = Date.now();
     const settings = step('sync shared: read peer settings', () => this.settings()), again = settings.tursoNode !== this.self.id, at = again ? 0 : settings.tursoAt || 0;
     const settled = overlap > 0 && !again && at > 0 && Boolean(settings.tursoSettled) && (parseInt(String(settings.tursoSettled).split('.')[0], 36) || 0) === at;
     let since = settled ? String(settings.tursoSettled) : `${Math.max(0, at - overlap).toString(36).padStart(9, '0')}`, newest = at, newestV = settled ? since : '';
@@ -498,6 +504,7 @@ export class Peers {
       }
       const calm = overlap > 0 ? { tursoSettled: newestV && Date.now() >= (parseInt(newestV.split('.')[0], 36) || 0) + overlap + SETTLE_MS ? newestV : '' } : {};
       if (again || newest > at || (overlap > 0 && calm.tursoSettled !== String(settings.tursoSettled || ''))) step('sync shared: save read position', () => this.save({ tursoAt: newest, tursoNode: this.self.id, ...calm }));
+      if (finished) this.unsavedNotice.saved('shared', start);
       return finished ? true : { done: false, next: since };
     } catch { return false; }
   }

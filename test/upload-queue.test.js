@@ -224,3 +224,15 @@ test('chats and settings over their cloud space are told once, in plain words', 
   const look = async value => { used = value; d.cloud.spaceAt = 0; await d.cloud.checkSpace(); }; await look(2611); await look(2700); await look(500); await look(900); assert.deepEqual(heard, [['database', 2611], ['database', 900]]);
   d.cloud.fail(new Error('SQL write operations are forbidden (writes are blocked, do you need to upgrade your plan?)')); assert.equal(d.cloud.state, 'full'); assert.match(d.cloud.error, /cloud space is full/);
 });
+
+test('a leftover line under the number of a new change is replaced, and nothing that waits is lost', async t => {
+  let down = false; const d = await desk(t, () => (down ? 'fetch failed' : '')); down = true;
+  put(d, 'before'); await d.cloud.flush(); const waited = d.waiting(), next = Number(d.store.db.prepare("SELECT seq FROM sqlite_sequence WHERE name='cloud_outbox'").get().seq) + 1;
+  const add = d.store.db.prepare("INSERT INTO cloud_queue(sequence,destination,lane,kind,run,size,mark,v,tries,held,done,top) VALUES(?,?,'events','run','r',1,'old','',5,?,1,9)");
+  for (let step = 0; step < 6; step++) add.run(next + step, step % 2 ? URL_ : 'somewhere else', Date.now() + 3600000);
+  for (const id of ['one', 'two', 'three']) put(d, id);
+  assert.equal(d.waiting(), waited + 6, 'all of them wait');
+  assert.equal(d.store.db.prepare('SELECT COUNT(*) AS n FROM cloud_outbox o LEFT JOIN cloud_queue q ON q.sequence=o.sequence AND q.destination=o.destination AND q.tries IS NULL AND q.mark IS NOT NULL WHERE q.sequence IS NULL').get().n, 0, 'each change has a line of its own');
+  down = false; await d.cloud.flush(); assert.equal(d.waiting(), 0);
+  for (const id of ['before', 'one', 'two', 'three']) assert.equal(d.value(id)?.title, id);
+});
