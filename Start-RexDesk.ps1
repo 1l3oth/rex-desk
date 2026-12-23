@@ -14,6 +14,8 @@ if (-not $rexRunning) {
     $rexLocal = Join-Path $rexProject '.local'
     New-Item -ItemType Directory -Path $rexLocal -Force | Out-Null
     $rexNode = (Get-Command node -ErrorAction Stop).Source
+    $rexWarning = & $rexNode (Join-Path $rexProject 'src/node-version.js')
+    if ($rexWarning) { Write-Warning "$rexWarning" }
     # Created through WMI so the server is not part of this window's job: closing the terminal or agent session that ran
     # this script must not end Rex Desk with it.
     # This launcher runs a checkout as the everyday Rex Desk, so it keeps the real address (4317); npm start is development (4318).

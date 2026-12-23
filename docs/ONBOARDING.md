@@ -12,7 +12,7 @@ Pick the path that fits you:
 | You need | Why |
 |---|---|
 | Windows 10 or 11 | Rex Desk is built and tested on Windows. The Flow/Morningmate Tomcat preview and Orca support are Windows only. |
-| [Node.js 24 or newer](https://nodejs.org) | Runs Rex Desk. |
+| [Node.js 24, or 26.15.1 or newer](https://nodejs.org) | Runs Rex Desk. Node.js 26 before 26.15.1 has a security hole. |
 | [Git](https://git-scm.com) | Each run works in its own Git worktree. |
 | Claude Code, signed in | The coding agents. Rex Desk uses the sign-in you already have. |
 | [GitHub CLI](https://cli.github.com) (`gh`), signed in | Cloning, forking, and draft pull requests. |

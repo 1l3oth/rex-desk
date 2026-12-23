@@ -3,6 +3,7 @@ import { watchStalls, watchAnswers, openRequests, doing, requestName } from './s
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
+import { nodeAdvice, unsafeNode } from './node-version.js';
 import { prepareNetwork } from './reach.js';
 import { openDefault } from './open-default.js';
 import { saveDownload, showDownload } from './downloads.js';
@@ -1799,6 +1800,7 @@ async function startReplacement(port) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  if (unsafeNode()) console.error(`Warning: ${nodeAdvice()} Rex Desk starts anyway.`);
   // A failing background job is logged, not fatal: Node would otherwise end the whole server and every agent's chat.
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
   const life = exitLog({ file: path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-alive.json'), version: process.env.REX_DESK_VERSION || '' });

@@ -99,7 +99,7 @@ Rex Desk works fine without it. Cloud backup copies your workspace to a private 
 
 ## Run from source
 
-You need Node.js 24 or newer and Git.
+You need Git and Node.js 24, or 26.15.1 or newer (Node.js 26 before 26.15.1 has a security hole).
 
 ```bash
 git clone https://github.com/1l3oth/rex-desk.git
