@@ -16,6 +16,8 @@
 .ctl:focus-visible, .ctl-seg button:focus-visible, .ctl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ctl.main { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .ctl.main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); color: var(--accent-ink); }
+.ctl.main.danger { background: var(--bad); color: var(--bad-ink); }
+.ctl.main.danger:hover { background: color-mix(in srgb, var(--bad) 88%, var(--ink)); color: var(--bad-ink); }
 .ctl.main svg, .ctl.set svg, .ctl.icon svg { color: inherit; }
 .ctl.text { padding: 0 8px; background: none; color: var(--muted); }
 .ctl.text:hover { background: var(--ctl-fill); color: var(--ink); }
@@ -51,6 +53,8 @@ button.ctl-field { cursor: pointer; white-space: nowrap; }
 :root[data-theme=dark] .ctl-menu { box-shadow: 0 14px 28px -12px var(--bg); }
 .ctl-menu.sub { width: 220px; }
 .ctl-menu.short { width: 220px; }
+.ctl-pops.from-left { flex-direction: row; }
+.ctl-pops.from-left > .ctl-menu { max-height: var(--room, 70vh); }
 .ctl-row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 32px; margin: 0; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: inherit; font-weight: 400; text-align: left; cursor: pointer; }
 .ctl-row:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--ctl-fill); outline-offset: -2px; }
 .ctl-row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }

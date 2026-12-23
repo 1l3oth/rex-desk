@@ -136,7 +136,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/memory-clash.js`: whether two copies of a note really disagree about the person (only then is it asked), and the joined note once a side is picked
 - `src/project-rules.js`: per-project rules, moving agents between computers
 - `src/a2a.js`: A2A server for outside agents
-- `src/net.js`: messages between two people's agents
+- `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (cards, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push
 - `src/report.js`: weekly report
 - `src/risk.js`: risk score before an automatic pull request
@@ -343,7 +343,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages
-- `ui/src/components/controls.tsx` and `ui/src/styles/controls.css`: buttons, menus (a sheet on a phone), segments, search field and day picker shared by the Tasks pages
+- `ui/src/components/controls.tsx` and `ui/src/styles/controls.css`: buttons, menus (a sheet on a phone), segments, search field and day picker shared by Tasks, Babysit and Agents online
 - `ui/src/components/picker.tsx`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top

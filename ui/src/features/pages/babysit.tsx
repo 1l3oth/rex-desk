@@ -40,7 +40,7 @@ const STAYS: Record<string, () => string> = { 'push or release': () => t('Publis
 const FIXED: [RegExp, (part: string) => string][] = [
   [/^Tried (\d+) times on the same problem/, gaveUp],
   [/^It is about (.+), which stays with you/, limit => STAYS[limit]?.() || t('It needs you now.')],
-  [/^It asked you itself$/, () => t('It asked you itself')],
+  [/^It asked you itself$/, () => t('It asked you directly, so I left it to you.')],
   [/^Needs the person\.$/, () => t('It needs you now.')],
   [/ made no decision on it in (\d+) minutes\.$/, minutes => t`I did not decide in ${minutes} minutes, so it needs you.`],
   [/^The babysitter chat could not start/, () => t('I could not start, so this waits for you.')],
@@ -65,6 +65,12 @@ function More({ list, few, children }: { list: number; few: number; children: (c
   return <>{children(all ? list : few)}{!all && list > few ? <div className="bby-more"><button type="button" className="ctl text" onClick={() => setAll(true)}>{t`Show ${list - few} more`}</button></div> : null}</>;
 }
 
+// An agent and its clones are one name with a count here: the full task titles are in the list below.
+const watchedNames = (rows: Row[]) => {
+  const names = [...new Set(rows.map(row => row.name))].map(name => ({ name, own: rows.some(row => row.name === name && !row.clone), clones: rows.filter(row => row.name === name && row.clone).length }));
+  return names.sort((a, b) => Number(a.clones > 0) - Number(b.clones > 0)).map(({ name, own, clones }) => !clones ? name
+    : own ? (clones === 1 ? t`${name} with 1 clone` : t`${name} with ${clones} clones`) : clones === 1 ? t`1 clone of ${name}` : t`${clones} clones of ${name}`);
+};
 function Top({ data }: { data: Page }) {
   const { sitters, agents, left } = data, one = sitters.length === 1, answered = sitters.reduce((sum, item) => sum + item.answered, 0);
   const learn = sitters.flatMap(item => item.learning), waiting = learn.filter(item => item.waiting), asks = waiting.reduce((sum, item) => sum + item.waiting, 0);
@@ -73,7 +79,7 @@ function Top({ data }: { data: Page }) {
   const did = answered === 1 ? t('I answered 1 question for you.') : answered ? t`I answered ${answered} questions for you.` : agents.length === 1 ? t('I am watching 1 agent.') : t`I am watching ${agents.length} agents.`;
   const rest = left.length === 1 ? t('1 is left for you.') : left.length ? t`${left.length} are left for you.` : answered || data.log.length ? t('Nothing is left for you.') : t('Nothing to answer yet.');
   const stuck = new Set(data.blockers.map(item => item.agentId)).size, held = stuck === 1 ? t('1 is stuck.') : stuck ? t`${stuck} are stuck.` : '';
-  const watching = (sitter: Sitter) => { const mine = agents.filter(item => (item as Row & { sitter?: string }).sitter === sitter.id).map(inText); return mine.length ? t`${sitter.name} is watching ${nameList(mine)}.` : t`${sitter.name} is watching nobody right now.`; };
+  const watching = (sitter: Sitter) => { const mine = agents.filter(item => (item as Row & { sitter?: string }).sitter === sitter.id); return mine.length ? t`${sitter.name} is watching ${nameList(watchedNames(mine))}.` : t`${sitter.name} is watching nobody right now.`; };
   const about = first ? t('Nothing is saved yet about how you want it handled. Until you answer, its agents ask you as before.') : !answered && !left.length && !data.log.length && one ? t('Each answer shows here with the rule I used. Publishing, money, deleting, sign-ins and product choices still come to you.') : '';
   const ask = waiting[0] ? <button type="button" className="ctl main" onClick={() => nav.open?.('inbox', waiting[0].asks[0] || '')}>{asks === 1 ? t('Answer 1 question') : t`Answer ${asks} questions`}</button> : null;
   return <>

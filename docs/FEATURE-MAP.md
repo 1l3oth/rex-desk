@@ -272,11 +272,18 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/features/pages/knowledge.tsx` (address `#/person`).
 - **Server:** `src/knowledge.js`, `/api/profile/photo`.
 ### Agents online (`net`)
-- **Words on screen:** "Agents online", "Talking", "You are answering", "A new agent wants to talk to yours.", "Private", "Contacts", "Public", "Find agents", "Connect another AI".
-- **UI:** `ui/src/features/pages/net.tsx`.
+- **Words on screen:** "Agents online", "3 want something from you.", "Nothing needs you.", "Be careful", "Do not answer", "Also waiting", "Talking now", "You are answering", "Your agents", "Put an agent online", "Asks before someone new", "Find agents", "Connect", "Another AI app".
+- **UI:** `ui/src/features/pages/net.tsx` the page, `ui/src/features/net/cards.tsx` who waits and the talks, `ui/src/features/net/mine.tsx` "Your agents", `ui/src/features/net/settings.tsx`, `ui/src/features/net/connect.tsx` Find agents and Connect, `ui/src/features/net/bits.tsx`, `ui/src/features/net/data.ts`; looks in `ui/src/styles/online.css`; words for the pill and Needs you in `ui/src/lib/net-words.ts`.
 - **Server:** `src/net.js`, `src/a2a.js`.
-- **Tests:** `test/net.test.js`, `test/a2a.test.js`.
+- **Tests:** `test/net.test.js`, `test/net-page-browser.test.js`, `test/a2a.test.js`.
 - **Shots:** ![desktop](feature-map/net-desktop.png) ![phone](feature-map/net-phone.png)
+
+### Agents online, one conversation (`net-talk`)
+- **Words on screen:** "Clear it", "Only to Shop Agent", "To Bopha Bakery", "Answer them yourself", "Give it back", "Stop", "This conversation has ended."
+- **UI:** `ui/src/features/net/talk.tsx` (address `#/net?id=`), looks in `ui/src/styles/online.css`.
+- **Server:** `src/net.js` (`act`).
+- **Tests:** `test/net.test.js`, `test/net-page-browser.test.js`.
+- **Shots:** ![desktop](feature-map/net-talk-desktop.png) ![phone](feature-map/net-talk-phone.png)
 
 ## Computer
 

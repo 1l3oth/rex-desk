@@ -59,6 +59,7 @@ export function useAskForm(item: { id: string; request?: unknown }) {
     feedback: () => questions.filter(({ key }) => latest.current.picks[key]?.length && latest.current.notes[key]).map(({ key, field }) => questions.length > 1 ? `${field.title || key}: ${latest.current.notes[key]}` : latest.current.notes[key]).join('\n'),
     answerOf: (key: string) => answerIn(draft, key),
     typed,
-    missing: () => questions.findIndex(question => question.required && !answerIn(latest.current, question.key)),
+    // The first question that has to be answered before this goes out. Agents often leave out that a choice is required: a yes (approval) still never goes without it.
+    missing: (approval = false) => questions.findIndex(({ key, field, required }) => (required || approval && !field.multiSelect && (field.type === 'boolean' || Boolean((field.options || field.enum || []).length))) && !answerIn(latest.current, key)),
   };
 }

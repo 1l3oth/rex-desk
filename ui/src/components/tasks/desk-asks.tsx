@@ -115,9 +115,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     form.setFiles(key, inside.files); give('decline', feedback ? { feedback } : {}, from, [...form.files(), ...others.flatMap(other => other.files)]);
   };
   const finish = (decision: string, from?: HTMLElement | null) => {
-    // Agents often leave out that a choice is required: a yes still never goes without it.
-    const answers = form.typed(), choice = approval ? questions.findIndex(({ key, field }) => !field.multiSelect && (field.type === 'boolean' || optionsOf(field).length) && !(key in answers)) : -1;
-    const missing = [form.missing(), choice].filter(at => at >= 0).sort((a, b) => a - b)[0] ?? -1; if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
+    const missing = form.missing(approval); if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
     const feedback = form.feedback(); give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, form.files(), form.filesOf(key));
   };
   const number = isNumber(field), asksWords = field.type !== 'boolean' && !optionsOf(field).length;
@@ -261,6 +259,10 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
     const how = mcp.elsewhere ? `${t`Agents cannot use ${name} until you sign in again.`} ${t('Finish sign-in on the computer running Rex Desk.')}` : t`Agents cannot use ${name} until you sign in again. Rex Desk opens your browser and does the rest. Do this on the computer that runs Rex Desk.`;
     const again = async () => { if (busy) return; setBusy(true); try { const { url } = await api<{ url: string }>('/mcp-sign-in/start', { method: 'POST', data: { name: mcp.name } }); window.open(url, '_blank', 'noopener'); } catch (error) { say((error as Error).message, true); } finally { setBusy(false); } };
     return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), note: t('The sign-in page opens next'), press: () => void again() }]} />;
+  }
+  if (entry.net) {
+    const { net } = entry;
+    return <Sheet {...sheet} more={net.kind === 'talk' && net.text && net.reason !== 'agent-asked' ? <q>{net.text}</q> : null} tiles={[{ key: 'open', yes: true, label: t('Open'), note: t('You answer it on Agents online'), press: () => open('net', net.kind === 'talk' ? net.id : '') }]} />;
   }
   if (entry.wake) {
     const path = `/rooms/x/wakes/${entry.wake.id}`;
