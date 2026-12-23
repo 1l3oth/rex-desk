@@ -86,22 +86,24 @@ export class Storage {
     if (!this.cache) { try { const saved = JSON.parse(readFileSync(kept, 'utf8')); if (saved?.data?.usage) this.cache = { at: 0, data: saved.data }; } catch {} }
     const count = () => {
       if (this.counting) return this.counting;
+      const { forgotten } = this;
       this.counting = this.run('summary', { now: Date.now() }).then(data => {
-        this.cache = { at: Date.now(), data };
+        // Something went while this was counted: it is shown, and counted again.
+        this.cache = { at: this.forgotten === forgotten ? Date.now() : 0, data };
         try { writeFileSync(kept, JSON.stringify({ at: new Date().toISOString(), data })); } catch {}
         return data;
       }).finally(() => { this.counting = null; });
       return this.counting;
     };
     let data = null;
-    if (this.cache && !fresh) { data = this.cache.data; if (Date.now() - this.cache.at > FRESH_MS) count().catch(() => {}); }
+    if (this.cache && !fresh) { data = this.cache.data; if (!this.clearing && Date.now() - this.cache.at > FRESH_MS) count().catch(() => {}); }
     else if (wait) data = await count();
     else count().catch(() => {});
     if (findDuplicates) { const twins = await this.run('duplicates'); this.twins = { bytes: twins.reduce((sum, item) => sum + item.size, 0), count: twins.length }; }
     const suggestions = (data?.suggestions || []).map(item => item.id === 'duplicates' && this.twins ? { ...item, ...this.twins } : item);
-    return { usage: data?.usage || null, suggestions, places: this.places().map(({ id, label, directory }) => ({ id, label, directory })), counting: Boolean(this.counting) };
+    return { usage: data?.usage || null, suggestions, places: this.places().map(({ id, label, directory }) => ({ id, label, directory })), counting: Boolean(this.counting), clearing: Boolean(this.clearing), cleared: this.cleared || null };
   }
-  forget() { if (this.cache) this.cache.at = 0; this.twins = null; }
+  forget() { this.forgotten = (this.forgotten || 0) + 1; if (this.cache) this.cache.at = 0; this.twins = null; }
   async usage() { return this.run('usage'); }
   async suggestions({ findDuplicates = true } = {}) { return (await this.run('summary', { now: Date.now(), findDuplicates })).suggestions; }
 
@@ -161,7 +163,13 @@ export class Storage {
     const before = this.cache?.data?.usage?.total ?? (await this.usage()).total;
     let freed = 0, kept = 0, running = false;
     if (id === 'raw-output') {
-      this.clearing ||= this.dropRawOutput(now).finally(() => { this.clearing = null; if (!this.store.closed) this.forget(); });
+      if (!this.clearing) {
+        this.cleared = null;
+        this.clearing = this.dropRawOutput(now).then(result => {
+          this.cleared = result; const item = this.cache?.data?.suggestions?.find(one => one.id === id); if (item) Object.assign(item, { bytes: 0, count: 0 });
+          return result;
+        }).finally(() => { this.clearing = null; if (!this.store.closed) this.forget(); });
+      }
       let timer, done; try { done = await Promise.race([this.clearing, new Promise(resolve => { timer = setTimeout(resolve, answerMs, null); })]); } finally { clearTimeout(timer); }
       if (done) ({ freed, kept } = done); else running = true;
     }

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { chromium } from 'playwright';
+import { createApp } from '../src/server.js';
 import { Store } from '../src/store.js';
 import { Storage } from '../src/storage.js';
 import { temporary } from './helpers.js';
@@ -58,4 +60,24 @@ test('when the old output cannot be read, the click says so instead of saying it
 test('on a very big desk the click gets its answer and the work goes on; a second click joins it', async () => {
   const { store, storage } = filled(400), first = await storage.clean('raw-output', Date.now(), { answerMs: 30 }); assert.equal(first.running, true); assert.ok(count(store.db, "kind='agent-raw'") > 0);
   const work = storage.clearing, second = await storage.clean('raw-output'); assert.ok(work); assert.equal(second.running, false); assert.ok(second.freed > 5e6); assert.equal(count(store.db, "kind='agent-raw'"), 0); assert.equal(storage.clearing, null); store.close();
+});
+
+test('a size counted while the output went is not kept as the new one', async () => {
+  const { store, storage } = filled(50), total = 5; let count; storage.runHere = () => new Promise(resolve => { count = () => resolve({ usage: { total }, suggestions: [{ id: 'raw-output', bytes: 1e6, count: 50 }] }); });
+  void storage.summary({ wait: false }); storage.forget(); count(); await new Promise(resolve => { setImmediate(resolve); });
+  const next = await storage.summary({ wait: false }); assert.equal(next.usage.total, total); assert.equal(next.counting, true, 'it is counted again'); count(); await new Promise(resolve => { setImmediate(resolve); });
+  assert.equal((await storage.summary({ wait: false })).counting, false); store.close();
+});
+
+const noPages = !existsSync(new URL('../public/app/index.html', import.meta.url)) && 'npm run build:ui first';
+test('the Storage page asks with Delete, says Clearing now, and shows how it ended and the new size by itself', { skip: noPages }, async t => {
+  const app = await createApp({ dataDirectory: temporary('raw-page'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
+  const { store } = app, { storage } = app.desk, clean = storage.clean.bind(storage); let end; store.saveConfig({ ...store.config(), tourDismissed: true });
+  store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)').run('r', 'agent-raw', 0, JSON.stringify({ text: 'x'.repeat(200000) }), at(60), 'one');
+  storage.clean = id => clean(id, Date.now(), { answerMs: 50 }); storage.dropRawOutput = () => new Promise(resolve => { end = () => { store.db.exec("DELETE FROM events WHERE kind='agent-raw'"); resolve({ freed: 0, kept: 2 * 1024 * 1024 }); }; });
+  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } }); await page.goto(`${app.address}/#/settings`); await page.locator('[data-st-section=storage]').click({ timeout: 60000 });
+  const item = page.locator('.sg-clean').first(), button = item.locator('button'); await page.locator('[data-sg=clean][data-id=raw-output]:not([disabled])').click({ timeout: 30000 });
+  assert.equal(await page.locator('[data-confirm=yes]').innerText(), 'Delete'); await page.locator('[data-confirm=yes]').click();
+  await item.getByText('Clearing now…').waitFor({ timeout: 10000 }); assert.equal(await button.isDisabled(), true); end();
+  await item.getByText('Cleared. Rex Desk keeps this 2.0 MB of your disk').waitFor({ timeout: 15000 }); assert.equal(await item.locator('.sg-clean-size').innerText(), 'Nothing'); assert.equal(await button.isDisabled(), true);
 });
