@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skip, at, desk, open, sendNow, settle, asks, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, two, tile, LANGS, SIZES, speak, place } from './tasks-page.js';
+import { skip, at, agents, desk, open, sendNow, settle, asks, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, two, tile, LANGS, SIZES, speak, place } from './tasks-page.js';
 
 test('Needs you: words typed on an early step of an approval have a Next button, on a computer and at phone size, in every language', { skip }, async t => {
   const request = { requestedSchema: { properties: { version: { type: 'string', title: 'Which version?' }, where: { type: 'string', title: 'Where?', options: [{ label: 'Site' }, { label: 'Shop' }] } }, required: ['version', 'where'] } };
