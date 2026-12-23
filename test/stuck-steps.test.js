@@ -303,7 +303,7 @@ test('a guard stop reads Stopped in the profile, the sidebar and the phone chat 
   assert.match(chat, /const isOnline = \(agent: any\) => onNet\(agent\.id, agent\.status, stopped\(agent\)\);/);
   assert.equal(chat.match(/<WithDot dot=\{dotOf\(agent\)\}>/g)?.length, 2, 'the computer and the phone list use it');
   assert.match(chat, /const sub = isStopped \? \[t\('Stopped'\), cloneWords\(agent\), where\]/, 'the sidebar line');
-  assert.match(chat, /\[stopped\(agent\) \? t\('Stopped'\) : agent\.status\?\.state === 'idle' && cloneWords\(agent\) \? '' : statusText\(agent\.status\?\.label\) \|\| t\('Idle'\), cloneWords\(agent\),/, 'the phone chat list');
+  assert.match(chat, /\[stopped\(agent\) \? t\('Stopped'\) : agent\.status\?\.state === 'idle' && cloneWords\(agent\) \? '' : isOnline\(agent\) && !agent\.status\?\.watching \? t\('Online'\) : statusText\(agent\.status\?\.label\) \|\| t\('Idle'\), cloneWords\(agent\),/, 'the phone chat list');
   assert.match(chat, /const stopped = guardStopped\(run\);/, 'the profile header');
   for (const item of ["id: 'handoff'", "id: 'add'", "id: 'window'"]) assert.ok(chat.includes(item), `${item} is in the head's More menu`);
 });
