@@ -1060,6 +1060,8 @@ export class Desk {
           }
           if (kind === 'request-resolved') this.resolveNativeRequest(runId, data.requestId);
           if (kind === 'agent-result') data = { ...data, ...(data.tokens ? { usage: data.tokens } : {}), paidByApi: data.billedToApiKey === true };
+          // What a turn that only shortens the chat says is not the agent getting on with its work (see quietSince in babysit.js).
+          if (kind === 'agent-text' && this.store.get('run', runId)?.compactTurn) data = { ...data, compacting: true };
           const eventId = this.store.event(runId, kind, data, ['agent-text', 'agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'agent-result', 'app-message'].includes(kind));
           if (kind === 'agent-text' && !reading) this.store.emit('partial', { runId, text: String(data.text || ''), done: true, eventId });
           if (kind === 'agent-text') this.streamToRoom(runId, data.text);

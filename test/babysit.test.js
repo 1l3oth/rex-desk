@@ -440,10 +440,12 @@ test('No idle event while a turn of the agent runs, also in a room, or once its 
     desk.babysit.checkIdle(); assert.equal(told(), 0, 'it only just stopped in the room');
     store.delete('run', 'room-app');
     const handed = { id: 'handed-1', managerId: manager.id, workerId: app.id, workerName: 'App', title: 'Coupon', deskTaskId: task.id, createdAt: '2026-01-01T00:00:00.000Z' };
-    store.put('team-task', 'handed-1', { ...handed, state: 'done' });
+    store.put('team-task', 'handed-1', { ...handed, state: 'done', endedAt: new Date(Date.now() - 24 * 60000).toISOString() });
     desk.babysit.queues.clear(); desk.babysit.checkIdle(); assert.equal(told(), 0, 'the handed task is done');
+    store.event(app.chat, 'agent-text', { text: 'Not enough to shorten.', compacting: true }, true); desk.patchRun(app.chat, { compactTurn: undefined });
+    desk.babysit.checkIdle(Date.now() + 25 * 60000); assert.equal(told(), 0, 'shortening the chat is not work on the task');
     store.put('team-task', 'handed-2', { ...handed, id: 'handed-2', state: 'working', createdAt: '2026-01-02T00:00:00.000Z' });
-    desk.babysit.checkIdle(); assert.equal(told(), 1, 'handed again and quiet');
+    desk.babysit.checkIdle(Date.now() + 25 * 60000); assert.equal(told(), 1, 'handed again and quiet');
     store.put('run', app.chat, { ...store.get('run', app.chat), state: 'running' });
     await wait(40);
     assert.equal(turns.filter(turn => /idle\. No progress/.test(turn.prompt)).length, 0, 'it works again before the event was sent');
@@ -459,6 +461,8 @@ test('A manager at its usage limit is not asked until it is back, then once; wha
     const question = ask(desk, web, 'Which icon set should the menu use?');
     for (let minute = 0; minute < 5; minute++) { desk.babysit.checkMinute(); await wait(15); }
     assert.equal(sent(), 0, 'nothing is sent while it cannot answer'); assert.ok(store.get('run', manager.chat).resumeAt, 'and its own wait stays');
+    limit(new Date(Date.now() - 1000).toISOString()); desk.babysit.checkMinute(); await wait(15);
+    assert.equal(sent(), 0, 'its own cut-off work goes first'); assert.ok(store.get('run', manager.chat).resumeAt);
     limit('');
     for (let minute = 0; minute < 3; minute++) { desk.babysit.checkMinute(); await wait(15); }
     assert.equal(sent(), 1, 'one message once it is back'); assert.match(turns.at(-1).prompt, /icon set/); assert.match(turns.at(-1).prompt, /No progress/);
@@ -470,5 +474,29 @@ test('A manager at its usage limit is not asked until it is back, then once; wha
     assert.equal(desk.babysit.log(manager.id).filter(entry => entry.ref === `interaction:${late}`).length, 1); assert.equal(desk.babysit.holds(store.get('interaction', late)) && store.get('interaction', late).heldBy, '', 'back in Needs you');
     limit(''); desk.babysit.checkMinute(); await wait(30);
     assert.equal(sent(), 1, 'the manager is not asked about what already went to the person');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('An agent that picks its task up again after a handoff was done, and then gets stuck, is reported once', async () => {
+  const { store, desk, manager, app } = setup();
+  try {
+    watchShop(desk, manager); const task = await quiet(desk, store, app);
+    store.put('team-task', 'handed-1', { id: 'handed-1', managerId: manager.id, workerId: app.id, workerName: 'App', title: 'Coupon', deskTaskId: task.id, state: 'done', createdAt: '2026-01-01T00:00:00.000Z', endedAt: new Date(Date.now() - 500 * 60000).toISOString() });
+    for (let minute = 0; minute < 5; minute++) desk.babysit.checkIdle();
+    assert.equal(desk.babysit.pending(manager.id).filter(event => event.event === 'idle').length, 1);
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('Only the chats that can hold the last word are searched for it, and shortening an idle chat does not start a new quiet period', async () => {
+  const { store, desk, app } = setup();
+  try {
+    const at = minutes => new Date(Date.now() - minutes * 60000).toISOString(), read = [], lastEvent = store.lastEvent.bind(store);
+    store.lastEvent = (runId, ...rest) => { read.push(runId); return lastEvent(runId, ...rest); };
+    store.event(app.chat, 'agent-text', { text: 'Half done.' }, true); desk.patchRun(app.chat, { endedAt: at(0) });
+    for (let index = 0; index < 20; index++) store.put('run', `old-${index}`, { id: `old-${index}`, role: 'specialist', specialistId: app.id, state: 'finished', createdAt: at(9000 + index), updatedAt: at(8000 + index) });
+    const agent = store.get('specialist', app.id), since = desk.babysit.quietSince(desk.babysit.runsOf(agent));
+    assert.ok(since > Date.parse(at(1))); assert.deepEqual([...new Set(read)], [app.chat]);
+    await wait(20); store.event(app.chat, 'agent-text', { text: 'Not enough messages to compact.', compacting: true }, true); desk.patchRun(app.chat, { compactTurn: undefined });
+    assert.equal(desk.babysit.quietSince(desk.babysit.runsOf(agent)), since);
   } finally { await desk.shutdown(); store.close(); }
 });

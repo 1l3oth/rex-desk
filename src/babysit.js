@@ -218,24 +218,29 @@ export class Babysit {
       const runs = this.runsOf(agent, all); if (runs.some(run => this.turnOn(run))) continue;
       const last = Math.max(...runs.map(run => Date.parse(run.updatedAt || run.createdAt || 0) || 0));
       if (at - last < this.idleMs) continue;
-      const task = this.tasksOf(agent).find(item => !this.handedDone(agent, item)); if (!task) continue;
-      this.observe(agent.id, { event: 'idle', ref: `idle:${agent.id}:${this.quietSince(runs)}`, text: `No progress for ${Math.round((at - last) / 60000)} minutes on "${task.title}".`, taskId: task.id });
+      const since = this.quietSince(runs), task = this.tasksOf(agent).find(item => !this.handedDone(agent, item, since)); if (!task) continue;
+      this.observe(agent.id, { event: 'idle', ref: `idle:${agent.id}:${since}`, text: `No progress for ${Math.round((at - last) / 60000)} minutes on "${task.title}".`, taskId: task.id });
     }
   }
   runsOf(agent, all = this.store.list('run')) { return all.filter(run => run.id === agent.runId || run.specialistId === agent.id || run.roomAgent === agent.id); }
   turnOn(run) { return Boolean(this.desk.live?.has(run.id) || ['queued', 'starting', 'running', 'verifying'].includes(run.state)); }
   // The last thing the agent said or did names the quiet period: updatedAt also moves for housekeeping, like shortening an idle chat.
-  // Read again only when the run changed: the search goes back through the whole chat.
+  // A chat untouched since the newest word found cannot hold a newer one, so old chats are not searched. A chat is read again only when it changed.
   quietSince(runs) {
-    return Math.max(...runs.map(run => {
-      const mark = run.updatedAt || run.createdAt || '', kept = this.spoke.get(run.id); if (kept?.mark === mark) return kept.at;
-      const at = Math.max(Date.parse(run.createdAt || 0) || 0, ...['agent-text', 'agent-tool'].map(kind => Date.parse(this.store.lastEvent(run.id, kind)?.createdAt || 0) || 0));
-      this.spoke.set(run.id, { mark, at }); return at;
-    }));
+    let since = 0;
+    for (const [at, run] of runs.map(run => [Date.parse(run.updatedAt || run.createdAt || 0) || 0, run]).sort(([left], [right]) => right - left)) {
+      if (at <= since) break;
+      let kept = this.spoke.get(run.id);
+      if (kept?.mark !== at) this.spoke.set(run.id, kept = { mark: at, at: Math.max(Date.parse(run.createdAt || 0) || 0, ...['agent-text', 'agent-tool'].map(kind => Date.parse(this.store.lastEvent(run.id, kind, event => !event.compacting)?.createdAt || 0) || 0)) });
+      since = Math.max(since, kept.at);
+    }
+    return since;
   }
-  handedDone(agent, task) {
+  // Done only until the agent works again: it may pick the same task up without a new handoff, and get stuck on it.
+  handedDone(agent, task, since) {
     const handed = this.store.list('team-task').filter(item => item.workerId === agent.id && [item.deskTaskId, item.boardTaskId].includes(task.id));
-    return handed.sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt))).at(-1)?.state === 'done';
+    const last = handed.sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt))).at(-1);
+    return last?.state === 'done' && Date.parse(last.endedAt || 0) >= since;
   }
   // An idle event is over once its agent works again.
   worksAgain(event) { const agent = event.event === 'idle' && this.agent(event.agent); return Boolean(agent) && this.runsOf(agent).some(run => this.turnOn(run)); }
@@ -285,8 +290,9 @@ export class Babysit {
     this.store.put('babysit', sitterId, { ...record, open: [...(record.open || []).filter(item => Date.now() - Date.parse(item.at) < 86400000), ...events.map(event => held ? { ...event, unsent: true } : event)].slice(-60) });
     return held ? null : this.send(sitterId, events);
   }
-  // At its usage limit the babysitter cannot answer, and a new message would only end its own wait early.
-  atLimit(record) { const run = record?.runId && this.store.get('run', record.runId); return Boolean(run) && !this.turnOn(run) && Date.parse(run.resumeAt || 0) > Date.now(); }
+  // At its usage limit the babysitter cannot answer, and a new message would only end its own wait early. The wait is over when resumeTick
+  // clears resumeAt, not when that time has come: a message sent in between would drop the work it was cut off in.
+  atLimit(record) { const run = record?.runId && this.store.get('run', record.runId); return Boolean(run) && !this.turnOn(run) && Boolean(run.resumeAt); }
   // Sent once the babysitter is back. What waited too long has gone to the person by then (checkUndecided).
   sendHeld() {
     for (const record of this.sitters()) {
