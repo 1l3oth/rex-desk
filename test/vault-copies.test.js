@@ -10,6 +10,7 @@ import { uploadedOf } from '../src/turso.js';
 import { temporary } from './helpers.js';
 
 const COPY = { by: 'Rex Desk', why: 'Copied from the old memory' };
+const syncInto = (store, changes) => Object.assign(Object.create(Peers.prototype), { store, desk: {} }).applyAll(changes, { cloud: true });
 // A desk with many vault copies, notes of every other kind, and the copies that must stay.
 function desk(count = 450) {
   const store = new Store(temporary('vault-copies')), linked = new LinkedMemory(store), fake = { store, linked, closed: false };
@@ -76,7 +77,7 @@ test('sync: the removal is a few statements, reaches the other computer, and old
   // The other computer changed one of them; it keeps that one and sends it again.
   there.linked.save({ layer: 'user', name: 'Page 50', body: 'Changed over there.', source: 'vault' }, { by: 'person' });
   const echoed = []; there.store.cloud.removeMany = (kind, ids) => echoed.push(...ids);
-  Peers.prototype.applyAll.call({ store: there.store, desk: {}, saveUpload() {}, runCommand() {} }, records, { cloud: true });
+  await syncInto(there.store, records);
   assert.deepEqual(there.names(), ['Page 20', 'Page 50', 'Page 7', 'Page 8']); assert.equal(echoed.length, 0, 'what came from the cloud is not sent back to it');
   const old = desk(5).linked.notes().find(note => note.name === 'Page 1');
   assert.equal(here.store.applyRemote('memnote', old.id, old).changed, false); assert.equal(here.linked.get(old.id), null);
@@ -93,11 +94,11 @@ test('a second removal later keeps the first backup too, and putting back return
   const back = texts(); for (const [id, text] of all) if (!id.endsWith(':my-plan')) assert.equal(back.get(id), text, id);
 });
 
-test('sync: a copy linked only from a note that never leaves this computer stays; a removal and a put-back in one packet end as put back', () => {
-  const { store, linked, names } = desk(30), apply = changes => Peers.prototype.applyAll.call({ store, desk: {}, saveUpload() {}, runCommand() {} }, changes, { cloud: true });
+test('sync: a copy linked only from a note that never leaves this computer stays; a removal and a put-back in one packet end as put back', async () => {
+  const { store, linked, names } = desk(30), apply = changes => syncInto(store, changes);
   const gone = note => ({ kind: 'memnote', id: note.id, value: null, deleted: true, v: 'z' }), find = name => linked.notes().find(note => note.name === name);
   linked.save({ layer: 'agent', scope: 'a-private', name: 'Secret plan', body: 'Uses [[Page 12]].' });
-  const page = find('Page 3'); apply([gone(find('Page 12')), gone(find('Page 13')), gone(page), { kind: 'memnote', id: page.id, value: { ...page, _v: store.stamp() }, deleted: false }]);
+  const page = find('Page 3'); await apply([gone(find('Page 12')), gone(find('Page 13')), gone(page), { kind: 'memnote', id: page.id, value: { ...page, _v: store.stamp() }, deleted: false }]);
   assert.ok(names().includes('Page 12')); assert.ok(!names().includes('Page 13')); assert.ok(names().includes('Page 3'));
 });
 

@@ -38,10 +38,13 @@ function computers() {
   return { a, b, network };
 }
 
+// Adding a computer answers at once; its first read goes on after that.
+const meet = async (a, b) => { await b.desk.peers.add('a'); await waitFor(() => b.desk.peers.live.has(a.desk.store.nodeId)); };
+
 test('two computers of one person share rooms, messages and agents, and each agent works on its own computer', async () => {
   const { a, b } = computers();
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' }), room = a.desk.rooms.create('Team', [dara.id]);
-  await b.desk.peers.add('a');
+  await meet(a, b);
   assert.equal(a.desk.peers.settings().peers.length, 0, 'a learns b from b\'s own pulls over the network');
   assert.ok(b.desk.store.get('room', room.id), 'the room arrived');
   const copy = b.desk.store.get('specialist', dara.id);
@@ -62,7 +65,7 @@ test('two computers of one person share rooms, messages and agents, and each age
 test('when a computer is off its agents show offline, room messages and chats wait, and run when it is back', async () => {
   const { a, b, network } = computers();
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' }), room = a.desk.rooms.create('Team', [dara.id]);
-  await b.desk.peers.add('a');
+  await meet(a, b);
   network.off.add('a');
   await b.desk.peers.pullFrom(b.desk.peers.byNode(a.desk.store.nodeId));
   const copy = b.desk.store.get('specialist', dara.id);
@@ -89,7 +92,7 @@ test('the newest change wins, what agents learn is shared, and Rex Agent stays e
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' }), room = a.desk.rooms.create('Team', [dara.id]);
   a.desk.memory.personNote('likes', 'Short replies.');
   a.desk.memory.learnWorkflow('shop', 'Branch from global/release.');
-  await b.desk.peers.add('a');
+  await meet(a, b);
   b.desk.rooms.rename(room.id, 'Shop team');
   await a.desk.peers.pullFrom({ id: b.desk.store.nodeId, url: 'http://b' });
   assert.equal(a.desk.store.get('room', room.id).name, 'Shop team');
@@ -131,9 +134,9 @@ test('a personal chat with an agent on another computer is read and written thro
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
-  carry(a, b, ['specialist', 'chatcopy']);
+  await carry(a, b, ['specialist', 'chatcopy']);
   const shown = b.desk.snapshot().runs.find(run => run.id === runId);
   assert.ok(shown?.cloudCopy, 'the chat shows on the home laptop');
   const copy = b.desk.peers.chatCopy(runId);
@@ -142,11 +145,11 @@ test('a personal chat with an agent on another computer is read and written thro
 
   const sent = await b.desk.peers.chatAction(copy, 'resume', { prompt: 'How is the shop today?' });
   assert.equal(sent.queued, true);
-  carry(b, a, ['peercmd']);
+  await carry(b, a, ['peercmd']);
   await waitFor(() => a.turns.some(turn => /How is the shop today/.test(turn.prompt)));
   await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId); carry(a, b, ['chatcopy']);
+  await a.desk.peers.copyChat(runId); await carry(a, b, ['chatcopy']);
   const after = b.desk.peers.chatCopy(runId);
   assert.ok(after.events.some(event => /How is the shop today/.test(event.text || '')), 'the person\'s message is in the chat on both computers');
   await assert.rejects(() => b.desk.peers.chatAction(after, 'publish', {}), /Open this chat on .* to do that/);
@@ -166,7 +169,7 @@ test('the same message to an agent on another computer is sent once, and its cha
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   for (let index = 0; index < 5; index++) a.desk.store.event(runId, 'human-message', { text: 'Introduce yourself.' }, true);
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const events = a.desk.store.get('chatcopy', runId).events;
   assert.equal(events.filter(event => event.text === 'Introduce yourself.').length, 1);
 });
@@ -179,14 +182,14 @@ test('a question an agent on another computer is waiting on shows here and is an
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   const answered = a.desk.ask(runId, { kind: 'approval', method: 'approval', title: 'Restart Rex Desk?', request: { command: 'restart' } });
   await waitFor(() => a.desk.store.list('interaction').some(item => item.runId === runId && item.state === 'pending'));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
-  carry(a, b, ['specialist', 'chatcopy']);
+  await carry(a, b, ['specialist', 'chatcopy']);
   const ask = b.desk.snapshot().interactions.find(item => item.runId === runId);
   assert.equal(ask?.title, 'Restart Rex Desk?', 'the question shows on the home laptop');
   b.desk.peers.answerAsk(b.desk.peers.askCopy(ask.id), ask.id, { action: 'accept', content: {} });
   assert.ok(!b.desk.snapshot().interactions.some(item => item.id === ask.id), 'answered here, so it leaves the list at once');
-  carry(b, a, ['peercmd']);
+  await carry(b, a, ['peercmd']);
   const answer = await answered;
   assert.equal(answer.action, 'accept');
 });
@@ -199,8 +202,8 @@ test('a picture attached in a chat on another computer shows here too', async ()
   await a.desk.specialistTurn(dara.id, { prompt: `Look at this.\n\nAttached files (read them from these paths):\n- ${picture}` });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
-  b.desk.peers.applyAll(['specialist', 'chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  await a.desk.peers.copyChat(runId);
+  await b.desk.peers.applyAll(['specialist', 'chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   const shown = b.desk.peers.chatPicture(picture);
   assert.deepEqual([...shown.data], [137, 80, 78, 71, 1, 2, 3]);
   assert.equal(b.desk.peers.chatPicture(path.join(folder, 'other.png')), null);
@@ -212,13 +215,13 @@ test('a file attached here for an agent on another computer is saved there, and 
   await a.desk.specialistTurn(dara.id, { prompt: 'Hello' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
-  carry(a, b, ['specialist', 'chatcopy']);
+  await carry(a, b, ['specialist', 'chatcopy']);
   const folder = path.join(b.desk.store.directory, 'uploads', '7a1e2c3a-1111-4222-8333-444455556666'); mkdirSync(folder, { recursive: true });
   const shot = path.join(folder, 'image.png'); writeFileSync(shot, Buffer.from([137, 80, 78, 71, 9, 9]));
   await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'resume', { prompt: `What is in this?\n\nAttached files (read them from these paths):\n- ${shot}` });
-  carry(b, a, ['chatfile', 'peercmd']);
+  await carry(b, a, ['chatfile', 'peercmd']);
   await waitFor(() => a.turns.some(turn => /What is in this/.test(turn.prompt)));
   const prompt = a.turns.find(turn => /What is in this/.test(turn.prompt)).prompt;
   assert.ok(!prompt.includes(shot), 'the home laptop\'s path is not given to the agent');
@@ -235,8 +238,8 @@ test('a screenshot an agent on another computer saved as evidence shows here too
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   const folder = a.desk.evidence.directory(runId); writeFileSync(path.join(folder, 'proof.png'), Buffer.from([137, 80, 78, 71, 5]));
   a.desk.evidence.attach(runId, 'proof.png', 'Proof', 'image/png');
-  a.desk.peers.copyChat(runId);
-  b.desk.peers.applyAll(['chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  await a.desk.peers.copyChat(runId);
+  await b.desk.peers.applyAll(['chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   assert.deepEqual([...b.desk.peers.evidencePicture(runId, 'proof.png').data], [137, 80, 78, 71, 5]);
 });
 
@@ -294,8 +297,8 @@ test('a page an agent on another computer shared is unpacked here when opened', 
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   const folder = a.desk.evidence.directory(runId); writeFileSync(path.join(folder, 'explain.html'), '<!doctype html><h1>How it works</h1>');
   a.desk.evidence.attach(runId, 'explain.html', 'How it works', 'text/html');
-  a.desk.peers.copyChat(runId);
-  b.desk.peers.applyAll(['chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  await a.desk.peers.copyChat(runId);
+  await b.desk.peers.applyAll(['chatcopy', 'chatfile'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   assert.equal(b.desk.peers.evidencePicture(runId, 'explain.html'), null, 'it is not a picture');
   assert.equal(b.desk.peers.restoreEvidence(runId, 'explain.html'), true, 'but the page came with the chat and is written here');
   assert.match(readFileSync(path.join(b.desk.store.media('artifacts'), runId, 'explain.html'), 'utf8'), /How it works/);
@@ -342,7 +345,7 @@ test('without Tailscale, an agent replying on one computer shows as replying on 
 test('a room message and a chat message ride inside the note: the other computer shows them without reading the cloud (L88)', async () => {
   const { a, b } = computers();
   const { reads } = sharedCloud({ a: a.desk, b: b.desk }); const { notes } = linkByRelay(a, b);
-  const room = a.desk.rooms.create('Plans'); b.desk.peers.applyAll([{ kind: 'room', id: room.id, value: a.desk.store.get('room', room.id) }]);
+  const room = a.desk.rooms.create('Plans'); await b.desk.peers.applyAll([{ kind: 'room', id: room.id, value: a.desk.store.get('room', room.id) }]);
   a.desk.rooms.system(room.id, 'Ship it today'); const message = a.desk.store.list('roommsg').find(item => item.text === 'Ship it today');
   const saved = a.desk.store.get('roommsg', message.id);
   const record = { kind: 'roommsg', id: message.id, value: saved, deleted: false, v: saved._v };
@@ -476,7 +479,7 @@ test('notes learned about the person on two computers are merged, not replaced, 
   a.desk.memory.learnWorkflow('shop', 'Branch from global/release.');
   b.desk.memory.personNote('dislikes', 'Emoji in replies.');
   b.desk.memory.personNote('likes', 'Plain words.');
-  await b.desk.peers.add('a');
+  await meet(a, b);
   const toA = () => b.desk.peers.pullFrom(b.desk.peers.byNode(a.desk.store.nodeId)), toB = () => a.desk.peers.pullFrom({ id: b.desk.store.nodeId, url: 'http://b' });
   a.desk.memory.personNote('about', 'Works on two laptops.');
   const settings = b.desk.store.get('peers', 'main');
@@ -557,17 +560,17 @@ test('a restart does not rewrite chat copies that did not change: the copymark s
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId, []);
+  await a.desk.peers.copyChat(runId, []);
   assert.ok(a.desk.store.get('chatcopy', runId), 'the first sweep copies the chat');
   assert.ok(a.desk.store.get('copymark', runId)?.key, 'and marks what it copied');
   assert.equal(a.desk.store.isPrivate('copymark', a.desk.store.get('copymark', runId)), true, 'the mark stays on this computer');
   a.desk.peers.copied = new Map();
   const writes = [], put = a.desk.store.put.bind(a.desk.store);
   a.desk.store.put = (kind, ...rest) => { writes.push(kind); return put(kind, ...rest); };
-  a.desk.peers.copyChat(runId, []);
+  await a.desk.peers.copyChat(runId, []);
   assert.deepEqual(writes, [], 'the sweep after a restart writes nothing for an unchanged chat');
   a.desk.store.event(runId, 'human-message', { text: 'One more thing.' }, true);
-  a.desk.peers.copyChat(runId, []);
+  await a.desk.peers.copyChat(runId, []);
   assert.ok(writes.includes('chatcopy'), 'a new message is copied');
   assert.ok(a.desk.peers.chatCopy?.(runId) || a.desk.store.get('chatcopy', runId).events.some(event => /One more thing/.test(event.text || '')));
 });
@@ -584,9 +587,9 @@ test('messages from the other computer while the agent is mid-turn all reach it,
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
+  await a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
-  carry(a, b, ['specialist', 'chatcopy']);
+  await carry(a, b, ['specialist', 'chatcopy']);
   await a.desk.resume(runId, { prompt: 'Work on the shop.' });
   await waitFor(() => a.desk.live.has(runId));
   // The turn is live, but its saved state already says it ended (the moment between a reply and the end of the turn).
@@ -596,7 +599,7 @@ test('messages from the other computer while the agent is mid-turn all reach it,
   // They arrive together, as after a sync that was cut off (ids are random, so arrival order is not send order), and were sent within one millisecond.
   const sameMoment = new Date().toISOString();
   for (const item of b.desk.store.list('peercmd')) b.desk.store.put('peercmd', item.id, { ...item, at: sameMoment });
-  carry(b, a, ['peercmd']);
+  await carry(b, a, ['peercmd']);
   await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
   assert.deepEqual(a.desk.store.list('peercmd').map(item => item.error).filter(Boolean), [], 'no message failed to deliver');
   release();
@@ -613,8 +616,8 @@ test('a message whose shared row was uploaded late, behind the read cursor, is s
   await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
-  a.desk.peers.copyChat(runId);
-  b.desk.peers.applyAll(['specialist', 'chatcopy'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  await a.desk.peers.copyChat(runId);
+  await b.desk.peers.applyAll(['specialist', 'chatcopy'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'resume', { prompt: 'Relay did not answer now' });
   const late = b.desk.store.list('peercmd').map(value => ({ kind: 'peercmd', id: value.id, deleted: false, value, v: value._v }));
   // The normal read already moved past it; only a look at the recent commands for this computer finds it.
@@ -634,7 +637,7 @@ test('a computer that does not hold an agent sends its message home instead of m
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
-  carry(a, b, ['specialist']);
+  await carry(a, b, ['specialist']);
   const sent = await b.desk.specialistTurn(dara.id, { prompt: 'From the other computer.' });
   assert.equal(sent.queued, true, 'sent home');
   assert.equal(b.desk.store.get('specialist', dara.id).runId, runId, 'no chat made where the agent does not live');
@@ -642,7 +645,7 @@ test('a computer that does not hold an agent sends its message home instead of m
   // What happened on 12-18: the agent's record came back pointing at a chat its home never had, and messages bounced.
   a.desk.store.put('specialist', dara.id, { ...a.desk.store.get('specialist', dara.id), runId: 'made-elsewhere' });
   b.desk.store.put('peercmd', 'lost-1', { id: 'lost-1', target: a.desk.peers.self.id, node: b.desk.peers.self.id, action: 'chat-say', runId: '', agentId: dara.id, input: { text: 'hey' }, at: new Date().toISOString(), done: false });
-  carry(b, a, ['peercmd']);
+  await carry(b, a, ['peercmd']);
   await waitFor(() => a.desk.store.get('peercmd', 'lost-1')?.done);
   assert.ok(!a.desk.store.get('peercmd', 'lost-1').error, 'delivered, not refused');
   await waitFor(() => a.turns.some(turn => /hey/.test(turn.prompt)));
@@ -659,12 +662,12 @@ test('a message to an agent by hand from the other computer (desk_agent_say) or 
   await waitFor(() => !['starting', 'running', 'queued'].includes(a.desk.store.get('run', runId).state));
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   const heard = () => a.turns.filter(turn => turn.run.id === runId).length;
-  carry(a, b, ['specialist']);
+  await carry(a, b, ['specialist']);
   const before = heard();
   const say = createMcp(b.desk, { role: 'coordinator', runId: '' })._registeredTools.desk_agent_say.handler;
   await say({ agent: 'Dara', text: 'Rex Agent here: how is the shop?' }, {});
   assert.equal(b.desk.store.list('run').filter(run => run.specialistId === dara.id).length, 0, 'the other computer made no chat for her');
-  carry(b, a, ['peercmd', 'specialist']);
+  await carry(b, a, ['peercmd', 'specialist']);
   await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
   await waitFor(() => a.turns.some(turn => /how is the shop/.test(turn.prompt)));
   await waitFor(() => !a.desk.live.has(runId));

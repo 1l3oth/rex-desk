@@ -192,15 +192,26 @@ export async function logElsewhere(db, file, task) {
 // The same for as long as the desk is open. The worker has its own connection and SQLite's own locks, so a crash or a quit at
 // any moment leaves what SQLite always leaves: the log stays until the next open has moved all of it. This connection still
 // moves the log itself past 64 MB, or as before when the worker ends.
-const LOG_PAGES = 1000, LOG_PAGES_MOST = 16000, STOP = 0, STATE = 1, OPEN = 1, CLOSED = 2;
+const LOG_PAGES = 1000, LOG_PAGES_MOST = 16000, STOP = 0, STATE = 1, ASKED = 2, DONE = 3, OPEN = 1, CLOSED = 2;
 export function logMover(db, file, { every = 5000, calm = 30000 } = {}) {
-  const flags = new Int32Array(new SharedArrayBuffer(8)), worker = new Worker(new URL(import.meta.url), { workerData: { mover: true, file, flags, every, calm } });
-  let stopped = false; const back = () => { if (!stopped) { stopped = true; try { db.exec(`PRAGMA wal_autocheckpoint=${LOG_PAGES}`); } catch { /* closed */ } } };
+  const flags = new Int32Array(new SharedArrayBuffer(16)), worker = new Worker(new URL(import.meta.url), { workerData: { mover: true, file, flags, every, calm } });
+  let stopped = false; const back = () => { if (!stopped) { stopped = true; try { db.exec(`PRAGMA wal_autocheckpoint=${LOG_PAGES}`); } catch { /* closed */ } Atomics.notify(flags, DONE); } };
+  const ask = () => { const asked = Atomics.add(flags, ASKED, 1) + 1; Atomics.notify(flags, ASKED); return asked; };
   worker.once('error', error => { console.error('database log:', error.message); back(); }); worker.once('exit', back); worker.unref();
   db.exec(`PRAGMA wal_autocheckpoint=${LOG_PAGES_MOST}`);
   // Returns once the worker has let go of the file, so the desk's own close is the last one and the file can be replaced.
-  // now(): moves it at once, for work that writes a lot. owed(): how many pages still wait to be moved (0 once the worker has ended and this connection does it).
-  return { worker, now() { Atomics.notify(flags, STOP); }, owed() { if (stopped) return 0; const { log, checkpointed } = db.prepare('PRAGMA wal_checkpoint(NOOP)').get(); return Number(log) - Number(checkpointed); }, stop() { back(); Atomics.store(flags, STOP, 1); Atomics.notify(flags, STOP); if (Atomics.load(flags, STATE) === OPEN) Atomics.wait(flags, STATE, OPEN, 10000); } };
+  return { worker,
+    // Asks for a move at once, without waiting for it: work that writes a lot. owed(): pages still to be moved (0 once this connection moves them itself).
+    now() { ask(); },
+    owed() { if (stopped) return 0; const { log, checkpointed } = db.prepare('PRAGMA wal_checkpoint(NOOP)').get(); return Number(log) - Number(checkpointed); },
+    // Settles once what is written so far is moved (or the disk takes over 30 s): many big writes in a row wait for it, or the
+    // log passes 64 MB and this connection has to move it all.
+    async moved() {
+      if (stopped) return;
+      const asked = ask();
+      for (let done; !stopped && (done = Atomics.load(flags, DONE)) < asked;) if (await Atomics.waitAsync(flags, DONE, done, 30000).value === 'timed-out') return;
+    },
+    stop() { back(); Atomics.store(flags, STOP, 1); ask(); if (Atomics.load(flags, STATE) === OPEN) Atomics.wait(flags, STATE, OPEN, 10000); } };
 }
 function keepMoving({ file, flags, every, calm }) {
   if (Atomics.load(flags, STOP)) return;
@@ -209,10 +220,10 @@ function keepMoving({ file, flags, every, calm }) {
   try {
     db = new DatabaseSync(file); db.exec('PRAGMA busy_timeout=5000');
     // Each move costs the desk one short disk write when its log starts over, so a quiet desk moves it less often.
-    let wait = every;
-    for (;;) {
-      Atomics.wait(flags, STOP, 0, wait); if (Atomics.load(flags, STOP)) break;
-      wait = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get().log >= LOG_PAGES ? every : calm;
+    for (let wait = every, seen = 0; ;) {
+      Atomics.wait(flags, ASKED, seen, wait); if (Atomics.load(flags, STOP)) break;
+      seen = Atomics.load(flags, ASKED); wait = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get().log >= LOG_PAGES ? every : calm;
+      Atomics.store(flags, DONE, seen); Atomics.notify(flags, DONE);
     }
   } finally { db?.close(); Atomics.store(flags, STATE, CLOSED); Atomics.notify(flags, STATE); }
 }

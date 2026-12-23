@@ -194,10 +194,11 @@ export class Rooms {
     const hops = fromAgentId ? (parent?.hops || 0) + (agentToAgent ? 1 : 0) : 0, paused = false;
     const from = system ? { type: 'system', id: 'system', label: 'Rex Desk' } : fromAgentId ? { type: 'agent', id: fromAgentId, label: this.member(fromAgentId).name } : telegramSender ? { type: 'telegram', id: String(telegramSender.id || ''), label: String(telegramSender.label || 'Telegram member').slice(0, 80) } : { type: 'human', id: HUMAN, label: 'You' };
     for (const taskId of this.tasksIn(body)) await this.desk.englishName(taskId).catch(() => {});
+    // Before the message is saved: a quit in between would leave it without its files, and nothing sends them later.
+    if (from.type === 'human') await this.desk.peers?.sharePictures([{ text: body }]).catch(() => { /* a file that cannot be read stays here */ });
     const seq = this.room(roomId).seq + 1;
     const message = { id: randomUUID(), roomId, seq, threadId: parent ? (parent.threadId || parent.id) : '', replyTo, from, text: body, to: paused ? targets.filter(target => target === HUMAN) : (targets.length ? targets : [HUMAN]),
       tasks: this.tasksIn(body), hops, paused, at: now(), ...(instruction ? { instruction: String(instruction).slice(0, 4000) } : {}), ...(telegramSender ? { telegram: { agentId: telegramSender.agentId, groupId: String(telegramSender.groupId), messageId: String(telegramSender.messageId) } } : {}) };
-    if (from.type === 'human') try { this.desk.peers?.sharePictures([{ text: body }]); } catch { /* a file that cannot be read stays here */ }
     this.store.put('room', roomId, { ...this.room(roomId), seq }); this.store.put('roommsg', message.id, message);
     if (telegramSender?.messageId) {
       const mapping = { id: `${telegramSender.agentId}:${telegramSender.groupId}:${telegramSender.messageId}`, roomId, roomMessageId: message.id, agentId: telegramSender.agentId, groupId: String(telegramSender.groupId), telegramMessageId: String(telegramSender.messageId), at: now() };

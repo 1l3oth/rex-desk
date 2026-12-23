@@ -23,7 +23,7 @@ test('a chat copy carries what the chat shared, and the other computer lists it 
     home.desk.shareEvidence(RUN, { file: deck, title: 'Quarter review deck', page: true });
     home.desk.shareEvidence(RUN, { file: chart, title: 'Sign-up chart' });
     for (let i = 0; i < 200; i++) home.desk.message(RUN, `Progress note ${i + 1}.`);
-    home.desk.peers.copyChat(RUN);
+    await home.desk.peers.copyChat(RUN);
     // A long chat is read by a worker the first time; the copy is made when it is in.
     for (let n = 0; n < 500 && !home.store.get('chatcopy', RUN); n++) await new Promise(resolve => setTimeout(resolve, 20));
 
@@ -58,12 +58,12 @@ test('a chat copied before this change is copied once more, so its shared list a
     home.store.put('run', RUN, { id: RUN, title: 'Deck Maker', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
     const deck = path.join(dir, 'deck.html'); writeFileSync(deck, '<!doctype html><title>Deck</title>');
     home.desk.shareEvidence(RUN, { file: deck, title: 'Quarter review deck', page: true });
-    home.desk.peers.copyChat(RUN);
+    await home.desk.peers.copyChat(RUN);
     // As an older Rex Desk left it: a copy without the list and a mark in the old form.
     const copy = home.store.get('chatcopy', RUN); delete copy.shared; home.store.put('chatcopy', RUN, copy);
     const mark = home.store.get('copymark', RUN); home.store.put('copymark', RUN, { ...mark, key: mark.key.replace(/^s\d\|/, '').replace(/\|\d+$/, ''), hash: 'old' });
     home.desk.peers.copied = new Map();
-    home.desk.peers.copyChat(RUN, home.store.list('artifact'));
+    await home.desk.peers.copyChat(RUN, home.store.list('artifact'));
     assert.equal(home.store.get('chatcopy', RUN).shared?.length, 1, 'the startup sweep fills in the list');
   } finally {
     await home?.close?.();

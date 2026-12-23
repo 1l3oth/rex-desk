@@ -142,6 +142,9 @@ export class ChatReads {
   // Old hidden rows to remove, found and read into Windows' memory by the worker, so removing them doesn't wait for the disk. null: they could not be read.
   hidden(raw, old, from, limit) { return new Promise(resolve => { const id = ++this.number; this.jobs.set(id, { key: `hidden:${id}`, runId: '', hidden: resolve }); this.send({ id, what: 'hidden', raw, old, from, limit }); }); }
 
+  // This computer's own messages of a chat (kind and time, never the text): the ones not shared yet, or every one.
+  own(runId, node, whole = false) { return new Promise(resolve => { const id = ++this.number; this.jobs.set(id, { key: `own:${id}`, runId: '', hidden: resolve }); this.send({ id, what: 'own', runId, node, whole }); }); }
+
   clear() { this.tails.clear(); this.links.clear(); for (const job of this.jobs.values()) job.stale = true; }
   // Returns once the worker has let go of the file, so it can be replaced.
   close() {
@@ -165,6 +168,11 @@ function findHidden(db, { raw, old, from, limit }) {
   }
   return rows;
 }
+// event_unsent_kind answers the first alone, but a big database never gets it. event_unsent is on every desk and still leaves out other computers' rows without reading them.
+function ownRows(db, { runId, node, whole }) {
+  const index = !whole && (db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='event_unsent_kind'").get() ? 'event_unsent_kind' : 'event_unsent');
+  return db.prepare(`SELECT sequence, kind, created_at FROM events ${index ? `INDEXED BY ${index}` : ''} WHERE run_id=? AND visible=1 ${index ? 'AND pushed IS NULL' : ''} AND uid LIKE ? || '.%' ORDER BY sequence`).all(runId, node);
+}
 async function read({ file, flags }) {
   let last = Promise.resolve();
   const stopped = () => Atomics.load(flags, RUN) === STOP;
@@ -177,6 +185,7 @@ async function read({ file, flags }) {
       if (stopped()) return;
       db = new DatabaseSync(file, { readOnly: true }); db.exec('PRAGMA busy_timeout=5000');
       if (job.what === 'hidden') rows = findHidden(db, job);
+      else if (job.what === 'own') rows = ownRows(db, job);
       else if (job.what === 'tail') { for (const found of tailSteps(db, job.runId, job.after, job.top)) { rows = found; if (stopped()) return; await pause(5); } }
       else for (let after = job.after; after < job.top;) { const upTo = edge(db, job.runId, after, job.top, STEP); for (const row of linkRows(db, job.runId, after, upTo)) rows.push(row); after = upTo; if (stopped()) return; await pause(5); }
     } catch (problem) { error = problem.message; } finally {
