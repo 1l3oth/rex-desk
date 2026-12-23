@@ -34,7 +34,7 @@
 .bby-row > .tsk-face { width: 40px; height: 40px; }
 .bby-what > * { display: block; }
 .bby-who { display: inline-block; overflow: hidden; max-width: 70%; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
-:is(.bby-name, .bby-faces b) > .bby-who { display: block; max-width: 100%; }
+.bby-name > .bby-who { display: block; max-width: 100%; }
 .bby-what > b { font-size: 16px; font-weight: 600; }
 .bby-what > span, .bby-rule { color: var(--muted); font-size: 14.5px; }
 .bby-rule { display: flex; gap: 8px; padding-top: 20px; }
@@ -96,6 +96,8 @@ p.bby-fix { margin-top: 4px; }
 .bby-faces button > span:last-child { max-width: 100%; }
 .bby-faces b { font-weight: 550; }
 .bby-faces small { display: block; margin-top: 2px; font-size: 13px; }
+.bby-faces.tall button { min-height: 180px; }
+.bby-faces.tall :is(b, small) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .bby-face { position: relative; display: block; }
 .bby-face .tsk-face { width: 76px; height: 76px; }
 .bby-face .tsk-face .av { font-size: 24px; }

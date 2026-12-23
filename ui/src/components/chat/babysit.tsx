@@ -80,10 +80,10 @@ function Picker({ sitter, runId, tip, close }: { sitter: string; runId: string; 
           : !all.length ? <p className="bby-say">{t('No agents to watch yet. Agents of this project show here once they exist.')}</p>
           : <>
             {list.data.projects.length ? <div className="bby-all" role="group" aria-label={t('Whole projects')}>{list.data.projects.map(slug => <button key={slug} type="button" className={`ctl${whole(slug) ? ' set' : ''}`} aria-pressed={whole(slug)} onClick={() => project(slug)}>{t`All of ${slug}`}</button>)}</div> : null}
-            <div className="bby-faces" role="group" aria-label={t('Agents and clones')}>{all.map(item => (
+            <div className={`bby-faces${all.some(item => item.clone) ? ' tall' : ''}`} role="group" aria-label={t('Agents and clones')}>{all.map(item => (
               <button key={item.id} type="button" className={on(item) ? 'on' : ''} aria-pressed={on(item)} disabled={!free(item)} onClick={() => agent(item)}>
                 <span className="bby-face"><FaceOf id={item.id} name={item.name} />{on(item) ? <i>{ICONS.tick}</i> : null}</span>
-                <span><b><Who {...item} /></b><small>{item.takenBy ? t`${item.takenBy} watches` : [item.project, item.working ? t('working') : t('idle')].filter(Boolean).join(', ')}</small></span>
+                <span><b title={item.cloneTask || undefined}>{item.cloneTask || item.name}</b><small>{[item.clone && t('Clone'), ...(item.takenBy ? [t`${item.takenBy} watches`] : [item.project, item.working ? t('working') : t('idle')])].filter(Boolean).join(', ')}</small></span>
               </button>
             ))}</div>
           </>}

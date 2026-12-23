@@ -69,10 +69,23 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 150
     const single = async list => { const heights = await list.evaluateAll(items => items.map(item => item.getBoundingClientRect().height)); assert.ok(Math.max(...heights) < 30, heights.join(' ')); };
     await single(names);
     await page.setViewportSize({ width: 1280, height: 820 }); await page.getByRole('button', { name: 'Change who' }).click();
-    const picks = page.locator('.bby-faces b'); await picks.filter({ hasText: 'Slow photos' }).waitFor({ timeout: 20000 });
-    assert.deepEqual(await seen(picks), want); await single(picks);
-    const outside = await page.locator('.bby-faces button').evaluateAll(items => items.flatMap(item => { const box = item.getBoundingClientRect(); return [...item.querySelectorAll('*')].map(part => part.getBoundingClientRect()).filter(part => part.left < box.left - 1 || part.right > box.right + 1); }).length);
-    assert.equal(outside, 0, 'a long name stays inside its box');
+    const picks = page.locator('.bby-faces button'), opened = () => picks.filter({ hasText: 'Slow photos' }).waitFor({ timeout: 20000 });
+    await opened();
+    assert.deepEqual((await page.locator('.bby-faces b').allInnerTexts()).filter(text => /^(Email|Slow|Shop)/.test(text)).sort(), [long.title, 'Shop Agent', 'Shop Agent', 'Slow photos']);
+    assert.match(await picks.filter({ hasText: 'Slow photos' }).innerText(), /Clone, shop, idle/);
+    const fits = async words => {
+      const boxes = await picks.evaluateAll(items => items.map(item => { const box = item.getBoundingClientRect(); return { height: Math.round(box.height), out: [...item.querySelectorAll('*')].map(part => part.getBoundingClientRect()).filter(part => part.left < box.left - 1 || part.right > box.right + 1 || part.bottom > box.bottom + 1).length }; }));
+      assert.equal(new Set(boxes.map(box => box.height)).size, 1, `${words}: ${JSON.stringify(boxes)}`); assert.ok(boxes.every(box => !box.out), `${words}: a name stays inside its box`);
+      const lines = await page.locator('.bby-faces b').filter({ hasText: 'Email' }).evaluate(node => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)));
+      assert.equal(lines, 2, `${words}: a long task takes two lines`);
+    };
+    await fits('en, computer'); await page.setViewportSize({ width: 390, height: 844 }); await fits('en, phone');
+    for (const code of ['km', 'ko']) {
+      await page.evaluate(lang => localStorage.setItem('rex-lang', lang), code); await page.setViewportSize({ width: 1280, height: 820 }); await page.reload();
+      await page.locator('.head-actions .ctl').first().click(); await opened(); await fits(`${code}, computer`);
+      await page.setViewportSize({ width: 390, height: 844 }); await fits(`${code}, phone`);
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
     await page.keyboard.press('Escape');
   });
   await t.test('Rex Agent as the watcher, on the computer and the phone list', async () => {
