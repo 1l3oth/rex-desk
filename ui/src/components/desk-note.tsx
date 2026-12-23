@@ -15,5 +15,8 @@ export function InNoteSlot({ children }: { children: React.ReactNode }) {
   return slot ? createPortal(children, slot) : null;
 }
 
+// In the window bar a click or Tab opens the whole sentence (chat.css, .offline:focus).
+export const noteTab = () => (document.documentElement.classList.contains('has-win-bar') ? 0 : undefined);
+
 // Short on screen; the whole sentence for screen readers (and as the tooltip of the line around it).
 export const AwayWords = ({ full }: { full: string }) => <><i className="of-dot" aria-hidden="true" /><span className="of-text" aria-hidden="true">{t('Reconnecting…')}</span><span className="of-full">{full}</span></>;

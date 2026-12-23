@@ -8,6 +8,7 @@ import { phone } from '../../lib/keyboard';
 import { markdown } from '../../lib/rich';
 import { useUi } from '../../lib/ui-store';
 import { askConfirm } from './confirm';
+import { usePhone } from '../controls';
 import { codeMirror, extOf } from './codemirror';
 
 export type FileKind = 'text' | 'markdown' | 'html' | 'csv' | 'image' | 'video' | 'audio' | 'pdf' | 'sheet' | 'doc' | 'binary' | string;
@@ -405,12 +406,12 @@ function Body() {
 export const showFiles = () => { undodge(); put({ shown: true }); remember(); };
 export const useHiddenFiles = () => useFiles(state => (state.shown ? 0 : state.tabs.length));
 // The way back to hidden files. A phone and a chat's own window have no room for it in a bar: there it is in "..." (chat/head.tsx).
-export const filesInBar = () => { const page = document.documentElement.classList; return page.contains('has-win-bar') || (!page.contains('embed') && innerWidth > 760); };
+export function useFilesInBar() { const narrow = usePhone(), page = document.documentElement.classList; return page.contains('has-win-bar') || (!page.contains('embed') && !narrow); }
 export function FilesButton() {
   const { tabs, shown } = useFiles();
   if (shown || !tabs.length) return null;
   const unsaved = tabs.filter(dirty).length;
-  return <button type="button" className="fw-pill" title={tabs.map(item => item.name).join(', ')} onClick={showFiles}>{t('Files')}<span className="fw-pill-n">{tabs.length}</span>{unsaved ? <span className="fw-dot" role="img" aria-label={t`${unsaved} not saved`} title={t`${unsaved} not saved`} /> : null}</button>;
+  return <button type="button" className="fw-pill" title={tabs.map(item => item.name).join(', ')} onClick={showFiles}><span className="fw-pill-w">{t('Files')}</span> <span className="fw-pill-n">{tabs.length}</span>{unsaved ? <span className="fw-dot" role="img" aria-label={t`${unsaved} not saved`} title={t`${unsaved} not saved`} /> : null}</button>;
 }
 
 export function FileWindow() {

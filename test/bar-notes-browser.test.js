@@ -35,7 +35,7 @@ async function open({ app, browser, file, base }, { shell = '', address = '#/run
   await context.addInitScript(([kind, words]) => {
     localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', words); localStorage.setItem('rex-side-off', '1');
     if (kind) window.__REX_SHELL = kind;
-    const wait = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = ms => wait(ms === 5000 ? 300 : ms);
+    const wait = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = ms => wait(ms === 5000 ? 3000 : ms);
   }, [shell, lang]);
   await context.route('**/api/auth', route => (state.silent ? undefined : route.continue()));
   const page = await context.newPage(); page.on('pageerror', error => assert.fail(error.message));
@@ -54,6 +54,12 @@ const boxes = page => page.evaluate(() => {
   const names = { logo: '.win-brand img', name: '.win-brand b', files: '.fw-pill', away: '.offline', pill: '.island', working: '.win-working', bell: '.win-bell', solid: '.solid-box', close: '.win-btn.close', small: '.win-bar .win-btn', stage: '#stage', message: '#composer' };
   return { width: innerWidth, height: innerHeight, ...Object.fromEntries(Object.entries(names).map(([key, selector]) => [key, box(selector)])) };
 });
+const words = page => page.evaluate(() => {
+  const q = selector => document.querySelector(selector), wide = selector => q(selector)?.getBoundingClientRect().width || 0;
+  const text = q('.of-text'), said = { cut: text.scrollWidth > text.clientWidth, dot: !text.getClientRects().length, number: wide('.fw-pill-w') <= 1, pill: wide('.island') };
+  q('.win-notes').style.display = 'none'; said.pillAlone = wide('.island'); q('.win-notes').style.display = '';
+  return said;
+});
 const meet = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 const apart = (at, label) => { for (const mine of ['files', 'away']) for (const [other, box] of Object.entries(at)) if (at[mine] && box?.right && other !== mine) assert.ok(!meet(at[mine], box), `${label}: ${mine} ${JSON.stringify(at[mine])} lies over ${other} ${JSON.stringify(box)}`); };
 
@@ -70,6 +76,20 @@ test('in the desktop window Files and Reconnecting sit left in the bar, after th
     for (const width of [1500, 1280, 1100, 1001, 1000, 900, 761, 760, 640, 560, 480, 431]) {
       await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(250);
       const now = await boxes(page); assert.ok(now.files && now.away, `${label} ${width}: both are there`); apart(now, `${label} ${width}`);
+      const said = await words(page); assert.ok(!said.cut, `${label} ${width}: Reconnecting is a whole word or only its dot`);
+      if (said.dot) assert.ok(said.number, `${label} ${width}: Files goes down to its number before Reconnecting goes down to its dot`);
+      if (width >= 1000) assert.ok(!said.dot, `${label} ${width}: there is room for the word`);
+      if (width === 640) assert.ok(said.number, `${label} ${width}: Files is only its number`);
+      assert.match(await page.locator('.fw-pill').textContent(), /\D+ 1$/, 'a screen reader still hears the word');
+      assert.deepEqual(said.pill, said.pillAlone, `${label} ${width}: the pill in the middle is as wide as without these two`);
+      if (width === 431) {
+        assert.ok(said.dot, `${label}: only the dot`);
+        await page.locator('.offline').click(); const full = await page.locator('.of-full').boundingBox();
+        assert.ok(full.width > 150 && full.x >= 0 && full.x + full.width <= width, `${label}: a click opens the whole sentence, ${JSON.stringify(full)}`);
+        if (lang === 'km') { await view.shot(`${shell}-km-431-open`); await page.emulateMedia({ colorScheme: 'light' }); await view.shot(`${shell}-km-431-open-light`); await page.emulateMedia({ colorScheme: 'dark' }); }
+        if (lang === 'ko') await view.shot(`${shell}-ko-431-open`);
+        await page.evaluate(() => document.activeElement.blur()); assert.ok((await page.locator('.of-full').boundingBox()).width <= 1, 'and it closes again');
+      }
       if (lang === 'km' && [1000, 640, 431].includes(width)) await view.shot(`${shell}-km-${width}`);
     }
     await view.answers(); await page.locator('.fw-pill').focus(); await page.keyboard.press('Enter');
@@ -98,7 +118,7 @@ test('on a phone Reconnecting stands under the name, a page with no chat makes r
       if (at.pill) assert.ok(!meet(at.away, at.pill), `${label}: clear of the pill at the top`);
     };
     await page.locator('.chat-head .m-menu').click(); await page.waitForTimeout(500); await room('list'); await view.shot(`phone-list-${tone}`);
-    await page.evaluate(() => { location.hash = '#/tasks'; }); await page.waitForTimeout(1500); await room('tasks'); await view.shot(`phone-tasks-${tone}`);
+    await page.evaluate(() => { location.hash = '#/tasks'; }); await page.waitForTimeout(1500); await room('tasks'); assert.equal(await page.locator('.note-bar').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the row shows the page\'s own background'); await view.shot(`phone-tasks-${tone}`);
     await page.evaluate(() => { location.hash = '#/settings'; }); await page.locator('.settings-pop').waitFor(); await page.waitForTimeout(500); await room('settings'); await view.shot(`phone-settings-${tone}`);
     await view.answers(); assert.equal(await page.locator('.note-bar').evaluate(el => el.getBoundingClientRect().height), 0, 'the row is gone again');
 
@@ -127,4 +147,42 @@ test('in a browser on the computer they get a row of their own at the top, and t
   const own = await open(desk, { shell: 'windows', address: '?embed=1&detached=1#/chat/agent-chat', viewport: { width: 431, height: 752 } });
   await own.silent(); assert.equal(await own.page.locator('.ch-away').isVisible(), true); assert.equal(await own.page.locator('.note-bar').evaluate(el => el.getBoundingClientRect().height), 0, 'said once');
   await own.shot('own-window'); await own.context.close();
+}));
+
+// Each button of the file window that a finger or the mouse really reaches, and whether the line lies clear of the file.
+const enlarged = page => page.evaluate(() => {
+  const box = el => el.getBoundingClientRect(), at = el => { const r = box(el); return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); };
+  const file = document.querySelector('section.fw.big'), line = document.querySelector('.offline');
+  return { buttons: [...file.querySelectorAll('.fw-wins button')].filter(el => el.getClientRects().length).map(el => el.contains(at(el))), seen: line.contains(at(line)), clear: box(line).bottom <= box(file).top && box(line).top >= 0, whole: box(file).bottom <= innerHeight };
+});
+async function enlarge(desk, view) {
+  desk.app.desk.fileWindowOrder('agent-chat', { action: 'show' }); await view.page.locator('section.fw:not(.hidden)').waitFor();
+  await view.page.locator('[data-fw="big"]').click(); await view.page.locator('section.fw.big').waitFor();
+}
+const reached = (at, label) => { assert.ok(at.buttons.length >= 3 && at.buttons.every(Boolean), `${label}: Hide, Close and size are in reach, ${JSON.stringify(at)}`); assert.ok(at.seen && at.clear && at.whole, `${label}: Reconnecting is seen above the file, ${JSON.stringify(at)}`); };
+
+test('an enlarged file on a phone and in a chat window of its own starts under Reconnecting, and can be hidden while the desk is silent', { skip: needsPage, timeout: 300000 }, () => bench(async desk => {
+  for (const [name, options] of [['phone-file-big-dark', PHONE], ['phone-file-big-light', { ...PHONE, dark: false }], ['own-window-file-big', { shell: 'windows', address: '?embed=1&detached=1#/chat/agent-chat', viewport: { width: 431, height: 752 } }]]) {
+    const view = await open(desk, options), { page } = view;
+    await enlarge(desk, view); const top = (await page.locator('section.fw').boundingBox()).y;
+    await view.silent(); await page.waitForTimeout(300); reached(await enlarged(page), name); await view.shot(name);
+    await page.locator('[data-fw="hide"]').click({ timeout: 5000 }); await page.locator('section.fw').waitFor({ state: 'hidden' });
+    await view.answers(); desk.app.desk.fileWindowOrder('agent-chat', { action: 'show' }); await page.locator('section.fw:not(.hidden)').waitFor();
+    assert.equal((await page.locator('section.fw').boundingBox()).y, top, `${name}: back in its place once the desk answers`);
+    await view.context.close();
+  }
+}));
+
+test('in a browser an enlarged file leaves Reconnecting in sight', { skip: needsPage, timeout: 300000 }, () => bench(async desk => {
+  const view = await open(desk, { viewport: { width: 1280, height: 800 } });
+  await enlarge(desk, view); await view.silent(); await view.page.waitForTimeout(300);
+  reached(await enlarged(view.page), 'browser'); await view.shot('browser-file-big'); await view.context.close();
+}));
+
+test('a browser window made narrow while the desk is silent has Files in "..." at once', { skip: needsPage, timeout: 300000 }, () => bench(async desk => {
+  const view = await open(desk, { viewport: { width: 1280, height: 800 } }), { page } = view;
+  await view.silent(); assert.equal(await page.locator('.ch-mark').count(), 0, 'in the row while there is room');
+  await page.setViewportSize({ width: 700, height: 800 }); await page.locator('.ch-mark').waitFor({ timeout: 1000 });
+  await page.locator('.head-more').click(); await page.locator('[data-item="files"]').click(); await page.locator('section.fw:not(.hidden)').waitFor();
+  await view.context.close();
 }));

@@ -26,7 +26,7 @@ import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { TopPin } from '../components/chat/head';
-import { AwayWords, BarNotes, InNoteSlot, NoteBar, NoteSlot } from '../components/desk-note';
+import { AwayWords, BarNotes, InNoteSlot, NoteBar, NoteSlot, noteTab } from '../components/desk-note';
 import { SolidSlider } from '../components/solid-slider';
 import { bringBack, chatKey, chatName, detach, detachedHere, homePath, leavesChat, mainRunOf, openInMain, seeThroughWorks, solidKey, useDetached } from '../lib/detach';
 import { dragOnMove } from '../lib/drag';
@@ -231,5 +231,5 @@ function Offline() {
   }, [isError, errorUpdatedAt, refetch]);
   if (restoring || !data || !(isError || data.kept)) return null;
   const full = t('Cannot reach your computer. Showing the last desk and trying again.');
-  return <InNoteSlot><div data-feature="phone-offline" className="offline" role="status" title={full}><AwayWords full={full} /></div></InNoteSlot>;
+  return <InNoteSlot><div data-feature="phone-offline" className="offline" role="status" tabIndex={noteTab()} title={full}><AwayWords full={full} /></div></InNoteSlot>;
 }

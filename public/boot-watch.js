@@ -87,6 +87,8 @@
   const placeNote = () => {
     const home = document.querySelector('.note-slot') || document.body;
     if (home === noteHome && note.isConnected !== false) return;
+    // In the window bar a click or Tab opens the whole sentence.
+    if (home.closest?.('.win-bar')) note.tabIndex = 0; else note.removeAttribute?.('tabindex');
     home.append(note); noteHome = home;
   };
   const showNote = () => {

@@ -1504,10 +1504,22 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 /* "Reconnecting…" (the computer is not answering; the last desk stays on screen) and the hidden files never lie over the chat.
    One place per window: the window bar, right after the name; with no bar, under the agent's name (--away); else a row at the top that pushes the page down (--note-h). */
 .win-notes{display:flex;align-items:center;gap:8px;min-width:0}
-.win-bar .win-notes{flex:0 1 auto;margin-left:8px;max-width:calc(50% - min(190px,max(0px,50% - 280px)) - 126px)}
-.win-bar.macos .win-notes{max-width:calc(50% - min(190px,max(0px,50% - 280px)) - 194px)}
+.win-bar .win-notes{--name:68px;--lead:58px;flex:0 1 auto;margin-left:8px;container:notes/inline-size}
+.win-bar .win-notes:has(.fw-pill,.offline){width:calc(50vw - min(190px,max(0px,50vw - 280px)) - var(--lead) - var(--name))}
+.win-bar.macos .win-notes{--lead:126px}
 /* The middle of the bar belongs to the Needs you pill, so a narrow window gives the name's room to these two. */
-@media (max-width:1000px){.win-bar:has(.fw-pill,.offline) .win-brand b{display:none}.win-bar .win-notes{max-width:calc(50% - min(190px,max(0px,50% - 280px)) - 58px)}.win-bar.macos .win-notes{max-width:calc(50% - min(190px,max(0px,50% - 280px)) - 126px)}}
+@media (max-width:1100px){.win-bar.windows:has(.fw-pill,.offline) .win-brand b{display:none}.win-bar.windows .win-notes{--name:0px}}
+@media (max-width:1240px){.win-bar.macos:has(.fw-pill,.offline) .win-brand b{display:none}.win-bar.macos .win-notes{--name:0px}}
+/* Still too little room: Files goes down to its number, then Reconnecting to its dot. Never a word cut in half; the sizes fit the longest language. */
+@container notes (max-width:231px){.win-notes:has(.offline) .fw-pill-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@container notes (max-width:99px){.fw-pill-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@container notes (max-width:199px){.fw-pill:has(.fw-dot)+.note-slot .of-text{display:none}}
+@container notes (max-width:175px){.fw-pill+.note-slot .of-text{display:none}}
+@container notes (max-width:139px){.of-text{display:none}}
+@container notes (max-width:69px){.win-notes>.fw-pill{padding:0 6px;margin-right:-4px}.win-notes .offline{padding:0 7px}}
+/* In the bar the whole sentence opens on a click or with the keyboard. */
+.win-bar .offline:focus-visible{outline:2px solid var(--warn);outline-offset:1px}
+.win-bar .offline:focus .of-full{top:calc(100% + 8px);left:0;width:max-content;max-width:min(300px,calc(100vw - 180px));height:auto;padding:8px 12px;border:1px solid var(--line);border-radius:12px;clip-path:none;background:var(--solid,var(--bg));color:var(--ink);font-weight:500;line-height:1.5;white-space:normal;box-shadow:0 6px 20px rgb(0 0 0 / .18)}
 .note-slot{display:flex;min-width:0}
 .offline{position:relative;display:flex;align-items:center;gap:6px;min-width:0;height:26px;margin:0;padding:0 10px;border-radius:999px;background:color-mix(in srgb,var(--warn) 16%,transparent);color:color-mix(in srgb,var(--warn) 75%,var(--ink));font-size:12px;font-weight:600;white-space:nowrap}
 .offline .of-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--warn);animation:uc-wait 1.8s ease-out infinite}
@@ -1518,7 +1530,8 @@ html.embed .note-bar .fw-pill{display:none}
 /* No page yet, or a page without the slot: the corner. */
 body>.offline{position:fixed;top:calc(6px + var(--sat));left:8px;z-index:93;background:color-mix(in srgb,var(--warn) 16%,var(--solid,var(--bg)))}
 body.fw-alone:has(>.offline) .fw{top:calc(38px + var(--sat))!important}
-.note-bar{position:fixed;inset:0 0 auto 0;z-index:93;height:calc(var(--note-h,0px) + var(--note-sat,0px));padding:var(--note-sat,0px) 10px 0;display:flex;align-items:center;overflow:hidden}
+.note-bar{position:fixed;inset:0 0 auto 0;z-index:93;height:calc(var(--note-h,0px) + var(--note-sat,0px));padding:var(--note-sat,0px) 10px 0;display:flex;align-items:center;overflow:hidden;pointer-events:none}
+.note-bar :is(.fw-pill,.offline){pointer-events:auto}
 .note-bar .win-notes{max-width:calc(50% - 130px)}
 .note-bar :is(.fw-pill,.offline){background-color:color-mix(in srgb,var(--tone,var(--warn)) 16%,var(--solid,var(--bg)))}.note-bar .fw-pill{--tone:var(--accent)}
 html[data-size=compact]{--zoomed:.9}html[data-size=large]{--zoomed:1.1}html.embed{--zoomed:.88}html.detached{--zoomed:1}html.detached[data-size=compact]{--zoomed:.9}html.detached[data-size=large]{--zoomed:1.1}
@@ -1526,9 +1539,14 @@ html:not(.has-win-bar):has(.offline){--away:block;--status:none}
 html:not(.has-win-bar):has(.offline) .stage-main.float.head-away>.float-top{transform:none;opacity:1}
 html:not(.has-win-bar):has(.note-slot .offline):is(:not(:has(.chat-shell:not(.show-rail) .ch-away)),:has(.dialog-back,.page-view)){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat)}
 @media (min-width:761px){html:not(.has-win-bar):not(.embed):has(.note-bar .fw-pill){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat);--away:none;--status:inline-flex}}
+/* An enlarged file lies over the agent's name: the line takes the row, and the file starts under it so its buttons stay in reach. */
+html:not(.has-win-bar):has(.note-slot .offline):has(section.fw.big:not(.hidden)){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat);--away:none;--status:inline-flex}
+html:not(.has-win-bar) .fw.big{top:calc(12px + var(--note-h,0px) + var(--note-sat,0px))}
+/* On a small screen the file's own head already clears the notch. */
+@media (max-width:640px){html:not(.has-win-bar) .fw.big{top:calc(12px + var(--note-h,0px))}}
 @media (max-width:760px){
   html[data-size]:not(.detached){--zoomed:1}
-  .note-bar{align-items:flex-end;background:var(--solid,var(--bg))}.note-bar .fw-pill{display:none}
+  .note-bar{align-items:flex-end}.note-bar .fw-pill{display:none}
   .note-bar .win-notes{max-width:100%}
   html:not(.has-win-bar):has(.note-slot .offline):is(:not(.side-off):has(#side.on),:has(section.fw:not(.hidden))){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat)}
   /* A phone with no notch has the Needs you pill at the very top: the row starts under it. */

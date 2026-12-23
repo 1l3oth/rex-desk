@@ -9,7 +9,7 @@ import { useSnapshot } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
 import { useUi } from '../../lib/ui-store';
 import { showOverlay } from '../overlay';
-import { filesInBar, showFiles, useHiddenFiles } from '../files/window';
+import { showFiles, useFilesInBar, useHiddenFiles } from '../files/window';
 import { useHoverGrace } from '../../lib/hover-grace';
 import { usePanes } from '../../classic/panes';
 import './head.css';
@@ -63,7 +63,7 @@ function useWindowGroup(): MenuGroup {
   const path = useRouterState({ select: state => state.location.pathname }), { data: snap } = useSnapshot();
   const { side, toggle } = usePanes(), solid = useWindowSolid(), onTop = useKeepOnTop(), phone = useFlag('phone');
   const key = chatKey(path, mainRunOf(snap));
-  const files = useHiddenFiles(), items: MenuItem[] = files && !filesInBar() ? [{ id: 'files', label: `${t('Files')} ${files}`, icon: ICONS.file, run: showFiles }] : [];
+  const files = useHiddenFiles(), inBar = useFilesInBar(), items: MenuItem[] = files && !inBar ? [{ id: 'files', label: `${t('Files')} ${files}`, icon: ICONS.file, run: showFiles }] : [];
   items.push({ id: 'side', label: t('Side panel'), icon: ICONS.side, on: side, run: () => toggle('side') });
   if (detachedHere) items.push({ id: 'main-window', label: t('Back to main window'), icon: ICONS.back, run: () => bringBack(key) });
   else if (key) items.push({ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(key); } });
