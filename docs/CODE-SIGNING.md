@@ -33,15 +33,15 @@ A signature does not switch SmartScreen off: Windows may still show a notice on 
 | Windows `.exe` and `.msi` | Yes (Certum, timestamped) | The `.exe` update is checked against the Rex Desk release key |
 | macOS `.dmg` and app | Ad hoc only (no Apple Developer ID yet) | The packed app is checked against the Rex Desk release key |
 | Linux `.AppImage` | No (Linux has no central code signing) | The AppImage update is checked against the Rex Desk release key |
-| Linux `.deb` | No (there is no Rex Desk apt repository yet, so no signed apt index) | Installed by apt or your deployment tool; check its SHA-256 against `latest.json` |
+| Linux `.deb` | No (there is no Rex Desk apt repository yet, so no signed apt index) | Installed by apt or your deployment tool; check its SHA-256 against `latest-linux.json` |
 
-Every file's SHA-256 is published in <https://downloads.rexdesk.dev/stable/latest.json>. Companies whose policy requires signed packages can use the signed `.msi` on Windows; for Linux, sign and host the `.deb` in their own repository after checking the SHA-256.
+Every file's SHA-256 is published in the update file of its system: [`latest-windows.json`](https://downloads.rexdesk.dev/stable/latest-windows.json), [`latest-macos.json`](https://downloads.rexdesk.dev/stable/latest-macos.json) and [`latest-linux.json`](https://downloads.rexdesk.dev/stable/latest-linux.json). Each system can have its own newest version. Companies whose policy requires signed packages can use the signed `.msi` on Windows; for Linux, sign and host the `.deb` in their own repository after checking the SHA-256.
 
 ## How releases are made
 
 1. Every change is a commit in this repository. Outside contributions come in as pull requests, and the maintainer reviews each one before it is merged.
 2. The tests run on every pull request and every push to `master` in the CI workflow ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
-3. The maintainer starts the Desktop installers workflow by hand. It builds the installers from that commit, signs the Windows files with the Certum certificate and checks those signatures, signs the update with the Rex Desk release key, uploads it, then downloads it back and checks that signature.
+3. The maintainer starts the Desktop installers workflow by hand. It builds the installers from that commit, signs the Windows files with the Certum certificate and checks those signatures, signs the update with the Rex Desk release key, uploads it, then downloads it back and checks that signature. Windows, macOS and Linux each go out on their own once their own tests pass, and one can be released later under the same version.
 4. Installed apps update only from files signed with the Rex Desk release key, and they check that signature before installing an update.
 
 ## Check a signature

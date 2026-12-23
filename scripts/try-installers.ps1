@@ -17,7 +17,12 @@ if (-not $newExe -or -not $newMsi) { throw 'The build has no -setup.exe or no .m
 $version = Get-Version $newExe.Name
 Say "New build: $version ($($newExe.Name), $($newMsi.Name))"
 
-$live = Invoke-RestMethod "https://downloads.rexdesk.dev/stable/latest.json?nc=$(Get-Random)" @net
+# Windows has its own update file; latest.json is asked only until the first release that writes one.
+try { $live = Invoke-RestMethod "https://downloads.rexdesk.dev/stable/latest-windows.json?nc=$(Get-Random)" @net }
+catch {
+  if ([int]$_.Exception.Response.StatusCode -notin 403, 404) { throw }
+  $live = Invoke-RestMethod "https://downloads.rexdesk.dev/stable/latest.json?nc=$(Get-Random)" @net
+}
 $upgrade = Test-Newer $version $live.version
 Say ('Live stable: {0}. {1}' -f $live.version, ($(if ($upgrade) { 'Testing the upgrade from it.' } else { 'Not older than the build: fresh installs only.' })))
 

@@ -3,7 +3,9 @@ name: Desktop installers
 # Builds the installable Rex Desk app (bundled Node and server) for Windows (.exe, .msi, portable .zip), macOS (.dmg) and
 # Linux x64 (.deb, .AppImage). After each build, "try" installs the Windows and Linux packages on a clean machine, opens them
 # and checks that the server answers; on Windows it also upgrades the version people have now to this one. "click" uses the
-# installed app on all three systems the way a person does. Nothing is uploaded or published until all of them have passed.
+# installed app on all three systems the way a person does.
+# Windows, macOS and Linux each go out on their own, as soon as their own build, try and click test have passed: one that fails,
+# is slow or gets no machine holds back no other. Release it later with "system" set to it and the same version.
 # Run it from the Actions tab: pick a channel and it builds, signs the update, and uploads everything to the downloads
 # bucket (Cloudflare R2 or AWS S3). Installed apps on that channel then update themselves.
 #   beta    test releases; only apps started with REX_UPDATE_CHANNEL=beta take them
@@ -24,6 +26,11 @@ on:
         type: choice
         options: [beta, stable, none]
         default: beta
+      system:
+        description: "Which system to build and release. One alone gets the version the others already have, and leaves them as they are"
+        type: choice
+        options: [all, windows, macos, linux]
+        default: all
       version:
         description: "Version to build, like 0.3.0. Empty uses the version in desktop/src-tauri/tauri.conf.json"
         required: false
@@ -33,29 +40,31 @@ on:
         required: false
         type: string
       notes_only:
-        description: "Only correct the notes of the version this channel already ships (give that version); nothing is built"
+        description: "Only correct the notes of a version people already have (give that version); nothing is built"
         required: false
         type: boolean
         default: false
       without_mac_clicks:
-        description: "Let this version go out when GitHub has no free Mac for the click test. A Mac test that ran and failed still stops it"
+        description: "Let the Mac version go out when GitHub has no free Mac for the click test. A Mac test that ran and failed still stops it"
         required: false
         type: boolean
         default: false
   push:
     tags: ['desktop-v*']
 
-run-name: "Desktop ${{ inputs.version || '(repo version)' }} → ${{ inputs.channel || 'pre-release only' }}"
+run-name: "Desktop ${{ inputs.version || '(repo version)' }} → ${{ inputs.channel || 'pre-release only' }}${{ inputs.system != '' && inputs.system != 'all' && format(', {0} only', inputs.system) || '' }}"
 
 permissions:
   contents: read
 
+# A new run replaces one of the same kind only: a run for the Mac never stops the one that is publishing Windows.
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.ref }}-${{ inputs.notes_only && 'notes' || inputs.system || 'all' }}
   cancel-in-progress: true
 
 jobs:
-  # Fails at once, not after the build: beta and stable need notes, and a notes correction needs the version it corrects.
+  # Fails at once, not after the build: beta and stable need notes, a notes correction needs the version it corrects, and one
+  # system alone must not have this version already.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -70,15 +79,27 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then exit 0; fi
           if [ "$CHANNEL" != "none" ] && [ -z "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ]; then echo "::error::Release notes are empty. Write what changed in the notes input."; exit 1; fi
           if [ "$NOTES_ONLY" = "true" ] && { [ "$CHANNEL" = "none" ] || [ -z "$VERSION" ]; }; then echo "::error::A notes correction needs a channel and the version that channel ships."; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Does this system still need this version?
+        if: github.event_name == 'workflow_dispatch' && inputs.system != 'all' && inputs.channel != 'none' && !inputs.notes_only && github.ref == 'refs/heads/master'
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          SYSTEM: ${{ inputs.system }}
+          VERSION: ${{ inputs.version }}
+          RELEASE_BASE_URL: ${{ vars.RELEASE_BASE_URL }}
+        run: node scripts/release-desktop.mjs --check --system "$SYSTEM" --channel "$CHANNEL" --version "${VERSION:-$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")}"
 
-  # Puts new notes on the version a channel already ships: only its latest.json changes, never an installer or another version.
+  # Puts new notes on a version people already have: only the small update files change, never an installer or another version.
   notes:
     needs: check
     if: github.event_name == 'workflow_dispatch' && inputs.notes_only && inputs.channel != 'none' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: desktop-publish-${{ inputs.channel }}
+      group: desktop-publish-${{ inputs.channel }}-notes
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -87,6 +108,7 @@ jobs:
           node-version: 24
       - name: Correct the notes
         env:
+          SYSTEM: ${{ inputs.system != 'all' && inputs.system || '' }}
           CHANNEL: ${{ inputs.channel }}
           NOTES: ${{ inputs.notes }}
           VERSION: ${{ inputs.version }}
@@ -96,14 +118,14 @@ jobs:
           RELEASE_S3_ENDPOINT: ${{ vars.RELEASE_S3_ENDPOINT }}
           RELEASE_S3_REGION: ${{ vars.RELEASE_S3_REGION }}
           RELEASE_BASE_URL: ${{ vars.RELEASE_BASE_URL }}
-        run: node scripts/release-desktop.mjs --notes-only --channel "$CHANNEL" --version "$VERSION" --notes="$NOTES"
+        run: node scripts/release-desktop.mjs --notes-only --channel "$CHANNEL" --system "$SYSTEM" --version "$VERSION" --notes="$NOTES"
 
   # One build job per system, all with the steps written here once, so each system is tried as soon as its own build is ready.
   # Windows gets three: the .exe installer, an .msi (often allowed where unknown .exe files are blocked), and a portable .zip.
   build-windows:
     name: build windows
     needs: check
-    if: "!inputs.notes_only"
+    if: "!inputs.notes_only && ((inputs.system || 'all') == 'all' || inputs.system == 'windows')"
     strategy:
       matrix:
         include:
@@ -308,7 +330,7 @@ jobs:
   build-linux:
     name: build linux
     needs: check
-    if: "!inputs.notes_only"
+    if: "!inputs.notes_only && ((inputs.system || 'all') == 'all' || inputs.system == 'linux')"
     strategy:
       matrix:
         include:
@@ -328,7 +350,7 @@ jobs:
   build-macos:
     name: build macos
     needs: check
-    if: "!inputs.notes_only"
+    if: "!inputs.notes_only && ((inputs.system || 'all') == 'all' || inputs.system == 'macos')"
     strategy:
       matrix:
         include:
@@ -441,10 +463,11 @@ jobs:
           name: tried-macos
           path: result
 
-  # Says whether this version may go out. It runs also when a job before it did not pass, and then fails and names it.
-  ready:
-    needs: [build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos]
-    if: always() && !inputs.notes_only
+  # Says whether the Mac version may go out. It runs also when a job before it did not pass, and then fails and names it.
+  ready-macos:
+    name: ready macos
+    needs: [build-macos, click-macos]
+    if: always() && !inputs.notes_only && ((inputs.system || 'all') == 'all' || inputs.system == 'macos')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -456,32 +479,37 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Was every system built, tried and clicked through?
+      - name: Was the Mac app built and clicked through?
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NEEDS: ${{ toJSON(needs) }}
           WITHOUT_MAC_CLICKS: ${{ inputs.without_mac_clicks }}
         run: node scripts/click-app/ready.mjs
 
-  # The only job that holds the release key and the bucket keys; the build jobs above run third-party code without them.
-  # It and "release" wait for every system that ships: each build, each try that installs and opens it, and each click test.
-  publish:
-    needs: [try-windows, try-linux, click-windows, click-linux, click-macos, ready]
+  # One publish job per system, all with the steps written here once. Each waits only for its own system's build, try and click
+  # test, and writes only its own files; latest.json, which older apps read, is worked out from them (scripts/release-desktop.mjs).
+  # The publish jobs are the only ones that hold the release key and the bucket keys; the build jobs run third-party code without them.
+  publish-windows:
+    name: publish windows
+    needs: [build-windows, try-windows, click-windows]
     # Only master ships: a run started from another branch builds, but its code never gets the release key or reaches people.
-    if: (success() || (always() && inputs.without_mac_clicks && needs.ready.result == 'success')) && github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
+    if: success() && github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # One group per system: GitHub keeps only one waiting job in a group and cancels the others, so a shared one would drop a system.
     concurrency:
-      group: desktop-publish-${{ inputs.channel }}
+      group: desktop-publish-${{ inputs.channel }}-windows
       cancel-in-progress: false
-    steps:
+    env:
+      SYSTEM: windows
+    steps: &publish-steps
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          pattern: rex-desk-*
+          name: rex-desk-${{ env.SYSTEM }}
           path: dist
       - name: Sign, upload and check the release
         env:
@@ -494,30 +522,60 @@ jobs:
           RELEASE_S3_ENDPOINT: ${{ vars.RELEASE_S3_ENDPOINT }}
           RELEASE_S3_REGION: ${{ vars.RELEASE_S3_REGION }}
           RELEASE_BASE_URL: ${{ vars.RELEASE_BASE_URL }}
-        run: node scripts/release-desktop.mjs --files dist --channel "$CHANNEL" --notes="$NOTES" --upload
+        run: node scripts/release-desktop.mjs --files dist --system "$SYSTEM" --channel "$CHANNEL" --notes="$NOTES" --upload
 
-  release:
-    needs: [try-windows, try-linux, click-windows, click-linux, click-macos, ready]
+  publish-linux:
+    name: publish linux
+    needs: [build-linux, try-linux, click-linux]
+    if: success() && github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: desktop-publish-${{ inputs.channel }}-linux
+      cancel-in-progress: false
+    env:
+      SYSTEM: linux
+    steps: *publish-steps
+
+  publish-macos:
+    name: publish macos
+    needs: [build-macos, click-macos, ready-macos]
+    if: (success() || (always() && inputs.without_mac_clicks && needs.ready-macos.result == 'success')) && github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: desktop-publish-${{ inputs.channel }}-macos
+      cancel-in-progress: false
+    env:
+      SYSTEM: macos
+    steps: *publish-steps
+
+  # The same rule for the pre-release in this repository: each system adds its own files when it has passed.
+  release-windows:
+    name: release windows
+    needs: [build-windows, try-windows, click-windows]
     # Channel "none" is build only: no pre-release either.
-    if: (success() || (always() && inputs.without_mac_clicks && needs.ready.result == 'success')) && inputs.channel != 'none'
+    if: success() && inputs.channel != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
-    steps:
+    env:
+      SYSTEM: windows
+    steps: &release-steps
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: rex-desk-*
+          name: rex-desk-${{ env.SYSTEM }}
           path: dist
-          merge-multiple: true
-      - name: Publish a pre-release with both installers
+      - name: Put this system's installers on the run's pre-release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
           # The same check as the build job: with it the build fails unless every Windows file has a valid signature.
           CERTUM_READY: ${{ secrets.CERTUM_OTP_URI != '' && secrets.CERTUM_USERNAME != '' && secrets.CERTUM_CERT_SHA1 != '' }}
         run: |
-          version=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
+          version="${VERSION:-$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")}"
           if [ "$CERTUM_READY" = true ]; then
             signing="The Windows installers are code-signed. Windows may still show a SmartScreen notice on a new version."
             publisher="check the publisher (docs/CODE-SIGNING.md in the repository says how), "
@@ -527,7 +585,7 @@ jobs:
           fi
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="desktop-v${version}-build${GITHUB_RUN_NUMBER}"; fi
           cat > notes.md <<EOF
-          Rex Desk ${version} desktop installers, built from ${GITHUB_SHA::7}.
+          Rex Desk ${version} desktop installers, built from ${GITHUB_SHA::7}. Each system's files are added here when that system has passed its tests.
 
           ${signing}
           - **Windows:** run the .exe. If SmartScreen says "Windows protected your PC", choose More info, ${publisher}then Run anyway. If .exe installers are blocked on your computer, use the .msi, or unzip the portable .zip and run rex-desk.exe inside it.
@@ -537,10 +595,40 @@ jobs:
           - **macOS (Apple Silicon):** open the .dmg and drag Rex Desk to Applications. The first time, right-click Rex Desk and choose Open. If macOS says the app is damaged, run \`xattr -cr "/Applications/Rex Desk.app"\` in Terminal once.
           EOF
           mapfile -t files < <(find dist -type f -name '*.exe' -o -type f -name '*.msi' -o -type f -name '*.dmg' -o -type f -name '*.zip' -o -type f -name '*.tar.gz' -o -type f -name '*.deb' -o -type f -name '*.AppImage' -o -type f -name '*.asc' -o -type f -name 'SHA256SUMS-linux.txt')
-          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rex Desk ${version} (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+          # The first system that is ready makes the pre-release and the others add to it; two at once: one creates, both add.
+          for try in 1 2 3; do
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 && break
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rex Desk ${version} (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md && break
+            sleep 5
+          done
+          gh release upload "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+  release-linux:
+    name: release linux
+    needs: [build-linux, try-linux, click-linux]
+    if: success() && inputs.channel != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      SYSTEM: linux
+    steps: *release-steps
+
+  release-macos:
+    name: release macos
+    needs: [build-macos, click-macos, ready-macos]
+    if: (success() || (always() && inputs.without_mac_clicks && needs.ready-macos.result == 'success')) && inputs.channel != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      SYSTEM: macos
+    steps: *release-steps
 
   # Installs what was just built on a clean GitHub machine, opens it and checks that its server answers (GET /api/boot on
-  # 127.0.0.1:4317). Windows: the .exe and the .msi each upgrade the version people have now (stable latest.json) to this
+  # 127.0.0.1:4317). Windows: the .exe and the .msi each upgrade the version people have now (stable latest-windows.json) to this
   # build, and data written before the upgrade must still be there after it. Linux: the .deb installs with apt, upgrades
   # over itself, and removes cleanly; the AppImage runs and says it can update itself.
   try-windows:
@@ -581,7 +669,7 @@ jobs:
   # shows who signs, a key or a token. It prints counts only.
   check-logs:
     name: check logs
-    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos, ready, publish, release]
+    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos, ready-macos, publish-windows, publish-linux, publish-macos, release-windows, release-linux, release-macos]
     if: always()
     runs-on: windows-latest
     timeout-minutes: 15

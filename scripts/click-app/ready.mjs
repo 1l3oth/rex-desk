@@ -1,4 +1,4 @@
-// The last look before a release: every system was built, tried and clicked through. Usage: node scripts/click-app/ready.mjs
+// The last look before the Mac version goes out: it was built and clicked through. Usage: node scripts/click-app/ready.mjs
 // Only with WITHOUT_MAC_CLICKS=true (an input of the Desktop installers run) may one thing be missing: a Mac click test that
 // GitHub never gave a machine. A Mac test that started, failed, ran out of time or was cancelled by a person always stops it.
 import { appendFileSync } from 'node:fs';
@@ -11,9 +11,9 @@ export const neverGotAMachine = (job, notes) => job?.conclusion === 'cancelled' 
   && notes.some(note => /not acquired by runner/i.test(note.message || ''));
 export function decide({ results, allowed, noMac }) {
   const missing = Object.entries(results).filter(([, result]) => result !== 'success').map(([job, result]) => `${job}: ${result}`);
-  if (!missing.length) return { go: true, say: 'Windows, Linux and Mac were built, tried and clicked through.' };
-  if (allowed && noMac && missing.length === 1 && DROPPED.includes(results[MAC])) return { go: true, untested: true, say: 'Mac clicks not tested: GitHub had no free Mac. This version goes on without them, as the person who started the run chose.' };
-  return { go: false, say: `Not ready to go out. ${missing.join(', ')}.` };
+  if (!missing.length) return { go: true, say: 'The Mac app was built and clicked through.' };
+  if (allowed && noMac && missing.length === 1 && DROPPED.includes(results[MAC])) return { go: true, untested: true, say: 'Mac clicks not tested: GitHub had no free Mac. The Mac version goes on without them, as the person who started the run chose.' };
+  return { go: false, say: `The Mac version is not ready to go out. ${missing.join(', ')}.` };
 }
 
 async function main() {
