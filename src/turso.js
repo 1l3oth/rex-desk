@@ -18,6 +18,9 @@ const cloudAllowed = () => !development() || process.env.REX_DEV_CLOUD === '1';
 
 export const scanned = (rows, read) => Object.assign(rows, { scanned: read.length, last: read.length ? String(read.at(-1).v) : '' });
 
+// A value that is not a whole record is marked, so it does not stop the ones around it.
+function readValue(text) { let value = null; try { value = JSON.parse(text); } catch {} return value && typeof value === 'object' && !Array.isArray(value) ? { value } : { value: null, damaged: true }; }
+
 export function uploadedOf(pending) {
   let shared = '', chat = '';
   const rows = [], records = [];
@@ -107,15 +110,16 @@ export class TursoSync {
     }
     return scanned(heads.rows.map(row => {
       const deleted = Boolean(Number(row.deleted)), full = values.get(key(row));
-      if (full) seen.set(key(row), full.v); else if (deleted) seen.set(key(row), row.v);
-      return { kind: row.kind, id: row.id, deleted, value: deleted || !full ? null : JSON.parse(full.value), v: row.v };
+      return { kind: row.kind, id: row.id, deleted, ...(deleted || !full ? { value: null } : readValue(full.value)), v: row.v, ...(full || deleted ? { read: full ? full.v : row.v } : {}) };
     }), all.rows);
   }
+  // Rows count as read only once they are saved here: until then the next look brings their values again.
+  tookIn(rows) { const seen = this.pulled ||= new Map(); for (const row of rows) if (row.read) seen.set(`${row.kind}\u001f${row.id}`, row.read); }
   // Commands sent to this computer since a stamp, read whatever the shared cursor says: one uploaded late is still found.
   async pullCommands(since, limit = 500) {
     if (!this.ready || this.closed) return null;
     const result = await this.client.execute({ sql: "SELECT kind,id,value,v FROM rex_shared WHERE workspace = ? AND v > ? AND kind = 'peercmd' AND deleted = 0 AND node != ? ORDER BY v LIMIT ?", args: [this.workspace, since, this.store.nodeId, limit] });
-    return result.rows.map(row => ({ kind: row.kind, id: row.id, deleted: false, value: JSON.parse(row.value), v: row.v }));
+    return result.rows.map(row => ({ kind: row.kind, id: row.id, deleted: false, ...readValue(row.value), v: row.v }));
   }
   async claimNumber(kind, id, floor = 1) {
     if (!this.ready || this.closed || !this.client) return null;

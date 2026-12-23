@@ -34,6 +34,10 @@ export const BACKUP_PARTS = { chats: true, rooms: true, tasks: true, files: true
 const BACKUP_PART = { roommsg: 'rooms', task: 'tasks', priority: 'tasks', chatfile: 'files', artifact: 'files' };
 export const shared = (kind, key) => SHARED.has(kind) && !(kind === 'specialist' && key === 'main') && !(kind === 'task' && !String(key).startsWith('local:')) && !(kind.startsWith('agentnote') && String(key).startsWith('main:'));
 export const id = () => randomUUID();
+// What is wrong with the record itself, by SQLite's own numbers: too big, a broken rule, a wrong type, a value out of range.
+const RECORD_FAULTS = new Set([18, 19, 20, 25]);
+// Saving failed because of this computer (a full disk, a locked or closed database), so the same record can be saved later.
+export const savesLater = error => error?.code === 'ERR_SQLITE_ERROR' ? !RECORD_FAULTS.has(Number(error.errcode) & 255) : error?.code === 'ERR_INVALID_STATE' || Boolean(error?.syscall);
 const commentKey = item => `${item?.at}\u001f${item?.by}\u001f${item?.text}`;
 function mergeComments(base, other) {
   const known = new Set((base.comments || []).map(commentKey)), extra = (other.comments || []).filter(item => !known.has(commentKey(item)));
@@ -192,7 +196,11 @@ export class Store extends EventEmitter {
     if (this.inTransaction) return callback();
     this.db.exec('BEGIN IMMEDIATE'); this.inTransaction = true;
     try { const result = callback(); this.inTransaction = false; this.db.exec('COMMIT'); return result; }
-    catch (error) { this.inTransaction = false; this.db.exec('ROLLBACK'); this.lists?.clear(); throw error; }
+    catch (error) { this.inTransaction = false; this.lists?.clear();
+      // On a full disk SQLite may have rolled back by itself; the first error is the one that counts.
+      try { this.db.exec('ROLLBACK'); } catch {}
+      throw error;
+    }
   }
   // Every shared change carries a stamp, and the newest stamp wins on every computer and in the cloud. So a stamp made here is
   // always later than every one this computer has seen, whatever its clock says: a change made after reading another one
@@ -394,7 +402,8 @@ export class Store extends EventEmitter {
     this.nodeId = fresh;
     return fresh;
   }
-  applyChatEvents(rows) {
+  // damaged(row): told of each message that can never be saved, and the others still come in. Without it such a message fails them all.
+  applyChatEvents(rows, { damaged = null } = {}) {
     for (const row of rows) this.sawStamp(row.v);
     const touched = new Set();
     this.transaction(() => {
@@ -405,8 +414,11 @@ export class Store extends EventEmitter {
       const insert = { run: (runId, kind, visible, value, createdAt, uid) => known.get(runId, createdAt, kind, value) ? { changes: 0 } : add.run(runId, kind, visible, value, createdAt, ownId(runId, kind, createdAt, uid)) };
       const remove = this.db.prepare('DELETE FROM events WHERE uid=?');
       for (const row of rows) {
-        const result = Number(row.deleted) ? remove.run(row.uid) : insert.run(row.run_id, row.kind, Number(row.visible) ? 1 : 0, row.value, row.created_at, row.uid);
-        if (result.changes) touched.add(row.run_id);
+        try {
+          if (!Number(row.deleted)) JSON.parse(row.value);
+          const result = Number(row.deleted) ? remove.run(row.uid) : insert.run(row.run_id, row.kind, Number(row.visible) ? 1 : 0, row.value, row.created_at, row.uid);
+          if (result.changes) touched.add(row.run_id);
+        } catch (error) { if (!damaged || savesLater(error)) throw error; damaged(row); }
       }
     });
     for (const runId of touched) this.emit('change', { kind: 'event', runId });
