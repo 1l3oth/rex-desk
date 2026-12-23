@@ -121,15 +121,18 @@ export class ShadowClones {
     }
     const { perAgent, onComputer } = this.limits(), busy = this.busyClones();
     const free = Math.max(0, Math.min(perAgent - busy.filter(item => item.shadowOf === parent.id).length, onComputer - busy.length));
-    const kept = tasks.filter(task => task.chatWork?.agentId === parent.id && this.agentOnTask(parent, task)), cloned = tasks.filter(task => !kept.includes(task));
+    const kept = tasks.filter(task => task.chatWork?.agentId === parent.id && this.agentOnTask(parent, task));
+    const later = tasks.filter(task => !kept.includes(task) && this.desk.localTasks.openBlockers(task).length), cloned = tasks.filter(task => !kept.includes(task) && !later.includes(task));
+    const waits = later.map(task => `#${task.taskNumber} waits for ${this.desk.localTasks.openBlockers(task).map(item => `#${item.taskNumber}`).join(', ')}`).join('; ');
+    if (!cloned.length && later.length) throw new Error(`No clone is needed: ${waits}. Do them in order.`);
     if (!cloned.length) throw new Error(`${parent.name} is working on ${kept.map(task => `#${task.taskNumber}`).join(', ')} right now and carries on with it, so no clone is needed.`);
     const count = Math.min(cloned.length, free);
     if (!count) throw new Error(this.room(parent.id) || 'No room for another clone now.');
-    const list = tasks.map(task => `#${task.taskNumber} ${task.title}${kept.includes(task) ? ` (${parent.name} keeps this one itself: it is working on it now)` : ''}`).join('\n');
+    const list = [...kept, ...cloned].map(task => `#${task.taskNumber} ${task.title}${kept.includes(task) ? ` (${parent.name} keeps this one itself: it is working on it now)` : ''}`).join('\n');
     const title = `Clone ${parent.name} ${count} ${count === 1 ? 'time' : 'times'}, one clone per task, so they work at the same time? It uses about ${count + 1} times the tokens and memory of one agent while they work.`;
     const body = `${caller.name} proposes it.${why ? `\nWhy: ${String(why).slice(0, 500)}` : ''}\nTasks:\n${list}${cloned.length > count ? `\nOnly ${count} can start now (at most ${perAgent} per agent and ${onComputer} on this computer, set in Settings > Agents); the rest wait in line.` : ''}\nEach clone works in its own folder and is removed when its task is done.`;
     const asked = this.desk.beginAsk(runId, { kind: 'approval', method: 'shadow-clone', title: title.slice(0, 300), request: { input: body }, cloneOk: { agentId: parent.id, taskIds: cloned.map(task => task.id), by: caller.name } }, { parked: true });
-    return { proposed: true, question: asked.id, agent: parent.name, tasks: tasks.map(task => task.taskNumber), clones: count, note: 'It is in Needs you. Nothing starts until the person says OK; their answer comes to your chat.' };
+    return { proposed: true, question: asked.id, agent: parent.name, tasks: [...kept, ...cloned].map(task => task.taskNumber), clones: count, ...(waits ? { leftOut: `${waits}. Do these in order, or propose them when the first is done.` } : {}), note: 'It is in Needs you. Nothing starts until the person says OK; their answer comes to your chat.' };
   }
   async approved(interaction) {
     const ok = interaction?.cloneOk; if (!ok) return null;

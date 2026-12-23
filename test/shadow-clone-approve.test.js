@@ -76,3 +76,21 @@ test('an OK for the task the agent is working on right now starts no clone, and 
     assert.equal(store.get('task', task.id).chatWork.agentId, agent.id);
   } finally { await done(desk); }
 });
+
+test('the clone card leaves out tasks that wait on an open task, and says so to the one who proposed it', async () => {
+  const { store, desk, agent } = setup();
+  try {
+    const first = await desk.localTasks.create({ title: 'Build the cart', project: 'shop' });
+    const second = await desk.localTasks.create({ title: 'Test the cart', project: 'shop', blockedBy: [first.id] });
+    const free = await desk.localTasks.create({ title: 'Fix the footer', project: 'shop' });
+    const proposed = desk.shadow.propose('boss-chat', agent.id, [first.id, second.id, free.id]);
+    const card = store.get('interaction', proposed.question);
+    assert.deepEqual(card.cloneOk.taskIds, [first.id, free.id]);
+    assert.doesNotMatch(card.request.input, /Test the cart/); assert.match(card.request.input, /Fix the footer/);
+    assert.equal(proposed.clones, 2);
+    assert.match(proposed.leftOut, new RegExp(`#${second.taskNumber} waits for #${first.taskNumber}`));
+    assert.throws(() => desk.shadow.propose('boss-chat', agent.id, [second.id]), new RegExp(`No clone is needed: #${second.taskNumber} waits for #${first.taskNumber}`));
+    store.put('task', first.id, { ...store.get('task', first.id), status: 'done' });
+    assert.deepEqual(store.get('interaction', desk.shadow.propose('boss-chat', agent.id, [second.id]).question).cloneOk.taskIds, [second.id], 'it can have a clone when the first is done');
+  } finally { await done(desk); }
+});

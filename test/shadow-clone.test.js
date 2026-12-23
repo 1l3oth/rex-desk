@@ -501,7 +501,7 @@ test('a clone chat shows one plain line about its task, not the long instruction
   } finally { await done(desk); }
 });
 
-test('a clone follows the agent model, also when the signed-in Claude lists it by its short name, and when the agent changes model later', async () => {
+test('a clone starts on the agent model, also when the signed-in Claude lists it by its short name, and keeps it when the agent changes model or AI later', async () => {
   const { desk, agent, store } = setup();
   try {
     on(desk);
@@ -514,9 +514,14 @@ test('a clone follows the agent model, also when the signed-in Claude lists it b
     const made = await desk.shadow.clone(agent.id, task.id); await idle(desk);
     let clone = store.get('specialist', made.clone);
     assert.equal(clone.model, 'haiku'); assert.equal(store.get('run', clone.runId).model, 'haiku', 'the clone chat runs on Haiku');
+    const kept = () => { clone = store.get('specialist', made.clone); const run = store.get('run', clone.runId); return [clone.provider, clone.model, clone.effort, run.provider, run.model]; }, before = kept();
     desk.specialists.update(agent.id, { model: 'sonnet', effort: 'low' });
-    clone = store.get('specialist', made.clone);
-    assert.equal(clone.model, 'sonnet'); assert.equal(clone.effort, 'low'); assert.equal(store.get('run', clone.runId).model, 'sonnet', 'from its next turn');
+    assert.deepEqual(kept(), before, 'another model for the agent leaves the clone alone');
+    desk.specialists.update(agent.id, { profile: 'second' });
+    assert.equal(store.get('specialist', made.clone).profile, 'second', 'the account of the same AI is shared');
+    desk.specialists.update(agent.id, { provider: 'gemini' });
+    assert.deepEqual(kept(), before, 'another AI for the agent leaves the clone alone');
+    assert.equal(store.get('specialist', made.clone).profile, 'second');
   } finally { await done(desk); }
 });
 

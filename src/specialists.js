@@ -179,9 +179,9 @@ export class Specialists {
     this.store.put('specialist', id, updated); this.writeCard(updated);
     if ((updated.model || '') !== (item.model || '') || updated.provider !== item.provider) this.syncRuns(updated);
     for (const clone of this.store.list('specialist').filter(other => other.shadowOf === id)) {
-      if (clone.provider === updated.provider && (clone.model || '') === (updated.model || '') && (clone.effort || '') === (updated.effort || '') && (clone.profile || '') === (updated.profile || '')) continue;
-      const next = { ...clone, provider: updated.provider, model: updated.model || '', effort: updated.effort || '', profile: updated.profile || '' };
-      this.store.put('specialist', clone.id, next); this.syncRuns(next);
+      // A clone keeps the AI, model and effort it started with; only the account of that same AI is shared.
+      if ((clone.provider || 'claude') !== updated.provider || (clone.profile || '') === (updated.profile || '')) continue;
+      this.store.put('specialist', clone.id, { ...clone, profile: updated.profile || '' });
     }
     if ((updated.profile || '') !== (item.profile || '') || updated.provider !== item.provider) void this.desk.accountChanged?.(updated.provider, id)?.catch?.(() => {});
     return updated;

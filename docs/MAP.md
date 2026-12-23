@@ -42,7 +42,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Agent turn.** `ui/src/components/chat/composer.tsx` sends the message to `src/server.js`. `Desk.say` in `src/coordinator.js` queues it, and `Desk.execute` runs the turn. The runner depends on the AI: `src/runners.js` (Claude Code), `src/codex.js`, `src/antigravity.js` (Gemini), or `src/local-runner.js`. `src/hosts.js` can run it in its own process (`src/agent-host.js`) so it survives a restart. When the turn ends, `execute` calls `waits.turnEnded` and `team.turnEnded`.
 
-**Fresh start.** `Desk.freshStart` writes the handoff file with `handoffFacts`, then starts a new session. `compactSweep` and `compactAtLimit` compact a long chat in place. A Claude turn that fails with "No conversation found" gets one fresh start and its message is sent again; before that, `carrySession` (agents.js) copies the conversation from any profile or old working folder name, such as after the data folder moved.
+**Fresh start.** `Desk.freshStart` writes the handoff file with `handoffFacts`, then starts a new session. A chat that moves to another AI (`aiMove` on the run) gets the same handoff at its next turn, inside the first message (`movedMessage`). `compactSweep` and `compactAtLimit` compact a long chat in place. A Claude turn that fails with "No conversation found" gets one fresh start and its message is sent again; before that, `carrySession` (agents.js) copies the conversation from any profile or old working folder name, such as after the data folder moved.
 
 **Team task.** The tool `desk_team_task` in `src/mcp.js` calls `Team.delegate`. `startNext` and `workerTurn` start the worker. `turnEnded` then `finish` store the result, and `deliver` starts a turn in the chat the manager gave it from.
 
@@ -50,7 +50,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Waits and jobs.** `desk_wait` and `desk_job` reach `Waits` in `src/waits.js`. `check` looks on a timer and `wake` starts the next turn.
 
-**Shadow clone.** `ShadowClones.clone` makes a worktree (`worktree`, `linkPackages`), `prompt` briefs the clone, and `bringBack` merges its commits. `src/link-guard.js` `safeRemoveWorktree` removes the `node_modules` link before the folder.
+**Shadow clone.** `ShadowClones.clone` makes a worktree (`worktree`, `linkPackages`), `prompt` briefs the clone, and `bringBack` merges its commits. `src/link-guard.js` `safeRemoveWorktree` removes the `node_modules` link before the folder. A clone keeps the AI, model and effort it started with (`Specialists.update`); `propose` leaves out tasks that wait on an open task.
 
 **Phone.** The desk keeps one socket to `api.rexdesk.dev` (`PhoneRelay` in `src/phone-relay.js`, frames in `src/phone-relay-frame.js`). Each request is replayed on the local server, so the phone shows the same `public/` files. The other end is `rex-desk-api/src/relay.ts`. The relay's edge cuts a working socket every hour or two (code 1006): the desk dials back in half a second, and the phone's `public/boot-watch.js` says "server stopped" only after 15 s without an answer.
 

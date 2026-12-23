@@ -133,9 +133,7 @@ test('handoffs leave out the start greeting, so the new session answers instead 
   store.event('chat', 'message', { text: 'I am Desky, I look after the shop.' }, true);
   store.event('chat', 'human-message', { text: 'Introduce yourself in one or two lines to the new client, please.' }, true);
   store.event('chat', 'human-message', { text: 'Why is checkout slow?' }, true);
-  const digest = desk.conversationDigest('chat', 'claude');
-  assert.doesNotMatch(digest, /which project you look after/); assert.match(digest, /to the new client/, 'a real message with the same words stays'); assert.match(digest, /Why is checkout slow\?/); assert.match(digest, /answer only the latest message/);
   desk.resume = async () => {};
   const handoff = readFileSync((await desk.freshStart('chat')).handoff, 'utf8');
-  assert.doesNotMatch(handoff, /which project you look after/); assert.match(handoff, /to the new client/); assert.match(handoff, /without introducing yourself again/);
+  assert.doesNotMatch(handoff, /which project you look after/); assert.match(handoff, /to the new client/, 'a real message with the same words stays'); assert.match(handoff, /Why is checkout slow\?/); assert.match(handoff, /without introducing yourself again/);
 });
