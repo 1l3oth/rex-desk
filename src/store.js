@@ -35,9 +35,11 @@ const BACKUP_PART = { roommsg: 'rooms', task: 'tasks', priority: 'tasks', chatfi
 export const shared = (kind, key) => SHARED.has(kind) && !(kind === 'specialist' && key === 'main') && !(kind === 'task' && !String(key).startsWith('local:')) && !(kind.startsWith('agentnote') && String(key).startsWith('main:'));
 export const id = () => randomUUID();
 // What is wrong with the record itself, by SQLite's own numbers: too big, a broken rule, a wrong type, a value out of range.
-const RECORD_FAULTS = new Set([18, 19, 20, 25]);
+const RECORD_FAULTS = new Set([18, 20, 25]);
+// Of the broken rules (19) only a missing value (1299) is the record's own. "Already exists" comes from a table of this computer, like the upload queue.
+const VALUE_MISSING = 1299;
 // Saving failed because of this computer (a full disk, a locked or closed database), so the same record can be saved later.
-export const savesLater = error => error?.code === 'ERR_SQLITE_ERROR' ? !RECORD_FAULTS.has(Number(error.errcode) & 255) : error?.code === 'ERR_INVALID_STATE' || Boolean(error?.syscall);
+export const savesLater = error => error?.code === 'ERR_SQLITE_ERROR' ? Number(error.errcode) !== VALUE_MISSING && !RECORD_FAULTS.has(Number(error.errcode) & 255) : error?.code === 'ERR_INVALID_STATE' || Boolean(error?.syscall);
 const commentKey = item => `${item?.at}\u001f${item?.by}\u001f${item?.text}`;
 function mergeComments(base, other) {
   const known = new Set((base.comments || []).map(commentKey)), extra = (other.comments || []).filter(item => !known.has(commentKey(item)));

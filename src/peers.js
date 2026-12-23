@@ -183,29 +183,29 @@ export class Peers {
   }
   // Settles when every change is in. A packet starts only when the one before it is done, so two never mix.
   applyAll(changes, options) {
-    changes = changes.filter(change => !change.damaged || this.leaveOut(change));
+    const damaged = changes.filter(change => change.damaged); if (damaged.length) changes = changes.filter(change => !change.damaged);
     for (const change of changes) { this.store.sawStamp(change.v); this.store.sawStamp(change.value?._v); }
-    const job = (this.applying || Promise.resolve()).then(() => this.applyPacket(changes, options)); this.applying = job.catch(error => { if (savesLater(error)) this.unsaved = true; });
+    const job = (this.applying || Promise.resolve()).then(async () => { await this.applyPacket(changes, options); for (const change of damaged) this.leaveOut(change); }); this.applying = job.catch(error => { if (savesLater(error)) this.unsaved = true; });
     return job;
   }
   // A record that can never be saved does not hold up the others: it is left out and written down once, also after a restart.
-  leaveOut({ kind, id, v }) {
+  // When that line cannot be saved either, this fails, so the packet comes again and nothing is dropped in silence.
+  leaveOut({ kind, id, v, value }) {
+    v ||= value?._v; // the direct link sends the version only inside the record
     const key = [kind, id, v].join('|');
-    try {
-      const known = this.store.get('meta', 'sync-damaged')?.keys || [];
-      if (!known.includes(key)) {
-        const from = this.deviceName(String(v || '').split('.').slice(2).join('.')), what = kind === 'chat' ? 'A chat message' : 'A record';
-        this.store.put('meta', 'sync-damaged', { keys: [...known, key].slice(-500) });
-        this.store.event('', 'error', { message: `${what} from ${from} is damaged and cannot be saved here, so it was left out (${kind} ${String(id).slice(0, 80)}). Everything else came in.` });
-      }
-    } catch { /* not written down now: the next look tries again */ }
-    return false;
+    const known = this.store.get('meta', 'sync-damaged')?.keys || []; if (known.includes(key)) return;
+    const from = this.deviceName(String(v || '').split('.').slice(2).join('.')), what = kind === 'chat' ? 'A chat message' : 'A record';
+    const message = `${what} from ${from} is damaged and cannot be saved here, so it was left out (${kind} ${String(id).slice(0, 80)}). Everything else came in.`;
+    try { this.store.transaction(() => { this.store.put('meta', 'sync-damaged', { keys: [...known, key].slice(-500) }); this.store.event('', 'error', { message }); }); }
+    catch (error) { if (savesLater(error) || this.stopped || this.store.closed) throw error; console.error(`${now()} ${message}`); }
   }
   takeChat(rows) {
-    const damaged = []; let total;
-    try { total = this.store.applyChatEvents(rows, { damaged: row => { damaged.push(row); } }); } catch (error) { if (savesLater(error)) this.unsaved = true; throw error; }
-    for (const row of damaged) this.leaveOut({ kind: 'chat', id: row.uid, v: row.v });
-    return total;
+    const damaged = [];
+    try {
+      const total = this.store.applyChatEvents(rows, { damaged: row => { damaged.push(row); } });
+      for (const row of damaged) this.leaveOut({ kind: 'chat', id: row.uid, v: row.v });
+      return total;
+    } catch (error) { if (savesLater(error)) this.unsaved = true; throw error; }
   }
   // While saving fails, each look at the same place waits longer, up to a minute.
   saveWait(part) {
@@ -246,7 +246,8 @@ export class Peers {
         result = this.store.applyRemote(change.kind, change.id, value, change.deleted, change.v);
       } catch (error) {
         // Saved, and only something that listens for it failed: it counts as in, or a message would never be handed over.
-        if (!had && this.store.get('roommsg', change.id)?._v === value._v) result = { changed: true, isNew: true };
+        const saved = had ? null : this.store.get('roommsg', change.id);
+        if (saved && saved._v === value._v) result = { changed: true, isNew: true };
         else if (savesLater(error) || this.stopped || this.store.closed) throw error;
         else { this.leaveOut(change); return { changed: false, value }; }
       }
