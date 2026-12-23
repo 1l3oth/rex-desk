@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { HUMAN } from './rooms.js';
 import { keepLines } from './store.js';
 import { effortsFor, modesFor, offeredModel } from './choices.js';
@@ -26,7 +26,7 @@ const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
 const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
-const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024, MOVE_BYTES = 1024 * 1024;
+const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024, MOVE_BYTES = 1024 * 1024, TURN_MS = 25;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 // What a chat shared (names, not the files) rides with its copy, so the chat info lists on another computer show every shared
@@ -39,6 +39,7 @@ export const chatFileId = file => {
   const upload = /[\\/]uploads[\\/]([^\\/]+)[\\/]([^\\/]+)$/.exec(String(file || ''));
   return upload ? createHash('sha1').update(`upload:${upload[1].toLowerCase()}/${upload[2].toLowerCase()}`).digest('hex') : legacyFileId(file);
 };
+const uploadName = item => path.basename(String(item.name || '')).replace(/[^\p{L}\p{N}._ -]+/gu, '_') || 'file';
 export const evidenceId = (runId, file) => createHash('sha1').update(`evidence:${runId}/${path.basename(String(file))}`).digest('hex');
 // Tailscale gives every device an address in 100.64.0.0/10.
 export const tailscaleAddresses = (interfaces = os.networkInterfaces()) => Object.values(interfaces).flat().filter(item => item && item.family === 'IPv4' && !item.internal)
@@ -163,7 +164,7 @@ export class Peers {
       do {
         page = await this.transport(peer, 'GET', `/api/peer/pull?since=${cursor}&files=${filesCursor}`);
         if (page.node?.id && peer.id && page.node.id !== peer.id) throw new Error('A different computer answers at that address now.');
-        this.applyAll(page.changes || []); this.applyFiles(page.files || []);
+        await this.applyAll(page.changes || []); this.applyFiles(page.files || []);
         cursor = page.cursor; filesCursor = page.filesCursor || filesCursor;
       } while (page.more);
       const fresh = this.settings();
@@ -173,34 +174,64 @@ export class Peers {
       this.live.set(peer.id, { at: Date.now(), ...page.live });
       if (!was) this.store.emit('change', { kind: 'peers' });
     } catch (error) {
+      if (this.stopped || this.store.closed) return;
       const was = this.online(peer.id);
       if (was) { this.live.set(peer.id, { ...this.live.get(peer.id), at: 0 }); this.store.emit('change', { kind: 'peers' }); }
       const fresh = this.settings();
       if (fresh.peers.find(item => item.id === peer.id)?.error !== error.message) this.store.put('peers', 'main', { ...fresh, peers: fresh.peers.map(item => item.id === peer.id ? { ...item, error: error.message } : item) });
     }
   }
-  // Removed memory notes arrive by the thousand after a clean-up on another computer: those go in one transaction, and are not sent to the cloud again when they came from it.
-  applyAll(changes, { cloud = false } = {}) {
+  // Settles when every change is in. A packet starts only when the one before it is done, so two never mix.
+  applyAll(changes, options) {
     for (const change of changes) { this.store.sawStamp(change.v); this.store.sawStamp(change.value?._v); }
+    const job = (this.applying || Promise.resolve()).then(() => this.applyPacket(changes, options)); this.applying = job.catch(() => {});
+    return job;
+  }
+  // The desk answers between two turns. When it closes in between, this fails: the read position is not saved, so the rest comes again.
+  async inTurns(name, items, work) {
+    for (let at = 0; at < items.length;) {
+      if (this.stopped || this.store.closed) throw new Error('The desk is closing.');
+      step(`${name} (${at + 1} of ${items.length})`, () => { for (const until = performance.now() + TURN_MS; at < items.length && performance.now() < until;) work(items[at++]); });
+      await this.logMoved();
+      await new Promise(resolve => { setImmediate(resolve); });
+    }
+  }
+  async applyPacket(changes, { cloud = false } = {}) {
     // A note taken out and put back in one packet: only its last change counts.
     const last = new Map(changes.map((change, at) => [`${change.kind}|${change.id}`, at])); changes = changes.filter((change, at) => change.kind !== 'memnote' || last.get(`memnote|${change.id}`) === at);
-    const delivered = [], arrived = [], gone = changes.filter(change => { if (change.kind !== 'memnote' || !change.deleted) return false; const note = this.store.get('memnote', change.id); return note && !this.store.keepsNote?.(note) && !this.store.newerThan('memnote', change.id, change.v); }).map(change => change.id);
-    if (gone.length > 1) { const drop = () => this.store.deleteMany('memnote', gone, { cloud: !cloud }), copies = this.desk.vaultCopies; if (copies) copies.quietly(drop); else drop(); const taken = new Set(gone); changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id))); }
-    for (const change of changes) {
+    // Removed memory notes arrive by the thousand after a clean-up on another computer: those go 25 in a transaction, and are not sent to the cloud again when they came from it.
+    const removed = changes.filter(change => change.kind === 'memnote' && change.deleted), taken = new Set(), groups = [];
+    for (let from = 0; from < removed.length; from += 25) groups.push(removed.slice(from, from + 25));
+    await this.inTurns('sync: removed notes', groups, group => {
+      const gone = group.filter(change => { const note = this.store.get('memnote', change.id); return note && !this.store.keepsNote?.(note) && !this.store.newerThan('memnote', change.id, change.v); }).map(change => change.id);
+      if (gone.length < 2) return;
+      const drop = () => this.store.deleteMany('memnote', gone, { cloud: !cloud }), copies = this.desk.vaultCopies; if (copies) copies.quietly(drop); else drop();
+      for (const id of gone) taken.add(id);
+    });
+    changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id)));
+    const uploads = [], arrived = [], toAgent = change => change.kind === 'roommsg' && Boolean(change.value?.to?.some(target => target !== HUMAN)), command = change => change.kind === 'peercmd';
+    const apply = change => {
       const value = change.kind === 'roommsg' && change.value ? { ...change.value, tasks: this.desk.rooms.tasksIn(change.value.text) } : change.value;
       const result = this.store.applyRemote(change.kind, change.id, value, change.deleted, change.v);
-      if (result.isNew && change.kind === 'roommsg') delivered.push(value);
-      if (result.changed && change.kind === 'peercmd') arrived.push(change.id);
       if (result.changed && change.kind === 'task') this.tasksArrived = true;
-      if (result.changed && change.kind === 'chatfile' && value?.data) this.saveUpload(value);
-    }
-    for (const command of byTime(arrived.map(id => this.store.get('peercmd', id)))) void this.runCommand(command);
-    for (const message of delivered) {
-      if (Date.now() - Date.parse(message.at) > QUEUE_DAYS * 86400000 || message.paused) continue;
-      const room = this.store.get('room', message.roomId); if (!room) continue;
-      const mine = message.to.filter(target => target !== HUMAN && this.owns(target, message));
-      if (mine.length) void this.desk.rooms.deliver(room, message, mine).catch(() => {});
-    }
+      if (result.changed && change.kind === 'chatfile' && value?.data) { uploads.push(value); this.unmoved = (this.unmoved || 0) + value.data.length; }
+      return { ...result, value };
+    };
+    await this.inTurns('sync: records', changes.filter(change => !toAgent(change) && !command(change)), apply);
+    for (const item of uploads) await this.bringUpload(item);
+    // Stored and handed over in one turn: a message known here but never handed over would be lost when the desk closes in between.
+    await this.inTurns('sync: room messages', changes.filter(toAgent), change => { const { isNew, value } = apply(change); if (isNew) this.handOver(value); });
+    // Commands go in together, so a look at the waiting ones never finds the second without the first.
+    const commands = changes.filter(command); if (!commands.length) return;
+    if (this.stopped || this.store.closed) throw new Error('The desk is closing.');
+    step(`sync: commands (${commands.length})`, () => this.store.transaction(() => { for (const change of commands) if (apply(change).changed) arrived.push(change.id); }));
+    for (const item of byTime(arrived.map(id => this.store.get('peercmd', id)))) void this.runCommand(item);
+  }
+  handOver(message) {
+    if (Date.now() - Date.parse(message.at) > QUEUE_DAYS * 86400000 || message.paused) return;
+    const room = this.store.get('room', message.roomId); if (!room) return;
+    const mine = message.to.filter(target => target !== HUMAN && this.owns(target, message));
+    if (mine.length) void this.desk.rooms.deliver(room, message, mine).catch(() => {});
   }
   applyFiles(files) {
     const ordered = [...files].sort((left, right) => Number(right.name === 'forgotten.json') - Number(left.name === 'forgotten.json'));
@@ -355,7 +386,7 @@ export class Peers {
     if (!Array.isArray(rows)) return 0;
     this.swept = true;
     const missing = rows.filter(row => row.value?.target === this.self.id && !row.value.done && !this.store.get('peercmd', row.id)?.done);
-    if (missing.length) this.applyAll(missing);
+    if (missing.length) await this.applyAll(missing);
     return missing.length;
   }
   pendingCommands() { for (const command of byTime(this.store.list('peercmd').filter(item => !item.done && item.target === this.self.id))) void this.runCommand(command); }
@@ -414,12 +445,8 @@ export class Peers {
       for (let page = 0; page < 50; page++) {
         const rows = await waitStep(`sync shared: cloud page ${page + 1}`, () => this.store.cloud.pullShared(since));
         if (!Array.isArray(rows)) return false;
-        // A page full of removed memory notes goes in small pieces: on a slow disk 400 at once would hold up the app for seconds.
-        const many = (rows || []).filter(row => row.kind === 'memnote' && row.deleted).length > 25; if (many) await this.desk.vaultCopies?.load();
-        for (let from = 0, size = many ? 25 : 400; from < (rows || []).length; from += size) {
-          const part = rows.slice(from, from + size); step(`sync shared: applyAll (${part.length} rows, page ${page + 1})`, () => this.applyAll(part, { cloud: true }));
-          if (many) await new Promise(resolve => { setTimeout(resolve, 10); });
-        }
+        if (rows.filter(row => row.kind === 'memnote' && row.deleted).length > 25) await this.desk.vaultCopies?.load();
+        await this.applyAll(rows, { cloud: true });
         for (const row of rows || []) { const [time, , ...node] = String(row.v).split('.'), stamp = parseInt(time, 36) || 0, from = node.join('.'); if (from && stamp > ((this.newestFrom ||= new Map()).get(from) || 0)) { if (this.newestFrom.has(from)) this.hear(from); this.newestFrom.set(from, stamp); } }
         const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
         if (last) { newest = Math.max(newest, parseInt(last.split('.')[0], 36) || 0); if (last > newestV) newestV = last; }
@@ -565,12 +592,22 @@ export class Peers {
   saveUpload(item, failed = {}) {
     const sent = /[\\/]uploads[\\/]([0-9a-f-]{36})[\\/][^\\/]+$/i.exec(String(item?.path || ''));
     if (!sent || !item.data) return '';
-    const name = path.basename(String(item.name || '')).replace(/[^\p{L}\p{N}._ -]+/gu, '_') || 'file', data = Buffer.from(item.data, 'base64');
+    const name = uploadName(item), data = Buffer.from(item.data, 'base64');
     const same = file => { try { return readFileSync(file).equals(data); } catch { return false; } };
     let target = path.join(this.store.media('uploads'), sent[1], name);
     if (existsSync(target) && !same(target)) target = path.join(this.store.media('uploads'), `${sent[1]}-${createHash('sha256').update(data).digest('hex').slice(0, 12)}`, name);
     if (existsSync(target)) { if (same(target)) return target; failed.error = 'a different file is already in its place'; return ''; }
     try { mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, data, { flag: 'wx' }); return target; } catch (error) { if (same(target)) return target; failed.error = error.code || error.message; return ''; }
+  }
+  // The usual case, a file that is not here yet, is written off this thread and shows only once it is whole. saveUpload settles every other case.
+  async bringUpload(item) {
+    const sent = /[\\/]uploads[\\/]([0-9a-f-]{36})[\\/][^\\/]+$/i.exec(String(item.path || '')); if (!sent) return;
+    const target = path.join(this.store.media('uploads'), sent[1], uploadName(item)), part = `${target}.${randomUUID()}.part`, data = Buffer.from(item.data, 'base64');
+    try {
+      const here = await readFile(target).catch(() => null); if (here?.equals(data)) return;
+      if (!here) { await mkdir(path.dirname(target), { recursive: true }); await writeFile(part, data, { flag: 'wx' }); await link(part, target); return; }
+    } catch { /* a disk without links, or another file came first */ } finally { await rm(part, { force: true }).catch(() => {}); }
+    if (!this.store.closed) this.saveUpload(item);
   }
   async arrivedFiles(text, { wait = 15000, step = 500, remote = false } = {}) {
     const missing = () => [...String(text ?? '').matchAll(/^- (.+)$/gm)].map(match => match[1].trim())
@@ -736,8 +773,8 @@ export class Peers {
     } else if (!was) this.store.emit?.('change', { kind: 'peers' });
     const due = this.due ||= {};
     if (Array.isArray(body.records) && body.records.length) {
-      step('sync note: records', () => this.applyAll(body.records));
-      const seen = this.store.cloud?.pulled; if (seen) for (const item of body.records) seen.set(`${item.kind}\u001f${item.id}`, item.v);
+      // Marked as read only once they are in: until then the next read of the cloud still brings them.
+      this.applyAll(body.records).then(() => { const seen = this.store.cloud?.pulled; if (seen) for (const item of body.records) seen.set(`${item.kind}\u001f${item.id}`, item.v); }, () => {});
     }
     if (Array.isArray(body.rows) && body.rows.length) step('sync note: chat messages', () => this.store.applyChatEvents(body.rows));
     if (body.shared && (body.more || !Array.isArray(body.records))) this.hint('shared', String(body.shared));
@@ -784,7 +821,7 @@ export class Peers {
         else if ((part in due || after) && (more[part] || 0) <= Date.now()) await read({ ...options, overlap: 0 });
         else if ((this.timers.get(timer) || 0) > Date.now() + safety) this.timers.set(timer, Date.now() + safety);
       }
-      if ((this.timers.get('chatpush') || 0) <= Date.now()) { this.timers.set('chatpush', Date.now() + 60000); try { step('sync: settling split chats', () => this.desk.chatSplits?.settleAll()); step('sync: detecting split chats', () => this.desk.chatSplits?.detect()); step('sync: pushing chat messages', () => this.pushChats()); } catch {} finally { doing(''); } }
+      if ((this.timers.get('chatpush') || 0) <= Date.now()) { this.timers.set('chatpush', Date.now() + 60000); await bounded(async () => { step('sync: settling split chats', () => this.desk.chatSplits?.settleAll()); await this.desk.chatSplits?.detect(); step('sync: pushing chat messages', () => this.pushChats()); }); }
       if (this.tasksArrived || (this.timers.get('tasks') || 0) <= Date.now()) { this.tasksArrived = false; this.timers.set('tasks', Date.now() + 60000); await bounded(() => this.desk.localTasks?.settle()); }
       if ((this.timers.get('commands') || 0) <= Date.now()) { this.timers.set('commands', Date.now() + 3000); this.pendingCommands(); }
       if (this.store.cloud?.ready && (this.timers.get('sweep') || 0) <= Date.now()) { this.timers.set('sweep', Date.now() + SWEEP_MS); await bounded(() => this.sweepCommands()); }

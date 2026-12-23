@@ -201,7 +201,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/turso-setup.js`: one-click Turso sign-in
 - `src/file-backup.js`: cloud copy of files
 - `src/notes-merge.js`: merges notes from two computers
-- `src/peers.js`: sync between the person's computers; a chat's shared files are looked at and read off the main thread, one look per chat at a time
+- `src/peers.js`: sync between the person's computers; a chat's shared files are looked at and read off the main thread, one look per chat at a time; synced records are applied in short turns, one packet at a time
 - `src/peer-files.js`: files that are on another computer
 - `src/chat-split.js`: two copies of one chat after a move
 - `src/chat-links.js`: every link a chat shared, for the chat info Links list

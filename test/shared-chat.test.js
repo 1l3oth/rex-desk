@@ -47,18 +47,18 @@ test('an agent has one chat on both computers: the whole history arrives, and a 
   await idle(a.desk, runId);
   a.store.importEvents(runId, Array.from({ length: 200 }, (_, index) => ({ kind: 'agent-text', text: `step ${index}`, visible: true })));
   a.desk.peers.pushChats();
-  records(b, a);
+  await records(b, a);
   await b.desk.peers.pullChats();
   assert.deepEqual(texts(b.store, runId), texts(a.store, runId), 'the home laptop has the whole chat');
   assert.equal(texts(b.store, runId).length, 202);
   // A long chat is read by a worker the first time; the copy is made when it is in.
   a.desk.peers.copyChat(runId); await waitFor(() => a.store.get('chatcopy', runId));
 
-  a.desk.peers.copyChat(runId); records(b, a);
+  a.desk.peers.copyChat(runId); await records(b, a);
   const copy = b.desk.peers.chatCopy(runId);
   await b.desk.peers.chatAction(copy, 'say', { text: 'Is it done?' });
   assert.equal(texts(b.store, runId).at(-1), 'Is it done?', 'it shows at once where it was typed');
-  records(a, b);
+  await records(a, b);
   await a.desk.peers.pullChats();
   await waitFor(() => a.store.list('peercmd').every(item => item.done));
   await idle(a.desk, runId);
@@ -80,10 +80,10 @@ test('the mode picked on the other computer reaches the agent: a Codex chat set 
   const modes = [], make = a.desk.runnerFactory;
   a.desk.runnerFactory = options => { modes.push(options.run.permissionMode); return make(options); };
   const send = async input => {
-    a.desk.peers.copyChat(runId); records(b, a);
+    a.desk.peers.copyChat(runId); await records(b, a);
     await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'say', input);
     const before = modes.length;
-    records(a, b); await a.desk.peers.pullChats();
+    await records(a, b); await a.desk.peers.pullChats();
     await waitFor(() => modes.length > before); await idle(a.desk, runId);
     return modes.at(-1);
   };
@@ -100,11 +100,11 @@ test('a message that waited more than a day is not acted on late, and the chat s
   await a.desk.specialistTurn(dara.id, { prompt: 'Hello' });
   const runId = a.store.get('specialist', dara.id).runId;
   await idle(a.desk, runId);
-  a.desk.peers.copyChat(runId); records(b, a);
+  a.desk.peers.copyChat(runId); await records(b, a);
   await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'say', { text: 'old news' });
   const command = b.store.list('peercmd')[0];
   b.store.put('peercmd', command.id, { ...command, at: new Date(Date.now() - 2 * 86400000).toISOString() });
-  records(a, b);
+  await records(a, b);
   await waitFor(() => a.store.list('peercmd').every(item => item.done));
   assert.match(a.store.list('peercmd')[0].error, /more than a day/);
   assert.equal(a.turns.length, 1, 'the agent did not get it');
@@ -117,7 +117,7 @@ async function twoWays() {
   await a.desk.specialistTurn(dara.id, { prompt: 'Work laptop story' });
   const runId = a.store.get('specialist', dara.id).runId;
   await idle(a.desk, runId);
-  records(b, a);
+  await records(b, a);
   b.store.event(runId, 'human-message', { text: 'Home laptop story' }, true);
   b.store.db.prepare('UPDATE events SET pushed=NULL').run();
   return { a, b, records, dara, runId };
@@ -126,17 +126,17 @@ async function twoWays() {
 test('a chat that went two ways on two computers is flagged, and the person picks the one every computer keeps', async () => {
   for (const keep of ['a', 'b']) {
     const { a, b, records, dara, runId } = await twoWays();
-    assert.deepEqual(b.desk.chatSplits.detect(), [dara.id], 'the home laptop opens the question');
+    assert.deepEqual(await b.desk.chatSplits.detect(), [dara.id], 'the home laptop opens the question');
     await assert.rejects(() => b.desk.peers.chatAction({ id: runId, node: a.store.nodeId, agentId: dara.id }, 'say', { text: 'hi' }), /Pick the one to keep/);
-    records(a, b); a.desk.chatSplits.detect();
+    await records(a, b); await a.desk.chatSplits.detect();
     a.desk.peers.pushChats();
     assert.equal(a.store.get('chatsplit', dara.id).sides.length, 2, 'the work laptop adds its side');
-    records(b, a);
+    await records(b, a);
     const split = b.store.get('chatsplit', dara.id);
     assert.ok(split.sides.every(side => side.messages >= 1 && side.lastText));
     const picker = keep === 'a' ? a : b, other = keep === 'a' ? b : a;
     picker.desk.chatSplits.pick(dara.id, picker.store.nodeId);
-    records(other, picker); other.desk.chatSplits.settleAll();
+    await records(other, picker); other.desk.chatSplits.settleAll();
     picker.desk.peers.pushChats(); other.desk.peers.pushChats();
     await a.desk.peers.pullChats(); await b.desk.peers.pullChats();
     const kept = keep === 'a' ? 'Work laptop story' : 'Home laptop story', dropped = keep === 'a' ? 'Home laptop story' : 'Work laptop story';
@@ -150,10 +150,10 @@ test('a chat that went two ways on two computers is flagged, and the person pick
 
 test('the picked chat is kept everywhere when the pick falls in the same millisecond as the last change it read', async () => {
   const { a, b, records, dara } = await twoWays();
-  b.desk.chatSplits.detect(); records(a, b);
+  await b.desk.chatSplits.detect(); await records(a, b);
   const real = Date.now, time = real() + 1000;
   Date.now = () => time;
-  try { a.desk.chatSplits.detect(); records(b, a); b.desk.chatSplits.pick(dara.id, b.store.nodeId); records(a, b); } finally { Date.now = real; }
+  try { await a.desk.chatSplits.detect(); await records(b, a); b.desk.chatSplits.pick(dara.id, b.store.nodeId); await records(a, b); } finally { Date.now = real; }
   assert.equal(a.store.get('chatsplit', dara.id).open, false, 'the other computer takes the pick');
   assert.equal(a.store.get('chatsplit', dara.id).kept, b.store.nodeId);
 });
@@ -207,7 +207,7 @@ test('a reply written after the other computer read past it still arrives: a clo
   await a.desk.specialistTurn(dara.id, { prompt: 'Fix the refund bug' });
   const runId = a.store.get('specialist', dara.id).runId;
   await idle(a.desk, runId);
-  records(b, a); await b.desk.peers.pullChats();
+  await records(b, a); await b.desk.peers.pullChats();
   assert.deepEqual(texts(b.store, runId), texts(a.store, runId));
   const realNow = Date.now; Date.now = () => realNow() - 600000;
   try { a.store.event(runId, 'agent-text', { text: 'Fixed after the clock went back.' }, true); } finally { Date.now = realNow; }
@@ -229,7 +229,7 @@ test('a file attached on one computer gets its own copy on the other, and an age
   const folder = '5b0f5c1e-8d4a-4c55-9a3e-2f7d1c9e4b21', sent = path.join(a.store.media('uploads'), folder, 'bug.png');
   mkdirSync(path.dirname(sent), { recursive: true }); writeFileSync(sent, Buffer.from('picture bytes'));
   await a.desk.peers.sharePictures([{ text: `Look at this\n- ${sent}` }]);
-  records(b, a);
+  await records(b, a);
   const copy = path.join(b.store.media('uploads'), folder, 'bug.png');
   assert.equal(readFileSync(copy, 'utf8'), 'picture bytes', 'saved on the receiving computer as soon as it arrives');
   const windows = (...parts) => parts.join(String.fromCharCode(92));
@@ -429,7 +429,7 @@ test('an agent waits for a file attached on the other computer before it starts,
   const windows = (...parts) => parts.join(String.fromCharCode(92));
   const other = windows('F:', 'daraboth', 'Rex Desk', 'uploads', folder, 'late.png'), copy = path.join(b.store.media('uploads'), folder, 'late.png');
   const waiting = b.desk.peers.arrivedFiles(`Look\n- ${other}`, { wait: 3000, step: 20 });
-  setTimeout(async () => { await a.desk.peers.sharePictures([{ text: `Look\n- ${sent}` }]); records(b, a); }, 100);
+  setTimeout(async () => { await a.desk.peers.sharePictures([{ text: `Look\n- ${sent}` }]); await records(b, a); }, 100);
   assert.equal(await waiting, `Look\n- ${copy}`, 'started only once the file was here, with the local copy');
   const gone = windows('F:', 'nowhere', 'uploads', '0e1d2c3b-4a59-4687-9a8b-7c6d5e4f3a21', 'gone.png');
   assert.equal(await b.desk.peers.arrivedFiles(`- ${gone}`, { wait: 60, step: 20 }), `- ${gone} (this file did not arrive from the other computer)`);

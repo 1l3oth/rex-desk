@@ -3,40 +3,36 @@ import { now } from './store.js';
 export class ChatSplits {
   constructor(desk) { this.desk = desk; this.store = desk.store; }
   get self() { return this.desk.peers.self.id; }
-  // Checked every minute: the event_unsent_kind index holds kind and time, so this never reads message text (on a big
-  // database that read took up to 17 s each minute). side() reads the text of the last message only.
-  ownUnshared(agent) {
-    const index = this.store.hasIndex?.('event_unsent_kind') ? 'INDEXED BY event_unsent_kind' : '';
-    return this.store.db.prepare(`SELECT sequence, kind, created_at FROM events ${index} WHERE run_id=? AND pushed IS NULL AND visible=1 AND uid LIKE ? || '.%' ORDER BY sequence`)
-      .all(agent.runId, this.self);
+  // What has to be read to know if this agent's chat went two ways: '' for nothing.
+  toRead(agent) {
+    if (!agent || agent.kind === 'main' || agent.id === 'main' || !agent.runId || !agent.node || agent.noCloud) return '';
+    const answered = this.store.get('chatsplit', agent.id);
+    if (answered?.open && answered.sides?.some(item => item.node === this.self)) return '';
+    return agent.node === this.self ? answered?.open ? 'whole' : '' : 'unshared';
   }
   side(rows, node) {
     const said = rows.filter(row => ['human-message', 'agent-text'].includes(row.kind));
-    const last = said.at(-1), value = last && last.value === undefined ? this.store.db.prepare('SELECT value FROM events WHERE sequence=?').get(last.sequence)?.value : last?.value;
+    const last = said.at(-1), value = last && this.store.db.prepare('SELECT value FROM events WHERE sequence=?').get(last.sequence)?.value;
     let text = ''; try { text = String(JSON.parse(value || '{}').text || '').replace(/\s+/g, ' ').slice(0, 160); } catch { text = ''; }
     return { node, name: this.desk.peers.deviceName(node), messages: said.length, lastAt: last?.created_at || '', lastText: text };
   }
-  detect() {
+  detect() { return this.looking ||= this.look().finally(() => { this.looking = null; }); }
+  // Every minute, for each agent: read by the worker, on a big database this took up to 28 s.
+  async look() {
     const opened = [];
     if (!this.store.cloud?.ready) return opened;
-    for (const agent of this.store.list('specialist')) {
-      if (agent.kind === 'main' || agent.id === 'main' || !agent.runId || !agent.node || agent.noCloud) continue;
-      const answered = this.store.get('chatsplit', agent.id);
-      const split = answered?.open ? answered : null;
-      if (answered && !split && agent.node === this.self) continue;
-      if (agent.node === this.self) {
-        if (split?.open && !split.sides?.some(item => item.node === this.self)) {
-          const rows = this.store.db.prepare("SELECT kind, value, created_at FROM events WHERE run_id=? AND visible=1 AND uid LIKE ? || '.%' ORDER BY sequence").all(agent.runId, this.self);
-          this.store.put('chatsplit', agent.id, { ...split, sides: [...split.sides, this.side(rows, this.self)] });
-        }
-        continue;
-      }
-      const mine = this.ownUnshared(agent).filter(row => !answered || answered.open || row.created_at > (answered.pickedAt || answered.at || ''));
+    for (const { id } of this.store.list('specialist')) {
+      const before = this.store.get('specialist', id), what = this.toRead(before); if (!what) continue;
+      const rows = await this.store.chats.own(before.runId, this.self, what === 'whole');
+      if (this.store.closed) return opened;
+      // The chat can be picked, moved or start again while it is read.
+      const agent = this.store.get('specialist', id); if (this.toRead(agent) !== what || agent.runId !== before.runId) continue;
+      const answered = this.store.get('chatsplit', id), split = answered?.open ? answered : null;
+      if (what === 'whole') { this.store.put('chatsplit', id, { ...split, sides: [...split.sides, this.side(rows, this.self)] }); continue; }
+      const mine = rows.filter(row => !answered || answered.open || row.created_at > (answered.pickedAt || answered.at || ''));
       if (!mine.some(row => row.kind === 'human-message')) continue;
-      if (split?.sides?.some(item => item.node === this.self)) continue;
-      const sides = [...(split?.sides || []), this.side(mine, this.self)];
-      this.store.put('chatsplit', agent.id, { id: agent.id, agentId: agent.id, runId: agent.runId, open: true, sides, at: split?.at || now() });
-      opened.push(agent.id);
+      this.store.put('chatsplit', id, { id, agentId: id, runId: agent.runId, open: true, sides: [...(split?.sides || []), this.side(mine, this.self)], at: split?.at || now() });
+      opened.push(id);
     }
     return opened;
   }

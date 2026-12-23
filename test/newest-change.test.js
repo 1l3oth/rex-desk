@@ -46,15 +46,15 @@ test('the same holds after a restart, for many records saved at once, and when t
   a.close(); b.close();
 });
 
-test('two notes removed on another computer and made again here stay, and an old removal read again takes nothing away', () => {
+test('two notes removed on another computer and made again here stay, and an old removal read again takes nothing away', async () => {
   const store = new Store(temporary('newest-many')), peers = new Peers({ store, rooms: { tasksIn: () => [], deliver() {} }, vaultCopies: null }), time = real();
   const other = `${(time + HOUR).toString(36).padStart(9, '0')}.0009.other`, ids = ['one', 'two'], gone = ids.map(id => ({ kind: 'memnote', id, deleted: true, v: other }));
   const note = id => ({ ...value('memnote', 'text'), id });
   for (const id of ids) store.put('memnote', id, note(id));
-  peers.applyAll(gone, { cloud: true });
+  await peers.applyAll(gone, { cloud: true });
   assert.deepEqual(ids.map(id => store.get('memnote', id)), ids.map(() => store.get('memnote', 'none')), 'both are removed');
   for (const id of ids) { store.put('memnote', id, note(id)); assert.ok(store.get('memnote', id)._v > other, 'made again after the removal, so it is newer'); }
-  peers.applyAll(gone, { cloud: true }); peers.applyAll(gone.slice(0, 1), { cloud: true });
+  await peers.applyAll(gone, { cloud: true }); await peers.applyAll(gone.slice(0, 1), { cloud: true });
   assert.ok(ids.every(id => store.get('memnote', id)), 'the same removal read again takes nothing away');
   store.close();
 });
