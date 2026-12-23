@@ -56,7 +56,9 @@ function Cut({ text }: { text: string }) {
     const span = box.current; if (!span) return;
     const letters = [...new Intl.Segmenter().segment(text)].map(part => part.segment);
     const fit = () => {
-      const words = span.firstChild as Text, fits = () => span.scrollWidth <= span.clientWidth;
+      // Exact widths: scrollWidth is rounded, and half a pixel too much would be cut a second time.
+      const words = span.firstChild as Text, all = document.createRange(); all.selectNodeContents(span);
+      const fits = () => all.getBoundingClientRect().width <= span.getBoundingClientRect().width + .01;
       words.data = text; if (fits()) return;
       let low = 0, high = letters.length;
       while (low < high) { const middle = Math.ceil((low + high) / 2); words.data = `${letters.slice(0, middle).join('').trimEnd()}…`; if (fits()) low = middle; else high = middle - 1; }
