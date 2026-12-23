@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { copyFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import { Store } from '../src/store.js';
+import { Store, savesLater } from '../src/store.js';
 import { Peers } from '../src/peers.js';
 import { TursoSync } from '../src/turso.js';
 import { fakeTurso } from './fake-cloud.js';
@@ -113,4 +113,47 @@ test('while saving fails the cloud is read less and less often, the desk answers
     for (let i = 0; i < 200 && !(b.store.get('pin', 'one') && b.store.events('run-1').length); i++) await pause(50);
     assert.ok(b.store.get('pin', 'one')); assert.equal(b.store.events('run-1')[0]?.text, 'first', 'and it all comes in once saving works');
   } finally { clearInterval(timer); b.peers.stop(); await pause(100); }
+});
+
+const stampOf = step => `${Date.now().toString(36).padStart(9, '0')}.000${step}.other`;
+// The upload queue here already has a line under the number the next change gets.
+function clash(store) {
+  const next = Number(store.db.prepare("SELECT seq FROM sqlite_sequence WHERE name='cloud_outbox'").get()?.seq || 0) + 1, add = store.db.prepare("INSERT OR IGNORE INTO cloud_queue(sequence,destination) VALUES(?,'somewhere else')");
+  for (let step = 0; step < 50; step++) add.run(next + step);
+  return () => store.db.exec("DELETE FROM cloud_queue WHERE destination='somewhere else'");
+}
+
+test('a clash in the upload queue of this computer loses no record: the packet fails and comes again', async t => {
+  const { b } = await twoComputers(t), packet = ['one', 'two'].map((id, at) => ({ kind: 'pin', id, value: { id, text: id, _v: stampOf(at + 1) } }));
+  const free = clash(b.store);
+  await assert.rejects(b.peers.applyAll(packet), error => error.errcode === 1555); assert.equal(b.peers.unsaved, true, 'and the next look waits a little');
+  free(); await b.peers.applyAll(packet);
+  assert.equal(b.store.get('pin', 'one')?.text, 'one'); assert.equal(b.store.get('pin', 'two')?.text, 'two'); assert.deepEqual(logged(b.store), []);
+  assert.equal(savesLater({ code: 'ERR_SQLITE_ERROR', errcode: 2067 }), true); assert.equal(savesLater({ code: 'ERR_SQLITE_ERROR', errcode: 1299 }), false, 'a missing value is the record itself');
+});
+
+test('a damaged record or message whose line in the log cannot be written comes again', async t => {
+  const { hub, a, b, chat } = await twoComputers(t);
+  a.store.put('pin', 'bad', { id: 'bad', text: 'bad' }); a.store.put('pin', 'good', { id: 'good', text: 'good' }); await a.store.cloud.flush();
+  hub.remote.prepare("UPDATE rex_shared SET value='{\"id\":' WHERE id='bad'").run(); chat('c-bad', '{"text":', Date.now() - 5000);
+  const event = b.store.event; b.store.event = () => { throw Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 }); };
+  assert.equal(await b.peers.pullTurso(), false); await assert.rejects(b.peers.pullChats());
+  assert.equal(b.peers.settings().tursoAt || 0, 0, 'the read position of the records stays'); assert.equal(b.peers.settings().chatAt || '', '', 'and that of the chats');
+  assert.equal(b.store.get('pin', 'good')?.text, 'good', 'a good record in the same packet is in already');
+  b.store.event = event; assert.equal(await b.peers.pullTurso(), true); await b.peers.pullChats(); await b.peers.pullTurso();
+  assert.equal(logged(b.store).length, 2, 'one line each'); assert.ok(b.peers.settings().tursoAt > 0);
+});
+
+test('a room message without a version that could not be saved is not taken as saved', async t => {
+  const { b } = await twoComputers(t); b.store.put('specialist', 'dara', { id: 'dara', name: 'Dara', node: b.store.nodeId }); b.store.put('room', 'r', { id: 'r', name: 'Team', members: ['dara'] });
+  const packet = [{ kind: 'roommsg', id: 'm1', value: { id: 'm1', node: 'other', roomId: 'r', to: ['dara'], text: 'hello', at: new Date().toISOString() } }], free = lock(b.store);
+  await assert.rejects(b.peers.applyAll(packet)); assert.deepEqual(b.delivered, []);
+  free(); await b.peers.applyAll(packet); assert.ok(b.store.get('roommsg', 'm1')); assert.deepEqual(b.delivered, ['m1']);
+});
+
+test('one damaged record that comes through the cloud and the direct link is logged once', async t => {
+  const { b } = await twoComputers(t), v = stampOf(1), value = { id: 'm-odd', _v: v, roomId: 'r', to: ['dara'], text: 'x', at: '' };
+  b.peers.desk.rooms.tasksIn = () => { throw new TypeError('text.match is not a function'); };
+  await b.peers.applyAll([{ kind: 'roommsg', id: 'm-odd', v, value }], { cloud: true }); await b.peers.applyAll([{ kind: 'roommsg', id: 'm-odd', value }]);
+  assert.equal(logged(b.store).length, 1);
 });
