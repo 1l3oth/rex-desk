@@ -1,0 +1,165 @@
+/* Babysit: its page, the picker and the one line in the chat (bby-). Tiles, faces and step bars come from tasks.css, controls from controls.css. */
+.page.bby { box-sizing: border-box; max-width: none; margin: 0; padding: 0; color: var(--ink); }
+.feed-inner:has(> .page.bby) { padding: 0; }
+.bby-in { max-width: 1680px; margin: 0 auto; padding-bottom: 48px; } /* layout: Rex: in the middle when nothing is on the right */
+.bby-in small, .bby-pick small { color: var(--muted); font-size: 14px; }
+
+.bby-top { --face: 132px; --hide: -28px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 24px; align-items: center; margin: 0 48px; padding-top: 28px; overflow: hidden; border-bottom: 2px solid var(--ctl-edge); }
+.bby-sitters { display: flex; align-self: end; }
+.bby-sitters .tsk-face { width: var(--face); height: var(--face); margin-bottom: var(--hide); }
+.bby-sitters .tsk-face + .tsk-face { margin-left: calc(var(--face) / -4); }
+.bby-sitters .tsk-face .av { font-size: 40px; }
+.bby-top.two { --face: 112px; --hide: -24px; }
+.bby-top > div { padding-bottom: 20px; }
+.bby-top h2 { margin: 0; font-size: 33px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; text-wrap: balance; }
+.bby-top p { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.bby-ask { padding: 20px 48px 0; }
+.bby-tip { display: flex; align-items: center; gap: 16px; margin: 0 48px; padding: 12px 0; border-bottom: 1px solid var(--ctl-hair); color: var(--muted); font-size: 15px; line-height: 1.45; }
+.bby-tip span { flex: 1; min-width: 0; }
+
+.bby-left { --rise: 90px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; padding: 24px 48px 0; }
+.bby-left .tsk-seat { display: flex; }
+.bby-left .tsk-tile { flex: 1; min-width: 0; }
+.bby-q { margin: 4px 0 12px; font-size: 21px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.bby-left .tsk-foot { margin-top: auto; }
+
+.bby-part > h3 { margin: 0; padding: 32px 48px 8px; font-size: 17px; font-weight: 650; line-height: 24px; }
+.bby-part > h3 span { margin-left: 8px; color: var(--muted); font-size: 15px; font-weight: 400; }
+.bby-part ul { margin: 0; padding: 0; list-style: none; }
+.bby-quiet { margin: 0; padding: 0 48px; color: var(--muted); font-size: 15px; }
+.bby-more { padding: 8px 40px 0; }
+.bby-row { display: grid; grid-template-columns: 40px minmax(0, 1.25fr) minmax(0, 1fr) 208px; column-gap: 20px; align-items: start; padding: 14px 48px; font-size: 15.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.bby-row + .bby-row { box-shadow: inset 0 1px 0 var(--ctl-hair); }
+@media (hover: hover) { li.bby-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
+.bby-row > .tsk-face { width: 40px; height: 40px; }
+.bby-what > * { display: block; }
+.bby-who { display: inline-block; overflow: hidden; max-width: 70%; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+.bby-name > .bby-who { display: block; max-width: 100%; }
+.bby-what > b { font-size: 16px; font-weight: 600; }
+.bby-what > span, .bby-rule { color: var(--muted); font-size: 14.5px; }
+.bby-rule { display: flex; gap: 8px; padding-top: 20px; }
+.bby-rule svg { flex: none; margin-top: 2px; }
+.bby-rule .passed { color: color-mix(in srgb, var(--good) 66%, var(--ink)); font-weight: 600; }
+.bby-rule .failed { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); font-weight: 600; }
+.bby-end { display: grid; justify-items: end; gap: 4px; text-align: right; white-space: nowrap; }
+.bby-end time { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.bby-end > span { display: flex; align-items: center; gap: 4px; }
+.bby-end .bby-marked { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ctl-h); color: color-mix(in srgb, var(--bad) 66%, var(--ink)); font-weight: 600; }
+.bby-marked svg { flex: none; width: 14px; height: 14px; }
+
+.bby-row.watch { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) 124px; align-items: center; }
+.bby-row :is(.bby-name, .bby-task > button) { display: block; max-width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bby-row .bby-name { font-size: 16px; font-weight: 600; }
+.bby-row :is(.bby-name, .bby-task > button):hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.bby-row .bby-name:disabled { opacity: 1; cursor: default; }
+.bby-row :is(.bby-name, .bby-task > button):focus-visible, .bby-fix p button:focus-visible, .bby-line:focus-visible, .bby-faces button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.bby-step { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.bby-step .tsk-steps { flex: none; width: 120px; gap: 2px; }
+.bby-last > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.bby-last > small { display: block; }
+
+.bby-fix { grid-column: 2 / -1; margin: 12px 0 0; color: var(--muted); font-size: 14.5px; }
+p.bby-fix { margin-top: 4px; }
+.bby-fix label { display: block; margin-bottom: 8px; color: var(--ink); font-size: 15px; font-weight: 600; }
+.bby-fix > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bby-fix .ctl-field { flex: 0 1 560px; }
+.bby-fix > p { margin: 10px 0 0; }
+.bby-fix p button { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.bby-off { display: grid; justify-items: center; align-content: center; min-height: 76vh; padding: 48px 24px; text-align: center; }
+.bby-off .tsk-face { width: 148px; height: 116px; overflow: hidden; }
+.bby-off .tsk-face > * { width: 148px; height: 148px; font-size: 44px; }
+.bby-off > i { width: min(420px, 80%); height: 2px; background: var(--ctl-edge); }
+.bby-off h2 { max-width: 24em; margin: 28px 0 24px; font-size: 28px; font-weight: 650; line-height: 1.3; text-wrap: balance; }
+.bby-off .ctl { height: 40px; padding: 0 20px; font-size: 15px; }
+
+.bby-wait :is(i, b) { display: block; border-radius: 8px; background: var(--ctl-fill); }
+.bby-wait .bby-top > i { align-self: end; width: 132px; height: 132px; margin-bottom: var(--hide); border-radius: 50%; }
+.bby-wait .bby-top b { width: 60%; height: 32px; }
+.bby-wait .bby-top b + b { width: 40%; height: 16px; margin-top: 12px; }
+.bby-wait .bby-left b { height: 172px; margin-top: var(--rise); border-radius: 16px; }
+.bby-wait .bby-row { margin-top: 12px; }
+.bby-wait .bby-row > i { width: 40px; height: 40px; border-radius: 50%; }
+.bby-wait .bby-row > b { height: 16px; margin-top: 12px; }
+
+/* The picker: faces in one centred group, and the box takes their width. */
+/* layout: a dialog in the middle of the screen, as wide as its faces */
+.bby-pick { box-sizing: border-box; width: fit-content; min-width: min(480px, calc(100vw - 48px)); max-width: min(712px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); margin: auto; padding: 28px 32px 24px; overflow-y: auto; border: 1px solid var(--ctl-line); border-radius: 16px; background: var(--solid, var(--panel)); color: var(--ink); }
+.bby-pick header { display: flex; align-items: flex-start; gap: 16px; }
+.bby-pick h2 { flex: 1; margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; }
+.bby-say { width: 0; min-width: 100%; margin: 8px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; text-wrap: pretty; }
+.bby-all { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 10px; }
+.bby-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0 -8px; }
+.bby-faces button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; gap: 8px; box-sizing: border-box; width: 128px; padding: 12px 4px 10px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 14.5px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.bby-faces button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.bby-faces button.on { background: var(--ctl-fill); }
+.bby-faces button > span:last-child { max-width: 100%; }
+.bby-faces b { font-weight: 550; }
+.bby-faces small { display: block; margin-top: 2px; font-size: 13px; }
+.bby-faces.tall button { min-height: 180px; }
+.bby-faces.tall :is(b, small) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.bby-face { position: relative; display: block; }
+.bby-face .tsk-face { width: 76px; height: 76px; }
+.bby-face .tsk-face .av { font-size: 24px; }
+.bby-face > i { position: absolute; top: -2px; right: -4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px var(--solid, var(--panel)); }
+.bby-face > i svg { width: 14px; height: 14px; stroke-width: 3.4; }
+.bby-faces button:disabled { color: var(--muted); opacity: 1; cursor: not-allowed; }
+.bby-faces button:disabled .tsk-face { opacity: .4; filter: grayscale(1); }
+.bby-faces.bby-wait { margin-top: 20px; }
+.bby-faces.bby-wait span { display: grid; justify-items: center; gap: 12px; width: 128px; padding: 12px 0; }
+.bby-faces.bby-wait i { width: 76px; height: 76px; border-radius: 50%; }
+.bby-faces.bby-wait b { width: 80px; height: 14px; }
+.bby-pick footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.bby-pick footer .ctl:not(.main, .text):disabled { color: var(--muted); opacity: 1; }
+.bby-wrong { margin: 12px 0 0; color: color-mix(in srgb, var(--bad) 66%, var(--ink)); font-size: 14.5px; }
+
+.bby-line { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: min(740px, calc(100% - 24px)); height: 44px; margin: 4px auto 0; padding: 0 14px 0 10px; border: 1px solid var(--ctl-line); border-radius: 12px; background: var(--solid, var(--panel)); color: var(--ink); box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--ink) 40%, transparent); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; }
+:root[data-theme=dark] .bby-line { box-shadow: 0 10px 22px -14px var(--bg); }
+.bby-line svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.bby-few { display: flex; flex: none; }
+.bby-few .tsk-face { width: 28px; height: 28px; border: 2px solid var(--solid, var(--panel)); border-radius: 50%; }
+.bby-few .tsk-face + .tsk-face { margin-left: -8px; }
+.bby-text { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.bby-text b { color: var(--ink); font-weight: 600; }
+.bby-text .slim { display: none; }
+
+@media (max-width: 760px) {
+  .stage-main:has(.page.bby) .head-actions { margin-left: auto; }
+  .bby-top, .bby-top.two { --face: 92px; --hide: -14px; column-gap: 14px; margin: 0 16px; padding-top: 20px; }
+  .bby-top.two { --face: 64px; --hide: -10px; }
+  .bby-top > div { padding-bottom: 12px; }
+  .bby-top h2 { font-size: 22px; line-height: 1.25; }
+  .bby-top p { margin-top: 4px; font-size: 14px; }
+  .bby-ask { padding: 16px 16px 0; }
+  .bby-tip { margin: 0 16px; }
+  .bby-left { grid-template-columns: minmax(0, 1fr); padding: 20px 16px 0; }
+  .bby-left .tsk-tile { min-height: 0; }
+  .bby-left .tsk-foot { padding-top: 4px; }
+  .bby-part > h3 { padding: 28px 16px 4px; }
+  .bby-quiet { padding: 0 16px; }
+  .bby-more { padding: 4px 8px 0; }
+  .bby-row, .bby-row.watch { grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 14px 16px; font-size: 16px; }
+  .bby-row > .tsk-face { grid-row: 1 / 4; width: 36px; height: 36px; }
+  .bby-row > :not(.tsk-face) { grid-column: 2; }
+  .bby-what > b { font-size: 16.5px; }
+  .bby-rule { padding-top: 6px; }
+  .bby-rule:empty { display: none; }
+  .bby-end { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin-top: 2px; }
+  .bby-row.watch :is(.bby-task, .bby-last) { margin-top: 6px; }
+  .bby-row.watch .bby-end { min-height: 0; margin-top: 4px; }
+  .bby-row > .bby-fix { grid-column: 1 / -1; }
+  .bby-fix .ctl-field { flex: 1 1 100%; }
+  .bby-off h2 { font-size: 24px; }
+  .bby-off .ctl { height: 44px; }
+  .bby-wait .bby-top > i { width: 92px; height: 92px; }
+  .bby-back { align-items: end; padding: 0; }
+  .bby-pick { width: 100%; max-width: 100%; max-height: 88dvh; margin: auto 0 0; padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px)); border: 0; border-radius: 16px 16px 0 0; }
+  .bby-pick h2 { font-size: 24px; }
+  .bby-faces button { width: calc((100% - 8px) / 3); }
+  .bby-face .tsk-face { width: 68px; height: 68px; }
+  .bby-pick footer .ctl:not(.text) { flex: 1; height: 48px; font-size: 16px; }
+  .bby-pick .bby-cancel { display: none; }
+  .bby-line { gap: 8px; padding-right: 10px; font-size: 14px; }
+  .bby-text .wide { display: none; }
+  .bby-text .slim { display: inline; }
+}

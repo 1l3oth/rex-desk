@@ -22,7 +22,7 @@ const saveDraft = (id: string, draft: Draft) => { try { localStorage.setItem(dra
 const dropDraft = (id: string) => { try { localStorage.removeItem(draftKey(id)); } catch { /* nothing kept */ } };
 
 // A question or an approval an agent is waiting on, answered right in the chat.
-export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; runTitle: string; onDone: () => void }) {
+export function DecisionCard({ item, runTitle, note = '', onDone }: { item: Interaction; runTitle: string; note?: string; onDone: () => void }) {
   const say = useUi(state => state.say);
   const request = item.request || {}, properties = request.requestedSchema?.properties || {}, required = request.requestedSchema?.required || [];
   const questions: Question[] = [
@@ -35,6 +35,9 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   const setStep = (to: number) => change(current => ({ ...current, step: to }));
   const [sending, setSending] = useState(false);
   const ask = item.kind !== 'approval', slides = ask && questions.length > 1;
+  // One question that only wants words: the message box is the whole answer, so nothing else sends it.
+  const only = ask && questions.length === 1 && !request.questions?.length ? questions[0].field : null;
+  const words = Boolean(only) && ['string', undefined].includes(only!.type) && !only!.options?.length && !only!.enum?.length;
   const detail = ask ? null : request.command || request.input || null;
   // Typing an own answer replaces the picks; a pick replaces what was typed.
   const set = (key: string, value: string) => change(current => ({ ...current, values: { ...current.values, [key]: value }, picks: { ...current.picks, [key]: [] } }));
@@ -99,23 +102,28 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   };
   const progress = slides ? <><span className="qcount">{t`Question ${step + 1} of ${questions.length}`}</span><span className="qdots" aria-hidden="true">{questions.map((_, index) => <i key={index} className={index === step ? 'on' : index < step ? 'done' : ''} />)}</span></> : null;
 
+  const skip = <button type="button" className="btn small" disabled={sending} onClick={() => void answer('decline')}>{ask ? t('Skip') : t('Decline')}</button>;
+  const label = words && only!.title && ![questions[0].key, 'Your answer', item.title].includes(only!.title) ? only!.title : '';
+
   return (
-    <form data-feature="decision" className={`card ask qcard${slides ? ' sliding' : ''}`} onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending} noValidate={slides}>
+    <form data-feature="decision" className={`card ask qcard${slides ? ' sliding' : ''}${words ? ' words' : ''}`} onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending} noValidate={slides}>
       <div className="qhead"><span className="qdot" />{ask ? (slides ? progress : t('Question')) : t('Needs your OK')} · {runTitle}</div>
+      {note ? <p className="qnote">{note}</p> : null}
       <div className="qtext md" dangerouslySetInnerHTML={{ __html: markdown(String(item.title || '').replace(/mcp__[a-z0-9_]+?__/gi, '')) }} />
       {detail ? <pre>{typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2).slice(0, 1500)}</pre> : null}
-      {slides ? <div className="qslider">{questions.map((question, index) => <div key={question.key} className={`qslide${index === step ? ' on' : ''}`}>{fieldView(question)}</div>)}</div> : questions.map(fieldView)}
-      <div className="row">
+      {slides ? <div className="qslider">{questions.map((question, index) => <div key={question.key} className={`qslide${index === step ? ' on' : ''}`}>{fieldView(question)}</div>)}</div> : words ? (label ? <div className="qfield"><span>{label}</span></div> : null) : questions.map(fieldView)}
+      {words ? null : <div className="row">
         {slides ? <><button type="button" className="btn small qback" hidden={!step} onClick={() => setStep(step - 1)}>{t('Back')}</button><button type="button" className="send-btn wide qnext" hidden={step >= questions.length - 1} onClick={() => setStep(step + 1)}>{t('Next')}</button></> : null}
         <button type="submit" className="send-btn wide qsend" hidden={slides && step < questions.length - 1} disabled={sending}>{ask ? (questions.length > 1 ? t('Send answers') : t('Send')) : t('Approve once')}</button>
         {request.allowAlways ? <button type="button" className="btn small" disabled={sending} onClick={() => void answer('always')}>{t('Always allow for this run')}</button> : null}
-        <button type="button" className="btn small" disabled={sending} onClick={() => void answer('decline')}>{ask ? t('Skip') : t('Decline')}</button>
+        {skip}
         {slides ? <small className="qhint">{t('Pick an answer or type one · Enter for next')}</small> : null}
-      </div>
+      </div>}
       <div className="qreply" onSubmit={event => event.stopPropagation()}>
         <Composer embedded chatKey={`ask:${item.id}`} commands={[]} disabled={sending} onSend={reply}
           placeholder={ask ? t('Write your answer…') : t('Not this way? Tell the agent what you want…')} />
       </div>
+      {words ? <div className="row">{skip}</div> : null}
     </form>
   );
 }

@@ -310,7 +310,7 @@ test('a More menu closes before its item opens, and a guard stop wins over the s
   const chat = source('chat.js');
   assert.match(chat, /onClick=\{\(\) => \{ setOpen\(false\); item\.run\(\); \}\}/, 'the menu closes before its item opens');
   assert.match(chat, /const mood = isStopped \? 'is-stopped' :/, 'stopped wins over idle in the list');
-  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : nowText\(\(mainLive as any\)\.now\) \|\| \(mainLive\.state === 'idle' \? t\('Asleep'\)/, 'Rex Agent row');
+  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : nowText\(\(mainLive as any\)\.now\) \|\| \(mainLive\.state === 'idle' \? \(\(mainLive as any\)\.watching \? statusText\(\(mainLive as any\)\.label\) : t\('Asleep'\)\)/, 'Rex Agent row');
   assert.match(chat, /badge: agent\.runId \? unread\(`run:\$\{agent\.runId\}`\) : 0, isStopped,/, 'agent rows pass the guard stop to their row');
 });
 

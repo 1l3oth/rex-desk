@@ -29,6 +29,7 @@ const defaultText = (): Record<string, string> => ({
   'the change is pushed or the pull request is open': t`the change is pushed or the pull request is open`,
   'the draft is ready': t`the draft is ready`, 'delivered to you': t`delivered to you`,
   'Fix': t`Fix`, 'Report': t`Report`, 'Pull request': t`Pull request`, 'PR review': t`PR review`, 'Merge': t`Merge`,
+  'Trace': t`Trace`, 'Design': t`Design`, 'Verify': t`Verify`, 'Self-review': t`Self-review`,
   'the real cause is found and shown': t`the real cause is found and shown`, 'the fix is in and the tests pass': t`the fix is in and the tests pass`,
   'the reviewer says OK; changes go back to Fix and become a lesson': t`the reviewer says OK; changes go back to Fix and become a lesson`,
   'you have a short report of the cause and the fix': t`you have a short report of the cause and the fix`, 'the pull request is open': t`the pull request is open`,
@@ -68,17 +69,6 @@ export function timelineEvents(task: { id: string }, teamTasks: TeamTask[] = [],
     }
   }
   return out.filter((event): event is { at: string; text: string } => Boolean(event.at)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
-}
-
-// Center the current step by scrolling only the step row: scrollIntoView would also move the page.
-export function centerTrack(root: ParentNode = document) {
-  for (const track of root.querySelectorAll('.pbt .pbt-step.current')) {
-    const steps = track.closest('.pbt-steps');
-    if (!steps || steps.scrollWidth <= steps.clientWidth) continue;
-    steps.classList.add('clipped');
-    const box = steps.getBoundingClientRect(), cur = track.getBoundingClientRect();
-    steps.scrollLeft += (cur.left - box.left) - (steps.clientWidth - cur.width) / 2;
-  }
 }
 
 // The Progress section of a task page: the step row (when the task's playbook fits), a line on what is next, and what happened.

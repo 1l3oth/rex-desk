@@ -70,20 +70,20 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/clones-desktop.png)
 
 ### Babysit (`babysit`)
-- **Words on screen:** "Babysit for me", "Babysitting", "Babysit is learning first", "Learning first", "Left for you", "Watching", "Decisions", "That was wrong".
-- **UI:** `ui/src/components/chat/babysit.tsx` (picker, panel in the chat head float slot), menu item in `ui/src/components/chat/page.tsx`.
+- **Words on screen:** "Babysit for me", "Babysitting 3", "2 left for you", "Learning first", "Who should I watch?", "All of shop", "Start babysitting 3", "Pick someone first", "Open Babysit", "Change who", "Turn off".
+- **UI:** `ui/src/components/chat/babysit.tsx` (the picker, and the one line under the chat head that opens the page), `ui/src/styles/babysit.css`, menu items in `ui/src/components/chat/page.tsx`.
 - **Server:** `src/babysit.js`, `/api/babysit`, MCP `desk_babysit`; store `babysit`, `babysit-log`, `babysit-pause`; `heldBy` on interactions.
-- **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
+- **Tests:** `test/babysit.test.js`, `test/babysit-look-browser.test.js`, `test/babysit-browser.test.js`.
 
 ### Babysit dashboard (`babysit-dashboard`)
-- **Words on screen:** "Babysit", "Nothing being babysat.", "Blockers and retries", "Agents", "Proof", "working", "waiting", "done today".
-- **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the Babysit panel "Dashboard" button).
+- **Words on screen:** "I answered 12 questions for you.", "2 are left for you.", "1 is stuck.", "What I decided", "Mark as wrong", "You marked this wrong", "What should it have done?", "Who I watch", "Stuck", "Getting better", "Choose who I watch".
+- **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the line in the chat or its "..." menu), `ui/src/styles/babysit.css`; tiles and step bars from `ui/src/styles/tasks.css`.
 - **Server:** `src/babysit.js` `dashboard()` and `post()`, `/api/babysit/dashboard`, MCP `desk_babysit` action `post`; skill `skills/rex-babysit-dashboard`.
-- **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
+- **Tests:** `test/babysit.test.js`, `test/babysit-look-browser.test.js`, `test/babysit-browser.test.js`.
 
 ### Getting better (`getting-better`)
 - **Words on screen:** "Getting better", "Score from real results", "Lessons on trial", "Skill drafts", "What changed and why", "Kept", "Reverted", "Blocked".
-- **UI:** `ui/src/components/better.tsx`, a tab on the agent page (`ui/src/features/agents/page.tsx`) and a card on the Babysit dashboard.
+- **UI:** `ui/src/components/better.tsx`, a tab on the agent page (`ui/src/features/agents/page.tsx`) and a part of the Babysit page.
 - **Server:** `src/improve.js` (scores on tasks, trial lessons, skill drafts, model hints, safety lock), `/api/improve`, MCP `desk_getting_better`.
 - **Tests:** `test/improve.test.js`, `test/improve-browser.test.js`.
 
@@ -219,15 +219,15 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/needs-you-desktop.png) ![phone](feature-map/needs-you-phone.png)
 
 ### Tasks (`tasks`)
-- **Words on screen:** "Add a task and press Enter", "New task title", "List", "Lanes", "Tree", "How to show tasks", "Show done", "Do next", "Do now", "synced just now".
-- **UI:** `ui/src/components/tasks/list.tsx`, `ui/src/components/tasks/lanes.tsx`, `ui/src/components/tasks/bits.tsx`.
+- **Words on screen:** "3 agents are working", "Open chat", "Add a task", "To do", "Not planned yet", "Now", "Next", "Later", "Nobody yet", "Search tasks", "Filter", "List", "Lanes", "Tree", "Do next", "Do now".
+- **UI:** `ui/src/components/tasks/list.tsx`, `ui/src/components/tasks/filter.tsx`, `ui/src/components/tasks/lanes.tsx`, `ui/src/components/tasks/bits.tsx`, `ui/src/components/controls.tsx`.
 - **Server:** `src/local-tasks.js`, `src/task-order.js`, `src/coordinator.js`; store `task`.
 - **Tests:** `test/new-look-tasks.test.js`, `test/tasks-lanes-person.test.js`, `test/task-order.test.js`, `test/local-tasks.test.js`, `test/task-graph.test.js`.
 - **Shots:** ![desktop](feature-map/tasks-desktop.png) ![phone](feature-map/tasks-phone.png)
 
 ### Task page (`task`)
-- **Words on screen:** "Test evidence", "Open the work", "Assign to", "Tell this room", "Work on it", "Description", "No description.", "Comments".
-- **UI:** `ui/src/components/tasks/task.tsx`, `ui/src/components/playbook.tsx` (the step track).
+- **Words on screen:** "Who should do it?", "Open chat", "Start", "Carry on", "Checklist", "Add a step", "Linked tasks", "Activity", "Comment on this task", "Details", "Assign to", "Tell this room".
+- **UI:** `ui/src/components/tasks/task.tsx`, `ui/src/components/tasks/activity.tsx` (its line of time).
 - **Tests:** `test/task-timeline.test.js`, `test/playbook-ui.test.js`, `test/step-signals.test.js`.
 - **Shots:** ![desktop](feature-map/task-desktop.png) ![phone](feature-map/task-phone.png)
 

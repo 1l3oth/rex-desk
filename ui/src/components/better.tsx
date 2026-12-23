@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { t, locale } from '../lib/i18n';
+import { dateText, t } from '../lib/i18n';
 import { api } from '../lib/api';
 import { nav } from '../classic/open';
 
@@ -11,7 +11,7 @@ type Trial = { text: string; since: string; baseline: number; tasks: number; of:
 type Suggestion = { kind: string; use: string; instead: string; why: string };
 export type Better = { agent: { id: string; name: string; runId: string }; trend: Point[]; average: number | null; change: number | null; firstTry: number | null; trials: Trial[]; changes: Change[]; drafts: Draft[]; models: { suggestions: Suggestion[] } };
 
-const day = (at: string) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
+const day = (at: string) => dateText(new Date(at), { month: 'short', day: 'numeric' });
 const ACTION: Record<string, () => string> = { trial: () => t('On trial'), kept: () => t('Kept'), reverted: () => t('Reverted'), blocked: () => t('Blocked'), drafted: () => t('Skill drafted'), held: () => t('Draft held'), accepted: () => t('Skill accepted'), rejected: () => t('Skill declined'), 'not saved': () => t('Not saved') };
 const TONE: Record<string, string> = { kept: 'good', accepted: 'good', reverted: 'bad', blocked: 'bad', rejected: 'bad', trial: 'warn', drafted: 'warn', held: 'muted', 'not saved': 'muted' };
 

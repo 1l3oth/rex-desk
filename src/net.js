@@ -199,9 +199,9 @@ export class Net {
     if (this.liveFor(thread.agentId)) return void this.save(thread, { queued: true });
     thread = this.save(thread, { state: 'active', reason: '', queued: false, turnAt: now() });
     const text = this.turnText(thread);
-    this.save(thread, { notes: (thread.notes || []).map(note => ({ ...note, given: true })) });
     const existing = thread.runId ? this.store.get('run', thread.runId) : null;
-    if (existing) { await this.desk.resume(existing.id, { prompt: text, silent: true }); return; }
+    // A first turn builds its prompt when it starts, so its notes count as given only when it ends.
+    if (existing) { this.save(thread, { notes: (thread.notes || []).map(note => ({ ...note, given: true })) }); await this.desk.resume(existing.id, { prompt: text, silent: true }); return; }
     const run = { id: crypto.randomUUID(), role: 'net', netThread: thread.id, netAgent: thread.agentId, locked: true, title: `${thread.peer.name} → ${this.nameOf(thread.agentId)}`, provider: 'claude', model: 'sonnet', effort: 'low', permissionMode: 'manual',
       state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: this.folder(thread.agentId), projectPath: '', taskIds: [] };
     this.store.put('run', run.id, run); this.save(this.thread(threadId), { runId: run.id });
@@ -210,6 +210,7 @@ export class Net {
   async turnEnded(runId, failure = '') {
     const run = this.store.get('run', runId); let thread = run?.netThread ? this.store.get('net-thread', run.netThread) : null; if (!thread) return;
     const settings = this.settings(thread.agentId) || {};
+    if (thread.notes?.some(note => !note.given && note.at <= thread.turnAt)) thread = this.save(thread, { notes: thread.notes.map(note => (note.at <= thread.turnAt ? { ...note, given: true } : note)) });
     if (thread.state === 'active') {
       const reply = this.store.events(runId, { visible: true, limit: 60 }).filter(event => event.kind === 'agent-text' && event.text && String(event.createdAt || '') >= thread.turnAt).map(event => String(event.text).trim()).at(-1) || '';
       const asks = reply.match(/^\s*ASK OWNER:\s*([\s\S]+)$/m)?.[1]?.trim();

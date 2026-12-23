@@ -79,7 +79,7 @@ test('Babysit end to end: answers what saved rules cover (citing them), asks one
     await wait(20);
     assert.equal(store.get('interaction', qPush).state, 'pending', 'a push is never answered by the babysitter');
     const leftPush = desk.babysit.log(manager.id).find(entry => entry.ref === `interaction:${qPush}`);
-    assert.equal(leftPush.action, 'left'); assert.match(leftPush.reason, /push or release/);
+    assert.equal(leftPush.action, 'left'); assert.match(leftPush.reason, /^Publishing always stays with you\.$/);
     assert.ok(store.list('notice').some(item => item.kind === 'ask' && /Left for you · App/.test(item.title)), 'the push request reaches the person');
 
     const task = await desk.localTasks.create({ title: 'Coupon total is wrong', project: 'shop', assignee: app.id });
@@ -168,6 +168,7 @@ test('Babysit learns first when nothing is saved: asks the person starter questi
     const learnt = desk.babysit.learn(manager.id, { project: 'shop', questions: [{ question: 'Which branch do agents commit to?', guess: 'dev', case: 'choosing the branch to commit to' }, { question: 'May I approve screenshots alone?', guess: 'Yes, when they cover desktop and phone', case: 'approving screenshots' }] });
     assert.equal(learnt.asked, 2);
     const starter = desk.babysit.view(manager.id).learning[0];
+    assert.deepEqual(starter.asks.map(id => store.get('interaction', id).title), ['Which branch do agents commit to?', 'May I approve screenshots alone?'], 'the title is the question alone');
     assert.equal(starter.waiting, 2); assert.equal(store.get('interaction', starter.asks[0]).request.requestedSchema.properties.answer.default, 'dev', 'each with the guess as the default');
     desk.answer(starter.asks[0], { action: 'accept', content: { answer: 'dev, never own branches' } }); await wait(10);
     assert.equal(desk.babysit.view(manager.id).learning.length, 1, 'still learning until every starter question is answered');
@@ -260,6 +261,17 @@ test('Babysit dashboard: 2 agents and a clone update live as they work, a decisi
     assert.ok(decided.log.some(entry => entry.action === 'answered' && /Rule: Agents commit on the dev branch/.test(entry.reason)), 'the decision with its reason');
     assert.ok(decided.left.some(item => item.kind === 'question' && /export format/.test(item.text)), 'the unknown question is in Left for you');
     assert.equal(decided.agents.find(row => row.id === web.id).state, 'waiting');
+    const answeredRow = decided.log.find(entry => entry.action === 'answered');
+    assert.match(answeredRow.question, /Which branch should I commit the coupon fix to\?/, 'the page gets the question that was asked');
+    assert.equal(answeredRow.agentId, app.id); assert.equal(decided.agents.find(row => row.id === app.id).answer.text, 'Commit it on dev.');
+    assert.equal(decided.sitters[0].answered, 1, 'how many it answered by itself'); assert.equal(desk.babysit.view(manager.id).answered, 1);
+    assert.equal(decided.left.find(item => /export format/.test(item.text)).agentId, web.id);
+    const asked = store.get('babysit-log', decided.log.find(entry => entry.action === 'asked').id).ask;
+    const before = JSON.stringify([store.list('babysit'), store.list('babysit-log')]); desk.babysit.dashboard(); desk.babysit.view(manager.id);
+    assert.equal(JSON.stringify([store.list('babysit'), store.list('babysit-log')]), before, 'reading the page changes nothing');
+    await desk.answer(asked, { action: 'accept', content: { answer: 'CSV' } }); await wait(40);
+    assert.ok(desk.babysit.view(manager.id).log.some(entry => entry.action === 'answered' && /Your answer/.test(entry.reason)));
+    assert.equal(desk.babysit.view(manager.id).answered, 1, "the person's own answer is not counted as one Babysit gave");
 
     store.put('artifact', 'export-shot', { id: 'export-shot', runId: web.chat, taskId: exportTask.id, file: 'export.png', type: 'image/png', title: 'Export opens in Excel', result: 'passed', createdAt: new Date().toISOString() });
     desk.babysit.post(manager.id, { agent: web.id, kind: 'done', line: 'Export done, waiting for your OK.' });
@@ -288,4 +300,68 @@ test('A failing minute check of Babysit is written down once and does not stop t
     store.event = works; desk.babysit.checkMinute(); desk.babysit.checkMinute();
     assert.deepEqual(messages.slice(1), ['Babysit: database or disk is full']); assert.equal(undecided, 5);
   } finally { desk.babysit.close(); store.close(); }
+});
+
+test('Babysit page: the heading, the rows and the agent list agree on who waits, and an agent no longer watched leaves the page', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    desk.memory.learnWorkflow('shop', 'Agents commit on the dev branch, never on their own branches', { by: 'person' });
+    const before = ask(desk, web, 'Which export format do customers want?');
+    desk.babysit.set(manager.id, { agents: [app.id, web.id], runId: manager.chat });
+    const same = page => assert.deepEqual([...new Set(page.left.map(item => item.agentId))].sort(), page.agents.filter(row => row.state === 'waiting').map(row => row.id).sort());
+    const row = (page, agent) => page.agents.find(item => item.id === agent.id);
+    const early = desk.babysit.dashboard(); same(early);
+    assert.equal(row(early, web).state, 'waiting', 'a question asked before Babysit was on still needs the person');
+    assert.equal(early.left[0].open.id, before); assert.equal(desk.babysit.view(manager.id).left.length, 1, 'the line in the chat counts the same');
+
+    const held = ask(desk, app, 'Which branch should I commit the coupon fix to?'); await wait(40);
+    const busy = desk.babysit.dashboard(); same(busy);
+    assert.equal(row(busy, app).state, 'working', 'the babysitter still has this question'); assert.equal(row(busy, app).withMe, true); assert.equal(busy.left.length, 1);
+    await desk.babysit.decide(manager.id, { event: eventFor(store, manager.id, held).id, decision: 'leave', why: 'Product choices stay with you.' });
+    const both = desk.babysit.dashboard(); same(both); assert.equal(both.left.length, 2); assert.equal(both.summary.waiting, 2);
+    assert.equal(desk.specialists.status(store.get('specialist', manager.id)).label, 'Watching 3 agents', 'the two and a clone of one');
+
+    desk.babysit.set(manager.id, { agents: [web.id], runId: manager.chat });
+    const fewer = desk.babysit.dashboard(); same(fewer);
+    assert.deepEqual(fewer.left.map(item => item.agentId), [web.id]); assert.equal(store.get('interaction', held).state, 'pending', 'its question stays in Needs you');
+    desk.babysit.set(manager.id, { on: false });
+    assert.equal(desk.specialists.status(store.get('specialist', manager.id)).label, 'Asleep');
+  } finally { desk.babysit.close(); }
+});
+
+for (const [when, quiet] of [['while it learns', (desk, manager, app) => desk.babysit.set(manager.id, { agents: [app.id], runId: manager.chat })], ['while it is paused', (desk, manager, app) => { desk.memory.learnWorkflow('shop', 'Agents commit on the dev branch', { by: 'person' }); desk.babysit.set(manager.id, { agents: [app.id], runId: manager.chat }); desk.babysit.personTyped(app.chat); }]]) test(`Babysit page: a question asked ${when} is with the person in the agent list, the heading and the row`, async () => {
+  const { store, desk, manager, app } = setup();
+  try {
+    quiet(desk, manager, app);
+    if (when === 'while it learns') assert.equal(store.get('babysit', manager.id).learning.length, 1); else assert.ok(desk.babysit.paused(app.id));
+    store.put('run', app.chat, { ...store.get('run', app.chat), state: 'running' });
+    const id = ask(desk, app, 'Which day should the sale start?'); await wait(30);
+    const page = desk.babysit.dashboard();
+    assert.equal(desk.specialists.status(store.get('specialist', app.id)).label, 'Needs you');
+    assert.deepEqual(page.left.map(item => item.open.id), [id]); assert.equal(page.summary.waiting, 1);
+    assert.equal(page.agents.find(row => row.id === app.id).state, 'waiting');
+  } finally { desk.babysit.close(); }
+});
+
+test('Babysit page: a stuck row says whose move it is, and one agent is stuck once', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    desk.memory.learnWorkflow('shop', 'Flaky browser tests are rerun once', { by: 'person' });
+    desk.babysit.set(manager.id, { agents: [app.id, web.id], runId: manager.chat });
+    desk.babysit.post(manager.id, { agent: web.id, kind: 'blocker', line: 'The bank page does not open.' });
+    const mine = desk.babysit.dashboard().blockers;
+    assert.deepEqual(mine.map(item => [item.agentId, item.yours]), [[web.id, false]], 'the babysitter still has it');
+    desk.babysit.personTyped(web.chat);
+    assert.equal(desk.babysit.dashboard().blockers[0].yours, true, 'paused: only the person can move it');
+    for (let round = 0; round < 2; round++) {
+      const id = ask(desk, app, 'The browser test failed again, what now?'); await wait(30);
+      await desk.babysit.decide(manager.id, { event: eventFor(store, manager.id, id).id, decision: 'answer', answer: 'Rerun it once.', source: 'Flaky browser tests are rerun once' });
+    }
+    desk.babysit.post(manager.id, { agent: app.id, kind: 'blocker', line: 'The browser test keeps failing.' });
+    const third = ask(desk, app, 'The browser test failed again, what now?'); await wait(30);
+    const own = () => desk.babysit.dashboard().blockers.filter(item => item.agentId === app.id);
+    assert.deepEqual(own().map(item => [item.retries, item.yours]), [[2, true]], 'handed over, in one row');
+    store.put('interaction', third, { ...store.get('interaction', third), state: 'answered' });
+    assert.ok(own().every(item => !item.retries), 'once answered it no longer asks for the person');
+  } finally { desk.babysit.close(); }
 });
