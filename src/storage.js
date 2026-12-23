@@ -197,7 +197,9 @@ export class Storage {
     while (!store.closed) {
       const rows = await store.chats.hidden(raw, hidden, from, batch); if (store.closed || !rows.length) break;
       if (!told && cloud?.enabled) {
-        told = true; cloud.enqueue("DELETE FROM rex_events WHERE workspace=? AND visible=0 AND ((kind='agent-operation' AND created_at < ?) OR created_at < ?)", [cloud.workspace, raw, hidden]);
+        told = true;
+        // Hidden rows are not uploaded any more, so the cloud holds only old ones and is not searched for them every few hours.
+        if (now - (store.get('meta', 'cloud-hidden-swept')?.at || 0) > 7 * scan.DAY) cloud.enqueue("DELETE FROM rex_events WHERE workspace=? AND visible=0 AND ((kind='agent-operation' AND created_at < ?) OR created_at < ?)", [cloud.workspace, raw, hidden]);
         cloud.schedule?.();
       }
       let gone = 0;
