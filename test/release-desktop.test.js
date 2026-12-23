@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { Updates } from '../src/updates.js';
 import { correctNotes, forOlderApps, prune, publishSystem, readArgs, stageRelease, systems, systemsIn, withNotes } from '../scripts/release-desktop.mjs';
 import { openBucket } from '../scripts/release-bucket.mjs';
@@ -33,7 +33,7 @@ class Bucket {
     if (this.files.get(key)?.etag !== etag) return false;
     this.files.set(key, { body: JSON.stringify(value), etag: `"${++this.count}"` }); this.writes.push(key); return true;
   }
-  upload(folder, version) { for (const name of readdirSync(folder)) this.files.set(`releases/${version}/${name}`, { body: readFileSync(path.join(folder, name)), at: this.now }); }
+  upload(folder, version) { for (const name of readdirSync(folder, { recursive: true }).map(name => name.replaceAll('\\', '/')).filter(name => statSync(path.join(folder, name)).isFile())) this.files.set(`releases/${version}/${name}`, { body: readFileSync(path.join(folder, name)), at: this.now }); }
   list() { return [...this.files].filter(([key]) => key.startsWith('releases/')).map(([key, file]) => ({ version: key.split('/')[1], at: file.at })); }
   remove(version) { for (const key of [...this.files.keys()]) if (key.startsWith(`releases/${version}/`)) this.files.delete(key); }
   version(system) { return this.get(`stable/latest-${system}.json`)?.value.version; }
@@ -69,7 +69,7 @@ test('a staged release holds one system, laid out like the bucket, and signed', 
     const { out, folder, manifest } = stage(system, { channel: 'beta', notes: 'Faster checks' });
     assert.equal(manifest.version, '0.3.0');
     assert.deepEqual(manifest.downloads.map(download => download.name), names);
-    assert.deepEqual(readdirSync(folder).sort(), [...names].sort(), 'no file of another system');
+    assert.deepEqual(readdirSync(path.join(folder, 'beta')).sort(), [...names].sort(), 'no file of another system');
     assert.deepEqual(Object.keys(manifest.platforms), [systems[system].platform]);
     assert.deepEqual(JSON.parse(readFileSync(path.join(out, 'beta', `latest-${system}.json`), 'utf8')), manifest);
   }
@@ -146,6 +146,20 @@ test('the same system twice: another build of a live version is refused and chan
   await assert.rejects(publish(bucket, 'macos', { version: '0.2.5' }), /already has 0\.3\.0.*Raise the version/);
   assert.equal(all(), earlier);
   await publish(bucket, 'windows'); assert.equal(bucket.version('windows'), '0.3.0', 'another system may still get it');
+});
+
+test('testers and everyone else can get two builds of one version, whichever goes out first, and neither breaks the other', async () => {
+  for (const order of [['beta', 'stable'], ['stable', 'beta']]) {
+    const bucket = await before('0.2.0');
+    for (const channel of order) await publish(bucket, 'windows', { version: '0.3.0', build: ` for ${channel}`, channel });
+    for (const channel of order) {
+      const { downloads } = bucket.get(`${channel}/latest-windows.json`).value; assert.equal(downloads.length, 3);
+      for (const { url, sha256 } of downloads) assert.equal(createHash('sha256').update(bucket.files.get(new URL(url).pathname.slice(1)).body).digest('hex'), sha256, `${url} is the file ${channel} names`);
+    }
+    for (const older of [false, true]) assert.match((await look(bucket, 'windows', '0.2.0', { older })).bytes, / for stable$/);
+    prune({ bucket, keep: 1, now: Date.now() + 7 * 24 * 3600 * 1000, say() {} });
+    assert.equal([...bucket.files.keys()].filter(key => key.startsWith('releases/0.3.0/')).length, 6, 'clean-up keeps both');
+  }
 });
 
 test('a release that dies half way changes nothing for people, and running it again finishes it', async () => {

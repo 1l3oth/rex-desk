@@ -1,7 +1,7 @@
 // Publishes Rex Desk to the downloads bucket, each system (Windows, Mac, Linux) on its own.
 //   <channel>/latest-<system>.json   the version that system has now; its installed apps read it
 //   <channel>/latest.json            worked out from those files, for apps up to 0.0.216 and the download page
-//   releases/<version>/              the installers
+//   releases/<version>/              the installers of stable; those of beta are in beta/ there, so one channel never replaces a file the other names
 // Usage: node scripts/release-desktop.mjs --files <folder> [--system windows|macos|linux] [--channel stable|beta] [--notes "What changed"] [--out <folder>] [--upload] [--force] [--keep <n>]
 //        node scripts/release-desktop.mjs --check --system <system> --version <version> [--channel ...]   may this system still get this version?
 //        node scripts/release-desktop.mjs --notes-only --version <version> --notes "..." [--system ...] [--channel ...]
@@ -35,13 +35,13 @@ export function stageRelease({ files, out, system, channel = 'stable', notes = '
   for (const ending of wanted) { const count = found.filter(file => ends(file, [ending])).length; if (count !== 1) throw new Error(`Expected one ${system} file ending in ${ending} in ${files}, found ${count}.`); }
   const versions = [...new Set(found.map(file => path.basename(file).match(/_(\d+\.\d+\.\d+)_/)?.[1]))], [version] = versions;
   if (versions.length !== 1 || !version) throw new Error(`The ${system} files do not all name one version: ${found.map(file => path.basename(file)).join(', ')}.`);
-  const base = baseUrl.replace(/\/+$/, ''), folder = path.join(out, 'releases', version);
+  const base = baseUrl.replace(/\/+$/, ''), own = channel === 'stable' ? '' : `${channel}/`, folder = path.join(out, 'releases', version, own);
   mkdirSync(folder, { recursive: true });
   const platforms = {};
   const downloads = found.map(file => {
     const name = path.basename(file).replace(/^Rex[ .]Desk/, 'Rex-Desk').replaceAll(' ', '-'), bytes = readFileSync(file);
     copyFileSync(file, path.join(folder, name));
-    const download = { name, url: `${base}/releases/${version}/${name}`, sha256: sha256(bytes), size: bytes.length };
+    const download = { name, url: `${base}/releases/${version}/${own}${name}`, sha256: sha256(bytes), size: bytes.length };
     if (ends(name, [updaters[platform]])) {
       platforms[platform] = { url: download.url, sha256: download.sha256, signature: sign(null, bytes, privateKey).toString('base64') };
       verifyInstaller(bytes, platforms[platform], publicKey);
