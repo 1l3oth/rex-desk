@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
-import { skip, at, task, agents, desk, open, sendNow, settle, asks, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, parts, two, tile, LANGS, speak, place } from './tasks-page.js';
+import { skip, at, task, agents, desk, open, sendNow, settle, asks, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, parts, two, tile, LANGS, speak } from './tasks-page.js';
 
 const busy = { state: 'busy', label: 'Working', runId: 'r1', now: { verb: 'Writing', tool: 'cart.js' } };
 const filterBy = async (page, row, option) => {
