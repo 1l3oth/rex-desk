@@ -19,7 +19,7 @@ export type ClonePlan = { agent: AiPick & { id: string; name: string }; by: stri
 type AiState = { provider: string; ok: boolean; why?: string; until?: number };
 
 const kindOf = (pick: AiPick) => pick.provider === 'claude' && isLocalId(pick.model) ? LOCAL : pick.provider;
-// "Opus 5.6 · High": the model's own name, or the AI's name while it is on that AI's default.
+// The model's own name and effort, or the AI's name while it is on that AI's default.
 export function aiText(snap: Snapshot | undefined, pick: Partial<AiPick>) {
   const full = { provider: pick.provider || 'claude', model: pick.model || '', effort: pick.effort || '' }, kind = kindOf(full);
   const chosen = full.model || (snap as { config?: { models?: Record<string, string> } } | undefined)?.config?.models?.[full.provider] || '';
