@@ -42,7 +42,7 @@ export function limitOf(text) { for (const [name, pattern] of LIMITS) if (patter
 export class Babysit {
   constructor(desk, { batchMs = BATCH_MS, pauseMs = PAUSE_MS, idleMs = IDLE_MS } = {}) {
     Object.assign(this, { desk, store: desk.store, batchMs, pauseMs, idleMs });
-    this.queues = new Map(); this.timers = new Map(); this.seen = new Set();
+    this.queues = new Map(); this.timers = new Map(); this.seen = new Set(); this.spoke = new Map();
     for (const item of this.store.list('interaction')) this.seen.add(`interaction:${item.id}`);
     for (const task of this.store.list('team-task')) this.seen.add(`team:${task.id}:${task.state}`);
     // A restart drops the unsent batch, so a question held for it would stay out of Needs you for good.
@@ -57,7 +57,7 @@ export class Babysit {
   }
   // Each check runs even when the other fails. The same failure is written once, not every minute.
   checkMinute() {
-    for (const check of ['checkIdle', 'checkUndecided']) {
+    for (const check of ['checkIdle', 'checkUndecided', 'sendHeld']) {
       try { this[check](); this.checkErrors.delete(check); } catch (error) {
         if (this.checkErrors.get(check) === error.message) continue;
         // The write can fail for the same reason (a full disk), and nothing above the timer would catch it. It is tried again next minute.
@@ -212,22 +212,41 @@ export class Babysit {
     }
   }
   checkIdle(at = Date.now()) {
+    const all = this.store.list('run');
     for (const record of this.sitters()) for (const agent of this.store.list('specialist').filter(item => this.covers(record, item))) {
-      const run = agent.runId ? this.store.get('run', agent.runId) : null;
-      if (!run || this.working(agent)) continue;
-      const task = this.taskOf(agent);
-      const last = Date.parse(run.updatedAt || run.createdAt || 0) || 0;
-      if (!task || at - last < this.idleMs) continue;
-      this.observe(agent.id, { event: 'idle', ref: `idle:${agent.id}:${task.id}:${Math.floor(last / this.idleMs)}`, text: `No progress for ${Math.round((at - last) / 60000)} minutes on "${task.title}".`, taskId: task.id });
+      if (!agent.runId || !this.store.get('run', agent.runId) || this.working(agent)) continue;
+      const runs = this.runsOf(agent, all); if (runs.some(run => this.turnOn(run))) continue;
+      const last = Math.max(...runs.map(run => Date.parse(run.updatedAt || run.createdAt || 0) || 0));
+      if (at - last < this.idleMs) continue;
+      const task = this.tasksOf(agent).find(item => !this.handedDone(agent, item)); if (!task) continue;
+      this.observe(agent.id, { event: 'idle', ref: `idle:${agent.id}:${this.quietSince(runs)}`, text: `No progress for ${Math.round((at - last) / 60000)} minutes on "${task.title}".`, taskId: task.id });
     }
   }
+  runsOf(agent, all = this.store.list('run')) { return all.filter(run => run.id === agent.runId || run.specialistId === agent.id || run.roomAgent === agent.id); }
+  turnOn(run) { return Boolean(this.desk.live?.has(run.id) || ['queued', 'starting', 'running', 'verifying'].includes(run.state)); }
+  // The last thing the agent said or did names the quiet period: updatedAt also moves for housekeeping, like shortening an idle chat.
+  // Read again only when the run changed: the search goes back through the whole chat.
+  quietSince(runs) {
+    return Math.max(...runs.map(run => {
+      const mark = run.updatedAt || run.createdAt || '', kept = this.spoke.get(run.id); if (kept?.mark === mark) return kept.at;
+      const at = Math.max(Date.parse(run.createdAt || 0) || 0, ...['agent-text', 'agent-tool'].map(kind => Date.parse(this.store.lastEvent(run.id, kind)?.createdAt || 0) || 0));
+      this.spoke.set(run.id, { mark, at }); return at;
+    }));
+  }
+  handedDone(agent, task) {
+    const handed = this.store.list('team-task').filter(item => item.workerId === agent.id && [item.deskTaskId, item.boardTaskId].includes(task.id));
+    return handed.sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt))).at(-1)?.state === 'done';
+  }
+  // An idle event is over once its agent works again.
+  worksAgain(event) { const agent = event.event === 'idle' && this.agent(event.agent); return Boolean(agent) && this.runsOf(agent).some(run => this.turnOn(run)); }
+  known(record, event) { return [...this.pending(record.id), ...(record.open || [])].some(item => item.ref === event.ref && item.event === event.event) || this.done(record.id, event); }
 
   // Events the babysitter's turn ended on without a decision go to the person, so nothing waits silently.
   checkUndecided(at = Date.now(), limit = DECIDE_MS) {
     for (const record of this.sitters()) this.askLearn(record.id, (record.learning || []).filter(item => !item.asks.length && at - Date.parse(item.since) >= limit).map(item => item.project));
     for (const record of this.sitters()) for (const event of record.open || []) {
       if (this.done(record.id, event) || at - Date.parse(event.at) < limit) continue;
-      if (this.stillWaiting(event)) this.leave(record.id, event, `${this.nameOf(record.id)} made no decision on it in ${Math.round(limit / 60000)} minutes.`);
+      if (this.stillWaiting(event) && !this.worksAgain(event)) this.leave(record.id, event, `${this.nameOf(record.id)} made no decision on it in ${Math.round(limit / 60000)} minutes.`);
       else this.write(record.id, event, { action: 'settled', text: event.text, reason: 'Answered elsewhere before the babysitter decided.' });
     }
   }
@@ -241,10 +260,12 @@ export class Babysit {
     if (!WATCH_EVENTS.has(item.event)) return null;
     const record = this.watcherOf(agentId); if (!record) return null;
     if (this.paused(agentId) || this.learningOf(record.id, this.projectOf(this.agent(agentId)))) return null;
+    if (item.event === 'idle' && this.known(record, item)) return null;
     const agent = this.agent(agentId), event = { id: randomUUID().slice(0, 8), agent: agentId, agentName: agent?.name || 'an agent', project: this.projectOf(agent), clone: Boolean(agent?.shadowOf), at: now(), ...item, text: clip(item.text, 1200) };
     const problem = this.problemKey(event), tries = this.log(record.id).filter(entry => entry.agent === agentId && entry.problem === problem && ['answered', 'acted'].includes(entry.action) && !entry.wrong).length;
     if (tries >= TRIES) return this.leave(record.id, event, `Tried ${tries} times on the same problem and it came back. Handing it to you instead of looping.`, { action: 'handed' });
-    const limit = SIGN_IN.has(event.method) ? 'secrets or sign-in' : limitOf(event.text);
+    // An idle event asks nothing: its text is only the task's title.
+    const limit = SIGN_IN.has(event.method) ? 'secrets or sign-in' : event.event === 'idle' ? '' : limitOf(event.text);
     if (limit && !this.allowingRule(event.project, limit, record.id)) return this.leave(record.id, event, LIMIT_WHY[limit], { limit });
     const [type, id] = event.ref.split(':'), held = type === 'interaction' && event.event !== 'done' && this.store.get('interaction', id);
     if (held) this.store.put('interaction', id, { ...held, heldBy: record.id });
@@ -258,10 +279,25 @@ export class Babysit {
 
   flush(sitterId) {
     this.flushTimer(sitterId);
-    const record = this.record(sitterId), events = this.pending(sitterId).filter(event => !this.done(sitterId, event) && this.stillWaiting(event)); this.queues.set(sitterId, []);
+    const record = this.record(sitterId), events = this.pending(sitterId).filter(event => !this.done(sitterId, event) && this.stillWaiting(event) && !this.worksAgain(event)); this.queues.set(sitterId, []);
     if (!record?.on || !events.length) return null;
-    this.store.put('babysit', sitterId, { ...record, open: [...(record.open || []).filter(item => Date.now() - Date.parse(item.at) < 86400000), ...events].slice(-60) });
-    const prompt = this.prompt(sitterId, events), runId = record.runId;
+    const held = this.atLimit(record);
+    this.store.put('babysit', sitterId, { ...record, open: [...(record.open || []).filter(item => Date.now() - Date.parse(item.at) < 86400000), ...events.map(event => held ? { ...event, unsent: true } : event)].slice(-60) });
+    return held ? null : this.send(sitterId, events);
+  }
+  // At its usage limit the babysitter cannot answer, and a new message would only end its own wait early.
+  atLimit(record) { const run = record?.runId && this.store.get('run', record.runId); return Boolean(run) && !this.turnOn(run) && Date.parse(run.resumeAt || 0) > Date.now(); }
+  // Sent once the babysitter is back. What waited too long has gone to the person by then (checkUndecided).
+  sendHeld() {
+    for (const record of this.sitters()) {
+      const held = (record.open || []).filter(event => event.unsent); if (!held.length || this.atLimit(record)) continue;
+      this.store.put('babysit', record.id, { ...record, open: record.open.map(({ unsent: _unsent, ...event }) => event) });
+      const events = held.filter(event => !this.done(record.id, event) && this.stillWaiting(event) && !this.worksAgain(event));
+      if (events.length) this.send(record.id, events);
+    }
+  }
+  send(sitterId, events) {
+    const prompt = this.prompt(sitterId, events), runId = this.record(sitterId).runId;
     const run = runId && this.store.get('run', runId);
     if (!run) { for (const event of events) this.leave(sitterId, event, 'The babysitter chat could not start, so this waits for you.'); return null; }
     if (this.desk.live?.has(runId) || ['queued', 'starting', 'running', 'verifying'].includes(run.state)) { this.store.put('run', runId, { ...run, queued: [...(run.queued || []), prompt] }); return prompt; }
@@ -334,6 +370,7 @@ export class Babysit {
       if (!known.includes(probe.slice(0, 80))) throw new Error('That source is not in the saved rules, lessons, person notes or past answers. Quote it word for word, or decide "ask".');
       return probe;
     };
+    const about = event.event === 'idle' ? '' : event.text;
     const guardLimit = (text, words) => {
       const limit = event.limit || limitOf(text); if (!limit) return;
       const pattern = LIMITS.find(([name]) => name === limit)[1];
@@ -342,13 +379,13 @@ export class Babysit {
     if (decision === 'answer') {
       if (event.event === 'done') throw new Error('A finished result is checked with decision "proof"; the OK itself stays with the person.');
       const answer = String(input.answer || '').trim(); if (!answer) throw new Error('Say the answer.');
-      const words = cited(); guardLimit(`${event.text} ${answer}`, words);
+      const words = cited(); guardLimit(`${about} ${answer}`, words);
       await this.deliver(event, answer, sitterId);
       return this.write(sitterId, event, { action: 'answered', text: clip(answer, 600), reason: `Rule: ${clip(source, 200)}`, source: { kind: 'rule', words: source }, question: event.text });
     }
     if (decision === 'act') {
       const did = clip(input.did, 600); if (!did) throw new Error('Say what you did.');
-      const words = cited(); guardLimit(`${event.text} ${did}`, words);
+      const words = cited(); guardLimit(`${about} ${did}`, words);
       return this.write(sitterId, event, { action: 'acted', text: did, reason: `Rule: ${clip(source, 200)}`, source: { kind: 'rule', words: source } });
     }
     if (decision === 'ask') return this.ask(sitterId, event, input);
@@ -478,7 +515,8 @@ export class Babysit {
       return this.covers(record, agent) ? [{ id: `ask:${item.id}`, kind: item.kind === 'review' ? 'result' : 'question', agent: agent.name, agentId: agent.id, ...this.cloneOf(agent), text: clip(item.title || item.message || '', 300), reason: 'It asked you itself', at: item.createdAt || '', open: { type: 'inbox', id: item.id }, ref: `interaction:${item.id}` }] : [];
     });
   }
-  taskOf(agent) { return this.store.list('task').find(item => item.source === 'local' && /^in[ _]?progress$/i.test(item.status || '') && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)) || null; }
+  tasksOf(agent) { return this.store.list('task').filter(item => item.source === 'local' && /^in[ _]?progress$/i.test(item.status || '') && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)); }
+  taskOf(agent) { return this.tasksOf(agent)[0] || null; }
   taskLine(agent) {
     const task = this.taskOf(agent); if (!task) return '';
     let step = ''; try { step = this.desk.memory.playbook(task.projectSlug || '', task.playbook).steps.find(item => item.id === task.step)?.name || ''; } catch {}

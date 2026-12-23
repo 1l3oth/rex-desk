@@ -365,3 +365,110 @@ test('Babysit page: a stuck row says whose move it is, and one agent is stuck on
     assert.ok(own().every(item => !item.retries), 'once answered it no longer asks for the person');
   } finally { desk.babysit.close(); }
 });
+
+// An agent that stopped `minutes` ago with a task open.
+async function quiet(desk, store, agent, { title = 'Coupon total is wrong', minutes = 25 } = {}) {
+  const at = new Date(Date.now() - minutes * 60000).toISOString(), task = await desk.localTasks.create({ title, project: 'shop', assignee: agent.id });
+  store.put('task', task.id, { ...store.get('task', task.id), status: 'in_progress' });
+  store.put('run', agent.chat, { ...store.get('run', agent.chat), createdAt: at, updatedAt: at, endedAt: at });
+  return store.get('task', task.id);
+}
+const HOUR_OF_CHECKS = Array.from({ length: 60 }, (_, minute) => minute * 60000);
+const idleLog = (desk, sitter) => desk.babysit.log(sitter).filter(entry => entry.event === 'idle');
+const leftNotices = store => store.list('notice').filter(item => /Left for you/.test(item.title));
+const watchShop = (desk, manager) => { desk.memory.learnWorkflow('shop', 'Flaky browser tests are rerun once before anything else', { by: 'person' }); desk.babysit.set(manager.id, { projects: ['shop'], runId: manager.chat }); };
+
+test('One quiet period gives one Babysit event, whether it is queued, open, left for the person or decided', async () => {
+  const { store, desk, turns, manager, app } = setup();
+  try {
+    watchShop(desk, manager); await quiet(desk, store, app);
+    const start = Date.now(), prompts = () => turns.filter(turn => turn.runId === manager.chat && /idle\. No progress/.test(turn.prompt));
+    for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
+    assert.equal(desk.babysit.pending(manager.id).length, 1, 'queued once');
+    await wait(40);
+    for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
+    await wait(40);
+    assert.equal(openEvents(store, manager.id).length, 1, 'open once'); assert.equal(prompts().length, 1, 'the manager is asked once');
+
+    for (const later of HOUR_OF_CHECKS) { desk.babysit.checkUndecided(start + 11 * 60000 + later); desk.babysit.checkIdle(start + 11 * 60000 + later); }
+    await wait(40);
+    assert.equal(idleLog(desk, manager.id).length, 1, 'one line for the person'); assert.equal(leftNotices(store).length, 1, 'and one notification');
+    // Housekeeping such as shortening an idle chat touches the run without the agent getting anywhere.
+    desk.patchRun(app.chat, { compactedFor: 'x' });
+    for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
+    await wait(40);
+    assert.equal(prompts().length, 1); assert.equal(leftNotices(store).length, 1);
+
+    store.event(app.chat, 'agent-text', { text: 'The coupon fix is half done.' }, true); desk.patchRun(app.chat, { endedAt: new Date().toISOString() });
+    for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
+    await wait(40);
+    assert.equal(prompts().length, 2, 'it worked and stopped again: a new quiet period, one new event');
+    await desk.babysit.decide(manager.id, { event: openEvents(store, manager.id).at(-1).id, decision: 'act', did: 'Told it to rerun the test.', source: 'Flaky browser tests are rerun once before anything else' });
+    for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
+    await wait(40);
+    assert.equal(prompts().length, 2, 'decided: not raised again'); assert.equal(leftNotices(store).length, 1);
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('A task title about sign-in or passwords leaves an idle event with the manager; real sign-in and password questions still go to the person', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    watchShop(desk, manager); await quiet(desk, store, app, { title: 'Sign in to Orbit and change the password page' });
+    desk.babysit.checkIdle(); await wait(40);
+    const event = openEvents(store, manager.id)?.find(item => item.event === 'idle');
+    assert.ok(event, 'the manager gets it'); assert.equal(event.limit, undefined); assert.equal(leftNotices(store).length, 0);
+    const source = 'Flaky browser tests are rerun once before anything else';
+    await assert.rejects(desk.babysit.decide(manager.id, { event: event.id, decision: 'act', did: 'Gave it the password.', source }), /touches secrets or sign-in/, 'what the manager does is still checked');
+    assert.equal((await desk.babysit.decide(manager.id, { event: event.id, decision: 'act', did: 'Told it to rerun the test.', source })).action, 'acted');
+    const password = ask(desk, web, 'What is the password for the shop admin?');
+    const signIn = desk.beginAsk(web.chat, { kind: 'question', method: 'sign-in', title: 'Orbit needs you', request: schema }, { parked: true }).id;
+    for (const id of [password, signIn]) {
+      const entry = desk.babysit.log(manager.id).find(item => item.ref === `interaction:${id}`);
+      assert.equal(entry?.action, 'left'); assert.equal(entry.limit, 'secrets or sign-in');
+    }
+    assert.equal(leftNotices(store).length, 2);
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('No idle event while a turn of the agent runs, also in a room, or once its handed task is done', async () => {
+  const { store, desk, turns, manager, app } = setup();
+  try {
+    watchShop(desk, manager); const task = await quiet(desk, store, app), told = () => desk.babysit.pending(manager.id).length + (openEvents(store, manager.id) || []).length + idleLog(desk, manager.id).length;
+    store.put('run', 'room-app', { id: 'room-app', role: 'specialist', roomAgent: app.id, roomOf: 'room-1', state: 'running', createdAt: new Date().toISOString() });
+    desk.babysit.checkIdle(); assert.equal(told(), 0, 'busy in a room');
+    store.put('run', 'room-app', { ...store.get('run', 'room-app'), state: 'finished', updatedAt: new Date().toISOString() });
+    desk.babysit.checkIdle(); assert.equal(told(), 0, 'it only just stopped in the room');
+    store.delete('run', 'room-app');
+    const handed = { id: 'handed-1', managerId: manager.id, workerId: app.id, workerName: 'App', title: 'Coupon', deskTaskId: task.id, createdAt: '2026-01-01T00:00:00.000Z' };
+    store.put('team-task', 'handed-1', { ...handed, state: 'done' });
+    desk.babysit.queues.clear(); desk.babysit.checkIdle(); assert.equal(told(), 0, 'the handed task is done');
+    store.put('team-task', 'handed-2', { ...handed, id: 'handed-2', state: 'working', createdAt: '2026-01-02T00:00:00.000Z' });
+    desk.babysit.checkIdle(); assert.equal(told(), 1, 'handed again and quiet');
+    store.put('run', app.chat, { ...store.get('run', app.chat), state: 'running' });
+    await wait(40);
+    assert.equal(turns.filter(turn => /idle\. No progress/.test(turn.prompt)).length, 0, 'it works again before the event was sent');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('A manager at its usage limit is not asked until it is back, then once; what waits too long goes to the person once', async () => {
+  const { store, desk, turns, manager, app, web } = setup();
+  try {
+    watchShop(desk, manager); await quiet(desk, store, app);
+    const sent = () => turns.filter(turn => turn.runId === manager.chat).length, limit = resumeAt => store.put('run', manager.chat, { ...store.get('run', manager.chat), resumeAt });
+    limit(new Date(Date.now() + 3 * 3600000).toISOString());
+    const question = ask(desk, web, 'Which icon set should the menu use?');
+    for (let minute = 0; minute < 5; minute++) { desk.babysit.checkMinute(); await wait(15); }
+    assert.equal(sent(), 0, 'nothing is sent while it cannot answer'); assert.ok(store.get('run', manager.chat).resumeAt, 'and its own wait stays');
+    limit('');
+    for (let minute = 0; minute < 3; minute++) { desk.babysit.checkMinute(); await wait(15); }
+    assert.equal(sent(), 1, 'one message once it is back'); assert.match(turns.at(-1).prompt, /icon set/); assert.match(turns.at(-1).prompt, /No progress/);
+    await desk.babysit.decide(manager.id, { event: eventFor(store, manager.id, question).id, decision: 'leave', why: 'A choice for the person.' });
+
+    limit(new Date(Date.now() + 3 * 3600000).toISOString());
+    const late = ask(desk, web, 'Which colour should the menu have?'); await wait(30);
+    for (const later of HOUR_OF_CHECKS) desk.babysit.checkUndecided(Date.now() + 11 * 60000 + later);
+    assert.equal(desk.babysit.log(manager.id).filter(entry => entry.ref === `interaction:${late}`).length, 1); assert.equal(desk.babysit.holds(store.get('interaction', late)) && store.get('interaction', late).heldBy, '', 'back in Needs you');
+    limit(''); desk.babysit.checkMinute(); await wait(30);
+    assert.equal(sent(), 1, 'the manager is not asked about what already went to the person');
+  } finally { await desk.shutdown(); store.close(); }
+});
