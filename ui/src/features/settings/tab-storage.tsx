@@ -151,7 +151,7 @@ function useStorage() {
     const button = item.bytes == null ? <button type="button" className="btn" data-sg="twins" disabled={Boolean(box.busy)}>{box.busy === 'twins' ? t('Looking…') : t('Find duplicates')}</button>
       : waiting ? <button type="button" className="btn" data-sg="unwait" data-id={item.id} disabled={Boolean(box.busy)}>{t('Cancel')}</button>
         : <button type="button" className={`btn${item.bytes && box.busy !== item.id && !clearing ? ' primary' : ''}`} data-sg="clean" data-id={item.id} disabled={!item.bytes || Boolean(box.busy) || clearing}>{box.busy === item.id || clearing ? t('Cleaning…') : failed ? t('Try again') : t('Clean up')}</button>;
-    return <li className={`sg-clean${item.bytes === 0 ? ' nothing' : ''}`} key={item.id}><b>{label}</b><span className={`sg-clean-size${item.bytes ? '' : ' muted'}`}>{item.bytes == null ? t('Not checked') : item.bytes ? size(item.bytes) : t('Nothing')}</span>{button}<small>{note}</small>{state}</li>;
+    return <li className={`sg-clean${item.bytes === 0 && !waiting ? ' nothing' : ''}`} key={item.id}><b>{label}</b><span className={`sg-clean-size${item.bytes ? '' : ' muted'}`}>{item.bytes == null ? t('Not checked') : item.bytes ? size(item.bytes) : t('Nothing')}</span>{button}<small>{note}</small>{state}</li>;
   })}</ul> : <p className="muted">{t('Counting what Rex Desk keeps…')}</p>}</section>;
 
   const used = Object.fromEntries((usage?.places || []).map((item: any) => [item.id, item.bytes]));

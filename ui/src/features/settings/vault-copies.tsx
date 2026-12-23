@@ -28,7 +28,7 @@ export function VaultCopies() {
     : data.left ? t`${count(data.left)} notes were copied from your notes folder. Agents read that folder directly now, so the copies only take up space.` : data.state === 'done' ? t`${count(data.removed)} copied notes were taken out.` : '';
   return (
     <section className="sg-card" aria-labelledby="sg-copies"><div className="sg-head"><h3 id="sg-copies">{t('Copied notes in memory')}</h3></div>
-      <div className="sg-clean"><div className="sg-clean-text" role="status">
+      <div className="sg-copy"><div className="sg-copy-text" role="status">
         <span>{line}</span>{!data.running && data.state === 'stopped' && data.removed ? <small>{t`Stopped. ${count(data.removed)} are out so far.`}</small> : null}{kept ? <small>{kept}</small> : null}
         {data.problem ? <small className="error-text">{t(data.problem)}</small> : null}{data.backup ? <small className="st-folder-path">{t`Backup: ${data.backup}`}</small> : null}</div>
         {data.running ? <button type="button" className="btn small" onClick={() => void act('stop')}>{t('Stop')}</button> : <>

@@ -1970,6 +1970,8 @@ html:lang(km) :is(.btn,button,.chip,.tab,label,small){line-height:1.6}
 .sg-clean>b{font-size:14px;font-weight:600}.sg-clean>small{grid-column:1/-1;max-width:78ch;font-size:12.5px;line-height:1.5;color:var(--muted)}.sg-clean>.sg-done{grid-column:1/-1}
 .sg-cleans .sg-clean>.btn.btn{min-width:116px;min-height:32px;font-size:13px;white-space:nowrap}:lang(ko) .sg-clean{word-break:keep-all}
 .sg-done{font-size:12.5px;color:var(--good);font-weight:600}.sg-done.bad{color:var(--bad)}
+/* The copied notes card: its words, then one or two buttons beside them. */
+.sg-copy{display:flex;align-items:center;gap:10px 14px}.sg-copy-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.5}.sg-copy-text small{font-size:12.5px;color:var(--muted)}.sg-copy-text small.error-text{color:var(--bad)}.sg-card .sg-copy>.btn.btn{flex:none;min-height:32px;font-size:13px;white-space:nowrap}
 .sg-clean-size{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
 .sg-search{flex:0 1 240px;min-width:0;padding:6px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:13px}
 .sg-search:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
@@ -1998,8 +2000,8 @@ html:lang(km) :is(.btn,button,.chip,.tab,label,small){line-height:1.6}
 .sg-owner{border:0;background:none;padding:0;font:inherit;color:var(--accent);cursor:pointer;white-space:nowrap}span.sg-owner{color:var(--muted);cursor:default}
 .sg-acts{text-align:right;white-space:nowrap}.sg-lock{color:var(--good);font-size:10px}
 .sg-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:760px){.sg-cleans{grid-template-columns:minmax(0,1fr) auto}.sg-clean>b{text-wrap:pretty}.sg-cleans .sg-clean>.btn.btn{order:1;grid-column:1/-1;min-height:44px;margin-top:8px;font-size:15px}.sg-cleans .sg-clean.nothing>.btn{display:none}}
-@media (max-width:760px){.sg-split{grid-template-columns:1fr}.sg-tree{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.sg-place{flex:none}}
+@media (max-width:760px){.sg-cleans{grid-template-columns:minmax(0,1fr) auto}.sg-clean>b{grid-column:1/-1;text-wrap:pretty}.sg-clean>.sg-clean-size{order:1;text-align:left}.sg-cleans .sg-clean>.btn.btn{order:1;min-height:40px;padding:0 18px;font-size:14px}.sg-clean:not(.nothing)>.sg-clean-size,.sg-cleans .sg-clean>.btn.btn{margin-top:6px}.sg-cleans .sg-clean.nothing>.btn{display:none}.sg-copy{flex-wrap:wrap;justify-content:flex-end}.sg-copy-text{flex:1 0 100%}.sg-card .sg-copy>.btn.btn{min-height:40px;padding:0 18px;font-size:14px}}
+@media (max-width:760px){.sg-split{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;min-height:0}.sg-tree{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.sg-place{flex:none;width:auto;min-height:36px;white-space:nowrap}}
 /* A file that was deleted from Storage: its picture in a chat shows a quiet placeholder instead of a broken image. */
 .file-gone{display:inline-flex;align-items:center;gap:7px;margin:6px 0;padding:8px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13px;background:var(--raised)}
 /* Files attached with + in a message: a picture shows itself, any other file a card that opens it (and can be pinned). */
