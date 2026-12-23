@@ -5,12 +5,14 @@ import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const MAC = 'click-macos';
+// GitHub calls a job it never gave a machine "abandoned" in needs, and "cancelled" in the list of jobs.
+const DROPPED = ['cancelled', 'abandoned'];
 export const neverGotAMachine = (job, notes) => job?.conclusion === 'cancelled' && !job.runner_id && !job.runner_name && !job.steps?.length
   && notes.some(note => /not acquired by runner/i.test(note.message || ''));
 export function decide({ results, allowed, noMac }) {
   const missing = Object.entries(results).filter(([, result]) => result !== 'success').map(([job, result]) => `${job}: ${result}`);
   if (!missing.length) return { go: true, say: 'Windows, Linux and Mac were built, tried and clicked through.' };
-  if (allowed && noMac && missing.length === 1 && results[MAC] === 'cancelled') return { go: true, untested: true, say: 'Mac clicks not tested: GitHub had no free Mac. This version goes on without them, as the person who started the run chose.' };
+  if (allowed && noMac && missing.length === 1 && DROPPED.includes(results[MAC])) return { go: true, untested: true, say: 'Mac clicks not tested: GitHub had no free Mac. This version goes on without them, as the person who started the run chose.' };
   return { go: false, say: `Not ready to go out. ${missing.join(', ')}.` };
 }
 
@@ -23,7 +25,7 @@ async function main() {
     return response.json();
   };
   let noMac = false;
-  if (allowed && results[MAC] === 'cancelled') {
+  if (allowed && DROPPED.includes(results[MAC])) {
     const job = (await ask(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`)).jobs.find(item => item.name === 'click macos');
     noMac = Boolean(job) && neverGotAMachine(job, await ask(`check-runs/${job.id}/annotations`));
   }

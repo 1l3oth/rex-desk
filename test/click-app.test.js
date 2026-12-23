@@ -34,6 +34,10 @@ test('a version goes out without the Mac clicks only when that was chosen and Gi
   assert.deepEqual([decide({ results: noMac, allowed: true, noMac: true })].map(({ go, untested }) => [go, untested]), [[true, true]]);
   assert.match(decide({ results: noMac, allowed: true, noMac: true }).say, /Mac clicks not tested/);
   assert.equal(decide({ results: noMac, allowed: true, noMac: false }).go, false, 'it had a machine, or a person cancelled it');
+  const dropped = { ...all, 'click-macos': 'abandoned' };
+  assert.equal(decide({ results: dropped, allowed: true, noMac: true }).go, true, 'GitHub says abandoned when no Mac was free');
+  assert.equal(decide({ results: dropped, allowed: true, noMac: false }).go, false);
+  assert.equal(decide({ results: dropped, allowed: false, noMac: true }).go, false);
   assert.equal(decide({ results: { ...all, 'click-macos': 'failure' }, allowed: true, noMac: true }).go, false, 'it ran and failed');
   assert.equal(decide({ results: { ...noMac, 'build-macos': 'cancelled', 'click-macos': 'skipped' }, allowed: true, noMac: true }).go, false, 'no Mac app');
   assert.equal(decide({ results: { ...noMac, 'click-windows': 'failure' }, allowed: true, noMac: true }).go, false, 'Windows failed too');
