@@ -125,6 +125,10 @@ export function lockedDenial(name, input = {}, cwd = '') {
 
 export const STUCK_AFTER = 3;
 export const HELPER_QUIET_MS = 30 * 60000;
+export const INPUT_QUIET_MS = 30000;
+// Claude Code's own words when it can no longer ask Rex Desk about a step. The step did not run.
+export const LINK_LOST = /app that runs this session closed its connection/i;
+const LINK_LOST_AFTER = 2;
 export async function endProcessTree(pid, { platform = process.platform, run = execFile } = {}) {
   if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
   const call = (command, args) => new Promise(resolve => run(command, args, { windowsHide: true }, (error, stdout) => resolve(error ? '' : String(stdout || ''))));
@@ -168,7 +172,7 @@ export class ClaudeRunner {
   takeCancelNote() { if (!this.cancelPending) return ''; this.cancelPending = false; return cancelNote(this.cancelCount); }
   accepted() { if (this.acceptedSaid) return; this.acceptedSaid = true; this.event('prompt-accepted', {}); }
   async start(prompt) {
-    this.acceptedSaid = false; this.afterReply = false; this.helpersQuiet = null;
+    this.acceptedSaid = false; this.afterReply = false; this.helpersQuiet = null; this.linkRefused = 0;
     const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
     const env = { ...subscriptionEnv(this.agentEnv || process.env), REX_AGENT_TOKEN: this.token, REX_DESK_TOKEN: this.token, REX_DESK_URL: this.mcpUrl, MCP_TOOL_TIMEOUT: '86400000' };
     if (!env.ENABLE_TOOL_SEARCH) env.ENABLE_TOOL_SEARCH = 'true';
@@ -231,7 +235,7 @@ export class ClaudeRunner {
       },
     };
     const remote = this.remote ? this.remoteMessages(prompt) : null;
-    this.query = query({ prompt: remote || withImages(prompt) || prompt, options });
+    this.query = query({ prompt: remote || this.openMessage(prompt), options });
     if (remote) {
       const connect = typeof this.query.enableRemoteControl === 'function' ? this.query.enableRemoteControl(true, String(this.remote).slice(0, 80))
         : Promise.reject(new Error('This Claude Code version cannot connect to the Claude app. Update Claude Code, then try again.'));
@@ -240,6 +244,7 @@ export class ClaudeRunner {
     }
     let answered = false, skipped = null;
     for await (const message of this.untilHelpersQuiet(this.query)) {
+      this.keepInput();
       if (message.type === 'stream_event') {
         const part = message.event || {};
         if (!message.parent_tool_use_id) {
@@ -285,6 +290,8 @@ export class ClaudeRunner {
       if (message.type === 'user') {
         for (const block of Array.isArray(message.message?.content) ? message.message.content : []) {
           if (block.type !== 'tool_result') continue;
+          const said = block.is_error ? (Array.isArray(block.content) ? block.content.map(part => part.text || '').join(' ') : String(block.content || '')) : '';
+          this.linkRefused = LINK_LOST.test(said) ? (this.linkRefused || 0) + 1 : 0;
           if (this.subagents?.has(block.tool_use_id)) { const opened = this.agentsOpen?.get(block.tool_use_id); this.agentsOpen?.delete(block.tool_use_id); const said = Array.isArray(block.content) ? block.content.map(part => part.text || '').join('\n') : String(block.content || ''); this.agentLaunched(block.tool_use_id, said, opened?.description || ''); this.event('subagent-done', { id: block.tool_use_id, failed: Boolean(block.is_error), text: said.slice(0, 3000) }); continue; }
           if (block.is_error && cancelledByItself(block.content)) { this.noteCancelled(); continue; }
           this.cancelStreak = 0;
@@ -301,8 +308,13 @@ export class ClaudeRunner {
         await (this.endTree || endProcessTree)(this.childPid);
         break;
       }
+      if (this.linkRefused >= LINK_LOST_AFTER) {
+        this.event('link-lost', { count: this.linkRefused });
+        await (this.endTree || endProcessTree)(this.childPid);
+        return { status: 'completed', linkLost: true };
+      }
       if (message.type === 'assistant' && !message.parent_tool_use_id) answered = true;
-      if (message.type === 'result' && !remote && !answered && !message.is_error && !message.num_turns && !String(message.result || '').trim()) { skipped = message; continue; }
+      if (message.type === 'result' && !remote && !answered && !message.is_error && !message.num_turns && !String(message.result || '').trim()) { skipped = message; this.closeInputSoon(/^\s*\/compact\b/.test(String(prompt)) ? 0 : undefined); continue; }
       if (message.type === 'result') {
         skipped = null;
         const windows = Object.values(message.modelUsage || {}).map(usage => Number(usage?.contextWindow) || 0).filter(Boolean);
@@ -315,12 +327,26 @@ export class ClaudeRunner {
         if (!remote) this.afterReply = true;
         if (!remote && !this.agentsWorking()) break;
       }
+      if (this.afterReply && !this.agentsWorking()) this.closeInputSoon();
     }
     if (this.helpersQuiet?.length) this.event('helpers-stopped', { helpers: this.helpersQuiet });
     if (skipped) this.event('agent-result', { result: '', subtype: skipped.subtype, cost: skipped.total_cost_usd, tokens: tokensOf(skipped.usage), steps: 0, durationMs: skipped.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
     if (this.cancelPending && !this.signal?.aborted) this.requeue?.(this.takeCancelNote());
     return { status: 'completed', ...(this.stuck ? { stuck: true } : {}) };
   }
+  // The input stays open until the turn is over. A session that starts again first reports the background commands that stopped,
+  // with an empty result of its own; closed at that result, Claude Code cannot ask about any later step and refuses them all.
+  openMessage(prompt) {
+    const over = new Promise(resolve => { this.closeInput = resolve; }), pictures = withImages(prompt);
+    return (async function* message() {
+      if (pictures) yield* pictures;
+      else yield { type: 'user', message: { role: 'user', content: [{ type: 'text', text: String(prompt) }] }, parent_tool_use_id: null };
+      await over;
+    })();
+  }
+  keepInput() { clearTimeout(this.inputTimer); this.inputTimer = null; }
+  // Closing it lets Claude Code end by itself when nothing follows.
+  closeInputSoon(ms = this.inputQuietMs ?? INPUT_QUIET_MS) { this.keepInput(); if (!ms) this.closeInput?.(); else this.inputTimer = setTimeout(() => this.closeInput?.(), ms); }
   async *untilHelpersQuiet(stream) {
     const iterator = stream[Symbol.asyncIterator]();
     try {
@@ -337,6 +363,7 @@ export class ClaudeRunner {
         yield step.value;
       }
     } finally {
+      this.keepInput(); this.closeInput?.();
       void Promise.resolve(iterator.return?.()).catch(() => {});
       if (this.helpersQuiet) this.query?.close?.();
     }

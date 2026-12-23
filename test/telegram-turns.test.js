@@ -14,7 +14,7 @@ const result = extra => ({ type: 'result', subtype: 'success', is_error: false, 
 async function desk(name) {
   const data = path.join(os.tmpdir(), `tg-turns-${name}-${process.pid}`, 'data'), plan = [];
   const prompts = [];
-  const sdk = { query: ({ prompt }) => { prompts.push(String(prompt)); const next = plan.shift(); return Object.assign((async function* () { if (next instanceof Error) throw next; yield* next; })(), { close() {}, async interrupt() {} }); } };
+  const sdk = { query: ({ prompt }) => { const next = plan.shift(); return Object.assign((async function* () { prompts.push((await prompt.next()).value.message.content[0].text); if (next instanceof Error) throw next; yield* next; })(), { close() {}, async interrupt() {} }); } };
   const app = await createApp({ dataDirectory: data, port: 0, requireAccount: false, runnerFactory: options => new ClaudeRunner({ ...options, sdk }) });
   const sent = [];
   const telegram = async (url, options) => {

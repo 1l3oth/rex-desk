@@ -54,5 +54,5 @@ Attached files (read them from these paths):
   assert.equal(content[0].type, 'text'); assert.match(content[0].text, /Attached files/); assert.match(content[0].text, /also in this message/);
   assert.equal(content[1].type, 'image');
   const plain = {}; await new ClaudeRunner({ sdk: fakeSdk([{ type: 'result', subtype: 'success', result: 'ok', usage: {} }], plain), run: { id: 'r', provider: 'claude' }, cwd: folder, event: () => {} }).start('no pictures');
-  assert.equal(plain.prompt, 'no pictures', 'a message without pictures goes as plain text');
+  assert.deepEqual((await plain.prompt.next()).value.message.content, [{ type: 'text', text: 'no pictures' }], 'a message without pictures goes as plain text');
 });

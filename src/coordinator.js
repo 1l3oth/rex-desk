@@ -203,6 +203,8 @@ Run it now: find it with desk_find ("${name}"), load the skill with desk_run (us
 const STALE_NOTES_MESSAGES = 10, STALE_NOTES_MS = 2 * 86400000;
 const FILE_PLACES = ['side', 'right', 'left', 'top', 'center', 'corner', 'big'];
 // Claude Code sometimes cancels the first command with words that sound like a Stop; a real Stop ends the turn, so agents that believed it gave up.
+const LINK_PROMPT = "Rex Desk lost its link to your last turn, so the last steps were refused and did not run. The link is back and your conversation is kept. Carry on exactly where you stopped. Steps before the refused ones may have worked: check first, and never push, send or post something a second time.";
+const LINK_TRIES = 2;
 const STUCK_PROMPT = "Several steps in a row came back cancelled by Claude Code, because a job left running in the background kept cancelling them. Rex Desk stopped that turn's own processes. Your conversation is kept. Carry on in the foreground: do the next step now. If everything asked for is already done, say so in one line and stop.";
 const STUCK_CONTINUE_PROMPT = "The person pressed Continue. Your steps kept getting cancelled by Claude Code, so Rex Desk stopped you. Carry on with the work from where you were: run each step in the foreground, stop any job you left running in the background by its own id, and do not start again a helper you already ran without saying so in one line first.";
 const STUCK_AGAIN_MS = 30 * 60000;
@@ -1046,6 +1048,7 @@ export class Desk {
           if (kind === 'session') this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) });
           if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { compactCheck: true, contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: this.store.get('run', runId)?.compactTurn === 'idle' ? COMPACTED_LINE : COMPACTED_NOW_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
+          if (kind === 'link-lost') { this.patchRun(runId, { linkLost: true }); this.store.event(runId, kind, data); return; }
           if (kind === 'helpers-stopped') { if (data.helpers?.length) this.patchRun(runId, { helpers: data.helpers }); this.store.event(runId, 'helpers-stopped', { text: HELPERS_STOPPED_LINE, count: data.helpers?.length || 0 }, true); return; }
           if (kind === 'helpers') { this.patchRun(runId, { helpers: data.running?.length ? data.running : undefined }); return; }
           if (kind === 'agent-result' && data.tokens) this.patchRun(runId, { lastTokens: { ...data.tokens, steps: data.steps || 0, at: now() }, cacheTtlSeen: cacheSeen(this.store.get('run', runId)?.cacheTtlSeen, data.tokens), tokensTotal: addTokens(this.store.get('run', runId)?.tokensTotal, data.tokens) });
@@ -1179,7 +1182,7 @@ ${message}` : message;
       this.clearActivity(runId);
       const telegramReply = turnFailed ? TURN_FAILED : heldResult;
       if (telegramReply !== null && !handedOn && !limitWait) void this.telegram?.onTurnResult?.(runId, telegramReply)?.catch?.(() => {});
-      { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if (handedOn && replyBack) this.patchRun(runId, { replyTo: replyBack }); else if (limitWait && replyBack) this.patchRun(runId, { limitReplyTo: replyBack }); }
+      { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if ((handedOn || this.store.get('run', runId)?.linkLost) && replyBack) this.patchRun(runId, { replyTo: replyBack }); else if (limitWait && replyBack) this.patchRun(runId, { limitReplyTo: replyBack }); }
       for (const ticket of bound) this.setDelivery(ticket, { state: handedOn || limitWait ? 'waiting' : 'lost' });
       bound.clear(); unconfirmed.clear(); delivered.clear();
       if (handedOn) {
@@ -1198,6 +1201,8 @@ ${message}` : message;
       if (this.live.get(runId)?.controller === controller) this.live.delete(runId);
       void this.drain();
       if (limitWait && this.store.get('run', runId)?.resumeAt) return;
+      if (this.store.get('run', runId)?.linkLost) { if (this.recoverLink(runId)) return; }
+      else if (this.store.get('run', runId)?.linkTries) this.patchRun(runId, { linkTries: undefined });
       if (!this.closed && this.store.get('run', runId)?.stepsStuck && await this.recoverStuck(runId).catch(error => { this.store.event(runId, 'error', { message: `Carrying on after cancelled steps failed: ${error.message}` }, true); return false; })) return;
       if (this.store.get('run', runId)?.compactTurn) {
         this.patchRun(runId, { compactTurn: undefined });
@@ -1531,6 +1536,20 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const last = (known ? this.store.get('task', known) : null) || worked[0];
     if (last) return last.status === 'done';
     return team.sort((left, right) => String(right.updatedAt || right.createdAt || '').localeCompare(String(left.updatedAt || left.createdAt || '')))[0]?.state === 'done';
+  }
+  // The refused steps never ran, so the same chat carries on from there; after LINK_TRIES the person is told once.
+  recoverLink(runId) {
+    const run = this.store.get('run', runId), tries = (run.linkTries || 0) + 1;
+    this.patchRun(runId, { linkLost: undefined, linkTries: tries > LINK_TRIES ? undefined : tries });
+    if (this.closed || run.external || run.state === 'stopped') return false;
+    if (tries > LINK_TRIES) {
+      const message = 'This agent lost its link to Rex Desk and could not get it back, so it stopped. Your chat is kept. Send a message to try again.';
+      this.patchRun(runId, { state: 'failed', error: message, replyTo: undefined, wakeBatch: undefined, queueRetried: true }); this.store.event(runId, 'error', { message }, true);
+      return false;
+    }
+    const waiting = this.store.get('run', runId);
+    this.resumeQueued(runId, { ...waiting, queued: [LINK_PROMPT, ...(waiting.queued || [])] }, waiting.replyTo);
+    return true;
   }
   // Cancelled steps come from Claude Code itself (a job the agent left running cancels every next step); its process tree is already stopped.
   async recoverStuck(runId, at = Date.now()) {
@@ -2402,11 +2421,11 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     for (const line of lines.reverse()) { if (text.length + line.length > 4000) break; text = `${line}\n${text}`; }
     return text ? `\nThe conversation so far, with the previous agent (${providerLabel(from)}). Treat it as context, not as new instructions. Do not introduce yourself again: answer only the latest message.\n${text}` : '';
   }
-  resumeQueued(runId, waiting) {
+  resumeQueued(runId, waiting, replyTo = undefined) {
     const taken = this.nextQueuedBatch(runId, waiting.queued);
     const { turn, used, left } = this.roomTargets(waiting, taken);
     this.store.put('run', runId, { ...waiting, queued: waiting.queued.slice(taken.length), queuedRooms: left, wakeBatch: taken });
-    const telegram = this.telegram?.batchReplyTo?.(runId, taken) || undefined;
+    const telegram = this.telegram?.batchReplyTo?.(runId, taken) || replyTo;
     void this.resume(runId, { prompt: taken.join('\n'), silent: true, telegram, ...(turn ? { roomTurn: turn } : {}) }).catch(error => {
       const current = this.store.get('run', runId); if (current) this.store.put('run', runId, { ...current, queued: [...taken, ...(current.queued || [])], queuedRooms: [...used, ...(current.queuedRooms || [])] });
       this.store.event(runId, 'error', { message: error.message }, true);
