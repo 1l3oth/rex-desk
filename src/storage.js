@@ -27,6 +27,7 @@ const LOG_OWED = 500;
 const ANSWER_MS = 5 * 60000;
 // How long the page still says how the last clean-up ended.
 const TOLD_MS = 24 * 3600000;
+const CLEAR_TRIES = 3;
 const CHAT_KINDS = ['human-message', 'message', 'app-message', 'turn-start', 'agent-text', 'agent-text-partial', 'agent-tool', 'agent-tool-result', 'agent-result', 'agent-operation', 'agent-file', 'subagent-text', 'subagent-done'];
 const FRESH_MS = 30000;
 
@@ -181,10 +182,11 @@ export class Storage {
     this.forget();
     return { id, before, after: Math.max(0, before - freed), freed, kept, running };
   }
-  startClearing(now, options) {
+  startClearing(at, options) {
     if (this.clearing) return this.clearing;
+    const now = Math.min(at, Date.now()); // a clock that ran ahead at the click and was put right since must not make newer output old enough
     this.stopWaiting(); this.ended = null;
-    const clear = async () => { const before = this.cache?.data?.usage?.total ?? (await this.usage()).total, { freed, kept } = await this.dropRawOutput(now, options); return { before, after: Math.max(0, before - freed), freed, kept }; };
+    const clear = async () => { const before = this.cache?.data?.usage?.total ?? (await this.usage()).total, done = await this.dropRawOutput(now, options); return { before, after: Math.max(0, before - done.freed), ...done }; };
     this.clearing = clear().then(result => {
       this.ended = { at: Date.now(), cleared: result }; const item = this.cache?.data?.suggestions?.find(one => one.id === 'raw-output'); if (item) Object.assign(item, { bytes: 0, count: 0 });
       return result;
@@ -218,8 +220,8 @@ export class Storage {
   // A clean-up cut off by a close, or failed, goes on after the next start, for what was old enough at that click. Without a click nothing happens here.
   async clearTick(now = Date.now(), { rest = 100 } = {}) {
     if (this.clearing || this.waiting || this.trimming || this.ended?.failed || now - (this.clearAt || 0) < 600000 || !existsSync(this.clearMark)) return null;
-    this.clearAt = now; let asked = 0; try { asked = Number(JSON.parse(readFileSync(this.clearMark, 'utf8')).at) || 0; } catch { /* cut off while it was written: only the space is given back */ }
-    return this.startClearing(asked, { rest });
+    this.clearAt = now; let mark = { cloud: true }; try { mark = JSON.parse(readFileSync(this.clearMark, 'utf8')); } catch { /* cut off while it was written: only the space is given back */ }
+    return this.startClearing(Number(mark.at) || 0, { rest, mark });
   }
   historyDays() { const days = Number(this.store.config().keepHistory) || 0; return HISTORY_DAYS.includes(days) ? days : 0; }
   setHistory(days) {
@@ -307,18 +309,22 @@ export class Storage {
     return false;
   }
   // The person's own clean-up: the same small steps with short rests, so the desk keeps answering however big the database is. The file is never
-  // written anew. freed: what the disk gets back; kept: what stays in the file (one from before incremental mode) and is used again there.
-  async dropRawOutput(now = Date.now(), { rest = 20 } = {}) {
+  // written anew. freed: what the disk gets back; kept: what stays in the file (one from before incremental mode) and is used again there; stuck: the
+  // file should have got smaller and did not. mark: the click this goes on for. One click gets CLEAR_TRIES tries and asks the cloud once.
+  async dropRawOutput(now = Date.now(), { rest = 20, mark = {} } = {}) {
     const { store } = this, { db, cloud } = store, number = name => Number(Object.values(db.prepare(`PRAGMA ${name}`).get() || {})[0] || 0);
     const page = number('page_size'), pages = number('page_count'), free = number('freelist_count');
-    try { writeFileSync(this.clearMark, JSON.stringify({ at: now })); } catch { /* it still clears; only a close in the middle is not made up for */ }
-    if (cloud?.enabled) { cloud.enqueue('DELETE FROM rex_events WHERE workspace=? AND visible=0 AND created_at < ?', [cloud.workspace, new Date(now - 30 * scan.DAY).toISOString()]); cloud.schedule?.(); }
+    const note = { at: now, tries: Number(mark.tries) || 0, cloud: Boolean(mark.cloud) }, keep = () => { try { writeFileSync(this.clearMark, JSON.stringify(note)); } catch { /* it still clears; only a close in the middle is not made up for */ } };
+    const missed = () => { if (++note.tries < CLEAR_TRIES) keep(); else rmSync(this.clearMark, { force: true }); };
+    keep();
+    if (cloud?.enabled && !note.cloud) { cloud.enqueue('DELETE FROM rex_events WHERE workspace=? AND visible=0 AND created_at < ?', [cloud.workspace, new Date(now - 30 * scan.DAY).toISOString()]); note.cloud = true; keep(); cloud.schedule?.(); }
     // First all of it goes, then space is given back: else pages are moved that go a moment later.
     const { failed } = await this.trimHidden(now, { rest, rawDays: 30, giveBack: false });
-    if (failed) throw new Error('The old output could not be read, so not all of it was cleared. Try again.');
+    if (failed) { missed(); throw new Error('The old output could not be read, so not all of it was cleared. Try again.'); }
     const all = store.closed || number('auto_vacuum') !== 2 || await this.giveAllBack(rest);
     if (store.closed) return { freed: 0, kept: 0 };
-    if (all) rmSync(this.clearMark, { force: true });
+    if (!all) { missed(); return { freed: Math.max(0, pages - number('page_count')) * page, kept: number('freelist_count') * page, stuck: true }; }
+    rmSync(this.clearMark, { force: true });
     return { freed: Math.max(0, pages - number('page_count')) * page, kept: Math.max(0, number('freelist_count') - free) * page };
   }
 }

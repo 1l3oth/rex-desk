@@ -116,6 +116,39 @@ test('a clean-up that fails after its answer went out is kept as failed until th
   store.chats.hidden = hidden; await storage.clean('raw-output'); now = await storage.summary({ wait: false }); assert.equal(now.clearFailed, false); assert.ok(now.cleared.freed + now.cleared.kept > 0); store.close();
 });
 
+// The desk after a restart, with a cloud that only counts what is queued for it.
+function restarted(directory) {
+  const store = new Store(directory), queued = []; store.cloud = { enabled: true, workspace: 'w', enqueue: sql => queued.push(sql), schedule() {} };
+  const storage = new Storage({ store }); storage.runHere = async () => ({ total: 1e9 }); storage.noWorker = true; return { store, storage, queued: () => queued.filter(sql => sql.includes('rex_events') && !sql.includes('agent-operation')).length };
+}
+
+test('a clock that ran ahead at the click and was put right does not make the clean-up delete newer output', async () => {
+  const { directory, store, storage } = filled(20); writeFileSync(storage.clearMark, JSON.stringify({ at: Date.now() + 60 * 86400000 })); store.close();
+  const next = restarted(directory); await next.storage.clearTick(Date.now(), { rest: 1 }); assert.equal(count(next.store.db, "kind='agent-raw'"), 0); whole(next.store.db, 20); next.store.close();
+  const wait = filled(20), work = agents(wait); work.start('one'); await wait.storage.clean('raw-output', Date.now() + 60 * 86400000); work.end('one'); await soon(() => wait.storage.ended, 'the clean-up after the wait'); whole(wait.store.db, 20); wait.store.close();
+});
+
+test('space that cannot be given back is tried three times, the cloud is asked once, and the page is told what stays', async () => {
+  const { directory, store } = filled(300); store.close(); const one = restarted(directory), stuck = desk => { desk.storage.giveBack = () => {}; desk.storage.pause = async () => {}; }; stuck(one);
+  const first = await one.storage.clean('raw-output'); assert.equal(first.stuck, true); assert.ok(first.kept > 5e6, JSON.stringify(first)); assert.equal(one.queued(), 1);
+  let now = Date.now(); const tries = async desk => { let ran = 0; for (let i = 0; i < 6; i++) { now += 700000; if (await desk.storage.clearTick(now, { rest: 1 })) ran++; } return ran; };
+  now += 700000; assert.ok(await one.storage.clearTick(now, { rest: 1 })); one.store.close();
+  const two = restarted(directory); stuck(two); assert.equal(await tries(two), 1, 'the tries before the restart count'); assert.equal(one.queued() + two.queued(), 1, 'one cloud delete for one click'); assert.equal(existsSync(two.storage.clearMark), false);
+  const { cleared, clearFailed } = await two.storage.summary({ wait: false }); assert.equal(clearFailed, false); assert.equal(cleared.stuck, true); assert.ok(cleared.kept > 5e6, 'what stays is told after the last try too'); whole(two.store.db, 300); two.store.close();
+});
+
+test('output that cannot be read is tried once after each start, three times in all; a new click starts anew', async () => {
+  const { directory, store } = filled(10); store.close(); let queued = 0, ran = 0;
+  for (let start = 0; start < 5; start++) {
+    const desk = restarted(directory), read = desk.store.chats.hidden; desk.store.chats.hidden = async () => { ran++; return null; };
+    if (!start) await assert.rejects(desk.storage.clean('raw-output')); else await desk.storage.clearTick(Date.now(), { rest: 1 }).catch(() => {});
+    assert.equal(desk.storage.lastClearing().clearFailed, start < 3); queued += desk.queued(); desk.store.chats.hidden = read;
+    if (start === 4) { await desk.storage.clean('raw-output'); assert.equal(count(desk.store.db, "kind='agent-raw'"), 0); assert.equal(desk.queued(), 1); }
+    desk.store.close();
+  }
+  assert.equal(ran, 3); assert.equal(queued, 1);
+});
+
 const noPages = !existsSync(new URL('../public/app/index.html', import.meta.url)) && 'npm run build:ui first';
 test('the Storage page asks with Delete, says Clearing now, and shows how it ended and the new size by itself', { skip: noPages }, async t => {
   const app = await createApp({ dataDirectory: temporary('raw-page'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
@@ -133,7 +166,7 @@ test('the Storage page says whom it waits for, lets the person stop, and tells t
   const app = await createApp({ dataDirectory: temporary('raw-wait'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
   const { store } = app, { storage, live } = app.desk, clean = storage.clean.bind(storage); let end, fail; store.saveConfig({ ...store.config(), tourDismissed: true });
   store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)').run('r', 'agent-raw', 0, JSON.stringify({ text: 'x'.repeat(200000) }), at(60), 'one');
-  storage.clean = (id, now, options) => clean(id, now, { ...options, answerMs: 50 }); storage.dropRawOutput = () => new Promise((resolve, reject) => { fail = () => reject(new Error('no')); end = () => { store.db.exec("DELETE FROM events WHERE kind='agent-raw'"); resolve({ freed: 0, kept: 2 * 1024 * 1024 }); }; });
+  storage.clean = (id, now, options) => clean(id, now, { ...options, answerMs: 50 }); storage.dropRawOutput = () => new Promise((resolve, reject) => { fail = () => reject(new Error('no')); end = () => { store.db.exec("DELETE FROM events WHERE kind='agent-raw'"); resolve({ freed: 9 * 1024 * 1024, kept: 2 * 1024 * 1024, stuck: true }); }; });
   const tidy = storage.hiddenTick.bind(storage); storage.hiddenTick = async () => null;
   const start = id => { store.put('run', id, { id, title: id, role: 'worker', state: 'running', specialistId: id }); live.set(id, { controller: new AbortController() }); }, stop = id => { live.delete(id); store.put('run', id, { ...store.get('run', id), state: 'finished' }); };
   const show = async () => { const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } }); await page.goto(`${app.address}/#/settings`); await page.locator('[data-st-section=storage]').click({ timeout: 60000 }); const item = page.locator('.sg-clean').first(); return { page, item, says: text => item.getByText(text).waitFor({ timeout: 20000 }), press: async () => { await page.locator('[data-sg=clean][data-id=raw-output]:not([disabled])').click({ timeout: 30000 }); await page.locator('[data-confirm=yes]').click(); } }; };

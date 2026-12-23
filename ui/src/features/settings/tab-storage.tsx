@@ -145,7 +145,7 @@ function useStorage() {
     // Raw output can wait for agents and take minutes: how it stands and how it ended come with the sizes, so every page shows the same.
     const waiting = raw ? Number(data.waiting) || 0 : 0, done = !raw ? mine : box.busy === item.id && !clearing ? null : data.cleared;
     const line = waiting ? (waiting === 1 ? t('Waiting for 1 agent to finish. It starts by itself.') : t`Waiting for ${waiting} agents to finish. It starts by itself.`) : clearing ? t('Clearing now…')
-      : done ? (done.kept > done.freed ? t`Cleared. Rex Desk keeps this ${size(done.kept)} of your disk and fills it before its chats and tasks take more.` : t`Freed ${size(done.freed)}: ${size(done.before)} before, ${size(done.after)} now.`) : '';
+      : done ? (done.stuck || done.kept > done.freed ? t`Cleared. Rex Desk keeps this ${size(done.kept)} of your disk and fills it before its chats and tasks take more.` : t`Freed ${size(done.freed)}: ${size(done.before)} before, ${size(done.after)} now.`) : '';
     const failed = raw && !waiting && !clearing && box.busy !== item.id && item.bytes > 0 && data.clearFailed;
     return <li className="sg-clean" key={item.id}><div className="sg-clean-text"><b>{label}</b><small>{note}</small>{failed ? <span className="sg-done bad" role="status">{t('Not all of it was cleared. Try again.')}</span> : line ? <span className="sg-done" role="status">{line}</span> : null}</div>
       {item.bytes == null ? <><span className="sg-clean-size muted">{t('Not checked')}</span><button type="button" className="btn small" data-sg="twins" disabled={Boolean(box.busy)}>{box.busy === 'twins' ? t('Looking…') : t('Find duplicates')}</button></>
