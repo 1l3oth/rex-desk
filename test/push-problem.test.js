@@ -52,6 +52,9 @@ test('a check that passed is never named as the reason, and a branch that does n
   assert.match(failed('✔ a missing file is refused (3ms)\nError: exit 1\n✖ the total is right (5ms)\nℹ fail 1\n'), /It said: ✖ the total is right/);
   assert.match(failed('ok 1 - a missing file is refused\nnot ok 2 - the total is right\n'), /It said: not ok 2 - the total is right/);
   assert.match(failed('✔ a missing file is refused\n'), /did not say why/);
+  assert.match(failed('✔ 12 passed, ✖ 3 failed\n'), /It said: ✔ 12 passed, ✖ 3 failed/); assert.match(failed('OK: lint done, 2 tests failed\n'), /2 tests failed/);
+  assert.match(failed('src/app.js\n  3:1  error  total is not defined  no-undef\n\n✖ 1 problem (1 error, 0 warnings)\n'), /It said: 3:1 +error +total is not defined/);
+  assert.match(failed('Checking\n✖ 2 problems\nBye\n'), /It said: ✖ 2 problems/);
   const gone = pushProblem({ message: 'Command failed', stderr: "error: src refspec nope does not match any\nerror: failed to push some refs to 'origin'\n" }, 'main');
   assert.match(gone, /src refspec nope does not match any/); assert.doesNotMatch(gone, /check this project runs/);
 });
