@@ -111,9 +111,9 @@ function useStorage() {
         set({ busy: '' });
       } else if (action === 'clean') {
         const id = button.dataset.id!, [label] = CLEAN_LABELS()[id] || [id];
-        if (id === 'raw-output' && !await askConfirm(t`Delete raw agent output older than 30 days? Messages and the agents' memory of their chats stay. This can take a minute on a big desk.`)) return;
+        if (id === 'raw-output' && !await askConfirm(t`Delete raw agent output older than 30 days? Messages and the agents' memory of their chats stay. You can keep working; on a big desk it takes some minutes.`)) return;
         set({ busy: id });
-        try { const result = await api<any>('/storage/clean', { method: 'POST', data: { id }, timeout: 600000 }); setBox(old => ({ ...old, done: { ...old.done, [id]: result } })); toast(t`${label}: ${size(result.freed)} freed.`); } catch (error) { toast((error as Error).message, true); }
+        try { const result = await api<any>('/storage/clean', { method: 'POST', data: { id }, timeout: 600000 }); setBox(old => ({ ...old, done: { ...old.done, [id]: result } })); toast(result.running ? t`${label}: still being cleared. It goes on by itself, and you can close Settings.` : result.kept > result.freed ? t`${label}: cleared.` : t`${label}: ${size(result.freed)} freed.`); } catch (error) { toast((error as Error).message, true); }
         set({ busy: '' }); await reload();
       }
     } catch (error) { toast((error as Error).message, true); }
@@ -139,7 +139,7 @@ function useStorage() {
   const cleanLabels = CLEAN_LABELS();
   const cleanCard = <section className="sg-card" aria-labelledby="sg-clean"><div className="sg-head"><h3 id="sg-clean">{t('Clean up')}</h3></div>{data.suggestions.length ? <ul className="sg-cleans">{data.suggestions.map((item: any) => {
     const [label, note] = cleanLabels[item.id] || [item.label, item.note], done = box.done[item.id];
-    return <li className="sg-clean" key={item.id}><div className="sg-clean-text"><b>{label}</b><small>{note}</small>{done ? <span className="sg-done">{t`Freed ${size(done.freed)}: ${size(done.before)} before, ${size(done.after)} now.`}</span> : null}</div>
+    return <li className="sg-clean" key={item.id}><div className="sg-clean-text"><b>{label}</b><small>{note}</small>{done ? <span className="sg-done">{done.running ? t('Still being cleared. It goes on by itself.') : done.kept > done.freed ? t`Cleared. The database file stays the same size; its ${size(done.kept)} of free room is used again for new chats.` : t`Freed ${size(done.freed)}: ${size(done.before)} before, ${size(done.after)} now.`}</span> : null}</div>
       {item.bytes == null ? <><span className="sg-clean-size muted">{t('Not checked')}</span><button type="button" className="btn small" data-sg="twins" disabled={Boolean(box.busy)}>{box.busy === 'twins' ? t('Looking…') : t('Find duplicates')}</button></>
         : <><span className="sg-clean-size">{item.bytes ? size(item.bytes) : t('Nothing')}</span><button type="button" className={`btn small${item.bytes ? ' primary' : ''}`} data-sg="clean" data-id={item.id} disabled={!item.bytes || Boolean(box.busy)}>{box.busy === item.id ? t('Cleaning…') : t('Clean up')}</button></>}</li>;
   })}</ul> : <p className="muted">{t('Counting what Rex Desk keeps…')}</p>}</section>;

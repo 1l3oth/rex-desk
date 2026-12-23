@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync, rmSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
@@ -19,6 +20,11 @@ const DATA_PLACES = [
 const HISTORY_DAYS = [0, 365, 180, 90, 30];
 const RAW_DAYS = 7;
 const SLICE_MS = 20;
+// Past this many pages (2 MB) of unmoved log, a clean-up waits for the worker that moves it (db-tidy.js). Past 64 MB the desk's own
+// thread would have to: 10 seconds without an answer, each time, on a slow disk.
+const LOG_OWED = 500;
+// How long a click on Clean up waits for its answer; on a very big desk the work goes on after it.
+const ANSWER_MS = 5 * 60000;
 const CHAT_KINDS = ['human-message', 'message', 'app-message', 'turn-start', 'agent-text', 'agent-text-partial', 'agent-tool', 'agent-tool-result', 'agent-result', 'agent-operation', 'agent-file', 'subagent-text', 'subagent-done'];
 const FRESH_MS = 30000;
 
@@ -150,18 +156,21 @@ export class Storage {
     cloud.schedule?.();
   }
 
-  async clean(id, now = Date.now()) {
+  async clean(id, now = Date.now(), { answerMs = ANSWER_MS } = {}) {
     if (!['raw-output', 'old-media', 'duplicates', 'old-backups', 'old-copies'].includes(id)) throw new Error('No such clean-up.');
     const before = this.cache?.data?.usage?.total ?? (await this.usage()).total;
-    const database = () => { const file = name => { try { return statSync(path.join(this.store.directory, name)).size; } catch { return 0; } }; return file('desk.sqlite') + file('desk.sqlite-wal'); };
-    let freed = 0;
-    if (id === 'raw-output') { const start = database(); this.dropRawOutput(now); freed = Math.max(0, start - database()); }
+    let freed = 0, kept = 0, running = false;
+    if (id === 'raw-output') {
+      this.clearing ||= this.dropRawOutput(now).finally(() => { this.clearing = null; if (!this.store.closed) this.forget(); });
+      let timer, done; try { done = await Promise.race([this.clearing, new Promise(resolve => { timer = setTimeout(resolve, answerMs, null); })]); } finally { clearTimeout(timer); }
+      if (done) ({ freed, kept } = done); else running = true;
+    }
     else if (id === 'old-media') freed = this.remove(await this.run('oldMedia', { now })).freed;
     else if (id === 'duplicates') freed = this.remove(await this.run('duplicates')).freed;
     else if (id === 'old-backups') freed = this.remove(await this.run('oldBackups', { now })).freed;
     else if (id === 'old-copies') { for (const item of await this.run('oldCopies')) { try { freed += this.remove([item]).freed; } catch {} } }
     this.forget();
-    return { id, before, after: Math.max(0, before - freed), freed };
+    return { id, before, after: Math.max(0, before - freed), freed, kept, running };
   }
   historyDays() { const days = Number(this.store.config().keepHistory) || 0; return HISTORY_DAYS.includes(days) ? days : 0; }
   setHistory(days) {
@@ -190,12 +199,12 @@ export class Storage {
   // raw agent operations go after 7 days, other hidden output after 30. Chat and task history people see (visible rows) is never touched.
   // The rows are found and read by a worker; here they go a few at a time, for SLICE_MS and then a rest, so the desk never waits for the disk.
   // It carries on until nothing is left, then looks again after 6 hours.
-  async trimHidden(now = Date.now(), { batch = 200, rest = 250 } = {}) {
-    const { store } = this, { db, cloud } = store, raw = new Date(now - RAW_DAYS * scan.DAY).toISOString(), hidden = new Date(now - 30 * scan.DAY).toISOString();
+  async trimHidden(now = Date.now(), { batch = 200, rest = 250, rawDays = RAW_DAYS, giveBack = true } = {}) {
+    const { store } = this, { db, cloud } = store, raw = new Date(now - rawDays * scan.DAY).toISOString(), hidden = new Date(now - 30 * scan.DAY).toISOString();
     const drop = db.prepare('DELETE FROM events WHERE sequence=? AND visible=0');
-    let removed = 0, from = '', told = false;
+    let removed = 0, from = '', told = false, failed = false;
     while (!store.closed) {
-      const rows = await store.chats.hidden(raw, hidden, from, batch); if (store.closed || !rows.length) break;
+      const rows = await store.chats.hidden(raw, hidden, from, batch); if (store.closed || !rows?.length) { failed = !rows; break; }
       if (!told && cloud?.enabled) {
         told = true;
         // Hidden rows are not uploaded any more, so the cloud holds only old ones and is not searched for them every few hours.
@@ -206,12 +215,17 @@ export class Storage {
       for (let at = 0; at < rows.length && !store.closed;) {
         const until = performance.now() + SLICE_MS;
         store.transaction(() => { do { gone += Number(drop.run(rows[at++].sequence).changes); } while (at < rows.length && performance.now() < until); });
-        this.giveBack(); await new Promise(resolve => { setTimeout(resolve, rest); });
+        if (giveBack) this.giveBack(); await this.pause(rest);
       }
       removed += gone; from = rows.at(-1).created_at;
-      if (!gone) break;
+      // Nothing went although the rows are there: stop. When another clean-up took them first, look for the next ones.
+      if (!gone && !store.closed && db.prepare('SELECT 1 FROM events WHERE sequence=?').get(rows[0].sequence)) break;
     }
-    return { removed };
+    return { removed, ...(failed && !store.closed ? { failed } : {}) };
+  }
+  async pause(rest) {
+    const { store } = this, sleep = ms => new Promise(resolve => { setTimeout(resolve, ms); });
+    await sleep(rest); while (!store.closed && store.mover?.owed() > LOG_OWED) { store.mover.now(); await sleep(100); }
   }
   // Freed pages go back to the disk a little at a time in incremental mode (every new database); an older one reuses them, so it stops growing.
   giveBack() {
@@ -225,13 +239,33 @@ export class Storage {
     this.trimming = true; this.hiddenAt = now;
     try { const result = await this.trimHidden(now, options); if (result.removed) this.forget(); return result; } finally { this.trimming = false; }
   }
-  dropRawOutput(now = Date.now()) {
-    const before = new Date(now - 30 * scan.DAY).toISOString(), cloud = this.store.cloud;
-    this.store.transaction(() => {
-      this.store.db.prepare('DELETE FROM events WHERE visible = 0 AND created_at < ?').run(before);
-      if (cloud?.enabled) cloud.enqueue('DELETE FROM rex_events WHERE workspace=? AND visible=0 AND created_at < ?', [cloud.workspace, before]);
-    });
-    cloud?.schedule?.();
-    try { this.store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); this.store.db.exec('VACUUM'); this.store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch {}
+  // Gives pages back until only `keep` empty ones are left. SQLite moves what stands at the end of the file: that part is read into Windows'
+  // memory first, off this thread, so a step doesn't wait for the disk.
+  async giveAllBack(keep, rest) {
+    const { store } = this, { db } = store, number = name => Number(Object.values(db.prepare(`PRAGMA ${name}`).get() || {})[0] || 0);
+    const page = number('page_size'), part = Buffer.allocUnsafe(1024 * 1024); let file, warm = number('page_count') * page;
+    try {
+      file = await open(path.join(store.directory, 'desk.sqlite')).catch(() => null);
+      while (!store.closed) {
+        const left = number('freelist_count'); if (left <= keep) return;
+        for (const end = number('page_count') * page; file && warm > 0 && end - warm < 8 * part.length;) { warm = Math.max(0, warm - part.length); await file.read(part, 0, part.length, warm).catch(() => {}); }
+        if (store.closed) return;
+        this.giveBack(); if (number('freelist_count') >= left) return;
+        await this.pause(rest);
+      }
+    } finally { await file?.close(); }
+  }
+  // The person's own clean-up: the same small steps with short rests, so the desk keeps answering however big the database is. The file is never
+  // written anew. freed: what the disk gets back; kept: what stays in the file (one from before incremental mode) and is used again there.
+  async dropRawOutput(now = Date.now(), { rest = 20 } = {}) {
+    const { store } = this, { db, cloud } = store, number = name => Number(Object.values(db.prepare(`PRAGMA ${name}`).get() || {})[0] || 0);
+    const page = number('page_size'), pages = number('page_count'), free = number('freelist_count');
+    if (cloud?.enabled) { cloud.enqueue('DELETE FROM rex_events WHERE workspace=? AND visible=0 AND created_at < ?', [cloud.workspace, new Date(now - 30 * scan.DAY).toISOString()]); cloud.schedule?.(); }
+    // First all of it goes, then space is given back: else pages are moved that go a moment later.
+    const { failed } = await this.trimHidden(now, { rest, rawDays: 30, giveBack: false });
+    if (failed) throw new Error('The old output could not be read, so not all of it was cleared. Try again.');
+    if (!store.closed && number('auto_vacuum') === 2) await this.giveAllBack(free, rest);
+    if (store.closed) return { freed: 0, kept: 0 };
+    return { freed: Math.max(0, pages - number('page_count')) * page, kept: Math.max(0, number('freelist_count') - free) * page };
   }
 }
