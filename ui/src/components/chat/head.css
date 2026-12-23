@@ -150,6 +150,11 @@ html.detached #head:has(>.own-win){position:relative;user-select:none;-webkit-us
 .own-win{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:2}
 .own-win>.ch-win{display:flex;gap:2px;padding:0 4px}
 html.detached #head:has(>.own-win) .stage-head{padding-right:120px}
+/* While Babysit's line shows, messages start under it. Clipped, not moved: a new size for the feed inside the head's own size watcher is a page error in Safari. */
+.stage-main.float:has(.bby-line)>#feed{clip-path:inset(var(--head-h,64px) 0 0 0)}
+.stage-main.float:has(.bby-line)>#feed>.feed-inner{padding-top:calc(var(--head-h,64px) + 16px)}
+.stage-main.float:has(.bby-line)>.float-top{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.stage-main.float.head-away:has(.bby-line)>.float-top{transform:none;opacity:1}
 /* The hidden list's way back: a thin edge on the left of the window. */
 .rail-edge{display:none}
 html.rail-off .rail-edge{display:block;position:fixed;left:0;top:0;bottom:0;width:6px;z-index:60;border:0;padding:0;background:transparent;cursor:e-resize}
