@@ -15,6 +15,13 @@ export const ICONS = {
   tick: line(<path d="m5 12 5 5 9-10" />),
   cross: line(<path d="M6 6l12 12M18 6 6 18" />, 14),
   pane: line(<><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M15 5v14" /></>, 18, 1.8),
+  down: line(<path d="m6 9 6 6 6-6" />, 14, 2.4),
+  up: line(<path d="M12 19V5M6 11l6-6 6 6" />, 18, 2.4),
+  again: line(<><path d="M20 11a8 8 0 1 0-2.3 6.3" /><path d="M20 5v6h-6" /></>, 16, 1.9),
+  gear: line(<><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></>, 18, 1.9),
+  copy: line(<><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M5 15V6a1 1 0 0 1 1-1h9" /></>, 16, 1.8),
+  folder: line(<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />, 16, 1.8),
+  warn: line(<><path d="M12 4 2.8 20h18.4z" /><path d="M12 10v4.5M12 17.3v.1" /></>, 24),
   step: line(<path d="M5 12h13M13 7l5 5-5 5" />),
   link: line(<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" />),
 };
@@ -120,6 +127,27 @@ export function MenuButton({ label, title = label, className = '', button, rows,
     <button ref={from} type="button" className={`ctl ${className}`} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => { if (open) close(); else setOpen(true); }} onKeyDown={keys}>{button}</button>
     {open ? createPortal(body, document.body) : null}
   </>;
+}
+
+/** A panel of its own under or over the button that opened it; on a phone it is a sheet from the bottom. The button keeps its own open state. */
+export function Pop({ from, title, close, back = null, side = null, className = '', page = '', children }: { from: RefObject<HTMLElement | null>; title: string; close: () => void; back?: (() => void) | null; side?: ReactNode; className?: string; /** Changes when the panel shows another page: the focus goes to its first control. */ page?: string; children: ReactNode }) {
+  const phone = usePhone(), pop = useRef<HTMLDivElement>(null);
+  useAway(true, [from, pop], close);
+  useLayoutEffect(() => {
+    const box = pop.current, at = from.current; if (phone || !box || !at) return;
+    const place = () => {
+      const rect = at.getBoundingClientRect(), zoom = zoomOf(at), below = innerHeight - rect.bottom - 18, over = below < box.offsetHeight * zoom && rect.top > below;
+      Object.assign(box.style, { zoom: String(zoom), left: `${Math.max(12, Math.min(rect.left, innerWidth - box.offsetWidth * zoom - 12)) / zoom}px`, top: over ? '' : `${(rect.bottom + 6) / zoom}px`, bottom: over ? `${(innerHeight - rect.top + 6) / zoom}px` : '', '--room': `${Math.max(160, over ? rect.top - 18 : below) / zoom}px` });
+    };
+    place(); addEventListener('resize', place); const watch = new ResizeObserver(place); watch.observe(box);
+    return () => { removeEventListener('resize', place); watch.disconnect(); };
+  }, [phone, from]);
+  useLayoutEffect(() => { pop.current?.querySelector<HTMLElement>('[data-first], [aria-checked=true], button:not(.ctl), input')?.focus({ preventScroll: true }); }, [page]);
+  const keys = (event: React.KeyboardEvent) => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); if (back) back(); else { close(); from.current?.focus(); } };
+  return createPortal(phone
+    ? <><div className="ctl-scrim" /><div ref={pop} className={`ctl-sheet ${className}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={keys}>
+      <header><span>{back ? <button type="button" className="ctl icon" aria-label={t('Back')} onClick={back}>{ICONS.back}</button> : null}</span><span>{title}</span><button type="button" className="ctl text" onClick={close}>{t('Done')}</button></header>{children}</div></>
+    : <div ref={pop} className={`ctl-pops from-left ${className}`} role="dialog" aria-label={title} onKeyDown={keys}><div className="ctl-menu">{children}</div>{side}</div>, document.body);
 }
 
 const pad = (value: number) => String(value).padStart(2, '0');

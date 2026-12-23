@@ -51,6 +51,8 @@ button.ctl-field { cursor: pointer; white-space: nowrap; }
 :root[data-theme=dark] .ctl-menu { box-shadow: 0 14px 28px -12px var(--bg); }
 .ctl-menu.sub { width: 220px; }
 .ctl-menu.short { width: 220px; }
+.ctl-pops.from-left { flex-direction: row; }
+.ctl-pops.from-left > .ctl-menu { max-height: var(--room, 70vh); }
 .ctl-row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 32px; margin: 0; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: inherit; font-weight: 400; text-align: left; cursor: pointer; }
 .ctl-row:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--ctl-fill); outline-offset: -2px; }
 .ctl-row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
