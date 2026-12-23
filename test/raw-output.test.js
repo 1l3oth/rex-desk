@@ -53,6 +53,22 @@ test('killed in the middle, nothing else is lost', async () => {
   child.kill('SIGKILL'); await gone; const again = new Store(directory), left = count(again.db, "kind='agent-raw'"); assert.ok(left > 0 && left < 1500, `${left} left`); whole(again.db, 1500); again.close();
 });
 
+test('closed after the output went and before its space was given back: the next start gives it back by itself', async () => {
+  const { directory, store, storage } = filled(600), clicked = Date.now(); storage.giveBack = () => {}; storage.pause = () => new Promise(resolve => { setTimeout(resolve, 1); });
+  void storage.clean('raw-output'); while (count(store.db, "kind='agent-raw'")) await new Promise(resolve => { setTimeout(resolve, 5); });
+  store.close(); const again = new Store(directory), empty = () => Number(again.db.prepare('PRAGMA freelist_count').get().freelist_count), next = new Storage({ store: again }); next.runHere = async () => ({ total: 1e9 }); next.noWorker = true;
+  assert.ok(empty() > 1000, `${empty()} empty pages were left behind`);
+  again.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)').run('r', 'agent-later', 0, '{}', new Date(clicked - 30 * 86400000 + 60000).toISOString(), 'later');
+  const { freed } = await next.clearTick(clicked + 120000, { rest: 1 }); assert.ok(freed > 4e6, `${freed} freed`); assert.equal(empty(), 0); whole(again.db, 600);
+  assert.equal(count(again.db, "kind='agent-later'"), 1, 'what was not old enough at the click stays'); assert.equal(await next.clearTick(clicked + 3600000), null, 'once'); again.close();
+});
+
+test('a click gives back every empty page; without a click none is', async () => {
+  const { store, storage } = filled(300), empty = () => Number(store.db.prepare('PRAGMA freelist_count').get().freelist_count); store.db.exec("DELETE FROM events WHERE kind='agent-raw' AND sequence % 4 = 1");
+  const left = empty(); assert.ok(left > 100, `${left}`); assert.equal(await storage.clearTick(), null); assert.equal(empty(), left);
+  await storage.clean('raw-output'); assert.equal(empty(), 0); whole(store.db, 300); store.close();
+});
+
 test('when the old output cannot be read, the click says so instead of saying it is done', async () => {
   const { store, storage } = filled(10); store.chats.hidden = async () => null; await assert.rejects(storage.clean('raw-output'), /could not be read/); assert.equal(count(store.db, "kind='agent-raw'"), 10); assert.equal(storage.clearing, null); store.close();
 });

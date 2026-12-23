@@ -163,13 +163,7 @@ export class Storage {
     const before = this.cache?.data?.usage?.total ?? (await this.usage()).total;
     let freed = 0, kept = 0, running = false;
     if (id === 'raw-output') {
-      if (!this.clearing) {
-        this.cleared = null;
-        this.clearing = this.dropRawOutput(now).then(result => {
-          this.cleared = result; const item = this.cache?.data?.suggestions?.find(one => one.id === id); if (item) Object.assign(item, { bytes: 0, count: 0 });
-          return result;
-        }).finally(() => { this.clearing = null; if (!this.store.closed) this.forget(); });
-      }
+      this.startClearing(now);
       let timer, done; try { done = await Promise.race([this.clearing, new Promise(resolve => { timer = setTimeout(resolve, answerMs, null); })]); } finally { clearTimeout(timer); }
       if (done) ({ freed, kept } = done); else running = true;
     }
@@ -179,6 +173,23 @@ export class Storage {
     else if (id === 'old-copies') { for (const item of await this.run('oldCopies')) { try { freed += this.remove([item]).freed; } catch {} } }
     this.forget();
     return { id, before, after: Math.max(0, before - freed), freed, kept, running };
+  }
+  startClearing(now, options) {
+    if (this.clearing) return this.clearing;
+    this.cleared = null;
+    this.clearing = this.dropRawOutput(now, options).then(result => {
+      this.cleared = result; const item = this.cache?.data?.suggestions?.find(one => one.id === 'raw-output'); if (item) Object.assign(item, { bytes: 0, count: 0 });
+      return result;
+    }).finally(() => { this.clearing = null; if (!this.store.closed) this.forget(); });
+    return this.clearing;
+  }
+  // The time of a click on Clean up that is not finished yet. A file, because records go to the cloud and this is about the database here only.
+  get clearMark() { return path.join(this.store.directory, 'storage-clearing.json'); }
+  // A clean-up cut off by a close goes on after the next start, for what was old enough at that click. Without a click nothing happens here.
+  async clearTick(now = Date.now(), { rest = 100 } = {}) {
+    if (this.clearing || this.trimming || now - (this.clearAt || 0) < 600000 || !existsSync(this.clearMark)) return null;
+    this.clearAt = now; let asked = 0; try { asked = Number(JSON.parse(readFileSync(this.clearMark, 'utf8')).at) || 0; } catch { /* cut off while it was written: only the space is given back */ }
+    return this.startClearing(asked, { rest });
   }
   historyDays() { const days = Number(this.store.config().keepHistory) || 0; return HISTORY_DAYS.includes(days) ? days : 0; }
   setHistory(days) {
@@ -247,33 +258,37 @@ export class Storage {
     this.trimming = true; this.hiddenAt = now;
     try { const result = await this.trimHidden(now, options); if (result.removed) this.forget(); return result; } finally { this.trimming = false; }
   }
-  // Gives pages back until only `keep` empty ones are left. SQLite moves what stands at the end of the file: that part is read into Windows'
+  // Gives back every empty page; true once none is left. SQLite moves what stands at the end of the file: that part is read into Windows'
   // memory first, off this thread, so a step doesn't wait for the disk.
-  async giveAllBack(keep, rest) {
+  async giveAllBack(rest) {
     const { store } = this, { db } = store, number = name => Number(Object.values(db.prepare(`PRAGMA ${name}`).get() || {})[0] || 0);
-    const page = number('page_size'), part = Buffer.allocUnsafe(1024 * 1024); let file, warm = number('page_count') * page;
+    const page = number('page_size'), part = Buffer.allocUnsafe(1024 * 1024); let file, tries = 0, warm = number('page_count') * page;
     try {
       file = await open(path.join(store.directory, 'desk.sqlite')).catch(() => null);
       while (!store.closed) {
-        const left = number('freelist_count'); if (left <= keep) return;
+        const left = number('freelist_count'); if (!left) return true;
         for (const end = number('page_count') * page; file && warm > 0 && end - warm < 8 * part.length;) { warm = Math.max(0, warm - part.length); await file.read(part, 0, part.length, warm).catch(() => {}); }
-        if (store.closed) return;
-        this.giveBack(); if (number('freelist_count') >= left) return;
+        if (store.closed) break;
+        // No page went: something else is writing to the file. Try again for a while.
+        this.giveBack(); tries = number('freelist_count') < left ? 0 : tries + 1; if (tries > 20) break;
         await this.pause(rest);
       }
     } finally { await file?.close(); }
+    return false;
   }
   // The person's own clean-up: the same small steps with short rests, so the desk keeps answering however big the database is. The file is never
   // written anew. freed: what the disk gets back; kept: what stays in the file (one from before incremental mode) and is used again there.
   async dropRawOutput(now = Date.now(), { rest = 20 } = {}) {
     const { store } = this, { db, cloud } = store, number = name => Number(Object.values(db.prepare(`PRAGMA ${name}`).get() || {})[0] || 0);
     const page = number('page_size'), pages = number('page_count'), free = number('freelist_count');
+    try { writeFileSync(this.clearMark, JSON.stringify({ at: now })); } catch { /* it still clears; only a close in the middle is not made up for */ }
     if (cloud?.enabled) { cloud.enqueue('DELETE FROM rex_events WHERE workspace=? AND visible=0 AND created_at < ?', [cloud.workspace, new Date(now - 30 * scan.DAY).toISOString()]); cloud.schedule?.(); }
     // First all of it goes, then space is given back: else pages are moved that go a moment later.
     const { failed } = await this.trimHidden(now, { rest, rawDays: 30, giveBack: false });
     if (failed) throw new Error('The old output could not be read, so not all of it was cleared. Try again.');
-    if (!store.closed && number('auto_vacuum') === 2) await this.giveAllBack(free, rest);
+    const all = store.closed || number('auto_vacuum') !== 2 || await this.giveAllBack(rest);
     if (store.closed) return { freed: 0, kept: 0 };
+    if (all) rmSync(this.clearMark, { force: true });
     return { freed: Math.max(0, pages - number('page_count')) * page, kept: Math.max(0, number('freelist_count') - free) * page };
   }
 }

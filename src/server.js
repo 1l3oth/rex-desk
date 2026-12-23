@@ -1755,6 +1755,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     void desk.loopTick().catch(error => store.event('', 'loop-error', { message: error.message }, true));
     void desk.resumeTick().catch(error => store.event('', 'resume-error', { message: error.message }, true));
     void desk.storage.hiddenTick().catch(error => { if (!store.closed) store.event('', 'hidden-clean-error', { message: error.message }, true); });
+    void desk.storage.clearTick().catch(error => { if (!store.closed) store.event('', 'hidden-clean-error', { message: error.message }, true); });
     try { desk.storage.historyTick(); } catch (error) { store.event('', 'history-clean-error', { message: error.message }, true); }
     void desk.schedules.tick().catch(error => store.event('', 'schedule-message-error', { message: error.message }, true));
     if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.dailyModels().then(notify, () => {}); }
