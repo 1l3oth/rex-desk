@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { t } from '../lib/i18n';
 import type { Agent } from '../lib/types';
 import { useSnapshot } from '../lib/query';
+import { AwayWords, InNoteSlot } from './desk-note';
 
 // The page shape while data is on its way: never an empty screen.
 export function PageSkeleton({ rows = 5 }: { rows?: number }) {
@@ -25,7 +26,7 @@ export function Waiting({ error, retry }: { error: unknown; retry: () => void })
   // The desk-wide line already says it (Offline in __root): one line, not two.
   const desk = useSnapshot();
   if (desk.data && (desk.isError || desk.data.kept)) return null;
-  return <p data-feature="chat-waiting" className="offline" role="status"><i className="of-dot" aria-hidden="true" />{message}</p>;
+  return <InNoteSlot><div data-feature="chat-waiting" className="offline" role="status" title={message}><AwayWords full={message} /></div></InNoteSlot>;
 }
 
 // Something failed: say what in plain words, and always offer a way back.

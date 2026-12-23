@@ -8,13 +8,17 @@ import { openStudy } from './study';
 import { nav } from '../classic/open';
 import { groupDialog } from './groups';
 import { showOverlay } from './overlay';
+import { ICONS } from './chat/head';
+import { showFiles, useHiddenFiles } from './files/window';
 
 // The phone list's More button: a sheet with what does not fit in the tabs.
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 function Sheet({ close }: { close: () => void }) {
+  const files = useHiddenFiles();
   const go = (job: () => void) => () => { close(); job(); };
   const sync = () => { say(t('Syncing issues…')); void api('/sync', { method: 'POST', data: {} }).then(() => { say(t('Issues synced.')); return queryClient.refetchQueries({ queryKey: ['state'] }); }).catch((error: Error) => say(error.message, true)); };
   const items: [React.ReactNode, string, () => void][] = [
+    ...(files ? [[ICONS.file, `${t('Files')} ${files}`, showFiles] as [React.ReactNode, string, () => void]] : []),
     [PF_ICON.learn, t('Learn Rex Desk'), openStudy],
     [SVG.main, t('New meeting room'), () => nav.open?.('room-new')],
     [SVG.person, t('New agent'), () => nav.open?.('agent-new')],

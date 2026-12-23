@@ -11,7 +11,7 @@ From a screenshot to the feature and its code, without searching.
 | Where | Features |
 | --- | --- |
 | Chat | Chat, Chat header, Message box, Sending state, Live reply, Decision card, Work report, Clones, Pins, Picture viewer, Voice mode, Setup list, Side panel |
-| Lists and shell | Sidebar, Chat list, Window bar and routes, Phone tab bar, More sheet, Phone offline bar, Island, Notifications, Command palette, Keyboard shortcuts, Update card, Support card, Guide, Errors and loading |
+| Lists and shell | Sidebar, Chat list, Window bar and routes, Phone tab bar, More sheet, Files and Reconnecting in the bar, Phone offline bar, Island, Notifications, Command palette, Keyboard shortcuts, Update card, Support card, Guide, Errors and loading |
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | Agent page, Market, Knowledge (about you), Agents online |
@@ -143,9 +143,14 @@ From a screenshot to the feature and its code, without searching.
 ### More sheet (`more-sheet`)
 - **Words on screen:** "Learn Rex Desk", "New meeting room", "New agent", "New group", "AI usage", "Devices", "Playbooks", "Memory", "Experimental", "Sync tasks now".
 - **UI:** `ui/src/components/more-sheet.tsx`.
+### Files and Reconnecting in the bar (`bar-notes`)
+- **Words on screen:** "Files" with a number (hidden files), "Reconnecting…".
+- **UI:** `ui/src/components/desk-note.tsx`, `ui/src/routes/__root.tsx` (`WinBar`), `ui/src/components/files/window.tsx` (`FilesButton`), `ui/src/components/chat/head.tsx` (under the agent's name on a phone, files in "..."), `public/boot-watch.js` (the line while the desk does not answer), `public/chat.css` (`.win-notes`, `.note-bar`, `.offline`).
+- **Tests:** `test/bar-notes-browser.test.js`, `test/boot-watch.test.js`, `test/file-window-place.test.js`.
+
 ### Phone offline bar (`phone-offline`)
-- **Words on screen:** "Cannot reach your computer. Showing the last desk and trying again.", "The answer from your computer was cut off. Trying again."
-- **UI:** `ui/src/routes/__root.tsx` (`p.offline`), `ui/src/lib/query.ts`, `ui/src/lib/api.ts`.
+- **Words on screen:** "Reconnecting…", with the whole sentence as its tooltip: "Cannot reach your computer. Showing the last desk and trying again.", "The answer from your computer was cut off. Trying again."
+- **UI:** `ui/src/routes/__root.tsx` (`Offline`), `ui/src/lib/query.ts`, `ui/src/lib/api.ts`.
 - **Server:** `src/phone-relay.js`, `src/phone-relay-frame.js`, `/api/phone-relay`.
 - **Tests:** `test/relay-cut-off.test.js`, `test/relay-slow-iphone.test.js`, `test/phone-relay.test.js`, `test/phone-relay-frame.test.js`.
 
