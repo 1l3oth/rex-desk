@@ -26,6 +26,7 @@ const NO_FLAG = [
   ['server.js', "spawn(process.execPath, ['src/server.js']", 'macOS and Linux only: Windows returns before it'],
   ['updates.js', "'/bin/sh'", 'macOS and Linux only'],
   ['updates.js', '(this.spawner || spawn)(command, args', 'Explorer or Finder, a window the person asked for'],
+  ['open-default.js', "spawner(command, args, { detached: true, stdio: 'ignore', ...options })", 'Explorer or Finder showing a file, a window the person asked for: hidden, it never shows'],
 ];
 const SHOWN = [
   ['agents.js', "'Rex Desk sign-in'", 'the sign-in terminal'],
@@ -43,9 +44,6 @@ const DETACHED = [
   ['coordinator.js', "spawn('x-terminal-emulator'", 'Linux only'],
   ['local-ai.js', 'spawn(command, args, { cwd: os.homedir()', 'on Windows cmd only runs "start", which gives Ollama a hidden console'],
   ['computer.js', "spawn('say'", 'macOS only'],
-  ['files.js', 'spawn(command, args', 'Explorer showing the file the person picked in its folder'],
-  ['storage.js', 'spawn(command, args', 'Explorer'],
-  ['downloads.js', 'spawn(command, args', 'Explorer showing the file just saved to Downloads'],
   ['github.js', "'start', '', current.url", 'cmd only opens the browser'],
   ['server.js', "spawn(process.platform === 'win32' ? 'explorer.exe'", 'Explorer'],
   ['open-default.js', 'spawner(command, args, { detached: true', 'Explorer, or the link handler, opening the file or page the person picked; never cmd'],

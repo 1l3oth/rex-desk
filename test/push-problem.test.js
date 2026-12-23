@@ -46,3 +46,12 @@ test('a push refused by the other side is not blamed on the check, and only a br
   assert.match(pushProblem({ message: 'Command failed', stderr: "fatal: unable to access 'https://rex:secretpass@github.com/x/y/': Could not resolve host: github.com\n" }, 'main'), /Could not resolve host/);
   assert.doesNotMatch(pushProblem({ message: 'Command failed', stderr: "fatal: Authentication failed for 'https://rex:secretpass@github.com/x/y/'\n" }, 'main'), /secretpass|https/);
 });
+
+test('a check that passed is never named as the reason, and a branch that does not exist is not blamed on the check', () => {
+  const failed = stdout => pushProblem({ message: 'Command failed', stdout, stderr: "error: failed to push some refs to 'origin'\n" }, 'main');
+  assert.match(failed('✔ a missing file is refused (3ms)\nError: exit 1\n✖ the total is right (5ms)\nℹ fail 1\n'), /It said: ✖ the total is right/);
+  assert.match(failed('ok 1 - a missing file is refused\nnot ok 2 - the total is right\n'), /It said: not ok 2 - the total is right/);
+  assert.match(failed('✔ a missing file is refused\n'), /did not say why/);
+  const gone = pushProblem({ message: 'Command failed', stderr: "error: src refspec nope does not match any\nerror: failed to push some refs to 'origin'\n" }, 'main');
+  assert.match(gone, /src refspec nope does not match any/); assert.doesNotMatch(gone, /check this project runs/);
+});
