@@ -14,7 +14,7 @@ import { toolsOff, runAgentId, useIsOff } from './market.js';
 import { browserChoice, OBSCURA_TOOLS } from './agent-browser.js';
 import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
-import { mayChange } from './agent-control.js';
+import { mainOnly, mayBringIn, mayCancel, mayChange, mayChangeRoom, mayClose, mayEnd, mayUse } from './agent-control.js';
 import { AI_PROVIDERS } from './codex.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
@@ -109,6 +109,7 @@ export function createMcp(desk, scope) {
   tool('desk_disconnect', 'Finish a registered external conversation. Does not change source task statuses.', { runId }, input => {
     const resolved = resolveRun(input.runId), run = desk.run(resolved);
     if (!run.external) throw new Error('Only externally registered conversations use desk_disconnect.');
+    mayEnd(scope, run);
     desk.cancelQuestions(resolved); return desk.patchRun(resolved, { state: 'finished', endedAt: new Date().toISOString() });
   });
   const agentOf = () => { const run = scope.runId && desk.store.get('run', scope.runId), id = run?.roomAgent || run?.specialistId; return id && id !== 'main' ? desk.store.get('specialist', id) : null; };
@@ -281,9 +282,10 @@ export function createMcp(desk, scope) {
       input = { ...input, taskId: findTask(input.taskId).id };
       const taking = desk.store.get('task', input.taskId);
       if (taking?.local) { const gate = desk.localTasks.canTake(agent.id, input.taskId); if (!gate.ok) throw new Error(gate.reason); }
+      const run = scope.runId ? desk.store.get('run', scope.runId) : null;
+      const roomId = run?.roomAgent ? run.roomTurn?.roomId || (taking?.roomWork?.agentId === agent.id ? taking.roomWork.roomId : '') : '';
+      mayBringIn(desk.store, scope.runId, desk.store.get('room', roomId), [agent.id]);
       if (!desk.specialists.ownTasks(agent).some(task => task.id === input.taskId)) { const task = desk.store.get('task', input.taskId); if (!task) throw new Error('No task with that id. Read desk_tasks.'); desk.store.put('task', task.id, { ...task, team: [...new Set([...(task.team || []), agent.id])] }); }
-      const run = scope.runId ? desk.store.get('run', scope.runId) : null, task = desk.store.get('task', input.taskId);
-      const roomId = run?.roomAgent ? run.roomTurn?.roomId || (task?.roomWork?.agentId === agent.id ? task.roomWork.roomId : '') : '';
       return desk.assignTask({ specialistId: agent.id, taskId: input.taskId, roomId, instructions: input.instructions || '', callerRunId: run && !run.roomAgent ? run.id : '', pick: true });
     });
   tool('desk_step', 'Move your current task along its playbook. As the step\'s owner: leave verdict empty to mark the step done (move forward) or set back to send it to the step before (shows as round 2). As the reviewer on a Review step: set verdict to "approved" (moves it on) or "changes" (sends it back to the build step, round 2) with a note; pass commit to pin the verdict to the version you reviewed. Rex Desk moves most steps by itself from what it already sees (tests passed, the person\'s OK, a push, a handoff); use this for a step no such signal covers. Only the current step\'s owner may move it, and you can never approve a task you built. Nothing is tracked by writing status messages.',
@@ -294,7 +296,7 @@ export function createMcp(desk, scope) {
   tool('desk_free_memory', 'Main agent only: free memory nobody uses: previews and test browsers of runs that are not working, leftover tool servers and old Rex Desk servers. Never stops a working agent or anything the person opened.', {}, async () => { desk.authorize(scope, null, { coordinator: true }); return desk.monitor.clean({ reason: 'Rex Agent freed memory' }); });
   tool('desk_end_process', 'Main agent only: end one process from desk_monitor by its pid. A Rex Desk agent is stopped. Claude Code opened outside Rex Desk is ended only after the person approves it here.',
     { pid: z.number().int().positive(), reason: z.string().min(3).max(300).describe('Why, in one plain line, shown to the person.') }, async (input, extra) => {
-      desk.authorize(scope, null, { coordinator: true });
+      mainOnly(desk.store, scope.runId, 'end a process', 'The person can also do it on the Monitor.');
       const value = await desk.monitor.snapshot({ fresh: true }), outside = value.groups.terminals.find(item => item.pid === input.pid);
       if (outside) {
         const answer = await desk.beginAsk(resolveRun(), { kind: 'approval', title: `End ${outside.label} (${outside.detail}, ${outside.mb} MB)? ${input.reason}`, request: { requestedSchema: { type: 'object', properties: {}, required: [] } }, method: 'desk' }).promise;
@@ -324,7 +326,7 @@ export function createMcp(desk, scope) {
     { runId, title: z.string().min(3).max(120), type: z.enum(['fix', 'feature', 'refactor', 'chore', 'docs']).default('fix') }, input => desk.renameBranch(resolveRun(input.runId), input));
   tool('desk_verify', 'Run the repository’s test command and save actual exit status and output. Uses the Settings command, else the one detected from the repository files. If neither exists, pass command: the human approves it once and it is saved. Commit the fix before this step; later changes invalidate proof.', { runId, command: z.string().max(2000).optional() }, input => desk.verify(resolveRun(input.runId), { command: input.command || '' }));
   tool('desk_finish', 'Close the recording, check current test evidence, and write a portable HTML report. Only verified fixes become ready for review.',
-    { runId, summary: z.string().min(1).max(50000), risk: z.object({ score: z.number().int().min(1).max(10), requiresHumanReview: z.boolean(), reason: z.string().min(1).max(5000), factors: z.array(z.string()).max(20).optional() }).describe('Agent self-review: estimated code risk 1 (small) to 10 (high), concrete reasons, and whether a human must review before a PR.') }, input => { requireEnglish(input.summary, 'the summary'); requireEnglish(input.risk.reason, 'the risk reason'); return desk.finish(resolveRun(input.runId), input.summary, input.risk); });
+    { runId, summary: z.string().min(1).max(50000), risk: z.object({ score: z.number().int().min(1).max(10), requiresHumanReview: z.boolean(), reason: z.string().min(1).max(5000), factors: z.array(z.string()).max(20).optional() }).describe('Agent self-review: estimated code risk 1 (small) to 10 (high), concrete reasons, and whether a human must review before a PR.') }, input => { requireEnglish(input.summary, 'the summary'); requireEnglish(input.risk.reason, 'the risk reason'); const id = resolveRun(input.runId); mayEnd(scope, desk.run(id)); return desk.finish(id, input.summary, input.risk); });
   tool('desk_status', 'Request dashboard approval to change the source tracker to a configured workflow status.', { runId, phase: z.enum(['working', 'review', 'done']) }, input => desk.status(resolveRun(input.runId), input.phase));
   tool('desk_publish', 'Request dashboard approval to push the verified branch and create a draft GitHub PR. Does not merge. Call it only once the run is ready for review: the preconditions are checked before the human is asked, so a refusal here is about this run, not about their answer. Set targetBranch for a pull request into another branch, for example a release branch: a run may open one pull request per target branch, and when that target does not hold the base commit of this branch, Rex Desk cuts a branch from the target and cherry-picks only the commits of this run onto it. This is the only route for a push or a pull request, including when the human asks for one in chat. When the person tells you in the chat to open the pull request or push, that is their yes: it goes out at once. In a group chat, where you worked in your own git worktree, pass worktree (that folder) and taskId. Otherwise it goes out on its own as a draft (the person lets agents act on their own); only when they turned that off does it wait for their answer in the dashboard. Nothing is ever merged.',
     { runId, title: z.string().optional(), body: z.string().optional(), targetBranch: z.string().optional(), direct: z.boolean().optional().describe('True when the person said no pull request ("no PR", "push to main"): the commits are pushed straight onto targetBranch instead.'), worktree: z.string().optional().describe('Group chat work only: the folder of the git worktree you worked in.'), taskId: z.string().optional().describe('Group chat work only: the task the work is for.') },
@@ -375,10 +377,11 @@ export function createMcp(desk, scope) {
       return { content: [{ type: 'image', data: readFileSync(shot.path).toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: JSON.stringify({ width: shot.width, height: shot.height, note: 'Positions in this picture go to desk_computer with fromScreenshot: true.' }) }] };
     } catch (error) { return { ...reply({ error: error.message }), isError: true }; }
   });
-  tool('desk_room_manage', 'Change a group chat the way the person asks: add agents, remove agents, or rename it. Do it at once and say in one line what changed. Without roomId it is the group chat you are answering in.',
+  tool('desk_room_manage', 'Change a group chat the way the person asks: add agents, remove agents, or rename it. Rex Agent and manager agents may change any group chat; any other agent only one it is in. A task run or helper never can. Do it at once and say in one line what changed. Without roomId it is the group chat you are answering in.',
     { roomId: z.string().optional(), add: z.array(z.string()).max(12).optional().describe('Agent names or handles to add.'), remove: z.array(z.string()).max(12).optional().describe('Agent names or handles to remove.'), name: z.string().min(1).max(80).optional().describe('New name for the room.') },
     input => {
       const run = scope.runId ? desk.store.get('run', scope.runId) : null, roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || '';
+      mayChangeRoom(desk.store, scope.runId, roomId ? desk.rooms.room(roomId) : null);
       if (!roomId) throw new Error('Pass roomId (see desk_rooms).');
       const find = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); if (['rex', 'rex agent', 'main'].includes(key)) return 'main'; const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent.id; };
       const added = (input.add || []).map(find), removed = (input.remove || []).map(find);
@@ -388,9 +391,10 @@ export function createMcp(desk, scope) {
       const room = desk.rooms.room(roomId);
       return { room: room.name, members: room.members.map(id => desk.rooms.member(id).name), added: added.length, removed: removed.length };
     });
-  tool('desk_setting', 'Change a Rex Desk setting when the person asks. "freshChatAt": when a chat holds this many tokens after a reply it is compacted in place, same chat (Settings, Agents, "Compact a chat at"): 150000, 200000, 300000, or 0 for Off. Tell the person in one line what changed.',
+  tool('desk_setting', 'Rex Agent and manager agents only: change a Rex Desk setting when the person asks. "freshChatAt": when a chat holds this many tokens after a reply it is compacted in place, same chat (Settings, Agents, "Compact a chat at"): 150000, 200000, 300000, or 0 for Off. Tell the person in one line what changed.',
     { setting: z.enum(['freshChatAt']), value: z.union([z.literal(150000), z.literal(200000), z.literal(300000), z.literal(0)]) },
     input => {
+      mayUse(desk.store, scope.runId, 'change this setting', 'It counts for every agent. The person can also do it in Settings, Agents.');
       const saved = desk.store.saveConfig({ ...desk.store.publicConfig(), handoffTokens: input.value });
       return { setting: input.setting, value: saved.handoffTokens, shown: saved.handoffTokens ? `${saved.handoffTokens / 1000}k` : 'Off' };
     });
@@ -468,6 +472,7 @@ export function createMcp(desk, scope) {
     input => {
       const self = agentOf(), key = String(input.agent || '').replace(/^@/, '').toLowerCase();
       const target = key ? desk.specialists.list().find(item => [item.id, item.name, item.slug].some(field => String(field || '').toLowerCase() === key)) : self;
+      mayUse(desk.store, scope.runId, 'set where any agent takes its tasks from', 'Any other agent only its own. The person can also do it on the agent\'s card.', caller => caller.id === target?.id);
       if (!target) throw new Error(key ? `No agent "${input.agent}".` : 'Name the agent.');
       if (target.id !== self?.id) mayChange(desk.store, scope.runId, target);
       const updated = desk.specialists.update(target.id, { taskSources: input.sources }); return { agent: updated.name, sources: desk.specialists.sourceNames(updated) };
@@ -542,7 +547,8 @@ export function createMcp(desk, scope) {
     { path: z.string().min(3).describe('Absolute path of the picture file.'), confirmed: z.literal(true).describe('True only when the person said this picture is them.') },
     input => { const result = desk.memory.setPhotoFrom(input.path); desk.store.event(scope.runId || '', 'profile-photo-set', { path: input.path }, true); desk.store.emit?.('change', { kind: 'profile' }); return result; });
   tool('desk_second_brain', 'Record where the person\'s second brain (notes vault) is and how they want agents to use it, after asking them. Every agent then reads and updates it.', { path: z.string().min(2), how: z.string().max(800).optional() }, input => desk.memory.setSecondBrain(input));
-  tool('desk_close_run', 'Close a stuck run that is not working, so its task can get a new run. Use it only on a run of your own task, after you checked it is stuck (not working, nothing waiting for the person). Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { const target = desk.run(input.runId); if (desk.live.has(target.id)) throw new Error('That run is working right now. Ask the person to stop it.'); return desk.stop(target.id); });
+  tool('desk_close_run', 'Close a stuck run that is not working, so its task can get a new run. Rex Agent and manager agents may close any; any other agent only its own runs, from its own chat. Use it only after you checked it is stuck (not working, nothing waiting for the person). Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { mayClose(desk.store, scope.runId, desk.store.get('run', input.runId));
+    const target = desk.run(input.runId); if (desk.live.has(target.id)) throw new Error('That run is working right now. Ask the person to stop it.'); return desk.stop(target.id); });
   tool('desk_confirm_workflow', 'Record that the person checked the workflow of a project (after the first task you finished there and saved their answers with desk_learn_workflow). They are not asked again.', { project: z.string().min(1) }, input => desk.memory.confirmWorkflow(input.project));
   tool('desk_learn_workflow', 'Save one short rule about how work is done on a project, learned from what the person said or corrected (branch, pull request target, testing, sign-in, review, what never to touch). Every agent on that project gets it from now on. English, no secrets.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), rule: z.string().min(5).max(300), replaces: z.string().max(240).optional().describe('Words from an older rule this one replaces; that rule is removed.') }, input => { requireEnglish(input.rule, 'the rule'); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const agent = myAgent(); return desk.memory.learnWorkflow(project, input.rule, { replaces: input.replaces, by: agent?.name || 'agent' }); });
   tool('desk_workflow', 'Read how the person wants work done on a project: the rules agents learned from them.', { project: z.string().min(1) }, input => ({ text: desk.memory.workflow(input.project) || 'Nothing learned yet for this project.' }));
@@ -550,13 +556,14 @@ export function createMcp(desk, scope) {
   tool('desk_set_playbook', 'Set or replace a project\'s playbook steps (3 to 8; each a name, an optional owner ("you" is the person) and a "done when" line). The person and manager agents set these; other agents only read them.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), steps: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(60), owner: z.string().max(60).optional(), doneWhen: z.string().max(120).optional() })).min(3).max(8), kind: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook: task (everyday, the default), bug or feature.') }, input => { desk.authorize(scope, null, { coordinator: true }); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const saved = desk.memory.setPlaybook(project, input.steps, { by: 'Rex Agent', kind: input.kind || 'task' }); return saved; });
   const findAgent = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent; };
   const findTask = text => { const task = findAnyTask(desk.store, text); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
-  tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { desk.authorize(scope, null, { coordinator: true }); return desk.stop(desk.run(input.runId).id); });
+  tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { mainOnly(desk.store, scope.runId, 'stop a run', 'The person can also do it on its screen.'); return desk.stop(desk.run(input.runId).id); });
   tool('desk_assign_task', 'Give a task to an agent (yourself included), as the person asked. With roomId, the agent does the task right there in the room, in its room session, and reports in the room (no separate run). Without a room, the agent does it in its personal chat (no separate run).', { agent: z.string().describe('Agent name, handle or id.'), task: z.string().describe('Task number (like 49760) or id.'), roomId: z.string().optional().describe('Room to report in.'), instructions: z.string().max(4000).optional() }, async input => whole(async () => { const caller = scope.runId ? desk.store.get('run', scope.runId) : null;
     const target = findAgent(input.agent);
     let giving = findTask(input.task);
+    const roomId = input.roomId || caller?.roomTurn?.roomId || caller?.roomOf || '';
+    mayBringIn(desk.store, scope.runId, desk.store.get('room', roomId), [target.id]);
     const { me, manager, plan } = planFor(giving, { handTo: [target.id], via: 'assign' });
     if (giving.local) giving = applyPlan(giving, plan, me);
-    const roomId = input.roomId || caller?.roomTurn?.roomId || caller?.roomOf || '';
     const waits = Boolean(giving.local) && mustWait(plan, manager, target.id, giving.id);
     const run = await desk.assignTask({ specialistId: target.id, taskId: giving.id, roomId, instructions: input.instructions || '', giverRunId: caller ? scope.runId : '', wait: waits });
     if (waits) return { state: 'queued', inChat: false, inRoom: false, note: queuedNote(giving, target.id) };
@@ -635,11 +642,12 @@ export function createMcp(desk, scope) {
   tool('desk_task_team', 'Who works on a task in this group chat. Add agents to work on it with you (add), or hand it to another agent (passTo). Nothing new is started: they work on it here, in the same worktree and branch. Any agent in the room may use it; tell the room what you did in one line.',
     { task: z.string().describe('Task number (like 49760) or id.'), add: z.array(z.string()).max(6).optional().describe('Agent names or handles to add.'), passTo: z.string().optional().describe('Agent name or handle to hand the task to; you leave it.'), roomId: z.string().optional() },
     async input => whole(async () => {
-      const run = desk.store.get('run', scope.runId), me = run?.roomAgent || run?.specialistId || (run?.main ? 'main' : '');
+      const run = desk.store.get('run', scope.runId || ''), me = run?.roomAgent || run?.specialistId || (run?.main ? 'main' : '');
       if (!input.add?.length && !input.passTo) throw new Error('Say who to add, or who to pass it to.');
-      const roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || '';
       const who = me && me !== 'main' ? desk.store.get('specialist', me)?.name : 'Rex Agent';
       const task = findTask(input.task), add = (input.add || []).map(name => findAgent(name).id), pass = input.passTo ? findAgent(input.passTo).id : '';
+      const roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || task.roomWork?.roomId || '';
+      mayBringIn(desk.store, scope.runId, desk.store.get('room', roomId), [...add, pass]);
       const { manager, plan } = planFor(task, { handTo: [...(pass ? [pass] : []), ...add], via: 'room' });
       if (task.local) applyPlan(task, plan, me);
       const later = task.local ? [...add, pass].filter(id => id && mustWait(plan, manager, id, task.id)) : [];
@@ -664,7 +672,7 @@ export function createMcp(desk, scope) {
   tool('desk_room_delete', 'Main agent only: delete a group chat for good, with all its messages, on every device, only when the person asks to delete that chat. Name it exactly (its full name or id). A chat in use (an agent answering there now, or messages in the last day) is not deleted until you have told the person and call again with confirmInUse: true. Agents in it are not deleted.',
     { room: z.string().min(1).describe('The group chat\'s exact name or id, from desk_rooms_all.'), confirmInUse: z.boolean().default(false).describe('True only after the person heard the chat is in use and still wants it deleted.') },
     input => {
-      desk.authorize(scope, null, { coordinator: true });
+      mainOnly(desk.store, scope.runId, 'delete a group chat', 'The person can also do it in the group chat.');
       const key = String(input.room).trim().toLowerCase(), matches = desk.rooms.list().filter(item => item.id === input.room || String(item.name || '').trim().toLowerCase() === key);
       if (!matches.length) throw new Error(`No group chat named exactly "${input.room}". Read desk_rooms_all and use its full name or id.`);
       if (matches.length > 1) throw new Error(`${matches.length} group chats are named "${input.room}". Use the id of the one the person means (desk_rooms_all).`);
@@ -676,7 +684,7 @@ export function createMcp(desk, scope) {
   tool('desk_room_say', 'Main agent only: post a message in a group chat as the person, when they ask you to ("tell the design room…", "reply in the group chat…"). The agents it is for answer there. Use your own desk_room_post (or just answer in the room) for your own words.',
     { room: z.string().describe('Group chat name or id.'), text: z.string().min(1).max(8000), to: z.array(z.string()).max(12).optional().describe('Agent names it is for. Omit it for every agent in the room.') },
     async input => {
-      desk.authorize(scope, null, { coordinator: true });
+      mainOnly(desk.store, scope.runId, 'post in a group chat as the person', 'The person can also write there.');
       const room = findRoom(input.room), agents = (room.members || []).filter(id => id !== 'main' && id !== 'you').map(id => desk.rooms.member(id)?.name).filter(Boolean);
       const message = await desk.rooms.post(room.id, { text: input.text, to: input.to?.length ? input.to : agents });
       return { posted: true, room: room.name, to: input.to?.length ? input.to : agents, messageId: message?.id || '' };
@@ -689,7 +697,7 @@ export function createMcp(desk, scope) {
       await desk.specialistTurn(agent.id, { prompt: input.text });
       return { sent: true, agent: agent.name };
     });
-  const meetingRoom = text => { const key = String(text || '').trim().toLowerCase(); const room = desk.rooms.list().find(item => item.id === text || String(item.name || '').toLowerCase() === key); if (!room) throw new Error(`No meeting room "${text}". Read desk_meetings.`); return room; };
+  const meetingRoom = text => { const key = String(text || '').trim().toLowerCase(); const room = desk.rooms.meetings().find(item => item.id === text || String(item.name || '').toLowerCase() === key); if (!room) throw new Error(`No meeting room "${text}". Read desk_meetings. An ordinary group chat is not a meeting: the person, Rex Agent, a manager agent or an agent in it changes who is there.`); return room; };
   const meetingInfo = room => ({ id: room.id, name: room.name, topic: room.topic || '', host: room.host === 'you' ? 'the person' : room.host ? desk.rooms.member(room.host).name : '', state: room.endedAt ? 'ended' : 'open', members: room.members.map(id => desk.rooms.member(id).name), lastMessageAt: desk.rooms.messages(room.id, { limit: 1 }).at(-1)?.at || room.createdAt });
   tool('desk_soul_memory', 'Your own soul (who you are) and memory (your notebook), kept by Rex Desk and given to you every session. read: see both. add: one short note to your memory. replace: rewrite one "## section" of your memory. rewrite: replace your whole memory (to tidy it; 8 KB at most). propose: a new soul, which waits for the person\'s yes. Write to memory after a decision, a correction from the person, a finding worth keeping, or a finished task. Never write keys, tokens or passwords.',
     { action: z.enum(['read', 'add', 'replace', 'rewrite', 'propose']), text: z.string().max(12000).optional().describe('The note, the section text, the whole memory, or the whole proposed soul, in Markdown.'), section: z.string().max(120).optional().describe('For replace: the ## heading of the section.'), reason: z.string().max(300).optional().describe('For propose: why, in one line.') },
@@ -725,7 +733,7 @@ export function createMcp(desk, scope) {
       const wanted = desk.linked.wantedBy(saved.id);
       return { saved: true, id: saved.id, name: saved.name, layer: saved.layer, status: saved.status, ...(wanted.length ? { notYetWritten: wanted } : {}) };
     });
-  tool('desk_meetings', 'List every meeting room (open and ended), with who called it, what it is about and who is in it, so you can rejoin an old one instead of making a new one.', {}, () => desk.rooms.list().map(meetingInfo), true);
+  tool('desk_meetings', 'List every meeting room (open and ended), with who called it, what it is about and who is in it, so you can rejoin an old one instead of making a new one.', {}, () => desk.rooms.meetings().map(meetingInfo), true);
   tool('desk_meeting_start', 'Call a meeting while you work: when you need other agents (or the person) to sync context, plan something big or decide together. Name it anything. A meeting room with that name opens again with its history; otherwise a new one is made. You host it, the agents you name join and are asked in it, and you end it with desk_meeting_end when it is done. Never wait for the person there: if they do not answer, park that small question and carry on.',
     { name: z.string().min(1).max(80).describe('Meeting room name, new or old.'), agents: z.array(z.string()).max(12).default([]).describe('Agents to invite, by name or handle (see desk_team). Add "you" to ask the person too.'), topic: z.string().max(300).optional().describe('What it is about, in one line.'), message: z.string().max(4000).optional().describe('Your first message; @mention who should answer.') },
     async input => {
@@ -828,7 +836,7 @@ export function createMcp(desk, scope) {
     }));
   tool('desk_team_answer', 'Answer the question of an agent whose task is in state needs-manager, so it carries on. If only the person can decide, ask them first, then pass their answer on.',
     { id: z.string().min(4).describe('Task id from desk_team.'), text: z.string().min(1).max(6000) }, input => desk.team.answer(scope.runId, input));
-  tool('desk_team_cancel', 'Cancel a task you gave to another agent that has not ended yet.', { id: z.string().min(4).describe('Task id from desk_team.') }, input => desk.team.cancel(scope.runId, input));
+  tool('desk_team_cancel', 'Cancel a task you gave to another agent that has not ended yet.', { id: z.string().min(4).describe('Task id from desk_team.') }, input => { mayCancel(desk.store, scope.runId, desk.team.get(desk.team.agentOf(scope.runId || ''), input.id)); return desk.team.cancel(scope.runId, input); });
   tool('desk_move_to_chat', "Main agent only: make a run an agent did (a task run, or another agent's chat on the same project) that agent's personal chat, so the person sees the work when they click the agent and keeps talking there. Its old personal chat stays under Earlier chats. Pass agent to give the run to another agent on the same project; it defaults to the agent that did the run.", { runId: z.string().min(1), agent: z.string().optional().describe('Agent name, handle or id. Defaults to the agent that did the run.') }, async input => { desk.authorize(scope, null, { coordinator: true }); const run = desk.run(input.runId), agent = desk.specialists.moveToChat(run.id, input.agent ? findAgent(input.agent).id : ''); return { moved: true, runId: run.id, agent: agent.name, earlierChats: (agent.earlierRuns || []).length }; });
   tool('desk_my_chat', 'Read your personal chat with the person (a separate conversation from your group chats), most recent last.', { limit: z.number().int().min(1).max(100).default(30) }, input => ({ messages: desk.personalChat(myAgent().id, input.limit) }), true);
   tool('desk_text_person', 'Text someone through your own Telegram bot (set up in your Connectors tab): your owner by default, or one group the person allowed. Use it only when the person asked you to message them there or something needs their attention away from the app.',

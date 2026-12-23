@@ -255,7 +255,7 @@ test('review fix 5: a room pass of an unowned task puts it at the end of the lin
   const w = await world();
   try {
     await w.make('A first', { assignee: 'builder', priority: 'high' }); const loose = await w.make('Loose');
-    const room = w.desk.rooms.create({ name: 'Team', members: [w.agents.Builder.id, w.agents.Peer.id] });
+    const room = w.desk.rooms.create('Team', [w.agents.Builder.id, w.agents.Peer.id]);
     const peer = await w.open('Peer'); const builder = await w.open('Builder');
     const passed = (await w.call(peer, 'desk_task_team', { task: loose.taskNumber, passTo: 'Builder', roomId: room.id })).data;
     assert.match(passed.queued, /number 2 of 2/);

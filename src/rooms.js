@@ -105,8 +105,12 @@ export class Rooms {
     this.store.put('room', roomId, updated); this.system(roomId, `${this.member(agentId).name} joined the room.`); return updated;
   }
   findByName(name) { const key = String(name || '').trim().toLowerCase(); return key ? this.list().find(room => String(room.name).toLowerCase() === key) || null : null; }
+  // Only a room made as a meeting has a host. An ordinary group chat never becomes one, or any agent could walk in and change it.
+  meetings() { return this.list().filter(room => room.host); }
   async startMeeting(hostId, { name, agents = [], topic = '', message = '' } = {}) {
-    let room = this.findByName(name), reopened = false;
+    const key = String(name || '').trim().toLowerCase();
+    let room = this.meetings().find(item => String(item.name).toLowerCase() === key) || null, reopened = false;
+    if (!room && this.findByName(name)) throw new Error(`"${name}" is an ordinary group chat, not a meeting. Give the meeting another name.`);
     if (room) { reopened = Boolean(room.endedAt); this.store.put('room', room.id, { ...room, host: hostId, endedAt: '', endedBy: '', ...(topic ? { topic: String(topic).trim().slice(0, 300) } : {}) }); }
     else room = this.create(name, [], { host: hostId, topic });
     for (const id of [hostId, ...agents].filter(id => id && id !== HUMAN)) this.addMember(room.id, id);
@@ -221,8 +225,9 @@ export class Rooms {
     return name ? `${name} (the person, @you)` : start ? 'The person' : 'the person';
   }
   meetingRules(room, agentId) {
-    const host = room.host === HUMAN ? this.personLabel() : room.host ? this.member(room.host).name : '';
-    const head = `This is the meeting room "${room.name}"${host ? `, called by ${host}` : ''}${room.topic ? `, about: ${room.topic}` : ''}.`;
+    if (!room.host) return `This is the group chat "${room.name}"${room.topic ? `, about: ${room.topic}` : ''}.`;
+    const host = room.host === HUMAN ? this.personLabel() : this.member(room.host).name;
+    const head = `This is the meeting room "${room.name}", called by ${host}${room.topic ? `, about: ${room.topic}` : ''}.`;
     const ended = room.endedAt ? ' It has ended; answer only if you were asked something directly.' : '';
     const own = room.host === agentId ? ' You called it: when its goal is reached, end it with desk_meeting_end and a one-line summary of what was decided.' : ' Only the agent who called it (or the person) ends it. Leave with desk_meeting_leave when you are no longer needed; your work outside goes on meanwhile.';
     return head + ended + own;

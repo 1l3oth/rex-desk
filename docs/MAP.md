@@ -114,7 +114,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/agent-tools.js`: skills, commands, and MCP servers an agent has
 - `src/market.js`: Market: skills and MCP servers, switched on per agent or team
 - `src/team.js`: tasks one agent gives another
-- `src/rooms.js`: group chats, mentions, meetings; `writing` marks a member only while its run writes in that room
+- `src/rooms.js`: group chats, mentions, meetings (a room with a host; the meeting tools never touch an ordinary group chat); `writing` marks a member only while its run writes in that room
 - `src/waits.js`: waits on CI, processes, and files; background jobs
 - `src/schedules.js`: scheduled messages
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work
@@ -143,7 +143,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Tasks, projects, and files
 
 - `src/local-tasks.js`: Rex Desk's own tasks, steps, and lanes
-- `src/agent-control.js`: who may change an agent through the agent tools (Rex Agent, managers, an agent itself)
+- `src/agent-control.js`: who may change an agent, a group chat, a run or a setting through the agent tools: Rex Agent, managers, an agent for its own; stopping a working run and deleting a group chat is for Rex Agent only. A new tool that stops a run or changes a group chat asks it too, and gets a row in `TOOLS` of `test/agent-control.test.js`
 - `src/task-order.js`: check every task change passes
 - `src/providers.js`: sync from Flow, Morningmate, and other trackers
 - `src/connectors.js`: tracker definitions and saved connections
