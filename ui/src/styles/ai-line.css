@@ -1,0 +1,2 @@
+.ai-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; }
+@media (max-width: 760px) { .ai-line .btn { min-height: 44px; } }

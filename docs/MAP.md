@@ -119,6 +119,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work
 - `src/shadow-clone.js`: clones: one copy of an agent per task
 - `src/clone-ai.js`: the AI, model and effort of a clone: which AIs can be used now, what is only on Claude, and checking a pick
+- `src/task-model.js`: the model picked for one task (by kind, by a manager, one step up after the same failure twice), back to the own model after it, Undo, and the card before an agent moves to another AI
 - `src/babysit.js`: Babysit for me: a manager or Rex Agent watches picked agents, answers from saved rules, asks real gaps once, keeps hard limits with the person, checks proof
 - `src/improve.js`: Getting better: scores each finished task from real signals, trial lessons kept or reverted by later scores, skill drafts after 3 similar tasks (eval plus the person's OK), cheaper-model suggestions, never loosens safety rules
 - `src/handoff.js`: text to paste into another AI

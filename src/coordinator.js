@@ -17,6 +17,7 @@ import { Team } from './team.js';
 import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
 import { Schedules } from './schedules.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
+import { TaskModels } from './task-model.js';
 import { AgentNotes } from './agent-notes.js';
 import { LinkedMemory, mergeNotes } from './linked-memory.js';
 import { MemoryCopy } from './memory-copy.js';
@@ -286,7 +287,7 @@ export class Desk {
       store.event(runId, kind, data);
     }, () => this.mcpUrl);
     this.peers = new Peers(this, { transport: peerTransport, tailscale });
-    this.team = new Team(this);
+    this.team = new Team(this); this.taskModels = new TaskModels(this);
     this.waits = new Waits(this, waitCheck ? { checkRun: waitCheck } : {}); this.waits.start(WAIT_CHECK_MS);
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
@@ -681,6 +682,7 @@ export class Desk {
   }
   sentMark(runId, sendId) { return sendId ? { sentIds: [...(this.store.get('run', runId)?.sentIds || []).filter(id => id !== sendId).slice(-49), sendId] } : {}; }
   async say(runId, text, picked = {}, { raw = false } = {}) {
+    this.taskModels.personPicked(runId, picked.model);
     const run = this.run(runId), line = raw ? String(text || '').trim() : keepLines(text);
     if (!line) throw new Error('Write a message first.');
     if (run.autoContinues) this.patchRun(runId, { autoContinues: 0 });
@@ -1418,6 +1420,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     // A risky A2A message held for the person (L759): the answer goes to the A2A task, never to the agent, which never saw the message.
     if (interaction.a2aTask) { void answerHeldA2a(this, interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `A2A: ${error.message}` }, true)); return { answered: true, delivered: false }; }
     const change = String(answer.content?.change || '').trim();
+    if (interaction.aiMoveOk && answer.action === 'accept' && !change) { try { this.taskModels.moved(interaction); } catch (error) { this.store.event(interaction.runId, 'error', { message: error.message }, true); } }
     if (interaction.cloneOk && answer.action === 'accept') void this.shadow.approved(interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `Shadow Clone: ${error.message}` }, true));
     if (answer.action === 'accept' && !change && interaction.kind !== 'question' && !interaction.cloneOk && this.reviewsAllOk(interaction)) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person', taskId: interaction.kind === 'review' ? interaction.taskId || '' : '' });
     if (!waiter) { if (!quiet) this.deliverAnswer(interaction, answer, by); return { answered: true, delivered: !quiet }; }
@@ -1923,10 +1926,10 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!run && !roomId && agent.kind !== 'main' && this.peers?.isRemote?.(agent)) return this.peers.command(agent, 'say', { text: prompt });
     if (!run) {
       const home = agent.kind === 'main' ? path.join(this.store.directory, 'coordinator') : this.specialists.homeDirectory(agent); mkdirSync(home, { recursive: true });
-      const model = this.specialists.cleanModel(agent.model, { provider: agent.provider });
+      const own = !roomId && agent.taskAi ? agent.taskAi : agent, model = this.specialists.cleanModel(own.model, { provider: agent.provider });
       const created = { id: id(), role: agent.kind === 'main' ? 'coordinator' : 'specialist', ...(agent.kind === 'main' ? {} : { specialistId: agent.id }), ...(roomId ? { roomAgent: agent.id, roomOf: roomId } : {}),
         title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
-        projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}) };
+        projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(own !== agent && own.effort ? { effort: own.effort } : {}), ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}) };
       this.store.put('run', created.id, created); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
       if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(outside ? { outside: true } : {}) }, true);
       void this.drain(); return created;

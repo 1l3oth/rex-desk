@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { latestLocalMain } from './store.js';
 import { readWorkNotes } from './work-notes.js';
+import { stepsUp } from './task-model.js';
 
 const now = () => new Date().toISOString();
 const open = new Set(['queued', 'working', 'needs-manager']);
@@ -69,7 +70,7 @@ export class Team {
     return out;
   }
 
-  async delegate(runId, { agent, task, title = '', deskTaskId = '', waitTurn = false }) {
+  async delegate(runId, { agent, task, title = '', deskTaskId = '', waitTurn = false, ai = null }) {
     const managerId = this.agentOf(runId); if (!managerId) throw new Error('Only an agent in a chat can give a task.');
     const text = String(task || '').trim().slice(0, 8000); if (text.length < 3) throw new Error('Say what the task is.');
     const worker = this.find(agent); if (!worker) throw new Error(`No agent "${agent}" here. See your team with desk_team.`);
@@ -77,12 +78,13 @@ export class Team {
     const twin = this.twin(managerId, worker.id, { deskTaskId, text, title });
     if (twin) this.alsoTell(twin, managerId, runId);
     if (twin) return { id: short(twin.id), agent: worker.name, state: twin.state, duplicate: true, note: `${worker.name} already has this task open as ${short(twin.id)} (${twin.state}); nothing new was given. End your reply; the result reaches you when it is done.` };
-    const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), state: 'queued', createdAt: now() };
+    const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), ...(ai ? { ai } : {}), state: 'queued', createdAt: now() };
+    if (ai && stepsUp(this.store.list('team-task'), record) > 2) throw new Error(`This failed again for the same reason, also on two stronger models. Do not give it again as it is: tell the person what fails and ask how to go on.`);
     if (!deskTaskId) record.boardTaskId = await this.boardEntry(managerId, worker, record);
     if (this.desk.peers.isRemote(worker)) {
       const device = this.desk.peers.deviceName(worker.node), on = this.desk.peers.online(worker.node);
       this.store.put('team-task', record.id, { ...record, state: 'working', remote: worker.node, startedAt: now() });
-      this.send(worker.node, 'team-start', worker.id, { id: record.id, managerId, managerName: this.nameOf(managerId), managerNode: this.desk.peers.self.id, workerId: worker.id, workerName: worker.name, title: record.title, text, createdAt: record.createdAt });
+      this.send(worker.node, 'team-start', worker.id, { id: record.id, managerId, managerName: this.nameOf(managerId), managerNode: this.desk.peers.self.id, workerId: worker.id, workerName: worker.name, title: record.title, text, createdAt: record.createdAt, ...(ai ? { ai } : {}) });
       return { id: short(record.id), agent: worker.name, state: 'working', note: on ? `${worker.name} works on ${device}; the task was sent there. End your reply; the result reaches you when it is done.` : `${worker.name} works on ${device}, which is off right now. The task waits and starts when that computer is back. Tell the person so, and end your reply.` };
     }
     this.store.put('team-task', record.id, record);
@@ -151,7 +153,7 @@ export class Team {
     const task = this.store.get('team-task', String(input.id || ''));
     if (action === 'team-start') {
       if (task) return { id: task.id };
-      this.store.put('team-task', input.id, { id: input.id, managerId: input.managerId, managerName: input.managerName, managerNode: input.managerNode, workerId: input.workerId, workerName: input.workerName, title: clip(input.title, 80), text: String(input.text || '').slice(0, 8000), state: 'queued', foreign: true, createdAt: input.createdAt || now() });
+      this.store.put('team-task', input.id, { id: input.id, managerId: input.managerId, managerName: input.managerName, managerNode: input.managerNode, workerId: input.workerId, workerName: input.workerName, title: clip(input.title, 80), text: String(input.text || '').slice(0, 8000), state: 'queued', foreign: true, createdAt: input.createdAt || now(), ...(input.ai && typeof input.ai === 'object' ? { ai: input.ai } : {}) });
       await this.startNext(input.workerId); return { id: input.id };
     }
     if (!task) throw new Error('That task is not on this computer.');
@@ -202,6 +204,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
   }
   busy(run) { return Boolean(run && (this.desk.live.has(run.id) || this.desk.starting?.has(run.id) || ['queued', 'starting', 'running', 'verifying'].includes(run.state))); }
   async workerTurn(workerId, taskId, prompt) {
+    const given = this.store.get('team-task', taskId); if (given) this.desk.taskModels.begin(workerId, given);
     const before = this.store.get('specialist', workerId)?.runId, run = before ? this.store.get('run', before) : null;
     if (run) this.store.put('run', run.id, { ...run, teamTurn: taskId });
     // The run id is saved before the turn starts, so the watch sees the turn as live from its first moment.
@@ -209,6 +212,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     const started = await this.desk.specialistTurn(workerId, { prompt, quiet: true });
     const runId = started?.id || this.store.get('specialist', workerId)?.runId || '';
     const made = runId && runId !== run?.id ? this.store.get('run', runId) : null; if (made) this.store.put('run', runId, { ...made, teamTurn: taskId });
+    this.desk.taskModels.say(workerId);
     return runId;
   }
   wakeTurn(runId, prompt) {
@@ -260,6 +264,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     if (this.desk.closed) return;
     for (const managerId of new Set(this.store.list('team-report').map(item => item.managerId))) this.deliver(managerId);
     const age = stamp => at - Date.parse(stamp || 0);
+    for (const agent of this.store.list('specialist')) if (agent.taskAi && this.store.get('team-task', agent.taskAi.task)?.state !== 'working') this.desk.taskModels.end(agent.id);
     for (const task of this.tasks(item => !item.foreign && !item.remote && open.has(item.state))) {
       const fresh = this.store.get('team-task', task.id); if (!fresh || !open.has(fresh.state)) continue;
       if (fresh.state === 'queued') { if (fresh.waitTurn || age(fresh.createdAt) > NUDGE_AFTER) await this.startNext(fresh.workerId).catch(() => {}); continue; }
@@ -280,6 +285,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     const task = this.store.get('team-task', taskId); if (!task) return;
     const next = { ...task, state, answer: clip(answer, 12000), question, endedAt: now() };
     this.store.put('team-task', taskId, next);
+    this.desk.taskModels.end(task.workerId, { task: taskId, how: state === 'needs-manager' ? 'waiting' : 'done', quiet: state === 'needs-manager' });
     if (task.foreign) this.send(task.managerNode, 'team-result', task.workerId, { id: task.id, state, answer: next.answer, question });
     else this.tell(next);
     if (state !== 'needs-manager') void this.startNext(task.workerId).catch(() => {});

@@ -68,6 +68,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `src/clone-ai.js`, `src/shadow-clone.js` (`propose`, `picksOf`, `nextInLine`), `/api/shadow/ais`, MCP `desk_clone`; `clonePlan` on the interaction.
 - **Tests:** `test/clone-ai.test.js`, `test/shadow-clone-approve.test.js`.
 
+### AI line (`ai-line`)
+- **Words on screen:** "... set ... for this task", "Undo", "Back to ...". On the agent page, Setup: "Used now", "Always ...", "Model changes by managers".
+- **UI:** `ui/src/components/chat/ai-line.tsx` (shown by `items.tsx`), `ui/src/styles/ai-line.css`, `Setup` and `AiChanges` in `ui/src/features/agents/page.tsx`.
+- **Server:** `src/task-model.js`, `/api/specialists/:id/ai-undo`, MCP `desk_team_task` and `desk_update_agent`; `taskAi`, `aiLog` and `keepModel` on the agent.
+- **Tests:** `test/task-model.test.js`.
+
 ### Clones (`clones`)
 - **Words on screen:** "Clones of", "Stop all clones", "Clone of", "Hand back to".
 - **UI:** `ui/src/components/chat/clones.tsx`.

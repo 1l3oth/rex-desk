@@ -1444,7 +1444,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const scheduleMatch = url.pathname.match(/^\/api\/schedules\/([^/]+)$/);
       if (scheduleMatch && request.method === 'DELETE') return json(response, 200, desk.schedules.remove(scheduleMatch[1]));
       if (scheduleMatch && request.method === 'PUT') { const input = await body(request); return json(response, 200, 'on' in input && Object.keys(input).every(key => key === 'on' || key === 'by') ? desk.schedules.toggle(scheduleMatch[1], input.on, input.by) : desk.schedules.update(scheduleMatch[1], input)); }
-      const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules|manager|always-on))?$/);
+      const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules|manager|always-on|ai-undo))?$/);
       if (specialistMatch) {
         const [, specialistId, part] = specialistMatch;
         let remoteAgent = store.get('specialist', specialistId);
@@ -1466,9 +1466,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           const input = await body(request), task = input.taskId && store.get('task', input.taskId);
           return json(response, 200, await desk.peers.command(remoteAgent, part, task ? { ...input, taskNumber: task.taskNumber || task.externalId } : input));
         }
-        if (desk.peers.isRemote(remoteAgent) && request.method === 'POST' && part === 'duplicate') return json(response, 200, await desk.peers.forward(remoteAgent.node, 'POST', url.pathname, await body(request)));
+        if (desk.peers.isRemote(remoteAgent) && request.method === 'POST' && ['duplicate', 'ai-undo'].includes(part)) return json(response, 200, await desk.peers.forward(remoteAgent.node, 'POST', url.pathname, await body(request)));
         if (request.method === 'POST' && part === 'assign') { const input = await body(request); return json(response, 200, await desk.assignTask({ specialistId, ...desk.peers.localTask(input) })); }
         if (request.method === 'PUT' && !part) return json(response, 200, desk.specialists.update(specialistId, await body(request)));
+        if (request.method === 'POST' && part === 'ai-undo') return json(response, 200, desk.taskModels.undo(specialistId, String((await body(request)).id || '')));
         if (request.method === 'POST' && part === 'loop') return json(response, 200, await desk.runLoop(specialistId));
         if (request.method === 'POST' && part === 'rename') return json(response, 200, desk.specialists.rename(specialistId, (await body(request)).name));
         if (request.method === 'POST' && part === 'duplicate') return json(response, 200, desk.specialists.duplicate(specialistId, (await body(request)).name));

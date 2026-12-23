@@ -1,5 +1,6 @@
 import { t, locale } from './i18n';
 import type { Run, Snapshot } from './types';
+import type { AiPickItem } from '../components/chat/ai-line';
 
 // One saved line of a run, as /api/runs/:id/messages returns it.
 export type ChatEvent = {
@@ -49,6 +50,7 @@ export type Item =
   | { role: 'status'; text: string; at: string; why?: string; tokens?: Tokens | number | null }
   | { role: 'cleared'; text: string; why?: string; minutes?: number; keep?: boolean; at: string; earlier: boolean; tokens?: Tokens | number | null }
   | { role: 'stuck'; at: string }
+  | AiPickItem
   | { role: 'error'; text: string; why?: string; at: string }
   | { role: 'report'; report: ChatEvent; at: string }
   | Step
@@ -141,6 +143,8 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
     }
     if (event.parent && subs.has(event.parent)) { const sub = subs.get(event.parent)!; if (event.kind === 'agent-tool') sub.steps.push({ ...event, at: when, role: 'tool' } as Step); else if (event.kind === 'subagent-text') sub.text = event.text || ''; continue; }
     if (event.kind === 'subagent-text') continue;
+    if (event.kind === 'ai-pick') { const pick = event as ChatEvent & Partial<AiPickItem>; items.push({ role: 'ai-pick', pick: pick.pick || '', agentId: pick.agentId || '', by: pick.by || '', model: pick.model || '', effort: pick.effort || '', why: pick.why || '', scope: pick.scope || '', at: when }); continue; }
+    if (event.kind === 'ai-back') { items.push({ role: 'status', text: t`Back to ${(event as ChatEvent & { model?: string }).model || ''}`, at: when }); continue; }
     if (event.kind === 'stuck-stopped') { items.push({ role: 'stuck', at: when }); continue; }
     if (event.kind === 'helpers-stopped') { items.push({ role: 'status', text: t('The helpers did not report back for 30 minutes, so I stopped them. The next handoff lists them.'), at: when }); continue; }
     if (event.kind === 'subagent-done') { const sub = subs.get(event.id || ''); if (sub) Object.assign(sub, { done: true, failed: Boolean(event.failed), result: event.text, endedAt: when }); continue; }

@@ -105,9 +105,8 @@ export class Specialists {
     }
   }
   syncRuns(agent) {
-    const card = agent.model || '';
     for (const runId of [agent.runId, ...Object.values(agent.roomRuns || {})].filter(Boolean)) {
-      const run = this.store.get('run', runId);
+      const run = this.store.get('run', runId), card = (runId === agent.runId && agent.taskAi?.model) || agent.model || '';
       if (!run || (run.provider || 'claude') !== (agent.provider || 'claude')) continue;
       const follows = !run.modelPicked && (run.cardModel === undefined ? Boolean(card) : (run.model || '') === run.cardModel);
       if (!follows || ((run.model || '') === card && run.cardModel === card)) continue;
@@ -170,11 +169,12 @@ export class Specialists {
     if (!path.isAbsolute(text) || !existsSync(text)) throw new Error('Give the full path of a folder that is on this computer, or leave it out.');
     return path.resolve(text);
   }
-  update(id, { rules, unsure, provider, model, effort, taskSources, profile, loop, avatar, cover }) {
-    const item = this.get(id);
+  update(id, { rules, unsure, provider, model, effort, taskSources, profile, loop, avatar, cover, keepModel }) {
+    let item = this.get(id);
     const selectedProvider = aiProvider(provider || item.provider || 'claude');
+    if (item.taskAi && (keepModel === true || selectedProvider !== (item.provider || 'claude'))) { this.desk.taskModels.end(id, { quiet: true }); item = this.get(id); }
     const updated = { ...item, provider: selectedProvider, ...(selectedProvider !== item.provider ? { model: '', profile: '' } : {}), ...(rules !== undefined ? { rules: String(rules).slice(0, 4000) } : {}), ...(unsure !== undefined ? { unsure: [].concat(unsure).map(text => String(text).trim().slice(0, 300)).filter(Boolean).slice(0, 12) } : {}),
-      ...(model !== undefined ? { model: this.cleanModel(model, { strict: true, provider: selectedProvider }) } : {}), ...(effort !== undefined ? { effort: this.cleanEffort(effort, selectedProvider) } : {}), ...(taskSources !== undefined ? { taskSources: this.cleanSources(taskSources) } : {}), ...(profile !== undefined ? { profile: String(profile || '').slice(0, 500) } : {}), ...(loop !== undefined ? { loop: { ...this.loopOf(item), ...cleanLoop(loop) } } : {}), ...(cover !== undefined ? { cover: this.cleanCover(cover) } : {}), ...(avatar !== undefined ? { avatar: this.cleanAvatar(avatar) || this.nextAvatar(id) } : {}), updatedAt: now() };
+      ...(model !== undefined ? { model: this.cleanModel(model, { strict: true, provider: selectedProvider }) } : {}), ...(effort !== undefined ? { effort: this.cleanEffort(effort, selectedProvider) } : {}), ...(taskSources !== undefined ? { taskSources: this.cleanSources(taskSources) } : {}), ...(profile !== undefined ? { profile: String(profile || '').slice(0, 500) } : {}), ...(loop !== undefined ? { loop: { ...this.loopOf(item), ...cleanLoop(loop) } } : {}), ...(cover !== undefined ? { cover: this.cleanCover(cover) } : {}), ...(keepModel !== undefined ? { keepModel: keepModel === true } : {}), ...(avatar !== undefined ? { avatar: this.cleanAvatar(avatar) || this.nextAvatar(id) } : {}), updatedAt: now() };
     if (model !== undefined) delete updated.wantModel;
     this.store.put('specialist', id, updated); this.writeCard(updated);
     if ((updated.model || '') !== (item.model || '') || updated.provider !== item.provider) this.syncRuns(updated);

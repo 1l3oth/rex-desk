@@ -61,6 +61,7 @@ test('desk_update_agent "Astra 6.3" switches a Claude agent to Codex with that m
   const approval = { id: 'a-new', runId: 'main-chat', state: 'pending', kind: 'approval', title: 'Run rm -rf D:/work/Agent 1', request: { command: 'rm -rf D:/work/Agent 1' }, createdAt: now() };
   store.put('interaction', old.id, old); store.put('interaction', question.id, question); store.put('interaction', approval.id, approval);
   assert.ok(main);
+  store.event('main-chat', 'human-message', { text: 'Rename Agent 1 to Astra and run it on Astra 6.3', via: 'rex' }, true);
   const server = createMcp(desk, { role: 'coordinator', runId: 'main-chat' }), client = new Client({ name: 'test', version: '1' });
   const [here, there] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(there), client.connect(here)]);

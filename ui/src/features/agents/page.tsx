@@ -19,6 +19,8 @@ import { answerQuestion, duplicateAgent, followAgent, moveAgent, openAgentChat, 
 import { NotesSection } from './notes';
 import { ScheduleForm, ruleOfItem, ruleText } from './schedule-form';
 import { useAgentUi, useProfilePop } from './store';
+import { reasonText, undoAi, type AiLogEntry, type AiSetup } from '../../components/chat/ai-line';
+import { aiText } from '../../components/chat/clone-card';
 
 const providerName = (name: string) => name === 'gemini' ? t('Gemini (Antigravity)') : aiName(name);
 const STEP: Record<number, string> = { 15: '15m', 30: '30m', 60: '1h', 120: '2h', 240: '4h', 1440: '1 day' };
@@ -226,6 +228,18 @@ function Work({ agent, snap, loop, options, chosen }: { agent: any; snap: any; l
   </>;
 }
 
+function AiChanges({ agent, log, called }: { agent: any; log: AiLogEntry[]; called: (setup: Partial<AiSetup>) => string }) {
+  const [all, setAll] = useState(false), shown = all ? log : log.slice(0, 5);
+  const when = (at: string) => new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const state = (entry: AiLogEntry) => entry.ended === 'undone' ? t('Undone') : entry.ended === 'person' ? t('You picked another') : entry.ended === 'waiting' ? t('Waits for an answer') : entry.ended ? t('Back after the task') : '';
+  return <Group title={t('Model changes by managers')}>
+    {shown.map(entry => <Row key={entry.id} label={t`${called(entry.from)} to ${called(entry.to)}`} sub={[entry.by, entry.title, entry.why && reasonText(entry.why), when(entry.at)].filter(Boolean).join(' · ')}>
+      {entry.ended ? <span className="agp-value">{state(entry)}</span> : <button className="btn small" onClick={() => void undoAi(agent.id, entry.id)}>{t('Undo')}</button>}
+    </Row>)}
+    {log.length > shown.length ? <Row label=""><button className="btn small quiet" onClick={() => setAll(true)}>{t`Show all ${log.length}`}</button></Row> : null}
+  </Group>;
+}
+
 function Setup({ agent, snap }: { agent: any; snap: any }) {
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<any>('/agents'), staleTime: 60_000 });
   const ai = aiId(agent.provider), choicesOfAi = snap.choices?.providers?.[ai] || snap.choices || {};
@@ -234,13 +248,17 @@ function Setup({ agent, snap }: { agent: any; snap: any }) {
   const provider = (value: string) => run(async () => { if (agent.provider === value || !await confirmAiSwitch(agent.name, value)) return; await put(agent, { provider: value }); toast(t`${agent.name} now runs on ${aiName(value)}.`); await refresh(); });
   const profile = (value: string) => run(async () => { await put(agent, { profile: value }); toast(value ? t('This agent now uses that Claude account.') : t('This agent uses the same account as everyone.')); await refresh(); });
   const model = (value: string) => run(async () => { await put(agent, { rules: agent.rules, unsure: agent.unsure || [], model: value }); toast(t('Model saved.')); await refresh(); });
-  const where = agent.kind !== 'main';
+  const where = agent.kind !== 'main', called = (setup: Partial<AiSetup>) => aiText(snap, setup), log: AiLogEntry[] = agent.aiLog || [];
+  const keep = (value: boolean) => run(async () => { await put(agent, { keepModel: value }); toast(value ? t`${agent.name} now always uses its own model.` : t('Managers may pick the model again.')); await refresh(); });
   return <>
     <Group title={t('AI')} note={t('Switching starts fresh with a summary of the chat.')}>
       <Row label="AI"><Picker id="sp-provider" label="AI" value={ai} onChange={value => void provider(value)} items={aiChoices().map((item: any) => ({ value: item.id, label: item.label, hint: item.hint }))} /></Row>
       <Row label={t('Account')}><Picker id="sp-profile" label={t('Account')} value={agent.profile || ''} onChange={value => void profile(value)} items={profiles} /></Row>
       <Row label={<span id="sp-model-name">{t('Model')}</span>}><ModelPick id="sp-model" labelId="sp-model-name" ai={ai} aiLabel={aiName(ai)} value={agent.model || ''} models={choicesOfAi.models || []} error={choicesOfAi.modelsError} lead={[{ value: '', label: t('Default'), hint: t('The model set in Settings') }]} onChange={value => void model(value)} /></Row>
+      {agent.taskAi ? <Row label={t('Used now')} sub={t('For the task it is on. After it, back to its own model.')}><span className="agp-value">{called(agent.taskAi)}</span></Row> : null}
+      {where && !agent.shadowOf ? <Row label={t`Always ${called({ provider: ai, model: agent.model })}`} sub={t('Managers never pick another model, not even for one task.')}><Toggle on={Boolean(agent.keepModel)} label={t`Always ${called({ provider: ai, model: agent.model })}`} change={keep} /></Row> : null}
     </Group>
+    {log.length ? <AiChanges agent={agent} log={log} called={called} /> : null}
     {where || agent.remote || agent.noCloud ? <Group title={t('Where it works')} note={agent.pinned ? t('Set in Settings, Projects.') : ''}>
       {where ? <WhereRows agent={agent} snap={snap} /> : null}
       {agent.remote && !agent.pinned ? <Row label={t('Move')}><button className="btn small" onClick={() => void run(() => moveAgent(agent))}>{t('Move to this computer')}</button></Row> : null}

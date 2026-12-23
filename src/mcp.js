@@ -14,7 +14,8 @@ import { toolsOff, runAgentId, useIsOff } from './market.js';
 import { browserChoice, OBSCURA_TOOLS } from './agent-browser.js';
 import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
-import { mayChange } from './agent-control.js';
+import { chatCaller, mayChange } from './agent-control.js';
+import { KINDS, kindFrom, personAsked } from './task-model.js';
 import { AI_PROVIDERS } from './codex.js';
 import { aiProblem, aiState } from './clone-ai.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
@@ -398,8 +399,8 @@ export function createMcp(desk, scope) {
   tool('desk_remove_agent', 'Remove an agent, only when the person asks you to (never on your own idea): the same as Remove on its card. Its card, soul and memory are deleted here and in the cloud; past runs stay. exportFirst (on by default) saves its SOUL.md and MEMORY.md first and returns where. Rex Agent may remove any agent; a manager agent only agents of its own project, from its own chat. Only Rex Agent may turn the export off. A task run never can. Nobody removes itself, Rex Agent, or an agent that is working (stop it first).',
     { agent: z.string().min(1).describe('Agent name, handle or id.'), exportFirst: z.boolean().default(true).describe('Save its SOUL.md and MEMORY.md first (default true).') },
     input => desk.removeAgent(scope.runId || '', input.agent, { exportFirst: input.exportFirst !== false }));
-  tool('desk_update_agent','Change an agent the way the person asks: rename it, change its rules, model, effort or AI (a model named in plain words, like "Astra" or "Opus", is looked up across every AI here and the AI switches to the one that has it), bring it to this computer (moveHere), or keep its project on the computer its agents work on (onlyOnItsComputer). Rex Agent and manager agents may change any agent but Rex Agent; any other agent only itself, in its own chat. Do it at once when they ask; tell them in one line what changed.',
-    { agent: z.string().describe('Agent name, handle or id.'), name: z.string().min(1).max(40).optional().describe('New name.'), rules: z.string().max(4000).optional(), model: z.string().optional(), effort: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Its own effort; empty lets each chat pick.'), provider: z.enum(AI_PROVIDERS).optional(),
+  tool('desk_update_agent','Change an agent the way the person asks: rename it, change its rules, model, effort or AI (a model named in plain words, like "Astra" or "Opus", is looked up across every AI here and the AI switches to the one that has it), bring it to this computer (moveHere), or keep its project on the computer its agents work on (onlyOnItsComputer). Rex Agent and manager agents may change any agent but Rex Agent; any other agent only itself, in its own chat. Do it at once when they ask; tell them in one line what changed. Another AI (provider) that the person did not just ask for is put to them on a card first. For one task only, set the model on desk_team_task instead.',
+    { agent: z.string().describe('Agent name, handle or id.'), why: z.string().max(200).optional().describe('One short line on why the model or AI changes; the person sees it.'), name: z.string().min(1).max(40).optional().describe('New name.'), rules: z.string().max(4000).optional(), model: z.string().optional(), effort: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Its own effort; empty lets each chat pick.'), provider: z.enum(AI_PROVIDERS).optional(),
       moveHere: z.boolean().optional().describe('Move the agent to the computer you run on, with its chat (like "Move to this computer").'),
       onlyOnItsComputer: z.boolean().optional().describe('true: the whole project of the agent runs only on the computer its agents work on (after moveHere, this one); false: it may move again. A project setting: every agent of that project follows it.'),
       manager: z.boolean().optional().describe('Rex Agent only, when the person asks: true marks the agent as a manager that may set the task order (desk_lane), false takes the mark away.') },
@@ -409,7 +410,7 @@ export function createMcp(desk, scope) {
       if (!agent) throw new Error(`No agent "${input.agent}". Read desk_specialists.`);
       if (input.manager !== undefined && orderCaller() !== 'main') throw new Error('Only Rex Agent, when the person asks, marks an agent as a manager. The person can also do it on the agent\'s card.');
       mayChange(desk.store, scope.runId, agent, { project: input.onlyOnItsComputer !== undefined });
-      const done = [];
+      const done = [], by = chatCaller(desk.store, scope.runId)?.name || 'Rex Agent';
       if (input.manager !== undefined) {
         desk.specialists.setManager(agent.id, input.manager); done.push(input.manager ? 'marked as a manager' : 'no longer a manager');
       }
@@ -420,7 +421,18 @@ export function createMcp(desk, scope) {
         try { const pick = await desk.pickModel(input.model, { current: agent.provider || desk.store.config().provider, only: input.provider || '' }); Object.assign(changes, { provider: pick.provider, model: pick.model }); }
         catch (error) { if (!error.provider) throw error; wanted = { provider: error.provider, name: input.model, why: error.message }; Object.assign(changes, { provider: error.provider, model: '' }); }
       }
-      if (Object.keys(changes).length) { desk.specialists.update(agent.id, changes); done.push(`changed ${Object.keys(changes).join(', ')}`); }
+      const own = agent.provider || 'claude', other = changes.provider && changes.provider !== own, aiAsked = () => personAsked(desk, scope.runId, { provider: changes.provider || own, model: input.model || '' });
+      const newAi = other || (changes.model !== undefined && changes.model !== (agent.model || '')) || (changes.effort !== undefined && changes.effort !== (agent.effort || ''));
+      if (agent.keepModel && newAi && !aiAsked()) throw new Error(`The person set ${agent.name} to always use its own model, so it stays as it is. Only they change that, on its profile.`);
+      if (other && !aiAsked()) {
+        const move = Object.fromEntries(['provider', 'model', 'effort'].filter(field => changes[field] !== undefined).map(field => [field, changes[field]]));
+        done.push(desk.taskModels.askMove(scope.runId, agent, { changes: move, wanted, by, why: input.why || '' }));
+        if (changes.rules !== undefined) { desk.specialists.update(agent.id, { rules: changes.rules }); done.push('changed rules'); }
+        const same = desk.specialists.get(agent.id);
+        return { agent: same.name, handle: same.slug, was: agent.name, done };
+      }
+      const earlier = desk.specialists.get(agent.id);
+      if (Object.keys(changes).length) { desk.specialists.update(agent.id, changes); if (newAi) desk.taskModels.changed(agent.id, earlier, { by, why: input.why || '' }); done.push(`changed ${Object.keys(changes).join(', ')}`); }
       desk.specialists.want(agent.id, wanted || (input.model ? null : undefined));
       if (wanted) done.push(`${wanted.why} Until then it uses the account's own default model, and switches to ${wanted.name} by itself once the account offers it`);
       if (input.moveHere && desk.peers.isRemote(desk.specialists.get(agent.id))) { await desk.projectRules.move(agent.id); done.push('moved to this computer'); }
@@ -826,17 +838,27 @@ export function createMcp(desk, scope) {
     input => desk.net.contact(scope.runId, input));
   tool('desk_team', 'See your team: the other agents here, whether each is busy, and the tasks you gave them with their state (queued, working, needs-manager, done, failed, canceled) and results.', {}, () => desk.team.overview(scope.runId), true);
   tool('desk_team_task', 'Give a task to another agent, as its manager. It works on it in its own chat while you stay free: tell the person in one line who is on it and end your reply. The result is handed to you when it is done; never wait or poll for it. Use it to split work (a developer agent builds, a QA agent checks, a reviewer reviews) so the person only talks to you. A busy agent takes the task when it is free. Every handoff states the one goal, what done looks like (the test that proves it), what is out of scope, and a report back in 2 or 3 plain lines.',
-    { agent: z.string().min(1).describe('Agent name or handle, from desk_team.'), task: z.string().min(3).max(8000).describe('Everything it needs: what to do, where, what done looks like, and what to report back.'), title: z.string().max(80).optional().describe('A few words naming it.'), taskId: z.string().optional().describe('A Rex Desk or tracker task this work is for (its id or number): the receiving agent\'s session becomes current on it, and the handoff is linked to it.') },
-    async input => whole(async () => {
-      const linked = input.taskId ? findTask(input.taskId) : null, worker = findAgent(input.agent);
-      if (!linked?.local) return desk.team.delegate(scope.runId, { ...input, deskTaskId: linked ? linked.id : '' });
+    { agent: z.string().min(1).describe('Agent name or handle, from desk_team.'), task: z.string().min(3).max(8000).describe('Everything it needs: what to do, where, what done looks like, and what to report back.'), title: z.string().max(80).optional().describe('A few words naming it.'), taskId: z.string().optional().describe('A Rex Desk or tracker task this work is for (its id or number): the receiving agent\'s session becomes current on it, and the handoff is linked to it.'),
+      kind: z.enum(Object.keys(KINDS)).optional().describe('What kind of work it is, so the right model of the agent\'s own AI does it and the agent goes back to its own after: simple (rename, format, move text), bulk (tests from examples, many small edits), build (a clear plan or a known bug), unclear (unknown cause, planning), risky (security, money, data loss), review. Leave it out for a small job. Rex Agent and managers only.'),
+      model: z.string().max(80).optional().describe('A model you name yourself for this one task, in plain words, from the agent\'s own AI. Rex Agent and managers only.'),
+      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(), why: z.string().max(200).optional().describe('One short line on why this model or effort; the person sees it in the agent\'s chat.') },
+    async ({ kind, model, effort, why, ...input }) => whole(async () => {
+      const linked = input.taskId ? findTask(input.taskId) : null, worker = findAgent(input.agent), caller = chatCaller(desk.store, scope.runId), steers = caller && (caller.kind === 'main' || caller.manager);
+      if ((kind || model || effort) && !steers) throw new Error('Only Rex Agent or a manager agent, from its own chat, picks the model for a task. Give the task without kind, model and effort.');
+      if (model) {
+        const own = desk.specialists.get(worker.id).provider || 'claude';
+        try { model = (await desk.pickModel(model, { current: own, only: own })).model; } catch (error) { throw new Error(`${error.message} Another AI needs the person's yes first: ask for it with desk_update_agent.`); }
+      }
+      if (steers) input.ai = { by: caller.name, kind: kind || kindFrom(`${input.title || ''} ${input.task}`), model: model || '', effort: effort || '', why: why || '' };
+      const kept = steers && (kind || model || effort) && desk.specialists.get(worker.id).keepModel ? `The person set ${worker.name} to always use its own model, so it does this on that one.` : '', told = given => kept ? { ...given, model: kept } : given;
+      if (!linked?.local) return told(await desk.team.delegate(scope.runId, { ...input, deskTaskId: linked ? linked.id : '' }));
       const { me, manager, plan } = planFor(linked, { handTo: [worker.id], via: 'team' });
       const giverId = desk.team.agentOf(scope.runId);
       if (giverId) desk.team.precheck(giverId, worker);
       applyPlan(linked, plan, me);
       const waits = mustWait(plan, manager, worker.id, linked.id);
       const given = await desk.team.delegate(scope.runId, { ...input, deskTaskId: linked.id, waitTurn: waits });
-      return waits ? { ...given, state: 'queued', note: queuedNote(desk.store.get('task', linked.id), worker.id) } : given;
+      return waits ? { ...given, state: 'queued', note: queuedNote(desk.store.get('task', linked.id), worker.id) } : told(given);
     }));
   tool('desk_team_answer', 'Answer the question of an agent whose task is in state needs-manager, so it carries on. If only the person can decide, ask them first, then pass their answer on.',
     { id: z.string().min(4).describe('Task id from desk_team.'), text: z.string().min(1).max(6000) }, input => desk.team.answer(scope.runId, input));

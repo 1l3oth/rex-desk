@@ -9,6 +9,7 @@ import { PinButton } from './pins';
 import { openFile, openImage } from './viewer';
 import { SpeakButton } from './voice';
 import { CopyButton } from './copy';
+import { AiLine } from './ai-line';
 
 // The pin key of the chat on screen, so a picture or file in any message can be pinned.
 export const PinChat = createContext<string | null>(null);
@@ -139,6 +140,8 @@ export const RowView = memo(function RowView({ row, agentName, live, onUnsend, o
       return <div className="cleared"><span>{item.keep ? t`Fresh session · ${clearedText(item)}` : t`Chat cleared · ${clearedText(item)}`}{item.tokens ? <> · <span className="tok">{tokens(item.tokens)}</span></> : null}</span>{item.earlier ? <button type="button" className="btn small quiet" onClick={onShowEarlier}>{t('Show earlier messages')}</button> : null}</div>;
     case 'stuck':
       return <div className="stuck-note" role="status"><svg className="stuck-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M10 9v6M14 9v6" /></svg><span className="stuck-text">{t('This agent got stuck, so I stopped it. Your chat is kept.')}</span></div>;
+    case 'ai-pick':
+      return <AiLine item={item} time={hhmm(item.at)} />;
     case 'subagent':
       return <SubAgentCard item={item} live={live} />;
     case 'report':
