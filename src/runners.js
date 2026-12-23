@@ -125,7 +125,9 @@ export function lockedDenial(name, input = {}, cwd = '') {
 
 export const STUCK_AFTER = 3;
 export const HELPER_QUIET_MS = 30 * 60000;
-export const INPUT_QUIET_MS = 30000;
+// After a result: how long nothing may come before the input closes, the longest it stays open while only status lines come,
+// and how long Claude Code then gets to end by itself.
+export const INPUT_QUIET_MS = 30000, INPUT_LONGEST_MS = 5 * 60000, INPUT_END_MS = 10 * 60000;
 // Claude Code's own words when it can no longer ask Rex Desk about a step. The step did not run.
 export const LINK_LOST = /app that runs this session closed its connection/i;
 const LINK_LOST_AFTER = 2;
@@ -173,6 +175,7 @@ export class ClaudeRunner {
   accepted() { if (this.acceptedSaid) return; this.acceptedSaid = true; this.event('prompt-accepted', {}); }
   async start(prompt) {
     this.acceptedSaid = false; this.afterReply = false; this.helpersQuiet = null; this.linkRefused = 0;
+    this.resting = 0; this.inputClosed = false; this.asking = 0;
     const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
     const env = { ...subscriptionEnv(this.agentEnv || process.env), REX_AGENT_TOKEN: this.token, REX_DESK_TOKEN: this.token, REX_DESK_URL: this.mcpUrl, MCP_TOOL_TIMEOUT: '86400000' };
     if (!env.ENABLE_TOOL_SEARCH) env.ENABLE_TOOL_SEARCH = 'true';
@@ -202,7 +205,7 @@ export class ClaudeRunner {
       ...(helpers ? { agents: helpers } : {}),
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {
-        PreToolUse: [{ hooks: [async input => {
+        PreToolUse: [{ hooks: [this.held(async input => {
           const reason = (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {});
           if (!reason) {
             const note = this.takeCancelNote(), trimmed = mode === 'bypassPermissions' ? trimTestCommand(input?.tool_name, input?.tool_input) : null;
@@ -211,28 +214,28 @@ export class ClaudeRunner {
           }
           this.event('agent-tool', { tool: 'Blocked by Rex Desk', failed: true, text: reason });
           return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
-        }] }],
-        PostToolUse: [{ hooks: [async () => {
+        })] }],
+        PostToolUse: [{ hooks: [this.held(async () => {
         const news = this.inbox?.() || '', note = this.takeCancelNote();
         if (news) this.acceptedSaid = false;
         const text = [note, news ? `New messages arrived while you were working. Read them now; they may change what you are doing. Answer them in your reply.\n\n${news}` : ''].filter(Boolean).join('\n\n');
         return text ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } } : {};
-      }] }] },
+      })] }] },
       ...(executable.command.includes('/') || executable.command.includes('\\') ? { pathToClaudeCodeExecutable: executable.command } : {}),
       ...(this.model ? { model: this.model } : {}), ...(resume ? { resume } : {}),
       strictMcpConfig: true,
       mcpServers: this.run?.locked ? {} : { ...(this.gateway ? {} : withoutOff(connections, this.mcpOff)), ...withoutOff(this.extraMcp || {}, this.mcpOff), rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } },
-      onElicitation: async request => {
+      onElicitation: this.held(async request => {
         const answer = await this.ask({ kind: 'question', title: request.message, request, method: 'elicitation' });
         return { action: answer.action, ...(answer.action === 'accept' ? { content: answer.content || {} } : {}) };
-      },
-      canUseTool: async (name, input, context) => {
+      }),
+      canUseTool: this.held(async (name, input, context) => {
         if (quietRexTool(name) || allowedTools.has(name) || mainLooks(this.run, name)) return { behavior: 'allow', updatedInput: input };
         const answer = await this.ask({ kind: 'approval', title: `Approve ${name}`, request: { tool: name, input, suggestions: context.suggestions, allowAlways: true }, method: 'claude-permission' });
         if (answer.action === 'accept' && answer.content?.always) allowedTools.add(name);
         return answer.action === 'accept' ? { behavior: 'allow', updatedInput: input }
           : { behavior: 'deny', message: declineNote(answer, 'User declined this action.') };
-      },
+      }),
     };
     const remote = this.remote ? this.remoteMessages(prompt) : null;
     this.query = query({ prompt: remote || this.openMessage(prompt), options });
@@ -244,7 +247,8 @@ export class ClaudeRunner {
     }
     let answered = false, skipped = null;
     for await (const message of this.untilHelpersQuiet(this.query)) {
-      this.keepInput();
+      // Claude itself at work: from here on only a result ends the turn.
+      if (['stream_event', 'assistant'].includes(message.type) && !message.parent_tool_use_id) { this.resting = 0; this.keepInput(); }
       if (message.type === 'stream_event') {
         const part = message.event || {};
         if (!message.parent_tool_use_id) {
@@ -314,7 +318,7 @@ export class ClaudeRunner {
         return { status: 'completed', linkLost: true };
       }
       if (message.type === 'assistant' && !message.parent_tool_use_id) answered = true;
-      if (message.type === 'result' && !remote && !answered && !message.is_error && !message.num_turns && !String(message.result || '').trim()) { skipped = message; this.closeInputSoon(/^\s*\/compact\b/.test(String(prompt)) ? 0 : undefined); continue; }
+      if (message.type === 'result' && !remote && !answered && !message.is_error && !message.num_turns && !String(message.result || '').trim()) { skipped = message; this.rest(); if (/^\s*\/compact\b/.test(String(prompt))) this.endInput(); continue; }
       if (message.type === 'result') {
         skipped = null;
         const windows = Object.values(message.modelUsage || {}).map(usage => Number(usage?.contextWindow) || 0).filter(Boolean);
@@ -324,10 +328,10 @@ export class ClaudeRunner {
         this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
         if (signedOut) throw new Error(`Claude Code profile ${env.CLAUDE_CONFIG_DIR || '~/.claude'} is not signed in. Open Setup, choose a signed-in Claude Code profile, then continue this run.`);
         if (message.is_error && !remote) throw new Error(message.errors?.join('\n') || message.result || `Claude ended with ${message.subtype}.`);
-        if (!remote) this.afterReply = true;
+        if (!remote) { this.afterReply = true; this.rest(); }
         if (!remote && !this.agentsWorking()) break;
       }
-      if (this.afterReply && !this.agentsWorking()) this.closeInputSoon();
+      if (this.resting) this.closeInputSoon();
     }
     if (this.helpersQuiet?.length) this.event('helpers-stopped', { helpers: this.helpersQuiet });
     if (skipped) this.event('agent-result', { result: '', subtype: skipped.subtype, cost: skipped.total_cost_usd, tokens: tokensOf(skipped.usage), steps: 0, durationMs: skipped.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
@@ -345,18 +349,33 @@ export class ClaudeRunner {
     })();
   }
   keepInput() { clearTimeout(this.inputTimer); this.inputTimer = null; }
-  // Closing it lets Claude Code end by itself when nothing follows.
-  closeInputSoon(ms = this.inputQuietMs ?? INPUT_QUIET_MS) { this.keepInput(); if (!ms) this.closeInput?.(); else this.inputTimer = setTimeout(() => this.closeInput?.(), ms); }
+  // Between a result and the next thing Claude does. Only then may the input close, which lets Claude Code end by itself when nothing follows.
+  rest() { this.resting = Date.now(); this.closeInputSoon(); }
+  closeInputSoon() {
+    if (this.inputClosed) return;
+    this.keepInput();
+    if (this.agentsWorking()) { this.resting = Date.now(); return; }
+    const quiet = this.inputQuietMs ?? INPUT_QUIET_MS, left = this.resting + (this.inputLongestMs ?? INPUT_LONGEST_MS) - Date.now();
+    this.inputTimer = setTimeout(() => { if (this.asking) this.rest(); else this.endInput(); }, Math.max(0, Math.min(quiet, left)));
+  }
+  endInput() {
+    this.keepInput(); this.inputClosed = true; this.closeInput?.();
+    this.inputTimer = setTimeout(() => { if (this.resting) this.query?.close?.(); }, this.inputEndMs ?? INPUT_END_MS); this.inputTimer.unref?.();
+  }
+  // A question to Rex Desk that is still open keeps the input open: its answer goes back through it.
+  held(answer) { return async (...input) => { this.asking += 1; try { return await answer(...input); } finally { this.asking -= 1; } }; }
   async *untilHelpersQuiet(stream) {
     const iterator = stream[Symbol.asyncIterator]();
+    let waiting = null;
     try {
       while (true) {
-        const next = iterator.next();
+        const next = waiting || iterator.next(); waiting = null;
         let step;
-        if (this.afterReply && this.agentsWorking()) {
+        if (this.resting && this.agentsWorking()) {
           let timer = null;
           const quiet = new Promise(resolve => { timer = (this.setTimer || setTimeout)(() => resolve('quiet'), HELPER_QUIET_MS); });
           try { step = await Promise.race([next, quiet]); } finally { (this.clearTimer || clearTimeout)(timer); }
+          if (step === 'quiet' && this.asking) { waiting = next; continue; }
           if (step === 'quiet') { this.helpersQuiet = this.helpersRunning(); return; }
         } else step = await next;
         if (step.done) return;

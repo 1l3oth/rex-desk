@@ -1100,7 +1100,7 @@ export class Desk {
         markLaunched(null, { final: true });
       } else {
       this.activity.delete(runId);
-      this.patchRun(runId, { state: 'running', startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, activity: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount });
+      this.patchRun(runId, { state: 'running', linkLost: undefined, startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, activity: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount });
       this.store.event(runId, 'turn-start', { provider: run.provider, resumed: Boolean(run.startedAt) });
       const reopened = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || '')) && run.followUp;
       if (run.followUp) this.patchRun(runId, { followUp: '' });
@@ -1180,9 +1180,12 @@ ${message}` : message;
       if (run.role === 'helper') this.helperDone(runId, friendlyDiskError(error.message));
     } finally {
       this.clearActivity(runId);
-      const telegramReply = turnFailed ? TURN_FAILED : heldResult;
+      // A turn that carries on keeps its answer for later. After the last try the person is told that it failed.
+      const ended = this.store.get('run', runId), lost = Boolean(ended?.linkLost) && !handedOn && !limitWait && !turnFailed && !controller.signal.aborted && !this.closed;
+      const again = lost && (ended.linkTries || 0) < LINK_TRIES;
+      const telegramReply = again ? null : turnFailed || lost ? TURN_FAILED : heldResult;
       if (telegramReply !== null && !handedOn && !limitWait) void this.telegram?.onTurnResult?.(runId, telegramReply)?.catch?.(() => {});
-      { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if ((handedOn || this.store.get('run', runId)?.linkLost) && replyBack) this.patchRun(runId, { replyTo: replyBack }); else if (limitWait && replyBack) this.patchRun(runId, { limitReplyTo: replyBack }); }
+      { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if ((handedOn || again) && replyBack) this.patchRun(runId, { replyTo: replyBack }); else if (limitWait && replyBack) this.patchRun(runId, { limitReplyTo: replyBack }); }
       for (const ticket of bound) this.setDelivery(ticket, { state: handedOn || limitWait ? 'waiting' : 'lost' });
       bound.clear(); unconfirmed.clear(); delivered.clear();
       if (handedOn) {
@@ -1200,9 +1203,9 @@ ${message}` : message;
       this.cancelQuestions(runId);
       if (this.live.get(runId)?.controller === controller) this.live.delete(runId);
       void this.drain();
+      if (lost) { if (this.recoverLink(runId)) return; }
+      else if (ended?.linkLost || ended?.linkTries) this.patchRun(runId, { linkLost: undefined, linkTries: undefined });
       if (limitWait && this.store.get('run', runId)?.resumeAt) return;
-      if (this.store.get('run', runId)?.linkLost) { if (this.recoverLink(runId)) return; }
-      else if (this.store.get('run', runId)?.linkTries) this.patchRun(runId, { linkTries: undefined });
       if (!this.closed && this.store.get('run', runId)?.stepsStuck && await this.recoverStuck(runId).catch(error => { this.store.event(runId, 'error', { message: `Carrying on after cancelled steps failed: ${error.message}` }, true); return false; })) return;
       if (this.store.get('run', runId)?.compactTurn) {
         this.patchRun(runId, { compactTurn: undefined });
@@ -1541,7 +1544,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   recoverLink(runId) {
     const run = this.store.get('run', runId), tries = (run.linkTries || 0) + 1;
     this.patchRun(runId, { linkLost: undefined, linkTries: tries > LINK_TRIES ? undefined : tries });
-    if (this.closed || run.external || run.state === 'stopped') return false;
+    if (this.closed || run.external || run.state === 'stopped') { this.patchRun(runId, { replyTo: undefined }); return false; }
     if (tries > LINK_TRIES) {
       const message = 'This agent lost its link to Rex Desk and could not get it back, so it stopped. Your chat is kept. Send a message to try again.';
       this.patchRun(runId, { state: 'failed', error: message, replyTo: undefined, wakeBatch: undefined, queueRetried: true }); this.store.event(runId, 'error', { message }, true);
