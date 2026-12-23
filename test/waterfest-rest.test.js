@@ -13,10 +13,10 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-waterfest-rest-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
-  // A CI machine has no GPU: software WebGL lets the scene draw there too.
+  // A CI machine has no GPU: software WebGL lets the scene draw there too, in a tiny window: at 800x240 it still took the whole processor and the test beside it timed out.
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
+    const page = await (await browser.newContext({ viewport: { width: 320, height: 120 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
     await page.addInitScript(() => {
       localStorage.setItem('rex-desk-skin', 'waterfest');
       globalThis.rexSceneRestMs = 1500;
