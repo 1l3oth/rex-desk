@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 import { latestLocalMain } from './store.js';
-import { isOnce, stampSchedule } from './schedule-merge.js';
+import { isOnce, stampSchedule, stampsOn } from './schedule-merge.js';
 import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
 
 const LATE_MS = 5 * 60000, OLD_MS = 86400000;
@@ -55,7 +55,10 @@ export class Schedules {
   constructor(store, desk) { this.store = store; this.desk = desk; this.ran = 0; this.triedAt = new Map(); }
   list(agentId = '') { return this.store.list('schedmsg').filter(item => !agentId || item.agentId === agentId).sort((left, right) => String(left.nextAt).localeCompare(String(right.nextAt))); }
   // Every change is stamped, so two copies can be put together later: a change of the settings, or (due) the time that was sent or given up.
-  save(item, due = '') { return this.store.put('schedmsg', item.id, stampSchedule(item, this.store.stamp(), { before: this.store.get('schedmsg', item.id), due })); }
+  save(item, due = '') {
+    const before = this.store.get('schedmsg', item.id); for (const seen of stampsOn(before)) this.store.sawStamp(seen);
+    return this.store.put('schedmsg', item.id, stampSchedule(item, this.store.stamp(), { before, due }));
+  }
   create(agentId, input = {}, from = new Date()) {
     if (agentId === 'main') this.desk.specialists.ensureMain(); this.desk.specialists.get(agentId);
     const { text, by = '' } = input, body = String(text || '').trim().slice(0, 4000);
@@ -189,7 +192,7 @@ export class Schedules {
       const run = await this.desk.specialistTurn(item.agentId, { prompt, ...(again ? { quiet: true, again } : {}) });
       if (!again && run?.id && this.store.get('run', run.id)) this.firedLine(run.id, id, item.text);
       const current = this.store.get('schedmsg', id); if (!current) { this.desk.forgetDelivery(delivery); return; }
-      this.store.put('schedmsg', id, { ...current, ...(again ? {} : { fired: true }), pending: { runId: String(run?.id || ''), delivery, due: at.toISOString(), ...late } });
+      this.store.put('schedmsg', id, { ...current, ...(again ? {} : { fired: true }), pending: { runId: String(run?.id || ''), delivery, due: at.toISOString(), time: item.nextAt, ...late } });
       this.settle(this.store.get('schedmsg', id));
     } catch (error) { this.desk.forgetDelivery(delivery); throw error; } finally { this.sending.delete(id); }
   }
@@ -248,7 +251,7 @@ export class Schedules {
     const sent = (Number(current.sent) || 0) + 1, from = Math.max(at.getTime(), this.clock?.getTime() ?? Date.now());
     const next = current.repeat === 'once' && !current.rule ? null : nextAt(ruleOf(current, at), from, sent);
     const { error, tries, rounds, failing, retryAt, told, waits, fired, pending, held, missed, ...rest } = current;
-    this.save({ ...rest, ...(pending?.late ? { missed: pending.late } : {}), sent, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt }, current.nextAt);
+    this.save({ ...rest, ...(pending?.late ? { missed: pending.late } : {}), sent, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt }, pending?.time || current.nextAt);
   }
   failed(id, error) {
     const current = this.store.get('schedmsg', id); if (!current) return;
@@ -265,7 +268,7 @@ export class Schedules {
       return;
     }
     const off = !next || (rounds + 1 >= ROUNDS && failing >= FAILING_MS);
-    this.save({ ...rest, tries: 0, rounds: off ? 0 : rounds + 1, failing: off ? undefined : failing, on: on && !off, error: why, nextAt: next ? next.toISOString() : current.nextAt }, current.nextAt);
+    this.save({ ...rest, tries: 0, rounds: off ? 0 : rounds + 1, failing: off ? undefined : failing, on: on && !off, error: why, nextAt: next ? next.toISOString() : current.nextAt }, pending?.time || current.nextAt);
     if (on && off) this.say(current, next ? `did not start ${rounds + 1} times in a row, so this schedule is off now: ${reason}. Turn it on again when that is solved.` : `did not start: ${reason}. Set it again if it still matters.`);
     else if (tell) sayTrying(); // a repeat so short that its quick tries were the whole round
   }

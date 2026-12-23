@@ -12,7 +12,7 @@ import { temporary } from './helpers.js';
 
 const at = (day, time) => { const [hour, minute] = time.split(':').map(Number); return new Date(2030, 0, day, hour, minute); };
 const iso = (day, time) => at(day, time).toISOString();
-const OWN = ['pending', 'held', 'tries', 'rounds', 'failing', 'retryAt', 'told'];
+const OWN = ['pending', 'held', 'tries', 'rounds', 'failing', 'retryAt', 'told', 'waits', 'fired'];
 const plain = item => { if (!item) return item; const { sync, ...rest } = item; for (const key of OWN) delete rest[key]; return JSON.parse(JSON.stringify(rest)); };
 
 function computer(folder, hub) {
@@ -22,17 +22,19 @@ function computer(folder, hub) {
   const side = { store, desk, sent, schedules: desk.schedules, get: id => store.get('schedmsg', id), lines: () => store.events('chat', { visible: true }).filter(event => event.kind === 'schedule-late').map(event => event.message) };
   // The line in the chat is that of the new version, which this computer gets with the update that puts the copies together.
   const line = store.cloud.onSchedulesOff, now = desk.schedules; side.old = () => { side.schedules = desk.schedules = new Schedules218(store, desk); store.cloud.onSchedulesOff = items => { desk.schedules = now; line?.(items); desk.schedules = side.schedules; }; return side; };
+  side.updated = () => { side.schedules = desk.schedules = now; store.cloud.onSchedulesOff = line; };
+  side.clock = minutes => { const stamp = store.stamp.bind(store), real = Date.now; store.stamp = () => { Date.now = () => real() + minutes * 60000; try { return stamp(); } finally { Date.now = real; } }; };
   return side;
 }
 // Two computers, one cloud. Both have the schedule; the agent works on b. old: which of them run the schedule code of 0.0.218.
-async function pair(t, { input = {}, old = '' } = {}) {
+async function pair(t, { input = {}, old = '', paused = false } = {}) {
   const hub = fakeTurso(), folders = [temporary('merge-a'), temporary('merge-b')], join = async (side, first) => {
     if (first) await side.store.cloud.connect({ url: 'libsql://rex-test.example.invalid', authToken: 'made-up' }); else await side.store.cloud.open();
     t.after(async () => { await side.store.cloud.close(); side.store.close(); }); return side;
   };
   const a = computer(folders[0], hub); await join(a, true); if (old.includes('a')) a.old();
   a.store.put('specialist', 'mai', { id: 'mai', name: 'Mai', kind: 'specialist', runId: 'chat', node: 'b' }); a.store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'mai', state: 'finished' });
-  const { id } = a.schedules.create('mai', { text: 'Ping', repeat: 'daily', time: '19:29', workHours: false, ...input }, at(1, '08:00')); await a.store.cloud.flush();
+  const { id } = a.schedules.create('mai', { text: 'Ping', repeat: 'daily', time: '19:29', workHours: false, ...input }, at(1, '08:00')); if (paused) a.schedules.toggle(id, false); await a.store.cloud.flush();
   for (const file of ['workspace.id', 'vault.key', 'turso.connection']) copyFileSync(path.join(folders[0], file), path.join(folders[1], file));
   const b = computer(folders[1], hub); await join(b); if (old.includes('b')) b.old(); await b.store.cloud.pullLatest();
   a.desk.peers.owns = () => false; b.desk.peers.owns = () => true;
@@ -130,4 +132,61 @@ test('a new computer gets the schedules without what another one noted while it 
 test('a schedule kept off the cloud is not changed by a copy that is there', async t => {
   const { hub, a, id } = await pair(t); a.store.put('specialist', 'mai', { ...a.store.get('specialist', 'mai'), noCloud: true }); await a.store.cloud.flush(); const before = JSON.stringify(a.get(id));
   hub.remote.prepare("UPDATE rex_records SET value=json_set(value,'$.text','Other') WHERE kind='schedmsg'").run(); await a.store.cloud.pullLatest(); assert.equal(JSON.stringify(a.get(id)), before);
+});
+
+// Made by 0.0.218 on both computers; one of them has the update when the person changes it there. The other one never touched its copy, and may be updated or not.
+const MONTHLY = { repeat: 'custom', rule: { freq: 'months', every: 1, times: ['19:29'], month: { by: 'day', day: 20 } }, workHours: false };
+for (const by of ['a', 'b']) for (const still of [true, false]) {
+  const who = `${by === 'a' ? 'the other computer' : "the agent's computer"} is updated first${still ? ', the second one not yet' : ', then the second one'}`;
+  const story = change => two => { two[by].updated(); if (!still) two[by === 'a' ? 'b' : 'a'].updated(); return change(two[by], two); };
+  const settled = async ({ a, b, id, meet }, turn, check) => { check(b.get(id), turn); await meet([b, a]); await meet([a, b]); check(b.get(id), `${turn}, later`); check(a.get(id), `${turn}, later`); assert.deepEqual([...a.lines(), ...b.lines()], [], turn); };
+
+  test(`${who}: a paused one that is turned on stays on, and nothing says it was off`, async t => {
+    for (const how of ['toggle', 'update']) await both(t, { old: 'ab', paused: true }, story((side, { id }) => { if (how === 'toggle') side.schedules.toggle(id, true); else side.schedules.update(id, { ...LATER, text: 'Again' }, at(1, '09:00')); }),
+      (two, turn) => settled(two, turn, item => assert.equal(item.on, true, `${how}, ${turn}`)));
+  });
+  test(`${who}: one that is paused there stays off`, async t => {
+    await both(t, { old: 'ab' }, story((side, { id }) => { side.schedules.toggle(id, false); }), async ({ a, b, id, meet }, turn) => { await meet([b, a]); assert.equal(a.get(id).on, false, turn); assert.equal(b.get(id).on, false, turn); });
+  });
+  test(`${who}: one moved to an earlier day runs then`, async t => {
+    await both(t, { old: 'ab', input: { repeat: 'once', date: '2030-01-26' } }, story((side, { id }) => { side.schedules.update(id, { repeat: 'once', date: '2030-01-05', time: '08:00', workHours: false }, at(2, '08:00')); }),
+      async (two, turn) => { await settled(two, turn, item => { assert.equal(item.nextAt, iso(5, '08:00'), turn); assert.equal(item.on, true, turn); }); await tick(two.b, 5, '08:00'); assert.equal(two.b.sent.length, 1, turn); });
+  });
+  test(`${who}: monthly changed to daily starts the next day, also when the old one was sent meanwhile`, async t => {
+    for (const sent of [false, true]) await both(t, { old: 'ab', input: MONTHLY }, story(async (side, { b, id }) => { if (sent && by === 'a') await tick(b, 20, '19:29'); side.schedules.update(id, { repeat: 'daily', time: '21:00', workHours: false }, at(20, '20:00')); if (sent && by === 'b') await tick(b, 20, '21:00'); }),
+      (two, turn) => settled(two, turn, item => { assert.equal(item.nextAt, iso(sent && by === 'b' ? 21 : 20, '21:00'), `${sent}, ${turn}`); assert.equal(item.sent, sent ? 1 : 0, turn); }));
+  });
+}
+
+test('one that was turned on here after it was edited and paused there by 0.0.218 is on; one paused there after that is off, with the line', async t => {
+  const edited = ({ a, b, id }) => { a.schedules.update(id, { ...LATER, text: 'There' }, at(1, '08:30')); a.schedules.toggle(id, false); b.updated(); b.schedules.toggle(id, false); b.schedules.update(id, { ...LATER, text: 'Here' }, at(1, '09:00')); };
+  await both(t, { old: 'ab' }, edited, ({ a, b, id }, turn) => { assert.equal(b.get(id).on, true, turn); assert.equal(b.get(id).text, 'Here', turn); assert.deepEqual([...a.lines(), ...b.lines()], [], turn); });
+  await both(t, { old: 'ab' }, async two => { edited(two); const { hub, a, b, id } = two; await b.store.cloud.flush(); await a.store.cloud.flush();
+    b.store.put('schedmsg', id, b.get(id)); await b.store.cloud.flush(); a.store.db.prepare("UPDATE records SET value=? WHERE kind='schedmsg' AND id=?").run(hub.remote.prepare("SELECT value FROM rex_records WHERE kind='schedmsg' AND id=?").get(id).value, id); a.store.rewritten(); a.schedules.toggle(id, false); },
+  ({ b, id }, turn) => { assert.equal(b.get(id).on, false, turn); assert.equal(b.lines().length, 1, turn); });
+});
+
+for (const [slow, name] of [['b', "the agent's computer is 10 minutes behind"], ['a', 'the other computer is 10 minutes behind']]) test(`${name}: the last change still counts, whoever makes it`, async t => {
+  const fast = slow === 'a' ? 'b' : 'a';
+  for (const [first, last] of [[false, true], [true, false]]) await both(t, { old: 'ab', paused: first }, async two => {
+    two.a.updated(); two.b.updated(); two[slow].clock(-10); const { id } = two, see = async side => { await side.store.cloud.pullLatest(); await side.store.cloud.flush(); };
+    two[fast].schedules.toggle(id, first); await two[fast].store.cloud.flush(); await see(two[slow]); assert.equal(two[slow].get(id).on, first);
+    two[slow].schedules.toggle(id, last);
+  }, async ({ a, b, id, meet }, turn) => { assert.equal(b.get(id).on, last, turn); await meet([b, a]); assert.equal(a.get(id).on, last, turn); });
+  // The time that was sent, too: a send on the slow clock counts for the settings it was made with.
+  await both(t, {}, async two => { two[slow].clock(-10); const { a, b, id } = two; a.schedules.update(id, { ...LATER, time: '20:00' }, at(1, '19:00')); await a.store.cloud.flush(); await b.store.cloud.pullLatest(); await tick(b, 1, '20:00'); assert.equal(b.sent.length, 1); },
+    async ({ b, id }, turn) => { assert.equal(b.get(id).nextAt, iso(2, '20:00'), turn); await tick(b, 1, '20:01'); assert.equal(b.sent.length, 1, turn); });
+});
+
+test('paused and turned on again while its message waits: the next time is not taken as sent', async t => {
+  for (const order of ['ab', 'ba']) {
+    const two = await pair(t, {}), { a, b, id, meet } = two, turn = b.desk.specialistTurn; t.mock.timers.enable({ apis: ['Date'], now: at(1, '19:30').getTime() });
+    b.desk.specialistTurn = async (agentId, { prompt }) => { b.sent.push(prompt); b.store.put('run', 'chat', { ...b.store.get('run', 'chat'), state: 'queued' }); return b.store.get('run', 'chat'); };
+    await tick(b, 1, '19:29'); assert.ok(b.get(id).pending); b.schedules.toggle(id, false); b.schedules.toggle(id, true); assert.equal(b.get(id).nextAt, iso(2, '19:29'));
+    for (const item of b.store.list('delivery')) b.desk.setDelivery(item.id, { state: 'taken' }); b.store.put('run', 'chat', { ...b.store.get('run', 'chat'), state: 'finished' });
+    await tick(b, 1, '19:31'); assert.equal(b.get(id).pending, undefined); assert.equal(b.get(id).sync.due, iso(1, '19:29')); t.mock.timers.reset();
+    a.schedules.update(id, { repeat: 'daily', time: '19:29', text: 'New words', workHours: false }, at(1, '19:32'));
+    await meet([...order].map(name => two[name])); await meet([a, b]); assert.equal(b.get(id).nextAt, iso(2, '19:29'), order); assert.equal(a.get(id).nextAt, iso(2, '19:29'), order);
+    b.desk.specialistTurn = turn; await tick(b, 2, '19:29'); assert.equal(b.sent.length, 2, order);
+  }
 });
