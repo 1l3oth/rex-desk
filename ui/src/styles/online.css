@@ -15,7 +15,8 @@
 .onl-line.off::before { border: 2px solid var(--muted); background: none; }
 .onl-line span { min-width: 0; overflow-wrap: anywhere; }
 .onl-line svg { flex: none; color: var(--muted); }
-.onl-line:is(:hover, [aria-expanded=true]) { background: var(--ctl-over); }
+span.onl-line { cursor: default; }
+button.onl-line:is(:hover, [aria-expanded=true]) { background: var(--ctl-over); }
 .onl :is(.onl-line, .onl-whole):focus-visible, .onl-asks:focus-visible, .onl-pick:focus-visible, .onl-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .onl-head { display: flex; align-items: center; gap: 8px; }
 .onl-head .busy svg { animation: onl-turn .8s linear infinite; }
@@ -202,8 +203,12 @@ header + .onl-in { margin-top: 16px; }
 
 @media (max-width: 760px) {
   .onl-second { top: 40px; left: 112px; }
-  .onl .bby-top p { display: block; }
-  .onl-line { display: flex; margin: -4px 0 -4px -8px; padding: 8px; min-height: 44px; font-size: 15px; }
+  /* The title and who is online use the whole width; the faces stand beside the last line. */
+  .onl .bby-top > div, .onl .bby-top p { display: contents; }
+  .onl .bby-top h2 { grid-column: 1 / -1; grid-row: 1; }
+  .onl .bby-top .bby-sitters { grid-row: 3; margin-top: 8px; }
+  .onl-tail { grid-column: 2; grid-row: 3; padding: 8px 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .onl-line { display: flex; grid-column: 1 / -1; grid-row: 2; justify-self: start; margin: 0 0 0 -8px; padding: 8px; min-height: 44px; font-size: 15px; }
   .onl .tsk-seat > .tsk-face .onl-disc { font-size: 38px; }
   .onl-acts .ctl, .onl-box .ctl, .onl-sure .ctl { min-height: 44px; }
   .onl-row { grid-template-columns: 36px minmax(0, 1fr) auto; }

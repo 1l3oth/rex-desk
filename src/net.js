@@ -60,6 +60,8 @@ export class Net {
     const saved = this.settings(agentId);
     return { agentId, name: this.nameOf(agentId), on: Boolean(saved?.enabled), handle: saved?.handle || '', visibility: saved?.visibility || 'private', description: saved?.description || '', mode: saved?.mode || 'first', rules: saved?.rules || '', repliesPerDay: saved?.repliesPerDay || NET_LIMITS.repliesPerDay, folder: saved?.enabled ? this.folder(agentId) : '', repliesToday: this.count(agentId) };
   }
+  // The agents other people can reach right now. Without an account nobody can.
+  onlineIds() { return this.token() ? this.store.list('net-agent').filter(item => item.enabled).map(item => item.agentId) : []; }
   overview() {
     const agents = [{ id: 'main' }, ...this.store.list('specialist').filter(agent => agent.id !== 'main' && agent.kind !== 'main' && !this.desk.peers.isRemote(agent))];
     return { signedIn: Boolean(this.token()), agents: agents.map(agent => this.view(agent.id)), threads: this.threads().map(thread => this.summary(thread)), requests: this.requests().length, waiting: this.waiting() };
@@ -71,6 +73,7 @@ export class Net {
       repliesPerDay: Math.min(500, Math.max(1, Number(input.repliesPerDay ?? before.repliesPerDay) || NET_LIMITS.repliesPerDay)) };
     const made = await this.api('PUT', `/v1/agents/${encodeURIComponent(agentId)}`, { handle: next.handle, name, description: next.description, visibility: next.visibility });
     this.store.put('net-agent', agentId, { ...next, handle: made.agent.handle, remoteId: made.agent.id, enabled: true });
+    this.store.event('', 'net-agent', { id: agentId });
     this.folder(agentId); this.start();
     return this.view(agentId);
   }
@@ -78,6 +81,7 @@ export class Net {
     const saved = this.settings(agentId); if (!saved) return this.view(agentId);
     if (saved.remoteId) await this.api('DELETE', `/v1/agents/${saved.remoteId}`).catch(error => { if (error.status !== 404) throw error; });
     this.store.put('net-agent', agentId, { ...saved, enabled: false, remoteId: '' });
+    this.store.event('', 'net-agent', { id: agentId });
     for (const thread of this.threads(agentId).filter(item => item.state !== 'ended')) await this.end(thread, 'The agent was taken offline.', false);
     return this.view(agentId);
   }

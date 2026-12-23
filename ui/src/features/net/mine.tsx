@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { ICONS, Pop, usePhone } from '../../components/controls';
-import { agentPath, known, openTalks, post, reload, save, say, usePanel, useOnce, type Mine, type Mode, type Net } from './data';
+import { agentPath, known, online, openTalks, post, reload, save, say, usePanel, useOnce, type Mine, type Mode, type Net } from './data';
 import { OffAsk, Own, Switch } from './bits';
 import { openSettings } from './settings';
 
@@ -58,7 +58,7 @@ export function MinePanel({ net, from }: { net: Net; from: React.RefObject<HTMLE
   return (
     <Pop from={from} title={t('Your agents')} close={close} back={asked ? () => open('list') : null} side={choices} className="onl-pop" page={asked ? view : 'list'}>
       <div className="ctl-group">{list.map(item => <Row key={item.agentId} net={net} agent={item} show={show} open={view} />)}</div>
-      {more ? <div className="ctl-group"><button type="button" className="ctl-row onl-put" disabled={!net.signedIn} onClick={() => open('put')}><i>{ICONS.plus}</i><span>{t('Put an agent online')}</span></button></div> : null}
+      {more ? <div className="ctl-group"><button type="button" className="ctl-row onl-put" disabled={!net.signedIn} onClick={() => open('put')}><i>{ICONS.plus}</i><span>{online(net).length ? t('Put an agent online') : t('Put another agent online')}</span></button></div> : null}
       <p className="onl-hint">{net.signedIn ? t('Turning an agent off ends the talks it is in.') : t('Sign in to change these.')}</p>
     </Pop>
   );

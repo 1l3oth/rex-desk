@@ -136,6 +136,7 @@ export function Pop({ from, title, close, back = null, side = null, className = 
   useLayoutEffect(() => {
     const box = pop.current, at = from.current; if (phone || !box || !at) return;
     const place = () => {
+      if (!at.isConnected) return; // The button gave way to another one: the panel stays where it is.
       const rect = at.getBoundingClientRect(), zoom = zoomOf(at), below = innerHeight - rect.bottom - 18, over = below < box.offsetHeight * zoom && rect.top > below;
       Object.assign(box.style, { zoom: String(zoom), left: `${Math.max(12, Math.min(rect.left, innerWidth - box.offsetWidth * zoom - 12)) / zoom}px`, top: over ? '' : `${(rect.bottom + 6) / zoom}px`, bottom: over ? `${(innerHeight - rect.top + 6) / zoom}px` : '', '--room': `${Math.max(160, over ? rect.top - 18 : below) / zoom}px` });
     };
@@ -144,6 +145,8 @@ export function Pop({ from, title, close, back = null, side = null, className = 
   }, [phone, from]);
   useLayoutEffect(() => { pop.current?.querySelector<HTMLElement>('[data-first], [aria-checked=true], button:not(.ctl), input')?.focus({ preventScroll: true }); }, [page]);
   const keys = (event: React.KeyboardEvent) => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); if (back) back(); else { close(); from.current?.focus(); } };
+  // A button that goes away or is switched off takes the focus with it: Escape still closes the panel.
+  useEffect(() => { const lost = (event: KeyboardEvent) => { if (event.key === 'Escape' && document.activeElement === document.body) { if (back) back(); else close(); } }; addEventListener('keydown', lost); return () => removeEventListener('keydown', lost); });
   return createPortal(phone
     ? <><div className="ctl-scrim" /><div ref={pop} className={`ctl-sheet ${className}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={keys}>
       <header><span>{back ? <button type="button" className="ctl icon" aria-label={t('Back')} onClick={back}>{ICONS.back}</button> : null}</span><span>{title}</span><button type="button" className="ctl text" onClick={close}>{t('Done')}</button></header>{children}</div></>

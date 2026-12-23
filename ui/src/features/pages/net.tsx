@@ -22,7 +22,7 @@ function Top({ net, from }: { net: Net; from: RefObject<HTMLButtonElement | null
     : asks > 1 ? t`${asks} ask you before they answer someone new.` : asks ? t('One asks you before it answers someone new.') : '';
   return (
     <header className={`bby-top${faces.length > 1 ? ' two' : ''}${live ? '' : ' onl-off'}`}><span className="bby-sitters">{faces.map(item => <Own key={item.agentId} id={item.agentId} name={item.name} />)}</span>
-      <div><h2>{title}</h2><p><button ref={from} type="button" className={`onl-line${live ? '' : ' off'}`} aria-haspopup="dialog" aria-expanded={Boolean(view)} onClick={() => open(view ? '' : 'list')}><span>{line}</span>{ICONS.down}</button>{tail}</p></div></header>
+      <div><h2>{title}</h2><p>{net.signedIn && !on.length ? <span className="onl-line off"><span>{line}</span></span> : <button ref={from} type="button" className={`onl-line${live ? '' : ' off'}`} aria-haspopup="dialog" aria-expanded={Boolean(view)} onClick={() => open(view ? '' : 'list')}><span>{line}</span>{ICONS.down}</button>}<span className="onl-tail">{tail}</span></p></div></header>
   );
 }
 
@@ -38,11 +38,11 @@ function Start({ net, from }: { net: Net; from: RefObject<HTMLButtonElement | nu
 }
 
 function Body({ net, from }: { net: Net; from: RefObject<HTMLButtonElement | null> }) {
-  const { busy, once } = useOnce(), open = usePanel(state => state.open);
+  const { busy, once } = useOnce(), { view, open } = usePanel();
   if (!known(net).length && !net.threads.length) return <Start net={net} from={from} />;
   return <><Top net={net} from={from} />
     {!net.signedIn ? <div className="bby-tip"><span>{NEEDS_ACCOUNT()}</span><button type="button" className="ctl main" disabled={busy} onClick={() => void once(signIn)}>{t('Sign in')}</button></div>
-      : online(net).length ? null : <div className="bby-ask"><button type="button" className="ctl main" onClick={() => open('list')}>{t('Put an agent online')}</button></div>}
+      : online(net).length ? null : <div className="bby-ask"><button ref={from} type="button" className="ctl main" aria-haspopup="dialog" aria-expanded={Boolean(view)} onClick={() => open(view ? '' : 'list')}>{t('Put an agent online')}</button></div>}
     <Waiting items={net.waiting} /><Talks net={net} /></>;
 }
 

@@ -89,6 +89,8 @@ export type Snapshot = Omit<BaseSnapshot, 'tasks' | 'interactions' | 'specialist
   telegramInbox?: TelegramRow[];
   mcpExpired?: Expired[];
   netWaiting?: NetWaiting[];
+  /** Our agents that other people can reach now. */
+  netOnline?: string[];
 };
 
 export type PlaybookStep = { id?: string; name: string; owner?: string; doneWhen?: string; signal?: string };

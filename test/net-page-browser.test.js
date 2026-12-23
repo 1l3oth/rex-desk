@@ -53,6 +53,8 @@ test('Agents online on a computer: every job of the page, and nothing goes out t
     await title('Nothing needs you.'); assert.equal(desk.calls.filter(call => call.method === 'PUT').length, 1, 'a double press puts it online once');
     assert.deepEqual([desk.store.get('net-agent', ids['Shop Agent']).handle, desk.store.get('net-agent', ids['Shop Agent']).enabled], ['rex-shop', true]);
     await line.filter({ hasText: 'Shop Agent is online' }).waitFor();
+    const side = who => page.locator(`.drag-row[data-drag-id="${ids[who]}"] .item`); await side('Shop Agent').filter({ hasText: 'Online' }).waitFor({ timeout: 10_000 });
+    assert.doesNotMatch(await side('Shop Agent').innerText(), /Asleep/); assert.equal(await side('Shop Agent').locator('.sdot.good').count(), 1, 'the agent list says the same as the page'); assert.match(await side('Docs Agent').innerText(), /Asleep/);
   });
 
   await t.test('the cards: refuse, allow, send, change, tell the agent, answer yourself, a link request', async () => {
@@ -112,12 +114,14 @@ test('Agents online on a computer: every job of the page, and nothing goes out t
     await home(); await line.click(); await panel.waitFor(); await page.locator(`[data-asks="${ids['Shop Agent']}"]`).click(); await page.getByRole('menuitemradio', { name: 'Before every reply' }).click(); await until(() => desk.store.get('net-agent', ids['Shop Agent']).mode === 'each', 'the choice');
     await mine('Design Agent').getByText('Off. Nobody can reach it.').waitFor(); await mine('Design Agent').locator('.agp-switch').click(); await until(() => desk.store.get('net-agent', ids['Design Agent']).enabled, 'Design Agent online'); await page.locator('.onl-line', { hasText: 'Shop Agent and 1 more are online' }).waitFor();
     const other = await context.newPage(); await home(other); await card(other, 'open2').waitFor();
-    await mine('Shop Agent').locator('.agp-switch').click(); const ask = page.getByRole('alertdialog'); await ask.getByText('This ends the 2 talks it is in.').waitFor(); assert.equal(desk.thread('open').state, 'active', 'nothing has ended yet');
+    await mine('Shop Agent').locator('.agp-switch').click(); const ask = page.getByRole('alertdialog'); await ask.getByText('This ends the 2 talks it is in.').waitFor(); assert.equal(desk.thread('open').state, 'active', 'nothing has ended yet'); assert.match(await button(ask, 'Turn it off').getAttribute('class'), /danger/);
     await button(ask, 'Keep it on').click(); assert.equal(desk.store.get('net-agent', ids['Shop Agent']).enabled, true);
     await other.route('**/api/net', route => route.abort()); await other.route('**/api/state*', route => route.abort()); await other.route('**/api/events*', route => route.abort());
     await mine('Shop Agent').locator('.agp-switch').click(); await button(ask, 'Turn it off').click(); await until(() => desk.store.get('net-agent', ids['Shop Agent'])?.enabled === false, 'Shop Agent off'); assert.deepEqual(['open', 'open2'].map(id => desk.thread(id).state), ['ended', 'ended']);
     await button(card(other, 'open2'), 'Allow').click(); await other.getByText('That conversation has ended.').waitFor({ timeout: 8000 }); assert.deepEqual([desk.turns.length, desk.sent().length], [0, 0], 'the card in the other window answers nobody'); await other.close();
     await mine('Design Agent').locator('.agp-switch').click(); await title('Your agents are offline.'); await said('2 agents are off');
+    await page.locator(`.drag-row[data-drag-id="${ids['Shop Agent']}"] .item`, { hasText: 'Asleep' }).waitFor(); await page.keyboard.press('Escape'); await panel.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('button.onl-line').count(), 0, 'one way in'); await button(page, 'Put an agent online').click(); await panel.waitFor(); await panel.getByRole('button', { name: 'Put another agent online' }).waitFor();
   });
 
   await t.test('settings: replies used, who can reach it, its words, its folder, its links', async () => {

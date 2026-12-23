@@ -21,7 +21,7 @@ export function OffAsk({ name, talks, busy, onYes, onNo }: { name: string; talks
   useEffect(() => stay.current?.focus(), []);
   return (
     <div className="onl-sure" role="alertdialog" aria-label={t`Turn ${name} off?`}><p><b>{t`Turn ${name} off?`}</b> {talks === 1 ? t('This ends the 1 talk it is in.') : t`This ends the ${talks} talks it is in.`}</p>
-      <div><button ref={stay} type="button" className="ctl" onClick={onNo}>{t('Keep it on')}</button><button type="button" className="ctl main" disabled={busy} onClick={onYes}>{t('Turn it off')}</button></div></div>
+      <div><button ref={stay} type="button" className="ctl" onClick={onNo}>{t('Keep it on')}</button><button type="button" className="ctl main danger" disabled={busy} onClick={onYes}>{t('Turn it off')}</button></div></div>
   );
 }
 
