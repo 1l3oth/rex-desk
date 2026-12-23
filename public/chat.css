@@ -1537,7 +1537,7 @@ body.fw-alone:has(>.offline) .fw{top:calc(38px + var(--sat))!important}
 html[data-size=compact]{--zoomed:.9}html[data-size=large]{--zoomed:1.1}html.embed{--zoomed:.88}html.detached{--zoomed:1}html.detached[data-size=compact]{--zoomed:.9}html.detached[data-size=large]{--zoomed:1.1}
 html:not(.has-win-bar):has(.offline){--away:block;--status:none}
 html:not(.has-win-bar):has(.offline) .stage-main.float.head-away>.float-top{transform:none;opacity:1}
-html:not(.has-win-bar):has(.note-slot .offline):is(:not(:has(.chat-shell:not(.show-rail) .ch-away)),:has(.dialog-back,.page-view)){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat)}
+html:not(.has-win-bar):has(.note-slot .offline):is(:not(:has(.chat-shell:not(.show-rail) .ch-meta:not([data-folded])>.ch-away)),:has(.dialog-back,.page-view)){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat)}
 @media (min-width:761px){html:not(.has-win-bar):not(.embed):has(.note-bar .fw-pill){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat);--away:none;--status:inline-flex}}
 /* An enlarged file lies over the agent's name: the line takes the row, and the file starts under it so its buttons stay in reach. */
 html:not(.has-win-bar):has(.note-slot .offline):has(section.fw.big:not(.hidden)){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat);--away:none;--status:inline-flex}

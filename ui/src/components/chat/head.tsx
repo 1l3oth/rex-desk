@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { t } from '../../lib/i18n';
 import type { Badge, Plan, TrailStep } from '../../lib/chat-head';
@@ -117,8 +117,20 @@ export function TopPin({ className }: { className: string }) {
 // A chat page without the chat head (Rex Agent before the first message) still moves and closes its own window.
 export const OwnWindowButtons = () => (detachedHere && shell() === 'windows' ? <span className="own-win"><TopPin className="ch-icon" />{WIN_BUTTONS}</span> : null);
 
+// A narrow head beside the Babysit pill keeps only the face (styles/babysit.css). "Reconnecting…" stands under the name, so it then takes the row at the top (chat.css, --note-h).
+function useFolded() {
+  const meta = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const node = meta.current; if (!node) return;
+    const look = () => { node.toggleAttribute('data-folded', node.offsetWidth <= 1); };
+    look(); const size = new ResizeObserver(look); size.observe(node);
+    return () => size.disconnect();
+  }, []);
+  return meta;
+}
+
 export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, pill = null, app = null }: ChatHeadProps) {
-  const windowGroup = useWindowGroup();
+  const windowGroup = useWindowGroup(), meta = useFolded();
   const face = <span className="ch-av">{avatar}{badge ? <span className={`ch-badge${badge === 'think' ? ' think' : ''}`} data-kind={badge} title={badgeText || badgeWord(badge)} aria-label={badgeText || badgeWord(badge)}>{ICONS[badge]}</span> : null}</span>;
   const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
   return (
@@ -133,7 +145,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
           {app ? (app.url ? <a className="ch-app" href={app.url} target="_blank" rel="noopener" aria-label={t('Open in Claude app')} title={t('Also open in the Claude app. Click to open it there.')} />
             : <span className="ch-app busy" role="img" aria-label={t('Connecting…')} title={t('Opening in the Claude app…')} />) : null}
         </span>
-        <span className="ch-meta">
+        <span className="ch-meta" ref={meta}>
           {onProfile ? <button type="button" className="ch-name" onClick={onProfile} title={t`Open ${title}'s profile`}>{title}</button> : <span className="ch-name">{title}</span>}
           <Progress plan={plan} trail={trail} sub={sub} working={working} />
           <span className="ch-away" aria-hidden="true">{t('Reconnecting…')}</span>

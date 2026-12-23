@@ -186,3 +186,25 @@ test('a browser window made narrow while the desk is silent has Files in "..." a
   await page.locator('.head-more').click(); await page.locator('[data-item="files"]').click(); await page.locator('section.fw:not(.hidden)').waitFor();
   await view.context.close();
 }));
+
+test('a phone too narrow for the name beside the Babysit pill and Stop has Reconnecting in the row at the top', { skip: needsPage, timeout: 300000 }, () => bench(async desk => {
+  const { store } = desk.app, at = new Date().toISOString();
+  store.put('specialist', 'builder', { ...store.get('specialist', 'builder'), manager: true });
+  for (const [id, name] of [['shop', 'Shop Agent'], ['docs', 'Docs Agent']]) store.put('specialist', id, { id, name, projectSlug: 'demo', purpose: 'Helps the shop.' });
+  store.put('babysit', 'builder', { id: 'builder', on: true, tipSeen: true, agents: ['shop', 'docs'], projects: [], open: [], learning: [], runId: 'agent-chat', since: at, updatedAt: at });
+  const look = page => page.evaluate(() => {
+    const seen = node => { const box = node?.getBoundingClientRect(); return Boolean(box && box.width > 20 && box.height > 8); }, box = selector => document.querySelector(selector).getBoundingClientRect(), line = document.querySelector('.offline'), away = document.querySelector('.ch-away');
+    return { stop: seen(document.querySelector('.ch-stop')), row: seen(line) && line.getBoundingClientRect().top >= 0, under: seen(away) && away.closest('.ch-meta').offsetWidth > 1, clear: box('.offline').bottom <= box('.chat-head .ch-left').top, whole: box('#composer').bottom <= innerHeight };
+  });
+  for (const dark of [true, false]) {
+    const view = await open(desk, { ...PHONE, viewport: { width: 360, height: 780 }, dark, files: false }), { page } = view;
+    await page.locator('.bby-pill').waitFor({ timeout: 20000 }); await view.silent(); await page.waitForTimeout(400);
+    assert.deepEqual(await look(page), { stop: true, row: true, under: false, clear: true, whole: true }, 'said once, in the row');
+    await view.shot(`phone-360-babysit-${dark ? 'dark' : 'light'}`);
+    await page.setViewportSize({ width: 430, height: 780 }); await page.waitForTimeout(400);
+    const wide = await look(page); assert.deepEqual([wide.row, wide.under], [false, true], 'room for the name again: under the name, as before');
+    await page.setViewportSize({ width: 360, height: 780 }); await page.waitForTimeout(400); assert.equal((await look(page)).row, true);
+    await view.answers(); assert.equal(await page.locator('.note-bar').evaluate(el => el.getBoundingClientRect().height), 0, 'no row once the desk answers');
+    await view.context.close();
+  }
+}));
