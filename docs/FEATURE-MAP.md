@@ -220,7 +220,7 @@ From a screenshot to the feature and its code, without searching.
 - **Words on screen:** "Needs you", "in line", "Later", "Undo", "Yes, go ahead", "Looks good", "Both are right", "Write your answer…", "Approve only if the phone shows this same code.", "Your desk is clear".
 - **UI:** `ui/src/components/tasks/inbox.tsx`, `ui/src/components/tasks/desk-asks.tsx`, `ui/src/components/tasks/desk-sheet.tsx`, `ui/src/components/tasks/desk-pictures.tsx`, `ui/src/components/tasks/pages.tsx` (picks inbox, tasks or one task by address).
 - **Server:** `/api/interactions/*`; store `interaction`.
-- **Tests:** `test/new-look-tasks.test.js`, `test/desk-line.test.js`, `test/answer-now-label.test.js`, `test/parked-ask.test.js`.
+- **Tests:** `test/new-look-tasks.test.js`, `test/needs-you-steps.test.js`, `test/needs-you-taps.test.js`, `test/desk-line.test.js`, `test/answer-now-label.test.js`, `test/parked-ask.test.js`.
 - **Shots:** ![desktop](feature-map/needs-you-desktop.png) ![phone](feature-map/needs-you-phone.png)
 
 ### Tasks (`tasks`)
