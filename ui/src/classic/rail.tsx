@@ -73,7 +73,9 @@ export function Rail() {
   // An agent whose clones work says so, unless it works itself; the Working filter shows it too, so rows, filter and the number at the top agree.
   const cloneWords = (agent: any) => { const count = ['busy', 'replying'].includes(agent.status?.state) ? 0 : clonesAtWork(snap, agent.id); return !count ? '' : count === 1 ? t('1 clone working') : t`${count} clones working`; };
   const clonesHere = (agent: any) => specialists.filter(clone => clone.shadowOf === agent.id);
-  const shownAs = (agent: any) => (states.on === 'working' && clonesAtWork(snap, agent.id)) || (states.on === 'waiting' && clonesHere(agent).some(clone => stateOf(clone) === 'waiting')) ? states.on : stateOf(agent);
+  // With a state filter on, an agent shows for itself or for a clone in that state, and only those clones show under it.
+  const clonesShown = (agent: any) => clonesHere(agent).filter(clone => !states.on || stateOf(clone) === states.on);
+  const shownAs = (agent: any) => states.on && clonesShown(agent).length ? states.on : stateOf(agent);
   // At rest itself while a clone works: full colour, no moon, no gray dot.
   const awake = (agent: any) => !stopped(agent) && (agent.status?.state || 'idle') === 'idle' && clonesAtWork(snap, agent.id) > 0;
   const dotOf = (agent: any) => awake(agent) ? '' : agentTone(agent, stopped(agent));
@@ -154,7 +156,7 @@ export function Rail() {
       live: (agent.device && state === 'offline') || awake(agent) ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `${t('Folder')}: ${agent.projectPath}`].filter(Boolean).join(' · '),
       badge: agent.runId ? unread(`run:${agent.runId}`) : 0, isStopped, active: Boolean(agent.runId && agent.runId === current) || (path === '/specialist' && pageId === agent.id),
     });
-    const clones = clonesHere(agent);
+    const clones = clonesShown(agent);
     return clones.length ? <div className="cl-tree">{rowItem}{cloneLines(clones)}</div> : rowItem;
   };
 
@@ -170,10 +172,10 @@ export function Rail() {
     return { pinned, grouped, away, teams: [...teams].sort(([left], [right]) => Number(left === '') - Number(right === '') || teamName(left).localeCompare(teamName(right))) };
   }, [snap.sidebar, agents]);
 
-  const clonesCount = specialists.filter(item => item.shadowOf && ['busy', 'replying', 'waiting'].includes(item.status?.state || '')).length;
+  const clonesCount = specialists.filter(item => item.shadowOf).length;
   const list = (rows: any[], pinned = false) => <div className="drag-list" data-list="agents">{rows.map(agent => row('agents', agent, agentRow(agent), pinned, shownAs(agent)))}</div>;
   const anyShown = !filtering || agents.some(agent => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || shownAs(agent) === states.on); });
-  const chip = (state: string, label: string) => { const count = state === 'working' ? workingCount(snap) : agents.flatMap(agent => state === 'waiting' ? [agent, ...clonesHere(agent)] : [agent]).filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
+  const chip = (state: string, label: string) => { const count = state === 'working' ? workingCount(snap) : agents.flatMap(agent => [agent, ...clonesHere(agent)]).filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
   const tool = (name: 'search' | 'states', icon: ReactNode, label: string, isOpen: boolean, on: boolean) => <button type="button" className={`sec-tool${isOpen ? ' open' : ''}${on ? ' on' : ''}`} onClick={() => name === 'search' ? setSearch({ open: !search.open, text: search.open ? '' : search.text }) : setStates({ open: !states.open, on: states.open ? '' : states.on })} title={label} aria-label={label} aria-expanded={isOpen}>{icon}</button>;
   const groupsCount = (snap.sidebar?.groups || []).length;
 
@@ -219,7 +221,7 @@ export function Rail() {
       const run = runs.find(item => item.id === agent.runId);
       const node = phoneRow('specialist', agent.id, <WithDot dot={dotOf(agent)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, agent.name,
             [stopped(agent) ? t('Stopped') : agent.status?.state === 'idle' && cloneWords(agent) ? '' : statusText(agent.status?.label) || t('Idle'), cloneWords(agent), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unread(`run:${agent.runId}`) : 0, shownAs(agent));
-      const clones = clonesHere(agent);
+      const clones = clonesShown(agent);
       return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', node: clones.length && !node.props.hidden ? <div key={`tree:${agent.id}`} className="cl-tree">{node}{cloneLines(clones)}</div> : node };
     };
     for (const agent of agents) if (!placed.has(agent.id)) rows.push(agentRow(agent));
@@ -230,7 +232,7 @@ export function Rail() {
     rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));
     return <div className="m-chats">
       {phoneRow('main', '', <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, t('Rex Agent'), main ? stateLabel(main) : t('Your helper for everything'), main?.updatedAt || '', unread('main:'), mainAtWork(snap) ? 'working' : '')}
-      {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones()}>{t('Stop all clones')}</button></div> : null}
+      {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones(clonesCount)}>{t('Stop all clones')}</button></div> : null}
       {agents.length ? <div className="group-new-row"><button type="button" className="group-new" data-action="group-new"><span>{FOLDER}</span><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div> : null}
       {grouped}{grouped.length && rows.length ? <p className="sub-sec m-rest-head">{t('Other chats')}</p> : null}
       {rows.map(item => item.node)}
@@ -277,7 +279,7 @@ export function Rail() {
           {plus('agents', t('New agent'))}
         </>, <>
           {states.open || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}
-          {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones()}>{t('Stop all clones')}</button></div> : null}
+          {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopAllClones(clonesCount)}>{t('Stop all clones')}</button></div> : null}
           {agents.length ? <>
             <div className="group-new-row"><button type="button" className="group-new" data-action="group-new"><span>{FOLDER}</span><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div>
             {search.open || search.text ? <label className="rail-filter"><span>{SEARCH_ICON}</span><input type="search" autoFocus value={search.text} onChange={event => setSearch({ open: true, text: event.target.value })} onKeyDown={event => { if (event.key === 'Escape') setSearch({ open: false, text: '' }); }} placeholder={t('Filter agents or projects')} aria-label={t('Filter agents or projects')} /></label> : null}

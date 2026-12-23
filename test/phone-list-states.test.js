@@ -12,7 +12,8 @@ test('a room row and room view show typing only from member.writing, never from 
   }
 });
 
-test('the clones bar counts only clones that are working, not idle ones left from another computer', () => {
+test('the clones bar counts every clone with a line, which is also what Stop all clones stops', () => {
   const code = read('ui/src/classic/rail.tsx');
-  assert.match(code, /const clonesCount = specialists\.filter\(item => item\.shadowOf && \['busy', 'replying', 'waiting'\]\.includes\(item\.status\?\.state \|\| ''\)\)\.length;/);
+  assert.match(code, /const clonesCount = specialists\.filter\(item => item\.shadowOf\)\.length;/);
+  assert.equal(code.match(/stopAllClones\(clonesCount\)/g)?.length, 2, 'the computer and the phone list');
 });

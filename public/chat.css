@@ -3359,8 +3359,8 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .cl-line:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .cl-line:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .cl-word{flex:none;color:var(--muted)}.cl-task{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cl-needs{flex:none;color:color-mix(in srgb,var(--warn) 62%,var(--ink));font-size:12px}
-.drag-row:has(.cl-tree) .pin-btn{top:20px}.sec-body>.rail-states{margin-top:2px}
+.cl-needs,.cl-rest{flex:none;color:color-mix(in srgb,var(--warn) 62%,var(--ink));font-size:12px}.cl-rest{color:var(--muted)}
+.drag-row:has(.cl-tree) .pin-btn{top:20px}.rail .drag-row:is(:hover,:focus-within,.pinned) .item{padding-right:34px}.sec-body>.rail-states{margin-top:2px}
 .mini{position:relative;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:none;display:grid;place-items:center;cursor:pointer}
 .mini .av{width:22px;height:22px;font-size:9px}
 .mini.on::before{content:"";position:absolute;inset:-1px;border-radius:50%;border:2px solid var(--accent);border-right-color:transparent;animation:mini-ring 1s linear infinite}
@@ -3368,7 +3368,7 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .mini.ask::before{content:"";position:absolute;inset:-1px;border-radius:50%;border:2px solid var(--warn)}
 .cl-line .mini{flex:none;width:20px;height:20px;cursor:inherit}.cl-line .mini .av{width:16px;height:16px;font-size:7px}
 @media (max-width:760px){.cl-tree{--cl-x:40px}.cl-line{min-height:44px;gap:10px;padding-right:14px;padding-left:calc(var(--cl-x) + 18px);border-radius:0;font-size:14.5px}
-  .cl-line .mini{width:26px;height:26px}.cl-line .mini .av{width:22px;height:22px}.cl-needs{font-size:13.5px}}
+  .cl-line .mini{width:26px;height:26px}.cl-line .mini .av{width:22px;height:22px}.cl-needs,.cl-rest{font-size:13.5px}}
 @keyframes mini-ring{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.mini.on::before{animation:none}}
 .sc-guide{max-width:520px}.sc-guide-h{font-size:15px}.sc-guide ol{margin:10px 0 14px;padding-left:20px}.sc-guide li{margin:6px 0}.sc-guide-foot{justify-content:flex-end;gap:8px}
