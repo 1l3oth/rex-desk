@@ -153,3 +153,13 @@ test('a turn that loses its link and then reaches the usage limit waits for the 
     assert.equal(turns(), 1); assert.ok(store.get('run', run.id).resumeAt);
   } finally { await desk.shutdown(); store.close(); }
 });
+
+test('an agent that gives up after one refused step is carried on too, and only its real answer goes to Telegram', async () => {
+  const { store, desk, log, turns } = await deskWith([{ refuse: true, steps: 1 }, {}]);
+  try {
+    desk.telegram = telegramOf(store);
+    const run = await desk.startMain({ prompt: 'push the fix', telegram: fromTelegram });
+    await waitFor(() => turns() === 2 && store.get('run', run.id).state === 'finished' && !desk.live.size, 'the carried-on turn');
+    assert.deepEqual(lines(log, 'ran'), ['ran step 1', 'ran step 2']); assert.deepEqual(desk.telegram.sent, [['42', 'All done.']]);
+  } finally { await desk.shutdown(); store.close(); }
+});

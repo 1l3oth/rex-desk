@@ -312,11 +312,7 @@ export class ClaudeRunner {
         await (this.endTree || endProcessTree)(this.childPid);
         break;
       }
-      if (this.linkRefused >= LINK_LOST_AFTER) {
-        this.event('link-lost', { count: this.linkRefused });
-        await (this.endTree || endProcessTree)(this.childPid);
-        return { status: 'completed', linkLost: true };
-      }
+      if (this.linkRefused >= LINK_LOST_AFTER) return this.loseLink();
       if (message.type === 'assistant' && !message.parent_tool_use_id) answered = true;
       if (message.type === 'result' && !remote && !answered && !message.is_error && !message.num_turns && !String(message.result || '').trim()) { skipped = message; this.rest(); if (/^\s*\/compact\b/.test(String(prompt))) this.endInput(); continue; }
       if (message.type === 'result') {
@@ -328,6 +324,8 @@ export class ClaudeRunner {
         this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
         if (signedOut) throw new Error(`Claude Code profile ${env.CLAUDE_CONFIG_DIR || '~/.claude'} is not signed in. Open Setup, choose a signed-in Claude Code profile, then continue this run.`);
         if (message.is_error && !remote) throw new Error(message.errors?.join('\n') || message.result || `Claude ended with ${message.subtype}.`);
+        // The agent gave up after one refused step: that step never ran, so its reply is not the end of the work.
+        if (!remote && this.linkRefused) return this.loseLink();
         if (!remote) { this.afterReply = true; this.rest(); }
         if (!remote && !this.agentsWorking()) break;
       }
@@ -347,6 +345,11 @@ export class ClaudeRunner {
       else yield { type: 'user', message: { role: 'user', content: [{ type: 'text', text: String(prompt) }] }, parent_tool_use_id: null };
       await over;
     })();
+  }
+  async loseLink() {
+    this.event('link-lost', { count: this.linkRefused });
+    await (this.endTree || endProcessTree)(this.childPid);
+    return { status: 'completed', linkLost: true };
   }
   keepInput() { clearTimeout(this.inputTimer); this.inputTimer = null; }
   // Between a result and the next thing Claude does. Only then may the input close, which lets Claude Code end by itself when nothing follows.
