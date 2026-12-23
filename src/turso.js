@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { mergeCopy, sharedPart } from './schedule-merge.js';
 import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.js';
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
@@ -173,7 +174,7 @@ export class TursoSync {
     const drop = (kind, id) => { removed += 1; this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); if (SHARED.has(kind)) this.enqueue('DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=? AND id=?', [this.workspace, kind, id]); };
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     this.store.transaction(() => {
-      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg']) for (const item of this.store.list(kind)) if (item.agentId === agentId) drop(kind, item.id);
+      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone']) for (const item of this.store.list(kind)) if (item.agentId === agentId) drop(kind, item.id);
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) drop(kind, item.id);
       for (const run of runs) {
         drop('run', run.id); this.enqueue('DELETE FROM rex_events WHERE workspace=? AND run_id=?', [this.workspace, run.id]);
@@ -219,7 +220,7 @@ export class TursoSync {
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     this.store.transaction(() => {
       for (const run of runs) { this.record('run', run.id, run); sent += 1; for (const row of this.store.db.prepare('SELECT * FROM events WHERE run_id=? ORDER BY sequence').all(run.id)) this.event(row); }
-      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg']) for (const item of this.store.list(kind)) if (item.agentId === agentId) { this.record(kind, item.id, item); sent += 1; }
+      for (const kind of ['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone']) for (const item of this.store.list(kind)) if (item.agentId === agentId) { this.record(kind, item.id, item); sent += 1; }
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) { this.record(kind, item.id, item); sent += 1; }
     });
     this.schedule(); void this.files.run?.(); return { sent };
@@ -351,6 +352,21 @@ export class TursoSync {
       after = Number(page.rows.at(-1).sequence);
     }
   }
+  // Schedules change on both computers, so the two copies are put together instead of the cloud's taking the place of the one here.
+  takeSchedules(rows, local) {
+    const db = this.store.db, put = db.prepare("INSERT INTO records(kind,id,value) VALUES('schedmsg',?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value"), drop = db.prepare("DELETE FROM records WHERE kind='schedmsg' AND id=?"), off = [];
+    const removed = new Set(db.prepare("SELECT id FROM records WHERE kind='schedgone'").all().map(row => row.id));
+    for (const row of rows) {
+      const cloud = JSON.parse(row.value), kept = local.get(`schedmsg\u0000${row.id}`), here = kept && JSON.parse(kept.value);
+      if (removed.has(row.id)) { drop.run(row.id); this.remove('schedmsg', row.id); continue; }
+      if (this.store.isPrivate('schedmsg', here || cloud)) continue;
+      const made = mergeCopy(here, cloud), value = JSON.stringify(made.item);
+      if (value !== kept?.value) put.run(row.id, value);
+      if (made.send) this.record('schedmsg', row.id, made.item);
+      if (made.off) off.push(made.item);
+    }
+    return off;
+  }
   async pullLatest({ live = new Set() } = {}) {
     doing('cloud sync: catching up at start');
     await this.flush();
@@ -364,7 +380,8 @@ export class TursoSync {
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
     // The same two rules as in applyRemote: vault copies taken out here stay out, and one that must stay here is not dropped.
     const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
-    const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row));
+    const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row) && row.kind !== 'schedmsg');
+    let off = [];
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
       for (const row of changed) put.run(row.kind, row.id, row.value);
@@ -375,8 +392,10 @@ export class TursoSync {
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
       for (const row of gone) drop.run(row.kind, row.id);
       this.store.privateAgents = null;
+      off = this.takeSchedules(remote.filter(row => row.kind === 'schedmsg'), local);
     });
-    this.store.rewritten();
+    this.store.rewritten(); this.schedule();
+    if (off.length) this.onSchedulesOff?.(off);
     const records = { rows: remote }, events = { rows: arrived };
     this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token'));
     const alive = pid => { if (!pid) return false; try { process.kill(Number(pid), 0); return true; } catch { return false; } };
@@ -396,7 +415,7 @@ export class TursoSync {
     this.store.transaction(() => {
       this.queue.clear(this.connection.url);
       const insert = this.store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
-      for (const row of records.rows) insert.run(row.kind, row.id, row.value);
+      for (const row of records.rows) insert.run(row.kind, row.id, row.kind === 'schedmsg' ? JSON.stringify(sharedPart(JSON.parse(row.value))) : row.value);
       const event = this.store.db.prepare('INSERT OR REPLACE INTO events(sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?)');
       this.store.db.exec("DELETE FROM records WHERE kind='chatlinks'");
       for (const row of events.rows) event.run(Number(row.sequence), row.run_id, row.kind, Number(row.visible), row.value, row.created_at);

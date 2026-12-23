@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 import { latestLocalMain } from './store.js';
+import { isOnce, stampSchedule } from './schedule-merge.js';
 import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
 
 const LATE_MS = 5 * 60000, OLD_MS = 86400000;
@@ -45,7 +46,6 @@ function scheduleInput(input = {}, from = new Date()) {
   return { repeat: 'custom', rule: { freq: input.freq, every: input.every ?? 1, times: input.times?.length ? input.times : [input.time], window: input.between, days: input.days, month, date: input.date, start: input.start, end }, workHours: input.workHours === true };
 }
 
-const isOnce = item => (item.rule ? item.rule.freq : item.repeat || 'once') === 'once';
 const waiting = item => { const why = item.on && WAITING[item.held]; return why ? { waiting: `It is due and waits ${why}.` } : {}; };
 const localTime = (item, options) => new Date(item.nextAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: item.rule?.tz, ...options });
 const setterOf = (input, agentId) => input.by === 'agent' && input.setBy?.id && input.setBy.id !== agentId ? { id: String(input.setBy.id), name: String(input.setBy.name || '').slice(0, 80) } : null;
@@ -53,6 +53,8 @@ const setterOf = (input, agentId) => input.by === 'agent' && input.setBy?.id && 
 export class Schedules {
   constructor(store, desk) { this.store = store; this.desk = desk; }
   list(agentId = '') { return this.store.list('schedmsg').filter(item => !agentId || item.agentId === agentId).sort((left, right) => String(left.nextAt).localeCompare(String(right.nextAt))); }
+  // Every change is stamped, so two copies can be put together later: a change of the settings, or (due) the time that was sent or given up.
+  save(item, due = '') { return this.store.put('schedmsg', item.id, stampSchedule(item, this.store.stamp(), { before: this.store.get('schedmsg', item.id), due })); }
   create(agentId, input = {}, from = new Date()) {
     if (agentId === 'main') this.desk.specialists.ensureMain(); this.desk.specialists.get(agentId);
     const { text, by = '' } = input, body = String(text || '').trim().slice(0, 4000);
@@ -62,9 +64,7 @@ export class Schedules {
     const next = soonest(rule, nextAt(rule, from.getTime(), 0), from, 0, by === 'agent');
     if (!next || next <= from) throw new Error('That time has already passed.');
     if (by === 'agent') this.guard(agentId, rule, next, from, setBy);
-    const saved = { ...item, nextAt: next.toISOString() };
-    this.store.put('schedmsg', saved.id, saved);
-    return saved;
+    return this.save({ ...item, nextAt: next.toISOString() });
   }
   // A schedule sent over from another computer: the agent here is told once in its own chat, as on the setter's computer.
   createHere(agentId, input = {}) { const made = this.create(agentId, input); if (made.by === 'agent') this.proof(this.desk.specialists.get(agentId), made, made.setBy); return made; }
@@ -111,7 +111,7 @@ export class Schedules {
     if (agent) this.guard(item.agentId, rule, next, from, setBy, item.id);
     const { error, tries, rounds, failing, retryAt, told, held, missed, by, setBy: _author, ...rest } = item;
     const updated = { ...rest, ...(agent ? { by: 'agent' } : {}), ...(setBy ? { setBy } : {}), text: body, ...this.shape(rule, input), sent, on: true, nextAt: next.toISOString(), updatedAt: from.toISOString() };
-    this.store.put('schedmsg', id, updated); return updated;
+    return this.save(updated);
   }
   // desk_schedule: an agent sets, lists, edits, pauses and removes schedules for itself, or for another agent it may manage.
   async forAgent(caller, target, input = {}, from = new Date(), fromRun = '') {
@@ -134,7 +134,7 @@ export class Schedules {
     if (input.action === 'edit') return shown(remote ? await call('PUT', `/api/schedules/${item.id}`, plan) : this.update(item.id, plan, from));
     throw new Error('Pick an action: create, list, edit, pause, resume or remove.');
   }
-  remove(id) { const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.'); this.desk.forgetDelivery(item.pending?.delivery); this.store.delete('schedmsg', id); return { removed: true }; }
+  remove(id) { const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.'); this.desk.forgetDelivery(item.pending?.delivery); this.store.transaction(() => { this.store.put('schedgone', id, { id, agentId: item.agentId, at: new Date().toISOString() }); this.store.delete('schedmsg', id); }); return { removed: true }; }
   toggle(id, on, by = '') {
     const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.');
     if (on && !item.on && by === 'agent' && item.by === 'agent') this.cap(item.agentId, item.setBy, item.id);
@@ -143,7 +143,7 @@ export class Schedules {
     if (on && (!next || next <= now)) throw new Error('That time has already passed. Pick a new time.');
     const { tries, rounds, failing, retryAt, told, held, ...rest } = item;
     const updated = { ...rest, on: Boolean(on) && Boolean(next), ...(next ? { nextAt: next.toISOString() } : {}) };
-    this.store.put('schedmsg', id, updated); return updated;
+    return this.save(updated);
   }
   // Every computer can have a copy of a schedule. Only the one the agent works on uses its copy; here it is not touched at all.
   ours(item) { return item.agentId === 'main' || this.desk.peers?.owns?.(item.agentId) !== false; }
@@ -161,7 +161,7 @@ export class Schedules {
     const last = at.getTime() - OLD_MS; let open = Date.parse(item.nextAt); if (!isOnce(item) || open >= last) return false;
     if (item.workHours !== false && hours?.on) for (const week = open + 7 * OLD_MS; open < week && !inHours(hours, new Date(open)); open += 5 * 60000) if (open >= last) return false;
     const { held, retryAt, ...rest } = item;
-    this.store.put('schedmsg', item.id, { ...rest, on: false }); this.say(item, 'did not start: its time was more than a day ago. Set it again if it still matters.'); return true;
+    this.save({ ...rest, on: false }, item.nextAt); this.say(item, 'did not start: its time was more than a day ago. Set it again if it still matters.'); return true;
   }
   prompt(item) {
     const from = item.setBy ? `Scheduled message ${item.setBy.name || 'another agent'} set for you` : item.by === 'agent' ? 'Scheduled message you set for yourself' : 'Scheduled message from the person';
@@ -236,7 +236,7 @@ export class Schedules {
     const sent = (Number(current.sent) || 0) + 1, from = Math.max(at.getTime(), this.clock?.getTime() ?? Date.now());
     const next = current.repeat === 'once' && !current.rule ? null : nextAt(ruleOf(current, at), from, sent);
     const { error, tries, rounds, failing, retryAt, told, pending, held, missed, ...rest } = current;
-    this.store.put('schedmsg', id, { ...rest, ...(pending?.late ? { missed: pending.late } : {}), sent, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt });
+    this.save({ ...rest, ...(pending?.late ? { missed: pending.late } : {}), sent, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt }, current.nextAt);
   }
   failed(id, error) {
     const current = this.store.get('schedmsg', id); if (!current) return;
@@ -252,7 +252,7 @@ export class Schedules {
       return;
     }
     const off = !next || (rounds + 1 >= ROUNDS && clock.getTime() - Date.parse(failing) >= FAILING_MS);
-    this.store.put('schedmsg', id, { ...rest, tries: 0, rounds: off ? 0 : rounds + 1, failing: off ? undefined : failing, on: on && !off, error: why, nextAt: next ? next.toISOString() : current.nextAt });
+    this.save({ ...rest, tries: 0, rounds: off ? 0 : rounds + 1, failing: off ? undefined : failing, on: on && !off, error: why, nextAt: next ? next.toISOString() : current.nextAt }, current.nextAt);
     if (on && off) this.say(current, next ? `did not start ${rounds + 1} times in a row, so this schedule is off now: ${reason}. Turn it on again when that is solved.` : `did not start: ${reason}. Set it again if it still matters.`);
   }
 }
