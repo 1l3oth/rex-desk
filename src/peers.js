@@ -487,7 +487,7 @@ export class Peers {
     }
     this.copied.set(runId, hash);
     return this.shareFiles(runId, async () => {
-      await this.sharePictures(events, run.specialistId);
+      await this.sharePictures(events, run.specialistId, runId);
       const was = this.store.get('copymark', runId), files = await this.shareEvidence(runId, run.specialistId, listed, was?.files || {});
       if (!files || !this.stillCopies(runId)) return;
       if (was?.key !== key || was?.hash !== hash || JSON.stringify(was?.files || {}) !== JSON.stringify(files)) this.store.put('copymark', runId, { id: runId, key, hash, files });
@@ -508,7 +508,7 @@ export class Peers {
   stillCopies(runId) { return !this.stopped && !this.store.closed && this.copies(this.store.get('run', runId)); }
   // Looked at and read off this thread: on a busy disk each file is a wait, and a chat can hold hundreds.
   async fileSize(file) { try { const found = await stat(file); return found.isFile() ? found.size : null; } catch { return null; } }
-  async shareFile(id, file, size, record, wanted = () => !this.stopped && !this.store.closed) {
+  async shareFile(id, file, size, record, wanted = () => !this.store.closed) {
     const has = () => this.store.field('chatfile', id, 'size') === size;
     if (!wanted() || has()) return;
     const data = (await readFile(file)).toString('base64');
@@ -516,14 +516,20 @@ export class Peers {
     this.store.put('chatfile', id, { id, ...record, size, data, at: now() });
     this.unmoved = (this.unmoved || 0) + size;
   }
-  async sharePictures(events, agentId = '') {
+  // Many big writes in a row wait here for the database log to be moved.
+  async logMoved() { if (this.unmoved > MOVE_BYTES) { this.unmoved = 0; await this.store.mover?.moved(); } }
+  // runId: a look at a whole chat, which ends when the chat goes. A message being sent has none and does not wait for the log.
+  async sharePictures(events, agentId = '', runId = '') {
+    const wanted = runId ? () => this.stillCopies(runId) : undefined;
     const uploads = path.resolve(this.store.media('uploads')).toLowerCase();
     for (const event of events) {
       for (const match of String(event.text || '').matchAll(/^- (.+)$/gm)) {
         const file = path.resolve(match[1].trim());
         if (!file.toLowerCase().startsWith(uploads + path.sep)) continue;
-        const size = await this.fileSize(file); if (size === null || size > PICTURE_BYTES) continue;
-        await this.shareFile(chatFileId(file), file, size, { path: file, name: path.basename(file), agentId });
+        const size = await this.fileSize(file); if (wanted && !wanted()) return;
+        if (size === null || size > PICTURE_BYTES) continue;
+        await this.shareFile(chatFileId(file), file, size, { path: file, name: path.basename(file), agentId }, wanted);
+        if (runId) await this.logMoved();
       }
     }
   }
@@ -592,7 +598,7 @@ export class Peers {
       if (size === null || size > PICTURE_BYTES) continue;
       const id = evidenceId(runId, artifact.file); files[id] = size;
       if (known[id] !== size) await this.shareFile(id, file, size, { path: `evidence:${runId}/${artifact.file}`, name: path.basename(artifact.file), agentId }, () => this.stillCopies(runId));
-      if (this.unmoved > MOVE_BYTES) { this.unmoved = 0; await this.store.mover?.moved(); }
+      await this.logMoved();
     }
     return files;
   }

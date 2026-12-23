@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { createApp } from '../src/server.js';
-import { evidenceId } from '../src/peers.js';
+import { Desk } from '../src/coordinator.js';
+import { chatFileId, evidenceId } from '../src/peers.js';
+import { Store } from '../src/store.js';
 import { quietRunner, testFolder } from './test-desk.js';
 
 const RUN = 'e1303000-1b2c-4d3e-8f90-a1b2c3d4e5f6', LOOK_MS = 15, READ_MS = 60, OLD = 100, FRESH = 30;
@@ -37,6 +39,12 @@ async function painter(t, label) {
   const share = (name, bytes) => { fs.writeFileSync(path.join(folder, name), bytes); store.put('artifact', name, { id: name, runId: RUN, file: name, title: name, type: 'image/png', createdAt: new Date().toISOString() }); };
   const stored = [], copies = []; store.on('change', event => { if (event.kind === 'chatfile') stored.push(event.id); if (event.kind === 'chatcopy') copies.push(event.id); });
   return { store, desk, peers: desk.peers, folder, share, stored, copies };
+}
+
+const UPLOAD = '3f6aa13b-910c-4871-a64a-af4c48269fff';
+function attach(store, count, bytes) {
+  const folder = path.join(path.resolve(store.media('uploads')), UPLOAD); fs.mkdirSync(folder, { recursive: true });
+  return ['Look', ...Array.from({ length: count }, (_, n) => { const file = path.join(folder, `shot-${n}.png`); fs.writeFileSync(file, bytes(n)); return `- ${file}`; })].join('\n');
 }
 
 test('the desk keeps answering while the files of a chat are shared, and no file is stored twice', { timeout: 120000 }, async t => {
@@ -81,4 +89,35 @@ test('big new files wait for the database log to be moved, so it never grows unt
   for (let n = 0; n < 4; n++) share(`big-${n}.png`, Buffer.alloc(600 * 1024, n + 1));
   await peers.copyChat(RUN);
   assert.deepEqual(at, [2, 4]);
+  store.event(RUN, 'human-message', { text: attach(store, 3, n => Buffer.alloc(600 * 1024, n + 1)) }, true);
+  await peers.copyChat(RUN);
+  assert.equal(stored.length, 7); assert.deepEqual(at, [2, 4, 6], 'attached pictures wait too');
+});
+
+test('attached pictures are no longer stored once their chat is gone', async t => {
+  const { store, peers, stored } = await painter(t, 'share-gone');
+  store.event(RUN, 'human-message', { text: attach(store, 4, n => Buffer.from(`shot ${n}`)) }, true);
+  const normal = slowDisk(path.resolve(store.media('uploads')));
+  try {
+    const look = peers.copyChat(RUN); while (!stored.length) await new Promise(resolve => setTimeout(resolve, 5));
+    store.delete('run', RUN); await look;
+    assert.equal(stored.length, 1);
+  } finally { normal(); }
+});
+
+test('a group message is saved only once its files are, so a quit in between never leaves it without them', async t => {
+  const { dir, remove } = testFolder('share-room'), folder = path.join(dir, 'home'); let store = new Store(folder);
+  const desk = new Desk(store, { root: dir, memoryDirectory: path.join(dir, 'memory'), runnerFactory: quietRunner }), room = desk.rooms.create('Team');
+  const text = attach(store, 1, () => Buffer.from('shot')), id = chatFileId(text.split('- ')[1]), normal = slowDisk(path.resolve(store.media('uploads')));
+  t.after(() => { normal(); store.close(); remove(); });
+  const saved = []; store.on('change', event => { if (['chatfile', 'roommsg'].includes(event.kind)) saved.push(event.kind); });
+  await desk.rooms.post(room.id, { text, to: ['you'] });
+  assert.deepEqual(saved, ['chatfile', 'roommsg'], 'the file first');
+
+  store.delete('chatfile', id); const before = store.list('roommsg').length;
+  const cut = desk.rooms.post(room.id, { text, to: ['you'] }).catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, LOOK_MS + 5)); // the file is being read
+  desk.peers.stop(); store.close(); await cut;
+  store = new Store(folder);
+  assert.equal(store.list('roommsg').length, before, 'no message without its file'); assert.equal(store.get('chatfile', id), undefined);
 });
