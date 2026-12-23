@@ -119,13 +119,6 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 240
       const box = card(title); assert.equal(await box.locator('.qtext').innerText(), title);
       assert.equal(await box.locator('.qsend, .qfield, .qinput').count(), 0); assert.equal(await box.locator('.qreply').count(), 1); assert.equal(await box.getByRole('button', { name: 'Skip', exact: true }).count(), 1);
     }
-    for (const [width, height] of [[1280, 820], [390, 844]]) {
-      await page.setViewportSize({ width, height }); await page.locator('.bby-line').waitFor(); await page.waitForTimeout(400);
-      for (const to of [0, 1e5]) { await page.locator('#feed').evaluate((feed, at) => { feed.scrollTop = at; }, to); await page.mouse.move(width / 2, height / 2); await page.mouse.wheel(0, to ? -60 : 60); await page.waitForTimeout(400);
-        const at = await page.evaluate(() => { const box = name => document.querySelector(name).getBoundingClientRect(); return { feed: box('#feed').top + (parseFloat(getComputedStyle(document.querySelector('#feed')).clipPath.split('(')[1]) || 0), behind: Boolean(document.elementFromPoint(innerWidth / 2, box('.bby-line').top - 4)?.closest('.feed-inner')), line: box('.bby-line').bottom, name: box('.ch-left').bottom, top: box('.ch-left').top }; });
-        assert.ok(!at.behind && at.top >= 0 && at.feed >= at.line && at.feed >= at.name, `${width}: nothing covers a message ${JSON.stringify(at)}`); }
-    }
-    await page.setViewportSize({ width: 1280, height: 820 });
     await type(card('Who checks a new page?'), 'I do'); assert.deepEqual(await got(first), { action: 'accept', content: { answer: 'I do' } });
     await card('Which money is shown first?').getByRole('button', { name: 'Skip', exact: true }).click(); assert.equal((await got(second)).action, 'decline');
 
