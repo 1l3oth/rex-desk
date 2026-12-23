@@ -49,11 +49,30 @@ function WholeLine({ snap, line, bring }: { snap: Snapshot; line: Entry[]; bring
   );
 }
 
+// A long answer is cut to the letters that fit and three dots, right before the comma: CSS would leave a gap there.
+function Cut({ text }: { text: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const span = box.current; if (!span) return;
+    const letters = [...new Intl.Segmenter().segment(text)].map(part => part.segment);
+    const fit = () => {
+      const words = span.firstChild as Text, fits = () => span.scrollWidth <= span.clientWidth;
+      words.data = text; if (fits()) return;
+      let low = 0, high = letters.length;
+      while (low < high) { const middle = Math.ceil((low + high) / 2); words.data = `${letters.slice(0, middle).join('').trimEnd()}…`; if (fits()) low = middle; else high = middle - 1; }
+      words.data = `${letters.slice(0, low).join('').trimEnd()}…`;
+    };
+    fit(); addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
+  }, [text]);
+  return <span ref={box} className="long">{text}</span>;
+}
+
 function Undo() {
   const { who, about, said, canUndo } = useHeld();
   // When the line is too long, a long answer is cut; a short one ("No") stays whole and a very long name is cut instead.
   const [before, after] = said ? t`${'\n'}, sent to ${who}.`.split('\n') : ['', t`Sent to ${who}.`];
-  return <span className="yd-undo" role="status">{who ? <><span>{about ? <b>{about}</b> : null}<small>{said ? <span className={said.length > 14 ? 'long' : 'short'}>{before}{said}</span> : null}<span>{after}</span></small></span>{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
+  return <span className="yd-undo" role="status">{who ? <><span>{about ? <b>{about}</b> : null}<small>{said ? (said.length > 14 ? <Cut text={before + said} /> : <span className="short">{before}{said}</span>) : null}<span>{after}</span></small></span>{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
 }
 
 type Box = { width: number; height: number; top: number };
@@ -87,10 +106,8 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   const settled = snap && settledId ? settledEntry(snap, settledId) : null, front = settled || line[0];
   const pickedSettled = Boolean(snap && picked && !all.some(entry => entry.id === picked) && settledEntry(snap, picked));
 
-  // The pill at the top names whoever stands in front here, never someone else in line.
-  const frontId = front?.id || '', waiting = line.length;
-  useEffect(() => { set({ front: frontId, atDesk: waiting }); }, [frontId, waiting, set]);
-  useEffect(() => () => set({ front: '', atDesk: null }), [set]);
+  // The pill at the top stays away while the page is open. Before the first paint, so it never flashes over the title.
+  useLayoutEffect(() => { set({ atDesk: true }); return () => set({ atDesk: false }); }, [set]);
   const signature = names.join('\n');
   useEffect(() => { if (snap && signature !== order.join('\n')) set({ line: signature ? signature.split('\n') : [] }); }, [snap, signature, order, set]);
   // A link that names a question (a chat in its own window sends one) picks it; the island's Open and a notification do the same. One already answered shows its outcome.

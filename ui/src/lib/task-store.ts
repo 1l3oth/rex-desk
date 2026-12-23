@@ -18,9 +18,8 @@ type TaskUi = {
   syncing: string;
   /** Needs you: the line at the desk, the one in front first. */
   line: string[];
-  /** While the page is open: whose question is on it, and how many stand in line (null: closed). */
-  front: string;
-  atDesk: number | null;
+  /** The Needs you page is open. */
+  atDesk: boolean;
   picked: string;
   nyOpen: boolean;
   setView: (view: TaskView) => void;
@@ -42,8 +41,7 @@ export const useTaskUi = create<TaskUi>(set => ({
   addProject: '',
   syncing: '',
   line: [],
-  front: '',
-  atDesk: null,
+  atDesk: false,
   picked: '',
   nyOpen: false,
   setView: view => { keep('rex-tasks-view', view); set({ view }); },

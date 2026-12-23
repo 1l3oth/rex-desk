@@ -215,8 +215,38 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-crowd, .yd-edge { display: none; }
   .yd-say, .yd-in:has(.yd-warn button) .yd-say { max-height: 120px; margin: 0; padding: 12px 24px 6px; }
   .yd-say h2, .yd-say h2.mid { font-size: 18px; }
-  .yd-on { padding: 4px 24px 12px; }
+  .yd-on { padding: 4px 24px 12px; gap: 8px; scroll-padding-bottom: 108px; }
   .yd-main { flex-shrink: 0; }
+  .yd-big { min-height: 92px; }
+  /* Yes, No and Later are always in view: only what stands above them scrolls. */
+  .yd-row { position: sticky; bottom: -12px; z-index: 1; margin-bottom: -12px; padding-bottom: 12px; background: var(--yd-wood); }
+}
+@container yd (max-width: 639.98px) and (max-height: 460px) {
+  .yd-say, .yd-in:has(.yd-warn button) .yd-say { padding-inline: 16px; }
+  .yd-on { padding-inline: 16px; }
+  .yd-main:not(.with-paper) { min-height: auto; }
+  .yd-tiles:not(.many, .one):not(:has(.long)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Yes and No stand above a command or picture that does not fit with them; it scrolls. */
+  .yd-main.with-paper { flex: none; }
+  .yd-main.with-paper .yd-tiles { order: -1; }
+  .yd-row:not(:has(> .btn, > .yd-lead)) { flex-wrap: nowrap; }
+  .yd-row:not(:has(> .btn, > .yd-lead)) > .yd-write { flex-basis: 0; order: 0; }
+  .yd-lead, .yd-tail { gap: 0; }
+  .yd-quiet, .yd-tail .yd-back { min-width: 0; padding: 0 6px; }
+  .yd-lead > .btn { padding: 0 10px; }
+}
+/* Not even room for a box of two lines: its buttons stand beside the words. */
+@container yd (max-height: 320px) {
+  .yd-say, .yd-in:has(.yd-warn button) .yd-say { padding-top: 6px; }
+  .yd-in:has(.yd-label):has(.yd-tiles) .yd-who { display: none; }
+  .yd-on { gap: 6px; }
+  .yd-label { font-size: 16px; line-height: 1.2; }
+  .yd-tiles:not(.many, .one):not(:has(.long)) { grid-auto-rows: minmax(44px, 1fr); }
+  .yd-tile { padding-block: 6px; }
+  .yd-tiles:has(.yes) small { display: none; }
+  .yd-big { min-height: 48px; }
+  .yd-big .box2 { flex-wrap: nowrap; align-items: center; padding: 4px 8px; }
+  .yd-big .composer .box2 textarea { order: 0; flex: 1 1 0; font-size: 16px; }
 }
 @media (max-width: 760px) {
   .stage-head .head-title:has(.yd-count) { flex: 1; flex-direction: row; align-items: center; }

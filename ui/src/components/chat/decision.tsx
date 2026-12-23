@@ -1,5 +1,5 @@
 import { FileCard, SignInCard, type CardItem } from './cards';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { answerNow, answerWithFeedback } from '../../lib/answer';
 import { Composer, seedFiles } from './composer';
 import { t } from '../../lib/i18n';
@@ -13,7 +13,7 @@ import { useTaskUi } from '../../lib/task-store';
 export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; runTitle: string; onDone: () => void }) {
   const say = useUi(state => state.say);
   const request = item.request || {}, form = useAskForm(item), { questions, picks, step, setStep, set, setPicks, answerOf, typed } = form;
-  const [sending, setSending] = useState(false), single = questions.length < 2;
+  const [sending, setSending] = useState(false), single = questions.length < 2, card = useRef<HTMLFormElement>(null);
   useState(() => { if (single) seedFiles(`ask:${item.id}`, form.files()); });
   const ask = item.kind !== 'approval', slides = ask && questions.length > 1;
   const detail = ask ? null : request.command || request.input || null;
@@ -26,8 +26,12 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
 
   async function answer(decision: 'accept' | 'decline' | 'always') {
     if (decision !== 'decline') {
-      const missing = form.missing();
-      if (missing >= 0) { setStep(missing); say(t('Answer this one first, or press Skip.'), true); return; }
+      const missing = form.missing(!ask);
+      if (missing >= 0) {
+        setStep(missing); say(ask ? t('Answer this one first, or press Skip.') : t('Answer this one first.'), true);
+        if (!ask) card.current?.querySelectorAll('.qfield')[missing]?.querySelector<HTMLElement>('button,input')?.focus();
+        return;
+      }
     }
     setSending(true);
     // Words and files given on the Needs you page before the person came here go along too.
@@ -70,7 +74,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   const progress = slides ? <><span className="qcount">{t`Question ${step + 1} of ${questions.length}`}</span><span className="qdots" aria-hidden="true">{questions.map((_, index) => <i key={index} className={index === step ? 'on' : index < step ? 'done' : ''} />)}</span></> : null;
 
   return (
-    <form data-feature="decision" className={`card ask qcard${slides ? ' sliding' : ''}`} onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending} noValidate={slides}>
+    <form ref={card} data-feature="decision" className={`card ask qcard${slides ? ' sliding' : ''}`} onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending} noValidate={slides}>
       <div className="qhead"><span className="qdot" />{ask ? (slides ? progress : t('Question')) : t('Needs your OK')} · {runTitle}</div>
       <div className="qtext md" dangerouslySetInnerHTML={{ __html: markdown(String(item.title || '').replace(/mcp__[a-z0-9_]+?__/gi, '')) }} />
       {detail ? <pre>{typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2).slice(0, 1500)}</pre> : null}
