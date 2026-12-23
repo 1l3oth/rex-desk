@@ -19,7 +19,9 @@ const releaseKeys = ['MCowBQYDK2VwAyEAJmCa3mqqjlD4lVjyGWHafrS3Sye2kdJDtyPJ1WndQt
 ${key}
 -----END PUBLIC KEY-----`));
 export const downloadsUrl = 'https://downloads.rexdesk.dev';
-const manifestUrl = () => process.env.REX_UPDATE_MANIFEST || `${downloadsUrl}/${process.env.REX_UPDATE_CHANNEL || 'stable'}/latest.json`;
+// Each system has its own file, so it gets a version as soon as that system's build is out. latest.json is for older apps.
+export const updateFiles = { 'win32-x64': 'latest-windows.json', 'darwin-arm64': 'latest-macos.json', 'linux-x64': 'latest-linux.json' };
+const manifestUrls = platform => process.env.REX_UPDATE_MANIFEST ? [process.env.REX_UPDATE_MANIFEST] : [updateFiles[platform], 'latest.json'].map(name => `${downloadsUrl}/${process.env.REX_UPDATE_CHANNEL || 'stable'}/${name}`);
 
 export function newer(candidate, current) {
   const parts = value => String(value || '').replace(/^v/, '').split('.').map(part => Number.parseInt(part, 10) || 0);
@@ -34,7 +36,7 @@ export function verifyInstaller(bytes, manifest, key = releaseKeys) {
   if (![key].flat().some(trusted => verify(null, bytes, trusted, Buffer.from(manifest.signature || '', 'base64')))) throw new Error('The downloaded update is not signed by the Rex Desk release key.');
 }
 
-// Keys are Node's platform and processor names, as in latest.json "platforms"; suffixes are lower case.
+// Keys are Node's platform and processor names, as in "platforms" of an update file; suffixes are lower case.
 const manualDownloads = { 'darwin-arm64': '.dmg', 'linux-x64': '.appimage' };
 // A Mac app run from a disk image or App Translocation cannot replace itself: it must be moved into Applications first.
 export const macAppNeedsMove = app => /^\/Volumes\//.test(String(app || '')) || /\/AppTranslocation\//.test(String(app || ''));
@@ -113,10 +115,15 @@ export class Updates {
     this.checking = true;
     try {
       // Asked with the last answer's ETag: while nothing is new the bucket answers 304 with no body, so checking often is cheap.
-      const headers = this.etag && this.state.checkedAt ? { 'If-None-Match': this.etag } : {};
-      const response = await this.fetcher(manifestUrl(), { redirect: 'follow', signal: AbortSignal.timeout(20000), headers });
+      let response, address;
+      for (address of manifestUrls(this.platform)) {
+        const headers = this.etag && this.etagOf === address && this.state.checkedAt ? { 'If-None-Match': this.etag } : {};
+        response = await this.fetcher(address, { redirect: 'follow', signal: AbortSignal.timeout(20000), headers });
+        // S3 says 403 for a missing file in a bucket that may not be listed.
+        if (![403, 404].includes(response.status)) break;
+      }
       if (response.status === 304) { Object.assign(this.state, { checkedAt: new Date().toISOString(), error: '' }); return this.status(); }
-      const etag = response.headers?.get?.('etag') || ''; this.etag = '';
+      const etag = response.headers?.get?.('etag') || ''; this.etag = ''; this.etagOf = address;
       if (response.status === 404) { Object.assign(this.state, { checkedAt: new Date().toISOString(), available: null, error: '' }); return this.status(); }
       if (!response.ok) throw new Error(`Update check failed (${response.status}).`);
       const manifest = await response.json();

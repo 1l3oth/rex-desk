@@ -13,7 +13,8 @@ const installer = Buffer.from('fake installer bytes');
 const update = (bytes = installer, privateKey = keys.privateKey) => ({ url: 'https://example.invalid/setup.exe',
   sha256: createHash('sha256').update(bytes).digest('hex'), signature: sign(null, bytes, privateKey).toString('base64') });
 const manifest = (bytes, privateKey) => ({ version: '0.3.0', notes: 'Faster QA checks', ...update(bytes, privateKey), platforms: { 'win32-x64': update(bytes, privateKey) } });
-const fetcher = (published, bytes = installer) => async url => url.endsWith('latest.json')
+const pointer = url => /\/latest(?:-\w+)?\.json$/.test(url);
+const fetcher = (published, bytes = installer) => async url => pointer(url)
   ? new Response(JSON.stringify(published)) : new Response(bytes);
 
 test('versions compare numerically', () => {
@@ -50,7 +51,7 @@ test('checking often is cheap: an unchanged release answers 304 and keeps what w
   const seen = [];
   let failNext = true;
   const etagFetcher = async (url, options = {}) => {
-    if (!url.endsWith('latest.json')) { if (failNext) { failNext = false; throw new Error('network blip'); } return new Response(installer); }
+    if (!pointer(url)) { if (failNext) { failNext = false; throw new Error('network blip'); } return new Response(installer); }
     seen.push(options.headers?.['If-None-Match'] || '');
     if (options.headers?.['If-None-Match'] === '"v3"') return new Response(null, { status: 304 });
     return new Response(JSON.stringify(manifest()), { headers: { etag: '"v3"' } });
@@ -61,6 +62,22 @@ test('checking often is cheap: an unchanged release answers 304 and keeps what w
   const again = await updates.check();
   assert.equal(again.ready, true); assert.equal(again.available.version, '0.3.0');
   assert.deepEqual(seen, ['', '', '"v3"']);
+});
+
+test('an app asks its own system first; without that file it takes latest.json, and keeps no mark of one for the other', async () => {
+  const seen = []; let own = null;
+  const updates = new Updates(temporary('own-file'), { version: '0.2.0', executable: 'x', key: keys.publicKey, platform: 'win32-x64', msi: () => false, fetcher: async (url, options = {}) => {
+    if (!pointer(url)) return new Response(installer);
+    const mine = url.endsWith('/latest-windows.json'), mark = options.headers?.['If-None-Match'] || ''; seen.push(`${mine ? 'own' : 'all'}${mark}`);
+    if (mine && own !== 200) return new Response('', { status: own || 404 });
+    if (mark === '"m"') return new Response(null, { status: 304 });
+    return new Response(JSON.stringify({ ...manifest(), version: mine ? '0.4.0' : '0.3.0' }), { headers: { etag: '"m"' } });
+  } });
+  assert.equal((await updates.check()).available.version, '0.3.0');
+  await updates.check();
+  own = 200; assert.equal((await updates.check()).available.version, '0.4.0', 'the mark of latest.json is not sent for the new file');
+  own = 500; assert.match((await updates.check()).error, /500/, 'a server in trouble is not a missing file');
+  assert.deepEqual(seen, ['own', 'all', 'own', 'all"m"', 'own', 'own"m"']);
 });
 
 test('only the newest installer is kept, and an update is not installed without room for it', async () => {
