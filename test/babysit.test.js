@@ -500,3 +500,17 @@ test('Only the chats that can hold the last word are searched for it, and shorte
     assert.equal(desk.babysit.quietSince(desk.babysit.runsOf(agent)), since);
   } finally { await desk.shutdown(); store.close(); }
 });
+
+test('What the agent did on another computer counts, although those messages do not touch the chat itself', async () => {
+  const { store, desk, manager, app } = setup();
+  try {
+    watchShop(desk, manager); const task = await quiet(desk, store, app, { minutes: 600 }), ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+    store.put('team-task', 'handed-1', { id: 'handed-1', managerId: manager.id, workerId: app.id, workerName: 'App', title: 'Coupon', deskTaskId: task.id, state: 'done', createdAt: ago(700), endedAt: ago(500) });
+    const idle = () => desk.babysit.pending(manager.id).filter(event => event.event === 'idle'), before = store.get('run', app.chat).updatedAt;
+    desk.babysit.checkIdle(); assert.equal(idle().length, 0, 'done, and nothing since');
+    store.importEvents(app.chat, [{ kind: 'agent-text', visible: true, text: 'Back on the coupon.', createdAt: ago(5) }]); assert.equal(store.get('run', app.chat).updatedAt, before);
+    desk.babysit.checkIdle(); assert.equal(idle().length, 0, 'at work over there five minutes ago');
+    for (let minute = 0; minute < 5; minute++) desk.babysit.checkIdle(Date.now() + 35 * 60000);
+    assert.equal(idle().length, 1, 'then quiet'); assert.match(idle()[0].text, /No progress for 40 minutes/);
+  } finally { await desk.shutdown(); store.close(); }
+});

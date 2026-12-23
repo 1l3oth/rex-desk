@@ -218,17 +218,20 @@ export class Babysit {
       const runs = this.runsOf(agent, all); if (runs.some(run => this.turnOn(run))) continue;
       const last = Math.max(...runs.map(run => Date.parse(run.updatedAt || run.createdAt || 0) || 0));
       if (at - last < this.idleMs) continue;
-      const since = this.quietSince(runs), task = this.tasksOf(agent).find(item => !this.handedDone(agent, item, since)); if (!task) continue;
-      this.observe(agent.id, { event: 'idle', ref: `idle:${agent.id}:${since}`, text: `No progress for ${Math.round((at - last) / 60000)} minutes on "${task.title}".`, taskId: task.id });
+      if (!this.tasksOf(agent).length) continue;
+      const since = this.quietSince(runs); if (at - since < this.idleMs) continue; // it may be at work on another computer
+      const task = this.tasksOf(agent).find(item => !this.handedDone(agent, item, since)); if (!task) continue;
+      this.observe(agent.id, { event: 'idle', ref: `idle:${agent.id}:${since}`, text: `No progress for ${Math.round((at - since) / 60000)} minutes on "${task.title}".`, taskId: task.id });
     }
   }
   runsOf(agent, all = this.store.list('run')) { return all.filter(run => run.id === agent.runId || run.specialistId === agent.id || run.roomAgent === agent.id); }
   turnOn(run) { return Boolean(this.desk.live?.has(run.id) || ['queued', 'starting', 'running', 'verifying'].includes(run.state)); }
   // The last thing the agent said or did names the quiet period: updatedAt also moves for housekeeping, like shortening an idle chat.
-  // A chat untouched since the newest word found cannot hold a newer one, so old chats are not searched. A chat is read again only when it changed.
+  // Messages from another computer do not move updatedAt, so the newest message counts too. A chat untouched since the newest word found cannot hold a newer one, so old chats are not searched. A chat is read again only when it changed.
+  touched(run) { return Math.max(...[run.updatedAt || run.createdAt, this.store.newestEventAt(run.id)].map(time => Date.parse(time || 0) || 0)); }
   quietSince(runs) {
     let since = 0;
-    for (const [at, run] of runs.map(run => [Date.parse(run.updatedAt || run.createdAt || 0) || 0, run]).sort(([left], [right]) => right - left)) {
+    for (const [at, run] of runs.map(run => [this.touched(run), run]).sort(([left], [right]) => right - left)) {
       if (at <= since) break;
       let kept = this.spoke.get(run.id);
       if (kept?.mark !== at) this.spoke.set(run.id, kept = { mark: at, at: Math.max(Date.parse(run.createdAt || 0) || 0, ...['agent-text', 'agent-tool'].map(kind => Date.parse(this.store.lastEvent(run.id, kind, event => !event.compacting)?.createdAt || 0) || 0)) });
