@@ -298,7 +298,9 @@ test('a guard stop reads Stopped in the profile, the sidebar and the phone chat 
   const chat = source('chat.js');
   assert.match(chat, /const stopped = \(agent: any\) => Boolean\(agent\?\.runId\) && guardStopped\(/);
   assert.match(chat, /const awake = \(agent: any\) => !stopped\(agent\) &&/, 'a stopped agent is never drawn as awake');
-  assert.match(chat, /const dotOf = \(agent: any\) => awake\(agent\) \? '' : agentTone\(agent, stopped\(agent\)\);/, 'amber dot in the lists');
+  assert.match(chat, /const dotOf = \(agent: any\) => isOnline\(agent\) \? 'good' : awake\(agent\) \? '' : agentTone\(agent, stopped\(agent\)\);/, 'amber dot in the lists');
+  assert.match(chat, /const onNet = \(id: string, status: any, off = false\) => !off &&/, 'a stopped agent is never drawn as online');
+  assert.match(chat, /const isOnline = \(agent: any\) => onNet\(agent\.id, agent\.status, stopped\(agent\)\);/);
   assert.equal(chat.match(/<WithDot dot=\{dotOf\(agent\)\}>/g)?.length, 2, 'the computer and the phone list use it');
   assert.match(chat, /const sub = isStopped \? \[t\('Stopped'\), cloneWords\(agent\), where\]/, 'the sidebar line');
   assert.match(chat, /\[stopped\(agent\) \? t\('Stopped'\) : agent\.status\?\.state === 'idle' && cloneWords\(agent\) \? '' : statusText\(agent\.status\?\.label\) \|\| t\('Idle'\), cloneWords\(agent\),/, 'the phone chat list');
@@ -310,7 +312,7 @@ test('a More menu closes before its item opens, and a guard stop wins over the s
   const chat = source('chat.js');
   assert.match(chat, /onClick=\{\(\) => \{ setOpen\(false\); item\.run\(\); \}\}/, 'the menu closes before its item opens');
   assert.match(chat, /const mood = isStopped \? 'is-stopped' :/, 'stopped wins over idle in the list');
-  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : nowText\(\(mainLive as any\)\.now\) \|\| \(mainLive\.state === 'idle' \? \(\(mainLive as any\)\.watching \? statusText\(\(mainLive as any\)\.label\) : t\('Asleep'\)\)/, 'Rex Agent row');
+  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : nowText\(\(mainLive as any\)\.now\) \|\| \(mainLive\.state === 'idle' \? \(\(mainLive as any\)\.watching \? statusText\(\(mainLive as any\)\.label\) : mainOnline \? t\('Online'\) : t\('Asleep'\)\)/, 'Rex Agent row');
   assert.match(chat, /badge: agent\.runId \? unread\(`run:\$\{agent\.runId\}`\) : 0, isStopped,/, 'agent rows pass the guard stop to their row');
 });
 
