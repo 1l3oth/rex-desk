@@ -115,9 +115,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     form.setFiles(key, inside.files); give('decline', feedback ? { feedback } : {}, from, [...form.files(), ...others.flatMap(other => other.files)]);
   };
   const finish = (decision: string, from?: HTMLElement | null) => {
-    // Agents often leave out that a choice is required: a yes still never goes without it.
-    const answers = form.typed(), choice = approval ? questions.findIndex(({ key, field }) => !field.multiSelect && (field.type === 'boolean' || optionsOf(field).length) && !(key in answers)) : -1;
-    const missing = [form.missing(), choice].filter(at => at >= 0).sort((a, b) => a - b)[0] ?? -1; if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
+    const missing = form.missing(approval); if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
     const feedback = form.feedback(); give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, form.files(), form.filesOf(key));
   };
   const number = isNumber(field), asksWords = field.type !== 'boolean' && !optionsOf(field).length;

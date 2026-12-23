@@ -861,19 +861,60 @@ test('Needs you: a picture opens full size inside the app, and number keys answe
   assert.equal(await page.locator('.yd-compare').count(), 1, 'and the question is still there');
 });
 
-test('Needs you: the pill at the top names whoever stands in front, and only counts when that one cannot', { skip }, async t => {
-  const state = desk({ runs: [{ id: 'r1', specialistId: 'a1', state: 'idle' }, { id: 'r2', specialistId: 'a2', state: 'idle' }], interactions: [
-    { id: 'q1', runId: 'r1', kind: 'approval', state: 'pending', title: 'Older?', createdAt: at(9), request: {} }, { id: 'q2', runId: 'r2', kind: 'approval', state: 'pending', title: 'Newer?', createdAt: at(1), request: {} }],
-  telegramInbox: [{ id: 'g1', agentId: 'a1', agent: 'Builder', text: 'Hello there', at: at(3), runId: 'r1' }] });
-  const { page } = await open(t, { state, hash: '/inbox' }), pill = page.locator('#island .isl-label');
-  await page.locator('.yd-say').waitFor({ timeout: 20000 }); await settle(page);
-  for (const [id, want] of [['q1', /^Builder needs you/], ['q2', /^Checker needs you/], ['q1', /^Builder needs you/]]) {
-    await page.getByRole('button', { name: /^\d+ in line$/ }).first().click(); await page.locator(`[data-ny-pick=${id}]`).click(); await settle(page);
-    assert.match(await pill.innerText(), want); await page.waitForTimeout(700);
-    assert.ok(await page.locator('#island').evaluate(node => Math.abs(node.offsetWidth - node.firstElementChild.offsetWidth) < 3), 'as wide as its words');
+test('Needs you: the bar at the top stays away on the page and shows the number of the page everywhere else', { skip }, async t => {
+  const ask = (id, runId, minutes) => ({ id, runId, kind: 'approval', state: 'pending', title: `Ask ${id}?`, createdAt: at(minutes), request: {} });
+  const state = desk({ runs: [{ id: 'r1', specialistId: 'a1', state: 'idle' }, { id: 'r2', specialistId: 'a2', state: 'idle' }], interactions: [ask('q1', 'r1', 9), ask('q2', 'r2', 1)],
+    phones: { pending: [{ id: 'p1', name: 'Pixel 10', code: '654321', createdAt: at(5) }] }, telegramInbox: [{ id: 'g1', agentId: 'a1', agent: 'Builder', text: 'Hello there', at: at(3), runId: 'r1' }] });
+  const { page } = await open(t, { state }), bar = page.locator('#island'), go = hash => page.evaluate(to => { location.hash = to; }, hash);
+  const side = () => page.locator('.place[aria-label*="Needs you"], .place[title*="Needs you"]').locator('b').first().innerText();
+  await bar.locator('.isl-count').waitFor({ timeout: 20000 }); assert.deepEqual([await bar.locator('.isl-count').innerText(), await side()], ['4', '4']);
+  for (const [width, height] of [[1280, 820], [844, 390], [390, 844]]) {
+    await page.setViewportSize({ width, height }); await go('#/inbox'); await page.locator('.yd-say').waitFor({ timeout: 20000 }); await settle(page);
+    assert.equal(await bar.isVisible(), false, `${width}x${height}`); assert.equal(await page.locator('.yd-count > button').innerText(), '4 in line');
+    // On a phone the bar is a thin line without words.
+    await go('#/tasks'); await bar.waitFor(); await bar.locator('.isl-count').waitFor({ state: width < 760 ? 'attached' : 'visible' }); assert.equal(await bar.locator('.isl-count').textContent(), '4');
   }
-  await page.locator('.yd-all, .yd-count > button').first().click(); await page.locator('.yd-all button', { hasText: 'Hello there' }).click(); await settle(page);
-  assert.equal(await pill.innerText(), '3 in line');
+  await page.setViewportSize({ width: 1280, height: 820 }); await bar.hover(); await bar.locator('.isl-step').waitFor(); assert.equal(await bar.locator('.isl-step').innerText(), '4 in line', 'opened too');
+  state.telegramInbox = []; state.phones = { pending: [] }; await page.mouse.move(600, 600); await page.reload(); await bar.locator('.isl-count').waitFor({ timeout: 20000 });
+  assert.equal(await bar.locator('.isl-count').innerText(), '2'); await bar.hover(); await bar.locator('.isl-step').waitFor(); assert.equal(await bar.locator('.isl-step').innerText(), '1 of 2');
+});
+
+test('Needs you: in a short window Yes, No and Later are in view, with and without Undo', { skip }, async t => {
+  const when = { type: 'string', title: 'When?', options: [{ label: 'Today' }, { label: 'Monday' }] }, many = { type: 'number', title: 'How many?' };
+  const ask = (id, minutes, request, more = {}) => ({ id, runId: 'r1', kind: 'approval', state: 'pending', title: `Ask ${id}?\n\nAll 312 checks passed.`, createdAt: at(minutes), request, ...more });
+  const state = desk({ interactions: [ask('plain', 1, {}), ask('command', 2, { command: 'npm run deploy '.repeat(20) }), ask('number', 3, { requestedSchema: { properties: { many }, required: ['many'] } }), ask('choice', 4, { requestedSchema: { properties: { when }, required: ['when'] } }),
+    ask('steps', 5, { requestedSchema: { properties: { many, when }, required: [] } }), ask('piece', 6, { pictures: [] }, { kind: 'review' }), ask('last', 9, {})] });
+  const { page } = await open(t, { state, hash: '/inbox' }), pick = async id => { await page.locator('.yd-count > button').click(); await page.locator(`[data-ny-pick=${id}]`).click(); await settle(page); };
+  for (const lang of Object.keys(LANGS)) {
+    await page.setViewportSize({ width: 390, height: 844 }); await speak(page, lang);
+    for (const id of ['plain', 'command', 'number', 'choice', 'steps', 'piece']) for (const undo of [false, true]) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      if (undo) { await pick('last'); await page.locator('.yd-tile').nth(1).click(); await page.locator('.yd-undo button').waitFor(); await settle(page); }
+      await pick(id); if (id === 'steps' && !await page.locator('.yd-lead').count()) { await page.locator('.yd-row > .btn.primary').click(); await page.locator('.yd-lead').waitFor(); await settle(page); }
+      for (const [width, height] of [[390, 420], [390, 330], [844, 390]]) {
+        await page.setViewportSize({ width, height }); await page.waitForTimeout(100);
+        // Every answer button of the row, and the two answers of a question that has them as tiles: whole, and with nothing lying over them.
+        const lost = await page.evaluate(tiles => [...document.querySelectorAll(`.yd-row .btn, .yd-row .yd-quiet${tiles ? ', .yd-tile' : ''}`)].filter(node => {
+          const box = node.getBoundingClientRect(), on = (x, y) => node.contains(document.elementFromPoint(x, y)), middle = (box.left + box.right) / 2;
+          return box.top < 0 || box.bottom > innerHeight || !on(middle, box.top + 3) || !on(middle, box.bottom - 3);
+        }).map(node => node.innerText), ['plain', 'command', 'piece'].includes(id));
+        assert.deepEqual(lost, [], `${lang} ${id} ${width}x${height}${undo ? ' with Undo' : ''}`);
+      }
+    }
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('rex-desk-ask:')) localStorage.removeItem(key); });
+  }
+});
+
+test('The question card in the chat: a yes never goes without its choice', { skip }, async t => {
+  const when = { type: 'string', title: 'When?', options: [{ label: 'Today' }, { label: 'Monday' }] }, sure = { type: 'boolean', title: 'Tell the team?' };
+  for (const [button, always] of [['Approve once', {}], ['Always allow for this run', { always: true }]]) {
+    const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { allowAlways: true, requestedSchema: { properties: { when, sure }, required: [] } }), hash: '/run/r1' });
+    const card = page.locator('.qcard', { hasText: 'When?' }), yes = card.getByRole('button', { name: button }); await yes.waitFor({ timeout: 20000 });
+    await yes.click(); await page.waitForTimeout(400); assert.equal(sent.some(call => /answer$/.test(call.path)), false, `${button}: nothing picked`); await page.getByText('Answer this one first.').first().waitFor({ timeout: 3000 });
+    await card.locator('.sugg-chip', { hasText: 'Today' }).click(); await yes.click(); await page.waitForTimeout(400); assert.equal(sent.some(call => /answer$/.test(call.path)), false, `${button}: one of two picked`);
+    await card.locator('.seg button').last().click(); await yes.click();
+    assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { when: 'Today', sure: false, ...always } });
+  }
 });
 
 test('Needs you: the small text is easy to read in dark and light', { skip }, async t => {
@@ -1164,10 +1205,12 @@ test('Needs you: the line with Undo says what was answered, for every kind of an
   for (const [index, [kind, request, act, said, more]] of cases.entries()) {
     state.interactions = [{ id: `c${index}`, runId: 'r1', kind, state: 'pending', title: 'The ask', createdAt: at(1), request, ...more }];
     await speak(page, 'en'); await act(page); await page.locator('.yd-undo button').waitFor({ timeout: 5000 }).catch(() => assert.fail(`${kind}: ${said} was not taken`));
-    assert.equal(await small(page), `${said}, sent to Builder chat.`, `${kind}: ${said}`);
+    if (said !== long) assert.equal(await small(page), `${said}, sent to Builder chat.`, `${kind}: ${said}`);
     if (said === long) for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
-      assert.deepEqual(await whole(page), [false, true], `${width}x${height}`);
+      const line = await small(page), [cut] = line.split('…'); assert.ok(line === `${cut}…, sent to Builder chat.` && cut.length > 3 && !/\s$/.test(cut) && long.startsWith(cut), line); assert.deepEqual(await whole(page), [true, true], `${width}x${height}`);
+      const gap = await page.locator('.yd-undo small span').evaluateAll(nodes => { const [left, right] = nodes.map(node => { const words = document.createRange(); words.selectNodeContents(node); return words.getBoundingClientRect(); }); return right.left - left.right; });
+      assert.ok(Math.abs(gap) < 1.5, `${width}x${height}: ${gap} px before the comma`);
       const pill = await place(page, '.yd-undo'); assert.ok(pill.left >= 0 && pill.right <= width && pill.height < 50, JSON.stringify(pill));
     }
     await page.setViewportSize({ width: 1280, height: 820 }); await page.locator('.yd-undo button').click(); await settle(page);

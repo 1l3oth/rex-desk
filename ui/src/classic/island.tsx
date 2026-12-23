@@ -9,6 +9,7 @@ import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
 import { useHeld } from '../lib/held';
+import { inboxEntries } from '../lib/inbox';
 import { trackView } from '../lib/playbook';
 import { Fragment, useRef, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -37,6 +38,8 @@ function who(ctx, item) {
 }
 
 const asks = ctx => ctx.pending().slice().sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
+// The number the Needs you page shows: phones, sign-ins and wake-ups wait there too.
+const inLine = ctx => inboxEntries(ctx.ui.snap).filter(entry => !useHeld.getState().hidden.includes(entry.id)).length;
 const kindOf = item => {
   if (item.kind === 'review') return 'review';
   const properties = Object.keys(item.request?.requestedSchema?.properties || {});
@@ -128,12 +131,10 @@ function html(ctx, list, prog) {
     return <div className="isl-pill only-voice">{speaker(ctx)}<span className="isl-label">{t`Reading replies aloud`}</span></div>;
   }
   state.index = Math.min(state.index, list.length - 1);
-  const { atDesk, front } = useTaskUi.getState();
-  if (atDesk !== null && !state.open && !list.some(item => item.id === front)) { state.shownId = ''; return <div className="isl-pill only-voice"><span className="isl-label">{t`${atDesk} in line`}</span>{speaker(ctx)}</div>; }
-  const item = list[state.index], asker = who(ctx, item), many = list.length > 1;
+  const item = list[state.index], asker = who(ctx, item), many = list.length > 1, line = inLine(ctx);
   state.shownId = item.id;
-  if (!state.open) return <div className="isl-pill">{face(asker)}<span className="isl-label"><b>{asker.name}</b> {t`needs you`}</span>{many ? <span className="isl-count">{list.length}</span> : <span className="isl-count isl-one" aria-hidden="true">1</span>}{speaker(ctx)}</div>;
-  const step = many ? <span className="isl-step"><button type="button" className="isl-nav" data-island-step="-1" aria-label={t`Previous`} disabled={!state.index}>{CHEV(-1)}</button><span>{t`${state.index + 1} of ${list.length}`}</span><button type="button" className="isl-nav" data-island-step="1" aria-label={t`Next`} disabled={state.index >= list.length - 1}>{CHEV(1)}</button></span> : null;
+  if (!state.open) return <div className="isl-pill">{face(asker)}<span className="isl-label"><b>{asker.name}</b> {t`needs you`}</span>{line > 1 ? <span className="isl-count">{line}</span> : <span className="isl-count isl-one" aria-hidden="true">1</span>}{speaker(ctx)}</div>;
+  const step = many ? <span className="isl-step"><button type="button" className="isl-nav" data-island-step="-1" aria-label={t`Previous`} disabled={!state.index}>{CHEV(-1)}</button><span>{line === list.length ? t`${state.index + 1} of ${line}` : t`${line} in line`}</span><button type="button" className="isl-nav" data-island-step="1" aria-label={t`Next`} disabled={state.index >= list.length - 1}>{CHEV(1)}</button></span> : null;
   return <div className="isl-body"><div className="isl-head">{face(asker)}{asker.agent ? <button type="button" className="isl-name head-name" onClick={() => openProfile(asker.agent.id)} title={t`Open ${asker.name}'s profile`}>{asker.name}</button> : <b className="isl-name">{asker.name}</b>}{step}{speaker(ctx)}</div><p className="isl-q">{plain(item.title)}</p>{shots(ctx, item)}{actions(ctx, item)}</div>;
 }
 
@@ -181,17 +182,17 @@ export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
   drawWorking();
   const list = asks(ctx), ids = list.map(item => item.id), prog = progress(ctx);
-  // On the Needs you page the pill follows the question in front, and a new one joins the line there instead of opening here.
-  const { atDesk, front } = useTaskUi.getState();
-  if (atDesk !== null && !state.open && ids.includes(front)) state.index = ids.indexOf(front);
-  if (state.seen && atDesk === null) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
+  // The Needs you page says it all itself: nothing shows over it, and a new question joins the line there.
+  const { atDesk } = useTaskUi.getState();
+  if (atDesk) { state.open = false; state.userOpen = false; state.hover = false; }
+  if (state.seen && !atDesk) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   state.seen = new Set([...(state.seen || []), ...ids]);
   if (!list.length) { state.change = ''; if (!state.userOpen) state.open = false; }
   if (!prog.length && !list.length) state.open = false;
-  const show = Boolean(state.done || list.length || prog.length || aloudHere(ctx));
+  const show = !atDesk && Boolean(state.done || list.length || prog.length || aloudHere(ctx));
   const working = Boolean(prog.length) && !list.length;
   const progSig = !working ? prog.map(entry => `${entry.taskId}:${entry.agentId}`).join('|') : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${entry.activity?.verb || ''}:${progMinutes(entry)}:${entry.changedAt}`).join('|');
-  const sig = JSON.stringify([atDesk, front, show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
+  const sig = JSON.stringify([inLine(ctx), show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
   if (sig === state.sig) return;
   if (state.open && island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
   state.sig = sig;
