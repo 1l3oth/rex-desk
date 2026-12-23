@@ -12,9 +12,10 @@ import { DatabaseSync } from 'node:sqlite';
 const MB = 1024 * 1024;
 // The share of the progress bar the warm-up read takes, when there is one.
 const WARM_SHARE = 30;
-// Records mix again as a desk grows, so a desk this big is regrouped once, and again each time it has doubled since.
-// The size at the last regroup is kept in the file itself (PRAGMA user_version, in MB; 0 is never).
-const REGROUP_MB = 300;
+// The desk stays closed while this works, and on a slow hard disk it writes about 1.5 MB a second: 3.3 GB took 36 minutes.
+// So only a file up to this size is tidied. A bigger one opens as it is: it works the same, uses its empty pages again, and in
+// incremental mode storage.js gives them back in small steps while the desk is open.
+const MOST_MB = 64;
 const RETRY_MS = 7 * 86400000;
 const LEFTOVERS = ['', '-journal', '-wal', '-shm'];
 const clearCopy = file => { for (const end of LEFTOVERS) rmSync(`${file}.tidy${end}`, { force: true }); };
@@ -44,17 +45,17 @@ export const TIDY_INDEXES = `CREATE INDEX IF NOT EXISTS event_unsent_kind ON eve
   CREATE INDEX IF NOT EXISTS event_hidden ON events(created_at, kind) WHERE visible=0;`;
 
 // What a database needs, read from its header and schema only (no table reads).
-function tidyPlan(db, file, { regroupMb = REGROUP_MB, freeBytes } = {}) {
+function tidyPlan(db, file, { freeBytes } = {}) {
   const number = sql => Number(Object.values(db.prepare(sql).get() || {})[0] || 0);
   const pageSize = number('PRAGMA page_size'), pages = number('PRAGMA page_count'), free = number('PRAGMA freelist_count');
-  const autoVacuum = number('PRAGMA auto_vacuum'), groupedMb = number('PRAGMA user_version');
+  const autoVacuum = number('PRAGMA auto_vacuum'), big = pages * pageSize > MOST_MB * MB;
   const names = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row => row.name));
   const used = (pages - free) * pageSize;
   let room = Infinity; try { const disk = statfsSync(path.dirname(file)); room = Number(disk.bavail) * Number(disk.bsize); } catch {}
   room = freeBytes ?? room;
-  const regroup = autoVacuum === 2 && used > regroupMb * MB && used > groupedMb * 2 * MB;
-  return { pageSize, pages, free, autoVacuum, used, room, regroup, compact: pages > 0 && (autoVacuum !== 2 || regroup) && !failedLately(file), roomForCopy: room > used * 1.2 + 64 * MB,
-    indexes: ['event_unsent_kind', 'event_hidden'].filter(name => !names.has(name)) };
+  const missing = ['event_unsent_kind', 'event_hidden'].filter(name => !names.has(name)), old = pages > 0 && autoVacuum !== 2;
+  return { pageSize, pages, free, autoVacuum, used, room, leftBig: big && (old || missing.length > 0), compact: old && !big && !failedLately(file), roomForCopy: room > used * 1.2 + 64 * MB,
+    indexes: big ? [] : missing };
 }
 
 // Writes a compact copy of the database to next, the way VACUUM INTO does, with one change: records are written grouped by
@@ -62,7 +63,7 @@ function tidyPlan(db, file, { regroupMb = REGROUP_MB, freeBytes } = {}) {
 // desk, so each start read its few thousand runs, tasks and states with one disk seek apiece: over a minute on a hard
 // disk with the file not in memory. Grouped, they sit in a few MB of neighbouring pages. Every table is copied with its
 // keys, the indexes are built after, and the row counts must match before the copy may replace the original.
-function buildCompact(file, next, pageSize, usedBytes, maxPages = 0) {
+function buildCompact(file, next, pageSize, maxPages = 0) {
   const out = new DatabaseSync(next), quote = name => `"${String(name).replace(/"/g, '""')}"`;
   try {
     out.exec(`PRAGMA page_size=${Number(pageSize) || 4096}; PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE; ${maxPages ? `PRAGMA max_page_count=${Number(maxPages)};` : ''}`);
@@ -78,7 +79,6 @@ function buildCompact(file, next, pageSize, usedBytes, maxPages = 0) {
     }
     if (out.prepare("SELECT 1 FROM src.sqlite_master WHERE name='sqlite_sequence'").get()) out.exec('DELETE FROM main.sqlite_sequence; INSERT INTO main.sqlite_sequence SELECT name, seq FROM src.sqlite_sequence;');
     for (const item of schema) if (item.type !== 'table') out.exec(item.sql);
-    out.exec(`PRAGMA main.user_version=${Math.max(1, Math.round(usedBytes / MB))}`);
     out.exec('COMMIT');
     for (const table of tables) {
       const count = name => Number(out.prepare(`SELECT count(*) AS n FROM ${name}.${quote(table.name)}`).get().n);
@@ -114,7 +114,7 @@ function work({ file, options }) {
       say({ stage: 'compact', total: plan.used, afterWarm: warmed });
       db.close();
       try {
-        buildCompact(file, next, plan.pageSize, plan.used, options.maxPages);
+        buildCompact(file, next, plan.pageSize, options.maxPages);
         // Closing the last connection empties the log into the database; a log still holding data means something else has it open.
         let log = 0; try { log = statSync(`${file}-wal`).size; } catch {}
         if (log) throw new Error('another program is using the database');
@@ -232,6 +232,7 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {}, options =
     const db = new DatabaseSync(file), plan = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get() ? tidyPlan(db, file, options) : null; db.close();
     if (!plan || ((!plan.compact || !plan.roomForCopy) && !plan.indexes.length)) {
       if (plan?.compact) log(`Not enough free disk space to make the database smaller (needs ${Math.round(plan.used / MB)} MB).`);
+      if (plan?.leftBig) log(`The database is ${Math.round(plan.pages * plan.pageSize / MB)} MB, too big to tidy before the desk opens, so it stays as it is.`);
       return Promise.resolve({ skipped: 'nothing to do', plan });
     }
   } catch (error) { return Promise.resolve({ skipped: error.message }); }

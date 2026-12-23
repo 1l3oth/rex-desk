@@ -8,6 +8,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { tidyDatabase, warmDatabase } from '../src/db-tidy.js';
 import { Store } from '../src/store.js';
+import { createApp } from '../src/server.js';
+import { temporary } from './helpers.js';
 
 // An old database: made before auto_vacuum=INCREMENTAL, half its events deleted, so a third of the file is empty pages.
 function oldDatabase(directory) {
@@ -21,7 +23,7 @@ function oldDatabase(directory) {
   db.exec('DELETE FROM events WHERE sequence % 2 = 0');
   // Records of three kinds made mixed, with a big chat file between the small ones, as a real desk makes them.
   const put = db.prepare('INSERT INTO records(kind, id, value) VALUES(?,?,?)');
-  db.exec('BEGIN'); for (let i = 0; i < 300; i++) put.run(['run', 'chatfile', 'task'][i % 3], `item${i}`, i % 3 === 1 ? 'f'.repeat(20000) : JSON.stringify({ id: `item${i}` })); db.exec('COMMIT');
+  db.exec('BEGIN'); for (let i = 0; i < 300; i++) put.run(['run', 'chatfile', 'task'][i % 3], `item${i}`, JSON.stringify({ id: `item${i}`, ...(i % 3 === 1 ? { body: 'f'.repeat(20000) } : {}) })); db.exec('COMMIT');
   db.exec("UPDATE sqlite_sequence SET seq = 9000 WHERE name = 'events'");
   db.close();
   return file;
@@ -115,20 +117,27 @@ test('a disk that fills up halfway leaves the database as it was, and the compac
   assert.equal(dataOf(file), data);
 }));
 
-test('a desk made after the first compact shipped is regrouped once it is big, and again only after it doubled', () => inFolder(async (directory, file) => {
-  const options = { regroupMb: 2 };
-  await tidyDatabase(file);
-  const mix = count => { const db = new DatabaseSync(file), put = db.prepare('INSERT INTO records(kind, id, value) VALUES(?,?,?)'), from = Number(db.prepare('SELECT count(*) AS n FROM records').get().n); db.exec('BEGIN'); for (let i = from; i < from + count; i++) put.run(['run', 'chatfile'][i % 2], `new${i}`, i % 2 ? 'f'.repeat(20000) : '{}'); db.exec('COMMIT'); db.close(); };
-  const db = new DatabaseSync(file); db.exec('PRAGMA user_version=0'); db.close();
-  mix(100);
-  const before = dataOf(file);
-  assert.equal((await tidyDatabase(file, { options })).compacted, true, 'never regrouped: done once');
+// A table of its own that only makes the file bigger.
+const grow = (file, mb, table = 'filler') => { const db = new DatabaseSync(file); db.exec(`CREATE TABLE IF NOT EXISTS ${table} (n INTEGER PRIMARY KEY, body BLOB)`); const put = db.prepare(`INSERT INTO ${table}(body) VALUES(zeroblob(1048576))`); db.exec('BEGIN'); for (let i = 0; i < mb; i++) put.run(); db.exec('COMMIT'); db.close(); };
+
+test('a big old database is not rewritten before the desk opens: the app opens on it at once, with every row', async () => {
+  const directory = temporary('tidy-big'), file = oldDatabase(directory); grow(file, 80); const before = dataOf(file), lines = [], told = [], real = console.error, stages = [];
+  const result = await tidyDatabase(file, { stage: text => stages.push(text), log: line => lines.push(line) });
+  assert.equal(result.skipped, 'nothing to do'); assert.deepEqual(stages, [], 'the boot page is not told to wait'); assert.match(lines.join('\n'), /too big to tidy before the desk opens/);
   assert.equal(dataOf(file), before);
-  assert.equal((await tidyDatabase(file, { options })).skipped, 'nothing to do');
-  mix(20);
-  assert.equal((await tidyDatabase(file, { options })).skipped, 'nothing to do', 'a little growth is fine');
-  mix(1600);
-  assert.equal((await tidyDatabase(file, { options })).compacted, true, 'doubled: once more');
+  console.error = line => told.push(String(line));
+  let app; try { app = await createApp({ dataDirectory: directory, port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) }); } finally { console.error = real; }
+  try {
+    assert.equal((await fetch(`${app.address}/api/boot`)).ok, true); assert.doesNotMatch(told.join('\n'), /Database tidy/);
+    assert.equal(Number(app.store.db.prepare('SELECT count(*) AS n FROM events WHERE sequence < 9000').get().n), 2000); assert.equal(app.store.get('run', 'item0').id, 'item0');
+  } finally { await app.close(); }
+});
+
+test('a desk that has grown, and one whose long waiting line has emptied, start without a rewrite', () => inFolder(async (directory, file) => {
+  const options = { regroupMb: 2 }, quiet = async why => { const at = bytesOf(file), result = await tidyDatabase(file, { options }); assert.ok(!result.compacted, why); assert.equal(result.skipped, 'nothing to do', why); assert.equal(bytesOf(file), at, why); };
+  await tidyDatabase(file); await quiet('just tidied');
+  grow(file, 20, 'waiting'); await quiet('ten times as big');
+  const db = new DatabaseSync(file); db.exec('DELETE FROM waiting'); assert.ok(Number(db.prepare('PRAGMA freelist_count').get().freelist_count) > 4000); db.close(); await quiet('nearly all of it empty');
 }));
 
 test('the notes read after start warms the notes first and stops between two steps when the desk closes', () => inFolder(async directory => {
