@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { savesLater } from './store.js';
 
 const clip = (value, size) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > size ? `${text.slice(0, size - 1)}…` : text; };
 const working = new Set(['queued', 'starting', 'running', 'verifying', 'waiting']);
@@ -62,7 +63,10 @@ export class Notifier {
   prefs() {
     const saved = this.store.get('prefs', 'notify') || {};
     const prefs = { ...DEFAULTS, ...saved, kinds: { ...DEFAULTS.kinds, ...(saved.kinds || {}) }, quiet: { ...DEFAULTS.quiet, ...(saved.quiet || {}) }, report: { ...DEFAULTS.report, ...(saved.report || {}) }, push: { ...DEFAULTS.push, ...(saved.push || {}) }, mutes: saved.mutes || [] };
-    if (!prefs.push.topic) { prefs.push.topic = `rexdesk-${randomUUID().replaceAll('-', '').slice(0, 24)}`; this.store.put('prefs', 'notify', { ...saved, id: 'notify', push: prefs.push }); }
+    if (!prefs.push.topic) {
+      prefs.push.topic = this.newTopic ||= `rexdesk-${randomUUID().replaceAll('-', '').slice(0, 24)}`;
+      try { this.store.put('prefs', 'notify', { ...saved, id: 'notify', push: prefs.push }); } catch (error) { if (!savesLater(error)) throw error; }
+    }
     return prefs;
   }
   rememberWebPhones(on) { const saved = this.store.get('prefs', 'notify') || {}; if (Boolean(saved.webPushSeen) !== on) this.store.put('prefs', 'notify', { ...saved, id: 'notify', webPushSeen: on }); }
@@ -146,16 +150,17 @@ export class Notifier {
   }
   keyOf(target) { return `${target.type}:${target.id || ''}`; }
   wanted(kind) { const kinds = this.prefs().kinds; if (kind === 'room') return kinds.room === 'all'; if (kind === 'mention') return kinds.room !== 'off'; return kinds[kind] !== false; }
-  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', source = '' }) {
+  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', source = '', save = true }) {
     const prefs = this.prefs(), key = this.keyOf(target), looking = this.focused() && this.viewing() === key, muted = this.muted(key), wanted = this.wanted(kind), quiet = this.quietNow();
     const alert = toast && wanted && !muted && !quiet && !looking;
     const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, ...this.sender(agentId), read: looking || muted || !wanted, alert };
-    this.store.put('notice', notice.id, notice); this.prune();
+    // Not saved (the database takes nothing now): then it is not in the app's list, so it shows on the screen also with the window in front.
+    if (save) { this.store.put('notice', notice.id, notice); this.prune(); }
     const phone = alert && (PHONE_KINDS.has(kind) || (prefs.push.replies && ['reply', 'room'].includes(kind))) && (prefs.push.always || !this.focused()) && this.enabled();
     if (phone && prefs.push.on) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
     if (phone && this.webPush) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
-    if (!alert || !prefs.windows || !this.enabled() || this.focused()) return notice;
-    const now = Date.now(); if (now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
+    if (!alert || !prefs.windows || !this.enabled() || (save && this.focused())) return notice;
+    const now = Date.now(); if (save && now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
     this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { target, sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
   }
   // An agent marks one message as worth a phone push; at most one per chat every 5 minutes.

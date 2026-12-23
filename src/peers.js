@@ -186,9 +186,9 @@ export class Peers {
   }
   // Settles when every change is in. A packet starts only when the one before it is done, so two never mix.
   applyAll(changes, options) {
-    const damaged = changes.filter(change => change.damaged); if (damaged.length) changes = changes.filter(change => !change.damaged);
+    const all = changes, damaged = changes.filter(change => change.damaged); if (damaged.length) changes = changes.filter(change => !change.damaged);
     for (const change of changes) { this.store.sawStamp(change.v); this.store.sawStamp(change.value?._v); }
-    const job = (this.applying || Promise.resolve()).then(async () => { await this.applyPacket(changes, options); for (const change of damaged) this.leaveOut(change); }); this.applying = job.catch(error => { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed(options?.part || 'shared', error); } });
+    const job = (this.applying || Promise.resolve()).then(async () => { await this.applyPacket(changes, options); for (const change of damaged) this.leaveOut(change); this.unsavedNotice.came(all); }); this.applying = job.catch(error => { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed(options?.part || 'shared', error, Date.now(), all); } });
     return job;
   }
   // A record that can never be saved does not hold up the others: it is left out and written down once, also after a restart.
@@ -207,8 +207,8 @@ export class Peers {
     try {
       const total = this.store.applyChatEvents(rows, { damaged: row => { damaged.push(row); } });
       for (const row of damaged) this.leaveOut({ kind: 'chat', id: row.uid, v: row.v });
-      return total;
-    } catch (error) { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed('chat', error); } throw error; }
+      this.unsavedNotice.came(rows); return total;
+    } catch (error) { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed('chat', error, Date.now(), rows); } throw error; }
   }
   // While saving fails, each look at the same place waits longer, up to a minute.
   saveWait(part) {

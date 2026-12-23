@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { Store, savesLater } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
+import { Notifier } from '../src/notify.js';
 import { Peers } from '../src/peers.js';
 import { TursoSync } from '../src/turso.js';
 import { fakeTurso } from './fake-cloud.js';
@@ -159,7 +160,7 @@ test('one damaged record that comes through the cloud and the direct link is log
 });
 
 const MIN = 60000, told = store => store.events('', { visible: false, limit: 500 }).filter(event => /your other computers/i.test(event.message || '')).map(event => event.message);
-const stuck = [['the disk is full', fullDisk, /drive \w: is full|disk is full/], ['the database is locked', lock, /virus scanner or a backup/], ['its own table is in the way', clash, /UNIQUE constraint/]];
+const stuck = [['the disk is full', fullDisk, /drive \w: is full|disk is full/], ['the database is locked', lock, /virus scanner or a backup/], ['its own table is in the way', clash, /the Rex Desk database does not take them\. If this stays, restart Rex Desk\./]];
 for (const [name, stop, why] of stuck) test(`saving that keeps failing while ${name} is said once in plain words, and once when it works again`, async t => {
   const { a, b } = await twoComputers(t), clock = t.mock.method(Date, 'now'), start = Date.now(), printed = t.mock.method(console, 'error', () => {}); let at = start; clock.mock.mockImplementation(() => at);
   a.store.put('pin', 'big', { id: 'big', text: 'x'.repeat(60000) }); await a.store.cloud.flush(); await b.store.cloud.flush();
@@ -167,7 +168,7 @@ for (const [name, stop, why] of stuck) test(`saving that keeps failing while ${n
   for (at = start; at < start + 4 * MIN; at += MIN) assert.equal(await b.peers.pullTurso(), false);
   assert.deepEqual(lines(), [], 'a short one is not worth a message');
   for (; at < start + 30 * MIN; at += MIN) await b.peers.pullTurso();
-  assert.equal(new Set(lines().map(line => line.replace(/^\S+Z /, '').replaceAll('**', ''))).size, 1); assert.ok(told(b.store).length <= 1 && printed.mock.calls.length <= 1); assert.match(lines()[0], why);
+  assert.equal(new Set(lines().map(line => line.replace(/^\S+Z /, '').replaceAll('**', ''))).size, 1); assert.ok(told(b.store).length <= 1 && printed.mock.calls.filter(call => /your other computers/.test(call.arguments[0])).length <= 1); assert.match(lines()[0], why);
   free(); at += MIN; assert.equal(await b.peers.pullTurso(), true); at += MIN; await b.peers.pullTurso();
   assert.equal(b.store.get('pin', 'big').text.length, 60000);
   const said = told(b.store); assert.equal(said.length, 2, said.join('\n')); assert.match(said[0], /not been coming in since .*cannot save them/); assert.match(said[1], /Saving works again/);
@@ -196,4 +197,82 @@ test('the line goes to the chat of the main agent when there is one', () => {
   const store = new Store(temporary('unsaved-main')); store.put('run', 'main-1', { id: 'main-1', role: 'coordinator', main: true });
   assert.equal(Desk.prototype.tellMain.call({ store }, 'Hello', { syncUnsaved: true }), true);
   assert.deepEqual(store.events('main-1', { visible: true }).map(event => [event.kind, event.text]), [['message', 'Hello']]); store.close();
+});
+
+const locked = () => Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 }), noRoom = () => Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 });
+const HOUR = 60 * MIN, ended = store => told(store).filter(line => /Saving works again/.test(line)), begun = store => told(store).filter(line => /not been coming in/.test(line));
+const fresh = (t, name) => { t.mock.method(console, 'error', () => {}); const store = new Store(temporary(name)), desk = deskOf(store); t.after(() => { if (!store.closed) store.close(); }); return { store, ...desk, notice: desk.peers.unsavedNotice }; };
+const fileError = (code, syscall, file) => Object.assign(new Error(`${code}: made-up reason, ${syscall}${file ? ` '${file}'` : ''}`), { code, syscall, errno: -1, ...(file ? { path: file } : {}) });
+const whole = (since, end) => `**New changes (tasks, group chats, agents) from your other computers have not been coming in since ${new Date(since).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}**, because this computer cannot save ${end} Nothing is lost: Rex Desk keeps trying by itself, and they come in once saving works.`;
+const letter = process.platform === 'win32';
+const FILE = 'a file that comes with them: ', PRIVATE = letter ? 'E:\\People\\Sokha Example\\secret plan.docx' : '/people/Sokha Example/secret plan.docx';
+for (const [name, error, end] of [
+  ['refused', () => fileError('EPERM', 'open', PRIVATE), `${FILE}another program has the file open, or Windows does not let Rex Desk change it. Close programs that may use it, like a virus scanner or a backup.`],
+  ['on a full drive', () => fileError('ENOSPC', 'mkdir', PRIVATE), `${FILE}${letter ? 'drive E:' : 'the disk'} is full. Free some space, for example empty the Recycle Bin.`],
+  ['on a drive that is gone', () => fileError('ENOENT', 'open', PRIVATE), `${FILE}${letter ? 'drive E:' : 'the disk'} or the folder for it cannot be reached. Check that the drive is connected.`],
+  ['failing in a new way', () => fileError('EMFILE', 'open', PRIVATE), `${FILE}the file cannot be saved. If this stays, restart Rex Desk.`],
+  ['not the cause at all', () => fileError('ENOENT', `spawn ${PRIVATE}`, PRIVATE), 'them: something on this computer stopped it. If this stays, restart Rex Desk.']
+]) test(`a file that is ${name} gets its own words, without its path or a name in it`, t => {
+  const { store, notice } = fresh(t, 'unsaved-file'), start = Date.now();
+  for (const at of [0, 5]) notice.failed('shared', error(), start + at * MIN);
+  assert.deepEqual(told(store), [whole(start, end)]);
+});
+
+test('a full drive is named by what is on it: the files or the database', t => {
+  const { store, notice } = fresh(t, 'unsaved-drive'), start = Date.now(), files = letter ? 'E:\\Files' : '/files';
+  store.filesFolder = () => files; notice.free = folder => folder === files ? 0 : 1e12;
+  for (const at of [0, 5]) notice.failed('shared', fileError('ENOSPC', 'write'), start + at * MIN);
+  assert.deepEqual(told(store), [whole(start, `${FILE}${letter ? 'drive E:' : 'the disk'} is full. Free some space, for example empty the Recycle Bin.`)]);
+  notice.failed('shared', noRoom(), start + 6 * MIN); const own = letter ? `drive ${path.resolve(store.directory)[0].toUpperCase()}:` : 'the disk';
+  assert.equal(told(store)[1], whole(start, `them: ${own} is full. Free some space, for example empty the Recycle Bin.`));
+});
+
+test('saving that fails 5 minutes and works 1, for 4 hours, is one line and its end; a new reason, or 6 hours later, is a new one', t => {
+  const { store, notice } = fresh(t, 'unsaved-flood'), start = Date.now(); let at = start;
+  const round = error => { for (let step = 0; step < 5; step++, at += MIN) notice.failed('shared', error(), at); notice.failed('shared', error(), at - 1000); notice.saved('shared', at, at); at += MIN; };
+  while (at < start + 4 * HOUR) round(locked);
+  assert.deepEqual([begun(store).length, ended(store).length], [1, 1], told(store).join('\n'));
+  round(noRoom); assert.deepEqual([begun(store).length, ended(store).length], [2, 2]); assert.match(begun(store)[1], /is full/);
+  round(locked); round(noRoom); assert.equal(begun(store).length, 2, 'two reasons in turn are not new each time');
+  at = start + 6.2 * HOUR; round(locked); round(locked); assert.deepEqual([begun(store).length, ended(store).length], [3, 3]);
+});
+
+const packet = (id, stamp) => Array.from({ length: 3 }, (_, at) => ({ kind: 'pin', id: `${id}-${at}`, v: stamp, value: { id: `${id}-${at}`, text: id, _v: stamp } }));
+function copying(t, name) {
+  const made = fresh(t, name), start = Date.now(), apply = made.peers.applyPacket.bind(made.peers); let at = start; t.mock.method(Date, 'now', () => at);
+  made.peers.applyPacket = (changes, options) => { if (made.fail) throw made.fail(); return apply(changes, options); };
+  const send = async (id, error = null) => { made.fail = error; await made.peers.applyAll(packet(id, `${start.toString(36).padStart(9, '0')}.0000.other`)).catch(() => {}); await new Promise(resolve => { setImmediate(resolve); }); };
+  return { ...made, start, send, go: minutes => { at = start + minutes * MIN; } };
+}
+test('two short locks far into a long first copy are no alarm', async t => {
+  const { store, send, go } = copying(t, 'unsaved-long');
+  await send('page-0', locked);
+  for (let page = 0; page < 160; page++) { go(page / 32); await send(`page-${page}`); }
+  go(5); await send('page-160', locked); assert.deepEqual(told(store), []);
+  go(6); await send('page-160'); assert.deepEqual(told(store), []);
+});
+test('one big record that keeps failing is told, also while other pages are saved', async t => {
+  const { store, send, go, peers } = copying(t, 'unsaved-big');
+  for (let minute = 0; minute < 8; minute++) { go(minute); await send(`page-${minute}`); await send('big', noRoom); }
+  assert.equal(begun(store).length, 1); go(9); await send('page-9'); assert.equal(ended(store).length, 0);
+  go(10); await send('big'); assert.equal(store.get('pin', 'big-2').text, 'big'); assert.equal(ended(store).length, 1); assert.equal(peers.unsavedNotice.waits.size, 0);
+});
+
+test('"works again" waits for what failed, not for the other computer to go off', t => {
+  const { store, notice, peers } = fresh(t, 'unsaved-off'), start = Date.now(); peers.save({ peers: [{ id: 'laptop', name: 'Laptop', url: 'http://example.invalid' }] });
+  for (const at of [0, 5]) notice.failed('laptop', locked(), start + at * MIN); assert.equal(begun(store).length, 1);
+  for (const at of [6, 30, 300]) notice.saved('shared', start + at * MIN, start + at * MIN); assert.equal(ended(store).length, 0, 'the laptop is only off');
+  notice.saved('laptop', start + 301 * MIN, start + 301 * MIN); assert.equal(ended(store).length, 1);
+  for (const at of [700, 705]) notice.failed('laptop', locked(), start + at * MIN); assert.equal(begun(store).length, 2);
+  peers.save({ peers: [] }); for (const at of [730, 731]) notice.saved('shared', start + at * MIN, start + at * MIN); assert.equal(ended(store).length, 1, 'taken off the list: it ends without a line');
+  assert.equal(store.get('meta', 'sync-unsaved').open, null);
+});
+
+test('when the line cannot be saved either, a Windows notice says it, once, also with the window in front', t => {
+  const { store, notice, peers } = fresh(t, 'unsaved-toast'), shown = [], start = Date.now(); store.db.exec('PRAGMA busy_timeout=20');
+  peers.desk.notifier = new Notifier(store, { show: (title, body) => { shown.push(`${title}. ${body}`); }, focused: () => true });
+  const free = lock(store); for (let at = 0; at <= 30; at++) notice.failed('shared', locked(), start + at * MIN);
+  assert.deepEqual(shown, ['Changes from your other computers are not coming in. This computer cannot save them: another program, like a virus scanner or a backup, keeps the Rex Desk database locked. Close it or let it finish. Nothing is lost.']);
+  assert.deepEqual(told(store), []); free();
+  notice.saved('shared', start + 31 * MIN, start + 31 * MIN); assert.deepEqual([begun(store).length, ended(store).length], [1, 1]); assert.equal(shown.length, 1);
 });
