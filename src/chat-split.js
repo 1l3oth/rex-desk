@@ -25,6 +25,7 @@ export class ChatSplits {
       const before = this.store.get('specialist', id), what = this.toRead(before); if (!what) continue;
       const rows = await this.store.chats.own(before.runId, this.self, what === 'whole');
       if (this.store.closed) return opened;
+      if (!rows) continue; // The reader gave no answer; the next minute asks again.
       // The chat can be picked, moved or start again while it is read.
       const agent = this.store.get('specialist', id); if (this.toRead(agent) !== what || agent.runId !== before.runId) continue;
       const answered = this.store.get('chatsplit', id), split = answered?.open ? answered : null;
