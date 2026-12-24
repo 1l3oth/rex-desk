@@ -112,7 +112,10 @@ test('the agent page shows "Set by" on a schedule another agent made, and the pe
     await context.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', 'en'); });
     const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${app.address}/#/specialist?id=${agent.id}`);
-    await page.getByRole('tab', { name: 'Work' }).click({ timeout: 30000 });
+    // Opening the page is its own step: on a busy computer it takes most of the time, and a click that starts before it would count it as its own.
+    await page.locator(`[data-feature="agent-page"][data-agent="${agent.id}"]`).waitFor({ timeout: 90000 });
+    const work = page.getByRole('tab', { name: 'Work' }); await work.click({ timeout: 30000 });
+    assert.equal(await work.getAttribute('aria-selected'), 'true');
     const row = page.locator('.agp-sched', { hasText: 'Sweep red CI runs' });
     await row.getByText('Set by Team Lead').waitFor({ timeout: 20000 });
     await row.getByRole('button', { name: 'Delete' }).click();

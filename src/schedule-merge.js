@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { nextAt } from '../public/schedule-rule.js';
 
 // What a computer notes for itself while it sends. "pending" and the rest say nothing about the schedule on another computer.
-const OWN = ['pending', 'held', 'tries', 'rounds', 'failing', 'retryAt', 'told', 'waits', 'fired'];
+const OWN = ['pending', 'held', 'tries', 'rounds', 'failing', 'retryAt', 'told', 'saidAt', 'waits', 'fired'];
 export const isOnce = item => (item.rule ? item.rule.freq : item.repeat || 'once') === 'once';
 const text = value => (value && typeof value === 'object' && !Array.isArray(value) ? `{${Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${text(value[key])}`).join(',')}}` : Array.isArray(value) ? `[${value.map(text).join(',')}]` : JSON.stringify(value));
 const time = value => Date.parse(value || '') || 0;

@@ -12,7 +12,7 @@ import { temporary } from './helpers.js';
 
 const at = (day, time) => { const [hour, minute] = time.split(':').map(Number); return new Date(2030, 0, day, hour, minute); };
 const iso = (day, time) => at(day, time).toISOString();
-const OWN = ['pending', 'held', 'tries', 'rounds', 'failing', 'retryAt', 'told', 'waits', 'fired'];
+const OWN = ['pending', 'held', 'tries', 'rounds', 'failing', 'retryAt', 'told', 'saidAt', 'waits', 'fired'];
 const plain = item => { if (!item) return item; const { sync, ...rest } = item; for (const key of OWN) delete rest[key]; return JSON.parse(JSON.stringify(rest)); };
 
 function computer(folder, hub) {

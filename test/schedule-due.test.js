@@ -117,7 +117,7 @@ test('a start that fails for a few minutes is tried again until it works; one th
   assert.equal(lines('Mai-chat').length, 2, 'one line, not one for each try');
   const night = async day => { for (let step = 1; step < 22 * 60; step++) await desk.schedules.tick(new Date(at(day, '21:31').getTime() + step * 60000)); };
   await night(22); await run2(24, 90); await night(23); await run2(25, 90); const off = store.get('schedmsg', daily.id), before = tries;
-  assert.equal(off.on, false, 'three bad evenings in a row turn it off'); assert.equal(lines('Mai-chat').length, 3); assert.match(lines('Mai-chat').at(-1), /3 times in a row, so this schedule is off now: No network/);
+  assert.equal(off.on, false, 'three bad evenings in a row turn it off'); assert.equal(lines('Mai-chat').length, 5, 'one line each evening, and the one that says it is off'); assert.match(lines('Mai-chat').at(-1), /3 times in a row, so this schedule is off now: No network/);
   await run2(26, 90); assert.equal(tries, before);
 });
 
@@ -251,6 +251,53 @@ test('a repeat every 5 minutes that cannot start says so early, once', async () 
   desk.schedules.create(agent.id, { text: 'Round', ...everyMinutes(5) }, at(22, '09:59'));
   await ticker(desk)(22, '10:00', 60); assert.equal(lines('Mai-chat').length, 1);
   assert.match(lines('Mai-chat')[0], /10:00.*could not start: No network\. Rex Desk keeps trying, and turns this schedule off if that goes on for hours\./);
+});
+
+test('a schedule that never works says so again on later days, once a day at most, also on a computer that is on for a few minutes a day', async () => {
+  for (const [how, repeat, minutes, days] of [['on for three minutes', 'daily', 3, 9], ['on for an hour', 'daily', 60, 2], ['on for three minutes', 'weekly', 3, 22], ['on all day', 'every 15 minutes', 5 * 60, 1]]) {
+    const { store, desk, agentOf } = setup(), agent = agentOf('Mai'), run = ticker(desk), name = `${repeat}, ${how}`; desk.specialistTurn = async () => { throw new Error('No network.'); };
+    const item = desk.schedules.create(agent.id, { text: 'Round', ...(repeat === 'every 15 minutes' ? everyMinutes(15) : { repeat, time: '09:00', ...(repeat === 'weekly' ? { days: [2] } : {}) }) }, at(1, '08:00'));
+    const said = new Map(), count = () => store.events('Mai-chat', { visible: true }).filter(event => event.kind === 'schedule-late').map(event => event.message);
+    for (let day = 1; day <= days; day++) { const before = count().length; await run(day, '09:00', minutes); said.set(day, count().slice(before)); }
+    assert.equal(store.get('schedmsg', item.id).on, true, name);
+    assert.ok([...said.values()].every(list => list.length <= 1), `${name}: at most one a day`);
+    if (repeat === 'daily') assert.ok([...said.values()].every(list => list.length === 1), `${name}: every day, ${JSON.stringify([...said.values()].map(list => list.length))}`);
+    if (repeat === 'weekly') assert.ok(count().length >= 3, `${name}: ${count().length} lines in three weeks`);
+    assert.match(count()[0], / could not start: No network\./); for (const line of count().slice(1)) assert.match(line, /still could not start: No network\. Rex Desk keeps trying/);
+  }
+});
+
+test('after a good start the next failure is a new one: said at once, not a day later', async () => {
+  const { desk, agentOf, lines } = setup(), agent = agentOf('Mai'), good = desk.specialistTurn, bad = async () => { throw new Error('No network.'); }, run = ticker(desk);
+  desk.schedules.create(agent.id, { text: 'Round', ...everyMinutes(60) }, at(22, '09:30'));
+  desk.specialistTurn = bad; await run(22, '10:00', 5); desk.specialistTurn = good; await run(22, '10:06', 10); assert.equal(lines('Mai-chat').length, 1);
+  desk.specialistTurn = bad; await run(22, '11:00', 5); assert.equal(lines('Mai-chat').length, 2); assert.doesNotMatch(lines('Mai-chat')[1], /still/);
+});
+
+test('a one-time message that starts days late says how late it is; after a week it does not start and the chat says so', async () => {
+  for (const [day, time, days] of [[2, '20:00', 0], [3, '12:00', 0], [3, '20:00', 1], [5, '20:00', 3], [9, '19:00', 6], [9, '20:00', null], [30, '09:00', null]]) {
+    const { store, desk, sent, agentOf, lines } = setup(), agent = agentOf('Mai'), limited = desk.idleCheck.limited; desk.idleCheck.limited = () => true;
+    const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-02', time: '19:29' }, at(2, '19:10'));
+    await ticker(desk)(2, '19:29', 5); assert.equal(lines('Mai-chat').length, 1); desk.idleCheck.limited = limited;
+    await desk.schedules.tick(at(day, time)); await desk.schedules.tick(new Date(at(day, time).getTime() + 15000));
+    const name = `on day ${day} at ${time}`; assert.equal(sent.length, days === null ? 0 : 1, name); assert.equal(store.get('schedmsg', item.id).on, false, name);
+    if (days === null) { assert.equal(lines('Mai-chat').length, 2, name); assert.match(lines('Mai-chat')[1], /2026-12-02 19:29.*did not start: its time was more than 7 days ago, so it is off now\. Set it again if it still matters\./); continue; }
+    assert.equal(lines('Mai-chat').length, 1, name);
+    if (days) assert.ok(sent[0].prompt.includes(`(set for 2026-12-02 19:29, ${days} ${days === 1 ? 'day' : 'days'} late: first check whether it still matters):\nPing`), sent[0].prompt);
+    else assert.match(sent[0].prompt, /\(set for 2026-12-02 19:29\):\nPing$/);
+  }
+});
+
+test('a one-time message still waiting after a week is switched off with one line, also while the reason is still there', async () => {
+  const { store, desk, sent, agentOf, lines } = setup(), agent = agentOf('Mai'); desk.idleCheck.limited = () => true;
+  const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-02', time: '19:29' }, at(2, '19:10'));
+  for (let day = 2; day <= 14; day++) await ticker(desk)(day, '19:29', 5);
+  assert.equal(sent.length, 0); assert.equal(store.get('schedmsg', item.id).on, false); assert.equal(lines('Mai-chat').length, 2); assert.match(lines('Mai-chat')[1], /more than 7 days ago/);
+});
+
+test('a daily round that was missed for days has no late words', async () => {
+  const { desk, sent, agentOf } = setup(), agent = agentOf('Mai'); desk.schedules.create(agent.id, { text: 'Round', repeat: 'daily', time: '09:30' }, at(2, '08:00'));
+  await desk.schedules.tick(at(20, '10:00')); assert.equal(sent.length, 1); assert.doesNotMatch(sent[0].prompt, /late/);
 });
 
 // Computer A made the schedules, the agent works on B now, and both use one cloud database: B got its copy from there.
