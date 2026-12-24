@@ -160,7 +160,8 @@ export class Schedules {
   // Editing keeps the sends so far, so "after 5 times" still counts the ones already sent; a one-time message edited to a new time sends again.
   update(id, input = {}, from = new Date()) {
     const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.');
-    if (item.pending) throw new Error('This message is being sent right now. Try again in a moment.');
+    const call = this.sending.get(id), ticket = call && this.store.get('delivery', call.delivery);
+    if (item.pending || (ticket && !ticket.left)) throw new Error('This message is being sent right now. Try again in a moment.');
     const body = input.text === undefined ? item.text : String(input.text || '').trim().slice(0, 4000);
     if (!body) throw new Error('Write the message to send.');
     const rule = this.rule(input, from), sent = rule.freq === 'once' ? 0 : Number(item.sent) || 0, next = soonest(rule, nextAt(rule, from.getTime(), sent), from, sent, input.by === 'agent');
@@ -211,8 +212,10 @@ export class Schedules {
     this.clock = at;
     for (const ticket of this.leftOver()) { try { this.settleLeft(ticket); } catch (error) { this.desk.forgetDelivery(ticket.id); console.error(`${new Date().toISOString()} ${error.message}`); } }
     for (const item of this.list().filter(entry => entry.pending && this.ours(entry))) { try { this.settle(item); } catch (error) { this.failed(item.id, error); } }
+    // Paused while its start still hangs: it is followed like the others.
+    for (const [id, call] of [...this.sending]) { const item = this.store.get('schedmsg', id), ticket = this.store.get('delivery', call.delivery); if (item && !item.on && this.ours(item) && ticket && !ticket.left && this.hangs(call.delivery)) this.noAnswer(id, call.delivery, call.time); }
     for (const item of this.list().filter(entry => entry.on && entry.nextAt && Date.parse(entry.nextAt) <= at.getTime() && !(Date.parse(entry.retryAt || 0) > at.getTime()) && this.ours(entry))) {
-      const call = this.sending.get(item.id); if (call) { if (this.hangs(call.delivery)) this.noAnswer(item.id, call.delivery, call.time); else this.late(item, 'it got no answer when it started the agent'); continue; }
+      const call = this.sending.get(item.id), ticket = call && this.store.get('delivery', call.delivery); if (ticket && !ticket.left) { if (this.hangs(call.delivery)) this.noAnswer(item.id, call.delivery, call.time); else this.late(item, 'it got no answer when it started the agent'); continue; }
       try { await this.send(item.id, at); } catch (error) { if (this.ours(item)) this.failed(item.id, error); }
     }
     this.tellNews();
@@ -239,7 +242,8 @@ export class Schedules {
     const agent = item.agentId === 'main' ? this.desk.specialists.ensureMain() : this.store.get('specialist', item.agentId);
     if (!agent) return;
     const hours = agent.loop?.hours; if (this.old(item, hours, at)) return;
-    if (this.leftOver(id).length) { this.noAnswer(id, '', item.nextAt); return; }
+    // The earlier start stands in for the message it carries only. One that was changed since waits for that start to end and goes out then, so it is never lost and never sent twice.
+    const [left] = this.leftOver(id); if (left) { if (isOnce(item) || left.words !== item.text) this.waitForOld(item, at); else this.noAnswer(id, '', item.nextAt); return; }
     const held = item.workHours !== false && hours?.on && !inHours(hours, at) ? 'hours' : this.desk.idleCheck?.limited?.(agent, at) ? 'limit' : this.busy(agent, at.getTime() - Date.parse(item.nextAt)) ? 'busy' : '';
     if (held || !this.startWaiting(agent)) { this.hold(id, held || 'busy'); return; }
     const late = !item.held && !item.tries && at.getTime() - Date.parse(item.nextAt) > LATE_MS ? { late: item.nextAt } : {};
@@ -249,15 +253,20 @@ export class Schedules {
     const show = again && (item.rounds || !item.fired) ? { schedule: id, text: item.text, message: !this.desk.live.has(this.chatRun(agent)?.id) } : null;
     this.sending.set(id, { delivery, time: item.nextAt });
     try {
-      this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt, show });
+      this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt, show, words: item.text });
       const run = await this.desk.specialistTurn(item.agentId, { prompt, ...(again ? { quiet: true, again } : {}) });
       if (!again && run?.id && this.store.get('run', run.id)) this.firedLine(run.id, id, item.text);
       const current = this.store.get('schedmsg', id); if (!current) { this.desk.forgetDelivery(delivery); return; }
       // Counted as failed meanwhile: the message is with that start now, and is followed there.
-      if (this.store.get('delivery', delivery)?.left) { this.desk.setDelivery(delivery, { runId: String(run?.id || '') }); return; }
+      const ticket = this.store.get('delivery', delivery); if (!ticket) return;
+      if (ticket.left) { this.desk.setDelivery(delivery, { runId: String(run?.id || '') }); return; }
       this.store.put('schedmsg', id, { ...current, ...(again ? {} : { fired: true }), pending: { runId: String(run?.id || ''), delivery, due: at.toISOString(), time: item.nextAt, ...late } });
       this.settle(this.store.get('schedmsg', id));
-    } catch (error) { const left = this.store.get('delivery', delivery)?.left; this.desk.forgetDelivery(delivery); if (!left) throw error; } finally { this.sending.delete(id); this.silent.delete(delivery); }
+    } catch (error) {
+      const ticket = this.store.get('delivery', delivery); if (!ticket) return;
+      if (ticket.left) { if (ticket.state !== 'taken') this.desk.setDelivery(delivery, { state: 'lost' }); return; }
+      this.desk.forgetDelivery(delivery); throw error;
+    } finally { if (this.sending.get(id)?.delivery === delivery) this.sending.delete(id); this.silent.delete(delivery); }
   }
   firedLine(runId, id, text) { this.store.event(runId, 'schedule-fired', { message: `Scheduled message started this turn: "${text.slice(0, 120)}"`, schedule: id }, true); }
   // The agent took a message whose earlier tries stayed out of the chat.
@@ -331,18 +340,31 @@ export class Schedules {
   settleLeft(ticket) {
     const state = ticket.state !== 'taken' && this.sending.get(ticket.schedule)?.delivery === ticket.id ? 'waiting' : this.desk.deliveryState(ticket.id, ticket.runId);
     if (state === 'waiting' || state === 'turn') return;
-    this.desk.forgetDelivery(ticket.id); const current = this.store.get('schedmsg', ticket.schedule); if (state !== 'taken' || !current || !this.ours(current)) return;
-    const { error, saidAt, ...rest } = current, sent = (Number(current.sent) || 0) + 1, clock = this.clock || new Date();
-    this.save({ ...rest, sent, lastAt: clock.toISOString(), on: Boolean(current.on) && (isOnce(current) || Boolean(nextAt(ruleOf(current, clock), clock.getTime(), sent))) }, ticket.time);
+    this.desk.forgetDelivery(ticket.id); const current = this.store.get('schedmsg', ticket.schedule); if (!current || !this.ours(current)) return;
+    const { error, saidAt, ...rest } = current, same = current.text === ticket.words, once = isOnce(current);
+    if (state !== 'taken' || !same) {
+      if (once && same && !current.on) this.report('gone', current, '');
+      else if (saidAt && current.held) this.store.put('schedmsg', current.id, { ...current, saidAt: undefined }); // it waited for this start, so what comes next is said again
+      return;
+    }
+    if (once && current.on) this.report('came', current, '');
+    const sent = (Number(current.sent) || 0) + 1, clock = this.clock || new Date();
+    this.save({ ...rest, sent, lastAt: clock.toISOString(), on: Boolean(current.on) && !once && Boolean(nextAt(ruleOf(current, clock), clock.getTime(), sent)) }, ticket.time);
+  }
+  // Due, but an earlier start of it still hangs with other words or for another time. Said at first and then once a day.
+  waitForOld(item, at) {
+    const tell = at.getTime() - Date.parse(item.nextAt) >= SAY_MS && sayAgain(item.saidAt, at); if (!tell && item.held) return;
+    this.store.put('schedmsg', item.id, { ...item, held: 'busy', ...(tell ? { told: item.nextAt, saidAt: at.toISOString(), waits: item.nextAt } : {}) });
+    if (tell) this.report('waits', item, '');
   }
   // This time is given up and the schedule goes on at its next one.
   noAnswer(id, delivery, time) {
     const current = this.store.get('schedmsg', id); if (!current) return;
     if (delivery) { this.silent.delete(delivery); this.desk.setDelivery(delivery, { left: true, schedule: id, time, runId: this.store.get('delivery', delivery)?.runId || current.pending?.runId || '' }); }
     const { pending, held, tries, rounds, failing, retryAt, waits, fired, ...rest } = current, clock = this.clock || new Date(), on = Boolean(current.on);
-    const next = isOnce(current) ? null : nextAt(ruleOf(current, clock), clock.getTime(), Number(current.sent) || 0), tell = on && (!next || current.error !== NO_ANSWER || sayAgain(current.saidAt, clock));
+    const next = isOnce(current) ? null : nextAt(ruleOf(current, clock), clock.getTime(), Number(current.sent) || 0), tell = on ? !next || current.error !== NO_ANSWER || sayAgain(current.saidAt, clock) : Boolean(delivery);
     this.save({ ...rest, ...(tell ? { told: time, saidAt: clock.toISOString() } : {}), on: on && Boolean(next), error: NO_ANSWER, nextAt: next ? next.toISOString() : current.nextAt }, time);
-    if (tell) this.report(next ? 'silent' : 'silent off', { ...current, nextAt: time }, '');
+    if (tell) this.report(!on ? 'silent paused' : !delivery ? 'hangs' : next ? 'silent' : 'silent off', { ...current, nextAt: time }, '');
   }
   // The next send counts from now, not from the missed time: a desk that was closed for days sends one, never a burst.
   sent(id, at) {
@@ -392,6 +414,11 @@ export class Schedules {
     if (kind === 'old') return `did not start: its time was more than ${reason} ago, so it is off now. Set it again if it still matters.`;
     if (kind === 'silent') return `did not start: the agent gave no answer for 15 minutes. If that start still comes through, the agent gets the message then. The schedule goes on at its next time.`;
     if (kind === 'silent off') return `did not start: the agent gave no answer for 15 minutes, so it is off now. If that start still comes through, the agent gets the message then.`;
+    if (kind === 'silent paused') return `is paused, but its start was already under way and gave no answer for 15 minutes. If that start still comes through, the agent gets the message then.`;
+    if (kind === 'hangs') return `did not start: an earlier start of it still hangs, and no new one can begin before that ends. Restarting Rex Desk frees it.`;
+    if (kind === 'waits') return `has not started yet: an earlier start of it still hangs. It goes out when that ends, and restarting Rex Desk frees it.${isOnce(item) ? ' It is switched off if that takes more than 7 days.' : ''}`;
+    if (kind === 'gone') return `will not reach the agent any more: the start that hung has ended without it. Set it again if it still matters.`;
+    if (kind === 'came') return `reached the agent with the earlier start, which came through late, so it is off now.`;
     if (kind === 'off') return times ? `did not start ${times} times in a row, so this schedule is off now: ${reason}. Turn it on again when that is solved.` : `did not start: ${reason}. Set it again if it still matters.`;
     return `${item.saidAt ? 'still could' : 'could'} not start: ${reason}. Rex Desk keeps trying${isOnce(item) ? ' for an hour' : ', and turns this schedule off if that goes on for hours'}.`;
   }
@@ -399,6 +426,11 @@ export class Schedules {
     if (kind === 'old') return `did not start: their time was more than ${reason} ago, so they are off now. Set again what still matters.`;
     if (kind === 'silent') return 'did not start: the agent gave no answer for 15 minutes. If that start still comes through, the agent gets them then. The schedules go on at their next time.';
     if (kind === 'silent off') return 'did not start: the agent gave no answer for 15 minutes, so they are off now. If that start still comes through, the agent gets them then.';
+    if (kind === 'silent paused') return 'are paused, but their start was already under way and gave no answer for 15 minutes. If that start still comes through, the agent gets them then.';
+    if (kind === 'hangs') return 'did not start: an earlier start of each still hangs, and no new one can begin before that ends. Restarting Rex Desk frees them.';
+    if (kind === 'waits') return 'have not started yet: an earlier start of each still hangs. They go out when that ends, and restarting Rex Desk frees them.';
+    if (kind === 'gone') return 'will not reach the agent any more: the start that hung has ended without them. Set again what still matters.';
+    if (kind === 'came') return 'reached the agent with the earlier start, which came through late, so they are off now.';
     if (kind === 'off') return `did not start and are off now: ${reason}. Turn on or set again what still matters when that is solved.`;
     const once = items.filter(isOnce).length, long = once === items.length ? ' for an hour' : once ? ': for an hour with one-time messages, and it turns a repeating one off if that goes on for hours' : ', and turns them off if that goes on for hours';
     return `${items.every(item => item.saidAt) ? 'still could' : 'could'} not start: ${reason}. Rex Desk keeps trying${long}.`;

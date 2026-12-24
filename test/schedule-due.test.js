@@ -364,6 +364,65 @@ test('a start that hangs and then ends with nothing lets the next time start, an
   }
 });
 
+// The lines without the early one, which a call that does not come back gets after two minutes.
+const later = lines => lines('Mai-chat').filter(line => !/it got no answer when it started/.test(line));
+// A call that starts the agent and does not come back until the test lets it.
+function stuck(desk) {
+  const turn = desk.specialistTurn, call = { prompt: '' }; desk.specialistTurn = (id, input) => new Promise((resolve, reject) => { call.prompt = input.prompt; call.resolve = resolve; call.reject = reject; desk.specialistTurn = turn; });
+  const pause = () => new Promise(resolve => setTimeout(resolve, 10));
+  return { comes: async () => { taken(desk, call.prompt); call.resolve({ id: '' }); await pause(); }, fails: async () => { call.reject(new Error('Too late.')); await pause(); }, went: async run => { void run; await pause(); } };
+}
+for (const real of [false, true]) test(`a message that is edited while its old start still hangs waits and goes out after it, once${real ? ', through the real start' : ''}`, async () => {
+  for (const repeat of ['once', 'daily']) for (const end of real ? ['comes'] : ['comes', 'fails']) {
+    const { store, desk, sent, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = real ? hanging(desk) : stuck(desk), row = () => store.get('schedmsg', item.id), when = repeat === 'once' ? { date: '2026-12-22' } : {}, name = `${repeat}, ${end}`;
+    const item = desk.schedules.create(agent.id, { text: 'Old words', repeat, ...when, time: '19:29', workHours: false }, at(22, '19:10')); if (real) await run(22, '19:29', 0); else await held.went(run(22, '19:29', 0));
+    await run(22, '19:30', 5); assert.throws(() => desk.schedules.update(item.id, { text: 'New words', repeat, ...when, time: '20:30', workHours: false }, at(22, '19:35')), /being sent right now/); await run(22, '19:36', 12); assert.equal(later(lines).length, 1, name);
+    assert.match(later(lines)[0], /2026-12-22 19:29 \("Old words"\) did not start: the agent gave no answer/);
+    desk.schedules.update(item.id, { text: 'New words', repeat, ...when, time: '20:30', workHours: false }, at(22, '19:50')); await run(22, '20:30', 1); assert.equal(later(lines).length, 1, name); await run(22, '20:32', 30);
+    assert.equal(later(lines).length, 2, name); assert.match(later(lines)[1], /2026-12-22 20:30 \("New words"\) has not started yet: an earlier start of it still hangs\..*restarting Rex Desk frees it/); assert.equal(row().on, true); assert.equal(row().nextAt, at(22, '20:30').toISOString()); assert.equal(row().sent, 0);
+    if (real) { held.release(); await settled(desk); } else await held[end](); await run(22, '21:05', 2); if (real) { await settled(desk); await run(22, '21:08', 1); }
+    if (real) assert.deepEqual([held.times('Old words'), held.times('New words')], [1, 1], name); else assert.deepEqual(sent.map(one => /New words/.test(one.prompt)), [true], name);
+    assert.equal(row().sent, 1, name); assert.equal(row().on, repeat === 'daily'); if (repeat === 'daily') assert.equal(row().nextAt, at(23, '20:30').toISOString()); assert.equal(store.list('delivery').length, 0); assert.equal(later(lines).length, 2); desk.closed = true;
+  }
+});
+
+test('a one-time message moved to a later time with the same words goes out once, with whichever start comes first', async () => {
+  for (const end of ['comes', 'fails']) {
+    const { store, desk, sent, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = stuck(desk), once = time => ({ text: 'Ping', repeat: 'once', date: '2026-12-22', time, workHours: false });
+    const item = desk.schedules.create(agent.id, once('19:29'), at(22, '19:10')); await held.went(run(22, '19:29', 0)); await run(22, '19:30', 18); desk.schedules.update(item.id, once('20:30'), at(22, '19:50')); await held[end](); await run(22, '19:51', 1); await run(22, '20:30', 2);
+    assert.equal(sent.length, end === 'comes' ? 0 : 1, end); assert.equal(store.get('schedmsg', item.id).sent, 1); assert.equal(store.get('schedmsg', item.id).on, false); assert.equal(later(lines).length, end === 'comes' ? 2 : 1); if (end === 'comes') assert.match(later(lines)[1], /reached the agent with the earlier start, which came through late, so it is off now/);
+  }
+});
+
+test('a one-time message whose start hung and then failed, or was there when Rex Desk started again, is said to be gone, once', async () => {
+  for (const how of ['fails', 'restart']) for (const paused of [false, true]) {
+    let { store, desk, agentOf, lines } = setup(); const agent = agentOf('Mai'), run = ticker(desk), held = stuck(desk);
+    const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-22', time: '19:29', workHours: false }, at(22, '19:10')); await held.went(run(22, '19:29', 0)); if (paused) desk.schedules.toggle(item.id, false);
+    await run(22, '19:30', 18); assert.equal(later(lines).length, 1); assert.match(later(lines)[0], paused ? /2026-12-22 19:29 \("Ping"\) is paused, but its start was already under way .*the agent gets the message then\.$/ : /so it is off now/);
+    let next = run; if (how === 'fails') await held.fails(); else { const again = new Desk(store, { root: temporary('due-root'), memoryDirectory: temporary('due-memory'), runnerFactory: () => ({ start: async () => {}, interrupt: async () => {} }) }); next = ticker(again); }
+    await next(22, '20:00', 3); assert.equal(later(lines).length, 2, how); assert.match(later(lines)[1], /will not reach the agent any more: the start that hung has ended without it/); assert.equal(store.list('delivery').length, 0); assert.equal(store.get('schedmsg', item.id).sent, 0);
+  }
+});
+
+test('one that was paused after its start got through to the chat is said too, when that start gives no answer', async () => {
+  const { store, desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = hanging(desk); const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10'));
+  await run(22, '19:29', 3); assert.ok(store.get('schedmsg', item.id).pending); desk.schedules.toggle(item.id, false); await run(22, '19:33', 15); assert.equal(later(lines).length, 1); assert.match(later(lines)[0], /is paused, but its start was already under way/);
+  held.release(); await settled(desk); await run(22, '20:00', 1); assert.equal(held.times('Ping'), 1); assert.equal(store.get('schedmsg', item.id).sent, 1); assert.equal(later(lines).length, 1); desk.closed = true;
+});
+
+test('while a start never ends, the daily line says that it still hangs and what frees it', async () => {
+  const { desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = stuck(desk); desk.schedules.create(agent.id, { text: 'Ping', repeat: 'daily', time: '19:29', workHours: false }, at(22, '19:10')); await held.went(run(22, '19:29', 0)); await run(22, '19:30', 18);
+  for (const day of [23, 24]) await run(day, '19:29', 3); const said = later(lines); assert.equal(said.length, 3); for (const line of said.slice(1)) { assert.match(line, /earlier start of it still hangs.*Restarting Rex Desk frees it/); assert.doesNotMatch(line, /goes on at its next time|Invalid Date/); }
+  assert.match(said[1], /2026-12-23 19:29/); assert.match(said[0], /2026-12-22 19:29/);
+});
+
+test('a message that waits for its turn in a chat that works for an hour does not count as no answer', async () => {
+  const { store, desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = hanging(desk), given = []; held.release(); let end; const long = new Promise(resolve => { end = resolve; });
+  desk.runnerFactory = () => ({ start: async prompt => { given.push(String(prompt)); if (given.length === 1) await long; return { status: 'completed' }; }, interrupt: async () => {}, close() {} });
+  await desk.specialistTurn(agent.id, { prompt: 'A long job' }); await waitFor(() => given.length === 1, 'the long job runs'); const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-22', time: '19:29', workHours: false }, at(22, '19:10'));
+  await run(22, '19:29', 70); assert.ok(store.get('schedmsg', item.id).pending); assert.deepEqual(later(lines), []); end(); await waitFor(() => given.some(prompt => prompt.includes('Ping')), 'its turn'); await settled(desk); await run(22, '20:41', 1); assert.equal(store.get('schedmsg', item.id).sent, 1); desk.closed = true;
+});
+
 test('a computer that slept in the middle of a start does not count that as no answer', async () => {
   const { store, desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = hanging(desk);
   const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'daily', time: '19:29' }, at(22, '19:10')); await run(22, '19:29', 2); await run(23, '08:00', 2);

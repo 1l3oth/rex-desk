@@ -433,7 +433,7 @@ export class Desk {
     if (at >= 0) { this.store.put('run', runId, { ...run, queued: queued.filter((_, index) => index !== at) }); return { unsent: true, seen: false }; }
     return { unsent: true, seen: this.live.has(runId) || !['queued'].includes(run.state) };
   }
-  expectDelivery(id, { agentId, text, show }) { this.store.put('delivery', id, { id, agentId, text: String(text || '').trim(), state: 'waiting', runId: '', at: now(), ...(show ? { show } : {}) }); }
+  expectDelivery(id, { agentId, text, show, words }) { this.store.put('delivery', id, { id, agentId, text: String(text || '').trim(), state: 'waiting', runId: '', at: now(), ...(show ? { show } : {}), ...(words ? { words } : {}) }); }
   forgetDelivery(id) { if (id && this.store.get('delivery', id)) this.store.delete('delivery', id); }
   setDelivery(id, patch) { const item = this.store.get('delivery', id); if (!item) return; this.store.put('delivery', id, { ...item, ...patch }); if (patch.state === 'taken' && item.state !== 'taken' && item.show) this.schedules.started(item); }
   waitingDeliveries(run, entries) {
