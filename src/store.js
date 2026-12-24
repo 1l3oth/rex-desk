@@ -297,20 +297,23 @@ export class Store extends EventEmitter {
     return Boolean(run) && (this.privateAgent(run.specialistId) || this.privateAgent(run.roomAgent));
   }
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
+  // The agents a record belongs to. Their cloud setting is the setting of the record.
+  agentsOf(kind, value) {
+    if (kind === 'run') return [value.specialistId, value.roomAgent].filter(Boolean);
+    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist'].includes(kind)) return value.agentId ? [value.agentId] : [];
+    if (MEMORY_KINDS.has(kind)) return [memoryScope(kind, value)].filter(Boolean);
+    if (kind === 'interaction' || kind === 'artifact') { const run = value.runId && this.get('run', value.runId); return run ? this.agentsOf('run', run) : []; }
+    return [];
+  }
   isPrivate(kind, value) {
     if (!value) return false;
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // blocksent keeps the last soul, memory and lessons an agent was sent, and cli the versions installed here: they stay on this computer.
     if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
-    if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
-    if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile' || kind === 'schedmsg' || kind === 'schedgone') return this.privateAgent(value.agentId);
-    if (kind === 'pin') return Boolean(value.agentId) && this.privateAgent(value.agentId);
-    if (kind === 'agentnote' || kind === 'agentnotehist') return value.agentId === 'main' || this.privateAgent(value.agentId);
-    // A private agent's memory never leaves this computer; Rex Agent's memory follows the person to every computer.
-    if (MEMORY_KINDS.has(kind)) return this.privateAgent(memoryScope(kind, value));
-    if (kind === 'interaction' || kind === 'artifact') return this.privateRun(value.runId);
-    return false;
+    // Rex Agent's own notes stay on this computer; its linked memory follows the person to every computer.
+    if ((kind === 'agentnote' || kind === 'agentnotehist') && value.agentId === 'main') return true;
+    return this.agentsOf(kind, value).some(id => this.privateAgent(id));
   }
   async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }
   noteWrite(kind, key) {
