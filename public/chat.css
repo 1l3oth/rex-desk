@@ -1335,6 +1335,8 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
   .m-computer img{flex:none;width:24px;height:24px;border-radius:7px;object-fit:cover}
   .m-computer span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .m-computer svg{flex:none}
+  .m-computer.only{flex:none;gap:4px;padding-right:6px}
+  .m-computer.only span{display:none}
   @media (max-width:374px){
     .m-computer{flex:none;gap:4px;padding-right:6px}
     .m-computer span{display:none}

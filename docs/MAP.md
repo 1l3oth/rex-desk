@@ -281,7 +281,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/classic/clone-lines.tsx`: the lines under an agent in the computer and phone lists, one per clone with its task and state; a click opens the clone
 - `ui/src/lib/stop-clones.ts`: the one question behind every Stop all clones button (agent list, phone list, an agent's chat)
 - `ui/src/components/chat/clones.tsx`: clones above an agent's chat; `cloneInfo` gives a clone's own chat its head badge, task chip and Hand back / Kill menu items
-- `ui/src/lib/computers.ts`: names and pictures of the account's computers, and the one this phone page came from; the ready pictures are in `public/computers/`
+- `ui/src/lib/computers.ts`: names and pictures of the account's computers, and the one this phone page came from; the ready pictures are in `ui/src/lib/computers-pictures/`, built into the app
 - `ui/src/components/computer-chip.tsx`: that computer beside "Chats" on a phone
 - `ui/src/lib/last-desk.ts`: a small copy of the last desk and the chats opened last, kept in this browser for one account, shown until the desk answers
 - `ui/src/components/chat/live-wait.tsx`: `LiveWait`, a chat with no copy yet shows the agent's plan step, its action and the files it touched over glass placeholder bubbles

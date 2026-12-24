@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { DEVICES, needsPage, quietRunner, testFolder } from './test-desk.js';
 
 const PHONE = DEVICES.find(item => item.name === 'phone').device;
 const LONG = 'The very long name of my office computer x';
+const PICTURE = name => `data:image/svg+xml,${encodeURIComponent(readFileSync(new URL(`../ui/src/lib/computers-pictures/${name}.svg`, import.meta.url), 'utf8'))}`;
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 async function bench(run, answer = () => ({ computers: [] })) {
@@ -54,8 +56,8 @@ test('phone: the open computer stands beside "Chats", a long name pushes nothing
     const [words, room] = await page.locator('.m-bar h2').evaluate(item => { const text = document.createRange(); text.selectNodeContents(item); return [text.getBoundingClientRect().width, item.getBoundingClientRect().width]; });
     assert.ok(words <= room + 0.5 && await page.locator('.m-bar h2').evaluate(item => getComputedStyle(item).textOverflow) === 'clip', `${lang} ${width}: the title is whole`);
     const name = await page.locator('.m-computer span').evaluate(item => item.offsetWidth);
-    assert.ok(name === 0 || name >= 48, `${lang} ${width}: the name can be read or is not there, it has ${name} px`);
-    if (width === 320) assert.equal(name, 0, `${lang} ${width}: only the picture`);
+    assert.equal(name, 0, `${lang} ${width}: a name that does not fit is left out`);
+    assert.ok((await page.locator('.m-computer').getAttribute('aria-label')).includes(LONG), `${lang} ${width}: the button still says the name`);
     assert.ok(await page.locator('.m-computer svg').evaluate(item => { const arrow = item.getBoundingClientRect(), chip = item.parentElement.getBoundingClientRect(); return arrow.right < chip.right; }), `${lang} ${width}: the arrow is inside`);
     if (process.env.COMPUTERS_SHOTS) await page.screenshot({ path: path.join(process.env.COMPUTERS_SHOTS, `chip-${lang}-${width}.png`), clip: { x: 0, y: 0, width, height: 200 } });
     if (lang === 'en' && width === 390) { await page.locator('.m-computer').click(); await page.waitForURL('**/__rd/'); }
@@ -63,11 +65,23 @@ test('phone: the open computer stands beside "Chats", a long name pushes nothing
   }
 }));
 
+test('phone: a name that fits shows whole, and comes and goes when the phone is turned; its picture is there with it', { ...needsPage, timeout: 120000 }, () => bench(async bed => {
+  const page = await open(bed, { ...PHONE, viewport: { width: 390, height: 844 }, here: { id: 'node-1', name: 'Home', picture: 'home', photo: 0 } });
+  const name = () => page.locator('.m-computer span').evaluate(item => [item.offsetWidth > 0, item.scrollWidth <= item.clientWidth]);
+  assert.deepEqual(await name(), [true, true]);
+  assert.equal(await page.locator('.m-computer img').getAttribute('src'), PICTURE('home'), 'nothing to wait for');
+  const long = await open(bed, { ...PHONE, viewport: { width: 390, height: 740 }, here: { id: 'node-1', name: LONG, picture: 'home', photo: 0 } });
+  const shown = () => long.locator('.m-computer span').isVisible();
+  assert.equal(await shown(), false);
+  await long.setViewportSize({ width: 740, height: 390 }); await long.locator('.m-computer span').waitFor({ state: 'visible' });
+  await long.setViewportSize({ width: 390, height: 740 }); await long.locator('.m-computer span').waitFor({ state: 'hidden' });
+}));
+
 test('phone: a name is plain text in the chip', { ...needsPage, timeout: 120000 }, () => bench(async bed => {
   const page = await open(bed, { ...PHONE, here: { id: 'node-1', name: '<img src=x onerror=alert(1)>', picture: 'nothing', photo: 0 } });
   assert.equal(await page.locator('.m-computer span').textContent(), '<img src=x onerror=alert(1)>');
   assert.equal(await page.locator('.m-computer img').count(), 1);
-  assert.equal(await page.locator('.m-computer img').getAttribute('src'), '/computers/laptop.svg');
+  assert.equal(await page.locator('.m-computer img').getAttribute('src'), PICTURE('laptop'));
 }));
 
 test('Devices shows the names and pictures of the account; an account service without them leaves the plain picture', { ...needsPage, timeout: 180000 }, async () => {
@@ -80,7 +94,7 @@ test('Devices shows the names and pictures of the account; an account service wi
     await page.locator('.dv-row .dv-ic img').nth(1).waitFor();
     assert.equal(asked[0], 'Bearer account-token');
     const shown = await page.locator('.dv-row .dv-ic img').evaluateAll(list => list.map(item => item.getAttribute('src')));
-    assert.equal(shown[0], '/computers/rocket.svg'); assert.equal(shown[1], PNG);
+    assert.equal(shown[0], PICTURE('rocket')); assert.equal(shown[1], PNG);
     assert.ok(await page.locator('.dv-row .dv-ic img').nth(1).evaluate(async img => { await img.decode(); return img.naturalWidth === 1; }), 'the own photo is allowed by the page');
     assert.ok(await page.getByText('Work computer', { exact: true }).isVisible());
     there = false;
