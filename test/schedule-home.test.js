@@ -142,6 +142,18 @@ test('kept off the cloud: a copy that is still there does not take the place of 
   assert.equal(hub.remote.prepare("SELECT COUNT(*) AS n FROM rex_records WHERE kind='schedmsg'").get().n, 0);
 });
 
+test('kept off the cloud and back while the agent\'s computer was off: a message that is with the agent stays followed and goes out once', async t => {
+  const { hub, a, b, id, clock, look } = await pair(t, { input: { repeat: 'once', date: '2030-01-01' } }), card = extra => ({ ...b.store.get('specialist', 'mai'), outAt: iso(1, '08:00'), ...extra });
+  for (const side of [a, b]) side.store.put('specialist', 'mai', card({ noCloud: true })); clock(1, '19:29');
+  b.desk.specialistTurn = async (agentId, { prompt }) => { b.sent.push(prompt); b.store.put('run', 'chat', { ...b.store.get('run', 'chat'), state: 'queued' }); return b.store.get('run', 'chat'); };
+  await b.desk.schedules.tick(at(1, '19:29')); const { delivery } = b.get(id).pending; await b.store.cloud.flush();
+  const inCloud = () => hub.remote.prepare("SELECT COUNT(*) AS n FROM rex_records WHERE kind='delivery'").get().n; assert.equal(inCloud(), 0);
+  await b.start(); assert.ok(b.store.get('delivery', delivery)); assert.ok(b.get(id).pending); assert.equal(inCloud(), 0, 'a start does not send it');
+  a.store.put('specialist', 'mai', card({ noCloud: false, outAt: iso(1, '19:29') })); await a.store.cloud.flush(); await b.start();
+  assert.equal(b.store.get('specialist', 'mai').noCloud, false); assert.ok(b.store.get('delivery', delivery), 'the cloud lacks it, but it was not removed there'); assert.ok(b.get(id).pending); assert.equal(inCloud(), 1);
+  b.desk.setDelivery(delivery, { state: 'taken' }); b.store.put('run', 'chat', { ...b.store.get('run', 'chat'), state: 'finished' }); await look(1, '19:31'); assert.equal(b.sent.length, 1); assert.equal(b.get(id).on, false);
+});
+
 test('Rex Agent is at home on every computer: its schedules change here', async t => {
   const { a, b } = await pair(t, { linked: true }); a.desk.peers.forward = () => assert.fail('nothing goes to another computer'); const made = await a.desk.schedules.createFrom('main', daily('20:00', 'Mine')); assert.equal((await a.page.change(made.id, { on: false })).on, false); await a.page.remove(made.id); assert.ok(!b.get(made.id));
 });
