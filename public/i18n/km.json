@@ -738,7 +738,7 @@
  "It opens Rex Desk on this computer.": "វាបើក Rex Desk នៅលើកុំព្យូទ័រនេះ។",
  "Its agents never move and never start on another computer. You can still chat with them from anywhere.": "ភ្នាក់ងាររបស់វាមិនផ្លាស់ទី ហើយមិនចាប់ផ្ដើមលើកុំព្យូទ័រផ្សេងទេ។ អ្នកនៅតែអាចជជែកជាមួយពួកគេពីគ្រប់ទីកន្លែង។",
  "Chats, files, notes and memory leave the cloud and go straight between your computers.": "ការជជែក ឯកសារ កំណត់ចំណាំ និងការចងចាំ ចេញពីពពក ហើយទៅដោយផ្ទាល់រវាងកុំព្យូទ័ររបស់អ្នក។",
- "Turn it off and they go back.": "បិទវា នោះពួកវាត្រឡប់ទៅពពកវិញ។",
+ "Turn it off and they go back to the cloud.": "បិទវា នោះពួកវាត្រឡប់ទៅពពកវិញ។",
  "Agent names, rules, lessons, tasks and rooms stay in the cloud: your other computers need them.": "ឈ្មោះភ្នាក់ងារ ច្បាប់ មេរៀន កិច្ចការ និងបន្ទប់ នៅក្នុងពពកដដែល ព្រោះកុំព្យូទ័រផ្សេងរបស់អ្នកត្រូវការ។",
  "Notes, memory, notices and handed-over work leave the cloud once the new Rex Desk is on {0}.": "កំណត់ចំណាំ ការចងចាំ ការជូនដំណឹង និងការងារដែលបានប្រគល់ នឹងចេញពីពពក ពេល {0} មាន Rex\u00a0Desk ថ្មី។",
  "Not known yet if all of it is out: the cloud has not answered. Rex Desk asks again.": "មិនទាន់ដឹងថាចេញអស់ឬនៅ៖ ពពកមិនទាន់ឆ្លើយតប។ Rex\u00a0Desk នឹងសួរម្ដងទៀត។",

@@ -738,7 +738,7 @@
  "It opens Rex Desk on this computer.": "이 컴퓨터에서 Rex Desk를 열어요.",
  "Its agents never move and never start on another computer. You can still chat with them from anywhere.": "이 에이전트들은 다른 컴퓨터로 옮겨지거나 다른 컴퓨터에서 시작되지 않아요. 그래도 어디서든 채팅할 수 있어요.",
  "Chats, files, notes and memory leave the cloud and go straight between your computers.": "채팅, 파일, 메모, 메모리가 클라우드에서 빠지고 내 컴퓨터끼리 직접 오가요.",
- "Turn it off and they go back.": "끄면 다시 클라우드로 보내요.",
+ "Turn it off and they go back to the cloud.": "끄면 다시 클라우드로 보내요.",
  "Agent names, rules, lessons, tasks and rooms stay in the cloud: your other computers need them.": "에이전트 이름, 규칙, 교훈, 작업, 방은 클라우드에 남아요. 다른 컴퓨터에 필요해요.",
  "Notes, memory, notices and handed-over work leave the cloud once the new Rex Desk is on {0}.": "메모, 메모리, 알림, 넘긴 작업은 {0}에 새 Rex Desk가 설치되면 클라우드에서 빠져요.",
  "Not known yet if all of it is out: the cloud has not answered. Rex Desk asks again.": "모두 빠졌는지 아직 몰라요. 클라우드가 응답하지 않았어요. Rex Desk가 다시 확인해요.",

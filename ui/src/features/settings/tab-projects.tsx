@@ -47,6 +47,9 @@ function outOfCloud(slug: string, { cloud, waits }: { cloud?: boolean; waits?: s
   return t`${slug} is kept out of the cloud. Its chats, files, notes and memory are being deleted there.`;
 }
 
+// The app's name never breaks over two lines.
+const oneLine = (text: string) => text.replaceAll('Rex Desk', 'Rex\u00a0Desk');
+
 function useRules() {
   const { snap } = useSt();
   const rules = snap.projectRules || []; if (!rules.length) return null;
@@ -60,7 +63,7 @@ function useRules() {
     <h3>{t("Where each project's agents work")}</h3><p className="muted">{t('For a project that is only on one computer, like work code. Changes save at once.')}</p>
     {rules.map((item: any) => <div className="st-rule" key={item.slug}><div className="st-rule-head"><b>{item.slug}</b><span className="muted">{(item.agents === 1 ? t`${item.agents} agent · ${item.computers.join(', ')}` : t`${item.agents} agents · ${item.computers.join(', ')}`) + (item.here ? '' : t` · not on this computer`)}</span></div>
       <label className="st-check"><input type="checkbox" data-st-rule="pinned" defaultChecked={item.pinned} onChange={event => void change(event, 'pinned', item.slug)} /><span><b>{t('Runs only on its computer')}</b><small>{t('Its agents never move and never start on another computer. You can still chat with them from anywhere.')}</small></span></label>
-      <label className="st-check"><input type="checkbox" data-st-rule="noCloud" defaultChecked={item.noCloud} onChange={event => void change(event, 'noCloud', item.slug)} /><span><b>{t('Keep out of the cloud')}</b><small>{t('Chats, files, notes and memory leave the cloud and go straight between your computers.')} {t('Turn it off and they go back.')} {t('Agent names, rules, lessons, tasks and rooms stay in the cloud: your other computers need them.')}</small>{item.unknown ? <small>{t('Not known yet if all of it is out: the cloud has not answered. Rex Desk asks again.')}</small> : item.waits?.length ? <small>{t`Notes, memory, notices and handed-over work leave the cloud once the new Rex Desk is on ${item.waits.join(', ')}.`}</small> : null}</span></label></div>)}
+      <label className="st-check"><input type="checkbox" data-st-rule="noCloud" defaultChecked={item.noCloud} onChange={event => void change(event, 'noCloud', item.slug)} /><span><b>{t('Keep out of the cloud')}</b><small>{t('Chats, files, notes and memory leave the cloud and go straight between your computers.')} {t('Turn it off and they go back to the cloud.')} {t('Agent names, rules, lessons, tasks and rooms stay in the cloud: your other computers need them.')}</small>{item.unknown ? <small>{oneLine(t('Not known yet if all of it is out: the cloud has not answered. Rex Desk asks again.'))}</small> : item.waits?.length ? <small>{oneLine(t`Notes, memory, notices and handed-over work leave the cloud once the new Rex Desk is on ${item.waits.join(', ')}.`)}</small> : null}</span></label></div>)}
   </>;
 }
 
