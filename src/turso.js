@@ -260,6 +260,7 @@ export class TursoSync {
       for (const kind of ['chatcopy', 'peercmd', 'chatfile', ...KEPT_KINDS, ...(schedules ? SCHEDULE_KINDS : [])]) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) send(kind, item);
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) send(kind, item);
     });
+    this.files.comesBack(agentId.startsWith('project:') ? projectFiles(agentId) : [...[...runIds].map(id => `data/artifacts/${id}/`), `memory/agents/home/${agentId}/`]);
     this.schedule(); void this.files.run?.(); return { sent };
   }
   schedule() {

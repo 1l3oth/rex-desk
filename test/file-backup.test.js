@@ -242,3 +242,15 @@ test('a missing file named by a chat on another computer shows a plain note, nev
   const far = path.join(temporary('files-gone'), 'report.png');
   assert.throws(() => files.open(far, 'far'), error => /on another computer/.test(error.message) && !error.message.includes(path.dirname(far)));
 });
+
+test('files taken out while the account does not answer are taken out later, also after a restart, and are not sent again', async () => {
+  const fake = service(), { store, files, sync } = home({ fake, saveUrl: URL_DB }), folder = path.join(store.media('artifacts'), 'r1'); mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'one.png'), 'one');
+  sync.notify = () => {}; const { account } = sync; let away = true; const cloud = () => [...fake.files.keys()];
+  account.listFiles = async () => { if (away) throw new Error('fetch failed'); return cloud().map(name => ({ path: name })); }; account.deleteFile = async name => { fake.files.delete(name); };
+  files.saveIndex({ files: {}, inFolder: true }); await files.run(); assert.deepEqual(cloud(), ['w1/data/artifacts/r1/one.png']);
+  files.kept = key => key === 'data/artifacts/r1/'; files.forget(['data/artifacts/r1/']); await files.run(); assert.match(files.error, /fetch failed/); assert.equal(cloud().length, 1);
+  away = false; const again = sync.files = new FileBackup(sync); again.kept = files.kept; await again.run(); assert.deepEqual(cloud(), []); assert.deepEqual(again.gone(), []);
+  again.kept = () => false; await again.run(); assert.equal(cloud().length, 1, 'back in the cloud: sent again');
+  away = true; again.forget(['data/artifacts/r1/', 'data/artifacts/r2/']); await again.run(); again.comesBack(['data/artifacts/r1/']); assert.deepEqual(again.gone(), ['data/artifacts/r2/']); away = false; await again.run(); assert.equal(cloud().length, 1, 'back before it was taken out: it stays');
+  store.close();
+});

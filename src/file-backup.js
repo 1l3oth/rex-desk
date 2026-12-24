@@ -16,7 +16,7 @@ export function projectFiles(owner) {
 }
 
 export class FileBackup {
-  constructor(sync) { this.sync = sync; this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); }
+  constructor(sync) { this.sync = sync; this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); this.goneFile = path.join(sync.store.directory, 'file-backup-gone.json'); }
   roots() {
     const roots = this.sync.store.backupOff('files') ? [] : DATA_FOLDERS.map(folder => ({ prefix: `data/${folder}/`, directory: this.sync.store.media(folder), only: folder === 'artifacts' ? EVIDENCE : null }));
     if (this.memoryDirectory) roots.unshift({ prefix: 'memory/', directory: this.memoryDirectory, only: null });
@@ -35,10 +35,19 @@ export class FileBackup {
     return agent ? store.privateAgent(agent[1]) : run ? store.privateRun(run[1]) : false;
   }
   forget(prefixes) {
-    const index = this.index(); if (!index) return;
-    for (const key of Object.keys(index.files)) if (prefixes.some(prefix => key.startsWith(prefix))) delete index.files[key];
-    this.saveIndex(index);
-    if (this.hosted()) void this.removeFromFolder(prefixes).catch(error => { this.error = String(error.message || error); });
+    const index = this.index(), { account, connection } = this.sync;
+    if (index) { for (const key of Object.keys(index.files)) if (prefixes.some(prefix => key.startsWith(prefix))) delete index.files[key]; this.saveIndex(index); }
+    // Noted first: when the account's folder does not answer now, the next round takes them out.
+    if (account?.saved?.url && account.saved.url === connection?.url) { this.saveGone([...new Set([...this.gone(), ...prefixes])]); void this.run(); }
+  }
+  gone() { try { return JSON.parse(readFileSync(this.goneFile, 'utf8')); } catch { return []; } }
+  saveGone(prefixes) { writeFileSync(`${this.goneFile}.tmp`, JSON.stringify(prefixes), { mode: 0o600 }); renameSync(`${this.goneFile}.tmp`, this.goneFile); }
+  // Back in the cloud before it was taken out: nothing of it is removed any more.
+  comesBack(prefixes) { const gone = this.gone(); if (gone.some(prefix => prefixes.includes(prefix))) this.saveGone(gone.filter(prefix => !prefixes.includes(prefix))); }
+  async removeGone() {
+    const prefixes = this.gone(); if (!prefixes.length || !this.hosted()) return;
+    await this.removeFromFolder(prefixes);
+    this.saveGone(this.gone().filter(prefix => !prefixes.includes(prefix)));
   }
   async removeFromFolder(prefixes) {
     const mine = `${this.sync.workspace}/`;
@@ -173,9 +182,10 @@ export class FileBackup {
   }
   run() {
     if (this.running) { this.again = true; return this.running.then(() => this.running); }
-    if (!this.sync.ready || this.sync.closed || !this.plus()) return Promise.resolve();
+    if (!this.sync.ready || this.sync.closed || (!this.plus() && !this.gone().length)) return Promise.resolve();
     this.running = (async () => {
       try {
+        await this.removeGone(); if (!this.plus()) return;
         if (!this.index()) { const result = await this.restoreMissing(); this.lastRestored = result.restored; if (result.restored) this.sync.notify(); }
         if (this.hosted() && !this.index()?.inFolder) await this.moveToFolder(this.index() || { files: {} });
         await this.backup(); this.error = '';
