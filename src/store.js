@@ -301,11 +301,14 @@ export class Store extends EventEmitter {
   }
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   // The agents a record belongs to. Their cloud setting is the setting of the record.
+  // Memory of a project belongs to "project:<name>", which is out of the cloud when its agents are.
   agentsOf(kind, value) {
     if (kind === 'run') return [value.specialistId, value.roomAgent].filter(Boolean);
-    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist'].includes(kind)) return value.agentId ? [value.agentId] : [];
+    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist', 'chatsplit', 'handover', 'notice', 'movesend', 'delivery'].includes(kind)) return value.agentId ? [value.agentId] : [];
     if (MEMORY_KINDS.has(kind)) return [memoryScope(kind, value)].filter(Boolean);
-    if (kind === 'interaction' || kind === 'artifact') { const run = value.runId && this.get('run', value.runId); return run ? this.agentsOf('run', run) : []; }
+    if (kind === 'team-task') return [value.managerId, value.workerId].filter(Boolean);
+    if (kind === 'team-report') return [value.managerId, ...this.agentsOf('team-task', this.get('team-task', value.taskId) || {})].filter(Boolean);
+    if (kind === 'interaction' || kind === 'artifact' || kind === 'wait') { const run = value.runId && this.get('run', value.runId); return run ? this.agentsOf('run', run) : []; }
     return [];
   }
   isPrivate(kind, value) {
