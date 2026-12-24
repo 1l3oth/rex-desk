@@ -10,7 +10,7 @@ import { uploadedOf } from '../src/turso.js';
 import { temporary } from './helpers.js';
 
 const COPY = { by: 'Rex Desk', why: 'Copied from the old memory' };
-const syncInto = (store, changes) => Object.assign(Object.create(Peers.prototype), { store, desk: {} }).applyAll(changes, { cloud: true });
+const syncInto = (store, changes) => Object.assign(Object.create(Peers.prototype), { store, desk: {}, unsavedNotice: { came() {}, failed() {} } }).applyAll(changes, { cloud: true });
 // A desk with many vault copies, notes of every other kind, and the copies that must stay.
 function desk(count = 450) {
   const store = new Store(temporary('vault-copies')), linked = new LinkedMemory(store), fake = { store, linked, closed: false };
