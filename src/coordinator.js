@@ -450,7 +450,7 @@ export class Desk {
     const item = this.store.get('delivery', id); if (!item) return 'lost';
     if (item.state !== 'waiting') return item.state;
     const run = this.store.get('run', item.runId || runId);
-    if (run && (this.live.has(run.id) || ['queued', 'starting'].includes(run.state))) return 'waiting';
+    if (run && (this.live.has(run.id) || this.starting?.has(run.id) || ['queued', 'starting'].includes(run.state))) return 'waiting';
     const at = run?.queued?.findIndex(entry => String(entry ?? '').trim() === item.text) ?? -1;
     if (at >= 0) this.store.put('run', run.id, { ...run, queued: run.queued.filter((entry, index) => index !== at) });
     this.setDelivery(id, { state: 'lost' }); return 'lost';

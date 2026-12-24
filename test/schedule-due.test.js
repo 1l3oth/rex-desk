@@ -295,6 +295,88 @@ test('a one-time message still waiting after a week is switched off with one lin
   assert.equal(sent.length, 0); assert.equal(store.get('schedmsg', item.id).on, false); assert.equal(lines('Mai-chat').length, 2); assert.match(lines('Mai-chat')[1], /more than 7 days ago/);
 });
 
+const failAll = desk => { const turn = desk.specialistTurn; desk.specialistTurn = async () => { throw new Error('No network.'); }; return () => { desk.specialistTurn = turn; }; };
+test('schedules of one agent that fail for the same reason are one line, also when they are off now', async () => {
+  const { store, desk, sent, agentOf, lines } = setup(), mai = agentOf('Mai'), dara = agentOf('Dara'), works = failAll(desk), run = ticker(desk);
+  for (let one = 1; one <= 6; one++) desk.schedules.create(mai.id, { text: `Ping ${one}`, repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10'));
+  desk.schedules.create(dara.id, { text: 'Alone', repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10'));
+  await run(22, '19:29', 5); assert.equal(lines('Mai-chat').length, 1); assert.match(lines('Mai-chat')[0], /^6 scheduled messages could not start: No network\. Rex Desk keeps trying for an hour\. They are: "Ping \d", "Ping \d", "Ping \d" and 3 more\.$/);
+  assert.match(lines('Dara-chat')[0], /^The scheduled message for 2026-12-22 19:29 \("Alone"\) could not start: No network\. Rex Desk keeps trying for an hour\.$/);
+  await run(22, '19:35', 70); assert.equal(lines('Mai-chat').length, 2); assert.match(lines('Mai-chat')[1], /^6 scheduled messages did not start and are off now: No network\. Turn on or set again what still matters when that is solved\. They are: /); assert.ok(store.list('schedmsg').every(item => !item.on));
+  works(); assert.equal(sent.length, 0);
+  // At other hours of the day: from the second day on they share one line.
+  const two = setup(), agent = two.agentOf('Mai'); failAll(two.desk); for (const hour of ['09', '11', '13']) two.desk.schedules.create(agent.id, { text: `Round ${hour}`, repeat: 'daily', time: `${hour}:00` }, at(1, '08:00'));
+  for (const day of [1, 2]) for (const hour of ['09', '11', '13']) await ticker(two.desk)(day, `${hour}:00`, 2);
+  assert.equal(two.lines('Mai-chat').length, 4); assert.match(two.lines('Mai-chat')[3], /^3 scheduled messages still could not start: No network\. Rex Desk keeps trying, and turns them off if that goes on for hours\./);
+  // Old ones after a long time off.
+  const old = setup(), late = old.agentOf('Mai'); for (const text of ['A', 'B']) old.desk.schedules.create(late.id, { text, repeat: 'once', date: '2026-12-02', time: '19:29' }, at(2, '19:10'));
+  await old.desk.schedules.tick(at(20, '09:00')); assert.equal(old.lines('Mai-chat').length, 1); assert.match(old.lines('Mai-chat')[0], /^2 scheduled messages did not start: their time was more than 7 days ago, so they are off now\./);
+});
+
+test('the waiting line of a one-time message says when it is switched off, that of a repeat does not', async () => {
+  for (const repeat of ['once', 'daily']) {
+    const { desk, agentOf, lines } = setup(), agent = agentOf('Mai'); desk.idleCheck.limited = () => true;
+    desk.schedules.create(agent.id, { text: 'Ping', repeat, ...(repeat === 'once' ? { date: '2026-12-22' } : {}), time: '19:29' }, at(22, '19:10')); await ticker(desk)(22, '19:29', 5);
+    assert.equal(lines('Mai-chat').length, 1); assert.equal(/ has not started yet: it waits for the usage limit to reset\. It is switched off if that takes more than 7 days\.$/.test(lines('Mai-chat')[0]), repeat === 'once');
+  }
+});
+
+test('a one-time message that was told it is tried for an hour gets that hour, also when its 7 days end meanwhile', async () => {
+  for (const solved of [true, false]) {
+    const { store, desk, sent, agentOf, lines } = setup(), agent = agentOf('Mai'), limited = desk.idleCheck.limited, run = ticker(desk); desk.idleCheck.limited = () => true;
+    const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-02', time: '19:29' }, at(2, '19:10')); await run(2, '19:29', 5); desk.idleCheck.limited = limited;
+    const works = failAll(desk); await run(9, '19:20', 30); assert.match(lines('Mai-chat')[1], /keeps trying for an hour/); assert.equal(lines('Mai-chat').length, 2); assert.equal(store.get('schedmsg', item.id).on, true);
+    if (solved) { works(); await run(9, '19:51', 10); assert.equal(sent.length, 1); assert.equal(lines('Mai-chat').length, 2); } else { await run(9, '19:51', 60); assert.equal(sent.length, 0); assert.match(lines('Mai-chat')[2], /did not start: No network\. Set it again/); assert.equal(lines('Mai-chat').length, 3); }
+    assert.equal(store.get('schedmsg', item.id).on, false);
+  }
+});
+
+// The real start of an agent, held up before its turn begins.
+function hanging(desk) {
+  const given = []; let release; const gate = new Promise(resolve => { release = resolve; }), folder = desk.startFolder; delete desk.specialistTurn;
+  for (const run of desk.store.list('run')) desk.store.put('run', run.id, { ...run, provider: 'claude', sessionId: '0f3a8d71-d78d-409a-9a84-91fb162c1be4' });
+  desk.startFolder = async (...input) => { await gate; return folder.apply(desk, input); };
+  desk.runnerFactory = () => ({ start: async prompt => { given.push(String(prompt)); return { status: 'completed' }; }, interrupt: async () => {}, close() {} });
+  return { release, times: text => given.filter(prompt => prompt.includes(text)).length };
+}
+const settled = desk => waitFor(() => !desk.live.size && !desk.store.list('run').some(run => ['queued', 'starting', 'running'].includes(run.state)), 'the turns ended');
+test('a start that hangs counts as failed after 15 minutes: the schedule goes on, and the agent gets the message once, also when that start comes through late', async () => {
+  for (const repeat of ['daily', 'once']) {
+    const { store, desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = hanging(desk), row = () => store.get('schedmsg', item.id);
+    const item = desk.schedules.create(agent.id, { text: 'Ping the shop', repeat, ...(repeat === 'once' ? { date: '2026-12-22' } : {}), time: '19:29' }, at(22, '19:10'));
+    await run(22, '19:29', 14); assert.equal(lines('Mai-chat').length, 0); await run(22, '19:43', 5); assert.equal(lines('Mai-chat').length, 1);
+    assert.match(lines('Mai-chat')[0], repeat === 'daily' ? /did not start: the agent gave no answer for 15 minutes\..*goes on at its next time\.$/ : /no answer for 15 minutes, so it is off now\. If that start still comes through, the agent gets the message then\.$/);
+    assert.equal(row().pending, undefined); assert.equal(row().on, repeat === 'daily'); if (repeat === 'daily') assert.equal(row().nextAt, at(23, '19:29').toISOString());
+    await run(23, '19:29', 20); assert.equal(store.get('run', 'Mai-chat').queued?.length || 0, 0, 'no second one while the first is still there');
+    held.release(); await settled(desk); await run(24, '10:00', 1); assert.equal(held.times('Ping the shop'), 1, repeat); assert.equal(row().sent, 1); assert.equal(row().error, undefined); assert.equal(store.list('delivery').length, 0);
+    await run(24, '19:29', 0); await settled(desk); await run(24, '19:30', 1); assert.equal(held.times('Ping the shop'), repeat === 'daily' ? 2 : 1, 'the next time is a new one'); desk.closed = true;
+  }
+});
+
+test('a start that hangs and then ends with nothing lets the next time start, and a call that comes back late is followed too', async () => {
+  const { store, desk, agentOf, sent } = setup(), agent = agentOf('Mai'), run = ticker(desk), turn = desk.specialistTurn; let answer;
+  const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'daily', time: '19:29' }, at(22, '19:10'));
+  for (const end of ['fails', 'comes through']) {
+    const day = end === 'fails' ? 22 : 24; let prompt = ''; desk.specialistTurn = (id, input) => new Promise((resolve, reject) => { prompt = input.prompt; answer = { resolve, reject }; });
+    void run(day, '19:29', 0); await new Promise(resolve => setTimeout(resolve, 10)); await run(day, '19:30', 18); assert.equal(store.get('schedmsg', item.id).nextAt, at(day + 1, '19:29').toISOString(), end); desk.specialistTurn = turn;
+    if (end === 'fails') answer.reject(new Error('Too late.')); else { taken(desk, prompt); answer.resolve({ id: '' }); } await new Promise(resolve => setTimeout(resolve, 10));
+    await run(day, '20:00', 1); assert.equal(store.get('schedmsg', item.id).sent, end === 'fails' ? 0 : 2); const before = sent.length; await run(day + 1, '19:29', 1); assert.equal(sent.length, before + 1, end);
+  }
+});
+
+test('a computer that slept in the middle of a start does not count that as no answer', async () => {
+  const { store, desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = hanging(desk);
+  const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'daily', time: '19:29' }, at(22, '19:10')); await run(22, '19:29', 2); await run(23, '08:00', 2);
+  assert.equal(lines('Mai-chat').length, 0); assert.ok(store.get('schedmsg', item.id).pending); held.release(); await settled(desk); await run(23, '08:03', 1); assert.equal(store.get('schedmsg', item.id).sent, 1); desk.closed = true;
+});
+
+test('a chat that prepares a fresh session keeps the message for it: no second one is sent', async () => {
+  const { store, desk, agentOf } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = hanging(desk); held.release(); let ready; const fresh = desk.freshStart.bind(desk), wait = new Promise(resolve => { ready = resolve; });
+  desk.sessionAway = item => item.sessionId ? { reason: 'made up', notice: 'Made up.' } : null; desk.freshStart = async (...input) => { await wait; return fresh(...input); };
+  const item = desk.schedules.create(agent.id, { text: 'Ping the shop', repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10')); await run(22, '19:29', 8);
+  ready(); await new Promise(resolve => setTimeout(resolve, 100)); await settled(desk); await run(22, '19:38', 1); await settled(desk); assert.equal(held.times('Ping the shop'), 1); assert.equal(store.get('schedmsg', item.id).sent, 1); desk.closed = true;
+});
+
 test('a daily round that was missed for days has no late words', async () => {
   const { desk, sent, agentOf } = setup(), agent = agentOf('Mai'); desk.schedules.create(agent.id, { text: 'Round', repeat: 'daily', time: '09:30' }, at(2, '08:00'));
   await desk.schedules.tick(at(20, '10:00')); assert.equal(sent.length, 1); assert.doesNotMatch(sent[0].prompt, /late/);
