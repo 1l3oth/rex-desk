@@ -248,9 +248,10 @@ test('files taken out while the account does not answer are taken out later, als
   sync.notify = () => {}; const { account } = sync; let away = true; const cloud = () => [...fake.files.keys()];
   account.listFiles = async () => { if (away) throw new Error('fetch failed'); return cloud().map(name => ({ path: name })); }; account.deleteFile = async name => { fake.files.delete(name); };
   files.saveIndex({ files: {}, inFolder: true }); await files.run(); assert.deepEqual(cloud(), ['w1/data/artifacts/r1/one.png']);
-  files.kept = key => key === 'data/artifacts/r1/'; files.forget(['data/artifacts/r1/']); await files.run(); assert.match(files.error, /fetch failed/); assert.equal(cloud().length, 1);
+  const rows = []; sync.client.execute = async () => ({ rows }); sync.flush = async () => {};
+  files.kept = key => key === 'data/artifacts/r1/'; files.forget(['data/artifacts/r1/'], 'mai'); await files.run(); assert.match(files.error, /fetch failed/); assert.equal(cloud().length, 1);
   away = false; const again = sync.files = new FileBackup(sync); again.kept = files.kept; await again.run(); assert.deepEqual(cloud(), []); assert.deepEqual(again.gone(), []);
   again.kept = () => false; await again.run(); assert.equal(cloud().length, 1, 'back in the cloud: sent again');
-  away = true; again.forget(['data/artifacts/r1/', 'data/artifacts/r2/']); await again.run(); again.comesBack(['data/artifacts/r1/']); assert.deepEqual(again.gone(), ['data/artifacts/r2/']); away = false; await again.run(); assert.equal(cloud().length, 1, 'back before it was taken out: it stays');
+  away = true; again.forget(['data/artifacts/r1/'], 'mai'); again.forget(['data/artifacts/r2/'], 'bo'); await again.run(); again.comesBack('mai'); assert.deepEqual(again.gone(), [{ prefix: 'data/artifacts/r2/', owner: 'bo' }]); away = false; await again.run(); assert.equal(cloud().length, 1, 'back before it was taken out: it stays');
   store.close();
 });

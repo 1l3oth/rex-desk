@@ -207,7 +207,7 @@ export class TursoSync {
       }
       this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path LIKE ?', [this.workspace, `memory/agents/home/${agentId}/%`]);
     });
-    this.files.forget([...[...runIds].map(id => `data/artifacts/${id}/`), `memory/agents/home/${agentId}/`]);
+    this.files.forget([...[...runIds].map(id => `data/artifacts/${id}/`), `memory/agents/home/${agentId}/`], agentId);
     this.schedule(); return { removed };
   }
   // A copy in the cloud that is newer than this computer's stays until a computer has it. What was removed on purpose stays noted.
@@ -218,7 +218,7 @@ export class TursoSync {
   forgetNotes(agentId) {
     if (this.enabled) for (const kind of KEPT_KINDS) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) this.takeOut(kind, nameOf(kind, item), String(item._v || ''));
     const files = agentId.startsWith('project:') ? projectFiles(agentId) : [];
-    if (files.length) { for (const file of files) this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path=?', [this.workspace, file]); this.files.forget(files); }
+    if (files.length) { for (const file of files) this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path=?', [this.workspace, file]); this.files.forget(files, agentId); }
     this.schedule();
   }
   parts() { return { ...BACKUP_PARTS, ...(this.store.get('backup', 'parts') || {}) }; }
@@ -239,7 +239,7 @@ export class TursoSync {
       }
       if (part === 'files') this.enqueue("DELETE FROM rex_files WHERE workspace=? AND path LIKE 'data/%'", [this.workspace]);
     });
-    if (part === 'files') this.files.forget(['data/']);
+    if (part === 'files') this.files.forget(['data/'], 'files');
   }
   sendPart(part) {
     doing(`cloud sync: uploading ${part}`);
@@ -247,7 +247,7 @@ export class TursoSync {
       if (part === 'chats') for (const row of this.store.db.prepare('SELECT * FROM events ORDER BY sequence').all()) this.event(row);
       for (const kind of TursoSync.PART_KINDS[part]) for (const item of this.store.list(kind)) this.record(kind, item.id, item);
     });
-    if (part === 'files') void this.files.run?.();
+    if (part === 'files') { this.files.comesBack('files'); void this.files.run?.(); }
   }
   // own: the agent works on this computer. Another one only adds what the cloud does not have: its copies can be older.
   restoreAgent(agentId, { schedules = true, own = true } = {}) {
@@ -260,7 +260,7 @@ export class TursoSync {
       for (const kind of ['chatcopy', 'peercmd', 'chatfile', ...KEPT_KINDS, ...(schedules ? SCHEDULE_KINDS : [])]) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) send(kind, item);
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) send(kind, item);
     });
-    this.files.comesBack(agentId.startsWith('project:') ? projectFiles(agentId) : [...[...runIds].map(id => `data/artifacts/${id}/`), `memory/agents/home/${agentId}/`]);
+    this.files.comesBack(agentId);
     this.schedule(); void this.files.run?.(); return { sent };
   }
   schedule() {
@@ -487,6 +487,8 @@ export class TursoSync {
       for (const id of off) { const agent = this.store.get('specialist', id); if ((!agent && !id.startsWith('project:')) || this.store.privateAgent(id)) continue; this.store.delete('cloudkept', id); this.restoreAgent(id, { schedules: false, own: (agent?.node || this.store.nodeId) === this.store.nodeId }); }
     });
     this.store.rewritten(); this.schedule();
+    // Asked only now: before the cloud was read, a project taken out elsewhere would be sent up again.
+    this.files.recheck = true; void this.files.run();
     if (stopped.length) this.onSchedulesOff?.(stopped);
     const records = { rows: remote }, events = { rows: arrived };
     this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token'));

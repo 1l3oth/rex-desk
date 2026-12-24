@@ -15,12 +15,19 @@ const ALL = [...DESK, ...SHARED, ...MEMORY];
 const until = async (look, ms = 8000) => { const end = Date.now() + ms; while (!look()) { if (Date.now() > end) return false; await new Promise(resolve => setTimeout(resolve, 20)); } return true; };
 
 // Two computers with one cloud database. Mai of the project "shop" works on b, Bo of "web" on a.
-async function two(t) {
+// drive: the account's folder of files, by path.
+async function two(t, { drive = null } = {}) {
   let broken = () => false;
   const hub = fakeTurso((_, sql) => { if (broken(String(sql || ''))) throw new Error('fetch failed'); }), folders = [temporary('out-a'), temporary('out-b')], project = temporary('out-shop');
   const open = async at => {
     const store = new Store(folders[at]), cloud = store.cloud = new TursoSync(store, { clientFactory: hub.clientFactory, retryMs: 3600000 }), desk = new Desk(store, { root: temporary('out-root'), memoryDirectory: temporary('out-memory'), runnerFactory: () => ({ start: async () => {}, interrupt: async () => {} }) });
     desk.closed = true; desk.memory.list = () => [{ slug: 'shop', name: 'shop', path: project }];
+    if (drive) {
+      const answer = work => async (...args) => { if (drive.away) throw new Error('fetch failed'); return work(...args); }, url = 'libsql://rex-test.example.invalid';
+      cloud.account.save({ token: 'made-up', expiresAt: new Date(Date.now() + 86400000).toISOString(), user: { id: 'u1' } }, { url }); cloud.checkSpace = async () => null;
+      Object.assign(cloud.account, { due: () => false, listFiles: answer(() => [...drive.files.keys()].map(name => ({ path: name }))), putFile: answer((name, bytes) => void drive.files.set(name, bytes)), deleteFile: answer(name => void drive.files.delete(name)), getFile: answer(name => drive.files.get(name)) });
+      cloud.files.memoryDirectory = path.join(folders[at], 'pages'); mkdirSync(path.join(folders[at], 'pages', 'projects'), { recursive: true });
+    }
     if (existsSync(path.join(folders[at], 'turso.connection'))) await cloud.open(); else await cloud.connect({ url: 'libsql://rex-test.example.invalid', authToken: 'made-up' });
     const side = { store, desk, cloud, rules: desk.projectRules, here: () => cloud.presence(desk.peers.self.name, {}), close: async () => { if (store.closed) return; await cloud.close(); store.close(); } };
     t.after(side.close); return side;
@@ -88,6 +95,23 @@ test('a computer with an earlier version keeps all of it in the cloud, also one 
     hub.remote.prepare("UPDATE rex_presence SET name='Laptop', agents=? WHERE node=?").run(agents, b.store.nodeId);
     a.rules.set('shop', { noCloud: true }); assert.deepEqual(await a.rules.notesOut(), ['Laptop']); await a.cloud.flush(); assert.deepEqual(inCloud(hub), before);
   }
+});
+
+// Nothing runs in the folder of files, and nothing asked for is left.
+const filesDone = async ({ cloud }) => { for (let turn = 0; turn < 3; turn++) { await cloud.files.running; await cloud.files.run(); } };
+
+test('files that wait to be taken out are left alone once the project is back in the cloud, and a file that is gone there is sent again', async t => {
+  const drive = { files: new Map(), away: false }; let { a, b, start, folders } = await two(t, { drive }); const names = () => [...drive.files.keys()].map(name => name.slice(name.indexOf('/') + 1)).sort();
+  b.store.put('run', 'run-mai', { id: 'run-mai', specialistId: 'mai', role: 'specialist', state: 'finished' });
+  const shot = path.join(b.store.media('artifacts'), 'run-mai', 'shot.png'), page = path.join(folders[1], 'pages', 'projects', 'shop.md'), all = ['data/artifacts/run-mai/shot.png', 'memory/projects/shop.md'];
+  mkdirSync(path.dirname(shot), { recursive: true }); writeFileSync(shot, 'Old'); writeFileSync(page, 'Old'); await b.cloud.flush(); await filesDone(b); assert.deepEqual(names(), all); await a.close(); a = await start(0);
+  drive.away = true; a.rules.set('shop', { noCloud: true }); await a.rules.notesOut(); await a.cloud.flush(); await filesDone(a); assert.ok(a.cloud.files.gone().length); await a.close(); drive.away = false;
+  await b.close(); b = await start(1); await filesDone(b); assert.deepEqual(names(), [], 'the other computer takes them out');
+  b.rules.set('shop', { noCloud: false }); writeFileSync(shot, 'Newer'); writeFileSync(page, 'Newer'); await b.cloud.flush(); await filesDone(b); assert.deepEqual(names(), all); const sent = [...drive.files.values()];
+  a = await start(0); await filesDone(a); assert.deepEqual(names(), all, 'still there'); assert.deepEqual([...drive.files.values()], sent); assert.deepEqual(a.cloud.files.gone(), []);
+  for (const name of drive.files.keys()) drive.files.delete(name); await b.close(); b = await start(1); await filesDone(b); assert.deepEqual(names(), all, 'sent again');
+  a.rules.set('shop', { noCloud: true }); await a.rules.notesOut(); await a.cloud.flush(); await filesDone(a); assert.deepEqual(names(), [], 'and out again when it is out');
+  await b.close(); b = await start(1); await filesDone(b); assert.deepEqual(names(), [], 'a computer that was off does not send them again');
 });
 
 test('an old line with this computer\'s own name is never taken for this computer: it is waited for, and the box says so', async t => {

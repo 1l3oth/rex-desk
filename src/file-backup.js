@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { starterPage } from './memory.js';
+import { projectOwner } from './store.js';
 const starter = file => { const name = path.basename(file); if (!['user.md', 'chat-style.md'].includes(name)) return false; try { return starterPage(name, readFileSync(file, 'utf8')); } catch { return false; } };
 
 const FILE_LIMIT = 25 * 1024 * 1024;
@@ -34,20 +35,49 @@ export class FileBackup {
     const store = this.sync.store, agent = /^memory\/agents\/home\/([^/]+)\/$/.exec(key), run = /^data\/artifacts\/([^/]+)\/$/.exec(key);
     return agent ? store.privateAgent(agent[1]) : run ? store.privateRun(run[1]) : false;
   }
-  forget(prefixes) {
+  // owner: the agent, "project:<name>" or "files" (the backup part) these belong to.
+  forget(prefixes, owner) {
     const index = this.index(), { account, connection } = this.sync;
     if (index) { for (const key of Object.keys(index.files)) if (prefixes.some(prefix => key.startsWith(prefix))) delete index.files[key]; this.saveIndex(index); }
     // Noted first: when the account's folder does not answer now, the next round takes them out.
-    if (account?.saved?.url && account.saved.url === connection?.url) { this.saveGone([...new Set([...this.gone(), ...prefixes])]); void this.run(); }
+    if (account?.saved?.url && account.saved.url === connection?.url) { this.saveGone([...this.gone().filter(item => !prefixes.includes(item.prefix)), ...prefixes.map(prefix => ({ prefix, owner }))]); void this.run(); }
   }
   gone() { try { return JSON.parse(readFileSync(this.goneFile, 'utf8')); } catch { return []; } }
-  saveGone(prefixes) { writeFileSync(`${this.goneFile}.tmp`, JSON.stringify(prefixes), { mode: 0o600 }); renameSync(`${this.goneFile}.tmp`, this.goneFile); }
-  // Back in the cloud before it was taken out: nothing of it is removed any more.
-  comesBack(prefixes) { const gone = this.gone(); if (gone.some(prefix => prefixes.includes(prefix))) this.saveGone(gone.filter(prefix => !prefixes.includes(prefix))); }
+  saveGone(items) { writeFileSync(`${this.goneFile}.tmp`, JSON.stringify(items), { mode: 0o600 }); renameSync(`${this.goneFile}.tmp`, this.goneFile); }
+  // Back in the cloud: nothing of it is removed any more, and what another computer still removed is sent again.
+  comesBack(owner) { const gone = this.gone(), left = gone.filter(item => item.owner !== owner); if (left.length < gone.length) this.saveGone(left); this.recheck = true; }
   async removeGone() {
-    const prefixes = this.gone(); if (!prefixes.length || !this.hosted()) return;
+    if (!this.gone().length || !this.hosted()) return;
+    // This computer's own change goes up first, then the cloud says what is out: it can be back since this was noted.
+    await this.sync.flush(); if (this.sync.closed) return;
+    const out = await this.stillOut(); if (this.sync.closed) return;
+    const prefixes = this.gone().filter(item => out(item.owner)).map(item => item.prefix); if (!prefixes.length) return;
     await this.removeFromFolder(prefixes);
-    this.saveGone(this.gone().filter(prefix => !prefixes.includes(prefix)));
+    this.saveGone(this.gone().filter(item => !prefixes.includes(item.prefix)));
+  }
+  // Out here and in the cloud. Anything else waits: this computer or the cloud does not know the newest yet.
+  async stillOut() {
+    const { store, client, workspace } = this.sync;
+    const { rows } = await client.execute({ sql: "SELECT kind,id,value FROM rex_records WHERE workspace=? AND (kind='specialist' OR (kind='backup' AND id='parts'))", args: [workspace] });
+    const cards = new Map(), team = new Map(); let parts = {};
+    for (const row of rows) {
+      const value = JSON.parse(row.value); if (row.kind === 'backup') { parts = value; continue; }
+      cards.set(row.id, value); if (value.projectSlug) { const name = projectOwner(value.projectSlug); team.set(name, [...(team.get(name) || []), value]); }
+    }
+    return owner => {
+      if (owner === 'files') return store.backupOff('files') && parts.files === false;
+      if (owner.startsWith('project:')) return store.privateAgent(owner) && (!team.has(owner) || team.get(owner).some(card => card.noCloud));
+      return (!store.get('specialist', owner) || store.privateAgent(owner)) && (!cards.has(owner) || Boolean(cards.get(owner).noCloud));
+    };
+  }
+  // A file noted as backed up that is not in the account's folder any more is sent again, unless its chat is gone here.
+  async findLost(index) {
+    this.recheck = false;
+    try {
+      const there = new Set((await this.sync.account.listFiles()).map(file => file.path)), runOf = key => /^data\/artifacts\/([^/]+)\//.exec(key)?.[1];
+      for (const key of Object.keys(index.files)) if (!there.has(this.remoteKey(key)) && (!runOf(key) || this.sync.store.get('run', runOf(key)))) delete index.files[key];
+      this.saveIndex(index);
+    } catch (error) { this.recheck = true; throw error; }
   }
   async removeFromFolder(prefixes) {
     const mine = `${this.sync.workspace}/`;
@@ -188,6 +218,7 @@ export class FileBackup {
         await this.removeGone(); if (!this.plus()) return;
         if (!this.index()) { const result = await this.restoreMissing(); this.lastRestored = result.restored; if (result.restored) this.sync.notify(); }
         if (this.hosted() && !this.index()?.inFolder) await this.moveToFolder(this.index() || { files: {} });
+        if (this.recheck && this.hosted()) await this.findLost(this.index());
         await this.backup(); this.error = '';
       } catch (error) { this.error = String(error.message || error); }
       finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } }
