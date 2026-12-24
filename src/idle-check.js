@@ -53,7 +53,7 @@ export class IdleCheck {
       if (work.move.length && count >= IDLE_WAKES_PER_DAY) continue;
       this.store.put('specialist', agent.id, { ...agent, loop: { ...(agent.loop || {}), idleKey: work.key, idleAt: new Date(at).toISOString(), ...(work.move.length ? { idleDay: day, idleWakes: count + 1 } : {}) } });
       if (work.move.length) await this.wake(agent, work, at);
-      else this.desk.notifier?.notify({ kind: 'ask', title: `${agent.name} is waiting on you`, body: `Nothing it can move on its own until you answer: ${work.asks.slice(0, 3).map(item => item.text).join('; ')}`, target: { type: 'inbox', id: '' }, source: `idle:${agent.id}:${work.key}` });
+      else this.desk.notifier?.notify({ kind: 'ask', title: `${agent.name} is waiting on you`, body: `Nothing it can move on its own until you answer: ${work.asks.slice(0, 3).map(item => item.text).join('; ')}`, target: { type: 'inbox', id: '' }, agentId: agent.id, source: `idle:${agent.id}:${work.key}` });
     }
   }
   async wake(agent, work, at) {

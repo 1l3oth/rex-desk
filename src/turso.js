@@ -44,7 +44,7 @@ export function uploadedOf(pending) {
 const SCHEDULE_KINDS = ['schedmsg', 'schedgone'];
 const NOTE_KINDS = ['pin', 'agentnote', 'agentnotehist', 'memnote', 'memversion', 'memcheck'];
 // What each computer writes for itself about an agent's work. `node` says which computer wrote it, and only that one sends it back to the cloud.
-export const DESK_KINDS = new Set(['notice', 'team-task', 'team-report', 'movesend', 'delivery', 'wait']);
+export const DESK_KINDS = new Set(['notice', 'team-task', 'team-report', 'movesend', 'delivery', 'wait', 'babysit-log', 'tginbox', 'report-state']);
 const KEPT_KINDS = [...NOTE_KINDS, 'chatsplit', 'handover', ...DESK_KINDS];
 // A wait is saved under its key; its id is what it waits on.
 const nameOf = (kind, item) => (kind === 'wait' ? item.key : item.id);
@@ -164,8 +164,16 @@ export class TursoSync {
     const rows = await this.client.execute({ sql: 'SELECT number,id FROM rex_numbers WHERE workspace=? AND kind=?', args: [this.workspace, kind] });
     return new Map(rows.rows.map(row => [Number(row.number), String(row.id)]));
   }
+  // The settings of a babysitter stay in the cloud. What the agents it watches said goes by their own setting.
+  openEvents(value, wanted) { return value.open?.length ? { ...value, open: value.open.filter(wanted) } : value; }
+  heardHere(event) { return (event.node || this.store.get('specialist', event.agent)?.node || this.store.nodeId) === this.store.nodeId; }
+  // The cloud's copy, with what was heard here from agents that are or were out of the cloud.
+  withHeardHere(row, kept, off) {
+    const cloud = JSON.parse(row.value), known = new Set((cloud.open || []).map(event => event.id)), mine = (JSON.parse(kept?.value || '{}').open || []).filter(event => off.has(event.agent) && !known.has(event.id) && this.heardHere(event));
+    return mine.length ? JSON.stringify({ ...cloud, open: [...(cloud.open || []), ...mine] }) : row.value;
+  }
   // add: only when the cloud has none with this name. A record with a stamp goes by its stamp instead.
-  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value)) return; this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? NEWER : add ? 'INSERT OR IGNORE INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)' : 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
+  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value)) return; if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? NEWER : add ? 'INSERT OR IGNORE INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)' : 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
   remove(kind, id, version = '') { this.shared(kind, id, null, true, version); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
   // One statement for up to 100 removed records instead of two for each.
   removeMany(kind, ids) {
@@ -199,7 +207,7 @@ export class TursoSync {
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     this.store.transaction(() => {
       for (const kind of ['chatcopy', 'peercmd', 'chatfile', ...(schedules ? SCHEDULE_KINDS : [])]) for (const item of this.store.list(kind)) if (item.agentId === agentId) drop(kind, item.id);
-      for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) drop(kind, item.id);
+      for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId) || item.babysit?.agent === agentId) drop(kind, item.id);
       for (const run of runs) {
         drop('run', run.id); this.enqueue('DELETE FROM rex_events WHERE workspace=? AND run_id=?', [this.workspace, run.id]);
         this.enqueue('DELETE FROM rex_chat WHERE workspace=? AND run_id=?', [this.workspace, run.id]);
@@ -217,6 +225,7 @@ export class TursoSync {
   }
   forgetNotes(agentId) {
     if (this.enabled) for (const kind of KEPT_KINDS) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) this.takeOut(kind, nameOf(kind, item), String(item._v || ''));
+    if (this.enabled) for (const item of this.store.list('babysit')) if (item.open?.some(event => event.agent === agentId)) this.record('babysit', item.id, item);
     const files = agentId.startsWith('project:') ? projectFiles(agentId) : [];
     if (files.length) { for (const file of files) this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path=?', [this.workspace, file]); this.files.forget(files, agentId); }
     this.schedule();
@@ -257,11 +266,12 @@ export class TursoSync {
     let sent = 0;
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
     // One without a computer's name is from an earlier version: then it goes by where the agent works.
-    const send = (kind, item) => { const desk = DESK_KINDS.has(kind); if (desk && (item.node ? this.theirs(kind, item) : !own)) return; this.record(kind, nameOf(kind, item), item, { add: !own && !desk }); sent += 1; };
+    const send = (kind, item) => { const desk = DESK_KINDS.has(kind); if (desk && (item.node ? this.theirs(kind, item) : !own)) return; this.record(kind, nameOf(kind, item), item, { add: !own && !desk && kind !== 'babysit' }); sent += 1; };
     this.store.transaction(() => {
       for (const run of runs) { send('run', run); for (const row of this.store.db.prepare('SELECT * FROM events WHERE run_id=? ORDER BY sequence').all(run.id)) this.event(row); }
       for (const kind of ['chatcopy', 'peercmd', 'chatfile', ...KEPT_KINDS, ...(schedules ? SCHEDULE_KINDS : [])]) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) send(kind, item);
-      for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) send(kind, item);
+      for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId) || item.babysit?.agent === agentId) send(kind, item);
+      for (const item of this.store.list('babysit')) if (item.open?.some(event => event.agent === agentId && this.heardHere(event))) send('babysit', item);
     });
     this.files.comesBack(agentId);
     this.schedule(); void this.files.run?.(); return { sent };
@@ -466,7 +476,7 @@ export class TursoSync {
     const kept = this.keptSchedules(local); let stopped = [];
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
-      for (const row of changed) put.run(row.kind, row.id, row.value);
+      for (const row of changed) put.run(row.kind, row.id, row.kind === 'babysit' ? this.withHeardHere(row, local.get(key(row.kind, row.id)), off) : row.value);
       // Asked after the new rows are in: a note that just arrived can link to a copy, which then stays.
       this.store.privateAgents = null; this.store.rewritten();
       const stays = new Set([...local.values()].filter(row => row.kind === 'memnote' && !remoteKeys.has(key(row.kind, row.id)) && this.store.keepsNote?.(JSON.parse(row.value))).map(row => row.id));

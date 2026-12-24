@@ -171,7 +171,7 @@ export class Babysit {
   release(sitterId, why, refs = null) {
     for (const item of this.store.list('interaction').filter(entry => entry.heldBy === sitterId && entry.state === 'pending' && (!refs || refs.includes(entry.id)))) {
       this.store.put('interaction', item.id, { ...item, heldBy: '' });
-      if (!refs) this.desk.notifier?.notify({ kind: 'ask', title: 'Needs you', body: clip(`${item.title || item.message || ''} (${why})`, 300), target: { type: 'inbox', id: item.id }, source: `babysit-release:${item.id}` });
+      if (!refs) this.desk.notifier?.notify({ kind: 'ask', title: 'Needs you', body: clip(`${item.title || item.message || ''} (${why})`, 300), target: { type: 'inbox', id: item.id }, agentId: this.desk.notifier.agentOfRun(this.store.get('run', item.runId)), source: `babysit-release:${item.id}` });
     }
   }
   sitterRun(sitter) { return (sitter.kind === 'main' ? this.store.get('specialist', 'main')?.runId : sitter.runId) || ''; }
@@ -269,7 +269,7 @@ export class Babysit {
     const record = this.watcherOf(agentId); if (!record) return null;
     if (this.paused(agentId) || this.learningOf(record.id, this.projectOf(this.agent(agentId)))) return null;
     if (item.event === 'idle' && this.known(record, item)) return null;
-    const agent = this.agent(agentId), event = { id: randomUUID().slice(0, 8), agent: agentId, agentName: agent?.name || 'an agent', project: this.projectOf(agent), clone: Boolean(agent?.shadowOf), at: now(), ...item, text: clip(item.text, 1200) };
+    const agent = this.agent(agentId), event = { id: randomUUID().slice(0, 8), agent: agentId, agentName: agent?.name || 'an agent', project: this.projectOf(agent), clone: Boolean(agent?.shadowOf), at: now(), node: this.store.nodeId, ...item, text: clip(item.text, 1200) };
     const problem = this.problemKey(event), tries = this.log(record.id).filter(entry => entry.agent === agentId && entry.problem === problem && ['answered', 'acted'].includes(entry.action) && !entry.wrong).length;
     if (tries >= TRIES) return this.leave(record.id, event, `Tried ${tries} times on the same problem and it came back. Handing it to you instead of looping.`, { action: 'handed' });
     // An idle event asks nothing: its text is only the task's title.
@@ -429,7 +429,7 @@ export class Babysit {
     const record = this.record(sitterId), run = record?.runId && this.store.get('run', record.runId);
     if (!run) throw new Error('The babysitter chat is gone; turn Babysit off and on again in its chat.');
     const title = `${event.agentName}${event.project ? ` (${event.project})` : ''} asks: ${question}`;
-    const asked = this.desk.beginAsk(run.id, { kind: 'question', title, request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string', title: 'Your answer', default: guess } }, required: ['answer'] } }, babysit: { sitter: sitterId, event: event.id, case: kase, guess } }, { parked: true });
+    const asked = this.desk.beginAsk(run.id, { kind: 'question', title, request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string', title: 'Your answer', default: guess } }, required: ['answer'] } }, babysit: { sitter: sitterId, event: event.id, agent: event.agent, case: kase, guess } }, { parked: true });
     return this.write(sitterId, event, { action: 'asked', text: question, reason: `Not covered by a saved rule. Best guess: ${guess}`, case: kase, ask: asked.id, question: event.text });
   }
 
@@ -460,7 +460,7 @@ export class Babysit {
     if (!passed.length || failedAfter) throw new Error(`${event.agentName} has no passing proof on this task${failedAfter ? ' (the newest check failed)' : ''}. Send it back for proof (tests, screenshots, or the live version shared with desk_share_evidence) and decide "act".`);
     if (!checked) throw new Error('Say what proof you checked.');
     const entry = this.write(sitterId, event, { action: 'proof', text: checked, reason: `Proof: ${passed.slice(-3).map(item => item.title).join(', ')}`, evidence: passed.slice(-3).map(item => item.id), left: true });
-    this.desk.notifier?.notify({ kind: 'result', title: `Result ready to check · ${event.agentName}`, body: clip(`${event.text} Proof: ${checked}`, 300), target: this.target(sitterId), source: `babysit:${entry.id}` });
+    this.desk.notifier?.notify({ kind: 'result', title: `Result ready to check · ${event.agentName}`, body: clip(`${event.text} Proof: ${checked}`, 300), target: this.target(sitterId), agentId: event.agent, source: `babysit:${entry.id}` });
     return entry;
   }
 
@@ -469,7 +469,7 @@ export class Babysit {
     const [type, id] = String(event.ref).split(':');
     if (type === 'interaction') this.release(sitterId, why, [id]);
     const target = type === 'interaction' ? { type: 'inbox', id } : this.target(sitterId);
-    this.desk.notifier?.notify({ kind: 'ask', title: `Left for you · ${event.agentName}`, body: clip(`${event.text} (${why})`, 300), target, source: `babysit:${entry.id}` });
+    this.desk.notifier?.notify({ kind: 'ask', title: `Left for you · ${event.agentName}`, body: clip(`${event.text} (${why})`, 300), target, agentId: event.agent, source: `babysit:${entry.id}` });
     return entry;
   }
   target(sitterId) { const runId = this.record(sitterId)?.runId; return sitterId === 'main' ? { type: 'main', id: '' } : { type: 'run', id: runId || '' }; }

@@ -7,10 +7,11 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { TursoSync } from '../src/turso.js';
+import { TelegramBridge } from '../src/telegram.js';
 import { fakeTurso, accountApp, browser } from './fake-cloud.js';
 import { temporary } from './helpers.js';
 
-const DESK = ['notice', 'team-task', 'team-report', 'movesend', 'delivery', 'wait'], SHARED = ['chatsplit', 'handover'], MEMORY = ['memnote', 'memversion'];
+const DESK = ['notice', 'team-task', 'team-report', 'movesend', 'delivery', 'wait', 'babysit-log', 'tginbox', 'report-state'], SHARED = ['chatsplit', 'handover'], MEMORY = ['memnote', 'memversion'];
 const ALL = [...DESK, ...SHARED, ...MEMORY];
 const until = async (look, ms = 8000) => { const end = Date.now() + ms; while (!look()) { if (Date.now() > end) return false; await new Promise(resolve => setTimeout(resolve, 20)); } return true; };
 
@@ -46,6 +47,7 @@ function fill({ store }, agent, project, text) {
   save('notice', `n-${agent}`, { agentId: agent, key: `run:run-${agent}`, at: '2026-12-24T01:00:00.000Z' }); save('team-task', `t-${agent}`, { managerId: 'main', workerId: agent, state: 'done', createdAt: '2026-12-24T01:00:00.000Z' });
   save('team-report', `r-${agent}`, { managerId: 'main', taskId: `t-${agent}`, prompt: text }); save('movesend', `m-${agent}`, { agentId: agent, runId: `run-${agent}` }); save('delivery', `d-${agent}`, { agentId: agent });
   store.put('wait', `w-${agent}`, { key: `w-${agent}`, id: '123456', runId: `run-${agent}`, note: text, text, state: 'done' });
+  save('babysit-log', `l-${agent}`, { agent, sitter: 'main', ref: 'x:1', event: 'question', action: 'left', at: '2026-12-24T01:00:00.000Z' }); save('tginbox', `i-${agent}`, { agentId: agent, at: '2026-12-24T01:00:00.000Z' }); save('report-state', `s-${agent}`, { agentId: agent, state: 'done', line: text });
   save('chatsplit', agent, { agentId: agent, open: true, sides: [{ lastText: text }] }); save('handover', `h-${agent}`, { agentId: agent, bundle: text });
   for (const layer of ['project', 'manager']) { save('memnote', `${layer}:${project}:plan`, { layer, scope: project, name: 'plan', body: text, version: 1 }); save('memversion', `${layer}:${project}:plan|1`, { noteId: `${layer}:${project}:plan`, body: text }); }
 }
@@ -105,6 +107,30 @@ test('work that ended on its own computer while the project was out does not com
   a.rules.set('shop', { noCloud: false }); await a.cloud.flush(); assert.deepEqual(look('cloud'), none); await a.cloud.verify(); assert.deepEqual(look('cloud'), none, 'also when the person asks to check the cloud copy');
   a.cloud.seed(); await a.cloud.flush(); b = await start(1); assert.deepEqual(look(b), none); assert.deepEqual(has(b)['team-task'], ['t-mai: New']); assert.deepEqual(inCloud(hub)['team-task'], ['t-mai: New'], 'its own computer sends the rest back');
   for (let turn = 0; turn < 2; turn++) { await a.close(); a = await start(0); } assert.deepEqual(look(a), none); assert.deepEqual(has(a)['team-task'], ['t-mai: New']); assert.deepEqual(look('cloud'), none);
+});
+
+test('no notice, Babysit record or Telegram message of a kept-out project goes up with its agents\' words, and another project\'s do', async t => {
+  let { hub, a, b, start } = await two(t); b.store.put('run', 'run-mai', { id: 'run-mai', specialistId: 'mai', role: 'specialist', state: 'finished' }); b.store.put('specialist', 'mai', { ...b.store.get('specialist', 'mai'), runId: 'run-mai' });
+  b.store.put('run', 'run-main', { id: 'run-main', role: 'coordinator', main: true, state: 'finished' }); const said = word => hub.remote.prepare('SELECT kind, id FROM rex_records WHERE value LIKE ? UNION SELECT kind, id FROM rex_shared WHERE value LIKE ?').all(`%${word}%`, `%${word}%`).map(row => row.kind);
+  const speak = ({ desk, store }, agent, word) => {
+    const event = { id: `e-${word}`, agent, agentName: agent, project: '', event: 'question', ref: `x:${word}`, text: word, at: new Date().toISOString(), node: store.nodeId }, sitter = desk.babysit;
+    store.put('babysit', 'main', { id: 'main', on: true, agents: ['mai', 'bo'], projects: [], runId: 'run-main', open: [...(store.get('babysit', 'main')?.open || []), event] });
+    sitter.leave('main', event, word); store.put('artifact', `proof-${word[0]}`, { id: `proof-${word[0]}`, runId: store.get('specialist', agent).runId || 'none', taskId: `t-${word[0]}`, result: 'passed', title: 'Shot', createdAt: '2026-12-24T01:00:00.000Z' }); sitter.proof('main', { ...event, taskId: `t-${word[0]}` }, word); sitter.ask('main', event, { question: word, guess: 'Yes' });
+    TelegramBridge.prototype.noteInbox.call({ store }, agent, { values: { chatName: 'Chat' } }, '', word);
+    const note = (id, line) => ({ state: 'done', title: line, agentId: id, agent: id, managerId: '', taskId: '', teamId: `x-${line}`, runId: '', line }); desk.closed = false; desk.reports.queue = [note('ni', 'Plain'), note(agent, word)]; desk.reports.flush(); desk.closed = true;
+  };
+  b.store.put('specialist', 'ni', { id: 'ni', kind: 'specialist', name: 'Ni', slug: 'ni', projectSlug: 'web', node: b.store.nodeId }); b.desk.notifier.start(); speak(b, 'mai', 'Quince'); await b.cloud.flush(); const kinds = [...new Set(said('Quince'))].sort(); assert.deepEqual(kinds, ['babysit', 'babysit-log', 'interaction', 'notice', 'tginbox']);
+  b.rules.set('shop', { noCloud: true }); await b.rules.notesOut(); await b.cloud.flush(); assert.deepEqual(said('Quince'), [], 'what was there is taken out');
+  speak(b, 'mai', 'Papaya'); speak(b, 'bo', 'Mango'); await b.cloud.flush(); assert.deepEqual(said('Papaya'), []); assert.deepEqual([...new Set(said('Mango'))].sort(), kinds); assert.equal(b.store.list('notice').filter(item => JSON.stringify(item).includes('Papaya')).length, 4);
+  const open = side => side.store.get('babysit', 'main').open.map(event => event.text).sort(), all = ['Mango', 'Papaya', 'Quince'];
+  await b.close(); b = await start(1); assert.deepEqual(open(b), all, 'this computer keeps them'); await a.close(); a = await start(0); assert.deepEqual(open(a), ['Mango']); assert.equal(a.store.get('babysit', 'main').on, true, 'the setting is on every computer');
+  await b.close(); a.rules.set('shop', { noCloud: false }); await a.cloud.flush(); b = await start(1); assert.deepEqual(open(b), all); assert.deepEqual([...new Set(said('Papaya'))].sort(), kinds, 'back in the cloud');
+});
+
+test('"is waiting on you" is out with its agent', async t => {
+  const { hub, b } = await two(t); b.rules.set('shop', { noCloud: true }); await b.rules.notesOut(); const { idleCheck } = b.desk, old = '2026-12-24T01:00:00.000Z';
+  idleCheck.on = agent => agent.id === 'mai'; idleCheck.due = () => ({ ok: true }); idleCheck.openWork = () => ({ items: [], move: [], asks: [{ ref: 'ask:1', text: 'Papaya', at: Date.parse(old) }], key: 'k', watching: false }); b.desk.specialists.loopOf = () => ({ hours: { on: true, start: '00:00', end: '00:00', days: [0, 1, 2, 3, 4, 5, 6] } }); b.desk.specialists.status = () => ({ state: 'idle' });
+  await idleCheck.tick(); await b.cloud.flush(); assert.equal(b.store.list('notice').filter(item => /Papaya/.test(item.body)).length, 1); assert.equal(hub.remote.prepare("SELECT count(*) AS n FROM rex_records WHERE value LIKE '%Papaya%'").get().n, 0);
 });
 
 // Nothing runs in the folder of files, and nothing asked for is left.

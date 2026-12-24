@@ -106,7 +106,8 @@ export class Notifier {
   }
   agentOfRun(run) { return run?.main ? 'main' : run?.roomAgent || run?.specialistId || ''; }
   // Who a notice is from, so the list draws that agent's own picture and project, even with several agents of one name.
-  sender(agentId) { const agent = agentId ? this.store.get('specialist', agentId) : null; return agentId ? { agentId, ...(agent?.projectSlug ? { project: agent.projectSlug } : {}) } : {}; }
+  // about: the other agents whose words are in it. One of them out of the cloud keeps the notice out too.
+  sender(agentId, about = []) { const agent = agentId ? this.store.get('specialist', agentId) : null; const others = [...new Set(about)].filter(id => id && id !== agentId); return { ...(agentId ? { agentId, ...(agent?.projectSlug ? { project: agent.projectSlug } : {}) } : {}), ...(others.length ? { about: others } : {}) }; }
   targetOfRun(run) { return run?.main ? { type: 'main', id: '' } : { type: 'run', id: run?.id || '' }; }
   onChange({ kind, id }) {
     if (kind === 'interaction') {
@@ -115,7 +116,7 @@ export class Notifier {
       this.seen.add(id);
       if (this.held?.(item)) return;
       const about = this.reports?.taskTitle(item.runId);
-      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, agentId: this.agentOfRun(this.store.get('run', item.runId)), source: `ask:${item.id}` });
+      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, agentId: this.agentOfRun(this.store.get('run', item.runId)), about: [item.babysit?.agent], source: `ask:${item.id}` });
     } else if (kind === 'chatcopy') {
       const copy = this.store.get('chatcopy', id);
       if (!copy || !(this.copyWins ? this.copyWins(copy) : !this.store.get('run', id))) return;
@@ -150,10 +151,10 @@ export class Notifier {
   }
   keyOf(target) { return `${target.type}:${target.id || ''}`; }
   wanted(kind) { const kinds = this.prefs().kinds; if (kind === 'room') return kinds.room === 'all'; if (kind === 'mention') return kinds.room !== 'off'; return kinds[kind] !== false; }
-  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', source = '', save = true }) {
+  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', about = [], source = '', save = true }) {
     const prefs = this.prefs(), key = this.keyOf(target), looking = this.focused() && this.viewing() === key, muted = this.muted(key), wanted = this.wanted(kind), quiet = this.quietNow();
     const alert = toast && wanted && !muted && !quiet && !looking;
-    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, ...this.sender(agentId), read: looking || muted || !wanted, alert };
+    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, ...this.sender(agentId, about), read: looking || muted || !wanted, alert };
     // Not saved (the database takes nothing now): then it is not in the app's list, so it shows on the screen also with the window in front.
     if (save) { this.store.put('notice', notice.id, notice); this.prune(); }
     const phone = alert && (PHONE_KINDS.has(kind) || (prefs.push.replies && ['reply', 'room'].includes(kind))) && (prefs.push.always || !this.focused()) && this.enabled();
@@ -171,10 +172,10 @@ export class Notifier {
     const notice = this.notify({ kind: 'important', title: `${this.runTitle(run)}: important`, body: text, target: this.targetOfRun(run), agentId: this.agentOfRun(run), source: `important:${key}:${Date.now()}` });
     return { pushed: Boolean(notice?.alert), ...(notice?.alert ? {} : { why: 'The person is looking at this chat or has it muted, so no push was needed.' }) };
   }
-  report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '', quiet: still = false }) {
+  report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', about = [], agentName = '', source = '', quiet: still = false }) {
     const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
     const alert = !muted && !quiet && !looking && !still, text = prefs.preview ? body : 'Open Rex Desk to read it.';
-    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, ...this.sender(agentId), read: looking || muted || still, alert };
+    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, ...this.sender(agentId, about), read: looking || muted || still, alert };
     this.store.put('notice', notice.id, notice); this.prune();
     if (!alert || !this.enabled()) return notice;
     if (prefs.report.phone && (prefs.push.always || !focused)) {

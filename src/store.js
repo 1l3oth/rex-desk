@@ -310,11 +310,13 @@ export class Store extends EventEmitter {
   // Memory of a project belongs to "project:<name>", which is out of the cloud when its agents are.
   agentsOf(kind, value) {
     if (kind === 'run') return [value.specialistId, value.roomAgent].filter(Boolean);
-    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist', 'chatsplit', 'handover', 'notice', 'movesend', 'delivery'].includes(kind)) return value.agentId ? [value.agentId] : [];
+    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist', 'chatsplit', 'handover', 'movesend', 'delivery', 'tginbox', 'report-state'].includes(kind)) return value.agentId ? [value.agentId] : [];
     if (MEMORY_KINDS.has(kind)) return [memoryScope(kind, value)].filter(Boolean);
+    if (kind === 'notice') return [value.agentId, ...(value.about || [])].filter(Boolean);
+    if (kind === 'babysit-log') return [value.agent, value.sitter].filter(Boolean);
     if (kind === 'team-task') return [value.managerId, value.workerId].filter(Boolean);
     if (kind === 'team-report') return [value.managerId, ...this.agentsOf('team-task', this.get('team-task', value.taskId) || {})].filter(Boolean);
-    if (kind === 'interaction' || kind === 'artifact' || kind === 'wait') { const run = value.runId && this.get('run', value.runId); return run ? this.agentsOf('run', run) : []; }
+    if (kind === 'interaction' || kind === 'artifact' || kind === 'wait') { const run = value.runId && this.get('run', value.runId); return [...(run ? this.agentsOf('run', run) : []), value.babysit?.agent].filter(Boolean); }
     return [];
   }
   isPrivate(kind, value) {
@@ -339,8 +341,8 @@ export class Store extends EventEmitter {
     if (kind === 'specialist') this.privateAgents = null;
     const noted = this.noteWrite(kind, key);
     if (shared(kind, key) && !this.remote && this.nodeId) { this.sawRecord(kind, key); value = { ...value, node: value.node || this.nodeId, _v: this.stamp() }; }
-    // Reading a notice here does not make it one of this computer.
-    if (DESK_KINDS.has(kind) && this.nodeId) value = { ...value, node: (kind === 'notice' && value.node) || this.nodeId };
+    // Marking one as read here does not make it one of this computer.
+    if (DESK_KINDS.has(kind) && this.nodeId) value = { ...value, node: (['notice', 'tginbox', 'babysit-log'].includes(kind) && value.node) || this.nodeId };
     this.transaction(() => {
       this.logChange(kind, key);
       const text = JSON.stringify(value);

@@ -164,7 +164,7 @@ export class Reports {
       this.send({ kind: note.state === 'done' ? 'work' : 'failed', title: `${WORD[note.state]} · ${note.agent}`, body: `${note.title}: ${note.line}${still ? ` (${still} still running)` : ''}`, target: note.taskId ? { type: 'task', id: note.taskId } : { type: 'tasks', id: '' }, agentId: note.agentId, agent: note.agent, source: `report:${note.teamId || note.taskId}:${note.state}`, quiet });
     } else if (notes.length) {
       const still = this.running([...new Set(notes.flatMap(note => note.managerId ? this.batch(note.managerId) : []))]).length;
-      this.send({ kind: notes.every(note => note.state === 'done') ? 'work' : 'failed', title: `${notes.length} updates from your agents${still ? ` · ${still} still running` : ''}`, body: notes.map(note => `${WORD[note.state]}: ${note.title} (${note.agent})`).join(' · '), target: { type: 'tasks', id: '' }, agentId: notes[0].agentId, source: `report:group:${notes.map(note => `${note.teamId || note.taskId}:${note.state}`).join(',')}`, quiet });
+      this.send({ kind: notes.every(note => note.state === 'done') ? 'work' : 'failed', title: `${notes.length} updates from your agents${still ? ` · ${still} still running` : ''}`, body: notes.map(note => `${WORD[note.state]}: ${note.title} (${note.agent})`).join(' · '), target: { type: 'tasks', id: '' }, agentId: notes[0].agentId, about: notes.map(note => note.agentId), source: `report:group:${notes.map(note => `${note.teamId || note.taskId}:${note.state}`).join(',')}`, quiet });
     }
     this.endBatches();
   }
@@ -177,7 +177,7 @@ export class Reports {
       const failed = tasks.filter(item => FAILED.has(item.state)), titles = tasks.map(item => item.title).join(', ');
       const title = failed.length ? `All finished: ${tasks.length - failed.length} done, ${failed.length} failed` : 'All done';
       this.chatLine(record.id, { state: 'batch', title, line: titles, failed: failed.length, done: tasks.length - failed.length, taskId: '' });
-      this.send({ kind: failed.length ? 'failed' : 'work', title: `${title} · ${this.desk.team.nameOf(record.id)}'s team`, body: titles, target: { type: 'tasks', id: '' }, agentId: record.id, source: `report:batch:${record.ids.join(',')}` });
+      this.send({ kind: failed.length ? 'failed' : 'work', title: `${title} · ${this.desk.team.nameOf(record.id)}'s team`, body: titles, target: { type: 'tasks', id: '' }, agentId: record.id, about: tasks.map(item => item.workerId), source: `report:batch:${record.ids.join(',')}` });
     }
   }
   // An agent this desk no longer has (deleted, or on a computer not synced yet) keeps the name the report was made with, never "an agent".
