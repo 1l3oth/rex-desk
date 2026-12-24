@@ -38,7 +38,7 @@ function Pay({ offer }: { offer: Shown }) {
   const last = offer.last, over = last && ['refused', 'failed'].includes(last.state) && (!at || last.at === at) ? last.reason || 'busy' : '';
   const checking = last?.state === 'charging', waiting = offer.state !== 'off' && !over && (Boolean(at) || checking);
   // What stands in the way now comes before how the last try ended. A reason that is gone again is not named.
-  const reason = waiting ? '' : !open ? offer.state : error ? 'busy' : ['full', 'off'].includes(over) ? '' : over;
+  const reason = waiting ? '' : !open ? offer.state : error && over !== 'twice' ? 'busy' : ['full', 'off'].includes(over) ? '' : over;
   const said = reason ? why(reason, first, month) : null, normal = ['used', 'off', 'card'].includes(reason);
   const plain = () => nav.open?.('settings', 'plan');
   return (

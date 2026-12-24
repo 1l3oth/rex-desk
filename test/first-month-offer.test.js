@@ -132,6 +132,18 @@ test('nothing leaves the person stuck: switched off, full, no answer, bank says 
   } finally { await seen?.close(); await where.close(); }
 });
 
+test('Plus paid a moment ago on another page: the window says it is on, and has no $1 to pay', { skip: needsPage, timeout: 90000 }, async () => {
+  const where = await desk('offer-just-paid'); let seen;
+  try {
+    seen = await open(where); const { page } = seen, box = page.getByRole('dialog', { name: 'Use Rex Desk like its creator.' }), go = box.getByRole('button', { name: 'Unlock full power for $1' });
+    await page.getByRole('button', { name: 'Unlock full power for $1' }).click({ timeout: 30000 });
+    where.service.offer = { ...where.service.offer, last: { state: 'failed', reason: 'twice', at: new Date().toISOString() } };
+    where.service.refuse = { status: 409, code: 'try_again', message: 'Another payment is being checked.' };
+    await go.click(); await box.locator('.ofr-said').waitFor();
+    assert.match(await box.locator('.ofr-said').innerText(), /You already have it\s+Rex Desk Plus is on for this account\.\s+Nothing more was charged\./); assert.equal(await go.count(), 0);
+  } finally { await seen?.close(); await where.close(); }
+});
+
 test('the plan page says when the account service is out of reach, and asks again', { skip: needsPage, timeout: 90000 }, async () => {
   const where = await desk('offer-away'); let away = true, seen; where.service.gate = () => away;
   try {
