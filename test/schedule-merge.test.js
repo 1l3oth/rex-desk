@@ -158,12 +158,42 @@ for (const by of ['a', 'b']) for (const still of [true, false]) {
   });
 }
 
-test('one that was turned on here after it was edited and paused there by 0.0.218 is on; one paused there after that is off, with the line', async t => {
+test('one that was turned on here without having seen that 0.0.218 paused it is off, with the line, and so is one paused there after that', async t => {
   const edited = ({ a, b, id }) => { a.schedules.update(id, { ...LATER, text: 'There' }, at(1, '08:30')); a.schedules.toggle(id, false); b.updated(); b.schedules.toggle(id, false); b.schedules.update(id, { ...LATER, text: 'Here' }, at(1, '09:00')); };
-  await both(t, { old: 'ab' }, edited, ({ a, b, id }, turn) => { assert.equal(b.get(id).on, true, turn); assert.equal(b.get(id).text, 'Here', turn); assert.deepEqual([...a.lines(), ...b.lines()], [], turn); });
+  await both(t, { old: 'ab' }, edited, ({ a, b, id }, turn) => { assert.equal(b.get(id).on, false, turn); assert.equal(b.get(id).text, 'Here', turn); assert.equal(a.lines().length, 0); assert.equal(b.lines().length, 1, turn); });
   await both(t, { old: 'ab' }, async two => { edited(two); const { hub, a, b, id } = two; await b.store.cloud.flush(); await a.store.cloud.flush();
     b.store.put('schedmsg', id, b.get(id)); await b.store.cloud.flush(); a.store.db.prepare("UPDATE records SET value=? WHERE kind='schedmsg' AND id=?").run(hub.remote.prepare("SELECT value FROM rex_records WHERE kind='schedmsg' AND id=?").get(id).value, id); a.store.rewritten(); a.schedules.toggle(id, false); },
   ({ b, id }, turn) => { assert.equal(b.get(id).on, false, turn); assert.equal(b.lines().length, 1, turn); });
+});
+
+// One computer has the update, the other one still runs 0.0.218: it takes the cloud's copy as it is when it starts, and what it changes after that is the latest.
+const take218 = (side, hub, id) => { side.store.db.prepare("UPDATE records SET value=? WHERE kind='schedmsg' AND id=?").run(hub.remote.prepare("SELECT value FROM rex_records WHERE kind='schedmsg' AND id=?").get(id).value, id); side.store.rewritten(); };
+const ONCE = { repeat: 'once', date: '2030-01-26' }, MOVED = { repeat: 'once', date: '2030-01-05', time: '08:00', workHours: false };
+for (const old of ['a', 'b']) for (const [name, options, here, there, right, line] of [
+  ['paused with the update, then turned on again there: on', {}, side => side.schedules.toggle(side.id, false), side => side.schedules.toggle(side.id, true), item => item.on === true, 0],
+  ['turned on with the update, then paused there: off', { paused: true }, side => side.schedules.toggle(side.id, true), side => side.schedules.toggle(side.id, false), item => item.on === false, old === 'a' ? 1 : 0],
+  ['edited with the update, then moved to an earlier day there: runs then', { input: ONCE }, side => side.schedules.update(side.id, { ...ONCE, time: '19:29', text: 'New words', workHours: false }, at(1, '09:00')), side => side.schedules.update(side.id, { ...MOVED, text: 'New words' }, at(2, '08:00')), item => item.nextAt === iso(5, '08:00') && item.on, 0],
+  ['paused with the update, there turned on, paused and turned on: on', {}, side => side.schedules.toggle(side.id, false), side => { for (const on of [true, false, true]) side.schedules.toggle(side.id, on); }, item => item.on === true, 0],
+]) test(`0.0.218 on ${old === 'a' ? 'the other computer' : "the agent's computer"}; ${name}`, async t => {
+  await both(t, { ...options, old }, async two => {
+    const { hub, id } = two, late = two[old], updated = two[old === 'a' ? 'b' : 'a']; late.id = updated.id = id;
+    here(updated); await updated.store.cloud.flush(); take218(late, hub, id); there(late); await late.store.cloud.flush();
+    // The updated one starts, the other one starts with what it finds, and the updated one starts again.
+    for (let turn = 0; turn < 2; turn++) { await updated.store.cloud.pullLatest(); await updated.store.cloud.flush(); assert.ok(right(updated.get(id)), `updated, start ${turn}`); take218(late, hub, id); assert.ok(right(late.get(id)), `0.0.218, start ${turn}`); }
+  }, async ({ a, b, id, meet }, turn) => { const check = when => { assert.ok(right(a.get(id)) && right(b.get(id)), `${turn}, ${when}`); assert.equal(b.lines().length, line, `${turn}, ${when}`); assert.equal(a.lines().length, 0); }; check('both updated'); await meet([b, a]); check('a second restart'); });
+});
+
+test('0.0.218 changes it back after its change was taken in: the last one still counts', async t => {
+  await both(t, { old: 'a' }, async ({ hub, a, b, id }) => {
+    const start = async () => { await b.store.cloud.pullLatest(); await b.store.cloud.flush(); };
+    b.schedules.toggle(id, false); await b.store.cloud.flush(); take218(a, hub, id);
+    for (const on of [true, false, true, false]) { a.schedules.toggle(id, on); await a.store.cloud.flush(); await start(); assert.equal(b.get(id).on, on); }
+  }, ({ a, b, id }, turn) => { assert.equal(b.get(id).on, false, turn); assert.equal(a.get(id).on, false, turn); });
+});
+
+test('paused on 0.0.218 without having seen that it was turned on with the update: off, with one line', async t => {
+  await both(t, { old: 'a', paused: true }, async ({ a, b, id }) => { a.schedules.update(id, { ...LATER, text: 'There' }, at(1, '09:00')); a.schedules.toggle(id, false); b.schedules.toggle(id, true); },
+    async ({ a, b, id, meet }, turn) => { for (const when of ['first', 'second']) { assert.equal(b.get(id).on, false, `${turn}, ${when}`); assert.equal(a.get(id).on, false); assert.equal(b.lines().length, 1, `${turn}, ${when}`); await meet([a, b]); } });
 });
 
 for (const [slow, name] of [['b', "the agent's computer is 10 minutes behind"], ['a', 'the other computer is 10 minutes behind']]) test(`${name}: the last change still counts, whoever makes it`, async t => {
