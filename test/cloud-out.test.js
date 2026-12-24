@@ -58,6 +58,13 @@ for (const [how, breaks] of [['fails', sql => /FROM rex_presence/.test(sql)], ['
   assert.ok(await until(() => !shop().unknown), 'asked again without anyone touching it'); assert.deepEqual(told, [undefined], 'the page is told once'); await a.cloud.flush(); assert.deepEqual(inCloud(hub).memnote, []);
 });
 
+test('a workspace that closes right after a change is not asked anything any more', async t => {
+  const { a } = await two(t); a.rules.watch(); a.rules.set('shop', { noCloud: true }); await a.rules.notesOut(); await a.cloud.flush();
+  const failed = [], note = error => failed.push(error.message); process.on('unhandledRejection', note); t.after(() => process.off('unhandledRejection', note));
+  a.store.put('specialist', 'mai', { ...a.store.get('specialist', 'mai'), title: 'Changed' }); const { rules } = a; await a.close();
+  await new Promise(resolve => setTimeout(resolve, 1700)); assert.deepEqual(failed, []); assert.equal(await rules.notesOut(), null);
+});
+
 test('a cloud that gives no answer at all does not hold the question open for ever', async t => {
   const { a, b } = await two(t); fill(b, 'mai', 'shop', 'Old'); await b.cloud.flush();
   t.mock.timers.enable({ apis: ['setTimeout'] }); a.cloud.olderComputers = () => new Promise(() => {}); a.rules.set('shop', { noCloud: true });

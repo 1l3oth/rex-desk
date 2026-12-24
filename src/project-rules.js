@@ -41,7 +41,10 @@ export class ProjectRules {
     if (!rules.pinned && !rules.noCloud) return agent;
     return this.store.put('specialist', agent.id, { ...agent, pinned: rules.pinned, noCloud: rules.noCloud });
   }
+  // The workspace can close at any moment: from then on its database is not asked any more.
+  close() { this.closed = true; clearTimeout(this.askTimer); clearTimeout(this.sweepTimer); }
   sweep() {
+    if (this.closed || this.store.closed) return;
     for (const agent of this.store.list('specialist')) {
       if (agent.kind === 'main' || !agent.runId || !this.desk.peers.isRemote(agent) || !this.desk.live?.has(agent.runId)) continue;
       const to = this.desk.peers.deviceName(agent.node);
@@ -70,13 +73,14 @@ export class ProjectRules {
   // Gives back the names of those that do not, or null when that is not known: the cloud is not connected or did not answer.
   async notesOut() {
     const { cloud } = this.store;
+    if (this.closed || this.store.closed) return null;
     if (!cloud?.enabled || !this.waiting().length) return this.found([]);
     if (this.asking) return this.asking;
     if (!cloud.ready) return this.found(null);
     if (Date.now() < (this.askAt || 0)) return this.waitsFor;
     this.asking = (async () => {
       let late; const older = await Promise.race([cloud.olderComputers(), new Promise(resolve => { late = setTimeout(resolve, ANSWER_MS, null); late.unref?.(); })]).catch(() => null).finally(() => clearTimeout(late));
-      if (this.store.closed) return null;
+      if (this.closed || this.store.closed) return null;
       if (older && !older.length) this.store.transaction(() => { for (const done of this.waiting()) { cloud.forgetNotes(done.id); this.store.put('cloudkept', done.id, { ...done, notes: ALL_OUT }); } });
       return this.found(older);
     })().finally(() => { this.asking = null; });
@@ -87,18 +91,17 @@ export class ProjectRules {
     clearTimeout(this.askTimer); this.askAt = 0;
     if (!names || names.length) {
       const wait = names ? NOTES_MS : this.unknownMs; this.askAt = Date.now() + wait;
-      this.askTimer = setTimeout(() => { this.askAt = 0; if (!this.store.closed) try { this.sweep(); } catch {} }, wait); this.askTimer.unref?.();
+      this.askTimer = setTimeout(() => { this.askAt = 0; try { this.sweep(); } catch {} }, wait); this.askTimer.unref?.();
     }
     if (changed) this.store.emit?.('change', { kind: 'project-rules' });
     return names;
   }
   watch() {
     if (this.watching) return; this.watching = true;
-    let timer = null;
     this.store.on?.('change', event => {
       const back = event.kind === 'database' && this.offline && this.store.cloud?.ready; if (back) this.askAt = 0;
-      if ((event.kind !== 'specialist' && !back) || timer) return;
-      timer = setTimeout(() => { timer = null; try { this.sweep(); } catch {} }, 1500); timer.unref?.();
+      if ((event.kind !== 'specialist' && !back) || this.sweepTimer || this.closed) return;
+      this.sweepTimer = setTimeout(() => { this.sweepTimer = null; try { this.sweep(); } catch {} }, 1500); this.sweepTimer.unref?.();
     });
     try { this.sweep(); } catch {}
     try { this.recoverSends(); } catch {}
