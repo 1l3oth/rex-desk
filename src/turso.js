@@ -43,6 +43,9 @@ export function uploadedOf(pending) {
 
 const SCHEDULE_KINDS = ['schedmsg', 'schedgone'];
 const NOTE_KINDS = ['pin', 'agentnote', 'agentnotehist', 'memnote', 'memversion', 'memcheck'];
+// The newer stamp stays, whichever computer sends its copy and in whatever order they arrive.
+const stampIn = side => `CASE WHEN json_valid(${side}) THEN json_extract(${side},'$._v') END`;
+const NEWER = `INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value WHERE ${stampIn('excluded.value')} IS NULL OR ${stampIn('rex_records.value')} IS NULL OR ${stampIn('excluded.value')}>=${stampIn('rex_records.value')}`;
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
@@ -82,6 +85,11 @@ export class TursoSync {
   }
   shared(kind, id, value, deleted = false, version = '') {
     if (!isShared(kind, id) || !value?._v && !deleted) return;
+    this.sendShared(kind, id, value, deleted, version);
+  }
+  // The same for a record that is not shared, so a computer that was off learns that it was removed on purpose.
+  noteRemoval(kind, id, version = '') { this.sendShared(kind, id, null, true, version); }
+  sendShared(kind, id, value, deleted, version) {
     this.enqueue('INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v',
       [kind, id, deleted ? '' : JSON.stringify(value), deleted ? 1 : 0, deleted ? version || this.store.stamp() : value._v, this.store.nodeId, this.workspace]);
   }
@@ -143,8 +151,8 @@ export class TursoSync {
     const rows = await this.client.execute({ sql: 'SELECT number,id FROM rex_numbers WHERE workspace=? AND kind=?', args: [this.workspace, kind] });
     return new Map(rows.rows.map(row => [Number(row.number), String(row.id)]));
   }
-  // add: only when the cloud has none with this name.
-  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value)) return; this.shared(kind, id, value); this.enqueue(add ? 'INSERT OR IGNORE INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)' : 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
+  // add: only when the cloud has none with this name. A record with a stamp goes by its stamp instead.
+  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value)) return; this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? NEWER : add ? 'INSERT OR IGNORE INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)' : 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
   remove(kind, id, version = '') { this.shared(kind, id, null, true, version); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
   // One statement for up to 100 removed records instead of two for each.
   removeMany(kind, ids) {
@@ -409,7 +417,9 @@ export class TursoSync {
     if (!remote.length) return { pulled: false, reason: 'The cloud copy is empty.' };
     const db = this.store.db, key = (kind, id) => `${kind}\u0000${id}`, own = row => (row.kind === 'peers' && row.id === 'main') || row.kind === 'cloudkept';
     const arrived = [], off = new Set([...this.store.list('cloudkept'), ...this.store.list('specialist').filter(agent => agent.noCloud)].map(item => item.id));
-    const removals = off.size ? await this.cloudRemovals(['chatcopy', 'chatfile', ...NOTE_KINDS]) : new Map();
+    // Out of the cloud and back while this computer was off: the card says when it was last out.
+    for (const row of remote) if (row.kind === 'specialist') { const card = JSON.parse(row.value), here = card.outAt && this.store.get('specialist', row.id); if (here && here.outAt !== card.outAt) off.add(row.id); }
+    const removals = off.size ? await this.cloudRemovals(['chatcopy', 'chatfile', 'artifact', ...NOTE_KINDS]) : new Map();
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
@@ -417,9 +427,10 @@ export class TursoSync {
     const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
     // Agents that were kept off the cloud: the cloud has nothing of theirs, or an older copy. A newer one here stays, and one the cloud does not have was not removed there.
     const held = this.keptRecords(local, remote, off), removed = (name, v) => removals.has(name) && removals.get(name) > String(v || '');
+    const dead = row => row.kind === 'artifact' && removals.has(key(row.kind, row.id));
     const older = row => { const name = key(row.kind, row.id), here = held.get(name), value = here || removals.has(name) ? JSON.parse(row.value) : null; return Boolean(value) && (Boolean(here?.newest(value)) || (removed(name, value._v) && this.store.agentsOf(row.kind, value).some(id => off.has(id)))); };
-    const changed = remote.filter(row => !own(row) && !older(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row) && row.kind !== 'schedmsg');
-    const left = remote.filter(row => !local.has(key(row.kind, row.id)) && removals.has(key(row.kind, row.id)) && older(row));
+    const changed = remote.filter(row => !own(row) && !dead(row) && !older(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row) && row.kind !== 'schedmsg');
+    const left = remote.filter(row => dead(row) || !local.has(key(row.kind, row.id)) && removals.has(key(row.kind, row.id)) && older(row));
     const kept = this.keptSchedules(local); let stopped = [];
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
@@ -430,7 +441,7 @@ export class TursoSync {
       const back = [...local.values()].filter(row => SCHEDULE_KINDS.includes(row.kind) && !remoteKeys.has(key(row.kind, row.id)) && kept.has(JSON.parse(row.value).agentId));
       const taken = new Set([...local.values(), ...remote].filter(row => row.kind === 'schedgone').map(row => row.id)), stay = new Set(back.filter(row => row.kind === 'schedgone' || !taken.has(row.id)));
       for (const [name, { row, agents, v }] of held) if (!remoteKeys.has(name) && agents.length && !removed(name, v)) stay.add(row);
-      const gone = [...local.values()].filter(row => !own(row) && !stay.has(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
+      const gone = [...local.values()].filter(row => dead(row) || !own(row) && !stay.has(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
       for (const row of gone) drop.run(row.kind, row.id);
       this.store.privateAgents = null;

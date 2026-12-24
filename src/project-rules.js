@@ -28,7 +28,7 @@ export class ProjectRules {
     const agents = this.agents(slug);
     if (!agents.length) throw new Error(`No agents in the project "${slug}" yet. Create one first.`);
     const before = this.of(slug), next = { pinned: pinned === undefined ? before.pinned : Boolean(pinned), noCloud: noCloud === undefined ? before.noCloud : Boolean(noCloud) };
-    for (const agent of agents) if (Boolean(agent.pinned) !== next.pinned || Boolean(agent.noCloud) !== next.noCloud) this.store.put('specialist', agent.id, { ...agent, pinned: next.pinned, noCloud: next.noCloud, updatedAt: now() });
+    for (const agent of agents) if (Boolean(agent.pinned) !== next.pinned || Boolean(agent.noCloud) !== next.noCloud) this.store.put('specialist', agent.id, { ...agent, pinned: next.pinned, noCloud: next.noCloud, ...(next.noCloud && !agent.noCloud ? { outAt: now() } : {}), updatedAt: now() });
     this.sweep();
     return { slug, ...next, agents: agents.length };
   }

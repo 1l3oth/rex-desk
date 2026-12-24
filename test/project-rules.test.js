@@ -197,6 +197,35 @@ test('what was removed on purpose while it was off the cloud stays removed, and 
   b = await start(1); assert.ok(!b.store.get('specialist', 'mai')); assert.deepEqual(inCloud(hub).run, []); await b.close(); b = await start(1); assert.deepEqual(has(b).run, []); assert.deepEqual(inCloud(hub).run, []);
 });
 
+const NOTES = ['agentnote', 'pin', 'memnote'], edit = ({ store }, text) => { for (const [kind, id] of [['agentnote', 'mai:memory'], ['pin', 'pin-r1'], ['memnote', 'agent:mai:r1']]) store.put(kind, id, { ...store.get(kind, id), text }); }, noted = side => { const now = has(side); return NOTES.map(kind => now[kind].map(line => line.split(': ').at(-1)).join()); };
+const both = async ({ a, b, start }, first, look) => { await a.close(); await b.close(); for (let turn = 0; turn < 2; turn++) for (const at of first === 'a' ? [0, 1] : [1, 0]) { const side = await start(at); look(side, `computer ${at}, start ${turn}`); await side.close(); } };
+for (const first of ['a', 'b']) for (const moved of [false, true]) test(`notes edited on the other computer while it was off the cloud are the ones that stay${moved ? ', also when the agent moved meanwhile' : ''}, ${first} starts first`, async t => {
+  let { hub, a, b, start } = await twoComputers(t); chat(b, 'r1', 'Old'); await b.cloud.flush(); await a.close(); a = await start(0);
+  a.desk.projectRules.set('shop', { noCloud: true }); await a.cloud.flush(); await b.close(); b = await start(1); const editor = moved ? b : a; edit(editor, 'New');
+  if (moved) { a.store.put('specialist', 'mai', { ...a.store.get('specialist', 'mai'), node: a.store.nodeId }); await a.cloud.flush(); await b.close(); b = await start(1); }
+  a.desk.projectRules.set('shop', { noCloud: false }); await a.cloud.flush();
+  await both({ a, b, start }, first, () => {}); a = await start(0); b = await start(1); for (const side of [a, b]) assert.deepEqual(noted(side), ['New', 'New', 'New']);
+  const cloud = inCloud(hub); for (const kind of NOTES) assert.match(cloud[kind].join(), /: New$/);
+});
+
+test('off the cloud and on again while the computer of the agent was off, or heard of both at once: its newer chat stays and goes up', async t => {
+  for (const live of [false, true]) {
+    let { hub, a, b, start } = await twoComputers(t); chat(b, 'r1', 'Old'); await b.cloud.flush(); await a.close(); a = await start(0); chat(b, 'r1', 'New'); await b.cloud.flush(); const all = has(b); if (!live) await b.close();
+    a.desk.projectRules.set('shop', { noCloud: true }); await a.cloud.flush(); a.desk.projectRules.set('shop', { noCloud: false }); await a.cloud.flush(); assert.deepEqual(inCloud(hub).run, ['r1: Old']);
+    if (live) { await b.desk.peers.pullTurso(); b.desk.projectRules.sweep(); await b.cloud.flush(); assert.deepEqual(inCloud(hub).run, ['r1: New']); }
+    await both({ a, b, start }, 'b', (side, when) => assert.deepEqual(has(side), all, when)); assert.deepEqual(inCloud(hub), all);
+  }
+});
+
+test('evidence deleted on one computer while it was off the cloud does not come back from the other', async t => {
+  for (const [by, first] of [['a', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'b']]) {
+    let { hub, a, b, start } = await twoComputers(t); chat(b, 'r1', 'Old'); chat(b, 'r2', 'Other'); await b.cloud.flush(); await a.close(); a = await start(0); await b.close();
+    a.desk.projectRules.set('shop', { noCloud: true }); await a.cloud.flush(); if (by === 'b') { b = await start(1); b.store.delete('artifact', 'artifact-r1'); await b.cloud.flush(); await b.close(); } else { a.store.delete('artifact', 'artifact-r1'); await a.cloud.flush(); }
+    a.desk.projectRules.set('shop', { noCloud: false }); await a.cloud.flush();
+    await both({ a, b, start }, first, (side, when) => { if (!when.startsWith('computer 0, start 0')) assert.deepEqual(has(side).artifact, ['artifact-r2: Other'], `${by} ${first} ${when}`); }); assert.deepEqual(inCloud(hub).artifact, ['artifact-r2: Other']);
+  }
+});
+
 test('a project that runs only on its computer: its agent never starts elsewhere and cannot be moved', async () => {
   const { store, desk, agent, close } = setup();
   try {

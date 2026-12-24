@@ -242,6 +242,7 @@ export class Store extends EventEmitter {
     this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], nodes: [local, remote].map(savedBy), sure: true, state: 'open', at: now() });
   }
   applyRemote(kind, key, value, deleted = false, version = '') {
+    if (kind === 'artifact' && deleted) { const had = Boolean(this.get(kind, key)); if (had) this.delete(kind, key, version); return { changed: had }; }
     if (!shared(kind, key)) return { changed: false };
     this.sawStamp(version); this.sawStamp(value?._v);
     const local = this.get(kind, key);
@@ -267,6 +268,8 @@ export class Store extends EventEmitter {
         if (!merged) return { changed: false };
         this.remote = false; this.put(kind, key, { ...local, comments: merged }); return { changed: true };
       }
+      // Out of the cloud and back before this computer heard of it: what it has goes up again too.
+      if (kind === 'specialist' && local && !value.noCloud && (local.noCloud || (value.outAt && local.outAt !== value.outAt)) && !this.get('cloudkept', key)) this.put('cloudkept', key, { id: key, at: now() });
       const merged = kind === 'task' && local && mergeComments(value, local);
       this.put(kind, key, merged ? { ...value, comments: merged } : value);
       if (merged) { this.remote = false; this.put(kind, key, this.get(kind, key)); }
@@ -338,7 +341,12 @@ export class Store extends EventEmitter {
     this.emit('change', { kind, id: key });
     return value;
   }
-  delete(kind, key, version = '') { if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key); this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key, version); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
+  delete(kind, key, version = '') {
+    if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key);
+    const kept = kind === 'artifact' && this.agentsOf(kind, this.get(kind, key) || {}).some(id => this.privateAgent(id));
+    this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key, version); if (kept) this.cloud?.noteRemoval?.(kind, key, version); this.cacheDrop(kind, key); });
+    this.cloud?.schedule(); this.emit('change', { kind, id: key });
+  }
   // Many records in one go, one transaction and one change notice: used for thousands of memory notes, where one by one would flood the app and the cloud.
   deleteMany(kind, keys, { cloud = true } = {}) {
     if (!keys.length) return;
