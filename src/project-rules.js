@@ -49,7 +49,7 @@ export class ProjectRules {
       const done = this.store.get('cloudkept', agent.id), me = this.store.nodeId, here = !this.desk.peers.isRemote(agent), kept = done?.schedules === me;
       // Its schedules are taken out of the cloud, and brought back, only by the computer it works on.
       if (agent.noCloud && (!done || (here && !kept))) { const result = cloud.forget(agent.id, { schedules: here }); this.store.put('cloudkept', agent.id, { id: agent.id, at: now(), removed: result.removed, ...(here || kept ? { schedules: me } : {}) }); }
-      else if (!agent.noCloud && done) { this.store.delete('cloudkept', agent.id); cloud.restoreAgent(agent.id, { schedules: kept, own: here }); }
+      else if (!agent.noCloud && done) this.store.transaction(() => { this.store.delete('cloudkept', agent.id); cloud.restoreAgent(agent.id, { schedules: kept, own: here }); });
     }
   }
   watch() {
@@ -121,10 +121,15 @@ export class ProjectRules {
       if (events.length) this.store.importEvents(runId, events);
       carried = events.length;
     }
-    const moved = this.store.put('specialist', agent.id, { ...this.store.get('specialist', agent.id), node: peers.self.id, projectPath: folder, repositoryId: repository?.id || '', roomRuns: {}, movedAt: now(), movedFrom: agent.node });
+    let stopped = [];
+    const moved = this.store.transaction(() => {
+      const current = this.store.get('specialist', agent.id); if (current.noCloud) stopped = desk.schedules.stopOld(agent.id);
+      return this.store.put('specialist', agent.id, { ...current, node: peers.self.id, projectPath: folder, repositoryId: repository?.id || '', roomRuns: {}, movedAt: now(), movedFrom: agent.node });
+    });
     if (this.store.get('run', runId)) await desk.freshStart(runId, { reason: `because ${agent.name} moved here from ${from}`, notice: `${agent.name} moved here from ${from}. It starts a fresh session with your next message and reads a handoff of this chat first.` });
     arrived = true; for (const [name, text, extra] of steps.splice(0)) write(name, text, extra);
     step('moved', `${agent.name} moved here from ${from}.`);
+    if (stopped.length) desk.schedules.sayStopped(moved, stopped, from);
     if (picked.worktree && this.store.get('run', runId)) {
       this.store.put('run', runId, { ...this.store.get('run', runId), worktree: picked.worktree, branch: picked.branch });
       step('picked-up', `Carrying on in ${picked.worktree} on ${picked.branch}.`, { worktree: picked.worktree, branch: picked.branch });

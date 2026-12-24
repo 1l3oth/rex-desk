@@ -237,11 +237,21 @@ export class Schedules {
     this.store.put('schedmsg', item.id, { ...current, told: current.nextAt });
     this.say(current, `has not started yet: ${why}.`); return true;
   }
-  say(item, what) {
-    const agent = this.store.get('specialist', item.agentId), run = agent?.runId && this.store.get('run', agent.runId);
-    const message = `The scheduled message for ${localTime(item)} ("${item.text.slice(0, 80)}") ${what}`;
-    if (run) this.store.event(run.id, 'schedule-late', { message, schedule: item.id }, true);
-    else this.desk.notifier?.notify({ kind: 'failed', title: agent?.name || 'Rex Agent', body: message, target: { type: 'notices', id: '' }, agentId: item.agentId });
+  say(item, what) { this.line(item.agentId, `The scheduled message for ${localTime(item)} ("${item.text.slice(0, 80)}") ${what}`, item.id); }
+  line(agentId, message, schedule) {
+    const agent = this.store.get('specialist', agentId), run = agent?.runId && this.store.get('run', agent.runId);
+    if (run) this.store.event(run.id, 'schedule-late', { message, schedule }, true);
+    else this.desk.notifier?.notify({ kind: 'failed', title: agent?.name || 'Rex Agent', body: message, target: { type: 'notices', id: '' }, agentId });
+  }
+  // An agent that is kept off the cloud moves here: the copies of its schedules on this computer can be old, so none of them starts by itself.
+  stopOld(agentId) {
+    const items = this.list(agentId).filter(item => item.on);
+    for (const { pending, held, tries, rounds, failing, retryAt, told, saidAt, waits, fired, ...rest } of items) this.save({ ...rest, on: false });
+    return items;
+  }
+  sayStopped(agent, items, from) {
+    const names = items.slice(0, 3).map(item => `"${item.text.slice(0, 40)}"`).join(', '), more = items.length > 3 ? ` and ${items.length - 3} more` : '', one = items.length === 1;
+    this.line(agent.id, `${agent.name} is kept off the cloud, so the scheduled ${one ? 'message' : 'messages'} on this computer can be older than on ${from}. ${one ? 'It is' : 'They are'} off now: ${names}${more}. Check ${one ? 'it' : 'them'} and turn on what you still need.`, items[0].id);
   }
   settle(item) {
     const { runId, due, delivery } = item.pending || {}, state = this.desk.deliveryState(delivery, runId);

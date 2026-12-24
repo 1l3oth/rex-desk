@@ -119,6 +119,39 @@ for (const first of ['its own computer', 'the other one']) test(`back in the clo
   hub.remote.exec("DELETE FROM rex_records WHERE kind='schedmsg' AND id='s3'"); b = await start(1); assert.deepEqual(b.ids(), ['s1 Changed there']);
 });
 
+test('one made or changed on the other computer just before it was kept off the cloud: its own computer takes it in, then it leaves the cloud', async t => {
+  for (const seen of [false, true]) {
+    let { hub, a, b, start, there } = await twoComputers(t); if (seen) { b.desk.projectRules.set('shop', { noCloud: true }); await b.cloud.flush(); } await b.close();
+    a.store.put('schedmsg', 's3', { id: 's3', agentId: 'mai', text: 'New there', on: true }); await a.cloud.flush(); if (!seen) a.desk.projectRules.set('shop', { noCloud: true }); await a.cloud.flush(); assert.match(there(), /s3/);
+    for (let turn = 0; turn < 2; turn++) { b = await start(1); assert.deepEqual(b.ids(), ['s1 Round', 's2 Round', 's3 New there'], `start ${turn}`); assert.equal(there(), '', `start ${turn}`); await b.close(); }
+    await a.close(); a = await start(0); assert.ok(a.ids().includes('s3 New there')); assert.equal(there(), ''); assert.ok(hub);
+  }
+});
+
+test('back in the cloud: the mark goes and the upload is queued together, or neither', async () => {
+  const { store, desk, writes, agent, close } = setup();
+  try {
+    agent('a1'); store.put('schedmsg', 's1', { id: 's1', agentId: 'a1', text: 'Round', on: true }); desk.projectRules.set('shop', { noCloud: true }); assert.ok(store.get('cloudkept', 'a1')); store.put('specialist', 'a1', { ...store.get('specialist', 'a1'), noCloud: false });
+    const send = store.cloud.enqueue; writes.length = 0; store.cloud.enqueue = (sql, args) => { if (args.includes('schedmsg')) throw new Error('disk full'); }; assert.throws(() => desk.projectRules.sweep(), /disk full/); assert.ok(store.get('cloudkept', 'a1'), 'still marked');
+    store.cloud.enqueue = send; desk.projectRules.sweep(); assert.ok(!store.get('cloudkept', 'a1')); assert.equal(wrote(writes, 'schedmsg'), 1);
+  } finally { await close(); }
+});
+
+test('an agent kept off the cloud moves here: the schedules this computer still had are off, with one line, and nothing starts by itself', async () => {
+  for (const noCloud of [true, false]) {
+    const { store, desk, agent, close } = setup(), sent = [];
+    try {
+      agent('mv', { node: 'work-pc', runId: 'r9', noCloud }); store.put('run', 'r9', { id: 'r9', specialistId: 'mv', role: 'specialist', state: 'finished' });
+      for (const [id, on] of [['s1', true], ['s2', true], ['s3', false]]) store.put('schedmsg', id, { id, agentId: 'mv', text: `Round ${id}`, repeat: 'daily', time: '09:00', nextAt: '2026-12-01T09:00:00.000Z', on, sent: 0 });
+      desk.peers.statusOf = () => ({ state: 'idle', label: 'Idle' }); desk.specialistTurn = async id => { sent.push(id); return { id: '' }; };
+      await desk.projectRules.move('mv'); assert.equal(store.get('specialist', 'mv').node, store.nodeId);
+      const lines = store.events('r9', { visible: true }).filter(event => event.kind === 'schedule-late').map(event => event.message);
+      assert.deepEqual(desk.schedules.list('mv').map(item => item.on), noCloud ? [false, false, false] : [true, true, false]); assert.equal(lines.length, noCloud ? 1 : 0);
+      if (noCloud) { assert.match(lines[0], /kept off the cloud.*off now: "Round s1", "Round s2"\. Check them/); await desk.schedules.tick(new Date()); assert.deepEqual(sent, []); }
+    } finally { await close(); }
+  }
+});
+
 // One chat of Mai with everything that belongs to it, and its notes. text tells one version from another.
 const chatKinds = ['run', 'chatcopy', 'chatfile', 'interaction', 'artifact', 'agentnote', 'agentnotehist', 'pin', 'memnote', 'memversion'];
 function chat({ store }, id, text) {
