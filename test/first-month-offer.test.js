@@ -116,3 +116,56 @@ test('someone who may not claim it sees the normal price and no offer', { skip: 
     assert.equal(await page.getByRole('button', { name: /Unlock full power/ }).count(), 0);
   } finally { await seen?.close(); await where.close(); }
 });
+
+const HOUR = 3600000;
+function waited(app, { hours, kind = 'approval', by = '' }) {
+  const answeredAt = Date.now() - HOUR, base = { title: 'Push the new version?', request: {}, resumeState: 'finished', updatedAt: new Date().toISOString() };
+  if (!app.store.get('run', 'main-run')) app.store.put('run', 'main-run', { id: 'main-run', role: 'coordinator', main: true, state: 'finished', provider: 'claude', createdAt: new Date(answeredAt - 9 * HOUR).toISOString(), updatedAt: new Date(answeredAt).toISOString() });
+  const id = `ask-${hours}-${kind}-${by}`;
+  app.store.put('interaction', id, { ...base, id, runId: 'main-run', kind, state: 'answered', answer: { action: 'accept' }, createdAt: new Date(answeredAt - hours * HOUR).toISOString(), answeredAt: new Date(answeredAt).toISOString(), ...(by ? { answeredBy: by } : {}) });
+}
+
+test('the card in the side list names the agent that really waited; its X closes it for good, on every computer', { skip: needsPage, timeout: 120000 }, async () => {
+  const where = await desk('offer-card'); let seen;
+  waited(where.app, { hours: 3 }); waited(where.app, { hours: 8, by: 'babysit' });
+  try {
+    seen = await open(where, DEVICES[0].device, chromium, '#/chat'); const { page } = seen, card = page.locator('.ofr-card');
+    await card.waitFor({ timeout: 30000 });
+    assert.equal((await card.innerText()).replace(/\s+/g, ' ').trim(), 'Rex Agent waited 3 hours for your OK. Next time, say yes from your phone. First month $1. Show me how');
+    const place = await card.boundingBox(), tools = await page.locator('.rail-tools').boundingBox(), list = await page.locator('.rail-scroll').boundingBox();
+    assert.ok(place.y >= list.y + list.height && place.y + place.height <= tools.y + 1, 'in its own place between the list and the buttons, over nothing');
+    await card.getByRole('button', { name: 'Close' }).click(); await card.waitFor({ state: 'detached' });
+    for (let i = 0; i < 40 && !where.service.offer.closed; i++) await page.waitForTimeout(50);
+    assert.equal(where.service.count('POST /v1/billing/offer/close'), 1);
+    await page.reload(); await page.locator('.rail-tools').waitFor(); await page.waitForTimeout(1500);
+    assert.equal(await card.count(), 0);
+  } finally { await seen?.close(); await where.close(); }
+});
+
+test('without a wait the card is the plain one, and Show me how opens the claim window once', { skip: needsPage, timeout: 120000 }, async () => {
+  const where = await desk('offer-plain'); let seen;
+  try {
+    seen = await open(where, DEVICES[0].device, chromium, '#/chat'); const { page } = seen, card = page.locator('.ofr-card');
+    await card.waitFor({ timeout: 30000 });
+    assert.equal((await card.innerText()).replace(/\s+/g, ' ').trim(), 'Use Rex Desk at full power. First month $1. Show me how');
+    await card.getByRole('button', { name: 'Show me how' }).click();
+    await page.getByRole('dialog', { name: 'Use Rex Desk like its creator.' }).waitFor();
+    assert.equal(await card.count(), 0);
+  } finally { await seen?.close(); await where.close(); }
+});
+
+test('Devices: the $1 button stands in place of the switch, the normal price for who may not claim it, the switch again on Plus', { skip: needsPage, timeout: 120000 }, async () => {
+  const where = await desk('offer-devices'); let seen;
+  try {
+    seen = await open(where, DEVICES[0].device, chromium, '#/devices'); const { page } = seen, row = page.locator('.dv-relay .dv-row').first(), reload = async () => { await page.reload(); await row.waitFor(); };
+    await row.getByRole('button', { name: 'Unlock full power for $1' }).waitFor({ timeout: 30000 });
+    assert.match(await page.locator('.dv-relay').innerText(), /Your whole team, in your pocket\.[\s\S]*Get Rex Desk Plus above\./);
+    assert.equal(await row.locator('input').count(), 0);
+    where.service.offer = { ...where.service.offer, state: 'used' }; await post(where, '/billing/offer/close'); where.service.offer.state = 'used'; await reload();
+    await row.getByRole('button', { name: 'Get Plus for $4.89 a month' }).click();
+    await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
+    where.service.pay(); await post(where, '/billing/offer/close'); where.service.pay(); await page.goto('about:blank'); await page.goto(`${where.base}/#/devices`);
+    await row.locator('input[data-action="dev-phone-relay"]').waitFor({ state: 'attached' });
+    assert.equal(await row.getByRole('button').count(), 0);
+  } finally { await seen?.close(); await where.close(); }
+});

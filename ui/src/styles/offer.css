@@ -52,3 +52,6 @@
 .ofr-bill dt { color: var(--muted); }
 .ofr-bill dd { margin: 0; }
 .ofr-row { flex-wrap: wrap; border-color: var(--ctl-edge); }
+
+.dv-buy { flex: none; max-width: 60%; }
+@media (max-width: 760px) { .dv-row:has(> .dv-buy) { flex-wrap: wrap; } .dv-row > .dv-buy { max-width: none; margin-left: 40px; } }
