@@ -13,12 +13,14 @@ export type Priced = Extract<Offer, { code: string }>;
 export type Billing = { signedIn: boolean; space?: { paid?: boolean; offer?: { launch: { month: number } } } | null; offer?: Offer | null };
 
 export const money = (value: number) => `$${value.toFixed(2).replace(/\.00$/, '')}`;
+// The day of a bill is the day Stripe counts, the same one its page and the reminder name, wherever the person is.
+export const billDay = (value: string | number, year = true) => { const at = new Date(value); return longDay(new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()).getTime(), year); };
 export const longDay = (value: string | number, year = true) => {
   const day = new Date(value), form: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) };
   return language() === 'en' ? day.toLocaleDateString('en-GB', form) : dateText(day, form);
 };
 // The two halves of the line about the next month: its day, and its price.
-export const nextMonths = (offer: Priced) => t`From ${longDay(offer.nextBill)}${'\u0000'}${money(offer.month)} a month`.split('\u0000');
+export const nextMonths = (offer: Priced) => t`From ${billDay(offer.nextBill)}${'\u0000'}${money(offer.month)} a month`.split('\u0000');
 export const priced = (offer?: Offer | null): Priced | null => offer && 'code' in offer ? offer : null;
 
 export const billingQuery = queryOptions({ queryKey: ['billing'], queryFn: () => api<Billing>('/billing'), staleTime: 10 * 60_000, refetchInterval: 30 * 60_000 });

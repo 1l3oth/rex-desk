@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { nav } from '../../classic/open';
 import { t } from '../../lib/i18n';
 import { Box, showBox } from '../net/bits';
@@ -54,7 +54,9 @@ function Pay({ offer }: { offer: Priced }) {
 }
 
 function Claim({ close }: { close: () => void }) {
-  const billing = useBilling(), offer = priced(billing?.offer), done = Boolean(billing && !offer);
+  // The prices can be missing from an answer for a moment: the window then keeps the ones it has.
+  const billing = useBilling(), sent = priced(billing?.offer), [kept, keep] = useState(sent), offer = sent || (billing && !billing.offer && !billing.space?.paid ? kept : null), done = Boolean(billing && !offer);
+  if (sent && sent !== kept) keep(sent);
   useEffect(() => { if (done) close(); }, [done, close]);
   if (!offer) return null;
   const first = money(offer.first);

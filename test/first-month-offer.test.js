@@ -116,6 +116,22 @@ for (const [lang, words] of [['km', 'ចាប់ពីថ្ងៃទី 24 ម
   } finally { await seen?.close(); await where.close(); }
 });
 
+for (const [timezoneId, lang, words] of [['Asia/Seoul', 'en', '23 January 2027'], ['Asia/Phnom_Penh', 'km', '23 មករា 2027'], ['America/Los_Angeles', 'en', '23 January 2027']]) test(`the day of the bill is the one Stripe names, in ${timezoneId}, and an answer without the prices changes nothing in the window`, { skip: needsPage, timeout: 120000 }, async () => {
+  const where = await desk(`offer-day-${lang}`), at = '2027-01-23T22:00:00.000Z'; where.service.offer.nextBill = at; let seen;
+  if (timezoneId.startsWith('America')) where.service.offer.nextBill = '2027-01-23T03:00:00.000Z';
+  try {
+    seen = await open(where, { ...DEVICES[0].device, timezoneId }, chromium, `?lang=${lang}#/devices`); const { page } = seen, box = page.locator('.ofr');
+    await page.locator('.dv-buy').click({ timeout: 30000 });
+    assert.ok((await page.locator('.ofr-pay').innerText()).includes(words), await page.locator('.ofr-pay').innerText());
+    await box.locator('.ofr-go').click(); await box.locator('.ofr-wait').waitFor();
+    const offer = where.service.offer, asked = where.service.count('GET /v1/me'); where.service.offer = null;
+    for (let i = 0; i < 150 && where.service.count('GET /v1/me') < asked + 2; i++) await page.waitForTimeout(200);
+    await page.waitForTimeout(500); assert.equal(await box.locator('.ofr-wait').count(), 1, 'still waiting for the payment');
+    const renews = offer.nextBill; where.service.pay(); where.service.paid.renews = renews; where.service.offer.paidAt = new Date(Date.parse(renews) - 31 * 86400000).toISOString();
+    await page.locator('.ofr-bill').waitFor({ timeout: 45000 }); assert.ok((await page.locator('.ofr-plan').innerText()).includes(words));
+  } finally { await seen?.close(); await where.close(); }
+});
+
 // The lines of a text that hold one word alone, for every text of more than one line on the parts given.
 const lonely = (page, parts) => page.evaluate(selector => {
   const blocks = new Map(), words = new Intl.Segmenter(document.documentElement.lang || 'en', { granularity: 'word' });

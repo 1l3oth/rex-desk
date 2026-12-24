@@ -6,7 +6,7 @@ import { signOutPhone } from '../../lib/webpush';
 import { api, put, refresh, snapNow, toast, useSettings, useSt } from './ctx';
 import { nav } from '../../classic/open';
 import { Strong } from '../offer/bits';
-import { longDay, money, nextMonths, openClaim, priced } from '../offer/offer';
+import { billDay, longDay, money, nextMonths, openClaim, priced } from '../offer/offer';
 import '../../styles/offer.css';
 import { Panel, Svg, Tip } from './bits';
 
@@ -43,9 +43,9 @@ function FirstMonth({ offer, space, busy, manage }: { offer: any; space: any; bu
   const today = new Date(offer.paidAt).toDateString() === new Date().toDateString(), ends = space.endsAtPeriodEnd;
   return <div className="pl-card ofr-plan"><div className="pl-head"><b>{t('Rex Desk Plus')}</b><span className={`pl-badge pl-${ends ? 'warn' : 'good'}`}>{ends ? t('Cancelled') : t('Active')}</span></div>
     <dl className="ofr-bill"><div><dt>{today ? t('Paid today') : t`Paid ${longDay(offer.paidAt)}`}</dt><dd>{money(offer.paid)}</dd></div>
-      {ends ? null : <div><dt>{t`Next bill, ${longDay(space.renews)}`}</dt><dd>{money(space.nextAmount ?? space.amount)}</dd></div>}</dl>
+      {ends ? null : <div><dt>{t`Next bill, ${billDay(space.renews)}`}</dt><dd>{money(space.nextAmount ?? space.amount)}</dd></div>}</dl>
     <div className="pl-actions"><button type="button" className="btn" disabled={busy} onClick={manage}>{t('Manage billing')}</button></div>
-    <p className="pl-fine">{ends ? t`Rex Desk Plus ends on ${longDay(space.renews)}. Everything stays on your computer.` : t`Cancel there any time. Plus then works until ${longDay(space.renews, false)}, and you pay nothing more.`}</p></div>;
+    <p className="pl-fine">{ends ? t`Rex Desk Plus ends on ${billDay(space.renews)}. Everything stays on your computer.` : t`Cancel there any time. Plus then works until ${billDay(space.renews, false)}, and you pay nothing more.`}</p></div>;
 }
 
 function usePlan(billing: any, database: any) {
