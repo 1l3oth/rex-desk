@@ -1,22 +1,32 @@
 # Rex Desk
 
-Rex Desk is a desktop workspace for your AI coding agents. It runs on your own computer and gives each agent its own chat. Agents read your projects, work through your tasks, ask you questions, show proof of what they tested and open pull requests when you approve. You can talk to them from your desk, or from your phone and other computers.
+**Every agent deserves a team.** Rex Desk is a free, open source desktop app where Claude Code, Codex and Gemini work side by side on your own computer.
 
-It works with the AI subscriptions you already have: **Claude Code**, **Codex** (ChatGPT) and **Gemini** (through Google's Antigravity CLI), or with a **local model** on your own computer (Ollama or any OpenAI-compatible server). Rex Desk never asks for or stores those sign-ins.
+[**Download**](#download) · [**Website**](https://rexdesk.app) · [**What you can do**](#what-you-can-do) · [**Run from source**](#run-from-source)
 
-Rex Desk is free and open source under the [MIT License](LICENSE), written and maintained by **Vong Pichdaraboth**.
+![Rex Agent, App Agent, Code Reviewer and Release Agent in one room: App Agent fixes a crash, the tests pass, and Code Reviewer approves it](docs/showcase/rex-desk.webp)
 
-**Website: [rexdesk.app](https://rexdesk.app)** (English and Khmer, with a demo you can click).
+Give each project its own agent, put the agents in one room, and let them split the work, check each other and show you proof. Rex Desk uses the AI accounts you already have: **Claude Code**, **Codex** (ChatGPT), **Gemini** (through Google's Antigravity CLI) or a **local model** (Ollama or any OpenAI-compatible server). It never asks for or stores those sign-ins.
 
-Made and maintained by **Vong Pichdaraboth** ([vongpichdarabot@gmail.com](mailto:vongpichdarabot@gmail.com)). Rex Desk is free, open source software under the MIT License.
+## See it
 
-![An agent finds a bug, asks one question as a card, and fixes it](docs/showcase/ask-and-answer.gif)
+![The Tasks page: two agents are working and the Release Agent waits for you](docs/showcase/who-needs-you.webp)
 
-| Proof in the chat | A group chat of project agents |
-|---|---|
-| ![An agent shares a screenshot and test output, and opens the changed lines beside the chat](docs/showcase/proof.jpg) | ![Three project agents answer in one room](docs/showcase/group-chat.jpg) |
+![The Needs you page: the Release Agent asks to publish version 2.4, with a Yes and a No button](docs/showcase/say-yes.webp)
 
-Recorded in the real app with made-up demo projects.
+![The Lanes view: what each agent does now, next and later](docs/showcase/whats-next.webp)
+
+![A task page with its step, its checklist and the agent that has it](docs/showcase/plan-to-shipped.webp)
+
+![Rex Desk on two phones: a chat with Rex Agent, and the Tasks page](docs/showcase/phone.webp)
+
+Real app screens, with a made-up demo project.
+
+## Start in three steps
+
+1. **Connect an AI.** Sign in to Claude Code, Codex or Gemini, or pick a local model.
+2. **Add your project.** Point Rex Desk at a folder. It reads the project and makes an agent for it.
+3. **Give a task.** The agent works, asks when it needs you, and shows proof of what it tested.
 
 ## Download
 
@@ -32,7 +42,7 @@ Get the newest build from the [Releases page](https://github.com/1l3oth/rex-desk
 
 The installers bundle Node.js and the Rex Desk server, so you don't need to install anything else to open the app.
 
-How each one updates: the Windows `.exe`, the macOS app and the Linux AppImage update themselves (Settings, Updates). The `.msi` and the `.deb` are for IT: install the newer `.msi` or `.deb` over the old one (`msiexec /i ... /qn`, or `sudo apt install ./....deb`, or your deployment tool); your data stays. On Linux your data is in `~/.local/share/Rex Desk`.
+How each one updates: the Windows `.exe`, the macOS app and the Linux AppImage update themselves (Settings → About). The `.msi` and the `.deb` are for IT: install the newer `.msi` or `.deb` over the old one (`msiexec /i ... /qn`, or `sudo apt install ./....deb`, or your deployment tool); your data stays. On Linux your data is in `~/.local/share/Rex Desk`.
 
 The **Windows installers are code-signed**; [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md) says what is signed and how to check it. Your computer may still show a notice the first time:
 
@@ -44,7 +54,8 @@ The **Windows installers are code-signed**; [docs/CODE-SIGNING.md](docs/CODE-SIG
   xattr -cr "/Applications/Rex Desk.app"
   ```
 
-### If your antivirus blocks updates
+<details>
+<summary><b>If your antivirus blocks updates</b></summary>
 
 Some antivirus programs (Kaspersky, for example) stop the silent update. The update card then says **did not install** and has an **Install manually** button that shows the installer in its folder. Either run that installer yourself, or add these to your antivirus exclusions (trusted programs) and press **Try again**:
 
@@ -53,6 +64,8 @@ Some antivirus programs (Kaspersky, for example) stop the silent update. The upd
 
 What happened is written to `install-update.log` in the updates folder.
 
+</details>
+
 ## Set up
 
 1. **Install at least one AI tool and sign in to it:**
@@ -60,42 +73,48 @@ What happened is written to `install-update.log` in the updates folder.
    - [Codex](https://github.com/openai/codex): run `codex login`.
    - Gemini: install the Antigravity CLI (`winget install Google.AntigravityCLI` on Windows) and sign in with your Google account.
 2. **Install Git.** Agents need it to work on your projects. The [GitHub CLI](https://cli.github.com/) (`gh auth login`) is only needed for opening pull requests.
-3. **Open Rex Desk and sign in.** Use a Rex Desk account (email and password, Google or GitHub), then create a password that locks your workspace on this computer. Rex Desk can't recover that password if you forget it.
-4. **Follow the setup tour.** It shows which AIs are ready and sets one up with a single button (it installs the tool, or Ollama and a starter model), lets you add your project folders, and installs Rex Desk's tools into your AI so agents can talk to you.
-5. **Talk to the main agent, Rex.** Ask it to meet your projects. It reads each one and creates a specialist agent for it, named like `Project_bot`. Agents don't need a code project: Rex can make one for writing, research or planning too.
+3. **Open Rex Desk and sign in** with a Rex Desk account (email and password, Google or GitHub), then create a password that locks your workspace on this computer. Rex Desk can't recover that password if you forget it.
+4. **Follow the setup list.** It shows which AIs are ready and sets one up with a single button.
+5. **Talk to Rex Agent.** Ask it to meet your projects. It makes an agent for each one. Agents don't need a code project: one can also write, research or plan.
 
 ## What you can do
 
-- **Chat with agents.** Each project has its own agent and personal chat. Group chats bring several agents together, and Rex Agent can make a group chat or talk in one for you. A room can also sync text messages both ways with one allowed Telegram group through an agent bot in that room, with speaker labels and reply links. Media (photos, files, voice notes, stickers) is not synced, and one Telegram group links to one room at a time. For all incoming group text messages beyond bot mentions and replies, make the bot a group admin or disable Group Privacy in @BotFather. You can switch an agent between Claude, Codex, Gemini and Local AI and choose the model, effort and permission mode under the message box.
-- **Split view and quick search.** Put up to four chats side by side. Press Ctrl+K (Cmd+K on a Mac) to jump to any chat, agent, task or setting.
-- **Background jobs.** An agent can hand a slow job to a quick helper and keep talking to you; the result shows up in the chat.
-- **Tasks.** Keep tasks in Rex Desk, or connect a tracker such as Orbit. Hand a task to an agent and it does the work in its own chat or group.
-- **Approvals and questions.** Agents ask before risky steps, and their questions appear as cards in the chat. Dangerous mode lets them run without asking.
-- **Proof.** Agents share test output, screenshots and screen recordings in the chat, and they explain their changes on picture pages.
-- **Worktrees.** Each chat has a Worktrees tab that shows the branches and changed files agents work in.
-- **Files.** Agents can open a file beside the chat with the lines they mean highlighted. The file window moves out of the way while you type.
-- **Voice.** Hold Space to dictate in English, Korean or Khmer with a speech model that runs on your computer, and have replies read aloud while they are written. Voice mode lets you talk hands-free with an agent: a badge says when it is listening, thinking or speaking.
-- **Local AI.** Agents can run on a model on your own computer, through Ollama (with downloads from its library and Hugging Face) or any OpenAI-compatible server.
-- **Looks.** Settings → General → Look has themes that are their own worlds (Midnight, Cyberpunk, Gojo, Crayon, Sakura, Forest, Sunset), each in light and dark.
-- **Computer control.** Once you allow it, agents can do things on your computer: open apps, change the volume or Wi-Fi, lock it, and so on. See [docs/COMPUTER-CONTROL.md](docs/COMPUTER-CONTROL.md).
-- **Phone and other computers.** Over [Tailscale](https://tailscale.com/), you can open Rex Desk from your phone with a QR code (Settings → Devices and phone).
-- **Long chats.** When a chat's context gets nearly full, the agent writes itself a handoff note and continues in a fresh session.
+**Work as a team**
+
+- **Rooms.** Bring several agents into one room, each on the AI you choose. They answer each other, and you join when you like. A room can also sync text with one Telegram group.
+- **Clones.** Give out several tasks at once. An agent works on them in clones of itself, at the same time.
+- **Playbooks.** A task moves through steps, from the plan to your OK to shipped, and each step has an owner.
+- **Schedules.** An agent starts a job at a set time, once or every day.
+- **Skills.** Agents search for the skill a job needs and load only that one.
+
+**Stay in charge**
+
+- **Needs you.** Questions and approvals wait on one page. You choose what an agent may do alone; for the rest it stops and asks.
+- **Proof.** Agents share test output, screenshots and recordings in the chat, and explain their changes on picture pages.
+- **Tasks.** See every agent's work now, next and later. Keep tasks in Rex Desk, or connect a tracker.
+- **Worktrees.** Agents can work in their own Git worktrees, so changes made at the same time stay apart.
+- **Files.** An agent opens a file with the lines it means highlighted, and you can edit it right there.
+
+**Use it your way**
+
+- **Voice.** Hold Space and talk in English, Khmer or Korean. Replies can be read aloud.
+- **Memory.** Correct an agent once and it keeps the lesson.
+- **Computer control.** Once you allow it, agents can open apps, change the volume and more. See [docs/COMPUTER-CONTROL.md](docs/COMPUTER-CONTROL.md).
+- **Your phone.** Open your desk on your phone over your own [Tailscale](https://tailscale.com/) network.
+- **Looks.** Themes such as Midnight, Sakura, Forest and Angkor, in English, Khmer or Korean.
+
+## Free, and Rex Desk Plus
+
+The whole app is free on one computer: every agent, chat, room and task. **Rex Desk Plus** is optional. It keeps all your computers in sync, backs up your desk to the cloud and opens it on your phone from anywhere. See [the plans](https://rexdesk.app/pricing/).
 
 ## Your data
 
-- Everything is saved on your own computer: `%APPDATA%\Rex Desk` on Windows and `~/Library/Application Support/Rex Desk` on macOS. Keys and tokens are encrypted.
+- Everything is saved on your own computer: `%APPDATA%\Rex Desk` on Windows, `~/Library/Application Support/Rex Desk` on macOS and `~/.local/share/Rex Desk` on Linux. Keys and tokens are encrypted.
 - Each account on a computer has its own locked workspace, and other accounts can't read it.
 - What you send to an agent (code, tasks, messages) goes to the AI service you chose for that agent.
-- Rex Desk's server only listens on your own computer (`127.0.0.1:4317`). Your phone reaches it through your private Tailscale network.
+- Rex Desk's server only listens on your own computer (`127.0.0.1:4317`) until you turn on access from your phone.
+- A cloud copy is made only if you turn it on, in Settings → Account and backup. To use your own [Turso](https://turso.tech/) database instead, start Rex Desk with `REX_DESK_OWN_DATABASE=1`.
 - Rex Desk collects no analytics. The services it talks to are listed in [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md#what-rex-desk-does-on-your-computer).
-
-### Cloud backup (optional)
-
-Rex Desk works fine without it. Cloud backup copies your workspace to a private database that belongs to your Rex Desk account, so it's safe if your computer breaks and you can open the same workspace on another computer.
-
-- **Turn it on:** Settings → Backup and updates. Choose what goes to the cloud; Rex Desk makes the database and renews its key by itself.
-- **On a new computer:** sign in with the same Rex Desk account and enter your workspace password. Rex Desk finds the backup and restores it.
-- **Your own database:** start Rex Desk with the environment variable `REX_DESK_OWN_DATABASE=1` to back up to your own [Turso](https://turso.tech/) database instead.
 
 ## Run from source
 
@@ -113,7 +132,8 @@ Then open http://127.0.0.1:4318 (a checkout runs as development on 4318; the ins
 
 To test screens in a dev or test copy without the first-run setup or the Rex Desk account sign-in, start it with `REX_DEV_SKIP_SETUP=1`. The installed app ignores it, it saves nothing, and it does not connect an AI. An agent inside Rex Desk inherits the app's REX_DESK_EXE and REX_DESK_VERSION, which turn the switch off: start the copy without them (env -u REX_DESK_EXE -u REX_DESK_VERSION).
 
-### Google Drive connector (OAuth setup)
+<details>
+<summary><b>Google Drive connector (OAuth setup)</b></summary>
 
 Google OAuth does not support dynamic client registration, so the **Google Drive** connector (`Settings → Connectors → Add connector`) reads a pre-registered Google Cloud OAuth client from environment variables on the computer running Rex Desk (client secrets are never stored in `public/connectors/catalog.json`):
 
@@ -130,17 +150,20 @@ To configure a Google Cloud OAuth client:
 3. Under **Credentials → Create Credentials → OAuth client ID**, choose **Desktop app** (Desktop apps support Rex Desk's loopback `http://127.0.0.1:<port>/callback` redirect).
 4. Set `REX_GOOGLE_OAUTH_CLIENT_ID` and `REX_GOOGLE_OAUTH_CLIENT_SECRET` in the environment before starting Rex Desk, then connect **Google Drive** in **Settings → Connectors**.
 
-## Build the installers
+</details>
+
+<details>
+<summary><b>Build the installers</b></summary>
 
 The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the Windows `.exe`, `.msi` and portable `.zip`, the macOS `.dmg` and the Linux `.deb` and `.AppImage` on GitHub. Its **try** jobs then install the Windows and Linux packages on clean GitHub machines, open them and check that the server answers; on Windows they also upgrade the version people have now to the new one, for the `.exe` and the `.msi`. Its **click** jobs open the installed app on Windows, Linux and Mac and use it with real clicks: sign in, first run, a chat, a file, a setting. Windows, macOS and Linux each go out on their own, as soon as their own build, try and click test have passed. One that fails, is slow or gets no machine holds back no other. Start it from the Actions tab with **Run workflow** and fill in:
 
 - **channel**: `beta` for a test release, `stable` for everyone, `none` to only build.
 - **system**: `all`, or one of `windows`, `macos`, `linux`. When one system failed, fix it and run it alone with the same version: it gets the version the others already have, and they stay as they are. A system that already has the version is refused, because installed apps would never fetch the changed file.
 - **version**: like `0.3.0`. Leave it empty to use the version in `desktop/src-tauri/tauri.conf.json`.
-- **notes**: what changed, shown in Settings → Updates.
+- **notes**: what changed, shown in Settings → About.
 - **without_mac_clicks**: off. On, the Mac version may go out when GitHub has no free Mac for the click test; one that ran and failed still stops it.
 
-For each system the run signs the update with the release key, uploads its files to the downloads bucket under `releases/<version>/`, then replaces `<channel>/latest-windows.json`, `latest-macos.json` or `latest-linux.json`, the small file the apps on that system read. Last it works out `<channel>/latest.json` from those three, for apps up to 0.0.216: that file names the newest version and only the systems that have it, so an older app is never offered a version its system does not have. A publish job that stopped half way can be run again (**Re-run failed jobs**). It finishes by downloading the release back and checking the signature, so a run that ends green is a release people can install. Installed apps (Windows, macOS on Apple Silicon, and the Linux AppImage) download it within six hours, or at Settings → Updates → Check now, then show a card with what changed and a **Restart to update** button. To follow test releases, start Rex Desk with the environment variable `REX_UPDATE_CHANNEL=beta`.
+For each system the run signs the update with the release key, uploads its files to the downloads bucket under `releases/<version>/`, then replaces `<channel>/latest-windows.json`, `latest-macos.json` or `latest-linux.json`, the small file the apps on that system read. Last it works out `<channel>/latest.json` from those three, for apps up to 0.0.216: that file names the newest version and only the systems that have it, so an older app is never offered a version its system does not have. A publish job that stopped half way can be run again (**Re-run failed jobs**). It finishes by downloading the release back and checking the signature, so a run that ends green is a release people can install. Installed apps (Windows, macOS on Apple Silicon, and the Linux AppImage) download it within six hours, or at Settings → About → Check for updates, then show a card with what changed and a **Restart to update** button. To follow test releases, start Rex Desk with the environment variable `REX_UPDATE_CHANNEL=beta`.
 
 The bucket is Cloudflare R2 or AWS S3; the secrets and variables the workflow needs are listed at the top of the workflow file. `node scripts/release-desktop.mjs --files <folder>` stages and signs the same release, every system it finds there, on your computer without uploading.
 
@@ -151,6 +174,8 @@ npm ci
 npm ci --prefix desktop
 npm run build --prefix desktop
 ```
+
+</details>
 
 ## Test
 
@@ -165,10 +190,6 @@ npm run test:browser
 
 Read [docs/ONBOARDING.md](docs/ONBOARDING.md) to get started and [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are made. Please send outside contributions as pull requests. Report security problems privately, as [SECURITY.md](SECURITY.md) says.
 
-## License and author
+## License
 
-Rex Desk is released under the [MIT License](LICENSE). Copyright (c) 2026 Vong Pichdaraboth, who writes and maintains it ([1l3oth](https://github.com/1l3oth) on GitHub, [vongpichdaraboth.com](https://www.vongpichdaraboth.com)).
-
-## Author and licence
-
-Rex Desk is made and maintained by **Vong Pichdaraboth**. It is open source under the [MIT License](LICENSE).
+[MIT](LICENSE). Made and maintained by **Vong Pichdaraboth** ([1l3oth](https://github.com/1l3oth), [vongpichdaraboth.com](https://www.vongpichdaraboth.com)).
