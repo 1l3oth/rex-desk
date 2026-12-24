@@ -59,7 +59,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Connector sign-in.** The Connectors tab in `ui/src/features/settings/tab-connectors.tsx` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
 
-**Cloud sync.** Every saved record in `src/store.js` goes to the outbox of `TursoSync` in `src/turso.js`; `flush` uploads and `pullShared` downloads. It runs after the local save and never delays it. `src/peers.js` carries chats and commands between computers, and `src/file-backup.js` carries files.
+**Cloud sync.** Every saved record in `src/store.js` goes to the outbox of `TursoSync` in `src/turso.js`; `flush` uploads and `pullShared` downloads. It runs after the local save and never delays it. `src/peers.js` carries chats and commands between computers, and `src/file-backup.js` carries files. What a project that is kept out of the cloud takes along is `agentsOf` in `src/store.js` (whose record is it) and `KEPT_KINDS` in `src/turso.js`; `src/project-rules.js` waits with it until every computer has a version that keeps its own copy.
 
 **Billing.** The desk opens Stripe through `billingCheckout` and `billingPortal` in `src/rexdesk-account.js`. `ui/src/features/settings/tab-backup.tsx` draws the plan. Everything else is in `rex-desk-api`.
 
