@@ -37,6 +37,8 @@ async function open({ app, browser, file, base }, { shell = '', address = '#/run
     if (kind) window.__REX_SHELL = kind;
     const wait = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = ms => wait(ms === 5000 ? 3000 : ms);
   }, [shell, lang]);
+  // Where the note stands is tested here; that it waits 15 s is tested in boot-watch.test.js.
+  await context.route('**/boot-watch.js', async route => { const file = await route.fetch(); await route.fulfill({ response: file, body: (await file.text()).replace('STOPPED_AFTER_MS = 15000', 'STOPPED_AFTER_MS = 1000') }); });
   await context.route('**/api/auth', route => (state.silent ? undefined : route.continue()));
   const page = await context.newPage(); page.on('pageerror', error => assert.fail(error.message));
   await page.goto(`${base}/${address}`);

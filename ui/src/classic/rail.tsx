@@ -19,6 +19,7 @@ import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, S
 import { toggleNotices } from '../components/notices';
 import { openMoreSheet } from '../components/more-sheet';
 import { PhoneListCard } from '../components/webpush';
+import { ComputerChip } from '../components/computer-chip';
 import { detach, useDetached } from '../lib/detach';
 import { isMac } from '../lib/keyboard';
 
@@ -252,7 +253,7 @@ export function Rail() {
     more: <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>,
     search: <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>,
   };
-  const phoneHead = <div className="m-head"><div className="m-bar"><button type="button" className="m-me" onClick={() => open('person')} aria-label={t('About you')}><span className="av icon">{SVG.person}</span></button><h2>{t('Chats')}</h2>
+  const phoneHead = <div className="m-head"><div className="m-bar"><button type="button" className="m-me" onClick={() => open('person')} aria-label={t('About you')}><span className="av icon">{SVG.person}</span></button><h2>{t('Chats')}</h2><ComputerChip />
     <button type="button" className="m-round" data-action="nt-panel" onClick={toggleNotices} aria-label={t('Notifications')}><span>{PH.bell}</span>{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : null}</button>
     <button type="button" className="m-round" data-action="m-more" onClick={openMoreSheet} aria-label={t('More')}><span>{PH.more}</span></button></div>
     <label className="m-search"><span>{PH.search}</span><input id="m-search" type="search" placeholder={t('Search')} autoComplete="off" value={phoneFind} onChange={event => setPhoneFind(event.target.value)} /></label>

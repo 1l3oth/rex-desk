@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { t, locale } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
+import { useComputers } from '../../lib/computers';
 import { Stage } from '../../classic/stage';
 import { useClassicOpen } from '../../classic/open';
 import { api, refresh, snapNow, toast } from '../settings/ctx';
@@ -56,11 +57,14 @@ function Relay({ relay }: { relay: any }) {
 
 export default function Devices() {
   const { data: snap } = useSnapshot();
+  const computers = useComputers();
   const open = useClassicOpen();
   const root = useRef<HTMLDivElement>(null);
   if (!snap) return null;
   const devices = (snap as any).devices || { self: {}, peers: [] }, self = devices.self || {}, relay = (snap as any).phones;
   const agentsOn = (node: string) => ((snap as any).specialists || []).filter((agent: any) => (agent.node || self.id) === node).map((agent: any) => agent.name);
+  const picture = (id: string) => { const src = computers.get(id)?.src; return <span className="dv-ic">{src ? <img src={src} alt="" width="28" height="28" /> : <Laptop />}</span>; };
+  const nameOf = (peer: any) => computers.get(peer.id)?.name || peer.name;
   const address = self.addresses?.[0] || '', on = devices.peers.filter((peer: any) => peer.online).length + 1;
   const chips = (names: string[]) => names.length ? <span className="dv-chips">{names.map(name => <span className="dv-chip" key={name}>{name}</span>)}</span> : null;
   const join = devices.join?.state === 'other-desk' ? t('Your account already holds another desk, so this computer kept its own and is not linked to your other computers. To link it, sign in on this computer to the desk from your account (Settings, Backup and updates).') : devices.join?.state === 'no-plan' ? t('Linking your computers and cloud backup are part of a paid plan. Buy it on rexdesk.app, then sign in again here.') : devices.join?.state === 'failed' ? t`This computer could not join your account's shared space: ${devices.join.error || ''}` : '';
@@ -99,8 +103,8 @@ export default function Devices() {
         <div data-feature="devices" className="page dv">
           {relay ? <Relay relay={relay} /> : null}
           <section className="dv-group"><h2>{t('Computers')}</h2><ul className="dv-list">
-            <li className="dv-row"><span className="dv-ic"><Laptop /></span><div className="dv-who"><input id="dev-name" className="dv-name" type="text" defaultValue={self.name || ''} key={self.name || ''} maxLength={40} aria-label={t('Name of this computer')} spellCheck={false} onBlur={rename} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />{chips(agentsOn(self.id))}</div><span className="dv-state"><span className="dot good"></span>{t('This computer')}</span></li>
-            {devices.peers.map((peer: any) => <li className="dv-row" key={peer.id}><span className="dv-ic"><Laptop /></span><div className="dv-who"><b>{peer.name || t('Computer')}</b>{chips(agentsOn(peer.id))}{peer.error && !peer.online ? <span className="dv-warn small">{peer.error}</span> : null}</div><span className="dv-state"><span className={`dot ${peer.online ? 'good' : 'off'}`}></span>{peer.online ? t('On') : peer.lastSeen ? t`Off · seen ${new Date(peer.lastSeen).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : t('Off')}</span><button className="ag-x" data-action="dev-remove" data-id={peer.id} title={t('Forget this computer')} aria-label={t`Forget ${peer.name || 'this computer'}`}><X /></button></li>)}
+            <li className="dv-row">{picture(self.id)}<div className="dv-who"><input id="dev-name" className="dv-name" type="text" defaultValue={self.name || ''} key={self.name || ''} maxLength={40} aria-label={t('Name of this computer')} spellCheck={false} onBlur={rename} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />{chips(agentsOn(self.id))}</div><span className="dv-state"><span className="dot good"></span>{t('This computer')}</span></li>
+            {devices.peers.map((peer: any) => <li className="dv-row" key={peer.id}>{picture(peer.id)}<div className="dv-who"><b>{nameOf(peer) || t('Computer')}</b>{chips(agentsOn(peer.id))}{peer.error && !peer.online ? <span className="dv-warn small">{peer.error}</span> : null}</div><span className="dv-state"><span className={`dot ${peer.online ? 'good' : 'off'}`}></span>{peer.online ? t('On') : peer.lastSeen ? t`Off · seen ${new Date(peer.lastSeen).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : t('Off')}</span><button className="ag-x" data-action="dev-remove" data-id={peer.id} title={t('Forget this computer')} aria-label={t`Forget ${nameOf(peer) || 'this computer'}`}><X /></button></li>)}
           </ul>{join ? <p className="dv-warn">{join}</p> : null}<p className="dv-foot">{t('To add another computer, sign in to the same Rex Desk account on it.')}</p></section>
           <details className="dv-group dv-adv" open={devices.remote || undefined}><summary>{t('Advanced')}</summary><div className="dv-list dv-adv-body">
             {relay ? <div className="dv-field"><label className="dv-switch"><input type="checkbox" data-action="dev-phone-askcode" defaultChecked={relay.askCode} key={String(relay.askCode)} /><span className="dv-track" aria-hidden="true"></span><span><b>{t('Ask for a code on new phones')}</b><small>{t('Even a phone signed in to your own account must show a code you approve here.')}</small></span></label></div> : null}

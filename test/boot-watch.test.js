@@ -95,7 +95,7 @@ function watchOpenPage(answer, navigator = { language: 'en' }, clock = { now: 0 
   };
   vm.runInNewContext(readFileSync(new URL('../public/boot-watch.js', import.meta.url), 'utf8'), sandbox);
   const watch = intervals.find(item => item.ms === 4000);
-  return { tick: () => { clock.now += 4000; return watch.fn(); }, covers, location, asked, sandbox };
+  return { pass: ms => { clock.now += ms; }, tick: () => { clock.now += 4000; return watch.fn(); }, covers, location, asked, sandbox };
 }
 
 test('a phone signed out over the relay shows a signed-out screen with a Sign in button, not "server stopped"', async () => {
@@ -134,9 +134,11 @@ test('a stopped server (no connection for 15 seconds) keeps the desk on screen w
 
 // Chrome's engine says TimeoutError, Safari's (the Mac window, iPhones) AbortError.
 const frozen = (name = 'TimeoutError') => Object.assign(new Error('signal timed out'), { name });
-for (const name of ['TimeoutError', 'AbortError']) test(`a frozen server (${name}) shows the small note at the first unanswered check, and nothing reloads when it answers again`, async () => {
+for (const name of ['TimeoutError', 'AbortError']) test(`a frozen server (${name}) shows the small note only after 15 seconds, and nothing reloads when it answers again`, async () => {
   let reply = frozen(name);
   const page = watchOpenPage(() => reply);
+  for (let i = 0; i < 4; i++) await page.tick();
+  assert.equal(page.covers.length, 0, 'a busy computer that answers again within 15 seconds is not worth a word');
   for (let i = 0; i < 60; i++) await page.tick();
   assert.equal(page.covers.length, 1, 'one note, however long the freeze');
   assert.match(page.covers[0].innerHTML, /Reconnecting/);
@@ -176,6 +178,20 @@ test('the network is back but the desk does not answer: the note replaces "No co
   await page.tick(); assert.match(page.covers[0].innerHTML, /No connection/);
   navigator.onLine = true; reply = frozen(); await page.tick();
   assert.equal(page.covers[0].gone, true); assert.match(page.covers[1].innerHTML, /Reconnecting/);
+});
+
+test('the silence counts from the moment the question went out, and freezes with an answer between them never add up', async () => {
+  let reply = frozen(), slow = 0; const page = watchOpenPage(() => { page.pass(slow); return reply; });
+  slow = 5000; await page.tick(); assert.equal(page.covers.length, 0); await page.tick(); assert.equal(page.covers.length, 0, '14 s');
+  reply = { ok: true, status: 200, type: 'basic' }; slow = 0; await page.tick();
+  reply = frozen(); slow = 5000; await page.tick(); await page.tick(); assert.equal(page.covers.length, 0, 'a new freeze starts anew');
+  await page.tick(); assert.equal(page.covers.length, 1);
+});
+
+test('while the relay says the computer is off, or the tab belongs to another one, the small note is not shown beside it', async () => {
+  let there = null; const page = watchOpenPage(() => ({ ok: false, status: 503, type: 'basic' })); page.sandbox.document.querySelector = selector => (selector === '[data-rd]' ? there : null);
+  for (let i = 0; i < 6; i++) await page.tick(); assert.equal(page.covers.length, 1);
+  there = {}; await page.tick(); assert.equal(page.covers[0].gone, true); assert.equal(page.covers.length, 1);
 });
 
 test('a relay drop of a few seconds (503 desk offline, then a failed fetch) never shows "server stopped"', async () => {
