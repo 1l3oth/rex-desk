@@ -56,6 +56,8 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
 
 export const accountDatabase = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sync/database', { token });
 export const billingCheckout = (token, offer, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/checkout', { token, body: { offer } });
+export const billingOffer = (token, lang, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/offer', { token, body: { lang } });
+export const billingOfferClose = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/offer/close', { token, body: {} });
 export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/portal', { token, body: {} });
 export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/details', { token });
 export const billingPack = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/pack', { token, body: {} });

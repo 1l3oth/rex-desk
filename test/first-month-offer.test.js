@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { chromium, webkit } from 'playwright';
+import { createApp } from '../src/server.js';
+import { DEVICES, needsPage, quietRunner, testFolder } from './test-desk.js';
+import { webkitTurn } from './webkit-turn.js';
+
+const API = 'https://accounts.test', reply = (status, data) => ({ status, ok: status < 300, json: async () => data });
+const NEXT = '2027-01-24T09:00:00.000Z';
+
+// A stand-in account service: one signed-in person on Free, whose claims end the way the test says.
+function accounts() {
+  const service = { calls: [], offer: { state: 'open', last: null, code: 'FULLPOWER', first: 1, month: 4.89, off: 3.89, nextBill: NEXT, closed: false }, paid: null, refuse: null };
+  service.fetcher = async (url, options = {}) => {
+    const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`; service.calls.push({ route, body: options.body ? JSON.parse(options.body) : null });
+    if (route === 'GET /v1/me') return reply(200, { user: { email: 'demo@example.com' }, plan: service.paid ? 'plus' : 'free', space: service.paid || { paid: false, packs: 0, offer: { full: { month: 6.99, year: 69 }, launch: { month: 4.89, year: 48 }, codePct: 15 } }, offer: service.offer });
+    if (route === 'POST /v1/billing/offer') { if (service.refuse) return reply(service.refuse.status, { error: service.refuse }); service.at = new Date().toISOString(); return reply(200, { url: `${API}/pay`, at: service.at }); }
+    if (route === 'POST /v1/billing/offer/close') { service.offer = { ...service.offer, closed: true }; return reply(200, {}); }
+    if (route === 'GET /v1/billing/details') return reply(200, { card: null, invoices: [] });
+    return reply(404, { error: { message: 'not in the stand-in' } });
+  };
+  service.pay = () => { service.offer = { state: 'paid', paid: 1, paidAt: new Date().toISOString() }; service.paid = { paid: true, status: 'active', interval: 'month', amount: 4.89, nextAmount: 4.89, renews: new Date(Date.now() + 31 * 86400000).toISOString(), endsAtPeriodEnd: false, packs: 0, files: { used: 0, limit: 1024 ** 3 } }; };
+  service.end = (reason, state = 'refused') => { service.offer = { ...service.offer, last: { state, reason, at: service.at } }; };
+  service.count = route => service.calls.filter(call => call.route === route).length;
+  return service;
+}
+
+async function desk(label) {
+  const service = accounts(), { dir, remove } = testFolder(label);
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner, accountApi: API, accountFetcher: service.fetcher });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
+  app.store.cloud.account.save({ token: 'session-1', expiresAt: new Date(Date.now() + 86400000).toISOString(), user: { id: 'u1', email: 'demo@example.com', name: 'Demo' } }, { url: '', expiresAt: '' });
+  return { app, service, base: `http://127.0.0.1:${app.server.address().port}`, close: async () => { await app.close?.(); remove(); } };
+}
+async function open(where, device = DEVICES[0].device, engine = chromium, hash = '#/settings?tab=plan') {
+  const browser = await engine.launch(), context = await browser.newContext({ ...device, serviceWorkers: 'block' });
+  await context.route(`${API}/**`, route => route.fulfill({ contentType: 'text/html', body: 'pay here' }));
+  await context.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); });
+  const page = await context.newPage(); await page.goto(`${where.base}/${hash}`);
+  return { page, close: () => browser.close() };
+}
+const post = (where, target, data = {}) => fetch(`${where.base}/api${target}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify(data) }).then(async answer => ({ status: answer.status, body: await answer.json() }));
+const offerNow = where => fetch(`${where.base}/api/billing`, { headers: { 'x-rex-desk': '1' } }).then(answer => answer.json());
+
+test('the desk passes the offer on, starts a claim in the language of the page, and closes the card for the account', async () => {
+  const where = await desk('offer-api');
+  try {
+    assert.deepEqual((await offerNow(where)).offer, where.service.offer);
+    const made = await post(where, '/billing/offer', { lang: 'km' });
+    assert.equal(made.body.url, `${API}/pay`);
+    assert.deepEqual(where.service.calls.find(call => call.route === 'POST /v1/billing/offer').body, { lang: 'km' });
+    where.service.end('card');
+    const until = Date.now() + 15000; let last = null;
+    while (!last && Date.now() < until) { await new Promise(resolve => setTimeout(resolve, 200)); last = (await offerNow(where)).offer.last; }
+    assert.equal(last?.reason, 'card', 'a claim that ended is seen without waiting for the kept answer to run out');
+    await post(where, '/billing/offer/close');
+    assert.equal((await offerNow(where)).offer.closed, true);
+    where.service.refuse = { status: 409, code: 'offer_used', message: 'The first month offer works one time per person. Nothing was charged.' };
+    const no = await post(where, '/billing/offer', { lang: 'en' });
+    assert.ok(no.status >= 400); assert.match(no.body.error, /one time per person/);
+  } finally { await where.close(); }
+});
+
+for (const { name, device } of DEVICES) test(`the claim window on a ${name}: what you get, $1 today, the day and the price after it, then the page after paying`, { skip: needsPage, timeout: 120000 }, async () => {
+  const where = await desk(`offer-${name}`), phone = name === 'phone', release = phone ? await webkitTurn() : () => {};
+  let seen;
+  try {
+    seen = await open(where, device, phone ? webkit : chromium); const { page } = seen;
+    await page.getByRole('button', { name: 'Unlock full power for $1' }).click({ timeout: 30000 });
+    const box = page.getByRole('dialog', { name: 'Use Rex Desk like its creator.' }); await box.waitFor();
+    const text = (await box.innerText()).replace(/\s+/g, ' ');
+    for (const words of ['Full power: your phone, all your computers, one team. First month $1.', 'Rex Desk Plus, 1 month $4.89', 'Code FULLPOWER added −$3.89', 'Pay today $1', 'From 24 January 2027 $4.89 a month', "Cancel any time. We remind you before the first $4.89. One time per person. You pay on Stripe's page."]) assert.ok(text.includes(words), `${words} in ${text}`);
+    assert.equal(await box.evaluate(node => node.scrollWidth > node.clientWidth), false, 'nothing is cut at the side');
+    const go = box.getByRole('button', { name: 'Unlock full power for $1' }); await go.scrollIntoViewIfNeeded();
+    assert.ok((await go.boundingBox()).height >= 44);
+    await go.click();
+    await box.getByText('Waiting for your payment').waitFor();
+    assert.equal(await box.getByRole('link', { name: 'Open the payment page again' }).getAttribute('href'), `${API}/pay`);
+    assert.equal(where.service.count('POST /v1/billing/offer'), 1);
+    where.service.pay();
+    await page.getByText('Full power is on').waitFor({ timeout: 45000 });
+    assert.equal(await box.count(), 0, 'the window closes by itself');
+    const plan = (await page.locator('.settings-pop').innerText()).replace(/\s+/g, ' ');
+    const day = new Date(where.service.paid.renews), long = day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    for (const words of ['Next step: open your desk on your phone.', 'Paid today $1', `Next bill, ${long} $4.89`, 'and you pay nothing more.']) assert.ok(plan.includes(words), `${words} in ${plan}`);
+    await page.getByRole('button', { name: 'Connect my phone' }).click();
+    await page.locator('[data-feature="devices"]').waitFor();
+  } finally { await seen?.close(); release(); await where.close(); }
+});
+
+test('a refused claim says why and that nothing was charged; full and used show no $1 to pay', { skip: needsPage, timeout: 120000 }, async () => {
+  const where = await desk('offer-no'); let seen;
+  try {
+    seen = await open(where); const { page } = seen, box = page.getByRole('dialog', { name: 'Use Rex Desk like its creator.' });
+    await page.getByRole('button', { name: 'Unlock full power for $1' }).click({ timeout: 30000 });
+    await box.getByRole('button', { name: 'Unlock full power for $1' }).click();
+    await box.getByText('Waiting for your payment').waitFor(); where.service.end('card');
+    await box.getByText('This card already had its $1 month').waitFor({ timeout: 45000 });
+    assert.match(await box.innerText(), /Nothing was charged\. You can get Plus for \$4\.89 a month\./);
+    assert.ok(await box.getByRole('button', { name: 'Get Plus for $4.89 a month' }).isVisible());
+    where.service.offer = { ...where.service.offer, state: 'full', last: null }; where.service.refuse = { status: 503, code: 'full', message: 'Rex Desk Plus is full right now. Nothing was charged. Try again tomorrow.' };
+    await box.getByRole('button', { name: 'Unlock full power for $1' }).click();
+    await box.getByText('Rex Desk Plus is full right now').waitFor();
+    assert.equal(await box.getByRole('button', { name: /Unlock/ }).count(), 0, 'no way to pay while it is full');
+    assert.equal(await box.getByText('Pay today').count(), 0);
+  } finally { await seen?.close(); await where.close(); }
+});
+
+test('someone who may not claim it sees the normal price and no offer', { skip: needsPage, timeout: 90000 }, async () => {
+  const where = await desk('offer-used'); where.service.offer = { ...where.service.offer, state: 'used' }; let seen;
+  try {
+    seen = await open(where); const { page } = seen;
+    await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor({ timeout: 30000 });
+    assert.match(await page.locator('.settings-pop').innerText(), /\$4\.89/);
+    assert.equal(await page.getByRole('button', { name: /Unlock full power/ }).count(), 0);
+  } finally { await seen?.close(); await where.close(); }
+});

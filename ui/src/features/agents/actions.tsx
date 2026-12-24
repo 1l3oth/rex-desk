@@ -40,7 +40,7 @@ function Dialog({ title, nameValue, projects, submit, close }: { title: string; 
         <label>{t('Name')}<input ref={name} type="text" name="name" defaultValue={nameValue} maxLength={40} required /></label>
         {projects ? <>
           <label>{t('Project')}<Picker id="newagent-project" label={t('Project')} searchable={projects.length > 6} value={project} onChange={setProject} items={projects.map(item => ({ value: item.slug, label: item.label || item.slug, ...(item.hint ? { hint: item.hint } : {}) }))} /></label>
-          <label>{t('What is it for?')}<textarea name="purpose" rows={3} maxLength={400} placeholder={t('Like: helps me write posts for my shop. Needed when there is no project.')} /></label>
+          <label>{t('What is it for?')}<textarea name="purpose" rows={3} maxLength={400} placeholder={t('Like: tests my app and reports the bugs. Needed when there is no project.')} /></label>
         </> : null}
         <div className="row"><button className="btn primary">{t('Create')}</button><button className="btn" type="button" onClick={close}>{t('Cancel')}</button></div>
       </form>

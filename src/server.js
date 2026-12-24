@@ -124,7 +124,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
@@ -490,12 +490,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const surveyCheck = () => { surveyStamp++; void sendSurvey().catch(() => {}); notify(); };
   // After the payment page opens the plan is polled every 5 s, slowing to 30 s, for 20 minutes.
   let billingWatch = null, billingSeen = null;
-  const watchPlan = token => {
+  const watchPlan = (token, claim = '') => {
     billingWatch?.stop(); const until = Date.now() + 20 * 60000;
     const watch = billingWatch = new BackoffPoll(async () => {
       if (Date.now() > until || !session) { watch.stop(); if (billingWatch === watch) billingWatch = null; return false; }
       const me = await accountMe(token, accountOptions).catch(() => null);
-      if (!me?.space?.paid || billingWatch !== watch) return false;
+      if (billingWatch !== watch) return false;
+      // A claim of the first month offer that ended without a payment: the page asks again and shows why.
+      if (claim && me?.offer?.last?.at === claim && ['refused', 'failed'].includes(me.offer.last.state)) { watch.stop(); billingWatch = null; billingSeen = null; return false; }
+      if (!me?.space?.paid) return false;
       watch.stop(); billingWatch = null; billingSeen = null;
       const store = session?.store; if (!store) return false;
       store.event('', 'billing-paid', { plan: me.plan }); joinAccount(); void featureFlags.refresh();
@@ -829,13 +832,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (billingSeen?.token === token && Date.now() - billingSeen.at < 60000) return json(response, 200, { ...billingSeen.answer, watching: Boolean(billingWatch) });
           const me = await accountMe(token, accountOptions).catch(error => ({ error: error.message }));
           const details = me.space?.paid ? await billingDetails(token, accountOptions).catch(() => null) : null;
-          const answer = { signedIn: true, email: who?.email || me.user?.email || '', plan: me.plan || '', space: me.space || null, card: details?.card || null, invoices: details?.invoices || [], error: me.error || '' };
+          const answer = { signedIn: true, email: who?.email || me.user?.email || '', plan: me.plan || '', space: me.space || null, offer: me.offer || null, card: details?.card || null, invoices: details?.invoices || [], error: me.error || '' };
           if (!me.error) billingSeen = { token, at: Date.now(), answer };
           return json(response, 200, { ...answer, watching: Boolean(billingWatch) });
         }
         if (!token) throw new Error('Sign in with your Rex Desk account first (Settings, Backup and updates).');
         const input = await body(request); billingSeen = null;
         if (url.pathname === '/api/billing/checkout') { const result = await billingCheckout(token, input.offer === 'year' ? 'year' : 'month', accountOptions); watchPlan(token); return json(response, 200, result); }
+        if (url.pathname === '/api/billing/offer') { const result = await billingOffer(token, String(input.lang || 'en'), accountOptions); watchPlan(token, result.at); return json(response, 200, result); }
+        if (url.pathname === '/api/billing/offer/close') return json(response, 200, await billingOfferClose(token, accountOptions));
         if (url.pathname === '/api/billing/portal') return json(response, 200, await billingPortal(token, accountOptions));
         if (url.pathname === '/api/billing/pack') { const result = await billingPack(token, accountOptions); if (store.cloud.checkSpace) { store.cloud.spaceAt = 0; void store.cloud.checkSpace(); } return json(response, 200, result); }
       }

@@ -31,18 +31,18 @@ export function PickAgent({ value, items, onPick }: { value: string; items: { ag
     rows={items.map(item => ({ kind: 'switch' as const, label: item.name, on: item.agentId === value, onChange: () => onPick(item.agentId) }))} /></div>;
 }
 
-export function Box({ title, sub, face, end, close, children, foot }: { title: string; sub?: string; face?: ReactNode; end?: ReactNode; close: () => void; children: ReactNode; foot?: ReactNode }) {
+export function Box({ title, sub, face, end, close, children, foot, className = '' }: { title: string; className?: string; sub?: ReactNode; face?: ReactNode; end?: ReactNode; close: () => void; children: ReactNode; foot?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { const before = document.activeElement as HTMLElement | null; return () => before?.focus?.(); }, []);
   const keys = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') { event.stopPropagation(); close(); return; }
     if (event.key !== 'Tab') return;
-    const all = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea, summary') || [])].filter(item => item.offsetParent), edge = event.shiftKey ? all[0] : all[all.length - 1];
+    const all = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), textarea, summary') || [])].filter(item => item.offsetParent), edge = event.shiftKey ? all[0] : all[all.length - 1];
     if (document.activeElement === edge) { event.preventDefault(); (event.shiftKey ? all[all.length - 1] : all[0])?.focus(); }
   };
   return (
     <div className="dialog-back bby-back onl-back" role="presentation" tabIndex={-1} onMouseDown={event => { if (event.target === event.currentTarget) close(); }} onKeyDown={keys}>
-      <div ref={box} className="bby-pick onl-dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} className={`bby-pick onl-dialog ${className}`} role="dialog" aria-modal="true" aria-label={title}>
         <header>{face}<h2>{title}{sub ? <small>{sub}</small> : null}</h2>{end}<button type="button" className="ctl icon" aria-label={t('Close')} autoFocus onClick={close}>{ICONS.cross}</button></header>
         {children}{foot ? <footer>{foot}</footer> : null}
       </div>
