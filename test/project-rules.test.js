@@ -226,6 +226,37 @@ test('evidence deleted on one computer while it was off the cloud does not come 
   }
 });
 
+const NOTE_KINDS = ['agentnote', 'agentnotehist', 'pin', 'memnote', 'memversion'], noteRows = hub => Number(hub.remote.prepare(`SELECT (SELECT COUNT(*) FROM rex_records WHERE kind IN (${NOTE_KINDS.map(kind => `'${kind}'`)})) + (SELECT COUNT(*) FROM rex_shared WHERE deleted=0 AND kind IN (${NOTE_KINDS.map(kind => `'${kind}'`)})) AS n`).get().n);
+const here = side => side.cloud.presence(side.desk.peers.self.name, {});
+for (const first of ['a', 'b']) for (const earlier of [false, true]) test(`notes and memory leave the cloud too${earlier ? ', also for a project that was set before' : ''}, stay on both computers, and come back, ${first} starts first`, async t => {
+  let { hub, a, b, start } = await twoComputers(t); chat(b, 'r1', 'Old'); b.store.put('pin', 'other', { id: 'other', chat: 'room:r', text: 'Not of this project' }); await b.cloud.flush(); await a.close(); a = await start(0); const all = has(b); await here(a); await here(b);
+  if (earlier) for (const side of [a, b]) side.desk.projectRules.notesOut = async () => [];
+  a.desk.projectRules.set('shop', { noCloud: true }); assert.deepEqual(await a.desk.projectRules.notesOut(), []); await a.cloud.flush(); assert.equal(noteRows(hub), earlier ? 12 : 2, 'the pin of a room stays');
+  await both({ a, b, start }, first, (side, when) => { assert.deepEqual(has(side), all, when); }); assert.equal(noteRows(hub), 2);
+  a = await start(0); assert.equal(noteRows(hub), 2); a.desk.projectRules.set('shop', { noCloud: false }); await a.cloud.flush(); await both({ a, b, start }, first, (side, when) => assert.deepEqual(has(side), all, when)); assert.deepEqual(inCloud(hub), all);
+});
+
+test('notes wait in the cloud while a computer has a version that would take them as removed, and leave it once that one is updated', async t => {
+  let { hub, a, b, start } = await twoComputers(t); chat(b, 'r1', 'Old'); await b.cloud.flush(); await a.close(); a = await start(0); const all = has(b);
+  // The line an older version writes, and the one it leaves when it closes.
+  await here(b); hub.remote.prepare("UPDATE rex_presence SET name='Laptop', at=0, agents='{}' WHERE node=?").run(b.store.nodeId); await b.close();
+  a.desk.projectRules.set('shop', { noCloud: true }); assert.deepEqual(await a.desk.projectRules.notesOut(), ['Laptop']); assert.deepEqual(a.desk.projectRules.list()[0].waits, ['Laptop']); await a.cloud.flush(); assert.equal(noteRows(hub), 10); assert.deepEqual(inCloud(hub).run, [], 'its chats are out already');
+  await a.close(); a = await start(0); await here(a); assert.equal(noteRows(hub), 10); b = await start(1); await here(b); await b.cloud.flush(); assert.equal(noteRows(hub), 0, 'updated'); assert.deepEqual(has(b), all);
+  await both({ a, b, start }, 'a', (side, when) => assert.deepEqual(has(side), all, when));
+});
+
+test('a note that is newer in the cloud than here is not taken out by this computer', async t => {
+  const { hub, a, b } = await twoComputers(t); chat(b, 'r1', 'Old'); await b.cloud.flush(); await a.desk.peers.pullTurso(); await here(a); await here(b); edit(b, 'New'); await b.cloud.flush();
+  a.desk.projectRules.set('shop', { noCloud: true }); await a.desk.projectRules.notesOut(); await a.cloud.flush(); for (const kind of NOTES) assert.match(inCloud(hub)[kind].join(), /: New$/);
+  await a.cloud.pullLatest(); await a.cloud.flush(); assert.equal(noteRows(hub), 0); assert.deepEqual(noted(a), ['New', 'New', 'New']);
+});
+
+test('without the setting nothing more is asked of the cloud, and nothing is taken out', async t => {
+  let { b, start } = await twoComputers(t); chat(b, 'r1', 'Old'); await b.cloud.flush(); await b.close(); b = await start(1); const seen = [], { client } = b.cloud, execute = client.execute, batch = client.batch;
+  client.execute = input => { seen.push(input.sql); return execute.call(client, input); }; client.batch = (items, mode) => { seen.push(...items.map(item => item.sql || item)); return batch.call(client, items, mode); };
+  await b.cloud.pullLatest(); b.desk.projectRules.sweep(); assert.deepEqual(await b.desk.projectRules.notesOut(), []); await b.cloud.flush(); assert.ok(seen.length); assert.deepEqual(seen.filter(sql => !/^SELECT kind,id,value FROM rex_records/.test(sql)), []);
+});
+
 test('a project that runs only on its computer: its agent never starts elsewhere and cannot be moved', async () => {
   const { store, desk, agent, close } = setup();
   try {

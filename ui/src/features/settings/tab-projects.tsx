@@ -44,15 +44,15 @@ function useRules() {
   const rules = snap.projectRules || []; if (!rules.length) return null;
   const change = async (event: React.ChangeEvent<HTMLInputElement>, rule: 'pinned' | 'noCloud', slug: string) => {
     const box = event.target, on = box.checked;
-    if (rule === 'noCloud' && on && !await askConfirm(t`Keep ${slug} out of the cloud? Its chats and files are deleted from the cloud database. They stay on your computers.`)) { box.checked = false; return; }
-    try { await api(`/project-rules/${encodeURIComponent(slug)}`, { method: 'PUT', data: { [rule]: on } }); await refresh(); toast(rule === 'pinned' ? (on ? t`${slug} now runs only on its computer.` : t`${slug}'s agents can be moved again.`) : (on ? t`${slug} is kept out of the cloud. Its cloud copy is being deleted.` : t`${slug} uses the cloud again. Its chats are being sent back.`)); }
+    if (rule === 'noCloud' && on && !await askConfirm(t`Keep ${slug} out of the cloud? Its chats and files, and its agents' notes and memory, are deleted from the cloud database. They stay on your computers.`)) { box.checked = false; return; }
+    try { const done: any = await api(`/project-rules/${encodeURIComponent(slug)}`, { method: 'PUT', data: { [rule]: on } }); await refresh(); toast(rule === 'pinned' ? (on ? t`${slug} now runs only on its computer.` : t`${slug}'s agents can be moved again.`) : (on ? done.waits?.length ? t`${slug} is kept out of the cloud. Its chats and files are being deleted there. Notes and memory follow when Rex Desk is updated on ${done.waits.join(', ')}.` : t`${slug} is kept out of the cloud. Its chats and files, and its agents' notes and memory, are being deleted there.` : t`${slug} uses the cloud again. Its chats, files, notes and memory are being sent back.`)); }
     catch (error) { box.checked = !on; toast((error as Error).message, true); }
   };
   return <>
     <h3>{t("Where each project's agents work")}</h3><p className="muted">{t('For a project that is only on one computer, like work code. Changes save at once.')}</p>
     {rules.map((item: any) => <div className="st-rule" key={item.slug}><div className="st-rule-head"><b>{item.slug}</b><span className="muted">{(item.agents === 1 ? t`${item.agents} agent · ${item.computers.join(', ')}` : t`${item.agents} agents · ${item.computers.join(', ')}`) + (item.here ? '' : t` · not on this computer`)}</span></div>
       <label className="st-check"><input type="checkbox" data-st-rule="pinned" defaultChecked={item.pinned} onChange={event => void change(event, 'pinned', item.slug)} /><span><b>{t('Runs only on its computer')}</b><small>{t('Its agents never move and never start on another computer. You can still chat with them from anywhere.')}</small></span></label>
-      <label className="st-check"><input type="checkbox" data-st-rule="noCloud" defaultChecked={item.noCloud} onChange={event => void change(event, 'noCloud', item.slug)} /><span><b>{t('Keep out of the cloud')}</b><small>{t('Its chats and files go only straight between your computers. Turning this on deletes its cloud copy; turning it off sends it back.')}</small></span></label></div>)}
+      <label className="st-check"><input type="checkbox" data-st-rule="noCloud" defaultChecked={item.noCloud} onChange={event => void change(event, 'noCloud', item.slug)} /><span><b>{t('Keep out of the cloud')}</b><small>{t("Its chats and files, and its agents' notes and memory, go only straight between your computers. Turning this on deletes them from the cloud; turning it off sends them back.")}{item.waits?.length ? ` ${t`Its agents' notes and memory leave the cloud when Rex Desk is updated on ${item.waits.join(', ')}.`}` : ''}</small></span></label></div>)}
   </>;
 }
 

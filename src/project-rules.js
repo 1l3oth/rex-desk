@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { now, keepLines } from './store.js';
 
+const NOTES_MS = 10 * 60000;
 const WORKING = ['starting', 'running', 'queued', 'waiting', 'verifying'];
 
 export class ProjectRules {
@@ -18,7 +19,7 @@ export class ProjectRules {
       const computer = peers.deviceName(agent.node); if (!item.computers.includes(computer)) item.computers.push(computer);
       found.set(agent.projectSlug, item);
     }
-    return [...found.values()].map(item => ({ ...item, here: Boolean(this.folderHere(item.slug)) })).sort((left, right) => left.slug.localeCompare(right.slug));
+    return [...found.values()].map(item => ({ ...item, ...(item.noCloud && this.waitsFor?.length ? { waits: this.waitsFor } : {}), here: Boolean(this.folderHere(item.slug)) })).sort((left, right) => left.slug.localeCompare(right.slug));
   }
   folderHere(slug) {
     const project = this.desk.memory.list().find(item => item.slug === String(slug || '').toLowerCase());
@@ -29,7 +30,7 @@ export class ProjectRules {
     if (!agents.length) throw new Error(`No agents in the project "${slug}" yet. Create one first.`);
     const before = this.of(slug), next = { pinned: pinned === undefined ? before.pinned : Boolean(pinned), noCloud: noCloud === undefined ? before.noCloud : Boolean(noCloud) };
     for (const agent of agents) if (Boolean(agent.pinned) !== next.pinned || Boolean(agent.noCloud) !== next.noCloud) this.store.put('specialist', agent.id, { ...agent, pinned: next.pinned, noCloud: next.noCloud, ...(next.noCloud && !agent.noCloud ? { outAt: now() } : {}), updatedAt: now() });
-    this.sweep();
+    this.notesAt = 0; this.sweep();
     return { slug, ...next, agents: agents.length };
   }
   inherit(agent) {
@@ -51,6 +52,21 @@ export class ProjectRules {
       if (agent.noCloud && (!done || (here && !kept))) { const result = cloud.forget(agent.id, { schedules: here }); this.store.put('cloudkept', agent.id, { id: agent.id, at: now(), removed: result.removed, ...(here || kept ? { schedules: me } : {}) }); }
       else if (!agent.noCloud && done) this.store.transaction(() => { this.store.delete('cloudkept', agent.id); cloud.restoreAgent(agent.id, { schedules: kept, own: here }); });
     }
+    void this.notesOut();
+  }
+  // Notes leave the cloud only when every computer has a version that keeps its own without the cloud's copy. Gives back the names of those that do not.
+  async notesOut() {
+    const { cloud } = this.store, waiting = () => this.store.list('specialist').map(agent => agent.noCloud && this.store.get('cloudkept', agent.id)).filter(done => done && !done.notes);
+    if (!cloud?.ready || !waiting().length) { this.waitsFor = []; return []; }
+    if (this.asking || Date.now() - (this.notesAt || 0) < NOTES_MS) return this.asking || this.waitsFor || [];
+    this.notesAt = Date.now();
+    this.asking = (async () => {
+      const older = await cloud.olderComputers(); if (!older || this.store.closed) return [];
+      this.waitsFor = older; if (older.length) return older;
+      this.store.transaction(() => { for (const done of waiting()) { cloud.forgetNotes(done.id); this.store.put('cloudkept', done.id, { ...done, notes: true }); } });
+      return older;
+    })().catch(() => []).finally(() => { this.asking = null; });
+    return this.asking;
   }
   watch() {
     if (this.watching) return; this.watching = true;

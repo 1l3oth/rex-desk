@@ -93,11 +93,18 @@ export class TursoSync {
     this.enqueue('INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v',
       [kind, id, deleted ? '' : JSON.stringify(value), deleted ? 1 : 0, deleted ? version || this.store.stamp() : value._v, this.store.nodeId, this.workspace]);
   }
+  // The names of the other computers, on or off, whose version would take notes missing in the cloud as removed. A space in front of the agents says that it does not:
+  // it stays when that computer closes, goes when an older version writes the line, and no version minds it.
+  async olderComputers() {
+    if (!this.ready || this.closed) return null;
+    const { rows } = await this.client.execute({ sql: 'SELECT name,agents FROM rex_presence WHERE node != ? AND (workspace = ? OR workspace IS NULL)', args: [this.store.nodeId, this.workspace] });
+    return rows.filter(row => !String(row.agents).startsWith(' ')).map(row => String(row.name || ''));
+  }
   async presence(name, agents, { read = true } = {}) {
     if (!this.ready || this.closed) return null;
     const own = (await this.client.execute({ sql: 'SELECT host,at FROM rex_presence WHERE node=?', args: [this.store.nodeId] })).rows[0];
     if (own?.host && own.host !== os.hostname() && Date.now() - Number(own.at) < 7 * 86400000 && os.hostname() > own.host) this.store.reidentify();
-    await this.client.execute({ sql: 'INSERT INTO rex_presence(node,name,at,agents,host,workspace) VALUES(?,?,?,?,?,?) ON CONFLICT(node) DO UPDATE SET name=excluded.name,at=excluded.at,agents=excluded.agents,host=excluded.host,workspace=excluded.workspace', args: [this.store.nodeId, name, Date.now(), JSON.stringify(agents), os.hostname(), this.workspace] });
+    await this.client.execute({ sql: 'INSERT INTO rex_presence(node,name,at,agents,host,workspace) VALUES(?,?,?,?,?,?) ON CONFLICT(node) DO UPDATE SET name=excluded.name,at=excluded.at,agents=excluded.agents,host=excluded.host,workspace=excluded.workspace', args: [this.store.nodeId, name, Date.now(), ` ${JSON.stringify(agents)}`, os.hostname(), this.workspace] });
     if (!read) return [];
     const result = await this.client.execute({ sql: 'SELECT node,name,at,agents FROM rex_presence WHERE node != ? AND workspace = ?', args: [this.store.nodeId, this.workspace] });
     return result.rows.map(row => ({ node: row.node, name: row.name, at: Number(row.at), agents: JSON.parse(row.agents || '{}') }));
@@ -196,6 +203,15 @@ export class TursoSync {
     });
     this.files.forget([...[...runIds].map(id => `data/artifacts/${id}/`), `memory/agents/home/${agentId}/`]);
     this.schedule(); return { removed };
+  }
+  // A copy in the cloud that is newer than this computer's stays until a computer has it. What was removed on purpose stays noted.
+  takeOut(kind, id, v = '') {
+    this.enqueue(`DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=? AND COALESCE(${stampIn('value')},'')<=?`, [this.workspace, kind, id, v]);
+    this.enqueue('DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=? AND id=? AND deleted=0 AND v<=?', [this.workspace, kind, id, v]);
+  }
+  forgetNotes(agentId) {
+    if (this.enabled) for (const kind of NOTE_KINDS) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) this.takeOut(kind, item.id, String(item._v || ''));
+    this.schedule();
   }
   parts() { return { ...BACKUP_PARTS, ...(this.store.get('backup', 'parts') || {}) }; }
   setParts(next = {}) {
@@ -420,6 +436,7 @@ export class TursoSync {
     // Out of the cloud and back while this computer was off: the card says when it was last out.
     for (const row of remote) if (row.kind === 'specialist') { const card = JSON.parse(row.value), here = card.outAt && this.store.get('specialist', row.id); if (here && here.outAt !== card.outAt) off.add(row.id); }
     const removals = off.size ? await this.cloudRemovals(['chatcopy', 'chatfile', 'artifact', ...NOTE_KINDS]) : new Map();
+    const clear = off.size > 0 && (await this.olderComputers())?.length === 0;
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
@@ -448,6 +465,11 @@ export class TursoSync {
       for (const row of stay) if (SCHEDULE_KINDS.includes(row.kind)) this.record(row.kind, row.id, JSON.parse(row.value));
       for (const row of left) this.remove(row.kind, row.id, removals.get(key(row.kind, row.id)));
       stopped = this.takeSchedules(remote.filter(row => row.kind === 'schedmsg'), local);
+      // Notes of an agent that is out of the cloud: saved here just now, so they can leave it.
+      if (clear) for (const row of remote) if (NOTE_KINDS.includes(row.kind)) {
+        const value = JSON.parse(row.value);
+        if (this.store.agentsOf(row.kind, value).some(id => off.has(id) && this.store.privateAgent(id)) && this.store.get(row.kind, row.id)) this.takeOut(row.kind, row.id, String(value._v || ''));
+      }
       // Only once: from now on what is missing in the cloud was removed there.
       this.store.rewritten();
       for (const id of off) { const agent = this.store.get('specialist', id); if (!agent || agent.noCloud) continue; this.store.delete('cloudkept', id); this.restoreAgent(id, { schedules: false, own: (agent.node || this.store.nodeId) === this.store.nodeId }); }
