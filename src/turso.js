@@ -6,8 +6,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { takeCopy } from './schedules.js';
-import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.js';
-import { FileBackup } from './file-backup.js';
+import { SHARED, BACKUP_PARTS, MEMORY_KINDS, projectOwner, shared as isShared } from './store.js';
+import { FileBackup, projectFiles } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, requestLimit } from './upload-queue.js';
 export { FULL };
@@ -217,6 +217,8 @@ export class TursoSync {
   }
   forgetNotes(agentId) {
     if (this.enabled) for (const kind of KEPT_KINDS) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) this.takeOut(kind, nameOf(kind, item), String(item._v || ''));
+    const files = agentId.startsWith('project:') ? projectFiles(agentId) : [];
+    if (files.length) { for (const file of files) this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path=?', [this.workspace, file]); this.files.forget(files); }
     this.schedule();
   }
   parts() { return { ...BACKUP_PARTS, ...(this.store.get('backup', 'parts') || {}) }; }
@@ -401,7 +403,7 @@ export class TursoSync {
       if (SCHEDULE_KINDS.includes(row.kind)) continue;
       const value = JSON.parse(row.value), agents = this.store.agentsOf(row.kind, value).filter(id => off.has(id)); if (!agents.length) continue;
       const own = agents.some(id => cards.has(id) && (cards.get(id).node || me) === me);
-      held.set(name, { row, agents: agents.filter(id => cards.has(id)), v: String(value._v || ''), newest: other => DESK_KINDS.includes(row.kind) || (isShared(row.kind, row.id) ? String(value._v || '') >= String(other._v || '') : own) });
+      held.set(name, { row, agents: agents.filter(id => cards.has(id) || id.startsWith('project:')), v: String(value._v || ''), newest: other => DESK_KINDS.includes(row.kind) || (isShared(row.kind, row.id) ? String(value._v || '') >= String(other._v || '') : own) });
     }
     return held;
   }
@@ -441,8 +443,9 @@ export class TursoSync {
     if (!remote.length) return { pulled: false, reason: 'The cloud copy is empty.' };
     const db = this.store.db, key = (kind, id) => `${kind}\u0000${id}`, own = row => (row.kind === 'peers' && row.id === 'main') || row.kind === 'cloudkept';
     const arrived = [], off = new Set([...this.store.list('cloudkept'), ...this.store.list('specialist').filter(agent => agent.noCloud)].map(item => item.id));
+    for (const agent of this.store.list('specialist')) if (off.has(agent.id) && agent.projectSlug) off.add(projectOwner(agent.projectSlug));
     // Out of the cloud and back while this computer was off: the card says when it was last out.
-    for (const row of remote) if (row.kind === 'specialist') { const card = JSON.parse(row.value), here = card.outAt && this.store.get('specialist', row.id); if (here && here.outAt !== card.outAt) off.add(row.id); }
+    for (const row of remote) if (row.kind === 'specialist') { const card = JSON.parse(row.value), here = card.outAt && this.store.get('specialist', row.id); if (here && here.outAt !== card.outAt) { off.add(row.id); if (card.projectSlug) off.add(projectOwner(card.projectSlug)); } }
     const removals = off.size ? await this.cloudRemovals(['chatcopy', 'chatfile', 'artifact', ...KEPT_KINDS]) : new Map();
     const clear = off.size > 0 && (await this.olderComputers().catch(() => null))?.length === 0;
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
@@ -480,7 +483,7 @@ export class TursoSync {
       }
       // Only once: from now on what is missing in the cloud was removed there.
       this.store.rewritten();
-      for (const id of off) { const agent = this.store.get('specialist', id); if (!agent || agent.noCloud) continue; this.store.delete('cloudkept', id); this.restoreAgent(id, { schedules: false, own: (agent.node || this.store.nodeId) === this.store.nodeId }); }
+      for (const id of off) { const agent = this.store.get('specialist', id); if ((!agent && !id.startsWith('project:')) || this.store.privateAgent(id)) continue; this.store.delete('cloudkept', id); this.restoreAgent(id, { schedules: false, own: (agent?.node || this.store.nodeId) === this.store.nodeId }); }
     });
     this.store.rewritten(); this.schedule();
     if (stopped.length) this.onSchedulesOff?.(stopped);

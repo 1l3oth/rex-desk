@@ -9,6 +9,12 @@ const EVIDENCE = /\.(png|jpe?g|webp|gif|svg|bmp|mp3|mp4|webm|wav|ogg|m4a|mov|htm
 const SKIP = new Set(['node_modules', '.git', '.cache', 'cache', 'worktrees', 'tmp', 'temp', '__pycache__', '.venv', 'venv', 'dist', 'build']);
 const DATA_FOLDERS = ['uploads', 'room-images', 'artifacts'];
 
+// The memory page, rules and playbooks of one project.
+export function projectFiles(owner) {
+  const name = String(owner).replace(/^project:/, '').replace(/[^a-z0-9._-]/g, ''); if (!name) return [];
+  return [`projects/${name}.md`, `workflows/${name}.md`, `workflows/${name}.json`, ...['', '--bug', '--feature'].flatMap(kind => [`playbooks/${name}${kind}.json`, `playbooks/${name}${kind}.clone.json`])].map(file => `memory/${file}`);
+}
+
 export class FileBackup {
   constructor(sync) { this.sync = sync; this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); }
   roots() {
@@ -53,7 +59,7 @@ export class FileBackup {
     return { restored };
   }
   walk() {
-    const found = [];
+    const found = [], out = new Set(this.sync.store.privateOwners().filter(id => id.startsWith('project:')).flatMap(projectFiles));
     for (const root of this.roots()) {
       let counted = 0;
       const visit = (directory, relative) => {
@@ -62,7 +68,7 @@ export class FileBackup {
           if (counted >= MAX_FILES) return;
           const full = path.join(directory, entry.name), key = `${root.prefix}${relative}${entry.name}`;
           if (entry.isDirectory()) { if (!SKIP.has(entry.name.toLowerCase()) && !this.kept(`${key}/`)) visit(full, `${relative}${entry.name}/`); continue; }
-          if (!entry.isFile() || /\.(tmp|lock)$/i.test(entry.name) || (root.only && !root.only.test(entry.name)) || starter(full)) continue;
+          if (!entry.isFile() || out.has(key) || /\.(tmp|lock)$/i.test(entry.name) || (root.only && !root.only.test(entry.name)) || starter(full)) continue;
           try { const stat = statSync(full); if (stat.size <= FILE_LIMIT) { counted += 1; found.push({ key, file: full, stamp: `${stat.size}:${Math.floor(stat.mtimeMs)}` }); } } catch {}
         }
       };

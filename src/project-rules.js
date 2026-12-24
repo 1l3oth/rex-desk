@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { now, keepLines } from './store.js';
+import { now, keepLines, projectOwner } from './store.js';
 
 const NOTES_MS = 10 * 60000, UNKNOWN_MS = 60000, ANSWER_MS = 20000;
+// Earlier versions wrote true: only the agents' own notes were out.
+const ALL_OUT = 2;
 const WORKING = ['starting', 'running', 'queued', 'waiting', 'verifying'];
 
 export class ProjectRules {
@@ -34,7 +36,8 @@ export class ProjectRules {
     return { slug, ...next, agents: agents.length };
   }
   inherit(agent) {
-    const rules = this.of(agent.projectSlug);
+    const rules = this.of(agent.projectSlug), first = this.agents(agent.projectSlug).every(item => item.id === agent.id);
+    if (first && this.store.get('cloudkept', projectOwner(agent.projectSlug))) rules.noCloud = true;
     if (!rules.pinned && !rules.noCloud) return agent;
     return this.store.put('specialist', agent.id, { ...agent, pinned: rules.pinned, noCloud: rules.noCloud });
   }
@@ -52,11 +55,17 @@ export class ProjectRules {
       if (agent.noCloud && (!done || (here && !kept))) { const result = cloud.forget(agent.id, { schedules: here }); this.store.put('cloudkept', agent.id, { id: agent.id, at: now(), removed: result.removed, ...(here || kept ? { schedules: me } : {}) }); }
       else if (!agent.noCloud && done) this.store.transaction(() => { this.store.delete('cloudkept', agent.id); cloud.restoreAgent(agent.id, { schedules: kept, own: here }); });
     }
+    // The memory of a project goes with the setting of its agents.
+    for (const id of new Set(this.store.list('specialist').filter(agent => agent.kind !== 'main' && agent.projectSlug).map(agent => projectOwner(agent.projectSlug)))) {
+      const done = this.store.get('cloudkept', id), out = this.store.privateAgent(id);
+      if (out && !done) this.store.put('cloudkept', id, { id, at: now() });
+      else if (!out && done) this.store.transaction(() => { this.store.delete('cloudkept', id); cloud.restoreAgent(id, { schedules: false }); });
+    }
     void this.notesOut();
   }
-  slugOf(id) { return String(this.store.get('specialist', id)?.projectSlug || '').toLowerCase(); }
+  slugOf(id) { return id.startsWith('project:') ? id.slice(8) : String(this.store.get('specialist', id)?.projectSlug || '').toLowerCase(); }
   // What is set to stay out of the cloud and still has its notes there.
-  waiting() { return this.store.list('cloudkept').filter(done => !done.notes && this.store.privateAgent(done.id)); }
+  waiting() { return this.store.list('cloudkept').filter(done => done.notes !== ALL_OUT && this.store.privateAgent(done.id)); }
   // Notes leave the cloud only when every computer has a version that keeps its own without the cloud's copy.
   // Gives back the names of those that do not, or null when that is not known: the cloud is not connected or did not answer.
   async notesOut() {
@@ -68,7 +77,7 @@ export class ProjectRules {
     this.asking = (async () => {
       let late; const older = await Promise.race([cloud.olderComputers(), new Promise(resolve => { late = setTimeout(resolve, ANSWER_MS, null); late.unref?.(); })]).catch(() => null).finally(() => clearTimeout(late));
       if (this.store.closed) return null;
-      if (older && !older.length) this.store.transaction(() => { for (const done of this.waiting()) { cloud.forgetNotes(done.id); this.store.put('cloudkept', done.id, { ...done, notes: true }); } });
+      if (older && !older.length) this.store.transaction(() => { for (const done of this.waiting()) { cloud.forgetNotes(done.id); this.store.put('cloudkept', done.id, { ...done, notes: ALL_OUT }); } });
       return this.found(older);
     })().finally(() => { this.asking = null; });
     return this.asking;

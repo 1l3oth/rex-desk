@@ -29,7 +29,8 @@ export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').repl
 export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck']);
 // Linked memory notes, their versions and check questions: the ones a new computer downloads before chats.
 export const MEMORY_KINDS = new Set(['memnote', 'memversion', 'memcheck']);
-const memoryScope = (kind, value) => { const id = kind === 'memnote' ? value.id : value.noteId || String(value.id || '').split('|')[0]; const [layer, scope] = String(id || '').split(':'); return layer === 'agent' ? scope : ''; };
+export const projectOwner = slug => `project:${String(slug || '').toLowerCase()}`;
+const memoryScope = (kind, value) => { const id = kind === 'memnote' ? value.id : value.noteId || String(value.id || '').split('|')[0]; const [layer, scope] = String(id || '').split(':'); return layer === 'agent' ? scope : ['project', 'manager'].includes(layer) && scope ? projectOwner(scope) : ''; };
 export const BACKUP_PARTS = { chats: true, rooms: true, tasks: true, files: true };
 const BACKUP_PART = { roommsg: 'rooms', task: 'tasks', priority: 'tasks', chatfile: 'files', artifact: 'files' };
 export const shared = (kind, key) => SHARED.has(kind) && !(kind === 'specialist' && key === 'main') && !(kind === 'task' && !String(key).startsWith('local:')) && !(kind.startsWith('agentnote') && String(key).startsWith('main:'));
@@ -269,7 +270,7 @@ export class Store extends EventEmitter {
         this.remote = false; this.put(kind, key, { ...local, comments: merged }); return { changed: true };
       }
       // Out of the cloud and back before this computer heard of it: what it has goes up again too.
-      if (kind === 'specialist' && local && !value.noCloud && (local.noCloud || (value.outAt && local.outAt !== value.outAt)) && !this.get('cloudkept', key)) this.put('cloudkept', key, { id: key, at: now() });
+      if (kind === 'specialist' && local && !value.noCloud && (local.noCloud || (value.outAt && local.outAt !== value.outAt)) && !this.get('cloudkept', key)) for (const name of [key, ...(value.projectSlug ? [projectOwner(value.projectSlug)] : [])]) if (!this.get('cloudkept', name)) this.put('cloudkept', name, { id: name, at: now() });
       const merged = kind === 'task' && local && mergeComments(value, local);
       this.put(kind, key, merged ? { ...value, comments: merged } : value);
       if (merged) { this.remote = false; this.put(kind, key, this.get(kind, key)); }
@@ -278,9 +279,14 @@ export class Store extends EventEmitter {
   }
   privateAgent(agentId) {
     if (!agentId || agentId === 'main') return false;
-    if (!this.privateAgents) this.privateAgents = new Set(this.list('specialist').filter(agent => agent.noCloud).map(agent => agent.id));
+    if (!this.privateAgents) {
+      const agents = this.list('specialist').filter(agent => agent.kind !== 'main'), manned = new Set(agents.map(agent => projectOwner(agent.projectSlug)));
+      // A project whose last agent was removed stays as it was set.
+      this.privateAgents = new Set([...agents.filter(agent => agent.noCloud).flatMap(agent => [agent.id, ...(agent.projectSlug ? [projectOwner(agent.projectSlug)] : [])]), ...this.list('cloudkept').map(done => done.id).filter(id => id.startsWith('project:') && !manned.has(id))]);
+    }
     return this.privateAgents.has(agentId);
   }
+  privateOwners() { this.privateAgent('-'); return [...this.privateAgents]; }
   syncedChat(runId) {
     if (!runId || this.backupOff('chats')) return false;
     const run = this.get('run', runId);
