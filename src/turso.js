@@ -1,7 +1,7 @@
 import { doing } from './stall-watch.js';
 import { createClient } from '@libsql/client/web';
 import { backup } from 'node:sqlite';
-import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -103,19 +103,8 @@ export class TursoSync {
   // it stays when that computer closes, goes when an older version writes the line, and no version minds it.
   async olderComputers() {
     if (!this.ready || this.closed) return null;
-    const { rows } = await this.client.execute({ sql: 'SELECT node,name,at,agents,host FROM rex_presence WHERE node != ? AND (workspace = ? OR workspace IS NULL)', args: [this.store.nodeId, this.workspace] });
-    const older = [];
-    for (const row of rows) if (!String(row.agents).startsWith(KEEPS_ITS_OWN) && !await this.wasThisComputer(row)) older.push(String(row.name || ''));
-    return older;
-  }
-  // The line of an earlier install of this computer: the same Windows or Mac name, and nothing was heard or written from it since this install began.
-  // A second computer with the same name shows itself by any of the rest; one that shows none of it has no agents here, and gets its copies again when the project is back in the cloud.
-  async wasThisComputer({ node, at, host }) {
-    if (!host || host !== os.hostname()) return false;
-    const began = Math.floor(statSync(path.join(this.store.directory, 'node.id')).mtimeMs);
-    if (Number(at) > began || this.store.list('specialist').some(agent => agent.node === node) || this.store.get('peers', 'main')?.peers?.some(peer => peer.id === node)) return false;
-    const { rows } = await this.client.execute({ sql: 'SELECT 1 FROM rex_shared WHERE workspace=? AND v>? AND node=? LIMIT 1', args: [this.workspace, began.toString(36).padStart(9, '0'), node] });
-    return !rows.length;
+    const { rows } = await this.client.execute({ sql: 'SELECT name,agents FROM rex_presence WHERE node != ? AND (workspace = ? OR workspace IS NULL)', args: [this.store.nodeId, this.workspace] });
+    return rows.filter(row => !String(row.agents).startsWith(KEEPS_ITS_OWN)).map(row => String(row.name || ''));
   }
   async presence(name, agents, { read = true } = {}) {
     if (!this.ready || this.closed) return null;

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { copyFileSync, existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { TursoSync } from '../src/turso.js';
@@ -90,6 +90,12 @@ test('a computer with an earlier version keeps all of it in the cloud, also one 
   }
 });
 
+test('an old line with this computer\'s own name is never taken for this computer: it is waited for, and the box says so', async t => {
+  const { hub, a, b } = await two(t); fill(b, 'mai', 'shop', 'Old'); await b.cloud.flush(); await a.desk.peers.pullTurso(); const before = inCloud(hub);
+  hub.remote.prepare("INSERT INTO rex_presence(node,name,at,agents,host,workspace) VALUES('old','Desk',0,'{}',?,?)").run(os.hostname(), a.cloud.workspace);
+  a.rules.set('shop', { noCloud: true }); assert.deepEqual(await a.rules.notesOut(), ['Desk']); await a.cloud.flush(); assert.deepEqual(inCloud(hub), before); assert.deepEqual(a.rules.list().find(item => item.slug === 'shop').waits, ['Desk']);
+});
+
 test('the project keeps its memory out when its last agent is removed, and a new agent takes the setting', async t => {
   let { hub, b, start } = await two(t); fill(b, 'mai', 'shop', 'Old'); b.rules.set('shop', { noCloud: true }); await b.rules.notesOut(); await b.cloud.flush(); assert.deepEqual(inCloud(hub), nothing);
   b.store.delete('specialist', 'mai'); b.store.put('memnote', 'project:shop:plan', { ...b.store.get('memnote', 'project:shop:plan'), text: 'Later' }); await b.cloud.flush(); assert.deepEqual(inCloud(hub).memnote, []);
@@ -105,20 +111,8 @@ test('the memory page, rules and playbooks of the project are not backed up eith
   a.rules.set('shop', { noCloud: false }); assert.equal(found().length, 8);
 });
 
-test('the line of an earlier install of this computer holds nothing up; a second computer with the same name does', async t => {
-  const { hub, a, b, folders } = await two(t); fill(b, 'mai', 'shop', 'Old'); await b.cloud.flush(); const day = 86400000, began = Date.now() - day; utimesSync(path.join(folders[0], 'node.id'), began / 1000, began / 1000);
-  const line = (at, host = os.hostname()) => hub.remote.prepare("INSERT OR REPLACE INTO rex_presence(node,name,at,agents,host,workspace) VALUES('old','Desk',?,'{}',?,?)").run(at, host, a.cloud.workspace), ask = () => a.cloud.olderComputers();
-  for (const at of [0, began - day]) { line(at); assert.deepEqual(await ask(), []); }
-  line(Date.now()); assert.deepEqual(await ask(), ['Desk'], 'it was on after this install began');
-  line(0, 'OTHER-PC'); assert.deepEqual(await ask(), ['Desk'], 'another name'); line(0, null); assert.deepEqual(await ask(), ['Desk'], 'no name known'); line(0);
-  const wrote = at => hub.remote.prepare("INSERT OR REPLACE INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES('task','local:x','{}',0,?,'old',?)").run(`${at.toString(36).padStart(9, '0')}.0001.old`, a.cloud.workspace);
-  wrote(began - day); assert.deepEqual(await ask(), []); wrote(began + 1000); assert.deepEqual(await ask(), ['Desk'], 'it saved something after this install began'); wrote(began - day);
-  a.store.put('peers', 'main', { ...a.store.get('peers', 'main'), peers: [{ id: 'old', name: 'Desk', url: 'http://x' }] }); assert.deepEqual(await ask(), ['Desk'], 'it is linked to this one'); a.store.put('peers', 'main', { ...a.store.get('peers', 'main'), peers: [] });
-  a.store.put('specialist', 'bo', { ...a.store.get('specialist', 'bo'), node: 'old' }); assert.deepEqual(await ask(), ['Desk'], 'an agent works there');
-});
-
 test('the switch answers in 3 seconds with "not known yet" when the cloud is slow, and with no cloud there is nothing to wait for', async t => {
-  let slow = false; const turso = fakeTurso(), clientFactory = connection => { const client = turso.clientFactory(connection), { execute } = client; client.execute = input => slow && /^SELECT node,name,at,agents,host FROM rex_presence/.test(input.sql) ? new Promise(() => {}) : execute.call(client, input); return client; };
+  let slow = false; const turso = fakeTurso(), clientFactory = connection => { const client = turso.clientFactory(connection), { execute } = client; client.execute = input => slow && /^SELECT name,agents FROM rex_presence/.test(input.sql) ? new Promise(() => {}) : execute.call(client, input); return client; };
   const app = await accountApp(temporary('out-app'), { cloudClientFactory: clientFactory, ownDatabase: true }), client = browser(app); t.after(() => app.close());
   await client('/api/auth/create', { method: 'POST', data: { email: 'owner@example.com', passphrase: 'made-up passphrase 1' } });
   const { store } = app.desk; store.put('specialist', 'mai', { id: 'mai', kind: 'specialist', name: 'Mai', slug: 'mai', projectSlug: 'shop', node: store.nodeId });
