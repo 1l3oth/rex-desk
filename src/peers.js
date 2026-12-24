@@ -136,7 +136,8 @@ export class Peers {
     const mine = this.desk.specialists.list().filter(agent => !this.isRemote(agent)), ids = new Set(mine.map(agent => agent.id));
     const runs = this.store.list('run').filter(run => ids.has(run.specialistId) || ids.has(run.roomAgent)).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))).slice(0, 60);
     const runIds = new Set(runs.map(run => run.id));
-    return { agents: Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), runs,
+    // schedIds: a new schedule keeps the id the asking computer gave it.
+    return { schedIds: true, agents: Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), runs,
       interactions: this.store.list('interaction').filter(item => item.state === 'pending' && runIds.has(item.runId)) };
   }
   sharedFiles() {

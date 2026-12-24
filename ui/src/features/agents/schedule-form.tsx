@@ -29,6 +29,8 @@ export function ruleText(rule: any) {
   return [head, start, end].filter(Boolean).join(' · ');
 }
 
+// One id for each new message, so pressing Add again after an error makes no second one. Works without https too, as on a phone.
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 const blank = () => ({ preset: 'daily', time: '09:00', date: '', days: [new Date().getDay()], freq: 'hours', every: 1, times: ['09:00'], start: '09:00', end: '17:00', month: { by: 'day', day: new Date().getDate(), nth: 1, weekday: new Date().getDay() }, from: '', endType: 'never', endDate: '', endCount: 10, workHours: true });
 function fromItem(item: any) {
   const rule = ruleOfItem(item), base = blank(); if (!rule) return base;
@@ -50,7 +52,7 @@ function Days({ days, change, label }: { days: number[]; change: (days: number[]
 const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="agp-formrow agp-sline"><span className="agp-slabel">{label}</span><div className="agp-sfield">{children}</div></div>;
 
 export function ScheduleForm({ agent, item = null, done }: { agent: any; item?: any; done?: () => void }) {
-  const [form, setForm] = useState(() => item ? fromItem(item) : blank()), [text, setText] = useState(item?.text || ''), [busy, setBusy] = useState(false);
+  const [form, setForm] = useState(() => item ? fromItem(item) : blank()), [text, setText] = useState(item?.text || ''), [busy, setBusy] = useState(false), [id, setId] = useState(newId);
   const field = `sched-text-${agent.id}-${item?.id || 'new'}`;
   const set = (change: Record<string, unknown>) => setForm(current => ({ ...current, ...change }));
   // The same rule code the server runs, so what this shows is what gets saved.
@@ -63,10 +65,10 @@ export function ScheduleForm({ agent, item = null, done }: { agent: any; item?: 
     event.preventDefault(); if (!preview.rule || busy) return;
     setBusy(true);
     try {
-      const data = { text, repeat: 'custom', rule: preview.rule, workHours: form.workHours };
+      const data = { text, repeat: 'custom', rule: preview.rule, workHours: form.workHours, ...(item ? {} : { id }) };
       await api(item ? `/schedules/${item.id}` : `/specialists/${agent.id}/schedules`, { method: item ? 'PUT' : 'POST', data });
       toast(item ? t('Saved.') : t('Scheduled.'));
-      if (!item) { setText(''); setForm(blank()); }
+      if (!item) { setText(''); setForm(blank()); setId(newId()); }
       await refresh(); done?.();
     } catch (error) { toast((error as Error).message, true); } finally { setBusy(false); }
   };

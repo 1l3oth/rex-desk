@@ -40,16 +40,16 @@ const Block = ({ children, extra = '' }: { children: React.ReactNode; extra?: st
 const Group = ({ title, note, extra = '', children }: { title?: React.ReactNode; note?: React.ReactNode; extra?: string; children: React.ReactNode }) => (
   <section className={`agp-grp${extra}`}>{title ? <h2 className="agp-gh">{title}</h2> : null}<div className="agp-list">{children}</div>{note ? <p className="agp-note">{note}</p> : null}</section>
 );
-// Flips at once; the key puts the saved value back after the refresh.
+// Flips at once; the key puts the saved value back after the refresh, and a change that failed puts it back itself.
 const Toggle = ({ on, label, change, disabled = false }: { on: boolean; label: string; change: (on: boolean) => unknown; disabled?: boolean }) => (
-  <label className="switch agp-switch"><input key={String(on)} type="checkbox" role="switch" defaultChecked={on} disabled={disabled} aria-label={label} onChange={event => void change(event.target.checked)} /><span /></label>
+  <label className="switch agp-switch"><input key={String(on)} type="checkbox" role="switch" defaultChecked={on} disabled={disabled} aria-label={label} onChange={async event => { const box = event.target; if (await change(box.checked) === false) box.checked = on; }} /><span /></label>
 );
 const X = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 const BIN = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;
 const PEN = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>;
 const CHECK = <svg className="wh-check" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
-const run = async (job: () => Promise<unknown>) => { try { await job(); } catch (error) { toast((error as Error).message, true); } };
+const run = async (job: () => Promise<unknown>) => { try { await job(); return true; } catch (error) { toast((error as Error).message, true); return false; } };
 const put = (agent: any, data: Record<string, unknown>) => api(`/specialists/${agent.id}`, { method: 'PUT', data });
 
 function computers(snap: any) {

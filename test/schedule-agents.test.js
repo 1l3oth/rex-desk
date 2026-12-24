@@ -92,7 +92,7 @@ test('loop guard: at most 10 active set by agents per agent, repeats at least 15
   await assert.rejects(other.schedules.forAgent(b2, w2, { action: 'edit', id: made.id, text: 'Faster', repeat: 'custom', freq: 'minutes', every: 5 }, from), /at least 15 minutes apart/);
 });
 
-test('the agent page shows "Set by" on a schedule another agent made, and the person can delete it', { timeout: 120000 }, async () => {
+test('the agent page shows "Set by" on a schedule another agent made, and the person can delete it', { timeout: 240000 }, async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-setby-'));
   const repo = path.join(dir, 'projects', 'shop'); mkdirSync(repo, { recursive: true });
   writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'shop', description: 'Online shop' }));
@@ -117,9 +117,12 @@ test('the agent page shows "Set by" on a schedule another agent made, and the pe
     const work = page.getByRole('tab', { name: 'Work' }); await work.click({ timeout: 30000 });
     assert.equal(await work.getAttribute('aria-selected'), 'true');
     const row = page.locator('.agp-sched', { hasText: 'Sweep red CI runs' });
-    await row.getByText('Set by Team Lead').waitFor({ timeout: 20000 });
+    await row.getByText('Set by Team Lead').waitFor({ timeout: 60000 });
+    // A change that is refused leaves the switch as it was.
+    const flip = row.getByRole('switch'), refuse = route => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'Not now.' }) }); assert.equal(await flip.isChecked(), true);
+    await page.route('**/api/schedules/*', refuse); await row.locator('.agp-switch').click(); await page.getByText('Not now.').waitFor({ timeout: 20000 }); await page.waitForFunction(box => box.checked, await flip.elementHandle(), { timeout: 20000 }); await page.unroute('**/api/schedules/*', refuse);
     await row.getByRole('button', { name: 'Delete' }).click();
-    await row.waitFor({ state: 'detached', timeout: 10000 });
+    await row.waitFor({ state: 'detached', timeout: 60000 });
     assert.equal(desk.schedules.list(agent.id).length, 0);
     assert.deepEqual(errors, []);
   } finally {

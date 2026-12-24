@@ -9,7 +9,7 @@ import { takeCopy } from './schedules.js';
 import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.js';
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
-import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, requestLimit } from './upload-queue.js';
+import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, markOf, requestLimit } from './upload-queue.js';
 export { FULL };
 const CLOSE_MS = 5000, SPACE_MS = 30 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000;
 import { development } from './folders.js';
@@ -160,6 +160,12 @@ export class TursoSync {
   }
   // add: only when the cloud has none with this name. A record with a stamp goes by its stamp instead.
   record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value)) return; this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? NEWER : add ? 'INSERT OR IGNORE INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)' : 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
+  // A change of one record that still waits to go up stays here while another computer is asked: dropped, or sent after all. One that is on its way is waited for.
+  async holdUpload(kind, id) {
+    const url = this.enabled && this.connection.url, mark = url && markOf('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]).mark; if (!url) return null;
+    for (let left = 50; this.queue.onItsWay(url, mark); left--) { if (!left) throw new Error('An earlier change of this is still being saved. Try again in a moment.'); await new Promise(resolve => { setTimeout(resolve, 100); }); }
+    const free = this.queue.hold(url, mark); return free && { drop: () => free(true), release: () => { free(false); this.schedule(); } };
+  }
   remove(kind, id, version = '') { this.shared(kind, id, null, true, version); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
   // One statement for up to 100 removed records instead of two for each.
   removeMany(kind, ids) {
