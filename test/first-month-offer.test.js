@@ -183,6 +183,21 @@ const lonely = (page, parts) => page.evaluate(selector => {
   }
   return [...blocks.values()].filter(lines => lines.length > 1).flatMap(lines => lines.filter(line => line.words.length === 1).map(line => `${line.words[0]} (in: ${lines.map(each => each.words.join(' ')).join(' / ')})`));
 }, parts);
+for (const lang of ['en', 'km', 'ko']) test(`on a small phone the claim window scrolls to its last line and its button can be pressed, in ${lang}`, { skip: needsPage, timeout: 150000 }, async () => {
+  const where = await desk(`offer-small-${lang}`), release = await webkitTurn(); let seen;
+  try {
+    seen = await open(where, DEVICES.find(each => each.name === 'phone').device, webkit, `?lang=${lang}#/devices`); const { page } = seen, box = page.locator('.ofr');
+    const reach = async name => { for (const size of [{ width: 390, height: 664 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(size); await page.waitForTimeout(200); await box.evaluate(node => { node.scrollTop = node.scrollHeight; }); await page.waitForTimeout(100);
+      const at = await box.evaluate(node => { const pay = node.querySelector('.ofr-pay').getBoundingClientRect(), frame = node.getBoundingClientRect(), button = [...node.querySelectorAll('.ofr-pay .ctl')].at(-1), b = button.getBoundingClientRect(), hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return { end: pay.bottom <= Math.min(frame.bottom, innerHeight), start: frame.top >= 0, wide: node.scrollWidth <= node.clientWidth, button: button.contains(hit) }; });
+      assert.deepEqual(at, { end: true, start: true, wide: true, button: true }, `${name} at ${size.width}x${size.height}`);
+      await box.evaluate(node => { node.scrollTop = 0; }); assert.ok(await box.locator('header .ctl').isVisible());
+    } };
+    await page.locator('.dv-buy').click({ timeout: 30000 }); await page.locator('.ofr-go').waitFor(); await reach('the claim window');
+    await page.locator('.ofr-go').click(); await page.locator('.ofr-wait').waitFor(); await reach('waiting');
+  } finally { await seen?.close(); release(); await where.close(); }
+});
+
 for (const lang of ['en', 'km', 'ko']) test(`on a phone no line of the offer holds one word alone, in ${lang}`, { skip: needsPage, timeout: 150000 }, async () => {
   const where = await desk(`offer-lines-${lang}`), release = await webkitTurn(); let seen;
   const look = async (page, parts, name) => { for (const width of [360, 375, 390, 430]) { await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(150); assert.deepEqual(await lonely(page, parts), [], `${name} at ${width}`); } };
@@ -252,9 +267,10 @@ test('Devices: the $1 button stands in place of the switch, the normal price for
   try {
     seen = await open(where, DEVICES[0].device, chromium, '#/devices'); const { page } = seen, row = page.locator('.dv-relay .dv-row').first(), reload = async () => { await page.reload(); await row.waitFor(); };
     await row.getByRole('button', { name: 'Unlock full power for $1' }).waitFor({ timeout: 30000 });
-    assert.match(await page.locator('.dv-relay').innerText(), /Your whole team, in your pocket\.[\s\S]*Get Rex Desk Plus above\./);
+    assert.match(await page.locator('.dv-relay').innerText(), /Your whole team, in your pocket\.[\s\S]*Press "Unlock full power for \$1" above\./);
     assert.equal(await row.locator('input').count(), 0);
     where.service.offer = { ...where.service.offer, state: 'used' }; await post(where, '/billing/offer/close'); where.service.offer.state = 'used'; await reload();
+    assert.match(await page.locator('.dv-guide').innerText(), /Press "Get Plus for \$4\.89 a month" above\./);
     await row.getByRole('button', { name: 'Get Plus for $4.89 a month' }).click();
     await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
     where.service.offer = { ...where.service.offer, state: 'full' }; await post(where, '/billing/offer/close'); where.service.offer.state = 'full'; await page.goto('about:blank'); await page.goto(`${where.base}/#/devices`);
