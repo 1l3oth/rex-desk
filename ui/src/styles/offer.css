@@ -1,4 +1,6 @@
 /* The first month offer: the window that shows it, and the card in the side list. */
+/* Lines of about the same length, so no line holds one word alone. */
+.ofr, .ofr-card, .ofr-plan, .ofr-row, .pl-done, .st-cloud-account, [data-feature="devices"] { text-wrap: balance; }
 .ofr-price { color: var(--accent); font-weight: 700; }
 /* It also opens from the plan in Settings, so it lies above that window. */
 .onl-back:has(.ofr) { z-index: 62; }
@@ -57,4 +59,4 @@
 .dv-buy { flex: none; max-width: 60%; }
 @media (max-width: 760px) { .dv-row:has(> .dv-buy) { flex-wrap: wrap; } .dv-row:has(> .dv-buy) > .dv-who { flex-basis: calc(100% - 40px); } .dv-row > .dv-buy { max-width: none; margin-left: 40px; } }
 .settings-pop .ofr-plan .pl-badge.pl-good { padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
-:root:lang(ko) .ofr-card { word-break: keep-all; }
+:root:lang(ko) :is(.ofr, .ofr-card, .ofr-plan, .ofr-row, .pl-done, .st-cloud-account, [data-feature="devices"]) { word-break: keep-all; }

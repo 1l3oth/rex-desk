@@ -83,7 +83,7 @@ for (const { name, device } of DEVICES) test(`the claim window on a ${name}: wha
     assert.equal(await box.count(), 0, 'the window closes by itself');
     const plan = (await page.locator('.settings-pop').innerText()).replace(/\s+/g, ' ');
     const day = new Date(where.service.paid.renews), long = day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-    for (const words of ['Next step: open your desk on your phone.', 'Paid today $1', `Next bill, ${long} $4.89`, 'and you pay nothing more.']) assert.ok(plan.includes(words), `${words} in ${plan}`);
+    for (const words of ['Next step: open your desk on your phone.', 'Paid today $1', `Next bill, ${long} $4.89`, 'and you pay nothing more.', 'Your payment shows up here in a few minutes.']) assert.ok(plan.includes(words), `${words} in ${plan}`);
     await page.getByRole('button', { name: 'Connect my phone' }).click();
     await page.locator('[data-feature="devices"]').waitFor();
   } finally { await seen?.close(); release(); await where.close(); }
@@ -114,6 +114,36 @@ for (const [lang, words] of [['km', 'ចាប់ពីថ្ងៃទី 24 ម
     await page.locator('.dv-buy').click({ timeout: 30000 });
     assert.ok((await page.locator('.ofr-pay').innerText()).includes(words));
   } finally { await seen?.close(); await where.close(); }
+});
+
+// The lines of a text that hold one word alone, for every text of more than one line on the parts given.
+const lonely = (page, parts) => page.evaluate(selector => {
+  const blocks = new Map(), words = new Intl.Segmenter(document.documentElement.lang || 'en', { granularity: 'word' });
+  for (const root of document.querySelectorAll(selector)) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      let block = node.parentElement; while (/^inline$|contents/.test(getComputedStyle(block).display)) block = block.parentElement;
+      for (const { index, segment, isWordLike } of words.segment(node.data)) {
+        const range = document.createRange(); range.setStart(node, index); range.setEnd(node, index + segment.length); const box = range.getBoundingClientRect();
+        if (!isWordLike || !box.width) continue;
+        if (!blocks.has(block)) blocks.set(block, []); const lines = blocks.get(block), line = lines.find(each => Math.abs(each.y - box.bottom) < 8);
+        if (line) line.words.push(segment); else lines.push({ y: box.bottom, words: [segment] });
+      }
+    }
+  }
+  return [...blocks.values()].filter(lines => lines.length > 1).flatMap(lines => lines.filter(line => line.words.length === 1).map(line => `${line.words[0]} (in: ${lines.map(each => each.words.join(' ')).join(' / ')})`));
+}, parts);
+for (const lang of ['en', 'km', 'ko']) test(`on a phone no line of the offer holds one word alone, in ${lang}`, { skip: needsPage, timeout: 150000 }, async () => {
+  const where = await desk(`offer-lines-${lang}`), release = await webkitTurn(); let seen;
+  const look = async (page, parts, name) => { for (const width of [360, 375, 390, 430]) { await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(150); assert.deepEqual(await lonely(page, parts), [], `${name} at ${width}`); } };
+  try {
+    seen = await open(where, DEVICES.find(each => each.name === 'phone').device, webkit, `?lang=${lang}#/devices`); const { page } = seen;
+    await page.locator('.dv-buy').waitFor({ timeout: 30000 }); await page.evaluate(() => document.fonts.ready);
+    await look(page, '[data-feature="devices"]', 'Devices');
+    await page.locator('.dv-buy').click(); await page.locator('.ofr-go').waitFor(); await look(page, '.ofr', 'the claim window');
+    await page.locator('.ofr-go').click(); await page.locator('.ofr-wait').waitFor(); await look(page, '.ofr', 'waiting'); where.service.pay();
+    await page.locator('.ofr-bill').waitFor({ timeout: 45000 }); await look(page, '.settings-pop :is(.pl-done, .pl-card, .st-cloud-account)', 'after paying');
+  } finally { await seen?.close(); release(); await where.close(); }
 });
 
 test('someone who may not claim it sees the normal price and no offer', { skip: needsPage, timeout: 90000 }, async () => {
