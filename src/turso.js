@@ -231,7 +231,8 @@ export class TursoSync {
   }
   forgetNotes(agentId) {
     if (this.enabled) for (const kind of KEPT_KINDS) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) this.takeOut(kind, nameOf(kind, item), String(item._v || ''));
-    if (this.enabled) for (const item of this.store.list('babysit')) if (item.open?.some(event => event.agent === agentId)) this.record('babysit', item.id, item);
+    // Only its words: the settings in the cloud can be newer than the ones here.
+    if (this.enabled) this.enqueue("UPDATE rex_records SET value=json_set(value,'$.open',json((SELECT json_group_array(json(e.value)) FROM json_each(rex_records.value,'$.open') e WHERE json_extract(e.value,'$.agent') IS NOT ?))) WHERE workspace=? AND kind='babysit' AND json_array_length(value,'$.open')>0", [agentId, this.workspace]);
     const files = agentId.startsWith('project:') ? projectFiles(agentId) : [];
     if (files.length) { for (const file of files) this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path=?', [this.workspace, file]); this.files.forget(files, agentId); }
     this.schedule();
@@ -491,7 +492,7 @@ export class TursoSync {
       for (const [name, { row, agents, v }] of held) if (!remoteKeys.has(name) && agents.length && !removed(name, v)) stay.add(row);
       const gone = [...local.values()].filter(row => dead(row) || !own(row) && !stay.has(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
-      for (const row of gone) drop.run(row.kind, row.id);
+      for (const row of gone) { if (row.kind === 'specialist') this.store.keepOut(row.id); drop.run(row.kind, row.id); }
       this.store.privateAgents = null;
       for (const row of stay) if (SCHEDULE_KINDS.includes(row.kind)) this.record(row.kind, row.id, JSON.parse(row.value));
       for (const row of left) this.remove(row.kind, row.id, removals.get(key(row.kind, row.id)));

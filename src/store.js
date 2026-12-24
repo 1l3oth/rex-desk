@@ -281,11 +281,18 @@ export class Store extends EventEmitter {
     if (!agentId || agentId === 'main') return false;
     if (!this.privateAgents) {
       const agents = this.list('specialist').filter(agent => agent.kind !== 'main'), manned = new Set(agents.map(agent => projectOwner(agent.projectSlug)));
-      // A project whose last agent was removed stays as it was set.
-      this.privateAgents = new Set([...agents.filter(agent => agent.noCloud).flatMap(agent => [agent.id, ...(agent.projectSlug ? [projectOwner(agent.projectSlug)] : [])]), ...this.list('cloudkept').map(done => done.id).filter(id => id.startsWith('project:') && !manned.has(id))]);
+      // A project whose last agent was removed stays as it was set, and so does an agent that is gone.
+      this.privateAgents = new Set([...agents.filter(agent => agent.noCloud).flatMap(agent => [agent.id, ...(agent.projectSlug ? [projectOwner(agent.projectSlug)] : [])]), ...this.list('cloudkept').map(done => done.id).filter(id => id.startsWith('project:') ? !manned.has(id) : !this.get('specialist', id))]);
     }
     return this.privateAgents.has(agentId);
   }
+  // What is out of the cloud when it is deleted stays out: its folders, and records that name its chat, are still here.
+  keepOut(agentId, runId = '') {
+    if (!this.privateAgent(agentId)) return;
+    const done = this.get('cloudkept', agentId); if (done && !runId) return;
+    this.put('cloudkept', agentId, { ...done, id: agentId, ...(runId ? { runs: [...new Set([...(done?.runs || []), runId])] } : {}) });
+  }
+  deletedRun(runId) { return this.list('cloudkept').filter(done => done.runs?.includes(runId)).map(done => done.id); }
   privateOwners() { this.privateAgent('-'); return [...this.privateAgents]; }
   syncedChat(runId) {
     if (!runId || this.backupOff('chats')) return false;
@@ -303,7 +310,7 @@ export class Store extends EventEmitter {
   privateRun(runId) {
     if (!runId) return false;
     const run = this.get('run', runId);
-    return Boolean(run) && (this.privateAgent(run.specialistId) || this.privateAgent(run.roomAgent));
+    return (run ? this.agentsOf('run', run) : this.deletedRun(runId)).some(id => this.privateAgent(id));
   }
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   // The agents a record belongs to. Their cloud setting is the setting of the record.
@@ -316,7 +323,7 @@ export class Store extends EventEmitter {
     if (kind === 'babysit-log') return [value.agent, value.sitter].filter(Boolean);
     if (kind === 'team-task') return [value.managerId, value.workerId].filter(Boolean);
     if (kind === 'team-report') return [value.managerId, ...this.agentsOf('team-task', this.get('team-task', value.taskId) || {})].filter(Boolean);
-    if (kind === 'interaction' || kind === 'artifact' || kind === 'wait') { const run = value.runId && this.get('run', value.runId); return [...(run ? this.agentsOf('run', run) : []), value.babysit?.agent].filter(Boolean); }
+    if (kind === 'interaction' || kind === 'artifact' || kind === 'wait') { const run = value.runId && this.get('run', value.runId); return [...(run ? this.agentsOf('run', run) : value.runId ? this.deletedRun(value.runId) : []), value.babysit?.agent].filter(Boolean); }
     return [];
   }
   isPrivate(kind, value) {
@@ -338,7 +345,7 @@ export class Store extends EventEmitter {
     return log.writes.get(slot);
   }
   put(kind, key, value) {
-    if (kind === 'specialist') this.privateAgents = null;
+    if (kind === 'specialist' || kind === 'cloudkept') this.privateAgents = null;
     const noted = this.noteWrite(kind, key);
     if (shared(kind, key) && !this.remote && this.nodeId) { this.sawRecord(kind, key); value = { ...value, node: value.node || this.nodeId, _v: this.stamp() }; }
     // Marking one as read here does not make it one of this computer.
@@ -362,7 +369,8 @@ export class Store extends EventEmitter {
     this.emit('change', { kind, id: key });
   }
   delete(kind, key, version = '') {
-    if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key);
+    if (kind === 'specialist') this.keepOut(key); else if (kind === 'run') for (const id of this.agentsOf(kind, this.get(kind, key) || {})) this.keepOut(id, key);
+    if (kind === 'specialist' || kind === 'cloudkept') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key);
     const kept = kind === 'artifact' && this.agentsOf(kind, this.get(kind, key) || {}).some(id => this.privateAgent(id));
     this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key, version); if (kept) this.cloud?.noteRemoval?.(kind, key, version); this.cacheDrop(kind, key); });
     this.cloud?.schedule(); this.emit('change', { kind, id: key });

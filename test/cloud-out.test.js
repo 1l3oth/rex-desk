@@ -150,6 +150,36 @@ test('files that wait to be taken out are left alone once the project is back in
   await b.close(); b = await start(1); await filesDone(b); assert.deepEqual(names(), [], 'a computer that was off does not send them again');
 });
 
+for (const way of ['the delete button', 'a clone that is done', 'a clone that is stopped', 'a manager']) test(`a kept-out agent that is deleted by ${way} leaves nothing for the cloud, also after a restart and when its project is back in`, async t => {
+  const drive = { files: new Map(), away: false }; let { hub, b, start, folders } = await two(t, { drive }); const clone = way.startsWith('a clone'), id = clone ? 'mai-c' : 'mai';
+  const names = () => [...drive.files.keys()].map(name => name.slice(name.indexOf('/') + 1)).sort(), said = () => ['rex_records', 'rex_shared', 'rex_events', 'rex_chat'].filter(table => hub.remote.prepare(`SELECT count(*) AS n FROM ${table} WHERE value LIKE '%Quince%'`).get().n);
+  b.store.put('specialist', 'kim', { id: 'kim', kind: 'specialist', name: 'Kim', slug: 'kim', projectSlug: 'shop', node: b.store.nodeId }); b.rules.set('shop', { noCloud: true }); await b.rules.notesOut();
+  // Made while the project is out, and gone before anything went through the agents again.
+  if (clone) b.store.put('specialist', id, { id, kind: 'specialist', name: 'Mai clone', slug: id, projectSlug: 'shop', node: b.store.nodeId, shadowOf: 'mai', runId: 'run-x', noCloud: true });
+  b.store.put('run', 'run-x', { id: 'run-x', specialistId: id, role: 'specialist', state: 'finished', text: 'Quince' }); b.store.event('run-x', 'human-message', { text: 'Quince' }, true);
+  const shot = path.join(b.store.media('artifacts'), 'run-x', 'shot.png'), home = path.join(folders[1], 'pages', 'agents', 'home', id, 'memory.md'); for (const file of [shot, home]) { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, 'Quince'); }
+  b.store.put('artifact', 'proof-x', { id: 'proof-x', runId: 'run-x', title: 'Quince', createdAt: '2026-12-24T01:00:00.000Z' });
+  const clones = Object.values(b.desk).find(part => part?.sweepNow);
+  if (way === 'a clone that is done') await clones.sweepNow(); else if (way === 'a clone that is stopped') await clones.kill(id, { by: 'you' }); else if (way === 'a manager') { b.store.put('run', 'run-main', { id: 'run-main', role: 'coordinator', main: true, state: 'finished' }); b.desk.removeAgent('run-main', id); } else b.desk.specialists.remove(id);
+  assert.equal(b.store.get('specialist', id), undefined); assert.equal(Boolean(b.store.get('run', 'run-x')), !clone); assert.ok(existsSync(shot));
+  const touch = async when => { b.store.put('artifact', 'proof-x', { ...b.store.get('artifact', 'proof-x'), when }); await b.cloud.verify(); await b.cloud.flush(); await filesDone(b); assert.deepEqual([names(), said()], [[], []], when); };
+  await touch('deleted'); await b.close(); b = await start(1); await touch('restarted');
+  b.rules.set('shop', { noCloud: false }); await touch('back in'); await b.close(); b = await start(1); await touch('back in and restarted');
+});
+
+test('an agent that another computer deleted while this one was off stays out here too', async t => {
+  let { a, b, start } = await two(t); b.rules.set('shop', { noCloud: true }); await b.rules.notesOut(); await b.cloud.flush(); await a.close(); a = await start(0);
+  a.store.delete('cloudkept', 'mai'); await a.close(); b.desk.specialists.remove('mai'); await b.cloud.flush(); a = await start(0);
+  assert.equal(a.store.get('specialist', 'mai'), undefined); assert.equal(a.cloud.files.kept('memory/agents/home/mai/'), true);
+});
+
+test('taking a project out leaves newer Babysit settings in the cloud as they are', async t => {
+  const { hub, a, b } = await two(t), open = ['mai', 'bo'].map(agent => ({ id: `e-${agent}`, agent, text: agent }));
+  const save = ({ store }, note) => store.put('babysit', 'main', { id: 'main', on: true, note, open }); save(a, 'Old'); await a.cloud.flush(); save(b, 'Newer'); await b.cloud.flush();
+  a.rules.set('shop', { noCloud: true }); await a.rules.notesOut(); await a.cloud.flush();
+  const kept = JSON.parse(hub.remote.prepare("SELECT value FROM rex_records WHERE kind='babysit'").get().value); assert.equal(kept.note, 'Newer'); assert.deepEqual(kept.open.map(event => event.agent), ['bo']);
+});
+
 test('an old line with this computer\'s own name is never taken for this computer: it is waited for, and the box says so', async t => {
   const { hub, a, b } = await two(t); fill(b, 'mai', 'shop', 'Old'); await b.cloud.flush(); await a.desk.peers.pullTurso(); const before = inCloud(hub);
   hub.remote.prepare("INSERT INTO rex_presence(node,name,at,agents,host,workspace) VALUES('old','Desk',0,'{}',?,?)").run(os.hostname(), a.cloud.workspace);

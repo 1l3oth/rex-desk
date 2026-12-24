@@ -55,7 +55,7 @@ export class ProjectRules {
       if (agent.kind === 'main') continue;
       const done = this.store.get('cloudkept', agent.id), me = this.store.nodeId, here = !this.desk.peers.isRemote(agent), kept = done?.schedules === me;
       // Its schedules are taken out of the cloud, and brought back, only by the computer it works on.
-      if (agent.noCloud && (!done || (here && !kept))) { const result = cloud.forget(agent.id, { schedules: here }); this.store.put('cloudkept', agent.id, { id: agent.id, at: now(), removed: result.removed, ...(here || kept ? { schedules: me } : {}) }); }
+      if (agent.noCloud && (!done?.at || (here && !kept))) { const result = cloud.forget(agent.id, { schedules: here }); this.store.put('cloudkept', agent.id, { ...(done?.runs ? { runs: done.runs } : {}), id: agent.id, at: now(), removed: result.removed, ...(here || kept ? { schedules: me } : {}) }); }
       else if (!agent.noCloud && done) this.store.transaction(() => { this.store.delete('cloudkept', agent.id); cloud.restoreAgent(agent.id, { schedules: kept, own: here }); });
     }
     // The memory of a project goes with the setting of its agents.
