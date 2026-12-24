@@ -93,6 +93,13 @@ export class UploadQueue {
   stuck(destination) { return Number(this.get('SELECT COUNT(*) AS total FROM cloud_queue WHERE destination=? AND tries>=3').get(destination).total); }
   due(destination, now = Date.now()) { return Boolean(this.get('SELECT 1 FROM cloud_queue WHERE destination=? AND (held IS NULL OR held<=?) LIMIT 1').get(destination, now)); }
   remove(rows) { this.write(() => { for (const row of rows) this.forget(row.sequence); }); }
+  onItsWay(destination, mark) { return this.get('SELECT sequence FROM cloud_queue WHERE destination=? AND mark=?').all(destination, mark).some(row => this.going?.has(row.sequence)); }
+  // Keeps what waits under this name from going up for a while. The answer ends that: true drops it, false lets it go as before.
+  hold(destination, mark, ms = 30000) {
+    const rows = this.get('SELECT sequence, held FROM cloud_queue WHERE destination=? AND mark=?').all(destination, mark); if (!rows.length) return null;
+    const until = (row, held) => this.get('UPDATE cloud_queue SET held=? WHERE sequence=?').run(held, row.sequence); this.write(() => { for (const row of rows) until(row, Date.now() + ms); });
+    return drop => { if (drop) this.remove(rows); else this.write(() => { for (const row of rows) until(row, row.held); }); };
+  }
   // Looks at the queue of an older version, which holds the same record many times: only its newest state stays. In short slices, so the app stays quick, and it goes on where it was after a restart.
   async tidy(stop = () => false) {
     const read = this.get('SELECT sequence, destination, sql, octet_length(args) AS size, substr(args,1,600) AS head, substr(args,-300) AS tail FROM cloud_outbox WHERE sequence<? ORDER BY sequence DESC LIMIT 1');
@@ -252,8 +259,9 @@ export class UploadQueue {
         const read = this.get('SELECT sql, args FROM cloud_outbox WHERE sequence=?'), full = [], start = performance.now();
         for (const row of rows) { const text = read.get(row.sequence); if (text) full.push({ ...row, ...text }); else this.forget(row.sequence); }
         if (!full.length) continue;
+        this.going = new Set(full.map(row => row.sequence));
         try {
-          await this.timed(client, full.map(statement), full.length > 1 ? this.waits.many : this.waits.one);
+          await this.timed(client, full.map(statement), full.length > 1 ? this.waits.many : this.waits.one).finally(() => { this.going = null; });
         } catch (error) {
           if (stop()) return;
           const reason = String(error?.message || error); this.report(error, full, performance.now() - start, redact); last = error;

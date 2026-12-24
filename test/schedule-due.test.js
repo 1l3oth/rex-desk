@@ -410,6 +410,12 @@ test('one that was paused after its start got through to the chat is said too, w
   held.release(); await settled(desk); await run(22, '20:00', 1); assert.equal(held.times('Ping'), 1); assert.equal(store.get('schedmsg', item.id).sent, 1); assert.equal(later(lines).length, 1); desk.closed = true;
 });
 
+test('a message that 0.0.218 left with a start, without the time it was for, still gets a line with its date', async () => {
+  const { store, desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = hanging(desk); const item = desk.schedules.create(agent.id, { text: 'Ping', repeat: 'once', date: '2026-12-22', time: '19:29' }, at(22, '19:10'));
+  await run(22, '19:29', 1); const { pending, ...rest } = store.get('schedmsg', item.id), { time, ...older } = pending; assert.ok(time); store.put('schedmsg', item.id, { ...rest, pending: older });
+  await run(22, '19:31', 18); assert.equal(later(lines).length, 1); assert.match(later(lines)[0], /2026-12-22 19:29 .*no answer for 15 minutes/); held.release(); await settled(desk); await run(22, '20:00', 1); assert.equal(store.get('schedmsg', item.id).sent, 1); desk.closed = true;
+});
+
 test('while a start never ends, the daily line says that it still hangs and what frees it', async () => {
   const { desk, agentOf, lines } = setup(), agent = agentOf('Mai'), run = ticker(desk), held = stuck(desk); desk.schedules.create(agent.id, { text: 'Ping', repeat: 'daily', time: '19:29', workHours: false }, at(22, '19:10')); await held.went(run(22, '19:29', 0)); await run(22, '19:30', 18);
   for (const day of [23, 24]) await run(day, '19:29', 3); const said = later(lines); assert.equal(said.length, 3); for (const line of said.slice(1)) { assert.match(line, /earlier start of it still hangs.*Restarting Rex Desk frees it/); assert.doesNotMatch(line, /goes on at its next time|Invalid Date/); }
