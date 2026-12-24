@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync,
 import { link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { HUMAN } from './rooms.js';
 import { keepLines, savesLater } from './store.js';
-import { UnsavedNotice, errorText, plainError, whyUnread, READ_FAILED } from './unsaved-notice.js';
+import { UnsavedNotice, NONE_LEFT, errorText, plainError, whyUnread, READ_FAILED } from './unsaved-notice.js';
 import { effortsFor, modesFor, offeredModel } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
@@ -157,11 +157,13 @@ export class Peers {
     return { files, filesCursor: cursor };
   }
 
-  // The whole error goes to the local log when it is another one than last time, and once an hour while it stays. kind: what makes two the same, when the text does not.
+  // The whole error goes to the local log once an hour for each cause, and for no more than 20 causes an hour of one part. kind: what makes two the same, when the text does not.
   logCause(part, what, error, kind = errorText(error)) {
     if (this.stopped || this.store.closed) return;
-    const causes = this.causes ||= new Map(), last = causes.get(part); if (last?.kind === kind && Date.now() - last.at < 3600000) return;
-    causes.set(part, { kind, at: Date.now() }); console.error(`${now()} ${what}: ${errorText(error)}`);
+    const all = this.causes ||= new Map(), causes = all.get(part) || new Map(), at = Date.now(); all.set(part, causes);
+    for (const [name, logged] of causes) if (at - logged >= 3600000) causes.delete(name);
+    if (causes.has(kind) || causes.size >= 20) return;
+    causes.set(kind, at); console.error(`${now()} ${what}: ${errorText(error)}`);
   }
   async pullFrom(peer) {
     doing('sync: reading another computer');
@@ -704,6 +706,7 @@ export class Peers {
   }
   fileTried(id, error) {
     const ids = this.unwritten;
+    if (ids.has(id) || error) this.savedLast = !error;
     if (error) { ids.delete(id); ids.add(id); this.logCause('files', 'A file from another computer cannot be saved', error, `${error.code} ${error.syscall}`); this.unsavedNotice.failed('files', error); } else if (!ids.delete(id)) return;
     if (!ids.size) this.unsavedNotice.saved('files', Infinity);
   }
@@ -716,7 +719,7 @@ export class Peers {
         if (failures >= 3 || this.stopped || this.store.closed) return;
         if (!this.unwritten.has(id)) continue; // taken off meanwhile
         const item = this.store.get('chatfile', id);
-        if (!item?.data) { this.unwritten.delete(id); if (!this.unwritten.size) this.unsavedNotice.files.dropped(); continue; }
+        if (!item?.data) { this.unwritten.delete(id); if (!this.unwritten.size) { if (this.savedLast) this.unsavedNotice.saved('files', Infinity); else this.unsavedNotice.files.dropped(NONE_LEFT); } continue; }
         const error = await this.bringUpload(item);
         if (this.stopped || this.store.closed) return;
         if (!this.unwritten.has(id)) continue;

@@ -51,6 +51,9 @@ export function errorText(error) {
   return `${String(error?.message || error)}${error?.code && !String(error.message).includes(error.code) ? ` (${error.code}${error.errcode ? ` ${error.errcode}` : ''})` : ''}${more ? `: ${more}` : ''}`;
 }
 
+const NOT_NEEDED = 'The files from your other computers that could not be saved here are **not needed any more**: their chat or computer was removed.';
+export const NONE_LEFT = 'No files from your other computers are waiting to be saved here any more.';
+
 // What failed is kept record by record until it comes in: other pages that are saved do not end it, and a short failure on another page does not add to it.
 export class UnsavedNotice {
   // Files have a stretch and an ending of their own (files), next to the one of changes and chat messages.
@@ -112,11 +115,11 @@ export class UnsavedNotice {
       this.forget(at); this.finish(at);
     });
   }
-  // Files that are not needed any more were never saved, so this does not say that saving works.
-  dropped() {
+  // The last ones left the list without being saved, so this does not say that saving works.
+  dropped(words = this.gone || NOT_NEEDED) {
     this.safely(() => {
-      this.load(); this.gone = this.waits.size > 0; if (!this.gone) return;
-      if (this.open && !this.write(['The files from your other computers that could not be saved here are **not needed any more**: their chat or computer was removed.'], null, this.told)) return;
+      this.load(); this.gone = this.waits.size > 0 && words; if (!this.gone) return;
+      if (this.open && !this.write([words], null, this.told)) return;
       this.waits.clear(); this.gone = false; this.unsent = null; this.cameIn = false; this.tryAt = 0;
     });
   }

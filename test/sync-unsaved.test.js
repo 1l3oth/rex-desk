@@ -343,6 +343,15 @@ test('the Devices list gets plain words when reading from a computer fails, also
 });
 
 const errors = () => console.error.mock.calls.map(call => String(call.arguments[0])), refused = code => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(`connect ${code} made-up`), { code }) });
+test('causes that take turns are each logged once an hour, and the list of them stays small', async t => {
+  const { peers } = fresh(t, 'unsaved-turns'), laptop = { id: 'laptop', name: 'Laptop', url: 'http://example.invalid' }, start = Date.now(), lines = () => errors().filter(line => /made-up/.test(line)).length; let at = start, fail;
+  t.mock.method(Date, 'now', () => at); peers.save({ peers: [laptop] }); peers.transport = async () => { throw fail; };
+  const reads = async (from, count, code) => { for (let step = 0; step < count; step++) { at = start + from * MIN + step * 10000; fail = refused(code(step)); await peers.pullFrom(laptop); } };
+  await reads(0, 180, step => step % 2 ? 'ECONNREFUSED' : 'ETIMEDOUT'); assert.equal(lines(), 2, '180 reads in half an hour');
+  await reads(61, 180, step => step % 2 ? 'ECONNREFUSED' : 'ETIMEDOUT'); assert.equal(lines(), 4, 'both once more in the next hour');
+  await reads(200, 180, step => `ECONN${step}`); assert.equal(lines(), 24, 'a cause that is new every time'); assert.ok(peers.causes.get('laptop').size <= 20);
+});
+
 test('the whole error of a failed read goes to the local log when it changes, and at least once after each start', async t => {
   const { store, peers } = fresh(t, 'unsaved-cause'), laptop = { id: 'laptop', name: 'Laptop', url: 'http://example.invalid', error: 'That computer does not answer. Check that it is on and that Rex Desk is open there.' }, lines = () => errors().filter(line => /made-up/.test(line)); let fail;
   peers.save({ peers: [laptop] }); peers.transport = async () => { throw fail; };
@@ -389,6 +398,16 @@ test('removing a computer or a chat takes its files off the list, and the chat d
     await peers.applyAll(manyFiles(3, 'dara')); for (; at <= start + 10 * MIN; at += MIN) await peers.writeFiles();
     assert.equal(told(store).length, 1, name); await remove(made); assert.equal(peers.unwritten.size, 0, name);
     at += 30 * MIN; await peers.writeFiles(); assert.equal(told(store).length, 2, name); assert.match(told(store)[1], /\*\*not needed any more\*\*/); clock.mock.restore();
+  }
+});
+
+test('a name without a record at the end of the list: the chat says what happened to the files, never that a chat was removed', async t => {
+  for (const [name, plugged, last] of [['the others were saved', true, /^\*\*Files from your other computers are saved again\*\*/], ['nothing was saved', false, /^No files from your other computers are waiting to be saved here any more\.$/]]) {
+    const { store, peers } = fresh(t, 'unsaved-no-record'), files = manyFiles(3), start = Date.now(); let at = start; const clock = t.mock.method(Date, 'now', () => at), plug = unplug(store);
+    await peers.applyAll(files); for (; at <= start + 10 * MIN; at += MIN) await peers.writeFiles(); assert.equal(told(store).length, 1, name);
+    if (plugged) plug(); for (const id of plugged ? [[...peers.unwritten].at(-1)] : [...peers.unwritten]) store.delete('chatfile', id);
+    await peers.writeFiles(); assert.equal(peers.unwritten.size, 0, name); at += 7 * HOUR; await peers.writeFiles(); await peers.writeFiles();
+    assert.equal(told(store).length, 2, name); assert.match(told(store)[1], last, name); clock.mock.restore();
   }
 });
 
