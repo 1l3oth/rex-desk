@@ -4,9 +4,10 @@
 .onl-back:has(.ofr) { z-index: 62; }
 /* layout: a dialog in the middle of the screen, what you get beside its price */
 .bby-pick.onl-dialog.ofr { width: min(820px, calc(100vw - 48px)); padding: 28px 32px; }
-.ofr > header { align-items: flex-start; }
-.ofr > header h2 { font-size: 27px; }
-.ofr > header h2 small { margin-top: 6px; font-size: 15px; }
+.onl-dialog.ofr > header { align-items: flex-start; }
+.onl-dialog.ofr > header .ctl { margin: -8px -12px 0 0; }
+.onl-dialog.ofr > header h2 { font-size: 27px; }
+.onl-dialog.ofr > header h2 small { margin-top: 6px; font-size: 15px; }
 .ofr-two { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 32px; align-items: start; margin-top: 16px; }
 .ofr.onl-dialog h3 { margin: 0 0 4px; color: var(--soft); font-size: 14px; }
 .ofr-get li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; }
@@ -39,8 +40,8 @@
 @media (max-width: 760px) {
   .ofr-card { display: none; }
   .bby-pick.onl-dialog.ofr { width: 100%; max-height: 94dvh; padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
-  .ofr > header h2 { font-size: 24px; }
-  .ofr > header h2 small { font-size: 14px; }
+  .onl-dialog.ofr > header h2 { font-size: 24px; }
+  .onl-dialog.ofr > header h2 small { font-size: 14px; }
   .ofr-two { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
   .ofr.onl-dialog h3 { display: none; }
   .ofr-get li { padding: 6px 0; }
@@ -54,4 +55,6 @@
 .ofr-row { flex-wrap: wrap; border-color: var(--ctl-edge); }
 
 .dv-buy { flex: none; max-width: 60%; }
-@media (max-width: 760px) { .dv-row:has(> .dv-buy) { flex-wrap: wrap; } .dv-row > .dv-buy { max-width: none; margin-left: 40px; } }
+@media (max-width: 760px) { .dv-row:has(> .dv-buy) { flex-wrap: wrap; } .dv-row:has(> .dv-buy) > .dv-who { flex-basis: calc(100% - 40px); } .dv-row > .dv-buy { max-width: none; margin-left: 40px; } }
+.settings-pop .ofr-plan .pl-badge.pl-good { padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+:root:lang(ko) .ofr-card { word-break: keep-all; }

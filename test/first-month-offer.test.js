@@ -107,6 +107,15 @@ test('a refused claim says why and that nothing was charged; full and used show 
   } finally { await seen?.close(); await where.close(); }
 });
 
+for (const [lang, words] of [['km', 'ចាប់ពីថ្ងៃទី 24 មករា 2027'], ['ko', '2027년 1월 24일부터']]) test(`the date in the claim window is written in ${lang}`, { skip: needsPage, timeout: 90000 }, async () => {
+  const where = await desk(`offer-${lang}`); let seen;
+  try {
+    seen = await open(where, DEVICES[0].device, chromium, `?lang=${lang}#/devices`); const { page } = seen;
+    await page.locator('.dv-buy').click({ timeout: 30000 });
+    assert.ok((await page.locator('.ofr-pay').innerText()).includes(words));
+  } finally { await seen?.close(); await where.close(); }
+});
+
 test('someone who may not claim it sees the normal price and no offer', { skip: needsPage, timeout: 90000 }, async () => {
   const where = await desk('offer-used'); where.service.offer = { ...where.service.offer, state: 'used' }; let seen;
   try {
