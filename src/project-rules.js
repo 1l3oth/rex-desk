@@ -3,15 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { now, keepLines } from './store.js';
 
-const NOTES_MS = 10 * 60000;
+const NOTES_MS = 10 * 60000, UNKNOWN_MS = 60000, ANSWER_MS = 20000;
 const WORKING = ['starting', 'running', 'queued', 'waiting', 'verifying'];
 
 export class ProjectRules {
-  constructor(desk) { this.desk = desk; this.store = desk.store; }
+  constructor(desk) { this.desk = desk; this.store = desk.store; this.unknownMs = UNKNOWN_MS; }
   agents(slug) { const name = String(slug || '').toLowerCase(); return this.store.list('specialist').filter(agent => agent.kind !== 'main' && String(agent.projectSlug || '').toLowerCase() === name); }
   of(slug) { const agents = this.agents(slug); return { pinned: agents.some(agent => agent.pinned), noCloud: agents.some(agent => agent.noCloud) }; }
   list() {
-    const peers = this.desk.peers, found = new Map();
+    const peers = this.desk.peers, found = new Map(), left = new Set(this.waiting().map(done => this.slugOf(done.id)));
     for (const agent of this.store.list('specialist')) {
       if (agent.kind === 'main' || !agent.projectSlug) continue;
       const item = found.get(agent.projectSlug) || { slug: agent.projectSlug, agents: 0, pinned: false, noCloud: false, computers: [] };
@@ -19,7 +19,7 @@ export class ProjectRules {
       const computer = peers.deviceName(agent.node); if (!item.computers.includes(computer)) item.computers.push(computer);
       found.set(agent.projectSlug, item);
     }
-    return [...found.values()].map(item => ({ ...item, ...(item.noCloud && this.waitsFor?.length ? { waits: this.waitsFor } : {}), here: Boolean(this.folderHere(item.slug)) })).sort((left, right) => left.slug.localeCompare(right.slug));
+    return [...found.values()].map(item => ({ ...item, ...(item.noCloud && left.has(item.slug.toLowerCase()) ? this.waitsFor?.length ? { waits: this.waitsFor } : { unknown: true } : {}), here: Boolean(this.folderHere(item.slug)) })).sort((left, right) => left.slug.localeCompare(right.slug));
   }
   folderHere(slug) {
     const project = this.desk.memory.list().find(item => item.slug === String(slug || '').toLowerCase());
@@ -30,7 +30,7 @@ export class ProjectRules {
     if (!agents.length) throw new Error(`No agents in the project "${slug}" yet. Create one first.`);
     const before = this.of(slug), next = { pinned: pinned === undefined ? before.pinned : Boolean(pinned), noCloud: noCloud === undefined ? before.noCloud : Boolean(noCloud) };
     for (const agent of agents) if (Boolean(agent.pinned) !== next.pinned || Boolean(agent.noCloud) !== next.noCloud) this.store.put('specialist', agent.id, { ...agent, pinned: next.pinned, noCloud: next.noCloud, ...(next.noCloud && !agent.noCloud ? { outAt: now() } : {}), updatedAt: now() });
-    this.notesAt = 0; this.sweep();
+    this.askAt = 0; this.sweep();
     return { slug, ...next, agents: agents.length };
   }
   inherit(agent) {
@@ -44,7 +44,7 @@ export class ProjectRules {
       const to = this.desk.peers.deviceName(agent.node);
       void this.desk.stop(agent.runId).then(() => this.store.event(agent.runId, 'notice', { text: `${agent.name} moved to ${to} and carries on there in this same chat.` }, true)).catch(() => {});
     }
-    const cloud = this.store.cloud; if (!cloud?.enabled) return;
+    const cloud = this.store.cloud; this.offline = !cloud?.ready; if (!cloud?.enabled) return;
     for (const agent of this.store.list('specialist')) {
       if (agent.kind === 'main') continue;
       const done = this.store.get('cloudkept', agent.id), me = this.store.nodeId, here = !this.desk.peers.isRemote(agent), kept = done?.schedules === me;
@@ -54,25 +54,41 @@ export class ProjectRules {
     }
     void this.notesOut();
   }
-  // Notes leave the cloud only when every computer has a version that keeps its own without the cloud's copy. Gives back the names of those that do not.
+  slugOf(id) { return String(this.store.get('specialist', id)?.projectSlug || '').toLowerCase(); }
+  // What is set to stay out of the cloud and still has its notes there.
+  waiting() { return this.store.list('cloudkept').filter(done => !done.notes && this.store.privateAgent(done.id)); }
+  // Notes leave the cloud only when every computer has a version that keeps its own without the cloud's copy.
+  // Gives back the names of those that do not, or null when that is not known: the cloud is not connected or did not answer.
   async notesOut() {
-    const { cloud } = this.store, waiting = () => this.store.list('specialist').map(agent => agent.noCloud && this.store.get('cloudkept', agent.id)).filter(done => done && !done.notes);
-    if (!cloud?.ready || !waiting().length) { this.waitsFor = []; return []; }
-    if (this.asking || Date.now() - (this.notesAt || 0) < NOTES_MS) return this.asking || this.waitsFor || [];
-    this.notesAt = Date.now();
+    const { cloud } = this.store;
+    if (!cloud?.enabled || !this.waiting().length) return this.found([]);
+    if (this.asking) return this.asking;
+    if (!cloud.ready) return this.found(null);
+    if (Date.now() < (this.askAt || 0)) return this.waitsFor;
     this.asking = (async () => {
-      const older = await cloud.olderComputers(); if (!older || this.store.closed) return [];
-      this.waitsFor = older; if (older.length) return older;
-      this.store.transaction(() => { for (const done of waiting()) { cloud.forgetNotes(done.id); this.store.put('cloudkept', done.id, { ...done, notes: true }); } });
-      return older;
-    })().catch(() => []).finally(() => { this.asking = null; });
+      let late; const older = await Promise.race([cloud.olderComputers(), new Promise(resolve => { late = setTimeout(resolve, ANSWER_MS, null); late.unref?.(); })]).catch(() => null).finally(() => clearTimeout(late));
+      if (this.store.closed) return null;
+      if (older && !older.length) this.store.transaction(() => { for (const done of this.waiting()) { cloud.forgetNotes(done.id); this.store.put('cloudkept', done.id, { ...done, notes: true }); } });
+      return this.found(older);
+    })().finally(() => { this.asking = null; });
     return this.asking;
+  }
+  found(names) {
+    const changed = JSON.stringify(this.waitsFor) !== JSON.stringify(names); this.waitsFor = names;
+    clearTimeout(this.askTimer); this.askAt = 0;
+    if (!names || names.length) {
+      const wait = names ? NOTES_MS : this.unknownMs; this.askAt = Date.now() + wait;
+      this.askTimer = setTimeout(() => { this.askAt = 0; if (!this.store.closed) try { this.sweep(); } catch {} }, wait); this.askTimer.unref?.();
+    }
+    if (changed) this.store.emit?.('change', { kind: 'project-rules' });
+    return names;
   }
   watch() {
     if (this.watching) return; this.watching = true;
     let timer = null;
     this.store.on?.('change', event => {
-      if (event.kind !== 'specialist' || timer) return;
+      const back = event.kind === 'database' && this.offline && this.store.cloud?.ready; if (back) this.askAt = 0;
+      if ((event.kind !== 'specialist' && !back) || timer) return;
       timer = setTimeout(() => { timer = null; try { this.sweep(); } catch {} }, 1500); timer.unref?.();
     });
     try { this.sweep(); } catch {}

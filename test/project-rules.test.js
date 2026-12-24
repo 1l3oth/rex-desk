@@ -87,7 +87,7 @@ async function twoComputers(t, { old = false } = {}) {
     const side = { store, desk, cloud, ids: () => store.list('schedmsg').map(item => `${item.id} ${item.text}`).sort(), close: async () => { if (store.closed) return; await cloud.close(); store.close(); } };
     t.after(side.close); return side;
   };
-  const start = async (at, before = false) => { const side = await open(at, before), result = await side.cloud.pullLatest(); assert.equal(result.pulled, true, result.reason); side.desk.projectRules.sweep(); if (before) for (const { schedules, ...note } of side.store.list('cloudkept')) { assert.ok(schedules); side.store.put('cloudkept', note.id, note); } await side.cloud.flush(); return side; };
+  const start = async (at, before = false) => { const side = await open(at, before), result = await side.cloud.pullLatest(); assert.equal(result.pulled, true, result.reason); side.desk.projectRules.sweep(); if (before) for (const { schedules, ...note } of side.store.list('cloudkept').filter(note => note.id === 'mai')) { assert.ok(schedules); side.store.put('cloudkept', note.id, note); } await side.cloud.flush(); return side; };
   let a = await open(0); await a.cloud.flush(); for (const file of ['workspace.id', 'vault.key', 'turso.connection']) copyFileSync(path.join(folders[0], file), path.join(folders[1], file));
   let b = await open(1, old);
   a.store.put('specialist', 'mai', { id: 'mai', kind: 'specialist', name: 'Mai', slug: 'mai', projectSlug: 'shop', projectPath: project, provider: 'claude', node: b.store.nodeId });

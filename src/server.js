@@ -1441,9 +1441,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const ruleMatch = url.pathname.match(/^\/api\/project-rules\/([^/]+)$/);
       if (ruleMatch && request.method === 'PUT') {
         const result = desk.projectRules.set(decodeURIComponent(ruleMatch[1]), await body(request));
-        // The computers whose version still needs the cloud's copy of the notes; a slow cloud does not hold up the answer.
-        const waits = result.noCloud ? await Promise.race([desk.projectRules.notesOut(), new Promise(resolve => { setTimeout(resolve, 3000, []); })]) : [];
-        return json(response, 200, { ...result, waits });
+        // The computers whose version still needs the cloud's copy of the notes. null: not known yet; a slow cloud does not hold up the answer.
+        const waits = result.noCloud ? await Promise.race([desk.projectRules.notesOut(), new Promise(resolve => { setTimeout(resolve, 3000, null); })]) : [];
+        return json(response, 200, { ...result, waits, cloud: Boolean(store.cloud?.enabled) });
       }
       if (url.pathname === '/api/project-rules' && request.method === 'GET') return json(response, 200, desk.projectRules.list());
       const notesMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)\/notes(?:\/(restore|decide))?$/);

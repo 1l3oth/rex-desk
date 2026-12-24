@@ -438,7 +438,7 @@ export class TursoSync {
     // Out of the cloud and back while this computer was off: the card says when it was last out.
     for (const row of remote) if (row.kind === 'specialist') { const card = JSON.parse(row.value), here = card.outAt && this.store.get('specialist', row.id); if (here && here.outAt !== card.outAt) off.add(row.id); }
     const removals = off.size ? await this.cloudRemovals(['chatcopy', 'chatfile', 'artifact', ...NOTE_KINDS]) : new Map();
-    const clear = off.size > 0 && (await this.olderComputers())?.length === 0;
+    const clear = off.size > 0 && (await this.olderComputers().catch(() => null))?.length === 0;
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
