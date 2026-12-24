@@ -12,7 +12,7 @@ import { randomUUID, randomBytes, createCipheriv, createDecipheriv, createHash, 
 import { issueBranch } from './branches.js';
 import { validateFlowRuntime } from './flow-runtime.js';
 import { validateElectronRuntime } from './electron-runtime.js';
-import { TursoSync } from './turso.js';
+import { DESK_KINDS, TursoSync } from './turso.js';
 const writeLog = new AsyncLocalStorage();
 
 const deskStatuses = [['new', 'New'], ['investigating', 'Investigating'], ['waiting', 'Waiting'], ['ready', 'Ready to fix'],
@@ -339,6 +339,8 @@ export class Store extends EventEmitter {
     if (kind === 'specialist') this.privateAgents = null;
     const noted = this.noteWrite(kind, key);
     if (shared(kind, key) && !this.remote && this.nodeId) { this.sawRecord(kind, key); value = { ...value, node: value.node || this.nodeId, _v: this.stamp() }; }
+    // Reading a notice here does not make it one of this computer.
+    if (DESK_KINDS.has(kind) && this.nodeId) value = { ...value, node: (kind === 'notice' && value.node) || this.nodeId };
     this.transaction(() => {
       this.logChange(kind, key);
       const text = JSON.stringify(value);

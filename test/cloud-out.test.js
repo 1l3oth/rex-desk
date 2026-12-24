@@ -97,6 +97,16 @@ test('a computer with an earlier version keeps all of it in the cloud, also one 
   }
 });
 
+test('work that ended on its own computer while the project was out does not come back from another computer\'s old copies', async t => {
+  let { hub, a, b, start } = await two(t); fill(b, 'mai', 'shop', 'Old'); await b.cloud.flush(); await a.close(); a = await start(0); const left = { 'team-report': 'r-mai', movesend: 'm-mai', delivery: 'd-mai' }, old = Object.keys(left), none = [[], [], []];
+  a.rules.set('shop', { noCloud: true }); await a.rules.notesOut(); await a.cloud.flush(); await b.close(); b = await start(1); for (const kind of old) assert.equal(has(b)[kind].length, 1, kind);
+  for (const [kind, id] of Object.entries(left)) b.store.delete(kind, id); b.store.put('team-task', 't-mai', { ...b.store.get('team-task', 't-mai'), text: 'New' }); await b.cloud.flush(); await b.close(); await a.close(); a = await start(0); for (const kind of old) assert.equal(has(a)[kind].length, 1, `${kind}: the old copy`);
+  const look = side => old.map(kind => side === 'cloud' ? inCloud(hub)[kind] : has(side)[kind]);
+  a.rules.set('shop', { noCloud: false }); await a.cloud.flush(); assert.deepEqual(look('cloud'), none); await a.cloud.verify(); assert.deepEqual(look('cloud'), none, 'also when the person asks to check the cloud copy');
+  a.cloud.seed(); await a.cloud.flush(); b = await start(1); assert.deepEqual(look(b), none); assert.deepEqual(has(b)['team-task'], ['t-mai: New']); assert.deepEqual(inCloud(hub)['team-task'], ['t-mai: New'], 'its own computer sends the rest back');
+  for (let turn = 0; turn < 2; turn++) { await a.close(); a = await start(0); } assert.deepEqual(look(a), none); assert.deepEqual(has(a)['team-task'], ['t-mai: New']); assert.deepEqual(look('cloud'), none);
+});
+
 // Nothing runs in the folder of files, and nothing asked for is left.
 const filesDone = async ({ cloud }) => { for (let turn = 0; turn < 3; turn++) { await cloud.files.running; await cloud.files.run(); } };
 

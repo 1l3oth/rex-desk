@@ -43,8 +43,8 @@ export function uploadedOf(pending) {
 
 const SCHEDULE_KINDS = ['schedmsg', 'schedgone'];
 const NOTE_KINDS = ['pin', 'agentnote', 'agentnotehist', 'memnote', 'memversion', 'memcheck'];
-// What each computer writes for itself about an agent's work: the copy here is always the right one.
-const DESK_KINDS = ['notice', 'team-task', 'team-report', 'movesend', 'delivery', 'wait'];
+// What each computer writes for itself about an agent's work. `node` says which computer wrote it, and only that one sends it back to the cloud.
+export const DESK_KINDS = new Set(['notice', 'team-task', 'team-report', 'movesend', 'delivery', 'wait']);
 const KEPT_KINDS = [...NOTE_KINDS, 'chatsplit', 'handover', ...DESK_KINDS];
 // A wait is saved under its key; its id is what it waits on.
 const nameOf = (kind, item) => (kind === 'wait' ? item.key : item.id);
@@ -249,12 +249,15 @@ export class TursoSync {
     });
     if (part === 'files') { this.files.comesBack('files'); void this.files.run?.(); }
   }
+  // Written by another computer for itself: the copy here can be old, like a report that was handed over there since.
+  theirs(kind, value) { return DESK_KINDS.has(kind) && Boolean(value.node) && value.node !== this.store.nodeId; }
   // own: the agent works on this computer. Another one only adds what the cloud does not have: its copies can be older.
   restoreAgent(agentId, { schedules = true, own = true } = {}) {
     if (!this.enabled) return { sent: 0 };
     let sent = 0;
     const runs = this.store.list('run').filter(run => run.specialistId === agentId || run.roomAgent === agentId), runIds = new Set(runs.map(run => run.id));
-    const send = (kind, item) => { this.record(kind, nameOf(kind, item), item, { add: !own }); sent += 1; };
+    // One without a computer's name is from an earlier version: then it goes by where the agent works.
+    const send = (kind, item) => { const desk = DESK_KINDS.has(kind); if (desk && (item.node ? this.theirs(kind, item) : !own)) return; this.record(kind, nameOf(kind, item), item, { add: !own && !desk }); sent += 1; };
     this.store.transaction(() => {
       for (const run of runs) { send('run', run); for (const row of this.store.db.prepare('SELECT * FROM events WHERE run_id=? ORDER BY sequence').all(run.id)) this.event(row); }
       for (const kind of ['chatcopy', 'peercmd', 'chatfile', ...KEPT_KINDS, ...(schedules ? SCHEDULE_KINDS : [])]) for (const item of this.store.list(kind)) if (this.store.agentsOf(kind, item).includes(agentId)) send(kind, item);
@@ -370,7 +373,7 @@ export class TursoSync {
   seed() {
     doing('cloud sync: uploading everything');
     this.store.transaction(() => {
-      for (const row of this.store.db.prepare('SELECT * FROM records').all()) this.record(row.kind, row.id, JSON.parse(row.value));
+      for (const row of this.store.db.prepare('SELECT * FROM records').all()) { const value = JSON.parse(row.value); if (!this.theirs(row.kind, value)) this.record(row.kind, row.id, value); }
       for (const row of this.store.db.prepare('SELECT * FROM events ORDER BY sequence').all()) this.event(row);
     });
   }
@@ -404,7 +407,7 @@ export class TursoSync {
       if (SCHEDULE_KINDS.includes(row.kind)) continue;
       const value = JSON.parse(row.value), agents = this.store.agentsOf(row.kind, value).filter(id => off.has(id)); if (!agents.length) continue;
       const own = agents.some(id => cards.has(id) && (cards.get(id).node || me) === me);
-      held.set(name, { row, agents: agents.filter(id => cards.has(id) || id.startsWith('project:')), v: String(value._v || ''), newest: other => DESK_KINDS.includes(row.kind) || (isShared(row.kind, row.id) ? String(value._v || '') >= String(other._v || '') : own) });
+      held.set(name, { row, agents: agents.filter(id => cards.has(id) || id.startsWith('project:')), v: String(value._v || ''), newest: other => DESK_KINDS.has(row.kind) ? !this.theirs(row.kind, value) : (isShared(row.kind, row.id) ? String(value._v || '') >= String(other._v || '') : own) });
     }
     return held;
   }
@@ -579,7 +582,7 @@ export class TursoSync {
     doing('cloud sync: checking the cloud copy');
     await this.flush();
     if (this.state !== 'connected') throw new Error('Turso is offline. Pending writes are safe in the local outbox.');
-    const local = this.store.db.prepare('SELECT kind,id,value FROM records ORDER BY kind,id').all().filter(row => !this.store.isPrivate(row.kind, JSON.parse(row.value)));
+    const local = this.store.db.prepare('SELECT kind,id,value FROM records ORDER BY kind,id').all().filter(row => { const value = JSON.parse(row.value); return !this.store.isPrivate(row.kind, value) && !this.theirs(row.kind, value); });
     const privateRuns = new Set(this.store.list('run').filter(run => this.store.isPrivate('run', run)).map(run => run.id));
     const localEvents = this.store.backupOff('chats') ? [] : this.store.db.prepare('SELECT sequence,run_id FROM events WHERE visible=1').all().filter(row => !privateRuns.has(row.run_id));
     const remoteKeys = new Set(); let kind = '', id = '';
