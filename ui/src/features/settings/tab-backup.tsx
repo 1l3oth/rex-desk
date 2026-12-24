@@ -3,7 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
 import { signOutPhone } from '../../lib/webpush';
-import { api, put, refresh, toast, useSettings, useSt } from './ctx';
+import { api, put, refresh, snapNow, toast, useSettings, useSt } from './ctx';
+import { nav } from '../../classic/open';
+import { Strong } from '../offer/bits';
+import { billDay, longDay, money, nextMonths, openClaim, priced } from '../offer/offer';
+import '../../styles/offer.css';
 import { Panel, Svg, Tip } from './bits';
 
 const TICK = <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -24,6 +28,25 @@ const BACKUP_PARTS = (): [string, string, string][] => [
 const OFFER = { full: { month: 6.99, year: 69 }, launch: { month: 4.89, year: 48 }, codePct: 15 };
 const usd = (value: number) => `$${value.toFixed(2).replace(/\.00$/, '')}`;
 const day = (value: string | number) => new Date(value).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// The first month of the offer: what was paid, the next bill and its day, and the next step.
+const DAY = 86_400_000;
+const inFirstMonth = (offer: any, space: any) => offer?.state === 'paid' && space?.status !== 'past_due' && Boolean(space?.renews) && Date.parse(space.renews) - Date.parse(offer.paidAt) < 32 * DAY;
+async function connectPhone() {
+  if (snapNow().phones && !snapNow().phones.enabled) await api('/phone-relay', { method: 'POST', data: { action: 'enable', on: true } });
+  await refresh(); nav.open?.('devices');
+}
+function FullPower() {
+  return <div className="pl-done" role="status">{TICK}<span><b>{t('Full power is on')}</b><small>{t('Next step: open your desk on your phone.')}</small></span><button type="button" className="btn primary" onClick={() => void connectPhone().catch((error: Error) => toast(error.message, true))}>{t('Connect my phone')}</button></div>;
+}
+function FirstMonth({ offer, space, busy, manage }: { offer: any; space: any; busy: boolean; manage: () => void }) {
+  const today = new Date(offer.paidAt).toDateString() === new Date().toDateString(), ends = space.endsAtPeriodEnd;
+  return <div className="pl-card ofr-plan"><div className="pl-head"><b>{t('Rex Desk Plus')}</b><span className={`pl-badge pl-${ends ? 'warn' : 'good'}`}>{ends ? t('Cancelled') : t('Active')}</span></div>
+    <dl className="ofr-bill"><div><dt>{today ? t('Paid today') : t`Paid ${longDay(offer.paidAt)}`}</dt><dd>{money(offer.paid)}</dd></div>
+      {ends ? null : <div><dt>{t`Next bill, ${billDay(space.renews)}`}</dt><dd>{money(space.nextAmount ?? space.amount)}</dd></div>}</dl>
+    <div className="pl-actions"><button type="button" className="btn" disabled={busy} onClick={manage}>{t('Manage billing')}</button></div>
+    <p className="pl-fine">{ends ? t`Rex Desk Plus ends on ${billDay(space.renews)}. Everything stays on your computer.` : t`Cancel there any time. Plus then works until ${billDay(space.renews, false)}, and you pay nothing more.`}</p></div>;
+}
 
 function usePlan(billing: any, database: any) {
   const client = useQueryClient();
@@ -48,6 +71,7 @@ function usePlan(billing: any, database: any) {
     } catch (error) { toast((error as Error).message, true); }
     finally { put({ billingBusy: false }); }
   };
+  const again = async () => { put({ billingBusy: true }); const data = await reload(); if (data) client.setQueryData(['billing'], data); put({ billingBusy: false }); };
   const pack = async () => {
     if (!await askConfirm(t('Add 5 GB of cloud space for $1 a month ($10 a year on a yearly plan)? It is charged to the card your plan uses.'))) return;
     put({ billingBusy: true });
@@ -58,11 +82,15 @@ function usePlan(billing: any, database: any) {
   if (!billing) return null;
   const list = (items: string[]) => <ul className="pl-feat">{items.map(item => <li key={item}>{TICK}<span>{item}</span></li>)}</ul>;
   if (!billing.signedIn) return <div className="pl-card"><div className="pl-head"><b>{t('Your plan')}</b></div><p className="pl-sub">{t('Sign in with your Rex Desk account to see your plan, get Rex Desk Plus or add space.')}</p><button type="button" className="btn primary" disabled={busy} onClick={() => void signIn()}>{t('Sign in with Rex Desk')}</button></div>;
-  const space = billing.space || database.space; if (!space) return null;
+  const space = billing.space || database.space;
+  // The account service is out of reach: said here, never an empty page.
+  if (!space) return billing.error ? <div className="pl-card"><div className="pl-head"><b>{t('Your plan')}</b></div><p className="pl-sub" role="status">{t(billing.error)}</p><div className="pl-actions"><button type="button" className="btn primary" disabled={busy} onClick={() => void again()}>{t('Try again')}</button></div></div> : null;
   if (!space.paid) {
     const yearly = billingCycle === 'year', offer = yearly ? 'year' : 'month', prices = space.offer || OFFER;
     const launch = prices.launch[offer], withCode = Math.round(launch * (100 - prices.codePct)) / 100, saving = Math.round((1 - prices.launch.year / (prices.launch.month * 12)) * 100);
+    const deal = priced(billing.offer);
     return <>
+      {deal?.state === 'open' && !billingWaiting ? <div className="pl-done ofr-row"><span><b><Strong text={t`First month ${money(deal.first)}.`} price={money(deal.first)} /></b><small>{nextMonths(deal).join(': ')}</small></span><button type="button" className="btn primary" onClick={openClaim}>{t`Unlock full power for ${money(deal.first)}`}</button></div> : null}
       {billingWaiting ? <div className="pl-wait" role="status"><span className="pl-spin" aria-hidden="true"></span><span><b>{t('Waiting for your payment')}</b><small>{t('Finish paying on the Stripe page in your browser. Rex Desk Plus turns on here by itself.')}</small></span><button type="button" className="btn small" disabled={busy} onClick={() => void pay(offer)}>{t('Open the payment page again')}</button></div> : null}
       <div className="pl-cycle" role="radiogroup" aria-label={t('Billing period')}><button type="button" role="radio" aria-checked={!yearly} className={yearly ? '' : 'on'} onClick={() => put({ billingCycle: 'month' })}>{t('Monthly')}</button><button type="button" role="radio" aria-checked={yearly} className={yearly ? 'on' : ''} onClick={() => put({ billingCycle: 'year' })}>{t('Yearly')}{saving > 0 ? <span className="pl-save">{t`Save ${saving}%`}</span> : null}</button></div>
       <div className="pl-grid">
@@ -85,24 +113,25 @@ function usePlan(billing: any, database: any) {
     : space.endsAtPeriodEnd ? (date ? t`Rex Desk Plus ends on ${date}. Everything stays on your computer.` : '')
       : date && amount ? t`Next payment ${`$${amount}`} on ${date}` : '';
   const db = space.database?.limit ? { share: Math.min(1, space.database.used / space.database.limit), mb: (bytes: number) => Math.round(bytes / 1024 ** 2) } : null;
-  const manage = () => void pay();
+  const manage = () => void pay(), first = inFirstMonth(billing.offer, space);
   return <>
-    {billingJustPaid ? <div className="pl-done" role="status">{TICK}<span><b>{t('You are on Rex Desk Plus')}</b><small>{t('Thank you. Your desk is backing up to the cloud now.')}</small></span></div> : null}
+    {first && Date.now() - Date.parse(billing.offer.paidAt) < DAY ? <FullPower /> : billingJustPaid ? <div className="pl-done" role="status">{TICK}<span><b>{t('You are on Rex Desk Plus')}</b><small>{t('Thank you. Your desk is backing up to the cloud now.')}</small></span></div> : null}
+    {first ? <FirstMonth offer={billing.offer} space={space} busy={busy} manage={manage} /> : null}
     <div className={`pl-card pl-current${share >= 0.95 ? ' full' : share >= 0.8 ? ' high' : ''}`}>
-      <div className="pl-head"><b>{t('Rex Desk Plus')}</b><span className={`pl-badge pl-${status[1]}`}>{status[0]}</span></div>
+      {first ? <div className="pl-head"><b>{t('Cloud space')}</b></div> : <><div className="pl-head"><b>{t('Rex Desk Plus')}</b><span className={`pl-badge pl-${status[1]}`}>{status[0]}</span></div>
       <p className="pl-price"><b>{space.interval ? usd(Math.max(0, total - packCost)) : '$0'}</b><small>{space.interval ? (yearly ? t('a year') : t('a month')) : t('given by Rex Desk')}</small></p>
-      {next ? <p className="pl-sub">{next}</p> : null}
+      {next ? <p className="pl-sub">{next}</p> : null}</>}
       <div className="pl-usage"><div className="pl-usage-row"><span>{t('Pictures and files')}</span><span>{t`${gb(files.used || 0)} of ${gb(files.limit || 0)} GB`}</span></div><progress className="pl-meter" max="100" value={Math.max(1, Math.round(share * 100))} aria-label={t('Cloud space used')}></progress>
         {db ? <><div className="pl-usage-row pl-usage-db"><span>{t('Chats and settings')}</span><span>{t`${db.mb(space.database.used)} of ${db.mb(space.database.limit)} MB`}</span></div><progress className={`pl-meter${db.share >= 0.8 ? ' pl-meter-high' : ''}`} max="100" value={Math.max(1, Math.round(db.share * 100))} aria-label={t('Database space used')}></progress></> : null}
         {space.database?.limit && space.database.used > space.database.limit ? <small className="pl-sub" role="status">{t('Your chats and settings take more cloud space than your plan has. Everything stays on this computer, but the cloud may be slow or stop taking new changes. To make room, choose how long to keep chat history in Settings, Storage.')}</small> : null}
         {space.packs ? <small className="pl-sub">{t`Includes ${space.packs * 5} GB of extra space`}</small> : null}
         {share >= 0.95 ? <small className="pl-sub">{t('Almost full. Chats and changes keep syncing; new files wait on this computer until there is room.')}</small> : null}</div>
-      <div className="pl-actions"><button type="button" className={`btn${share >= 0.8 ? ' primary' : ''}`} disabled={busy} onClick={() => void pack()}>{t('Add 5 GB')}</button><button type="button" className="btn" disabled={busy} onClick={manage}>{yearly ? t('Switch to monthly') : t('Switch to yearly')}</button><button type="button" className="btn" disabled={busy} onClick={manage}>{t('Manage billing')}</button></div>
+      <div className="pl-actions"><button type="button" className={`btn${share >= 0.8 ? ' primary' : ''}`} disabled={busy} onClick={() => void pack()}>{t('Add 5 GB')}</button>{first ? null : <><button type="button" className="btn" disabled={busy} onClick={manage}>{yearly ? t('Switch to monthly') : t('Switch to yearly')}</button><button type="button" className="btn" disabled={busy} onClick={manage}>{t('Manage billing')}</button></>}</div>
     </div>
     <div className="pl-card"><div className="pl-head"><b>{t('Payment method')}</b><button type="button" className="btn small" disabled={busy} onClick={manage}>{t('Change')}</button></div>
       <p className="pl-sub">{billing.card ? <><b className="pl-cardname">{String(billing.card.brand || '').replace(/^./, (ch: string) => ch.toUpperCase())} •••• {String(billing.card.last4 || '').replace(/\D/g, '')}</b> · {t`expires ${String(billing.card.expMonth).padStart(2, '0')}/${billing.card.expYear}`}</> : t('Kept by Stripe. Change it in Manage billing.')}</p></div>
     <div className="pl-card"><div className="pl-head"><b>{t('Billing history')}</b></div>
-      {(billing.invoices || []).length ? <ul className="pl-bills">{billing.invoices.map((item: any, index: number) => <li key={index}><span>{day(item.date)}</span><span>{'$' + Number(item.amount).toFixed(2)}</span><span className={`pl-badge pl-${item.status === 'paid' ? 'good' : item.status === 'open' ? 'warn' : 'bad'}`}>{item.status === 'paid' ? t('Paid') : item.status === 'open' ? t('Due') : t('Not paid')}</span>{item.url ? <a href={item.url} target="_blank" rel="noopener">{t('Receipt')}</a> : <span></span>}</li>)}</ul> : <p className="pl-sub">{t('No payments yet.')}</p>}</div>
+      {(billing.invoices || []).length ? <ul className="pl-bills">{billing.invoices.map((item: any, index: number) => <li key={index}><span>{day(item.date)}</span><span>{'$' + Number(item.amount).toFixed(2)}</span><span className={`pl-badge pl-${item.status === 'paid' ? 'good' : item.status === 'open' ? 'warn' : 'bad'}`}>{item.status === 'paid' ? t('Paid') : item.status === 'open' ? t('Due') : t('Not paid')}</span>{item.url ? <a href={item.url} target="_blank" rel="noopener">{t('Receipt')}</a> : <span></span>}</li>)}</ul> : <p className="pl-sub">{space.interval ? t('Your payment shows up here in a few minutes.') : t('No payments yet.')}</p>}</div>
   </>;
 }
 
@@ -162,12 +191,14 @@ export default function Backup() {
   };
   const said = (hosted ? { connected: t('Backed up with your Rex Desk account.'), syncing: t('Uploading your backup…'), connecting: t('Connecting to your backup…'), offline: t('Your backup is offline; changes wait and upload later.'), error: t('Your backup needs attention.') } : { connected: t('Copied to your Turso database.'), syncing: t('Uploading to Turso…'), connecting: t('Connecting to Turso…'), offline: t('Turso is offline; changes wait and upload later.'), error: t('Turso needs attention.') } as Record<string, string>)[database.state as 'connected'] || t('Kept on this computer only.');
   const parts = database.parts || {};
+  // The plan is not known and there is no backup to speak of: the card above says what is wrong.
+  const away = Boolean(billing?.signedIn && billing.error && !billing.space && !database.space && !database.configured);
   return (
     <Panel>
       <h2>{t('Account and backup')}</h2>
       <Tip id="backup" text={t('Sign in with your Rex Desk account to back up, and your agents and chats follow you to your other computers.')} />
       {billing?.signedIn ? plan : null}
-      <p>{said}{database.pending ? t` ${Number(database.pending)} changes waiting.` : ''}</p>
+      {away ? null : <p>{said}{database.pending ? t` ${Number(database.pending)} changes waiting.` : ''}</p>}
       {database.still ? <p className="error-text" role="status">{t`Nothing has gone up for ${Number(database.still)} minutes. Your changes are safe on this computer, and Rex Desk keeps trying by itself.`}</p> : null}
       {database.stuck ? <p className="muted" role="status">{t`${Number(database.stuck)} of them did not go through several times. They are kept on this computer and tried again later; everything else keeps uploading.`}</p> : null}
       {account ? <div className="st-account st-cloud-account"><span className="si-avatar">{(account.name || account.email || '?')[0].toUpperCase()}</span><span><b>{account.name || account.email}</b><small>{hosted ? t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. This computer renews its backup key by itself.` : t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. Signed in, but the backup uses another database.`}</small></span><button type="button" className="btn small" onClick={signOut}>{t('Sign out')}</button></div> : null}

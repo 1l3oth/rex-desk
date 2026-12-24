@@ -20,6 +20,7 @@ import { toggleNotices } from '../components/notices';
 import { openMoreSheet } from '../components/more-sheet';
 import { PhoneListCard } from '../components/webpush';
 import { ComputerChip } from '../components/computer-chip';
+import { OfferCard } from '../features/offer/side-card';
 import { detach, useDetached } from '../lib/detach';
 import { isMac } from '../lib/keyboard';
 
@@ -302,7 +303,7 @@ export function Rail() {
             {agentList.away.length ? <>{subhead('agents-away', t('On other computers'), agentList.away.length, true)}{folded('agents-away') ? null : <div className="drag-list away" data-list="agents">{agentList.away.map(agent => row('agents', agent, agentRow(agent), false, shownAs(agent)))}</div>}</> : null}
           </> : <p className="rail-empty">{t('No agents yet.')}</p>}
         </>)}
-      </div>{phoneTabs}
+      </div>{phoneTabs}<OfferCard />
       <div className="rail-tools" role="toolbar" aria-label={t('Tools')}>
         <button type="button" className="tool" onClick={() => open('playbooks')} title={tip('playbooks', t('Playbooks: the steps each kind of task goes through'))} aria-label={t('Playbooks')}><span className="av sm icon">{SVG.tasks}</span></button>
         <button type="button" className="tool" onClick={() => open('monitor')} title={tip('monitor', t('Memory and what uses it'))} aria-label={t('Memory')}><span className="av sm icon">{SVG.monitor}</span></button>

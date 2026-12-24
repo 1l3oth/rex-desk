@@ -297,6 +297,12 @@ From a screenshot to the feature and its code, without searching.
 
 ## Computer
 
+### The first month offer (`offer`)
+- **Words on screen:** "Use Rex Desk like its creator.", "Unlock full power for $1", "Rex Agent waited 3 hours for your OK.", "Show me how", "Full power is on", "Connect my phone".
+- **UI:** `ui/src/features/offer/claim.tsx` the window, `ui/src/features/offer/side-card.tsx` the card in the side list, `ui/src/features/offer/offer.ts` what the account service says and who waited, `ui/src/features/offer/bits.tsx`, looks in `ui/src/styles/offer.css`; the page after paying is in `ui/src/features/settings/tab-backup.tsx`, the row on Devices in `ui/src/features/pages/devices.tsx`.
+- **Server:** `/api/billing/offer`, `/api/billing/offer/close` in `src/server.js`; the rules and the prices are in `rex-desk-api`.
+- **Tests:** `test/first-month-offer.test.js`.
+
 ### Devices (`devices`)
 - **Words on screen:** "Computers", "Phone", "Checking Tailscale…", "Make https address", "Get Tailscale", "Approve only if the phone shows this same code."
 - **UI:** `ui/src/features/pages/devices.tsx`, `ui/src/features/pages/name-computer.ts`, `ui/src/lib/computers.ts` (the pictures).
@@ -357,6 +363,6 @@ Each tab, its words and files:
 | Agents | "Shadow Clone", "Clones per agent", "Let agents act on their own", "Show task progress at the top" | `ui/src/features/settings/tab-agents.tsx` | `test/shadow-clone-slots.test.js` |
 | Projects | "Test sign-ins", "Work folder", "Branch names start with", "No projects yet." | `ui/src/features/settings/tab-projects.tsx` | `src/github.js`, `src/project-rules.js`, `test/project-rules.test.js`, `test/cloud-out.test.js` |
 | Connectors | "Task trackers", "Add connector", "MCP sign-ins", "Orbit account" | `ui/src/features/settings/tab-connectors.tsx` | `src/connectors.js`, `src/connector-catalog.js`, `src/mcp-signin.js`, `src/orbit.js`, `test/connectors.test.js` |
-| Backup | "Back up with your Rex Desk account", "Turn on cloud backup", "Sign out everywhere", "Manage billing" | `ui/src/features/settings/tab-backup.tsx` | `src/turso.js`, `test/sign-out-everywhere.test.js` |
+| Backup | "Back up with your Rex Desk account", "Turn on cloud backup", "Sign out everywhere", "Manage billing" | `ui/src/features/settings/tab-backup.tsx`, `ui/src/features/offer/claim.tsx` | `test/first-month-offer.test.js`, `src/turso.js`, `test/sign-out-everywhere.test.js` |
 | Storage | "Keep chat history", "Find duplicates", "What takes the space", "Clean up", "Copied notes in memory", "Rex Desk folders" | `ui/src/features/settings/tab-storage.tsx`, `ui/src/features/settings/vault-copies.tsx` | `src/storage.js`, `src/folders.js`, `src/vault-copies.js`, `test/storage.test.js`, `test/vault-copies-card.test.js` |
 | About | "Check for updates", "Install and restart", "Up to date.", "Development copy" | `ui/src/features/settings/tab-about.tsx` | `src/about.js`, `test/about.test.js` |
