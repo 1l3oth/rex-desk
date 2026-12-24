@@ -326,7 +326,8 @@ export class Store extends EventEmitter {
     if (kind === 'interaction' || kind === 'artifact' || kind === 'wait') { const run = value.runId && this.get('run', value.runId); return [...(run ? this.agentsOf('run', run) : value.runId ? this.deletedRun(value.runId) : []), value.babysit?.agent].filter(Boolean); }
     return [];
   }
-  isPrivate(kind, value) {
+  // gone: false leaves out agents that were removed: what is left of them is cleared as for any other agent.
+  isPrivate(kind, value, { gone = true } = {}) {
     if (!value) return false;
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // unwritten names the chat files that are not on the disk of this computer yet.
@@ -336,7 +337,7 @@ export class Store extends EventEmitter {
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     // Rex Agent's own notes stay on this computer; its linked memory follows the person to every computer.
     if ((kind === 'agentnote' || kind === 'agentnotehist') && value.agentId === 'main') return true;
-    return this.agentsOf(kind, value).some(id => this.privateAgent(id));
+    return this.agentsOf(kind, value).some(id => this.privateAgent(id) && (gone || id.startsWith('project:') || Boolean(this.get('specialist', id))));
   }
   async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }
   noteWrite(kind, key) {

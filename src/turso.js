@@ -490,9 +490,9 @@ export class TursoSync {
       const back = [...local.values()].filter(row => SCHEDULE_KINDS.includes(row.kind) && !remoteKeys.has(key(row.kind, row.id)) && kept.has(JSON.parse(row.value).agentId));
       const taken = new Set([...local.values(), ...remote].filter(row => row.kind === 'schedgone').map(row => row.id)), stay = new Set(back.filter(row => row.kind === 'schedgone' || !taken.has(row.id)));
       for (const [name, { row, agents, v }] of held) if (!remoteKeys.has(name) && agents.length && !removed(name, v)) stay.add(row);
-      const gone = [...local.values()].filter(row => dead(row) || !own(row) && !stay.has(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
+      const gone = [...local.values()].filter(row => dead(row) || !own(row) && !stay.has(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value), { gone: false }));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
-      for (const row of gone) { if (row.kind === 'specialist') this.store.keepOut(row.id); drop.run(row.kind, row.id); }
+      for (const row of gone) { if (row.kind === 'specialist') this.store.keepOut(row.id); else if (row.kind === 'run') for (const id of this.store.agentsOf('run', JSON.parse(row.value))) this.store.keepOut(id, row.id); drop.run(row.kind, row.id); }
       this.store.privateAgents = null;
       for (const row of stay) if (SCHEDULE_KINDS.includes(row.kind)) this.record(row.kind, row.id, JSON.parse(row.value));
       for (const row of left) this.remove(row.kind, row.id, removals.get(key(row.kind, row.id)));

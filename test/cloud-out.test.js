@@ -169,8 +169,11 @@ for (const way of ['the delete button', 'a clone that is done', 'a clone that is
 
 test('an agent that another computer deleted while this one was off stays out here too', async t => {
   let { a, b, start } = await two(t); b.rules.set('shop', { noCloud: true }); await b.rules.notesOut(); await b.cloud.flush(); await a.close(); a = await start(0);
+  a.store.put('run', 'run-a', { id: 'run-a', specialistId: 'mai', role: 'specialist', state: 'finished' });
   a.store.delete('cloudkept', 'mai'); await a.close(); b.desk.specialists.remove('mai'); await b.cloud.flush(); a = await start(0);
   assert.equal(a.store.get('specialist', 'mai'), undefined); assert.equal(a.cloud.files.kept('memory/agents/home/mai/'), true);
+  // Its chats are cleared at the next start, and their pictures still stay out.
+  await a.close(); a = await start(0); assert.equal(a.store.get('run', 'run-a'), undefined); assert.equal(a.cloud.files.kept('data/artifacts/run-a/'), true); assert.equal(a.cloud.files.kept('memory/agents/home/mai/'), true);
 });
 
 test('taking a project out leaves newer Babysit settings in the cloud as they are', async t => {
