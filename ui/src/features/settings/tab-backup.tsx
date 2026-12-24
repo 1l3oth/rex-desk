@@ -84,7 +84,7 @@ function usePlan(billing: any, database: any) {
   if (!billing.signedIn) return <div className="pl-card"><div className="pl-head"><b>{t('Your plan')}</b></div><p className="pl-sub">{t('Sign in with your Rex Desk account to see your plan, get Rex Desk Plus or add space.')}</p><button type="button" className="btn primary" disabled={busy} onClick={() => void signIn()}>{t('Sign in with Rex Desk')}</button></div>;
   const space = billing.space || database.space;
   // The account service is out of reach: said here, never an empty page.
-  if (!space) return billing.error ? <div className="pl-card"><div className="pl-head"><b>{t('Your plan')}</b></div><p className="pl-sub" role="status">{t(billing.error)}</p><button type="button" className="btn primary" disabled={busy} onClick={() => void again()}>{t('Try again')}</button></div> : null;
+  if (!space) return billing.error ? <div className="pl-card"><div className="pl-head"><b>{t('Your plan')}</b></div><p className="pl-sub" role="status">{t(billing.error)}</p><div className="pl-actions"><button type="button" className="btn primary" disabled={busy} onClick={() => void again()}>{t('Try again')}</button></div></div> : null;
   if (!space.paid) {
     const yearly = billingCycle === 'year', offer = yearly ? 'year' : 'month', prices = space.offer || OFFER;
     const launch = prices.launch[offer], withCode = Math.round(launch * (100 - prices.codePct)) / 100, saving = Math.round((1 - prices.launch.year / (prices.launch.month * 12)) * 100);

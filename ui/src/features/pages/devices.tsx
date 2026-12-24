@@ -6,7 +6,7 @@ import { useComputers } from '../../lib/computers';
 import { Stage } from '../../classic/stage';
 import { useClassicOpen } from '../../classic/open';
 import { api, refresh, snapNow, toast } from '../settings/ctx';
-import { money, openClaim, priced, useBilling } from '../offer/offer';
+import { again, money, openClaim, priced, useBilling, useClaim } from '../offer/offer';
 
 const Laptop = () => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>;
 const Phone = () => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></svg>;
@@ -48,7 +48,8 @@ function Relay({ relay }: { relay: any }) {
   const state = ({ online: ['good', t('Connected. Open the link below on your phone.')], connecting: ['warn', t('Connecting')], offline: ['warn', relay.problem?.reason === 'unreachable' ? t('Cannot reach the Rex Desk server, trying again') : relay.problem?.detail ? t`Could not connect (${relay.problem.detail}), trying again` : t('Not reachable, trying again')], 'signed-out': ['off', t('Sign in to your Rex Desk account first')], 'not-paid': ['off', t('Your plan does not include this. Upgrade on rexdesk.app.')], replaced: ['off', t('Rex Desk on another computer took over this connection')] } as Record<string, string[]>)[relay.state];
   const link = 'https://web.rexdesk.app', open = useClassicOpen(), billing = useBilling(), offer = priced(billing?.offer), space = billing?.space;
   const free = Boolean(billing?.signedIn && space && !space.paid && relay.state !== 'online'), full = offer?.state === 'full', month = offer?.month ?? space?.offer?.launch.month;
-  const buy = !free || full ? null : offer?.state === 'open' ? <button type="button" className="btn primary dv-buy" onClick={openClaim}>{t`Unlock full power for ${money(offer.first)}`}</button>
+  const asking = useClaim(state => state.busy);
+  const buy = !free ? null : full ? <button type="button" className="btn dv-buy" disabled={asking} onClick={() => void again()}>{t('Try again')}</button> : offer?.state === 'open' ? <button type="button" className="btn primary dv-buy" onClick={openClaim}>{t`Unlock full power for ${money(offer.first)}`}</button>
     : <button type="button" className="btn primary dv-buy" onClick={() => open('settings', 'plan')}>{month ? t`Get Plus for ${money(month)} a month` : t('Get Rex Desk Plus')}</button>;
   const when = (value: string) => new Date(value).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
   return <section className="dv-group dv-relay"><h2>{t('Phone')}</h2><ul className="dv-list">

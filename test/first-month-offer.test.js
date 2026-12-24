@@ -98,7 +98,7 @@ test('a refused claim says why and that nothing was charged; full and used show 
     await box.getByRole('button', { name: 'Unlock full power for $1' }).click();
     await box.getByText('Waiting for your payment').waitFor(); where.service.end('card');
     await box.getByText('This card already had its $1 month').waitFor({ timeout: 45000 });
-    assert.match(await box.innerText(), /Nothing was charged\. You can get Plus for \$4\.89 a month\./);
+    assert.match(await box.innerText(), /Nothing was charged\.\s+You can get Plus for \$4\.89 a month\./);
     assert.ok(await box.getByRole('button', { name: 'Get Plus for $4.89 a month' }).isVisible());
     where.service.offer = { ...where.service.offer, state: 'full', last: null }; where.service.refuse = { status: 503, code: 'full', message: 'Rex Desk Plus is full right now. Nothing was charged. Try again tomorrow.' };
     await box.getByRole('button', { name: 'Unlock full power for $1' }).click();
@@ -117,7 +117,7 @@ test('nothing leaves the person stuck: switched off, full, no answer, bank says 
     await page.getByRole('button', { name: 'Unlock full power for $1' }).click({ timeout: 30000 });
     const refuse = (status, code) => { service.refuse = { status, code, message: 'words of the service' }; };
     refuse(502, 'stripe_error'); await go.click(); await box.getByText('That did not work').waitFor();
-    assert.match(await pay.innerText(), /Nothing was charged\. Try again in a minute\./); assert.doesNotMatch(await pay.innerText(), /words of the service/);
+    assert.match(await pay.innerText(), /Nothing was charged\.\s+Try again in a minute\./); assert.doesNotMatch(await pay.innerText(), /words of the service/);
     service.refuse = null; await go.click(); await box.getByText('Waiting for your payment').waitFor();
     service.offer = { ...fresh, last: { state: 'charging', reason: '', at: service.at } };
     await box.getByText('Your card is being checked.').waitFor({ timeout: 45000 }); assert.doesNotMatch(await pay.innerText(), /Nothing was charged|Finish paying/);
@@ -127,7 +127,7 @@ test('nothing leaves the person stuck: switched off, full, no answer, bank says 
     service.offer = { ...fresh, state: 'full', last: null }; refuse(503, 'full'); await go.click(); await box.getByText('Rex Desk Plus is full right now').waitFor();
     service.refuse = null; service.offer = fresh; await post(where, '/billing/offer/close'); service.offer = fresh; await button('Try again').click(); await go.waitFor();
     service.offer = { state: 'off' }; refuse(409, 'offer_off'); await go.click(); await box.getByText('The $1 month has ended').waitFor();
-    assert.match(await pay.innerText(), /Nothing was charged\. You can get Plus for \$4\.89 a month\./); assert.equal(await box.getByText('Pay today').count(), 0);
+    assert.match(await pay.innerText(), /Nothing was charged\.\s+You can get Plus for \$4\.89 a month\./); assert.equal(await box.getByText('Pay today').count(), 0);
     await normal.click(); await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
   } finally { await seen?.close(); await where.close(); }
 });
@@ -191,7 +191,11 @@ for (const lang of ['en', 'km', 'ko']) test(`on a phone no line of the offer hol
     await page.locator('.dv-buy').waitFor({ timeout: 30000 }); await page.evaluate(() => document.fonts.ready);
     await look(page, '[data-feature="devices"]', 'Devices');
     await page.locator('.dv-buy').click(); await page.locator('.ofr-go').waitFor(); await look(page, '.ofr', 'the claim window');
-    await page.locator('.ofr-go').click(); await page.locator('.ofr-wait').waitFor(); await look(page, '.ofr', 'waiting'); where.service.pay();
+    await page.locator('.ofr-go').click(); await page.locator('.ofr-wait').waitFor(); await look(page, '.ofr', 'waiting');
+    where.service.end('card'); await page.locator('.ofr-said').waitFor({ timeout: 45000 }); await look(page, '.ofr', 'card used');
+    await page.setViewportSize({ width: 375, height: 844 });
+    assert.deepEqual(await page.locator('.ofr-said span').evaluateAll(lines => lines.map(line => { const range = document.createRange(); range.selectNodeContents(line); return new Set([...range.getClientRects()].map(box => Math.round(box.bottom / 8))).size; })), [1, 1], 'each sentence on its own line');
+    await page.locator('.ofr-pay .ctl:not(.main)').click(); await page.locator('.ofr-wait').waitFor(); where.service.pay();
     await page.locator('.ofr-bill').waitFor({ timeout: 45000 }); await look(page, '.settings-pop :is(.pl-done, .pl-card, .st-cloud-account)', 'after paying');
   } finally { await seen?.close(); release(); await where.close(); }
 });
@@ -253,6 +257,10 @@ test('Devices: the $1 button stands in place of the switch, the normal price for
     where.service.offer = { ...where.service.offer, state: 'used' }; await post(where, '/billing/offer/close'); where.service.offer.state = 'used'; await reload();
     await row.getByRole('button', { name: 'Get Plus for $4.89 a month' }).click();
     await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
+    where.service.offer = { ...where.service.offer, state: 'full' }; await post(where, '/billing/offer/close'); where.service.offer.state = 'full'; await page.goto('about:blank'); await page.goto(`${where.base}/#/devices`);
+    await row.getByText('Rex Desk Plus is full right now').waitFor(); assert.equal(await row.getByRole('button', { name: /\$/ }).count(), 0);
+    where.service.offer.state = 'open'; await post(where, '/billing/offer/close'); where.service.offer.state = 'open';
+    await row.getByRole('button', { name: 'Try again' }).click(); await row.getByRole('button', { name: 'Unlock full power for $1' }).waitFor();
     where.service.pay(); await post(where, '/billing/offer/close'); where.service.pay(); await page.goto('about:blank'); await page.goto(`${where.base}/#/devices`);
     await row.locator('input[data-action="dev-phone-relay"]').waitFor({ state: 'attached' });
     assert.equal(await row.getByRole('button').count(), 0);

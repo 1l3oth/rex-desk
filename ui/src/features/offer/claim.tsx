@@ -29,7 +29,8 @@ function why(reason: string, first: string, month: string): [string, string] {
     default: return [t('That did not work'), t('Nothing was charged. Try again in a minute.')];
   }
 }
-const Said = ({ words: [title, text] }: { words: [string, string] }) => <div className="ofr-said" role="status"><b>{title}</b><span>{text}</span></div>;
+// One sentence to a line, so no line ends inside a price or a word.
+const Said = ({ words: [title, text] }: { words: [string, string] }) => <div className="ofr-said" role="status"><b>{title}</b>{text.split(/(?<=[.។]) +/).map(line => <span key={line}>{line}</span>)}</div>;
 
 function Pay({ offer }: { offer: Shown }) {
   const { at, url, busy, error } = useClaim(), [from, pays] = nextMonths(offer);
