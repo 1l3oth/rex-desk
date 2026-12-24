@@ -129,7 +129,7 @@ test('a phone through the relay waits for its 6-digit code to be approved on the
     const off = await ask('/');
     assert.equal(off.status, 503);
     assert.match(off.text, /Phone link is off on /);
-    assert.match(off.text, /action="\/__app\/leave"/, 'a button opens the picker to choose another computer');
+    assert.match(off.text, /action="\/__rd\/"/, 'a button opens the picker to choose another computer');
     app.desk.phoneRelay.save({ enabled: true });
     const waiting = await ask('/');
     const code = /(\d{3}) (\d{3})/.exec(waiting.text)?.slice(1).join('');
