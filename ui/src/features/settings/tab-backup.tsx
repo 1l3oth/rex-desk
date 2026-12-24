@@ -191,12 +191,14 @@ export default function Backup() {
   };
   const said = (hosted ? { connected: t('Backed up with your Rex Desk account.'), syncing: t('Uploading your backup…'), connecting: t('Connecting to your backup…'), offline: t('Your backup is offline; changes wait and upload later.'), error: t('Your backup needs attention.') } : { connected: t('Copied to your Turso database.'), syncing: t('Uploading to Turso…'), connecting: t('Connecting to Turso…'), offline: t('Turso is offline; changes wait and upload later.'), error: t('Turso needs attention.') } as Record<string, string>)[database.state as 'connected'] || t('Kept on this computer only.');
   const parts = database.parts || {};
+  // The plan is not known and there is no backup to speak of: the card above says what is wrong.
+  const away = Boolean(billing?.signedIn && billing.error && !billing.space && !database.space && !database.configured);
   return (
     <Panel>
       <h2>{t('Account and backup')}</h2>
       <Tip id="backup" text={t('Sign in with your Rex Desk account to back up, and your agents and chats follow you to your other computers.')} />
       {billing?.signedIn ? plan : null}
-      <p>{said}{database.pending ? t` ${Number(database.pending)} changes waiting.` : ''}</p>
+      {away ? null : <p>{said}{database.pending ? t` ${Number(database.pending)} changes waiting.` : ''}</p>}
       {database.still ? <p className="error-text" role="status">{t`Nothing has gone up for ${Number(database.still)} minutes. Your changes are safe on this computer, and Rex Desk keeps trying by itself.`}</p> : null}
       {database.stuck ? <p className="muted" role="status">{t`${Number(database.stuck)} of them did not go through several times. They are kept on this computer and tried again later; everything else keeps uploading.`}</p> : null}
       {account ? <div className="st-account st-cloud-account"><span className="si-avatar">{(account.name || account.email || '?')[0].toUpperCase()}</span><span><b>{account.name || account.email}</b><small>{hosted ? t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. This computer renews its backup key by itself.` : t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. Signed in, but the backup uses another database.`}</small></span><button type="button" className="btn small" onClick={signOut}>{t('Sign out')}</button></div> : null}

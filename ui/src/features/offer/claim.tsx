@@ -29,23 +29,31 @@ function why(reason: string, first: string, month: string): [string, string] {
     default: return [t('That did not work'), t('Nothing was charged. Try again in a minute.')];
   }
 }
+const lines = (text: string) => text.split(/(?<=[.។]) +/);
 // One sentence to a line, so no line ends inside a price or a word.
-const Said = ({ words: [title, text] }: { words: [string, string] }) => <div className="ofr-said" role="status"><b>{title}</b>{text.split(/(?<=[.។]) +/).map(line => <span key={line}>{line}</span>)}</div>;
+const Said = ({ words: [title, text] }: { words: [string, string] }) => <div className="ofr-said" role="status"><b>{title}</b>{lines(text).map(line => <span key={line}>{line}</span>)}</div>;
 
-function Pay({ offer }: { offer: Shown }) {
-  const { at, url, busy, error } = useClaim(), [from, pays] = nextMonths(offer);
-  const first = money(offer.first), month = money(offer.month), open = offer.state === 'open';
+// Where the claim stands. deal: the first month's price shows only while this person can still get it.
+function standing(offer: Shown, { at, busy, error }: { at: string; busy: boolean; error: string }) {
+  const open = offer.state === 'open';
   const last = offer.last, over = last && ['refused', 'failed'].includes(last.state) && (!at || last.at === at) ? last.reason || 'busy' : '';
   const checking = last?.state === 'charging', waiting = offer.state !== 'off' && !over && (Boolean(at) || checking);
   // What stands in the way now comes before how the last try ended. A reason that is gone again is not named.
-  const reason = waiting ? '' : !open ? offer.state : error && over !== 'twice' ? 'busy' : ['full', 'off'].includes(over) ? '' : over;
-  const said = reason ? why(reason, first, month) : null, normal = ['used', 'off', 'card'].includes(reason);
+  const reason = waiting ? '' : !open ? offer.state : error && over !== 'twice' ? 'busy' : ['full', 'off'].includes(over) || (busy && over === 'card') ? '' : over;
+  return { reason, checking, waiting, deal: open && !['card', 'twice'].includes(reason) };
+}
+
+function Pay({ offer }: { offer: Shown }) {
+  const now = useClaim(), { url, busy, still } = now, { reason, checking, waiting, deal } = standing(offer, now), [from, pays] = nextMonths(offer);
+  const first = money(offer.first), month = money(offer.month);
+  const [title = '', ...rest] = lines(t('Still full. Try again tomorrow.'));
+  const said: [string, string] | null = reason === 'full' && still ? [title, rest.join(' ')] : reason ? why(reason, first, month) : null, normal = ['used', 'off', 'card'].includes(reason);
   const plain = () => nav.open?.('settings', 'plan');
   return (
     <section className="ofr-pay" aria-label={t('Price')}>
       <dl>
         <div><dt>{t('Rex Desk Plus, 1 month')}</dt><dd>{month}</dd></div>
-        {open ? <><div className="ofr-code"><dt>{TAG}{t`Code ${offer.code} added`}</dt><dd>−{money(offer.off)}</dd></div>
+        {deal ? <><div className="ofr-code"><dt>{TAG}{t`Code ${offer.code} added`}</dt><dd>−{money(offer.off)}</dd></div>
           <div className="ofr-today"><dt>{t('Pay today')}</dt><dd>{first}</dd></div>
           <div className="ofr-then"><dt>{from}</dt><dd>{pays}</dd></div></> : null}
       </dl>
@@ -54,21 +62,22 @@ function Pay({ offer }: { offer: Shown }) {
         : <span><b>{t('Waiting for your payment')}</b><small>{t('Finish paying on the Stripe page in your browser. Rex Desk Plus turns on here by itself.')}</small></span>}</div> : null}
       {waiting && url && !checking ? <a className="ctl" href={url} target="_blank" rel="noopener">{t('Open the payment page again')}</a> : null}
       {normal ? <button type="button" className="ctl main ofr-go" onClick={plain}>{t`Get Plus for ${month} a month`}</button> : null}
-      {open && !waiting && reason !== 'twice' ? <button type="button" className={normal ? 'ctl' : 'ctl main ofr-go'} disabled={busy} onClick={() => void claim()}>{t`Unlock full power for ${first}`}</button> : null}
+      {deal && !waiting ? <button type="button" className="ctl main ofr-go" disabled={busy} onClick={() => void claim()}>{t`Unlock full power for ${first}`}</button> : null}
+      {reason === 'card' ? <button type="button" className="ctl" onClick={() => void claim()}>{t('Try another card')}</button> : null}
       {reason === 'full' ? <button type="button" className="ctl main ofr-go" disabled={busy} onClick={() => void again()}>{t('Try again')}</button> : null}
-      {open ? <p>{t`Cancel any time. We remind you before the first ${month}. One time per person. You pay on Stripe's page.`}</p> : null}
+      {deal ? <p>{t`Cancel any time. We remind you before the first ${month}. One time per person. You pay on Stripe's page.`}</p> : null}
     </section>
   );
 }
 
 function Claim({ close }: { close: () => void }) {
   // The window keeps the prices it has when an answer comes without them for a moment, and when the offer is switched off meanwhile.
-  const billing = useBilling(), sent = priced(billing?.offer), [kept, keep] = useState(sent);
+  const billing = useBilling(), now = useClaim(), sent = priced(billing?.offer), [kept, keep] = useState(sent);
   const offer: Shown | null = sent || (kept && billing?.signedIn && !billing.space?.paid ? { ...kept, state: billing.offer?.state === 'off' ? 'off' : kept.state } : null), done = Boolean(billing && !offer);
   if (sent && sent !== kept) keep(sent);
   useEffect(() => { if (done) close(); }, [done, close]);
   if (!offer) return null;
-  const first = money(offer.first);
+  const first = money(offer.first), { deal } = standing(offer, now);
   const rows: [ReactNode, string, string][] = [
     [PHONE, t('Your desk on your phone'), t('Any phone browser, while your computer is on.')],
     [BELL, t('Alerts on your phone'), t('When an agent needs you or answers you.')],
@@ -78,7 +87,7 @@ function Claim({ close }: { close: () => void }) {
   ];
   return (
     <Box className="ofr" title={t('Use Rex Desk like its creator.')} close={close}
-      sub={offer.state === 'open' ? <Strong text={t`Full power: your phone, all your computers, one team. First month ${first}.`} price={first} /> : t('Full power: your phone, all your computers, one team.')}>
+      sub={deal ? <Strong text={t`Full power: your phone, all your computers, one team. First month ${first}.`} price={first} /> : t('Full power: your phone, all your computers, one team.')}>
       <div className="ofr-two">
         <div><h3>{t('What you get')}</h3><ul className="ofr-get">{rows.map(([icon, title, text]) => <li key={title}><span className="ofr-ic">{icon}</span><span><b>{title}</b><small>{text}</small></span></li>)}</ul></div>
         <Pay offer={offer} />
@@ -89,6 +98,6 @@ function Claim({ close }: { close: () => void }) {
 
 let shown = false;
 export function showClaim() {
-  if (shown) return; shown = true; useClaim.setState({ error: '' });
+  if (shown) return; shown = true; useClaim.setState({ error: '', still: false });
   showBox(close => <Claim close={() => { shown = false; close(); }} />);
 }

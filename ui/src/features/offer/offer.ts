@@ -26,17 +26,18 @@ export const priced = (offer?: Offer | null): Priced | null => offer && 'code' i
 export const billingQuery = queryOptions({ queryKey: ['billing'], queryFn: () => api<Billing>('/billing'), staleTime: 10 * 60_000, refetchInterval: 30 * 60_000 });
 export const useBilling = () => useQuery(billingQuery).data;
 
-type Claim = { at: string; url: string; busy: boolean; error: string };
-export const useClaim = create<Claim>(() => ({ at: '', url: '', busy: false, error: '' }));
+// still: there was no room when the person asked again.
+type Claim = { at: string; url: string; busy: boolean; error: string; still: boolean };
+export const useClaim = create<Claim>(() => ({ at: '', url: '', busy: false, error: '', still: false }));
 
 // An answer without the account (its service is out of reach) never replaces what is on screen.
-const reload = async () => { const data = await api<Billing>('/billing').catch(() => null); if (data && !(data.error && !data.space)) queryClient.setQueryData(['billing'], data); return data; };
+const reload = async (fresh = false) => { const data = await api<Billing>(fresh ? '/billing?fresh=1' : '/billing').catch(() => null); if (data && !(data.error && !data.space)) queryClient.setQueryData(['billing'], data); return data; };
 
-export async function again() { useClaim.setState({ busy: true, error: '' }); await reload(); useClaim.setState({ busy: false }); }
+export async function again() { useClaim.setState({ busy: true, error: '', still: false }); const data = await reload(true); useClaim.setState({ busy: false, still: data?.offer?.state === 'full' }); }
 
 export async function claim() {
   if (useClaim.getState().busy) return;
-  useClaim.setState({ busy: true, error: '' });
+  useClaim.setState({ busy: true, error: '', still: false });
   try {
     const { url, at } = await api<{ url: string; at: string }>('/billing/offer', { method: 'POST', data: { lang: language() } });
     useClaim.setState({ at, url }); window.open(url, '_blank', 'noopener');

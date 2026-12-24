@@ -100,11 +100,16 @@ test('a refused claim says why and that nothing was charged; full and used show 
     await box.getByText('This card already had its $1 month').waitFor({ timeout: 45000 });
     assert.match(await box.innerText(), /Nothing was charged\.\s+You can get Plus for \$4\.89 a month\./);
     assert.ok(await box.getByRole('button', { name: 'Get Plus for $4.89 a month' }).isVisible());
+    assert.doesNotMatch(await box.innerText(), /FULLPOWER|Pay today|First month|Unlock/, 'a card that had its month: no first month price anywhere');
+    const again = box.getByRole('button', { name: 'Try another card' }); await again.click(); await box.getByText('Pay today').waitFor(); await box.getByText('Waiting for your payment').waitFor();
+    where.service.end('card'); await again.waitFor({ timeout: 45000 });
     where.service.offer = { ...where.service.offer, state: 'full', last: null }; where.service.refuse = { status: 503, code: 'full', message: 'Rex Desk Plus is full right now. Nothing was charged. Try again tomorrow.' };
-    await box.getByRole('button', { name: 'Unlock full power for $1' }).click();
+    await again.click();
     await box.getByText('Rex Desk Plus is full right now').waitFor();
     assert.equal(await box.getByRole('button', { name: /Unlock/ }).count(), 0, 'no way to pay while it is full');
     assert.equal(await box.getByText('Pay today').count(), 0);
+    const asked = where.service.count('GET /v1/me'); await box.getByRole('button', { name: 'Try again' }).click();
+    await box.getByText('Still full.').waitFor(); assert.ok(where.service.count('GET /v1/me') > asked, 'asked now, not an answer from a moment ago');
   } finally { await seen?.close(); await where.close(); }
 });
 
@@ -148,7 +153,7 @@ test('the plan page says when the account service is out of reach, and asks agai
   const where = await desk('offer-away'); let away = true, seen; where.service.gate = () => away;
   try {
     seen = await open(where); const { page } = seen;
-    await page.getByText('Rex Desk could not reach its account service.').waitFor({ timeout: 40000 });
+    await page.getByText('Rex Desk could not connect. Check the internet and try again.').waitFor({ timeout: 40000 }); assert.equal(await page.getByText('Kept on this computer only.').count(), 0);
     away = false; await page.locator('.settings-pop').getByRole('button', { name: 'Try again' }).click(); await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
   } finally { await seen?.close(); await where.close(); }
 });
@@ -287,6 +292,8 @@ test('Devices: the $1 button stands in place of the switch, the normal price for
     await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
     where.service.offer = { ...where.service.offer, state: 'full' }; await post(where, '/billing/offer/close'); where.service.offer.state = 'full'; await page.goto('about:blank'); await page.goto(`${where.base}/#/devices`);
     await row.getByText('Rex Desk Plus is full right now').waitFor(); assert.equal(await row.getByRole('button', { name: /\$/ }).count(), 0);
+    assert.match(await page.locator('.dv-guide').innerText(), /Rex Desk Plus is full right now\. Try again tomorrow\./); assert.doesNotMatch(await page.locator('.dv-guide').innerText(), /Press|Get Rex Desk Plus/);
+    await row.getByRole('button', { name: 'Try again' }).click(); await row.getByText('Still full. Try again tomorrow.').waitFor();
     where.service.offer.state = 'open'; await post(where, '/billing/offer/close'); where.service.offer.state = 'open';
     await row.getByRole('button', { name: 'Try again' }).click(); await row.getByRole('button', { name: 'Unlock full power for $1' }).waitFor();
     where.service.pay(); await post(where, '/billing/offer/close'); where.service.pay(); await page.goto('about:blank'); await page.goto(`${where.base}/#/devices`);

@@ -829,8 +829,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (url.pathname === '/api/billing' && request.method === 'GET') {
           if (!token) return json(response, 200, { signedIn: false });
           // Read-only: opening Backup never joins the cloud by itself. Cached a minute so repeated asks cost nothing; the plan watcher clears it on payment.
-          if (billingSeen?.token === token && Date.now() - billingSeen.at < 60000) return json(response, 200, { ...billingSeen.answer, watching: Boolean(billingWatch) });
-          const me = await accountMe(token, accountOptions).catch(error => ({ error: error.message }));
+          if (billingSeen?.token === token && Date.now() - billingSeen.at < 60000 && !url.searchParams.has('fresh')) return json(response, 200, { ...billingSeen.answer, watching: Boolean(billingWatch) });
+          const me = await accountMe(token, accountOptions).catch(error => ({ error: error.reason ? 'Rex Desk could not connect. Check the internet and try again.' : error.message }));
           const details = me.space?.paid ? await billingDetails(token, accountOptions).catch(() => null) : null;
           const answer = { signedIn: true, email: who?.email || me.user?.email || '', plan: me.plan || '', space: me.space || null, offer: me.offer || null, card: details?.card || null, invoices: details?.invoices || [], error: me.error || '' };
           if (!me.error) billingSeen = { token, at: Date.now(), answer };

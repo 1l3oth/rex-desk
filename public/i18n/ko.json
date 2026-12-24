@@ -3815,10 +3815,13 @@
  "Cancel there any time. Plus then works until {0}, and you pay nothing more.": "거기서 언제든 취소할 수 있어요. 취소해도 {0}까지 Plus를 쓸 수 있고, 더 내는 금액은 없어요.",
  "Cloud space": "클라우드 공간",
  "Your whole team, in your pocket.": "내 팀 전체를 주머니 속에.",
- "Get Rex Desk Plus above.": "위에서 Rex Desk Plus를 시작하세요.",
  "You already have it": "이미 사용 중이에요",
  "Rex Desk Plus is on for this account. Nothing more was charged.": "이 계정에는 Rex Desk Plus가 켜져 있어요. 추가로 청구된 금액은 없어요.",
  "Almost done": "거의 다 됐어요",
  "Your card is being checked. The result shows here in a moment.": "카드를 확인하고 있어요. 곧 결과가 여기에 보여요.",
- "Press \"{0}\" above.": "위의 \"{0}\" 버튼을 누르세요."
+ "Press \"{0}\" above.": "위의 \"{0}\" 버튼을 누르세요.",
+ "Try another card": "다른 카드 사용하기",
+ "Rex Desk Plus is full right now. Try again tomorrow.": "지금은 Rex Desk Plus 자리가 다 찼어요. 내일 다시 시도하세요.",
+ "Still full. Try again tomorrow.": "아직 자리가 없어요. 내일 다시 시도하세요.",
+ "Rex Desk could not connect. Check the internet and try again.": "Rex Desk가 연결하지 못했어요. 인터넷을 확인하고 다시 시도해 주세요."
 }
