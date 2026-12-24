@@ -10,7 +10,7 @@ import { nav } from '../../classic/open';
 export type Offer = { state: 'off' } | { state: 'paid'; paid: number; paidAt: string }
   | { state: 'open' | 'full' | 'used'; last: { state: string; reason: string; at: string } | null; code: string; first: number; month: number; off: number; nextBill: string; closed: boolean };
 export type Priced = Extract<Offer, { code: string }>;
-export type Billing = { signedIn: boolean; space?: { paid?: boolean; offer?: { launch: { month: number } } } | null; offer?: Offer | null };
+export type Billing = { signedIn: boolean; space?: { paid?: boolean; offer?: { launch: { month: number } } } | null; offer?: Offer | null; error?: string };
 
 export const money = (value: number) => `$${value.toFixed(2).replace(/\.00$/, '')}`;
 // The day of a bill is the day Stripe counts, the same one its page and the reminder name, wherever the person is.
@@ -20,7 +20,7 @@ export const longDay = (value: string | number, year = true) => {
   return language() === 'en' ? day.toLocaleDateString('en-GB', form) : dateText(day, form);
 };
 // The two halves of the line about the next month: its day, and its price.
-export const nextMonths = (offer: Priced) => t`From ${billDay(offer.nextBill)}${'\u0000'}${money(offer.month)} a month`.split('\u0000');
+export const nextMonths = (offer: Pick<Priced, 'nextBill' | 'month'>) => t`From ${billDay(offer.nextBill)}${'\u0000'}${money(offer.month)} a month`.split('\u0000');
 export const priced = (offer?: Offer | null): Priced | null => offer && 'code' in offer ? offer : null;
 
 export const billingQuery = queryOptions({ queryKey: ['billing'], queryFn: () => api<Billing>('/billing'), staleTime: 10 * 60_000, refetchInterval: 30 * 60_000 });
@@ -29,9 +29,10 @@ export const useBilling = () => useQuery(billingQuery).data;
 type Claim = { at: string; url: string; busy: boolean; error: string };
 export const useClaim = create<Claim>(() => ({ at: '', url: '', busy: false, error: '' }));
 
-const reload = async () => { const data = await api<Billing>('/billing').catch(() => null); if (data) queryClient.setQueryData(['billing'], data); return data; };
+// An answer without the account (its service is out of reach) never replaces what is on screen.
+const reload = async () => { const data = await api<Billing>('/billing').catch(() => null); if (data && !(data.error && !data.space)) queryClient.setQueryData(['billing'], data); return data; };
 
-const ended = () => useUi.getState().say(t('This offer has ended. Nothing was charged.'), true);
+export async function again() { useClaim.setState({ busy: true, error: '' }); await reload(); useClaim.setState({ busy: false }); }
 
 export async function claim() {
   if (useClaim.getState().busy) return;
@@ -46,14 +47,15 @@ export async function claim() {
       if (useClaim.getState().at !== at) return;
       if (data?.space?.paid) { useClaim.setState({ at: '', url: '' }); nav.open?.('settings', 'plan'); return; }
       const last = priced(data?.offer)?.last;
-      if (data?.offer?.state === 'off') { useClaim.setState({ at: '', url: '' }); ended(); return; }
-      if (last?.at === at && ['refused', 'failed'].includes(last.state) || Date.now() > until) { useClaim.setState({ at: '', url: '' }); return; }
+      if (data?.offer?.state === 'off') { useClaim.setState({ at: '', url: '' }); return; }
+      // "twice" is asked on: the plan this account has shows up in a moment.
+      if (last?.at === at && ['refused', 'failed'].includes(last.state) && last.reason !== 'twice' || Date.now() > until) { useClaim.setState({ at: '', url: '' }); return; }
       setTimeout(look, 5000);
     };
     setTimeout(look, 5000);
   } catch (error) {
     useClaim.setState({ error: (error as Error).message });
-    if ((await reload())?.offer?.state === 'off') ended();
+    await reload();
   }
   finally { useClaim.setState({ busy: false }); }
 }

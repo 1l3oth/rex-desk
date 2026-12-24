@@ -13,6 +13,7 @@ const NEXT = '2027-01-24T09:00:00.000Z';
 function accounts() {
   const service = { calls: [], offer: { state: 'open', last: null, code: 'FULLPOWER', first: 1, month: 4.89, off: 3.89, nextBill: NEXT, closed: false }, paid: null, refuse: null };
   service.fetcher = async (url, options = {}) => {
+    if (service.gate?.()) throw new TypeError('fetch failed');
     const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`; service.calls.push({ route, body: options.body ? JSON.parse(options.body) : null });
     if (route === 'GET /v1/me') return reply(200, { user: { email: 'demo@example.com' }, plan: service.paid ? 'plus' : 'free', space: service.paid || { paid: false, packs: 0, offer: { full: { month: 6.99, year: 69 }, launch: { month: 4.89, year: 48 }, codePct: 15 } }, offer: service.offer });
     if (route === 'POST /v1/billing/offer') { if (service.refuse) return reply(service.refuse.status, { error: service.refuse }); service.at = new Date().toISOString(); return reply(200, { url: `${API}/pay`, at: service.at }); }
@@ -104,6 +105,39 @@ test('a refused claim says why and that nothing was charged; full and used show 
     await box.getByText('Rex Desk Plus is full right now').waitFor();
     assert.equal(await box.getByRole('button', { name: /Unlock/ }).count(), 0, 'no way to pay while it is full');
     assert.equal(await box.getByText('Pay today').count(), 0);
+  } finally { await seen?.close(); await where.close(); }
+});
+
+// Every way the offer can go wrong while its window is open: what happened, that nothing was charged, and a button for what comes next.
+test('nothing leaves the person stuck: switched off, full, no answer, bank says no, card used, card being checked', { skip: needsPage, timeout: 180000 }, async () => {
+  const where = await desk('offer-stuck'); let seen;
+  try {
+    seen = await open(where); const { page } = seen, box = page.getByRole('dialog', { name: 'Use Rex Desk like its creator.' }), pay = box.locator('.ofr-pay'), { service } = where, fresh = service.offer;
+    const button = name => box.getByRole('button', { name }), go = button('Unlock full power for $1'), normal = button('Get Plus for $4.89 a month');
+    await page.getByRole('button', { name: 'Unlock full power for $1' }).click({ timeout: 30000 });
+    const refuse = (status, code) => { service.refuse = { status, code, message: 'words of the service' }; };
+    refuse(502, 'stripe_error'); await go.click(); await box.getByText('That did not work').waitFor();
+    assert.match(await pay.innerText(), /Nothing was charged\. Try again in a minute\./); assert.doesNotMatch(await pay.innerText(), /words of the service/);
+    service.refuse = null; await go.click(); await box.getByText('Waiting for your payment').waitFor();
+    service.offer = { ...fresh, last: { state: 'charging', reason: '', at: service.at } };
+    await box.getByText('Your card is being checked.').waitFor({ timeout: 45000 }); assert.doesNotMatch(await pay.innerText(), /Nothing was charged|Finish paying/);
+    assert.equal(await go.count(), 0);
+    service.end('card_refused', 'failed'); await box.getByText('Your bank did not accept the card').waitFor({ timeout: 60000 });
+    assert.deepEqual([await go.count(), await normal.count()], [1, 0], 'another card, still for $1');
+    service.offer = { ...fresh, state: 'full', last: null }; refuse(503, 'full'); await go.click(); await box.getByText('Rex Desk Plus is full right now').waitFor();
+    service.refuse = null; service.offer = fresh; await post(where, '/billing/offer/close'); service.offer = fresh; await button('Try again').click(); await go.waitFor();
+    service.offer = { state: 'off' }; refuse(409, 'offer_off'); await go.click(); await box.getByText('The $1 month has ended').waitFor();
+    assert.match(await pay.innerText(), /Nothing was charged\. You can get Plus for \$4\.89 a month\./); assert.equal(await box.getByText('Pay today').count(), 0);
+    await normal.click(); await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
+  } finally { await seen?.close(); await where.close(); }
+});
+
+test('the plan page says when the account service is out of reach, and asks again', { skip: needsPage, timeout: 90000 }, async () => {
+  const where = await desk('offer-away'); let away = true, seen; where.service.gate = () => away;
+  try {
+    seen = await open(where); const { page } = seen;
+    await page.getByText('Rex Desk could not reach its account service.').waitFor({ timeout: 40000 });
+    away = false; await page.locator('.settings-pop').getByRole('button', { name: 'Try again' }).click(); await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
   } finally { await seen?.close(); await where.close(); }
 });
 

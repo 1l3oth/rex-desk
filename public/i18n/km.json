@@ -3776,7 +3776,6 @@
  "Nothing was charged. Try again tomorrow.": "មិនបានកាត់លុយទេ។ សូមសាកម្ដងទៀតនៅថ្ងៃស្អែក។",
  "The {0} month has ended": "ការផ្ដល់ជូនខែ {0} បានបញ្ចប់ហើយ",
  "Nothing was charged. Try again in a minute.": "មិនបានកាត់លុយទេ។ សាកម្ដងទៀតបន្តិចទៀត។",
- "This offer has ended. Nothing was charged.": "ការផ្ដល់ជូននេះបានបញ្ចប់ហើយ។ មិនបានកាត់លុយទេ។",
  "Price": "តម្លៃ",
  "Rex Desk Plus, 1 month": "Rex Desk Plus, 1 ខែ",
  "Code {0} added": "បានដាក់កូដ {0}",
@@ -3816,5 +3815,9 @@
  "Cancel there any time. Plus then works until {0}, and you pay nothing more.": "បោះបង់នៅទីនោះបានគ្រប់ពេល។ Plus នៅដំណើរការរហូតដល់ថ្ងៃទី {0} ហើយអ្នកមិនបង់អ្វីបន្ថែមទេ។",
  "Cloud space": "ទំហំលើ cloud",
  "Your whole team, in your pocket.": "ក្រុមទាំងមូល នៅក្នុងហោប៉ៅអ្នក។",
- "Get Rex Desk Plus above.": "យក Rex Desk Plus ខាងលើ។"
+ "Get Rex Desk Plus above.": "យក Rex Desk Plus ខាងលើ។",
+ "You already have it": "អ្នកមានវារួចហើយ",
+ "Rex Desk Plus is on for this account. Nothing more was charged.": "Rex Desk Plus បានបើកសម្រាប់គណនីនេះ។ មិនបានកាត់លុយបន្ថែមទេ។",
+ "Almost done": "ជិតរួចហើយ",
+ "Your card is being checked. The result shows here in a moment.": "កំពុងពិនិត្យកាតរបស់អ្នក។ លទ្ធផលនឹងបង្ហាញនៅទីនេះបន្តិចទៀត។"
 }

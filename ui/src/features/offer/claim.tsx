@@ -3,7 +3,7 @@ import { nav } from '../../classic/open';
 import { t } from '../../lib/i18n';
 import { Box, showBox } from '../net/bits';
 import { Strong } from './bits';
-import { claim, money, nextMonths, priced, useBilling, useClaim, type Priced } from './offer';
+import { again, claim, money, nextMonths, priced, useBilling, useClaim, type Priced } from './offer';
 import '../../styles/offer.css';
 
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
@@ -14,11 +14,14 @@ const CLOUD = <Icon><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 10.5a3.8 3.8 
 const PICTURE = <Icon><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="m4 17 5-4 3.5 2.500L16 12l4.5 4" /></Icon>;
 const TAG = <Icon><path d="M3.5 11V4.500a1 1 0 0 1 1-1H11l9.5 9.5-7.5 7.500z" /><circle cx="8" cy="8" r="1.2" /></Icon>;
 
+// The offer in the window, also after it was switched off while the window was open.
+type Shown = Omit<Priced, 'state'> & { state: Priced['state'] | 'off' };
 // Why a try gave no plan. Nothing was charged in any of these.
 function why(reason: string, first: string, month: string): [string, string] {
   const normal = t`Nothing was charged. You can get Plus for ${month} a month.`;
   switch (reason) {
-    case 'used': case 'twice': return [t`The ${first} month was used before`, normal];
+    case 'twice': return [t('You already have it'), t('Rex Desk Plus is on for this account. Nothing more was charged.')];
+    case 'used': return [t`The ${first} month was used before`, normal];
     case 'card': return [t`This card already had its ${first} month`, normal];
     case 'card_refused': return [t('Your bank did not accept the card'), t('Nothing was charged. Try again, or use another card.')];
     case 'full': return [t('Rex Desk Plus is full right now'), t('Nothing was charged. Try again tomorrow.')];
@@ -28,11 +31,14 @@ function why(reason: string, first: string, month: string): [string, string] {
 }
 const Said = ({ words: [title, text] }: { words: [string, string] }) => <div className="ofr-said" role="status"><b>{title}</b><span>{text}</span></div>;
 
-function Pay({ offer }: { offer: Priced }) {
+function Pay({ offer }: { offer: Shown }) {
   const { at, url, busy, error } = useClaim(), [from, pays] = nextMonths(offer);
   const first = money(offer.first), month = money(offer.month), open = offer.state === 'open';
-  const waiting = Boolean(at) || offer.last?.state === 'charging', ended = !waiting && offer.last && ['refused', 'failed'].includes(offer.last.state) ? offer.last.reason || 'busy' : '';
-  const said = offer.state === 'full' ? why('full', first, month) : offer.state === 'used' ? why('used', first, month) : ended ? why(ended, first, month) : null;
+  const last = offer.last, over = last && ['refused', 'failed'].includes(last.state) && (!at || last.at === at) ? last.reason || 'busy' : '';
+  const checking = last?.state === 'charging', waiting = offer.state !== 'off' && !over && (Boolean(at) || checking);
+  // What stands in the way now comes before how the last try ended. A reason that is gone again is not named.
+  const reason = waiting ? '' : !open ? offer.state : error ? 'busy' : ['full', 'off'].includes(over) ? '' : over;
+  const said = reason ? why(reason, first, month) : null, normal = ['used', 'off', 'card'].includes(reason);
   const plain = () => nav.open?.('settings', 'plan');
   return (
     <section className="ofr-pay" aria-label={t('Price')}>
@@ -43,19 +49,21 @@ function Pay({ offer }: { offer: Priced }) {
           <div className="ofr-then"><dt>{from}</dt><dd>{pays}</dd></div></> : null}
       </dl>
       {said ? <Said words={said} /> : null}
-      {waiting ? <div className="ofr-wait" role="status"><span className="pl-spin" aria-hidden="true"></span><span><b>{t('Waiting for your payment')}</b><small>{t('Finish paying on the Stripe page in your browser. Rex Desk Plus turns on here by itself.')}</small></span></div> : null}
-      {waiting && url ? <a className="ctl" href={url} target="_blank" rel="noopener">{t('Open the payment page again')}</a> : null}
-      {open && !waiting ? <button type="button" className="ctl main ofr-go" disabled={busy} onClick={() => void claim()}>{t`Unlock full power for ${first}`}</button> : null}
-      {offer.state === 'used' || ended && ended !== 'full' && open ? <button type="button" className={`ctl ${open ? '' : 'main ofr-go'}`} onClick={plain}>{t`Get Plus for ${month} a month`}</button> : null}
-      {error && !said ? <p className="ofr-error" role="alert">{error}</p> : null}
+      {waiting ? <div className="ofr-wait" role="status"><span className="pl-spin" aria-hidden="true"></span>{checking ? <span><b>{t('Almost done')}</b><small>{t('Your card is being checked. The result shows here in a moment.')}</small></span>
+        : <span><b>{t('Waiting for your payment')}</b><small>{t('Finish paying on the Stripe page in your browser. Rex Desk Plus turns on here by itself.')}</small></span>}</div> : null}
+      {waiting && url && !checking ? <a className="ctl" href={url} target="_blank" rel="noopener">{t('Open the payment page again')}</a> : null}
+      {normal ? <button type="button" className="ctl main ofr-go" onClick={plain}>{t`Get Plus for ${month} a month`}</button> : null}
+      {open && !waiting && reason !== 'twice' ? <button type="button" className={normal ? 'ctl' : 'ctl main ofr-go'} disabled={busy} onClick={() => void claim()}>{t`Unlock full power for ${first}`}</button> : null}
+      {reason === 'full' ? <button type="button" className="ctl main ofr-go" disabled={busy} onClick={() => void again()}>{t('Try again')}</button> : null}
       {open ? <p>{t`Cancel any time. We remind you before the first ${month}. One time per person. You pay on Stripe's page.`}</p> : null}
     </section>
   );
 }
 
 function Claim({ close }: { close: () => void }) {
-  // The prices can be missing from an answer for a moment: the window then keeps the ones it has.
-  const billing = useBilling(), sent = priced(billing?.offer), [kept, keep] = useState(sent), offer = sent || (billing && !billing.offer && !billing.space?.paid ? kept : null), done = Boolean(billing && !offer);
+  // The window keeps the prices it has when an answer comes without them for a moment, and when the offer is switched off meanwhile.
+  const billing = useBilling(), sent = priced(billing?.offer), [kept, keep] = useState(sent);
+  const offer: Shown | null = sent || (kept && billing?.signedIn && !billing.space?.paid ? { ...kept, state: billing.offer?.state === 'off' ? 'off' : kept.state } : null), done = Boolean(billing && !offer);
   if (sent && sent !== kept) keep(sent);
   useEffect(() => { if (done) close(); }, [done, close]);
   if (!offer) return null;

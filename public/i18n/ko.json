@@ -3776,7 +3776,6 @@
  "Nothing was charged. Try again tomorrow.": "청구된 금액은 없어요. 내일 다시 시도하세요.",
  "The {0} month has ended": "{0} 첫 달 혜택이 끝났어요",
  "Nothing was charged. Try again in a minute.": "청구된 금액은 없어요. 잠시 후 다시 시도하세요.",
- "This offer has ended. Nothing was charged.": "이 혜택은 끝났어요. 청구된 금액은 없어요.",
  "Price": "가격",
  "Rex Desk Plus, 1 month": "Rex Desk Plus, 1개월",
  "Code {0} added": "코드 {0} 적용됨",
@@ -3816,5 +3815,9 @@
  "Cancel there any time. Plus then works until {0}, and you pay nothing more.": "거기서 언제든 취소할 수 있어요. 취소해도 {0}까지 Plus를 쓸 수 있고, 더 내는 금액은 없어요.",
  "Cloud space": "클라우드 공간",
  "Your whole team, in your pocket.": "내 팀 전체를 주머니 속에.",
- "Get Rex Desk Plus above.": "위에서 Rex Desk Plus를 시작하세요."
+ "Get Rex Desk Plus above.": "위에서 Rex Desk Plus를 시작하세요.",
+ "You already have it": "이미 사용 중이에요",
+ "Rex Desk Plus is on for this account. Nothing more was charged.": "이 계정에는 Rex Desk Plus가 켜져 있어요. 추가로 청구된 금액은 없어요.",
+ "Almost done": "거의 다 됐어요",
+ "Your card is being checked. The result shows here in a moment.": "카드를 확인하고 있어요. 곧 결과가 여기에 보여요."
 }
