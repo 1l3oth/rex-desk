@@ -312,8 +312,9 @@ export class Store extends EventEmitter {
     if (!value) return false;
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // unwritten names the chat files that are not on the disk of this computer yet.
+    // schedwait names the schedules that were edited here while the computer of their agent was not linked.
     // blocksent keeps the last soul, memory and lessons an agent was sent, and cli the versions installed here: they stay on this computer.
-    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept' || kind === 'unwritten') return true;
+    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept' || kind === 'unwritten' || kind === 'schedwait') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     // Rex Agent's own notes stay on this computer; its linked memory follows the person to every computer.
     if ((kind === 'agentnote' || kind === 'agentnotehist') && value.agentId === 'main') return true;
@@ -340,6 +341,12 @@ export class Store extends EventEmitter {
     this.cloud?.schedule();
     this.emit('change', { kind, id: key });
     return value;
+  }
+  // What another computer answered, as it shows here: the cloud gets it from there.
+  keepCopy(kind, key, value) {
+    if (value) { const text = JSON.stringify(value); this.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value').run(kind, key, text); this.cacheSet(kind, key, text); }
+    else { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.cacheDrop(kind, key); }
+    this.emit('change', { kind, id: key });
   }
   delete(kind, key, version = '') {
     if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key);

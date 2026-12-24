@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 import { latestLocalMain } from './store.js';
-import { isOnce, stampSchedule, stampsOn } from './schedule-merge.js';
 import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
 
 const LATE_MS = 5 * 60000, OLD_MS = 86400000, GONE_MS = 7 * OLD_MS;
@@ -54,17 +53,66 @@ function scheduleInput(input = {}, from = new Date()) {
   return { repeat: 'custom', rule: { freq: input.freq, every: input.every ?? 1, times: input.times?.length ? input.times : [input.time], window: input.between, days: input.days, month, date: input.date, start: input.start, end }, workHours: input.workHours === true };
 }
 
+const isOnce = item => (item.rule ? item.rule.freq : item.repeat || 'once') === 'once';
+const time = value => Date.parse(value || '') || 0, later = (left, right) => (time(right) > time(left) ? right : left);
 const waiting = item => { const why = item.on && WAITING[item.held]; return why ? { waiting: `It is due and waits ${why}.` } : {}; };
 const localTime = (item, options) => new Date(item.nextAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: item.rule?.tz, ...options });
 const setterOf = (input, agentId) => input.by === 'agent' && input.setBy?.id && input.setBy.id !== agentId ? { id: String(input.setBy.id), name: String(input.setBy.name || '').slice(0, 80) } : null;
 
+// At a start the cloud's copy takes the place of the one here. On the agent's own computer (own) a time that was sent here does not come again,
+// and a message that is with the agent right now stays followed. off: it was on here and is switched off now.
+export function takeCopy(here, cloud, own) {
+  const { pending: _theirs, ...item } = cloud; if (!own || !here) return { item, off: false, changed: false };
+  const { pending } = here, done = later(here.sentFor, here.lastAt); let changed = false;
+  if (pending && time(item.nextAt) <= time(pending.time || here.nextAt)) item.pending = pending;
+  if (time(done) > time(later(item.sentFor, item.lastAt))) item.sentFor = done;
+  if (item.on && done && !item.pending && time(item.nextAt) <= time(done)) {
+    if (!isOnce(item)) item.sent = Math.max(Number(here.sent) || 0, Number(item.sent) || 0);
+    const next = isOnce(item) ? null : nextAt(ruleOf(item, new Date(done)), time(done), Number(item.sent) || 0);
+    item.on = Boolean(next); if (next) item.nextAt = next.toISOString(); changed = true;
+  }
+  // One that ran for the last time is finished, not switched off.
+  const finished = time(later(item.sentFor, item.lastAt)) >= time(here.nextAt) && (isOnce(item) || Boolean(item.rule?.end));
+  return { item, off: Boolean(here.on && !item.on && !finished), changed };
+}
+
 export class Schedules {
   constructor(store, desk) { this.store = store; this.desk = desk; this.ran = 0; this.triedAt = new Map(); this.sending = new Map(); this.silent = new Map(); this.news = []; }
   list(agentId = '') { return this.store.list('schedmsg').filter(item => !agentId || item.agentId === agentId).sort((left, right) => String(left.nextAt).localeCompare(String(right.nextAt))); }
-  // Every change is stamped, so two copies can be put together later: a change of the settings, or (due) the time that was sent or given up.
-  save(item, due = '') {
-    const before = this.store.get('schedmsg', item.id); for (const seen of stampsOn(before)) this.store.sawStamp(seen);
-    return this.store.put('schedmsg', item.id, stampSchedule(item, this.store.stamp(), { before, due }));
+  // due: the time that was sent or given up with this save.
+  save(item, due = '') { const sentFor = later(item.sentFor, due); return this.store.put('schedmsg', item.id, { ...item, ...(sentFor ? { sentFor } : {}) }); }
+  // The computer the agent works on has the real copy, so a change from the page or the phone goes there when it is linked, and its answer is shown here.
+  // When it is not linked the copy here changes, and that computer gets it from the cloud at its next start.
+  async there(agentId) {
+    const agent = agentId === 'main' ? null : this.store.get('specialist', agentId), peers = this.desk.peers;
+    if (!agent || !peers?.isRemote?.(agent) || !peers.direct(agent.node)) return null;
+    const call = (method, route, data) => peers.forward(agent.node, method, route, data);
+    try { return { call, items: await call('GET', `/api/specialists/${agentId}/schedules`) }; } catch { return null; }
+  }
+  // Shown here, never sent to the cloud from here.
+  shows(id, item) { if (this.store.get('schedwait', id)) this.store.delete('schedwait', id); if (!item) return this.store.keepCopy('schedmsg', id, null); const { pending: _pending, ...copy } = item; this.store.keepCopy('schedmsg', id, copy); return copy; }
+  async createFrom(agentId, input = {}) {
+    const there = await this.there(agentId); if (!there) return this.createHere(agentId, input);
+    const made = await there.call('POST', `/api/specialists/${agentId}/schedules`, input); return this.shows(made.id, made);
+  }
+  async removeFrom(id) {
+    const item = this.store.get('schedmsg', id), there = item && await this.there(item.agentId);
+    if (!there?.items.some(entry => entry.id === id)) return this.remove(id);
+    const result = await there.call('DELETE', `/api/schedules/${id}`); this.shows(id, null); return result;
+  }
+  change(id, input) { return Object.hasOwn(input, 'on') && Object.keys(input).every(key => key === 'on' || key === 'by') ? this.toggle(id, input.on, input.by) : this.update(id, input); }
+  async changeFrom(id, input = {}) {
+    const item = this.store.get('schedmsg', id), there = item && await this.there(item.agentId), put = data => there.call('PUT', `/api/schedules/${id}`, data);
+    if (!there?.items.some(entry => entry.id === id)) {
+      const made = this.change(id, input), agent = this.store.get('specialist', made.agentId);
+      // The agent's computer does not have this edit yet, so the next change that goes there takes it along.
+      if ('text' in input || 'rule' in input || 'repeat' in input) if (agent && this.desk.peers?.isRemote?.(agent)) this.store.put('schedwait', id, { id }); return made;
+    }
+    if (!this.store.get('schedwait', id)) return this.shows(id, await put(input));
+    const { on, by, ...edit } = input, whole = { text: item.text, ...(item.rule ? { repeat: 'custom', rule: item.rule } : { repeat: item.repeat, time: item.time, date: item.date, day: item.day }), workHours: item.workHours !== false, ...edit };
+    if (on !== false) return this.shows(id, await put(whole));
+    try { await put(whole); } catch { /* it has no time left to run at: it goes off as it is */ }
+    return this.shows(id, await put({ on: false }));
   }
   create(agentId, input = {}, from = new Date()) {
     if (agentId === 'main') this.desk.specialists.ensureMain(); this.desk.specialists.get(agentId);
@@ -130,7 +178,7 @@ export class Schedules {
     if (!own && !(caller.id === 'main' || caller.manager || (caller.projectSlug && caller.projectSlug === target.projectSlug))) throw new Error(`Only Rex Agent, a manager agent or an agent of the same project can set schedules for ${target.name}. Ask one of them, or desk_team_task ${target.name} to set it itself.`);
     const remote = target.id !== 'main' && this.desk.peers?.isRemote?.(target);
     if (remote && !this.desk.peers.direct(target.node)) throw new Error(`${target.name} works on ${this.desk.peers.deviceName(target.node)}, which cannot be reached now. Try again when it is on.`);
-    const call = (method, route, data) => this.desk.peers.forward(target.node, method, route, data);
+    const call = async (method, route, data) => { const answer = await this.desk.peers.forward(target.node, method, route, data); if (method !== 'GET') this.shows(answer?.id || route.split('/').pop(), method === 'DELETE' ? null : answer); return answer; };
     const items = async () => remote ? await call('GET', `/api/specialists/${target.id}/schedules`) : this.list(target.id);
     const shown = item => ({ id: item.id, text: item.text, repeat: item.repeat, rule: item.rule, on: item.on, nextAt: item.nextAt, ...(item.setBy ? { setBy: item.setBy.name } : {}), ...(item.error ? { error: item.error } : {}), ...(item.workHours !== false ? { workHours: true } : {}), ...waiting(item) });
     if (input.action === 'list') return (await items()).map(shown);
@@ -145,7 +193,7 @@ export class Schedules {
     if (input.action === 'edit') return shown(remote ? await call('PUT', `/api/schedules/${item.id}`, plan) : this.update(item.id, plan, from));
     throw new Error('Pick an action: create, list, edit, pause, resume or remove.');
   }
-  remove(id) { const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.'); this.desk.forgetDelivery(item.pending?.delivery); for (const ticket of this.leftOver(id)) this.desk.forgetDelivery(ticket.id); this.store.transaction(() => { this.store.put('schedgone', id, { id, agentId: item.agentId, at: new Date().toISOString() }); this.store.delete('schedmsg', id); }); return { removed: true }; }
+  remove(id) { const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.'); this.desk.forgetDelivery(item.pending?.delivery); for (const ticket of this.leftOver(id)) this.desk.forgetDelivery(ticket.id); this.store.transaction(() => { this.store.put('schedgone', id, { id, agentId: item.agentId, at: new Date().toISOString() }); this.store.delete('schedmsg', id); if (this.store.get('schedwait', id)) this.store.delete('schedwait', id); }); return { removed: true }; }
   toggle(id, on, by = '') {
     const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.');
     if (on && !item.on && by === 'agent' && item.by === 'agent') this.cap(item.agentId, item.setBy, item.id);
@@ -153,7 +201,7 @@ export class Schedules {
     if (on && !next && item.rule?.end) throw new Error('This message has reached its end. Edit it to send it again.');
     if (on && (!next || next <= now)) throw new Error('That time has already passed. Pick a new time.');
     const { tries, rounds, failing, retryAt, told, saidAt, waits, fired, held, ...rest } = item;
-    const updated = { ...rest, on: Boolean(on) && Boolean(next), ...(next ? { nextAt: next.toISOString() } : {}) };
+    const updated = { ...rest, on: Boolean(on) && Boolean(next), ...(next ? { nextAt: next.toISOString() } : {}), updatedAt: now.toISOString() };
     return this.save(updated);
   }
   // Every computer can have a copy of a schedule. Only the one the agent works on uses its copy; here it is not touched at all.

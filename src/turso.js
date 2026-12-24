@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { mergeCopy, sharedPart } from './schedule-merge.js';
+import { takeCopy } from './schedules.js';
 import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.js';
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
@@ -408,19 +408,21 @@ export class TursoSync {
       after = page.rows.at(-1).v;
     }
   }
-  // Schedules change on both computers, so the two copies are put together instead of the cloud's taking the place of the one here.
+  // The cloud's copy of a schedule takes the place of the one here. Returns those that were on here and are off now.
   takeSchedules(rows, local) {
     const db = this.store.db, put = db.prepare("INSERT INTO records(kind,id,value) VALUES('schedmsg',?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value"), drop = db.prepare("DELETE FROM records WHERE kind='schedmsg' AND id=?"), stopped = [];
     const removed = new Set(db.prepare("SELECT id FROM records WHERE kind='schedgone'").all().map(row => row.id));
     for (const row of rows) {
       const cloud = JSON.parse(row.value), kept = local.get(`schedmsg\u0000${row.id}`), here = kept && JSON.parse(kept.value);
       if (removed.has(row.id)) { drop.run(row.id); this.remove('schedmsg', row.id); continue; }
-      // Kept off the cloud: the computer the agent works on takes in what is still there, and takes it out of the cloud.
-      const off = this.store.isPrivate('schedmsg', here || cloud); if (off && this.store.get('specialist', (here || cloud).agentId)?.node !== this.store.nodeId) continue;
-      const made = mergeCopy(here, cloud), value = JSON.stringify(made.item);
+      const { agentId } = here || cloud, own = agentId === 'main' || (this.store.get('specialist', agentId)?.node || this.store.nodeId) === this.store.nodeId;
+      // Kept off the cloud: the computer the agent works on takes in what is still there, and takes it out of the cloud. What was edited here after that stays.
+      const off = this.store.isPrivate('schedmsg', here || cloud); if (off && !own) continue;
       if (off) this.remove('schedmsg', row.id);
-      if (value !== kept?.value) put.run(row.id, value);
-      if (made.send) this.record('schedmsg', row.id, made.item);
+      if (off && here && String(here.updatedAt || '') > String(cloud.updatedAt || cloud.createdAt || '')) continue;
+      const made = takeCopy(here, cloud, own), value = JSON.stringify(made.item);
+      if (value !== kept?.value) { put.run(row.id, value); db.prepare("DELETE FROM records WHERE kind='schedwait' AND id=?").run(row.id); }
+      if (made.changed && !off) this.record('schedmsg', row.id, made.item);
       if (made.off) stopped.push(made.item);
     }
     return stopped;
@@ -495,7 +497,7 @@ export class TursoSync {
     this.store.transaction(() => {
       this.queue.clear(this.connection.url);
       const insert = this.store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
-      for (const row of records.rows) insert.run(row.kind, row.id, row.kind === 'schedmsg' ? JSON.stringify(sharedPart(JSON.parse(row.value))) : row.value);
+      for (const row of records.rows) insert.run(row.kind, row.id, row.value);
       const event = this.store.db.prepare('INSERT OR REPLACE INTO events(sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?)');
       this.store.db.exec("DELETE FROM records WHERE kind='chatlinks'");
       for (const row of events.rows) event.run(Number(row.sequence), row.run_id, row.kind, Number(row.visible), row.value, row.created_at);
