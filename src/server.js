@@ -71,6 +71,13 @@ function signInPage(response) {
   response.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
   return response.end('<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;font:15px/1.6 system-ui,sans-serif;background:#16181d;color:#e6e8eb;text-align:center;padding:24px"><div style="max-width:440px"><p style="font-size:17px;font-weight:600;margin:0 0 8px">This page opens from Rex Desk.</p><p style="margin:0;color:#aab0ba">Close this window and open the page again from its chat in Rex Desk.</p></div></body>');
 }
+const NO_DRIVE = 'The drive with the files of Rex Desk cannot be reached. Check that it is connected, then try again.';
+const folderHere = (store, name) => { try { return store.media(name); } catch { return ''; } };
+function sendKept(response, name, data, headers = {}) {
+  response.writeHead(200, { 'Content-Type': mime[path.extname(name).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Length': data.length, ...headers });
+  response.end(data);
+}
+const asDownload = name => ({ 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name.replace(/^\d{10,}-/, ''))}` });
 function missingPage(response, store, key, peerFiles = null, { download = false } = {}) {
   const why = store.cloud?.files?.why?.(key), peer = peerFiles?.say?.(key) || '';
   // What the computer that has it said comes first: it is the real reason (that computer is off, the file is too large).
@@ -1479,7 +1486,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       // Only files under Rex Desk's uploads folder.
       if (url.pathname === '/api/uploads/file' && request.method === 'GET') {
-        const uploads = path.resolve(store.media('uploads')); let file = path.resolve(String(url.searchParams.get('path') || ''));
+        const folder = folderHere(store, 'uploads');
+        if (!folder) {
+          const asked = String(url.searchParams.get('path') || ''), parts = /[\\/]uploads[\\/]([^\\/]+)[\\/]([^\\/]+)$/.exec(asked), kept = desk.peers.chatPicture(asked);
+          if (parts && desk.storage.gone(`data/uploads/${parts[1]}/${parts[2]}`)) { response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end('This file was deleted.'); }
+          if (!kept) return json(response, 503, { error: NO_DRIVE });
+          return sendKept(response, kept.name, kept.data, { ...peerSafety(kept.name), ...(kept.picture && !url.searchParams.has('download') ? {} : asDownload(kept.name)) });
+        }
+        const uploads = path.resolve(folder); let file = path.resolve(String(url.searchParams.get('path') || ''));
         // A chat restored into another data folder still names the old one: only its last two parts are used and must stay inside uploads (no "..").
         const named = /[\\/]uploads[\\/]([^\\/]+)[\\/]([^\\/]+)$/.exec(String(url.searchParams.get('path') || ''));
         const moved = named && !named.slice(1, 3).some(part => part === '.' || part === '..') && path.resolve(uploads, named[1], named[2]).toLowerCase().startsWith(`${uploads.toLowerCase()}${path.sep}`) ? named : null;
@@ -1630,6 +1644,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (desk.storage.gone(`data/artifacts/${runId}/${path.basename(file)}`)) {
           if (url.searchParams.has('download')) return json(response, 404, { error: 'This file was deleted from this computer.', reason: 'deleted-here', name: path.basename(file).replace(/^\d{10,}-/, '') });
           response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end('This file was deleted.');
+        }
+        if (!folderHere(store, 'artifacts')) {
+          const kept = desk.peers.evidenceKept(runId, file), name = path.basename(file);
+          return kept ? sendKept(response, name, kept, { ...peerSafety(name, { page: true }), ...(url.searchParams.has('download') ? asDownload(name) : {}) }) : json(response, 503, { error: NO_DRIVE });
         }
         const artifact = store.list('artifact').find(item => item.runId === runId && item.file === file);
         if (!artifact) {

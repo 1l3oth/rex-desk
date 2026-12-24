@@ -45,15 +45,21 @@ export function whyUnread(error, places) {
 
 const keyOf = change => change.uid ? `chat|${change.uid}` : `${change.kind}|${change.id}`, stampOf = change => String(change.v || change.value?._v || '');
 const OWN_PARTS = new Set(['shared', 'chat', 'commands', 'files']);
+// The whole error, for the local log only: "fetch failed" says nothing without its cause.
+export function errorText(error) {
+  const cause = error?.cause, more = cause && (cause.message || cause.code);
+  return `${String(error?.message || error)}${error?.code && !String(error.message).includes(error.code) ? ` (${error.code}${error.errcode ? ` ${error.errcode}` : ''})` : ''}${more ? `: ${more}` : ''}`;
+}
 
 // What failed is kept record by record until it comes in: other pages that are saved do not end it, and a short failure on another page does not add to it.
 export class UnsavedNotice {
-  constructor(peers) { this.peers = peers; this.store = peers.store; this.waits = new Map(); this.told = {}; this.shown = {}; this.open = null; this.unsent = null; this.failedAt = 0; }
+  // Files have a stretch and an ending of their own (files), next to the one of changes and chat messages.
+  constructor(peers, changes = null) { this.changes = changes; this.files = changes ? null : new UnsavedNotice(peers, this); this.meta = changes ? 'sync-unsaved-files' : 'sync-unsaved'; this.peers = peers; this.store = peers.store; this.waits = new Map(); this.told = {}; this.shown = {}; this.open = null; this.unsent = null; this.failedAt = 0; }
   get off() { return this.peers.stopped || this.store.closed; }
   // A stretch that was already told goes on after a restart. The cloud's copy of the records can bring the one of another computer.
   load() {
     if (this.loaded) return;
-    const kept = this.store.get('meta', 'sync-unsaved'); this.loaded = true; if (kept?.node !== this.store.nodeId) return;
+    const kept = this.store.get('meta', this.meta); this.loaded = true; if (kept?.node !== this.store.nodeId) return;
     this.told = kept.told || {}; this.open = kept.open || null;
     if (this.open) this.failedAt = Date.now();
     if (this.open) for (const part of kept.parts || []) this.waits.set(`|${part}`, { part, v: '', first: this.open.since, last: 0 });
@@ -68,9 +74,9 @@ export class UnsavedNotice {
   }
   // Whatever goes wrong in here never stops the saving it is about.
   safely(work) { try { if (!this.off) work(); } catch (error) { try { this.log(error); } catch { /* nothing left to tell it to */ } } }
-  failed(part, error, at = Date.now(), changes = []) { this.safely(() => this.noteFailed(part, error, at, changes)); }
+  failed(part, error, at = Date.now(), changes = []) { if (part === 'files' && this.files) return this.files.failed(part, error, at, changes); this.safely(() => this.noteFailed(part, error, at, changes)); }
   noteFailed(part, error, at, changes) {
-    this.load(); this.forget(at); this.failedAt = Math.max(this.failedAt, at);
+    this.load(); this.gone = false; this.forget(at); this.failedAt = Math.max(this.failedAt, at);
     let first = this.waits.get(`|${part}`)?.first ?? at;
     const keys = changes.length ? changes.map(change => [keyOf(change), stampOf(change)]) : [[`|${part}`, '']];
     for (const [key, v] of keys) { const wait = this.waits.get(key); first = Math.min(first, wait?.first ?? at); this.waits.set(key, { part, v, first: wait?.first ?? at, last: at }); }
@@ -79,9 +85,9 @@ export class UnsavedNotice {
     // The same reason within its 6 hours: silent while the chat still says that it does not work, one line when the chat says that it works again.
     const again = Boolean(before) && at - before < ROUND_MS;
     if ((before && first <= before) || (again && this.open) || at < (this.tryAt || 0)) return;
-    const parts = new Set([...this.waits.values()].map(wait => wait.part)), chats = parts.delete('chat'), files = part === 'files'; parts.delete('files'); const other = parts.size > 0;
+    const parts = new Set([...this.waits.values()].map(wait => wait.part)), chats = parts.delete('chat'), files = Boolean(this.changes), other = parts.size > 0;
     const what = [chats && 'chat messages', other && 'changes (tasks, group chats, agents)'].filter(Boolean).join(' and ');
-    const text = again ? 'It stopped again, and may come and go.' : files ? `**New files from your other computers have not been saved here since ${when(first)}**, because this computer cannot save them: ${why} Nothing is lost: Rex Desk keeps trying by itself.` : `**New ${what} from your other computers have not been coming in since ${when(first)}**, because this computer cannot save ${file ? 'a file that comes with them' : 'them'}: ${why} Nothing is lost: Rex Desk keeps trying by itself, and they come in once saving works.`;
+    const text = again ? `Saving ${files ? 'files from your other computers' : 'what your other computers send'} stopped again, and may come and go.` : files ? `**New files from your other computers have not been saved here since ${when(first)}**, because this computer cannot save them: ${why} Nothing is lost: Rex Desk keeps trying by itself.` : `**New ${what} from your other computers have not been coming in since ${when(first)}**, because this computer cannot save ${file ? 'a file that comes with them' : 'them'}: ${why} Nothing is lost: Rex Desk keeps trying by itself, and they come in once saving works.`;
     const open = { since: this.open?.since ?? first, at, until: again ? before + ROUND_MS : this.open?.until || 0 }, told = again ? this.told : { ...this.told, [kind]: at }, shown = again ? `${kind} again` : kind;
     if (this.write([text], open, told)) { this.log(error); this.unsent = null; return; }
     this.tryAt = at + AGAIN_MS; this.unsent = { text, at, told, until: open.until };
@@ -98,11 +104,27 @@ export class UnsavedNotice {
   }
   // start: when the read began that brought everything in. Something that failed after that is still to come.
   saved(part, start, at = Date.now()) {
+    if (part === 'files' && this.files) return this.files.saved(part, start, at);
+    if (this.gone) return this.dropped();
     this.safely(() => {
       this.load();
       for (const [key, wait] of this.waits) if (wait.part === part && wait.last < start) this.take(key, wait);
       this.forget(at); this.finish(at);
     });
+  }
+  // Files that are not needed any more were never saved, so this does not say that saving works.
+  dropped() {
+    this.safely(() => {
+      this.load(); this.gone = this.waits.size > 0; if (!this.gone) return;
+      if (this.open && !this.write(['The files from your other computers that could not be saved here are **not needed any more**: their chat or computer was removed.'], null, this.told)) return;
+      this.waits.clear(); this.gone = false; this.unsent = null; this.cameIn = false; this.tryAt = 0;
+    });
+  }
+  // One of the two can work again while the other does not.
+  ending(at) {
+    const other = this.changes || this.files; other.load(); const still = other.waits.size > 0 && Boolean(other.open || other.unsent);
+    if (this.changes) return `**Files from your other computers are saved again** (${when(at)}).${still ? ' Changes from them still cannot be saved here.' : ''}`;
+    return still ? `**Changes from your other computers come in again** (${when(at)}). Files from them still cannot be saved here.` : `**Saving works again** (${when(at)}). What your other computers sent in the meantime is coming in.`;
   }
   take(key, wait) { if (this.known(wait)) this.cameIn = true; this.waits.delete(key); }
   // It works again only after a while without any failure, and when it came and went before, not within the 6 hours of that reason.
@@ -111,7 +133,7 @@ export class UnsavedNotice {
     const { unsent } = this;
     if (this.cameIn && (at - this.failedAt < CALM_MS || at < Math.max(this.open?.until || 0, unsent?.until || 0))) return;
     if (this.open || unsent) {
-      const lines = this.cameIn ? [...(unsent ? [unsent.text] : []), `**Saving works again** (${when(at)}). What your other computers sent in the meantime is coming in.`] : [];
+      const lines = this.cameIn ? [...(unsent ? [unsent.text] : []), this.ending(at)] : [];
       if (!this.write(lines, null, unsent && lines.length ? unsent.told : this.told)) return;
     }
     this.unsent = null; this.cameIn = false; this.tryAt = 0;
@@ -126,7 +148,7 @@ export class UnsavedNotice {
     try {
       this.store.transaction(() => {
         for (const text of lines) if (!this.peers.desk.tellMain?.(text, { syncUnsaved: true })) this.store.event('', 'error', { message: text });
-        this.store.put('meta', 'sync-unsaved', { node: this.store.nodeId, open, told, parts: open ? [...new Set([...this.waits.values()].map(wait => wait.part))] : [] });
+        this.store.put('meta', this.meta, { node: this.store.nodeId, open, told, parts: open ? [...new Set([...this.waits.values()].map(wait => wait.part))] : [] });
       });
     } catch { return false; }
     this.open = open; this.told = told; return true;

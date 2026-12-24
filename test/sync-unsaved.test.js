@@ -7,7 +7,9 @@ import path from 'node:path';
 import { Store, savesLater } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { Notifier } from '../src/notify.js';
-import { Peers, chatFileId } from '../src/peers.js';
+import { Peers, chatFileId, evidenceId } from '../src/peers.js';
+import { Specialists } from '../src/specialists.js';
+import { createApp } from '../src/server.js';
 import { TursoSync } from '../src/turso.js';
 import { fakeTurso } from './fake-cloud.js';
 import { temporary } from './helpers.js';
@@ -200,7 +202,7 @@ test('the line goes to the chat of the main agent when there is one', () => {
 });
 
 const locked = () => Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 }), noRoom = () => Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 });
-const HOUR = 60 * MIN, ended = store => told(store).filter(line => /Saving works again/.test(line)), begun = store => told(store).filter(line => /not been coming in/.test(line));
+const HOUR = 60 * MIN, ended = store => told(store).filter(line => /Saving works again|are saved again/.test(line)), begun = store => told(store).filter(line => /not been coming in/.test(line));
 const fresh = (t, name) => { t.mock.method(console, 'error', () => {}); const store = new Store(temporary(name)), desk = deskOf(store); t.after(() => { if (!store.closed) store.close(); }); return { store, ...desk, notice: desk.peers.unsavedNotice }; };
 const fileError = (code, syscall, file) => Object.assign(new Error(`${code}: made-up reason, ${syscall}${file ? ` '${file}'` : ''}`), { code, syscall, errno: -1, ...(file ? { path: file } : {}) });
 const whole = (since, end) => `**New changes (tasks, group chats, agents) from your other computers have not been coming in since ${new Date(since).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}**, because this computer cannot save ${end} Nothing is lost: Rex Desk keeps trying by itself, and they come in once saving works.`;
@@ -281,7 +283,7 @@ test('when the line cannot be saved either, a Windows notice says it, once, also
   assert.equal(shown.length, 2, 'the chat says it works, so this is shown'); assert.match(shown[1], /It stopped again, and may come and go\./);
 });
 
-const AGAIN = 'It stopped again, and may come and go.';
+const AGAIN = 'Saving what your other computers send stopped again, and may come and go.';
 test('"works again" comes after 15 minutes without a failure; when it stops again the chat says so, and then it waits for the 6 hours', t => {
   for (const restart of [false, true]) {
     let { store, notice } = fresh(t, 'unsaved-again'); const start = Date.now(), directory = store.directory, last = () => told(store).at(-1), fail = (from, to) => { for (let at = from; at <= to; at++) notice.failed('shared', locked(), start + at * MIN); }, good = (from, to) => { for (let at = from; at <= to; at++) notice.saved('shared', start + at * MIN, start + at * MIN); };
@@ -338,4 +340,67 @@ test('the Devices list gets plain words when reading from a computer fails, also
   peers.transport = async () => ({ node: { id: 'somebody', name: 'x' } }); await peers.pullFrom(laptop); assert.equal(shown(), 'A different computer answers at that address now.');
   peers.save({ peers: [{ ...laptop, error: `ENOENT: ${PRIVATE}` }] }); peers.transport = () => new Promise(() => {}); peers.start(); peers.stop();
   assert.equal(shown(), 'Reading from that computer failed. Rex Desk tries again by itself.'); assert.doesNotMatch(JSON.stringify(store.get('peers', 'main')), /Sokha/);
+});
+
+const errors = () => console.error.mock.calls.map(call => String(call.arguments[0])), refused = code => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(`connect ${code} made-up`), { code }) });
+test('the whole error of a failed read goes to the local log when it changes, and at least once after each start', async t => {
+  const { store, peers } = fresh(t, 'unsaved-cause'), laptop = { id: 'laptop', name: 'Laptop', url: 'http://example.invalid', error: 'That computer does not answer. Check that it is on and that Rex Desk is open there.' }, lines = () => errors().filter(line => /made-up/.test(line)); let fail;
+  peers.save({ peers: [laptop] }); peers.transport = async () => { throw fail; };
+  for (const code of ['ECONNREFUSED', 'ECONNREFUSED', 'ECONNREFUSED', 'ETIMEDOUT', 'ETIMEDOUT', 'ETIMEDOUT']) { fail = refused(code); await peers.pullFrom(laptop); }
+  assert.equal(lines().length, 2, 'six reads, two causes'); assert.match(lines()[0], /ECONNREFUSED/); assert.match(lines()[1], /ETIMEDOUT/);
+  const next = deskOf(store).peers; next.transport = peers.transport; await next.pullFrom(laptop); await next.pullFrom(laptop); assert.equal(lines().length, 3, 'once more after a start');
+  store.cloud = { ready: true, pullShared: async () => { throw refused('ENOTFOUND'); } }; await next.pullTurso(); await next.pullTurso(); assert.equal(lines().filter(line => /ENOTFOUND/.test(line)).length, 1, 'the cloud too');
+  store.cloud = null;
+});
+
+const manyFiles = (count, agentId = '') => Array.from({ length: count }, (_, at) => {
+  const folder = `11111111-2222-4333-8444-${String(at).padStart(12, '0')}`, file = `C:\\there\\uploads\\${folder}\\one.txt`, id = chatFileId(file), v = `0m0000000.${String(at).padStart(4, '0')}.other`;
+  return { kind: 'chatfile', id, v, value: { id, path: file, name: 'one.txt', size: 7, agentId, node: 'other', data: Buffer.from('made up').toString('base64'), _v: v } };
+});
+const unplug = store => { const media = store.media.bind(store); store.media = () => { throw fileError('ENOENT', 'mkdir', PRIVATE); }; return () => { store.media = media; }; };
+
+test('files have their own ending: a stuck file does not keep up the line about changes', t => {
+  const { store, notice } = fresh(t, 'unsaved-own-ending'), start = Date.now(), gone = fileError('ENOENT', 'mkdir', PRIVATE), last = () => told(store).at(-1);
+  for (let at = 0; at <= 10; at++) { notice.failed('files', gone, start + at * MIN); notice.failed('shared', locked(), start + at * MIN); }
+  assert.equal(told(store).length, 2);
+  for (let at = 11; at <= 600; at++) { notice.failed('files', gone, start + at * MIN); notice.saved('shared', start + at * MIN, start + at * MIN); if (at === 26) assert.match(last(), /^\*\*Changes from your other computers come in again\*\* .* Files from them still cannot be saved here\.$/); }
+  notice.saved('files', Infinity, start + 616 * MIN); assert.match(last(), /^\*\*Files from your other computers are saved again\*\* \([^)]*\)\.$/);
+});
+
+test('a file is on the list before its record is saved, so it is written after Rex Desk closed in between', async t => {
+  const { store, peers } = fresh(t, 'unsaved-between'), [file] = manyFiles(1);
+  peers.bringUpload = async () => { store.close(); return null; }; await peers.applyAll([file]).catch(() => {});
+  const opened = new Store(store.directory); t.after(() => opened.close()); const next = deskOf(opened).peers; assert.ok(opened.get('chatfile', file.id), 'its record was saved');
+  await next.writeFiles(); assert.equal(readFileSync(path.join(opened.directory, 'uploads', '11111111-2222-4333-8444-000000000000', 'one.txt'), 'utf8'), 'made up'); assert.equal(next.unwritten.size, 0);
+});
+
+test('the list of files to write is saved once for a packet, and only on this computer', async t => {
+  const { store, peers } = fresh(t, 'unsaved-once'), put = store.put.bind(store), saves = [], plug = unplug(store);
+  store.put = (kind, id, value) => { if (JSON.stringify(value).includes('"ids"')) saves.push([kind, id]); return put(kind, id, value); };
+  await peers.applyAll(manyFiles(60)); assert.equal(peers.unwritten.size, 60); assert.equal(saves.length, 1);
+  assert.ok(store.isPrivate(saves[0][0], store.get(...saves[0])), 'not for the cloud');
+  plug(); await peers.writeFiles(); assert.equal(peers.unwritten.size, 0); assert.equal(saves.length, 2);
+});
+
+test('removing a computer or a chat takes its files off the list, and the chat does not say they are saved', async t => {
+  for (const [name, remove] of [['computer', ({ peers }) => peers.remove('other')], ['chat', ({ peers, store }) => new Specialists(Object.assign(peers.desk, { peers, memory: { directory: store.directory, file: (...parts) => path.join(store.directory, ...parts) } })).remove('dara')], ['chat removed there', ({ peers }) => peers.applyAll([{ kind: 'specialist', id: 'dara', deleted: true, v: 'zzzzzzzzz.0001.other' }])]]) {
+    const made = fresh(t, 'unsaved-removed'), { store, peers } = made, start = Date.now(); let at = start; const clock = t.mock.method(Date, 'now', () => at); unplug(store);
+    peers.save({ peers: [{ id: 'other', name: 'Laptop', url: 'http://example.invalid' }] }); store.put('specialist', 'dara', { id: 'dara', name: 'Dara', slug: 'dara' });
+    await peers.applyAll(manyFiles(3, 'dara')); for (; at <= start + 10 * MIN; at += MIN) await peers.writeFiles();
+    assert.equal(told(store).length, 1, name); await remove(made); assert.equal(peers.unwritten.size, 0, name);
+    at += 30 * MIN; await peers.writeFiles(); assert.equal(told(store).length, 2, name); assert.match(told(store)[1], /\*\*not needed any more\*\*/); clock.mock.restore();
+  }
+});
+
+test('a chat file opens from the database while the drive with the files is unplugged', async t => {
+  const app = await createApp({ dataDirectory: temporary('unsaved-unplugged'), port: 0 });
+  t.after(() => app.close()); const [file] = manyFiles(1); app.store.put('chatfile', file.id, file.value);
+  const run = '11111111-2222-4333-8444-000000000009', page = `evidence:${run}/page.html`; app.store.put('chatfile', evidenceId(run, 'page.html'), { id: evidenceId(run, 'page.html'), path: page, name: 'page.html', size: 9, data: Buffer.from('<p>hi</p>').toString('base64') });
+  const plug = unplug(app.store), open = name => fetch(`${app.address}/api/uploads/file?path=${encodeURIComponent(name)}`);
+  try {
+    const answer = await open(file.value.path); assert.equal(answer.status, 200); assert.equal(await answer.text(), 'made up');
+    const other = await open('C:\\there\\uploads\\u1\\none.txt'), words = await other.text(); assert.equal(other.status, 503); assert.match(words, /drive with the files of Rex Desk cannot be reached/); assert.doesNotMatch(words, /Sokha/);
+    const shown = await fetch(`${app.address}/artifacts/${run}/page.html`); assert.equal(shown.status, 200); assert.equal(await shown.text(), '<p>hi</p>'); assert.match(shown.headers.get('content-security-policy'), /sandbox/);
+    const none = await fetch(`${app.address}/artifacts/${run}/none.png`); assert.equal(none.status, 503); assert.doesNotMatch(await none.text(), /Sokha/);
+  } finally { plug(); }
 });

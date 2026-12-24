@@ -526,5 +526,6 @@ export class ShadowClones {
     this.store.transaction(() => {
       for (const run of runs) { this.store.db.prepare('DELETE FROM events WHERE run_id=?').run(run.id); this.store.delete('run', run.id); if (this.store.get('chatcopy', run.id)) this.store.delete('chatcopy', run.id); }
     });
+    this.desk.peers?.dropUnwritten?.(file => file.agentId === clone.id);
   }
 }

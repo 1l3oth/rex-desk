@@ -216,7 +216,7 @@ export class Specialists {
   remove(id) {
     const item = this.get(id);
     if (this.store.list('run').some(run => run.specialistId === id && ['starting', 'running', 'waiting', 'queued', 'verifying'].includes(run.state))) throw new Error('This agent is working. Stop its run first.');
-    rmSync(this.cardFile(item), { force: true }); this.desk.notes?.remove(id); this.store.delete('specialist', id); return { removed: true };
+    rmSync(this.cardFile(item), { force: true }); this.desk.notes?.remove(id); this.store.delete('specialist', id); this.desk.peers?.dropUnwritten?.(file => file.agentId === id); return { removed: true };
   }
 
   moveToChat(runId, agentId = '') {

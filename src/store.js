@@ -308,8 +308,9 @@ export class Store extends EventEmitter {
   isPrivate(kind, value) {
     if (!value) return false;
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
+    // unwritten names the chat files that are not on the disk of this computer yet.
     // blocksent keeps the last soul, memory and lessons an agent was sent, and cli the versions installed here: they stay on this computer.
-    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept') return true;
+    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept' || kind === 'unwritten') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     // Rex Agent's own notes stay on this computer; its linked memory follows the person to every computer.
     if ((kind === 'agentnote' || kind === 'agentnotehist') && value.agentId === 'main') return true;
