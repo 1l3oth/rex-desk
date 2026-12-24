@@ -38,13 +38,13 @@ async function open({ browser, base }, { here = null, lang = 'en', address = '/'
 // The place in the layout, so a moving entrance does not change the numbers.
 const box = (page, selector) => page.locator(selector).evaluate(item => ({ x: item.offsetLeft, width: item.offsetWidth }));
 
-test('phone: the open computer stands beside "Chats", a long name pushes nothing away, a tap goes to the page', { ...needsPage, timeout: 180000 }, () => bench(async bed => {
+test('phone: the open computer stands beside "Chats", a long name pushes nothing away, a tap goes to the page', { ...needsPage, timeout: 300000 }, () => bench(async bed => {
   const plain = await open(bed, { ...PHONE, viewport: { width: 390, height: 844 } });
   assert.equal(await plain.locator('.m-computer').count(), 0, 'on the computer itself, or through an older relay, there is no chip');
   // From the right edge of the bar: a border around the panel moves everything by a pixel or two.
   const fromEdge = async (page, action) => { const bar = await box(page, '.m-bar'), item = await box(page, `.m-bar [data-action="${action}"]`); return bar.x + bar.width - item.x; };
   const bell = await fromEdge(plain, 'nt-panel'), more = await fromEdge(plain, 'm-more');
-  for (const [width, lang] of [[390, 'en'], [390, 'km'], [390, 'ko'], [320, 'en'], [320, 'km']]) {
+  for (const [width, lang] of [390, 360, 320].flatMap(wide => ['en', 'km', 'ko'].map(words => [wide, words]))) {
     const page = await open(bed, { ...PHONE, viewport: { width, height: 844 }, lang, here: { id: 'node-1', name: LONG, picture: 'cup', photo: 0 } });
     const chip = await box(page, '.m-computer'), nowBell = await box(page, '.m-bar [data-action="nt-panel"]'), nowMore = await box(page, '.m-bar [data-action="m-more"]'), title = await box(page, '.m-bar h2');
     assert.equal(await fromEdge(page, 'nt-panel'), bell, `${lang} ${width}: the bell`); assert.equal(await fromEdge(page, 'm-more'), more, `${lang} ${width}: "..."`);
@@ -53,6 +53,9 @@ test('phone: the open computer stands beside "Chats", a long name pushes nothing
     assert.ok(await page.locator('.m-computer img').evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
     const [words, room] = await page.locator('.m-bar h2').evaluate(item => { const text = document.createRange(); text.selectNodeContents(item); return [text.getBoundingClientRect().width, item.getBoundingClientRect().width]; });
     assert.ok(words <= room + 0.5 && await page.locator('.m-bar h2').evaluate(item => getComputedStyle(item).textOverflow) === 'clip', `${lang} ${width}: the title is whole`);
+    const name = await page.locator('.m-computer span').evaluate(item => item.offsetWidth);
+    assert.ok(name === 0 || name >= 48, `${lang} ${width}: the name can be read or is not there, it has ${name} px`);
+    if (width === 320) assert.equal(name, 0, `${lang} ${width}: only the picture`);
     assert.ok(await page.locator('.m-computer svg').evaluate(item => { const arrow = item.getBoundingClientRect(), chip = item.parentElement.getBoundingClientRect(); return arrow.right < chip.right; }), `${lang} ${width}: the arrow is inside`);
     if (process.env.COMPUTERS_SHOTS) await page.screenshot({ path: path.join(process.env.COMPUTERS_SHOTS, `chip-${lang}-${width}.png`), clip: { x: 0, y: 0, width, height: 200 } });
     if (lang === 'en' && width === 390) { await page.locator('.m-computer').click(); await page.waitForURL('**/__rd/'); }
