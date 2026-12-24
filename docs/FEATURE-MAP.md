@@ -136,6 +136,11 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Keyboard shortcuts").
 - **Tests:** `test/new-look.test.js`, `test/page-switch-fast.test.js`, `test/theme-menu.test.js`.
 
+### Computer on the phone (`computer-chip`)
+- **Words on screen:** the name and picture of the open computer, beside "Chats" (phone only, through the relay). A tap opens the "Which computer?" page.
+- **UI:** `ui/src/components/computer-chip.tsx`, `ui/src/lib/computers.ts`, `public/chat.css` (`.m-computer`). The page itself is served by the relay in the `rex-desk-api` repository.
+- **Tests:** `test/computers-page.test.js`.
+
 ### Phone tab bar (`phone-tabs`)
 - **Words on screen:** "Chats", "Needs you", "Tasks", "Settings", "More" (bottom bar, phone only).
 - **UI:** `ui/src/classic/rail.tsx` (`nav.m-tabs`), `ui/src/lib/full-height.ts` (screen height and keyboard gap), `ui/src/lib/stale-build.ts`, `public/glass.css`.
@@ -294,8 +299,8 @@ From a screenshot to the feature and its code, without searching.
 
 ### Devices (`devices`)
 - **Words on screen:** "Computers", "Phone", "Checking Tailscale…", "Make https address", "Get Tailscale", "Approve only if the phone shows this same code."
-- **UI:** `ui/src/features/pages/devices.tsx`, `ui/src/features/pages/name-computer.ts`.
-- **Server:** `src/peers.js`, `src/phone-https.js`, `src/hosts.js`, `/api/devices/qr`.
+- **UI:** `ui/src/features/pages/devices.tsx`, `ui/src/features/pages/name-computer.ts`, `ui/src/lib/computers.ts` (the pictures).
+- **Server:** `/api/computers`, `src/peers.js`, `src/phone-https.js`, `src/hosts.js`, `/api/devices/qr`.
 - **Tests:** `test/peers.test.js`, `test/phone-https.test.js`, `test/switch-from-phone.test.js`.
 - **Shots:** ![desktop](feature-map/devices-desktop.png) ![phone](feature-map/devices-phone.png)
 

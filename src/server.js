@@ -124,7 +124,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
@@ -766,10 +766,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           throw new Error('Unknown action.');
         }
       }
+      if (url.pathname === '/api/computers' && request.method === 'GET') {
+        const token = desk.net.token(); if (!token) return json(response, 200, { computers: [] });
+        return json(response, 200, await accountComputers(token, accountOptions).catch(() => ({ computers: [] })));
+      }
       if (url.pathname === '/api/peers' && request.method === 'GET') return json(response, 200, desk.peers.status(desk.port));
       if (url.pathname === '/api/peers' && request.method === 'POST') {
         const input = await body(request);
-        if (input.action === 'rename') return json(response, 200, desk.peers.rename(input.name));
+        if (input.action === 'rename') { const status = desk.peers.rename(input.name); desk.phoneRelay?.sayName(); return json(response, 200, status); }
         if (input.action === 'remote') return json(response, 200, desk.peers.setRemote(input.on));
         if (input.action === 'https-check') { await desk.peers.https.check(); return json(response, 200, desk.peers.status(desk.port)); }
         if (input.action === 'https-on') { await desk.peers.https.create(); return json(response, 200, desk.peers.status(desk.port)); }
@@ -1689,6 +1693,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       // Always checked again, so a fix to a word shows at once.
       if (/^\/i18n\/[a-z]{2,3}\.json$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'no-cache' });
       if (/^\/connectors\/(?:color\/)?[a-z0-9-]+\.(?:svg|png|json)$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
+      if (/^\/computers\/[a-z]+\.svg$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
       if (NEW_LOOK_ASSET.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=31536000, immutable' });
       // The app (ui/, built into public/app) opens at / and at /signin.
       if (['/', '/signin', '/files'].includes(url.pathname)) {

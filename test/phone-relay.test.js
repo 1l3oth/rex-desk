@@ -37,7 +37,7 @@ test('the relay connection says hello with the account and plays phone requests 
     assert.equal(dial.searchParams.get('device'), 'node-1'); assert.equal(dial.searchParams.get('name'), 'Laptop');
     const hello = socket.sent[0];
     assert.equal(hello.op, RELAY_OP.HELLO);
-    assert.deepEqual(JSON.parse(hello.payload), { token: 'account-token', desk: 'node-1', name: 'Laptop', phones: true });
+    assert.deepEqual(JSON.parse(hello.payload), { token: 'account-token', desk: 'node-1', name: 'Laptop', phones: true, computer: true, mayTurnOn: false });
     socket.play(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify({ url: 'https://web.rexdesk.app/d/node-1' })));
     assert.equal(relay.view().state, 'online');
 
@@ -350,7 +350,7 @@ test('with cloud backup on, the line stays up for sync notes even with the phone
   const relay = new PhoneRelay(desk, { socket: () => socket });
   assert.equal(relay.sync('x'), false, 'no line yet: the caller keeps the note');
   relay.ensure(); socket.emit('open');
-  assert.deepEqual(JSON.parse(socket.sent[0].payload), { token: 'account-token', desk: 'node-1', name: 'Laptop', phones: false });
+  assert.deepEqual(JSON.parse(socket.sent[0].payload), { token: 'account-token', desk: 'node-1', name: 'Laptop', phones: false, computer: true, mayTurnOn: true });
   assert.equal(relay.phonesOn(), false);
   socket.play(RELAY_OP.WELCOME, 0, Buffer.from('{}'));
   assert.equal(relay.sync('sealed note'), true);
@@ -402,4 +402,35 @@ test('a line that held a minute is dialled back within a second when the relay c
     mock.timers.tick(1); assert.equal(sockets.length, 4);
     relay.stop();
   } finally { warn.mock.restore(); mock.timers.reset(); }
+});
+
+test('a computer added from the phone: a yes turns the phone link on once, and never over a switch the person set', () => {
+  const { desk, events } = fakeDesk(1), socket = fakeSocket();
+  desk.store.cloud = { ready: true };
+  const relay = new PhoneRelay(desk, { socket: () => socket }); relay.start(); socket.emit('open');
+  const hello = JSON.parse(socket.sent[0].payload);
+  assert.equal(hello.phones, false); assert.equal(hello.computer, true); assert.equal(hello.mayTurnOn, true);
+  socket.play(RELAY_OP.COMPUTER, 0, Buffer.from(JSON.stringify({ phones: 'true' }))); assert.equal(relay.phonesOn(), false);
+  socket.play(RELAY_OP.COMPUTER, 0, Buffer.from(JSON.stringify({ phones: true }))); assert.equal(relay.phonesOn(), true);
+  assert.ok(events.some(event => event[1] === 'phone-relay-on'));
+  socket.emit('open'); const second = JSON.parse(socket.sent.filter(frame => frame.op === RELAY_OP.HELLO).at(-1).payload);
+  assert.equal(second.phones, true); assert.equal(second.mayTurnOn, false);
+  relay.setEnabled(false); socket.emit('open');
+  socket.play(RELAY_OP.COMPUTER, 0, Buffer.from(JSON.stringify({ phones: true }))); assert.equal(relay.phonesOn(), false, 'turned off here stays off');
+  relay.stop();
+});
+
+test('the name goes both ways: a new name from the phone is kept, one given here is told', () => {
+  const { desk } = fakeDesk(1), socket = fakeSocket(), names = [];
+  desk.peers.rename = name => { names.push(name); desk.peers.self.name = name; };
+  const relay = new PhoneRelay(desk, { socket: () => socket });
+  relay.sayName(); assert.equal(socket.sent.length, 0);
+  relay.setEnabled(true); socket.emit('open'); socket.play(RELAY_OP.WELCOME, 0, Buffer.from('{}'));
+  socket.play(RELAY_OP.COMPUTER, 0, Buffer.from(JSON.stringify({ name: 'Home' })));
+  socket.play(RELAY_OP.COMPUTER, 0, Buffer.from(JSON.stringify({ name: '  ' })));
+  assert.deepEqual(names, ['Home']);
+  assert.ok(!socket.sent.some(frame => frame.op === RELAY_OP.COMPUTER), 'a name from the relay is not said back');
+  desk.peers.self.name = 'Studio'; relay.sayName();
+  const said = socket.sent.at(-1); assert.equal(said.op, RELAY_OP.COMPUTER); assert.deepEqual(JSON.parse(said.payload), { name: 'Studio' });
+  relay.stop();
 });

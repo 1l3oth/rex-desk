@@ -82,6 +82,13 @@ export class PhoneRelay {
   view() { const settings = this.settings(); return { enabled: Boolean(settings.enabled), askCode: Boolean(settings.askCode), state: this.state, problem: this.state === 'online' ? null : this.problem, url: this.publicUrl, devices: settings.devices.map(({ ref, name, at }) => ({ id: ref, name, at })), pending: this.pending() }; }
 
   setEnabled(on) { this.save({ enabled: Boolean(on) }); this.stop(); if (this.wanted()) this.start(); return this.view(); }
+  // Only a switch nobody ever set may be turned on from a phone; one turned off here stays off.
+  untouched() { return !this.store.get('phone-relay', 'main'); }
+  sayName() { if (this.online) this.send(RELAY_OP.COMPUTER, 0, json({ name: this.desk.peers?.self?.name || '' })); }
+  told({ name, phones }) {
+    if (typeof name === 'string' && name.trim()) this.desk.peers?.rename?.(name);
+    if (phones === true && this.untouched()) { this.setEnabled(true); this.store.event('', 'phone-relay-on', {}, true); }
+  }
   syncWanted() { return Boolean(this.desk.store?.cloud?.ready); }
   wanted() { return this.phonesOn() || this.syncWanted(); }
   ensure() {
@@ -99,7 +106,7 @@ export class PhoneRelay {
     let socket; try { socket = this.makeSocket(this.dialUrl(), token); } catch (error) { this.failed({ error: error.message }); this.state = 'offline'; return this.retry(); }
     this.socket = socket; socket.binaryType = 'arraybuffer';
     let opened = false, error = '';
-    socket.addEventListener('open', () => { opened = true; this.heard = Date.now(); this.keepAlive(socket); this.send(RELAY_OP.HELLO, 0, json({ token, desk: this.store.nodeId, name: this.desk.peers?.self?.name || '', phones: this.phonesOn() })); });
+    socket.addEventListener('open', () => { opened = true; this.heard = Date.now(); this.keepAlive(socket); this.send(RELAY_OP.HELLO, 0, json({ token, desk: this.store.nodeId, name: this.desk.peers?.self?.name || '', phones: this.phonesOn(), computer: true, mayTurnOn: this.untouched() })); });
     socket.addEventListener('message', event => { if (this.socket !== socket) return; this.heard = Date.now();
       // The relay answers a text ping with a text pong by itself, without waking up (L88): from then on only text pings go.
       if (typeof event.data === 'string') { if (event.data === 'pong') { const own = this.timers.get(socket); if (own) own.textPong = true; } return; }
@@ -166,6 +173,7 @@ export class PhoneRelay {
       if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
       return; }
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
+    if (op === RELAY_OP.COMPUTER) return this.told(JSON.parse(payload.toString('utf8')));
     if (op === RELAY_OP.PING) return this.send(RELAY_OP.PONG, streamId, payload);
     if (op === RELAY_OP.REQ) return this.openStream(streamId, JSON.parse(payload.toString('utf8')));
     if (op === RELAY_OP.REQ_BODY) return this.bodyChunk(streamId, payload);
@@ -208,7 +216,7 @@ export class PhoneRelay {
 
 export function phoneOffPage(name) {
   const computer = String(name || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]).slice(0, 120) || 'This computer';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Phone link is off</title><link rel="stylesheet" href="/login.css"></head><body><form method="get" action="/__app/leave"><h1>Phone link is off on ${computer}</h1><p>Open another computer, or turn the phone link on there in Settings, Devices.</p><button type="submit">Pick another computer</button><a class="quiet" href="/">Try again</a></form></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Phone link is off</title><link rel="stylesheet" href="/login.css"></head><body><form method="get" action="/__rd/"><h1>Phone link is off on ${computer}</h1><p>Open another computer, or turn the phone link on there in Settings, Devices.</p><button type="submit">Pick another computer</button><a class="quiet" href="/">Try again</a></form></body></html>`;
 }
 
 export function waitingPage(code) {
