@@ -297,6 +297,12 @@ From a screenshot to the feature and its code, without searching.
 
 ## Computer
 
+### The first month offer (`offer`)
+- **Words on screen:** "Use Rex Desk like its creator.", "Unlock full power for $1", "Rex Agent waited 3 hours for your OK.", "Show me how", "Full power is on", "Connect my phone".
+- **UI:** `ui/src/features/offer/claim.tsx` the window, `ui/src/features/offer/side-card.tsx` the card in the side list, `ui/src/features/offer/offer.ts` what the account service says and who waited, `ui/src/features/offer/bits.tsx`, looks in `ui/src/styles/offer.css`; the page after paying is in `ui/src/features/settings/tab-backup.tsx`, the row on Devices in `ui/src/features/pages/devices.tsx`.
+- **Server:** `/api/billing/offer`, `/api/billing/offer/close` in `src/server.js`; the rules and the prices are in `rex-desk-api`.
+- **Tests:** `test/first-month-offer.test.js`.
+
 ### Devices (`devices`)
 - **Words on screen:** "Computers", "Phone", "Checking Tailscale…", "Make https address", "Get Tailscale", "Approve only if the phone shows this same code."
 - **UI:** `ui/src/features/pages/devices.tsx`, `ui/src/features/pages/name-computer.ts`, `ui/src/lib/computers.ts` (the pictures).
