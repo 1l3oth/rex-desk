@@ -20,7 +20,7 @@ test('another agent sends a task over A2A: it reaches the agent marked as from a
   const { store, desk, prompts } = setup();
   try {
     const card = agentCard(desk, 'http://127.0.0.1:4317');
-    assert.equal(card.url, 'http://127.0.0.1:4317/a2a'); assert.ok(card.skills.some(skill => skill.id === 'main'));
+    assert.equal(card.url, 'http://127.0.0.1:4317/a2a'); assert.ok(card.skills.some(skill => skill.id === 'main')); assert.match(card.description, /read its result with tasks\/get/);
     const reply = await handleA2aRpc(desk, { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { kind: 'message', role: 'user', messageId: 'm1', parts: [{ kind: 'text', text: 'Is the cart total fixed?' }] }, metadata: { from: 'Shop bot' } } }, { waitMs: 10000, pollMs: 50 });
     assert.equal(reply.result.status.state, 'completed', JSON.stringify(reply));
     assert.match(reply.result.artifacts[0].parts[0].text, /totals\.js/);
@@ -104,6 +104,37 @@ test('A2A on our address: a job that runs long is answered "working" after about
     assert.ok(seconds <= 12, `answered after ${seconds} seconds`);
     assert.equal(relay.replies[0].body.result.status.state, 'working');
   } finally { t.mock.timers.reset(); await desk.shutdown?.(); store.close(); }
+});
+
+test('A2A on our address: a slow safety check is answered "submitted" in time, and the agent gets the message once when it is through', async t => {
+  const { store, desk } = setup();
+  try {
+    let pass, turns = 0;
+    desk.net.judge = () => new Promise(resolve => { pass = resolve; });
+    desk.specialistTurn = async (agentId, { a2a }) => { turns++; store.put('run', 'late-run', { id: 'late-run', state: 'running' }); beginA2aTurn(desk, a2a, 'late-run'); return { id: 'late-run' }; };
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+    const relay = new A2aRelay(desk); relay.poller = { wake() {} };
+    void relay.answer({ id: 'call-1', body: { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { parts: [{ kind: 'text', text: 'Build the report' }] } } } });
+    let seconds = 0;
+    while (!relay.replies.length && seconds < 60) { await new Promise(setImmediate); t.mock.timers.tick(1000); seconds++; await new Promise(setImmediate); }
+    assert.ok(seconds <= 12, `answered after ${seconds} seconds`);
+    const { id, status } = relay.replies[0].body.result, look = async () => (await handleA2aRpc(desk, { jsonrpc: '2.0', id: 2, method: 'tasks/get', params: { id } })).result.status.state;
+    assert.equal(status.state, 'submitted'); assert.equal(await look(), 'submitted'); assert.equal(turns, 0, 'nothing reaches the agent before the check is through');
+    pass({ verdict: 'safe' }); for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    assert.equal(await look(), 'working'); assert.equal(turns, 1, 'asking for the result does not start it again');
+  } finally { t.mock.timers.reset(); await desk.shutdown?.(); store.close(); }
+});
+
+test('A2A: a message canceled while its safety check runs never reaches the agent', async () => {
+  const { store, desk, prompts } = setup();
+  try {
+    let pass; desk.net.judge = () => new Promise(resolve => { pass = resolve; });
+    const sent = await handleA2aRpc(desk, { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { parts: [{ kind: 'text', text: 'Build the report' }] } } }, { waitMs: 50, pollMs: 10 });
+    assert.equal(sent.result.status.state, 'submitted');
+    assert.equal((await handleA2aRpc(desk, { jsonrpc: '2.0', id: 2, method: 'tasks/cancel', params: { id: sent.result.id } })).result.status.state, 'canceled');
+    pass({ verdict: 'safe' }); await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(prompts.length, 0); assert.equal(store.get('a2a-task', sent.result.id).waiting, false);
+  } finally { await desk.shutdown?.(); store.close(); }
 });
 
 test('a risky A2A message waits in Needs you and the agent never sees it; Approve gives it to the agent once, Deny rejects it (L759)', async () => {
