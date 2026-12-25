@@ -67,8 +67,8 @@ function Four({ typed, onTyped, busy }: { typed: string; onTyped: (text: string)
     </div>
   );
 }
-type Typing = { title: string; more: string; stay: string; yes: string; press: (typed: string) => Promise<Done | null> };
-function LastFour({ title, more, stay, yes, press, done }: Typing & { done: (answer: Done | null) => void }) {
+type Typing = { title: string; more: string; stay: string; yes: string; no?: string; press: (typed: string) => Promise<Done | null> };
+function LastFour({ title, more, stay, yes, no = t('Not now'), press, done }: Typing & { done: (answer: Done | null) => void }) {
   const [typed, setTyped] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
   const go = async () => {
     if (busy || typed.length < 4) return; setBusy(true); setBad('');
@@ -81,7 +81,7 @@ function LastFour({ title, more, stay, yes, press, done }: Typing & { done: (ans
   };
   return (
     <Box title={title} more={more} onClose={() => done(null)} onSubmit={() => void go()}
-      foot={<><button type="button" className="btn" onClick={() => done({ ok: false, why: 'left' })}>{t('Not now')}</button><button type="submit" className="btn primary" disabled={busy || typed.length < 4}>{yes}</button></>}>
+      foot={<><button type="button" className="btn" onClick={() => done({ ok: false, why: 'left' })}>{no}</button><button type="submit" className="btn primary" disabled={busy || typed.length < 4}>{yes}</button></>}>
       <Four typed={typed} onTyped={setTyped} busy={busy} />
       <Said text={bad} />
       <button type="button" className="lk-again" onClick={() => done(null)}>{t('Show the key again')}</button>

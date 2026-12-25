@@ -50,7 +50,7 @@
 @media (min-width: 761px) {
   /* As high as what is in it: there is nothing else to show around the key. */
   .lk-first > .settings-pop.st-open { height: auto; min-height: min(420px, 90vh); max-height: min(760px, 90vh, calc(100dvh - 70px)); grid-template-rows: minmax(0, 1fr); }
-  .lk-first .settings-pop .st-panel > .in-foot { margin-top: 10px; }
+  .lk-first .settings-pop .st-panel { scrollbar-gutter: auto; }
 }
 @media (max-width: 760px) {
   .settings-pop .lk-more > summary { padding: 12px 4px; }

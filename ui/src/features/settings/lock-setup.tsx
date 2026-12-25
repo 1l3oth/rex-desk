@@ -83,7 +83,7 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
   const names = nameList([...new Set((look?.computers || []).map(one => one.name).filter(Boolean))]);
   const saved = run(async () => {
     setNote('');
-    const answer = await lastFour({ title: t('Do you have your key?'), more: t('Look at your paper or file and type its last 4 letters and numbers.'), stay: again ? t('After this, your old key stops working. Throw it away.') : first ? t`After this, only ${names} can open it.` : `${t`After this, only ${names} can open it.`} ${stays()}`, yes: again ? t('Make a new copy') : first ? t('Open my desk') : t('Lock my copy'),
+    const answer = await lastFour({ title: t('Do you have your key?'), more: t('Look at your paper or file and type its last 4 letters and numbers.'), stay: again ? t('After this, your old key stops working. Throw it away.') : first ? t`After this, only ${names} can open it.` : `${t`After this, only ${names} can open it.`} ${stays()}`, yes: again ? t('Make a new copy') : first ? t('Open my desk') : t('Lock my copy'), no: first ? t('Go back') : undefined,
       press: typed => proven(() => lock<Done>('confirm', { typed }), why()) });
     if (!answer || (first && answer.why === 'left')) { show(); return; }
     if (answer.ok) done.current = true;
