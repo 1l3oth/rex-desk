@@ -15,7 +15,7 @@ From a screenshot to the feature and its code, without searching.
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | Agent page, Market, Knowledge (about you), Agents online |
-| Computer | Devices, Monitor, Experimental, Files window |
+| Computer | Devices, A new phone asks to come in, Monitor, Experimental, Files window |
 | Start | Sign-in, First run |
 | Settings | Settings window and its tabs |
 
@@ -222,7 +222,7 @@ From a screenshot to the feature and its code, without searching.
 ## Work
 
 ### Needs you (`needs-you`)
-- **Words on screen:** "Needs you", "in line", "Later", "Undo", "Yes, go ahead", "Looks good", "Both are right", "Write your answer…", "Approve only if the phone shows this same code.", "Your desk is clear".
+- **Words on screen:** "Needs you", "in line", "Later", "Undo", "Yes, go ahead", "Looks good", "Both are right", "Write your answer…", "Your desk is clear".
 - **UI:** `ui/src/components/tasks/inbox.tsx`, `ui/src/components/tasks/desk-asks.tsx`, `ui/src/components/tasks/desk-sheet.tsx`, `ui/src/components/tasks/desk-pictures.tsx`, `ui/src/components/tasks/pages.tsx` (picks inbox, tasks or one task by address).
 - **Server:** `/api/interactions/*`; store `interaction`.
 - **Tests:** `test/new-look-tasks.test.js`, `test/needs-you-steps.test.js`, `test/needs-you-taps.test.js`, `test/desk-line.test.js`, `test/answer-now-label.test.js`, `test/parked-ask.test.js`.
@@ -304,11 +304,17 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/first-month-offer.test.js`.
 
 ### Devices (`devices`)
-- **Words on screen:** "Computers", "Phone", "Checking Tailscale…", "Make https address", "Get Tailscale", "Approve only if the phone shows this same code."
+- **Words on screen:** "Computers", "Phone", "Checking Tailscale…", "Make https address", "Get Tailscale", "Came in", "Ask from now on"
 - **UI:** `ui/src/features/pages/devices.tsx`, `ui/src/features/pages/name-computer.ts`, `ui/src/lib/computers.ts` (the pictures).
 - **Server:** `/api/computers`, `src/peers.js`, `src/phone-https.js`, `src/hosts.js`, `/api/devices/qr`.
 - **Tests:** `test/peers.test.js`, `test/phone-https.test.js`, `test/switch-from-phone.test.js`.
 - **Shots:** ![desktop](feature-map/devices-desktop.png) ![phone](feature-map/devices-phone.png)
+
+### A new phone asks to come in (`phone-door`)
+- **Words on screen:** on the computer "Let this phone in?", "Is it in your hand and shows this same number?", "Let it in", "Not my phone"; on the phone "Now say yes on your computer", "Your computer said no".
+- **UI:** `ui/src/components/phone-door.tsx` the question that opens by itself, `ui/src/lib/phones.ts` its words and answers, shared with `ui/src/components/tasks/desk-asks.tsx` (Needs you) and `ui/src/features/pages/devices.tsx`; looks in `ui/src/styles/phone-door.css`. The page on the phone: `src/phone-door.js`, `public/phone-door.js`, `public/phone-door.css`.
+- **Server:** `src/phone-relay.js` (`admit`, `door`), `src/phone-list.js`, `/api/phone-door` (the phone), `/api/phone-relay` (this computer only).
+- **Tests:** `test/phone-door.test.js`, `test/phone-door-browser.test.js`, `test/phone-relay.test.js`.
 
 ### Monitor (`monitor`)
 - **Words on screen:** "Agents working now", "Previews", "Test browsers", "Left behind", "Free memory now", "Claude Code windows", "Other programs", "Freed lately".

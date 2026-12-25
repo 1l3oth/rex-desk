@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { queryClient, useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { readOtherReply } from '../lib/speak';
-import { kindOf, noticeAgent, noticeKey, playTone, when, who, type Notice } from '../lib/notices';
+import { kindOf, noticeAgent, noticeBody, noticeKey, noticeTitle, playTone, when, who, type Notice } from '../lib/notices';
 import type { Agent, Snapshot } from '../lib/types';
 import { askConfirm } from '../../../public/confirm.js';
 import { Av } from '../classic/av';
@@ -82,7 +82,7 @@ function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
       </div><span className="spacer" />{data.unread ? <button type="button" className="btn small quiet" onClick={() => void api('/notices/read', { method: 'POST', data: { all: true } }).then(refresh, (error: Error) => say(error.message, true))}>{t`Mark all as read`}</button> : null}</div>
       {list.length ? <ul className="nt-list">{list.map(item => { const kind = kindOf(item), from = noticeAgent(item, agents); return (
         <li key={item.id} className={`nt-row${item.read ? '' : ' unread'}`}><button type="button" className="nt-open" onClick={() => void openItem(item)}>
-          <Av name={from.name} agent={from.agent} size="sm" /><span className="nt-text"><span className="nt-top"><b>{item.title}</b><span className={`nt-kind ${kind.tone}`}>{kind.label}</span></span>{from.project ? <span className="nt-project">{from.project}</span> : null}<small>{item.body}</small></span><span className="nt-when">{when(item.at)}{item.read ? null : <i className="nt-dot" />}</span></button></li>
+          <Av name={from.name} agent={from.agent} size="sm" /><span className="nt-text"><span className="nt-top"><b>{noticeTitle(item)}</b><span className={`nt-kind ${kind.tone}`}>{kind.label}</span></span>{from.project ? <span className="nt-project">{from.project}</span> : null}<small>{noticeBody(item)}</small></span><span className="nt-when">{when(item.at)}{item.read ? null : <i className="nt-dot" />}</span></button></li>
       ); })}</ul> : <div className="nt-empty"><b>{filter === 'unread' ? t('All caught up') : t('Nothing yet')}</b><small>{t`When an agent replies, asks you something or stops, it shows here.`}</small></div>}
     </div>
   );
@@ -108,7 +108,7 @@ function PopUp({ pop, data }: { pop: Pop; data: Snap }) {
     <div ref={card} className={`nt-pop ${kind.tone}`} role="status" onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={() => { if (!card.current?.contains(document.activeElement)) arm(); }} onFocus={() => clearTimeout(timer.current)}>
       <div className="nt-pop-head"><Av name={name} agent={from.agent} size="sm" /><span className="nt-pop-who"><b>{name}</b><small>{t`${[from.project, chat, kind.label].filter(Boolean).join(' · ')} · now`}</small></span>
         <button type="button" className="nt-pop-link" onClick={() => { dropPop(pop.id); void read(item.key).then(refresh); }}>{t`Mark read`}</button><button type="button" className="nt-pop-x" onClick={() => dropPop(pop.id)} aria-label={t`Dismiss`} title={t`Dismiss`}>×</button></div>
-      <button type="button" className="nt-pop-body" onClick={open}>{prefs.preview === false ? <em>{t`New message`}</em> : String(item.body).replace(/\*\*/g, '').replace(/\s+/g, ' ')}{more ? <span className="nt-more">{t`+${more} more`}</span> : null}</button>
+      <button type="button" className="nt-pop-body" onClick={open}>{prefs.preview === false ? <em>{t`New message`}</em> : (item.kind === 'phone' ? `${noticeTitle(item)}. ${noticeBody(item)}` : String(item.body)).replace(/\*\*/g, '').replace(/\s+/g, ' ')}{more ? <span className="nt-more">{t`+${more} more`}</span> : null}</button>
       <div className="nt-pop-row">{canReply ? <form className="nt-reply" onSubmit={event => void reply(event)}><input type="text" placeholder={t`Reply…`} aria-label={t`Reply`} maxLength={4000} value={text} onChange={event => setText(event.target.value)} /><button type="submit" className="btn small primary">{t`Send`}</button></form> : null}<button type="button" className="btn small" onClick={open}>{t`Open`}</button></div>
       <i className="nt-life" aria-hidden="true" />
     </div>

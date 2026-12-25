@@ -55,6 +55,8 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Phone.** The desk keeps one socket to `api.rexdesk.dev` (`PhoneRelay` in `src/phone-relay.js`, frames in `src/phone-relay-frame.js`). Each request is replayed on the local server, so the phone shows the same `public/` files. The other end is `rex-desk-api/src/relay.ts`. The relay's edge cuts a working socket every hour or two (code 1006): the desk dials back in half a second, and the phone's `public/boot-watch.js` says "server stopped" only after 15 s without an answer.
 
+**A new phone.** A phone needs one yes on this computer: `admit()` in `src/phone-relay.js` lets in only a phone on this computer's list (`src/phone-list.js`, the file `phones.json` in the desk's folder, never a shared record). Any other gets the waiting page with a number (`src/phone-door.js`), and the window on this computer asks with the same number (`ui/src/components/phone-door.tsx`). Where phones were in use before, every phone of the account still comes in for 14 days and is written down. `admit()` says `approved` only for a phone that got its yes here: ask for that, not for `ok`, before a phone may open a door wider.
+
 **Which computer.** On a phone the relay asks first which computer to open; that page, the names and the pictures are in the `rex-desk-api` repository. Frame `COMPUTER` carries a new name both ways, and the yes that turns the phone link on for a computer added from the phone (`PhoneRelay.told`; refused once anyone set the switch here). `/api/computers` reads the names and pictures for Devices. The page inside knows its computer from `window.rexComputer`, set by the relay's script (`ui/src/lib/computers.ts`).
 
 **Account sign-in.** `ui/src/routes/signin.tsx` calls `src/server.js`, which uses `accountSignIn` and `AccountLink` in `src/rexdesk-account.js`. Local passphrase accounts are in `src/accounts.js`. AI sign-ins are in `src/agents.js`.
@@ -213,6 +215,9 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/chat-reads.js`: the last messages and links kept of each chat, so only new rows are read; long reads in a worker
 - `src/phone-relay.js`: phone through `api.rexdesk.dev`
 - `src/phone-relay-frame.js`: its binary frames
+- `src/phone-list.js`: the phones this computer lets in
+- `src/phone-door.js`: the page of a phone that waits for a yes; it lives in `public/phone-door.js` and `public/phone-door.css`
+- `ui/src/components/phone-door.tsx`: the question on the computer, "Let this phone in?"; its words and answers are in `ui/src/lib/phones.ts`
 - `src/phone-https.js`: phone through Tailscale
 - `src/webpush.js`: phone notifications
 - `src/notify.js`: notifications on this computer

@@ -62,6 +62,8 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
     if (!location.hash.startsWith('#/signin')) { await forgetDesk().catch(() => {}); await import('../lib/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.hash = '#/signin'; }
     throw new ApiError(t('Sign in to Rex Desk.'), 401);
   }
+  // This phone was signed out on the computer: nothing of the desk stays here, and the next page is the one that asks to come in.
+  if (response.status === 403 && body.approve) { await forgetDesk().catch(() => {}); await import('../lib/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.reload(); }
   if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status);
   if (etag) { const tag = response.headers.get('etag'); if (tag) { etags.set(path, tag); bodies.set(path, body); } }
   return body as T;

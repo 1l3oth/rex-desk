@@ -11,6 +11,7 @@ import { spokenText, type MemoryCheckItem } from '../../lib/chat';
 import type { Interaction, Snapshot } from '../../lib/task-types';
 import { Composer, leftIn, putBack, seedFiles, type BoxHandle } from '../chat/composer';
 import { DecisionCard } from '../chat/decision';
+import { answerPhone, digits, phoneLine } from '../../lib/phones';
 import { useDesk } from './bits';
 import { PicturesPaper } from './desk-pictures';
 import { CommandPaper, NoteEditor, Sheet, useDeskLine, type SheetProps, type Tile } from './desk-sheet';
@@ -243,10 +244,10 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
   const sheet = { entry, profile, text: entry.text };
   const call = (method: string, path: string, data?: unknown) => async () => { try { await api(path, { method, data }); await refresh(); return true; } catch (error) { say((error as Error).message, true); return false; } };
   if (entry.phone) {
-    const { id, code: raw } = entry.phone, code = String(raw || '');
-    return <Sheet {...sheet} more={t('Approve only if the phone shows this same code.')} paper={<div className="yd-paper yd-code" aria-label={t('Code')}>{code.slice(0, 3)} {code.slice(3)}</div>}
-      tiles={[{ key: 'yes', yes: true, label: t('Approve'), note: t('The code is the same'), press: from => desk.answer({ from, said: t('Yes'), now: true, send: call('POST', '/phone-relay', { action: 'approve', device: id, code }) }) },
-        { key: 'no', label: t('Deny'), note: t('This phone stays out'), press: from => desk.answer({ from, said: t('No'), now: true, send: call('POST', '/phone-relay', { action: 'deny', device: id }) }) }]} />;
+    const { phone } = entry, send = (yes: boolean) => async () => { try { await answerPhone(phone, yes); await refresh(); return true; } catch (error) { say((error as Error).message, true); void refresh(); return false; } };
+    return <Sheet {...sheet} text={t('Let this phone in?')} more={<>{phoneLine(phone)}<br />{t('Is it in your hand and shows this same number?')}</>} paper={<div className="yd-paper yd-code">{digits(phone.code)}</div>}
+      tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
+        { key: 'no', label: t('Not my phone'), note: t('It stays out'), press: from => desk.answer({ from, said: t('Not my phone'), now: true, send: send(false) }) }]} />;
   }
   if (entry.tg) {
     const tg = entry.tg, read = () => markRead(tg.id).then(() => refresh()).then(() => true);
