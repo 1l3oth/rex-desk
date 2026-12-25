@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { accountApp, browser, fakeTurso } from './fake-cloud.js';
 import { fakeDoor, fakeLock, API, MAIL_CODE } from './fake-door.js';
-import { Accounts } from '../src/accounts.js';
+import { Accounts, openKey } from '../src/accounts.js';
 import { temporary } from './helpers.js';
 
 const OLD = 'correct horse battery', NEW = 'a brand new password', LINA = 'lina@example.com';
@@ -14,6 +14,11 @@ const bench = (server, turso) => async root => {
   const proof = async () => { await post('door/leave'); return (await post('door/code', { email: LINA, otp: MAIL_CODE })).body; };
   return { app, page, post, proof };
 };
+const inCloud = async app => { for (let i = 0; i < 200 && app.store?.cloud.status().state !== 'connected'; i++) await new Promise(resolve => setTimeout(resolve, 50)); assert.equal(app.store?.cloud.status().state, 'connected', JSON.stringify(app.store?.get('meta', 'account-join'))); };
+function synced(server) {
+  server.person(LINA).sync = true;
+  const real = server.fetcher; server.fetcher = async (url, options) => String(url).endsWith('/v1/sync/database') ? { ok: true, status: 200, json: async () => ({ url: 'libsql://lina.example.invalid', authToken: 'key', expiresAt: new Date(Date.now() + 9e8).toISOString() }) } : real(url, options);
+}
 async function lina(server, turso, root = temporary('own')) {
   const here = await bench(server, turso)(root); await here.proof();
   assert.equal((await here.post('create', { passphrase: OLD })).status, 200);
@@ -62,11 +67,9 @@ test('5 wrong passwords pause for 15 minutes, a restart does not clear it, and a
 });
 
 test('a new password opens the desk and the old one does not, here and from the cloud copy; another computer never puts the old one back', async () => {
-  const server = fakeDoor(), turso = fakeTurso(), person = server.person(LINA); person.sync = true;
-  const real = server.fetcher; server.fetcher = async (url, options) => { if (String(url).endsWith('/v1/sync/database')) return { ok: true, status: 200, json: async () => ({ url: 'libsql://lina.example.invalid', authToken: 'key', expiresAt: new Date(Date.now() + 9e8).toISOString() }) }; return real(url, options); };
+  const server = fakeDoor(), turso = fakeTurso(); synced(server);
   const first = await lina(server, turso), others = [];
   try {
-    const inCloud = async app => { for (let i = 0; i < 200 && app.store?.cloud.status().state !== 'connected'; i++) await new Promise(resolve => setTimeout(resolve, 50)); assert.equal(app.store?.cloud.status().state, 'connected', JSON.stringify(app.store?.get('meta', 'account-join'))); };
     await inCloud(first.app);
     const second = await bench(server, turso)(temporary('own-second')); others.push(second);
     assert.equal((await second.proof()).workspace, 'backup'); assert.equal((await second.post('cloud', { account: '1', passphrase: OLD })).status, 200);
@@ -81,6 +84,31 @@ test('a new password opens the desk and the old one does not, here and from the 
     const third = await bench(server, turso)(temporary('own-third')); others.push(third); await third.proof();
     assert.equal((await third.post('cloud', { account: '1', passphrase: OLD })).body.code, 'wrong'); assert.equal((await third.post('cloud', { account: '1', passphrase: NEW })).status, 200);
   } finally { for (const { app } of [first, ...others]) await app.close(); }
+});
+
+test('a new password is read back, here and in the cloud copy, before the old one goes', async () => {
+  let cut = '', reads = 0; const server = fakeDoor(), turso = fakeTurso((_, sql = '') => { if (cut && /sealed_key FROM rex_workspaces WHERE workspace/.test(sql) && ++reads > 1) throw new Error('the line went dead'); }); synced(server);
+  const first = await lina(server, turso), { app, post, page } = first, change = passphrase => post('passphrase', { passphrase });
+  const cloudOpens = passphrase => { const row = turso.remote.prepare('SELECT kdf,sealed_key FROM rex_workspaces').get(); try { return openKey({ kdf: JSON.parse(row.kdf), sealedKey: row.sealed_key }, passphrase).equals(app.store.key); } catch { return false; } };
+  const hereOpens = passphrase => { const [entry] = JSON.parse(readFileSync(app.accounts.file, 'utf8')).workspaces; try { return openKey(entry, passphrase).equals(app.store.key); } catch { return false; } };
+  const stays = async told => { assert.equal(told.status, 400); assert.match(told.body.error, /stays/); assert.deepEqual([hereOpens(OLD), hereOpens(NEW)], [true, false]); };
+  try {
+    await inCloud(app);
+    cut = 'yes'; await stays(await change(NEW)); cut = '';
+    assert.equal(cloudOpens(NEW), true, 'the cloud took it although no answer came back');
+    await page('/api/database/sync', { method: 'POST' }); await inCloud(app); await app.store.cloud.keepLock();
+    assert.deepEqual([cloudOpens(OLD), cloudOpens(NEW)], [true, false], 'the next connection puts the old lock back');
+
+    turso.remote.exec(`CREATE TRIGGER damage AFTER UPDATE ON rex_workspaces BEGIN UPDATE rex_workspaces SET sealed_key='AAAA' WHERE workspace=NEW.workspace; END`);
+    await stays(await change(NEW)); turso.remote.exec('DROP TRIGGER damage'); await app.store.cloud.keepLock(); assert.equal(cloudOpens(OLD), true, 'a damaged copy is not taken for a good one');
+
+    const save = app.accounts.save; let broken = 1; app.accounts.save = function () { if (broken-- > 0) throw new Error('disk full'); return save.call(this); };
+    await stays(await change(NEW)); delete app.accounts.save; assert.deepEqual([cloudOpens(OLD), cloudOpens(NEW)], [true, false], 'the cloud copy goes back too');
+
+    turso.remote.prepare(`UPDATE rex_workspaces SET kdf=json_set(kdf,'$.at',?)`).run(Date.now() + 86400000);
+    assert.equal((await change(NEW)).body.changed, true, 'a computer whose clock runs ahead does not win for a day');
+    assert.deepEqual([hereOpens(OLD), hereOpens(NEW), cloudOpens(OLD), cloudOpens(NEW)], [false, true, false, true]);
+  } finally { await app.close(); }
 });
 
 test('"Start with an empty desk" needs the account, keeps the old desk here, and its old password still opens it', async () => {

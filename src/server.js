@@ -582,9 +582,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     }
     if (url.pathname === '/api/auth/passphrase') {
       if (!signedIn(request)) return json(response, 401, { error: 'Not signed in.' });
-      const { store, id } = session, lock = accounts.newLock(store.key, input.passphrase), auth = { ...store.auth, ...lock };
-      if (store.cloud.enabled) try { await store.cloud.keepLock(auth); } catch { throw new Error('Your cloud copy could not be reached, so the password stays as it was. Try again when you are online.'); }
-      accounts.relock(id, lock); store.auth = auth;
+      await accounts.newPassphrase(session.id, session.store, input.passphrase);
       return json(response, 200, { changed: true });
     }
     if (url.pathname === '/api/auth/turso-start' || url.pathname === '/api/auth/turso-finish') ownDatabaseOnly();

@@ -334,6 +334,10 @@ export class TursoSync {
       WHERE COALESCE(json_extract(rex_workspaces.kdf,'$.at'),0)<=COALESCE(json_extract(excluded.kdf,'$.at'),0)`,
     args: [this.workspace, auth.name, JSON.stringify(auth.kdf), auth.sealedKey, new Date().toISOString()] }], 'write');
   }
+  async lockThere() {
+    const { rows: [row] } = await this.client.execute({ sql: 'SELECT kdf,sealed_key FROM rex_workspaces WHERE workspace=?', args: [this.workspace] });
+    return row ? { kdf: JSON.parse(row.kdf), sealedKey: row.sealed_key } : null;
+  }
   retry() { if (this.closed) return Promise.resolve(); this.tellStill(); return this.ready && !this.account.due(this.connection) ? this.flush() : this.open(); }
   // The desk may close at any await here (close() waits only a moment): from then on nothing of the desk is touched any more.
   async connectNow() {
