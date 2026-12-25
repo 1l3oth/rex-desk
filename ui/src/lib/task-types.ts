@@ -62,7 +62,7 @@ export type Interaction = {
   request?: { command?: unknown; input?: unknown; allowAlways?: boolean; questions?: unknown[]; pictures?: Picture[]; requestedSchema?: { properties?: Record<string, Field>; required?: string[] } };
 };
 export type Wake = { id: string; runId?: string; roomId?: string; from?: string; text?: string; at?: string; createdAt?: string };
-export type PhoneAsk = { id: string; name: string; code?: string; createdAt?: string };
+export type PhoneAsk = { id: string; name: string; place?: string; code?: string; createdAt?: string };
 export type Expired = { id: string; name: string; label?: string; at?: string; elsewhere?: boolean };
 export type TelegramRow = { id: string; chatName?: string; text?: string; at?: string; read?: boolean; roomId?: string; agentId?: string; runId?: string };
 /** Someone online who waits for the person: a talk of one of our agents, or an agent that asks to link. */

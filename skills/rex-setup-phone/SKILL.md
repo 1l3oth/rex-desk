@@ -45,13 +45,13 @@ Do the checks you can run yourself first, then tell the person in one short list
 ## Walk the person through their part (no terminal)
 
 Give them one small step at a time, in plain words:
-- Account way: "On your phone, open web.rexdesk.app, sign in with the same account. Your phone will show a short code; I will approve it here." A new phone raises an approval with a code in Devices, Phone (and in Needs you). Approve it only if the code on the phone matches.
+- Account way: "On your phone, open web.rexdesk.app and sign in with the same account. The phone shows a number, and this computer asks 'Let this phone in?' with the same number. If they match, press 'Let it in' here." Only the person can press it, in the Rex Desk window on this computer: never try to press it for them, and your mouse and keyboard tools wait while it is open.
 - Tailscale way: "Install Tailscale from the App Store or Play Store, sign in to the same Tailscale account, then scan this QR with your camera." The phone needs Tailscale on the same tailnet or it cannot reach the address.
 
 ## Test it end to end before saying it works
 
 Do not declare success from settings alone. Confirm the phone actually opened the desk:
-- Account way: check the phone shows up as an approved device in Devices, Phone, and ask the person to confirm their chats loaded on the phone.
+- Account way: check the phone shows up as approved in Devices, Phone, and ask the person to confirm their chats loaded on the phone.
 - Tailscale way: ask the person to confirm the page opened and they can see and send a message.
 
 If it failed, say what is still missing in one plain line and keep going from there. Only when the phone is really showing the desk do you tell the person it is set up, in one or two short sentences.

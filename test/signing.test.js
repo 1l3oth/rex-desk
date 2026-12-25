@@ -19,12 +19,16 @@ async function desk(t, { step = false, passkeys = [] } = {}) {
   await post('/api/auth/door/code', { email: LINA, otp: MAIL_CODE }); assert.equal((await post('/api/auth/create', { passphrase })).status, 200);
   Object.assign(person, { step, code: step, passkeys }); const session = server.session(LINA); session.fresh = false;
   const ask = async (name, data) => { const answer = await post(`/api/signing/${name}`, data); said.push(answer.body); return answer; };
-  const phone = (route, headers = {}, method = 'POST') => new Promise((resolve, reject) => {
-    const request = http.request(app.address + route, { method, headers: { Host: 'node-1.relay.rexdesk.dev', 'x-rex-desk': '1', 'x-rex-relay': app.desk.phoneRelay.secret, 'x-rex-relay-device': 'phone-1', 'x-rex-relay-account': 'user-1', 'content-type': 'application/json', ...headers } }, answer => {
+  const phone = (route, { data = {}, method = 'POST' } = {}) => new Promise((resolve, reject) => {
+    const request = http.request(app.address + route, { method, headers: { Host: 'node-1.relay.rexdesk.dev', 'x-rex-desk': '1', 'x-rex-relay': app.desk.phoneRelay.secret, 'x-rex-relay-device': 'phone-1', 'x-rex-relay-account': 'user-1', 'content-type': 'application/json' } }, answer => {
       let text = ''; answer.on('data', chunk => { text += chunk; }).on('end', () => resolve({ status: answer.statusCode, body: JSON.parse(text) }));
-    }); request.on('error', reject); request.end(method === 'GET' ? undefined : '{}');
+    }); request.on('error', reject); request.end(method === 'GET' ? undefined : JSON.stringify(data));
   });
-  return { root, server, person, session, app, page, post, ask, said, phone };
+  const letPhoneIn = async () => {
+    const relay = app.desk.phoneRelay; relay.save({ enabled: true }); relay.account = 'user-1';
+    await phone('/api/phone-door', { data: { action: 'again' } }); const [{ id, code }] = relay.pending(); relay.approve(id, code);
+  };
+  return { root, server, person, session, app, page, post, ask, said, phone, letPhoneIn };
 }
 
 test('someone who just showed who they are is not asked again, everybody else is told the ways they have', async t => {
@@ -77,9 +81,9 @@ test('signing out everywhere asks who it is while the second step is on', async 
 });
 
 test('only the person at this computer may answer: no phone, no agent, no other page', async t => {
-  const { app, ask, server, phone } = await desk(t, { step: true }), before = server.seen.length;
+  const { app, ask, server, phone, letPhoneIn } = await desk(t, { step: true }), before = server.seen.length;
   const names = [...SIGNING_CALLS].filter(name => name !== 'look'); assert.ok(names.length > 20);
-  app.desk.phoneRelay.save({ enabled: true }); app.desk.phoneRelay.account = 'user-1'; assert.equal((await phone('/api/state')).status, 200, 'the phone itself is in');
+  await letPhoneIn(); assert.equal((await phone('/api/state', { method: 'GET' })).status, 200, 'the phone itself is in');
   for (const name of names) { const answer = await phone(`/api/signing/${name}`); assert.deepEqual([answer.status, answer.body.code], [403, 'here_only'], name); }
   app.store.put('run', 'agent-1', { id: 'agent-1', title: 'An agent', role: 'worker', state: 'idle' }); const token = app.desk.scopeToken('agent-1'); assert.ok(app.desk.scope(token), 'an agent of this desk');
   for (const headers of [{}, { authorization: `Bearer ${token}` }]) assert.equal((await fetch(`${app.address}/api/signing/confirm`, { method: 'POST', headers: { 'x-rex-desk': '1', 'content-type': 'application/json', ...headers }, body: JSON.stringify({ code: APP_CODE }) })).status, 401);
@@ -123,8 +127,8 @@ test('every call of the page reaches the account server as it wants it, and an i
 });
 
 test('a phone may read how signing in stands, without who is asking to come in', async t => {
-  const { app, phone, person } = await desk(t, { step: true }); person.asks = [{ id: 'q1', number: '418 205', name: 'Chrome, Windows', place: '', at: '', until: new Date(Date.now() + 60000).toISOString() }];
-  app.desk.phoneRelay.save({ enabled: true }); app.desk.phoneRelay.account = 'user-1';
+  const { phone, letPhoneIn, person } = await desk(t, { step: true }); person.asks = [{ id: 'q1', number: '418 205', name: 'Chrome, Windows', place: '', at: '', until: new Date(Date.now() + 60000).toISOString() }];
+  await letPhoneIn();
   const seen = await phone('/api/signing/look'); assert.equal(seen.status, 200); assert.equal(seen.body.on, true); assert.deepEqual(seen.body.asks, []); assert.equal(JSON.stringify(seen.body).includes('418'), false);
 });
 
@@ -139,12 +143,12 @@ test('the counts that come with the account are enough to look, and nobody witho
 });
 
 test('someone who asks to come in waits in this window only, and is gone when the time is over', async t => {
-  const { app, page, ask, person, phone, server } = await desk(t, { step: true }), waiting = async () => (await page('/api/state')).body.signing;
+  const { app, page, ask, person, phone, letPhoneIn, server } = await desk(t, { step: true }), waiting = async () => (await page('/api/state')).body.signing;
   assert.equal(await waiting(), null);
   person.asks = [{ id: 'q1', number: '418 205', name: 'Chrome, Windows', place: 'Phnom Penh, KH', at: new Date().toISOString(), until: new Date(Date.now() + 60000).toISOString() }]; person.waits = [{ id: 'w1', name: 'Safari, iPhone', place: '', since: '', until: new Date(Date.now() + 86400000).toISOString(), this: false }];
   app.desk.store.cloud.onAccount({ signing: { on: true } }); assert.equal((await ask('news')).status, 200); const seen = await waiting(); assert.deepEqual([seen.asks[0].number, seen.waits[0].id], ['418 205', 'w1']);
   const before = server.seen.length; await ask('news'); assert.equal(server.seen.length, before, 'a window that comes to the front again and again asks once');
-  app.desk.phoneRelay.save({ enabled: true }); app.desk.phoneRelay.account = 'user-1'; const state = await phone('/api/state', {}, 'GET'); assert.equal(state.status, 200); assert.equal(state.body.signing, undefined); assert.equal(JSON.stringify(state.body).includes('418 205'), false);
+  await letPhoneIn(); const state = await phone('/api/state', { method: 'GET' }); assert.equal(state.status, 200); assert.equal(state.body.signing, undefined); assert.equal(JSON.stringify(state.body).includes('418 205'), false);
   assert.equal(JSON.stringify(app.desk.snapshot()).includes('418 205'), false, 'agents read this one'); assert.equal(JSON.stringify(app.store.list('approval')).includes('418 205'), false);
   await ask('answer', { id: 'q1', yes: false }); person.asks = []; assert.deepEqual((await waiting()).asks, [], 'answered: gone at once');
   person.asks = [{ id: 'q2', number: '111 222', name: 'x', place: '', at: '', until: new Date(Date.now() + 700).toISOString() }]; await ask('look'); assert.equal((await waiting()).asks.length, 1); await new Promise(resolve => setTimeout(resolve, 800)); assert.equal((await waiting()).asks.length, 0);

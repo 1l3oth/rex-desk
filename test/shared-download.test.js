@@ -56,7 +56,7 @@ test('Download saves the real page, with a Korean name, here and on another comp
     // On another of the person's computers, through the relay.
     const socketB = fakeSocket(), relayB = new PhoneRelay(deskB.desk, { socket: () => socketB, port: () => deskB.server.address().port });
     deskB.desk.phoneRelay = relayB; deskB.desk.net.token = () => 'desk-b-token';
-    relayB.save({ enabled: true, askCode: true }); relayB.start(); socketB.emit('open');
+    relayB.save({ enabled: true }); relayB.start(); socketB.emit('open');
     socketB.play(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify({ url: 'https://app.rexdesk.dev', account: ACCOUNT })));
     const relay = fakeRelay(new Map([[deskB.store.nodeId, socketB]]));
     deskA = await createApp({ dataDirectory: path.join(dir, 'a'), port: 0, requireAccount: false, runnerFactory, peerFetcher: relay.fetcher });

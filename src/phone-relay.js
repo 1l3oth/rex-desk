@@ -1,9 +1,11 @@
 import http from 'node:http';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { relayFrame, readRelayFrame, RELAY_OP } from './phone-relay-frame.js';
+import { PhoneList } from './phone-list.js';
 
 const RELAY_URL = 'wss://api.rexdesk.dev/v1/relay/desk';
-const PENDING_MS = 10 * 60000, MAX_PENDING = 5, MAX_BODY = 50 * 1024 * 1024, CHUNK = 64 * 1024;
+const PENDING_MS = 10 * 60000, MAX_PENDING = 5, SAY_AGAIN_MS = 60 * 60000, MAX_PHONES_SAID = 50, MAX_BODY = 50 * 1024 * 1024, CHUNK = 64 * 1024;
+const SIGN_OUT_MS = 8000, SIGN_OUT_AGAIN_MS = 30000, SIGN_OUT_SLOW_MS = 60 * 60000;
 const RETRY_MS = [2000, 5000, 15000, 30000, 60000], QUICK_MS = 500;
 const REPLACED_MS = 30000, MAX_REPLACED = 3, STABLE_MS = 60000, REPLACED_SLOW_MS = 5 * 60000;
 const PING_MS = 20000, DEAD_MS = 70000, STALL_MS = 2000;
@@ -11,10 +13,11 @@ const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade',
 const OWN = /^x-rex-relay/i;
 const same = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
 const cleanId = value => String(value || '').replace(/[^\w.-]/g, '').slice(0, 80);
-const cleanName = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80) || 'A phone';
+const cleanText = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);
+const cleanName = value => cleanText(value) || 'A phone';
 const json = value => Buffer.from(JSON.stringify(value));
 const keyOf = id => createHash('sha256').update(`rex-phone:${id}`).digest('hex');
-const refOf = key => key.slice(0, 20);
+const refOf = (key, account) => createHash('sha256').update(`${key}:${account}`).digest('hex').slice(0, 20);
 
 const STOP_CODES = { 4001: 'replaced', 4002: 'not-paid', 4003: 'signed-out' };
 export function relayProblem({ code, reason = '', error = '', opened = false } = {}) {
@@ -27,61 +30,127 @@ export class PhoneRelay {
     this.desk = desk; this.url = url; this.makeSocket = socket; this.port = port; this.spread = spread;
     this.secret = randomBytes(24).toString('base64url');
     this.streams = new Map(); this.socket = null; this.state = 'off'; this.tries = 0; this.timer = null; this.publicUrl = ''; this.problem = null; this.account = ''; this.replacedTries = 0; this.timers = new Map();
+    this.list = desk.phoneList || new PhoneList(desk.store); this.waiting = new Map(); this.saidAt = new Map();
   }
   get store() { return this.desk.store; }
+  // Shared with the other computers of the desk; one on an older version still reads its phones here, so devices and pending stay.
   settings() { return this.store.get('phone-relay', 'main') || { enabled: false, devices: [], pending: [] }; }
   save(patch) { return this.store.put('phone-relay', 'main', { ...this.settings(), ...patch }); }
 
   isRelayed(request) { return same(request.headers['x-rex-relay'], this.secret); }
-  device(request) { return { id: cleanId(request.headers['x-rex-relay-device']), name: cleanName(decodeURIComponent(String(request.headers['x-rex-relay-name'] || ''))) }; }
-  sameAccount(request) {
-    const account = cleanId(request.headers['x-rex-relay-account']);
-    return this.isRelayed(request) && Boolean(account) && account === this.account && !this.settings().askCode;
+  device({ headers }) {
+    const text = key => decodeURIComponent(String(headers[key] || ''));
+    return { id: cleanId(headers['x-rex-relay-device']), name: cleanName(text('x-rex-relay-name')), signin: cleanId(headers['x-rex-relay-signin']), place: cleanText(text('x-rex-relay-place')) };
   }
+  // The sign-in a phone's request came with (its id, never its key); nothing for one that did not come through our relay.
+  signinOf(request) { return this.isRelayed(request) ? this.device(request).signin : ''; }
   fromOwnDesk(request) {
     const account = cleanId(request.headers['x-rex-relay-account']);
     return this.isRelayed(request) && Boolean(account) && account === this.account && /^desk\.[\w-]+$/.test(cleanId(request.headers['x-rex-relay-device']));
   }
-  approved(deviceId, account = '') {
-    const key = deviceId ? keyOf(deviceId) : '', who = cleanId(account); if (!key || !who) return false;
-    return this.settings().devices.some(item => item.key === key && Boolean(item.account) && item.account === who);
-  }
   admit(request) {
-    if (this.sameAccount(request)) return { ok: true };
-    const phone = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
-    if (!phone.id || !account) return { ok: false, missing: true };
-    if (this.approved(phone.id, account)) return { ok: true };
-    return { ok: false, phone: { ...phone, account } };
+    const { id, name, signin, place } = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
+    if (!id || !account || id.startsWith('desk.')) return { ok: false, missing: true };
+    // First: the file may be free again a moment later, and then a phone that was not found yet is no "no".
+    const held = this.list.held, key = keyOf(id), known = this.list.find(key, account), phone = { id, name, account, signin, place }, ending = this.list.ending().some(item => item.signin === signin && item.account === account);
+    if (known && known.how !== 'out') { if (signin && known.signin !== signin) this.list.note(known, { signin }); return { ok: true, approved: known.how === 'yes' }; }
+    if (!known && !ending && account === this.account && this.list.open()) { this.cameIn(key, phone); return { ok: true, approved: false }; }
+    if (known && signin && !known.signin) { this.list.note(known, { signin }); this.signOutSoon(); }
+    // Told no, until it signs in anew: then it asks again.
+    const told = Boolean(known) && (known.signin || '') === signin;
+    return { ok: false, held, out: told || (Boolean(known) && ending), ended: told && Boolean(known.ended), phone };
   }
+  // Did this phone (the id the relay gives it) get its yes on this computer? One that came in by itself did not.
+  approved(phoneId) { const id = cleanId(phoneId); return Boolean(id && this.account) && this.list.find(keyOf(id), this.account)?.how === 'yes'; }
+  cameIn(key, { name, account, signin }) {
+    try { this.list.put({ key, ref: refOf(key, account), name, account, signin, at: new Date().toISOString(), how: 'came' }); } catch (error) { this.failedTo('phone-list-error', error); }
+    this.say({ title: `${name} came in`, body: 'Not yours? Sign it out on your computer, in Devices.', target: { type: 'devices', id: '' }, from: name }); this.changed();
+  }
+  say(notice) { this.desk.notifier?.notify({ kind: 'phone', ...notice }); }
+  changed() { this.store.emit?.('change', { kind: 'phones', id: '' }); }
   phonesOn() { return Boolean(this.settings().enabled); }
-  setAskCode(on) { this.save({ askCode: Boolean(on) }); return this.view(); }
-  pendingFor({ id, name, account = '' }) {
-    const at = Date.now(), live = this.settings().pending.filter(item => item.until > at);
-    const key = keyOf(id), who = cleanId(account); let item = live.find(entry => entry.key === key && (entry.account || '') === who);
-    if (!item) {
-      item = { key, ref: refOf(createHash('sha256').update(`${key}:${who}`).digest('hex')), name, account: who, code: String(randomInt(0, 1000000)).padStart(6, '0'), createdAt: new Date(at).toISOString(), until: at + PENDING_MS };
-      live.push(item); while (live.length > MAX_PENDING) live.shift();
-      this.store.event('', 'phone-approval', { device: item.ref, name, code: item.code }, true);
-    }
-    this.save({ pending: live }); return item;
+  askNow() { this.stored(() => this.list.save({ until: 0 })); this.changed(); return this.view(); }
+  // A question whose phone went away leaves the screen by itself.
+  sweep() {
+    clearTimeout(this.sweeper); const next = Math.min(...[...this.live().values()].map(item => item.until)); if (!Number.isFinite(next)) return;
+    this.sweeper = setTimeout(() => { const asked = this.waiting.size; if (this.live().size !== asked) this.changed(); this.sweep(); }, next - Date.now() + 1000); this.sweeper.unref?.();
   }
-  pending() { const at = Date.now(); return this.settings().pending.filter(item => item.until > at).map(({ ref, name, code, createdAt }) => ({ id: ref, name, code, createdAt })); }
+  live() { for (const [ref, item] of this.waiting) if (item.until <= Date.now()) this.waiting.delete(ref); return this.waiting; }
+  // The question and its number live in memory only. A phone that keeps asking keeps its question; a page load may push the oldest out.
+  pendingFor({ id, name, account, signin = '', place = '' }, { push = true } = {}) {
+    const key = keyOf(id), who = cleanId(account), ref = refOf(key, who), at = Date.now(), live = this.live();
+    let item = live.get(ref); if (item) { Object.assign(item, { until: at + PENDING_MS, signin, place }); return item; }
+    if (live.size >= MAX_PENDING) { if (!push) return null; live.delete(live.keys().next().value); }
+    item = { key, ref, name: cleanName(name), account: who, signin, place, code: String(randomInt(0, 1000000)).padStart(6, '0'), createdAt: new Date(at).toISOString(), until: at + PENDING_MS };
+    live.set(ref, item); this.changed(); this.sweep();
+    this.sayWaits(item, at);
+    return item;
+  }
+  // The window in front shows the question itself. Not saved as a notice: the phones that are in would see it too.
+  sayWaits({ ref, name }, at) {
+    if (at - (this.saidAt.get(ref) || 0) < SAY_AGAIN_MS || this.desk.notifier?.focused?.()) return;
+    this.saidAt.set(ref, at); if (this.saidAt.size > MAX_PHONES_SAID) this.saidAt.delete(this.saidAt.keys().next().value);
+    this.say({ title: 'Let this phone in?', body: `${name} wants to open your desk.`, target: { type: 'inbox', id: `phone:${ref}` }, save: false });
+  }
+  pending() { return [...this.live().values()].map(({ ref, name, place, code, createdAt }) => ({ id: ref, name, place, code, createdAt })); }
+  // What the waiting page of a phone asks (src/phone-door.js).
+  door(request, action = '') {
+    const entry = this.admit(request); if (entry.ok) return { state: 'in' };
+    if (entry.missing) return { state: 'missing' };
+    const ref = refOf(keyOf(entry.phone.id), entry.phone.account);
+    if (action === 'stop') { if (this.waiting.delete(ref)) this.changed(); return { state: 'stopped' }; }
+    const computer = this.desk.peers?.self?.name || '';
+    if (entry.ended || (entry.out && action !== 'again' && !this.live().has(ref))) return { state: 'no', computer };
+    return { state: 'waiting', number: this.pendingFor(entry.phone, { push: action === 'again' || action === 'open' })?.code || '', computer };
+  }
   approve(ref, code) {
-    const settings = this.settings(), item = settings.pending.find(entry => entry.ref === ref && entry.until > Date.now());
-    if (!item || !same(String(code || ''), item.code)) throw new Error('That phone is no longer waiting. Open Rex Desk on the phone again for a new code.');
-    this.save({ pending: settings.pending.filter(entry => entry.ref !== ref), devices: [...settings.devices.filter(entry => entry.key !== item.key), { key: item.key, ref: item.ref, name: item.name, account: item.account || '', at: new Date().toISOString() }] });
+    const item = this.live().get(ref);
+    if (!item || !same(String(code || ''), item.code)) throw new Error('That phone is no longer waiting. Open Rex Desk on the phone again for a new number.');
+    this.keep(item, 'yes'); this.waiting.delete(ref); this.changed();
     return { approved: true };
   }
-  deny(ref) { this.save({ pending: this.settings().pending.filter(entry => entry.ref !== ref) }); return { denied: true }; }
+  deny(ref) {
+    const item = this.live().get(ref); if (!item) return { denied: true };
+    this.waiting.delete(ref); this.changed(); try { this.keep(item, 'out'); } finally { this.signOutSoon(); }
+    return { denied: true };
+  }
+  keep({ key, ref, name, account, signin = '' }, how, more) { this.stored(() => this.list.put({ key, ref, name, account, signin, at: new Date().toISOString(), how }, more)); }
+  // A full disk refuses this line too, and what comes after it still has to happen.
+  failedTo(kind, error) { try { this.store.event('', kind, { message: error.message }); } catch { console.warn(`${kind}: ${error.message}`); } }
+  stored(change) {
+    try { change(); }
+    catch (error) { this.failedTo('phone-list-error', error); throw new Error('Your answer could not be saved on this computer. Check that its disk has free space, then try again.'); }
+  }
+  // Also ends the 14 days: from then on every new phone asks.
   forget(ref) {
-    const gone = this.settings().devices.filter(entry => entry.ref === ref);
-    this.save({ devices: this.settings().devices.filter(entry => entry.ref !== ref) });
-    for (const [streamId, stream] of this.streams) if (gone.some(entry => entry.key === stream.key)) { this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
+    const gone = this.list.phones().find(item => item.ref === ref && item.how !== 'out'); if (!gone) return { removed: true };
+    try { this.keep(gone, 'out', { until: 0 }); } finally {
+      for (const [streamId, stream] of this.streams) if (stream.key === gone.key) { this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
+      this.changed(); this.signOutSoon();
+      const { devices = [] } = this.settings(); if (devices.some(item => item.key === gone.key)) this.stored(() => this.save({ devices: devices.filter(item => item.key !== gone.key) }));
+    }
     return { removed: true };
   }
-  view() { const settings = this.settings(); return { enabled: Boolean(settings.enabled), askCode: Boolean(settings.askCode), state: this.state, problem: this.state === 'online' ? null : this.problem, url: this.publicUrl, devices: settings.devices.map(({ ref, name, at }) => ({ id: ref, name, at })), pending: this.pending() }; }
+  // A phone that is out is signed out on the account's server too: a few seconds later, so its page can still say why and a yes
+  // can take back a no by mistake. What the server did not hear stays on the list and is tried again, also after a restart.
+  signOutSoon(wait = SIGN_OUT_MS) { clearTimeout(this.signer); this.signer = setTimeout(() => void this.signOutLeft(), wait); this.signer.unref?.(); }
+  async signOutLeft() {
+    let missed = false;
+    for (const left of this.list.ending().filter(item => item.account === this.account)) {
+      if (!this.list.ending().some(item => item.signin === left.signin)) continue; // it got its yes while another one was being signed out
+      try { await this.desk.net.api('DELETE', `/v1/signing/devices/${encodeURIComponent(left.signin)}`); this.list.ended(left); this.dropQuestions(left.signin); }
+      catch (error) { if (this.desk.closed) return; missed = true; this.failedTo('phone-sign-out-error', error); }
+    }
+    this.signOutWait = missed ? Math.min((this.signOutWait || SIGN_OUT_AGAIN_MS) * 2, SIGN_OUT_SLOW_MS) : 0; if (missed) this.signOutSoon(this.signOutWait);
+  }
+  dropQuestions(signin) { const asked = this.waiting.size; for (const [ref, item] of this.waiting) if (item.signin === signin) this.waiting.delete(ref); if (this.waiting.size !== asked) this.changed(); }
+  view() {
+    const settings = this.settings();
+    return { enabled: Boolean(settings.enabled), until: this.list.open() ? this.list.until : 0, state: this.state, problem: this.state === 'online' ? null : this.problem, url: this.publicUrl,
+      devices: this.list.phones().filter(item => item.how !== 'out').map(({ ref, name, at, how }) => ({ id: ref, name, at, how })), pending: this.pending() };
+  }
 
-  setEnabled(on) { this.save({ enabled: Boolean(on) }); this.stop(); if (this.wanted()) this.start(); return this.view(); }
+  setEnabled(on) { this.save({ enabled: Boolean(on) }); if (!on) { this.waiting.clear(); void this.signOutLeft(); } this.stop(); if (this.wanted()) this.start(); return this.view(); }
   // Only a switch nobody ever set may be turned on from a phone; one turned off here stays off.
   untouched() { return !this.store.get('phone-relay', 'main'); }
   sayName() { if (this.online) this.send(RELAY_OP.COMPUTER, 0, json({ name: this.desk.peers?.self?.name || '' })); }
@@ -150,7 +219,7 @@ export class PhoneRelay {
     this.store.event('', 'phone-relay-error', { message }); console.warn(`Phone relay: ${message}`);
   }
   stop() {
-    clearTimeout(this.timer); this.timer = null; const socket = this.socket; this.release(socket); this.socket = null; this.account = ''; this.dropStreams();
+    clearTimeout(this.timer); clearTimeout(this.signer); this.timer = null; const socket = this.socket; this.release(socket); this.socket = null; this.account = ''; this.dropStreams();
     try { socket?.close(); } catch {} this.state = 'off';
   }
   retryReplaced() {
@@ -169,7 +238,7 @@ export class PhoneRelay {
   dropStreams() { for (const stream of this.streams.values()) stream.request?.destroy(); this.streams.clear(); }
 
   onFrame({ op, streamId, payload }) {
-    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.();
+    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.(); this.list.begin(); this.signOutSoon();
       if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
       return; }
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
@@ -190,7 +259,8 @@ export class PhoneRelay {
     for (const [key, value] of Object.entries(meta.headers || {})) if (!HOP.has(key.toLowerCase()) && !OWN.test(key)) headers[key.toLowerCase()] = String(value);
     // Cloudflare drops the phone's Accept-Encoding; a relay that passes compressed answers on as they are says gzip in WELCOME.
     if (this.gzip && !headers['accept-encoding']) headers['accept-encoding'] = 'gzip';
-    Object.assign(headers, { 'x-rex-relay': this.secret, 'x-rex-relay-device': cleanId(meta.device?.id), 'x-rex-relay-name': encodeURIComponent(cleanName(meta.device?.name)), 'x-rex-relay-account': cleanId(meta.account?.id ?? meta.account) });
+    Object.assign(headers, { 'x-rex-relay': this.secret, 'x-rex-relay-device': cleanId(meta.device?.id), 'x-rex-relay-name': encodeURIComponent(cleanName(meta.device?.name)), 'x-rex-relay-account': cleanId(meta.account?.id ?? meta.account),
+      'x-rex-relay-signin': cleanId(meta.device?.signin), 'x-rex-relay-place': encodeURIComponent(cleanText(meta.device?.place)) });
     const method = /^[A-Z]{3,7}$/.test(String(meta.method)) ? meta.method : 'GET', route = String(meta.path || '/');
     if (!route.startsWith('/')) return this.send(RELAY_OP.ABORT, streamId);
     const device = cleanId(meta.device?.id), stream = { size: 0, key: device ? keyOf(device) : '' }; this.streams.set(streamId, stream);
@@ -217,9 +287,4 @@ export class PhoneRelay {
 export function phoneOffPage(name) {
   const computer = String(name || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]).slice(0, 120) || 'This computer';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Phone link is off</title><link rel="stylesheet" href="/login.css"></head><body><form method="get" action="/__rd/"><h1>Phone link is off on ${computer}</h1><p>Open another computer, or turn the phone link on there in Settings, Devices.</p><button type="submit">Pick another computer</button><a class="quiet" href="/">Try again</a></form></body></html>`;
-}
-
-export function waitingPage(code) {
-  const digits = String(code).replace(/\D/g, '').slice(0, 6);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="refresh" content="4"><title>Approve this phone</title><link rel="stylesheet" href="/login.css"></head><body><main class="login"><h1>Approve this phone on your desk</h1><p>Rex Desk on your computer shows the same code. Check it matches, then press Approve there.</p><p class="code" aria-label="Code">${digits.slice(0, 3)} ${digits.slice(3)}</p></main></body></html>`;
 }

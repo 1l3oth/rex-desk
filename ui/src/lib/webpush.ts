@@ -6,7 +6,7 @@ type Api = <T = unknown>(path: string, options?: { method?: string; data?: unkno
 export type WebPushCtx = { api: Api; redraw?: () => void };
 export type Env = { phone: boolean; ios: boolean; standalone: boolean; secure: boolean; worker: boolean; push: boolean; notices: boolean; permission: NotificationPermission | string };
 export type Phone = { id: string; name: string; created?: string };
-const PHONE_KEY = 'rex-webpush-phone';
+const PHONE_KEY = 'rex-webpush-phone', MARK_KEY = 'rex-webpush-mark';
 const here = () => globalThis as Win;
 const env = (w: Win = here()): Env => {
   const nav = w.navigator || ({} as Win['navigator']), ua = String(nav.userAgent || '');
@@ -29,7 +29,7 @@ export function baseState(e: Env, { signedIn = true } = {}) {
   return 'off';
 }
 
-const state = { name: '', note: '', checked: false, key: '', busy: '' };
+const state = { name: '', note: '', checked: false, key: '', busy: '', mark: '' };
 export const webPushState = state;
 const list = { phones: null as Phone[] | null, asked: false, signedIn: true, loading: false, error: '', removing: '', note: '', noteBad: false };
 export const webPushList = list;
@@ -38,9 +38,9 @@ export const thisPhone = (w: Win = here()) => { try { return w.localStorage?.get
 export async function checkWebPush(ctx: WebPushCtx, w: Win = here()) {
   if (state.checked) return; state.checked = true;
   const e = env(w);
-  let info: { signedIn?: boolean; publicKey?: string; error?: string } = { signedIn: true, publicKey: '' };
+  let info: { signedIn?: boolean; publicKey?: string; mark?: string; error?: string } = { signedIn: true, publicKey: '' };
   if (e.phone) { try { info = await ctx.api('/notices/webpush'); } catch { info = { signedIn: true, publicKey: '' }; } }
-  state.key = info.publicKey || '';
+  state.key = info.publicKey || ''; state.mark = info.mark || '';
   state.name = baseState(e, { signedIn: info.signedIn !== false });
   if (state.name === 'off' && e.permission === 'granted') {
     try { const reg = await w.navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription(); if (sub && w.localStorage.getItem(PHONE_KEY)) state.name = 'on'; } catch { /* stays off */ }
@@ -52,12 +52,20 @@ export async function checkWebPush(ctx: WebPushCtx, w: Win = here()) {
       w.localStorage.removeItem(PHONE_KEY); state.name = 'off'; state.note = t('This phone was removed from your phones, so it gets no notices. Press Turn on to get them again.');
     }
   }
+  // Signed in anew: the address goes with the old sign-in unless it is saved under this one.
+  if (state.name === 'on' && state.mark && state.mark !== w.localStorage.getItem(MARK_KEY)) { try { const sub = await subscriptionOf(w); if (sub) await saveSubscription(ctx, sub, e, w); } catch { /* the next page load tries again */ } }
   if (state.name === 'off' && !state.key && info.error) { state.name = 'error'; state.note = info.error; }
   ctx.redraw?.();
 }
 
 const keyBytes = (text: string) => { const plain = text.replace(/-/g, '+').replace(/_/g, '/'); const bin = atob(plain + '='.repeat((4 - plain.length % 4) % 4)); return Uint8Array.from(bin, ch => ch.charCodeAt(0)); };
 const phoneName = (e: Env, w: Win) => (e.ios ? 'iPhone' : /Android/.test(w.navigator?.userAgent || '') ? 'Android phone' : 'Phone');
+
+async function saveSubscription(ctx: WebPushCtx, sub: PushSubscription, e: Env, w: Win) {
+  const phone = await ctx.api<{ id: string }>('/notices/webpush/phone', { method: 'POST', data: { subscription: sub.toJSON(), name: phoneName(e, w) } });
+  w.localStorage.setItem(PHONE_KEY, phone.id); if (state.mark) w.localStorage.setItem(MARK_KEY, state.mark);
+  return phone;
+}
 
 // The tap. Asking to allow comes first, straight from the tap, as iPhone requires.
 export async function turnOnWebPush(ctx: WebPushCtx, w: Win = here()) {
@@ -69,12 +77,11 @@ export async function turnOnWebPush(ctx: WebPushCtx, w: Win = here()) {
   if (permission !== 'granted') { state.name = 'off'; return step('', t('Notifications were not allowed. Press Turn on and choose Allow.')); }
   try {
     step('save');
-    if (!state.key) { const info = await ctx.api<{ signedIn?: boolean; publicKey?: string }>('/notices/webpush'); if (!info.signedIn) { state.name = 'signed-out'; return step(''); } state.key = info.publicKey || ''; }
+    if (!state.key) { const info = await ctx.api<{ signedIn?: boolean; publicKey?: string; mark?: string }>('/notices/webpush'); if (!info.signedIn) { state.name = 'signed-out'; return step(''); } state.key = info.publicKey || ''; state.mark = info.mark || ''; }
     if (!state.key) throw new Error(t('Rex Desk could not get ready to send notices. Try again in a minute.'));
     const reg = await w.navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(state.key) });
-    const phone = await ctx.api<{ id: string }>('/notices/webpush/phone', { method: 'POST', data: { subscription: sub.toJSON(), name: phoneName(e, w) } });
-    w.localStorage.setItem(PHONE_KEY, phone.id);
+    const phone = await saveSubscription(ctx, sub, e, w);
     step('test');
     await ctx.api('/notices/webpush/test', { method: 'POST', data: { phone: phone.id } });
     state.name = 'on'; step('', t('Test sent. It should arrive in a few seconds.'));
