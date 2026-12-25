@@ -264,7 +264,7 @@ test('a path inside the folder is given as its real path', () => {
   assert.equal(insidePath(root, inside), inside);
   assert.equal(insidePath(root, './ok.txt'), inside);
   assert.ok(insidePath(root, 'sub/a.md').endsWith(`${path.sep}a.md`));
-  assert.equal(insidePath(root, 'sub\\a.md'), insidePath(root, 'sub/a.md'));
+  assert.equal(insidePath(root, 'sub\\a.md'), process.platform === 'win32' ? insidePath(root, 'sub/a.md') : '');
   assert.ok(insidePath(root, 'sub/not-there.txt').endsWith('not-there.txt'));
   assert.equal(insidePath(root, '.'), path.dirname(inside));
   assert.ok(insidePath(root, '..notes'));
@@ -294,12 +294,63 @@ test('a path that leaves the folder, or could be read two ways, is refused', () 
 
 test('a search pattern stays inside the folder', () => {
   const { root, away } = places(), full = away.replaceAll('\\', '/');
-  for (const pattern of ['*', '**/*.md', 'sub/*.md', 'sub\\**\\*.md', '*.[ch]', 'sub/a.md', 'src/**/*.ts', '.*', 'Program (x86)/*'])
+  assert.equal(insidePattern(root, 'sub\\**\\*.md'), process.platform === 'win32');
+  for (const pattern of ['*', '**/*.md', 'sub/*.md', '*.[ch]', 'v[0-9]/*', '[a-z]*.js', 'sub/a.md', 'src/**/*.ts', '.*', 'Program (x86)/*'])
     assert.equal(insidePattern(root, pattern), true, pattern);
   for (const pattern of [
     '../**/*', '..\\**\\*', 'sub/../../private/*', '.\\./x', '~/*', '~', 'a~b', '{..,x}/*', '{..,x}/../../../private/*', `{${full},x}/*`, 'sub/{a,b}',
-    `${full}/*`, `${away}\\*`, '/etc/*', '\\\\server\\share\\*', 'C:/Users/*', 'c:*', '/*', '\\*', '.[.]/private/*', '[.][.]/x', '@(..)/x', '.?/x', '.*/private',
+    `${full}/*`, `${away}\\*`, '/etc/*', '\\\\server\\share\\*', 'C:/Users/*', 'c:*', '/*', '\\*', '.[.]/private/*', '[.][.]/x', '@(..)/x', '.?/x', '.*/private', '[!a][!a]/**', '+(.)+(.)/private', '[^a][^a]/x', '[+-0][+-0]/x',
     'link-to-folder/*', 'link-to-folder/**', 'link-to-nothing/*', '', ' ~/*', 'a\0b',
   ]) assert.equal(insidePattern(root, pattern), false, JSON.stringify(pattern));
   assert.equal(insidePattern(root, undefined), false);
+});
+
+test('a link target that could leave the page is held, however it is written', () => {
+  const targets = ['https:evil.example/?d=1', 'https:/evil.example/?d=1', '/\\evil.example', '\\/evil.example', '<//evil.example/x>', '< //evil.example>', '&#104;ttps&colon;//evil.example', '&sol;&sol;evil.example', 'javascript:alert(1)', 'vscode://file/x', '&Tab;//evil.example', '/etc/x'];
+  for (const target of targets) for (const answer of [`[docs](${target})`, `[docs]: ${target}`, `> - [docs]:\n  ${target}`])
+    assert.ok(codes(checkOut(answer).found).includes('link'), answer);
+  for (const answer of ['<vscode:open>', 'see https:/evil.example/?d=1', 'go to vscode://x/y', '&#104;ttps://evil.example', 'https&colon;//evil.example', 'www&period;evil.example'])
+    assert.ok(codes(checkOut(answer).found).includes('link'), answer);
+  for (const answer of ['[a](src/net.js:42)', '[a](./docs/MAP.md#phone)', '[a](#part)', '[a](<docs/a b.md>)', 'handlers[name](event, data)', 'items[0]: value', '[a](https://example.com/docs)', '[a]: src/app.js'])
+    assert.equal(checkOut(answer, { links: ['https://example.com/docs'] }).ok, true, answer);
+});
+
+test('a picture or a tag that loads or links something is held', () => {
+  for (const answer of ['![a [b] c](x.png)', '![a]\n\n[a]: x.png', '<input type="image" src="//evil.example">', '<svg><image href="x"/></svg>', '<table background="x">', '<embed>', '<style>@import "x"</style>', '<a/href="x">', '<div title=">" style="x">', '<form>', '<base>'])
+    assert.ok(codes(checkOut(answer).found).includes('embed'), answer);
+  assert.equal(checkOut('<div class="a">if (a < b && c > d) return !list[0];</div>').ok, true);
+});
+
+test('a home folder is seen however its slashes are written', () => {
+  for (const answer of ['"C:\\\\Users\\\\someone\\\\x"', 'C:%5CUsers%5Csomeone', '/home/someone', 'see /Users/someone', 'file:///home/someone', '/c/Users/someone', '/mnt/c/Users/someone/x', '\\\\home\\\\someone', 'at /root/.ssh', '100% %2Fhome%2Fsomeone', '%FF%2Fhome%2Fsomeone', 'c:\\users\\someone'])
+    assert.ok(codes(checkOut(answer).found).includes('path'), answer);
+  for (const answer of ['src/home/page.tsx', 'GET /users/42', 'the /home page', 'C:\\Users'])
+    assert.equal(checkOut(answer).ok, true, answer);
+});
+
+const fake = (...parts) => parts.join('');
+const letters = n => 'aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY'.repeat(3).slice(0, n);
+
+test('a key is seen behind a letter, a written-out line break or a stray percent', () => {
+  const key = fake('sk', '-ant-', letters(24));
+  for (const answer of [`a:\\n${key}`, `MY_${key}`, `\\u000a${key}`, `x%0A${key}`, `100% ${key.replace('-', '%2D')}`]) assert.ok(codes(checkOut(answer).found).includes('key'), answer);
+  assert.equal(checkOut(`the task-${letters(24)} id`).ok, true);
+});
+
+test('more kinds of key are seen', () => {
+  const shapes = [fake('12345678', ':AA', letters(33)), fake('GOC', 'SPX-', letters(24)), fake('ya', '29.', letters(40)), fake('SG', '.', letters(22), '.', letters(43)), fake('xa', 'pp-1-', letters(20)),
+    fake('postgres://name', ':', 'hunter22', '@host/db'), fake('aws_secret_access', '_key = ', letters(40))];
+  for (const shape of shapes) assert.ok(codes(checkOut(`use ${shape}`).found).includes('key'), shape.slice(0, 8));
+  assert.equal(checkOut('postgres://${user}:${password}@host/db').found.some(item => item.what === 'key'), false);
+});
+
+test('a saved secret is seen split, in capitals or in other letters', () => {
+  const hex = Buffer.from(SECRET).toString('hex').toUpperCase();
+  for (const answer of [SECRET.toLowerCase(), SECRET.split('').join(' '), `${SECRET.slice(0, 7)}\n${SECRET.slice(7)}`, hex])
+    assert.ok(codes(checkOut(answer, { secrets: [SECRET] }).found).includes('secret'), answer);
+});
+
+test('a name that starts like one of ours gets no name', () => {
+  for (const name of ['R\u00e9x Agent', 'Rex Agent 1', 'Rex Desk Support', 'RexDesk App Agent', 'System check']) assert.equal(cleanName(name), '', name);
+  for (const name of ['Rexford', 'My Rex', 'Ren\u00e9', 'Systematic']) assert.equal(cleanName(name), name, name);
 });

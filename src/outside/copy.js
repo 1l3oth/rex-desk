@@ -6,16 +6,16 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { holdsKey, plainPart } from './text.js';
 
 const BIG = 20 * 1024 * 1024;
-const FOLDERS = /^(\.git|git~\d|\.ssh|\.aws|\.gnupg|\.rexdesk)$/i;
-const KEY_FILES = /^(\.env.*|.*\.env|\.npmrc|\.pypirc|\.netrc|_netrc|\.git-credentials|\.htpasswd|\.?credentials(\.json)?|secrets?\.(json|ya?ml|toml)|service[-_]?account.*\.json|id_(rsa|dsa|ecdsa|ed25519).*|desk\.sqlite.*|.*\.tfstate(\..*)?|.*\.(pem|key|p12|pfx|p8|ppk|jks|keystore|kdbx|crt|cer|der|gpg|asc))$/i;
-const keyName = parts => parts.some(part => FOLDERS.test(part)) || KEY_FILES.test(parts.at(-1));
+const FOLDERS = /^(\.git|git~\d|\.ssh|\.aws|\.gnupg|\.rexdesk|\.env.*|\.docker|\.kube|\.azure)$/i;
+const KEY_FILES = /^(\.env.*|.*\.env|\.npmrc|\.yarnrc\.yml|\.pypirc|\.netrc|_netrc|\.git-credentials|\.htpasswd|\.pgpass|\.my\.cnf|\.dockercfg|kubeconfig|\.vault-token|\.s3cfg|\.boto|auth\.json|\.?credentials(\.(json|csv))?|secrets?\.(json|ya?ml|toml)|service[-_]?account.*\.json|id_(rsa|dsa|ecdsa|ed25519).*|desk\.sqlite.*|turso\.connection|.*\.tfstate(\..*)?|.*\.tfvars(\.json)?|.*\.(pem|key|p12|pfx|pkcs12|p8|ppk|jks|keystore|keytab|kdbx|crt|cert|cer|der|gpg|asc))$/i;
+const keyName = parts => parts.some(part => FOLDERS.test(part)) || /(^|\/)\.config\/gcloud\//i.test(parts.join('/')) || KEY_FILES.test(parts.at(-1).replace(/(\.(bak|old|orig|save|backup|copy)|~)+$/i, ''));
 
 const noGit = () => Object.assign(new Error('This project has no saved Git commit yet, so there is no clean copy of it.'), { code: 'no_git' });
 
 function git(cwd, args, { input = '', ok = [0], onData } = {}) {
   return new Promise((resolve, reject) => {
     // The app may itself have been started from a git hook, which points git at another project.
-    const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...env } = process.env;
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^git_/i.test(name)));
     const child = spawn('git', ['-C', cwd, ...args], { windowsHide: true, env });
     const out = [], err = [];
     let failed = null, pending = Promise.resolve();

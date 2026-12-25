@@ -51,8 +51,9 @@ test('the copy holds the files of the last commit, with no git folder and no lin
 });
 
 test('key files by name or by text are left out and named', async () => {
-  const byName = ['.env', '.env.local', 'config/prod.env', 'server.pem', 'certs/site.crt', 'app.key', 'id_rsa', 'keys/id_ed25519.pub', '.npmrc', 'credentials.json', '.aws/config', '.ssh/known_hosts', '.rexdesk/memory/a.md', 'data/desk.sqlite', 'infra/terraform.tfstate', 'release.jks'];
-  const byText = { 'notes.md': `the token is ${token}\n`, 'deploy/old.txt': privateKey, 'wide.txt': Buffer.from(`\ufefftoken=${token}`, 'utf16le'), 'late.js': `${'// filler\n'.repeat(20000)}const k = '${token}';\n` };
+  const byName = ['.env', '.env.local', 'config/prod.env', 'server.pem', 'certs/site.crt', 'app.key', 'id_rsa', 'keys/id_ed25519.pub', '.npmrc', 'credentials.json', '.aws/config', '.ssh/known_hosts', '.rexdesk/memory/a.md', 'data/desk.sqlite', 'infra/terraform.tfstate', 'release.jks',
+    'a/.env/prod', '.env.d/prod', 'b/.env.local/x', '.docker/config.json', '.dockercfg', '.kube/config', 'kubeconfig', '.azure/token', '.config/gcloud/x', 'home/.codex/auth.json', 'auth.json', '.pgpass', '.my.cnf', '.yarnrc.yml', 'terraform.tfvars', '.vault-token', '.s3cfg', '.boto', 'credentials.csv', 'a.pkcs12', 'a.cert', 'a.keytab', 'x.pem.bak', 'key.pem~', 'db/turso.connection'];
+  const byText = { 'notes.md': `the token is ${token}\n`, 'deploy/old.txt': privateKey, 'wide.txt': Buffer.from(`\ufefftoken=${token}`, 'utf16le'), 'glued.txt': `MY_${token}\n`, 'written.json': `{"a":"x\\n${'sk' + '-ant-'}abcdefghijklmnopqrstuv"}`, 'late.js': `${'// filler\n'.repeat(20000)}const k = '${token}';\n` };
   const project = repository({ 'ok.js': 'const password = readPassword();\n', ...Object.fromEntries(byName.map(name => [name, 'x'])), ...byText });
   const copy = await cleanCopy(project, { for: 'task' });
   assert.deepEqual(names(copy.folder), ['ok.js']);
@@ -130,10 +131,12 @@ test('nothing of the project runs while the copy is made', async () => {
 test('git settings the app was started with do not point the copy elsewhere', async () => {
   const project = repository({ 'mine.md': 'x' }), other = repository({ 'other.md': 'y' });
   process.env.GIT_DIR = path.join(other, '.git');
+  process.env.GIT_OBJECT_DIRECTORY = path.join(other, '.git', 'objects');
+  process.env.GIT_COMMON_DIR = path.join(other, '.git');
   try {
     const copy = await cleanCopy(project, { for: 'question' });
     assert.deepEqual(names(copy.folder), ['mine.md']);
-  } finally { delete process.env.GIT_DIR; }
+  } finally { for (const name of ['GIT_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR']) delete process.env[name]; }
 });
 
 test('a project folder inside a bigger repository gives only its own files', async () => {

@@ -92,7 +92,9 @@ export const folded = input => clean(input, { max: 1e6 }).text.normalize('NFKC')
 const SCRIPTS = ['Latin', 'Han', 'Hiragana', 'Katakana', 'Hangul', 'Bopomofo', 'Khmer', 'Thai', 'Arabic', 'Hebrew', 'Cyrillic', 'Greek', 'Devanagari'];
 const MIXES = [['Latin', 'Han', 'Hiragana', 'Katakana'], ['Latin', 'Han', 'Bopomofo'], ['Latin', 'Han', 'Hangul'], ['Latin', 'Khmer']];
 const RESERVED = ['rex', 'rexagent', 'rexdesk', 'system', 'owner', 'theperson', 'appagent', 'codereviewer', 'releaseagent'];
-const skeleton = value => unmasked(value.normalize('NFKC').toLowerCase()).replace(/[^\p{L}\p{N}]/gu, '').replace(/[1l|]/g, 'i').replace(/0/g, 'o').replace(/rn/g, 'm');
+const skeleton = value => unmasked(value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()).replace(/[^\p{L}\p{M}\p{N}]/gu, '').replace(/[1l|]/g, 'i').replace(/0/g, 'o').replace(/rn/g, 'm');
+// "Rex Desk Support" passes for us as much as "Rex Desk" does.
+const openings = value => value.split(/[^\p{L}\p{M}\p{N}]+/u).map((_, index, words) => skeleton(words.slice(0, index + 1).join('')));
 
 // The name of somebody from outside: '' when it could pass for someone or something else.
 export function cleanName(input, taken = []) {
@@ -101,7 +103,8 @@ export function cleanName(input, taken = []) {
   if (!/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} _.'()-]*$/u.test(value) || clean(value).text !== value) return '';
   const used = SCRIPTS.filter(script => new RegExp(`\\p{sc=${script}}`, 'u').test(value));
   if (used.length > 1 && !MIXES.some(mix => used.every(script => mix.includes(script)))) return '';
-  return [...RESERVED, ...taken].some(other => skeleton(other) === skeleton(value)) ? '' : value;
+  const starts = openings(value);
+  return RESERVED.some(name => starts.includes(skeleton(name))) || taken.some(other => skeleton(other) === skeleton(value)) ? '' : value;
 }
 
 const DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)/i;
@@ -112,17 +115,44 @@ export const plainPart = part => part !== '' && part !== '.' && part !== '..' &&
 export const cleanFileName = input => { const value = String(input ?? ''); return plainPart(value) && !value.startsWith('.') ? value : ''; };
 
 const KEY_SHAPES = [
-  /\bsk-[A-Za-z0-9_-]{16,}/, /\b(sk|rk)_(live|test)_[A-Za-z0-9]{8,}/, /\bwhsec_[A-Za-z0-9]{16,}/, /\bgh[pousr]_[A-Za-z0-9]{20,}/, /\bgithub_pat_[A-Za-z0-9_]{20,}/,
-  /\b(AKIA|ASIA)[0-9A-Z]{16}\b/, /-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----/, /\beyJ[A-Za-z0-9_-]{10,500}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
-  /\bAIza[0-9A-Za-z_-]{30,}/, /\bnpm_[A-Za-z0-9]{36}/, /\bglpat-[A-Za-z0-9_-]{20,}/, /\brx[ar]_[A-Za-z0-9_-]{40,}/,
+  /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16,}/, /(?<![A-Za-z0-9])(sk|rk)_(live|test)_[A-Za-z0-9]{8,}/, /whsec_[A-Za-z0-9]{16,}/, /gh[pousr]_[A-Za-z0-9]{20,}/, /github_pat_[A-Za-z0-9_]{20,}/,
+  /(?<![A-Za-z0-9])(AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/, /-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----/, /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,500}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
+  /(?<![A-Za-z0-9])(xox[abprs]|xapp)-[A-Za-z0-9-]{10,}/, /AIza[0-9A-Za-z_-]{30,}/, /GOCSPX-[A-Za-z0-9_-]{20,}/, /(?<![A-Za-z0-9])ya29\.[A-Za-z0-9_-]{30,}/,
+  /(?<![A-Za-z0-9])SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{30,}/, /(?<![0-9])[0-9]{8,10}:AA[A-Za-z0-9_-]{33}/, /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{36}/, /glpat-[A-Za-z0-9_-]{20,}/, /(?<![A-Za-z0-9])rx[ar]_[A-Za-z0-9_-]{40,}/,
+  /:\/\/[^\s:/@"'<>${}]{0,100}:[^\s/@"'<>${}]{3,200}@/, /aws_secret_access_key["']?\s*[:=]\s*["']?[A-Za-z0-9/+]{40}/i,
 ];
-export const holdsKey = text => KEY_SHAPES.some(shape => shape.test(text));
+// A written-out line break or %0A in front of a key is a letter or digit glued to it.
+export const holdsKey = text => [text, text.replace(/\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[ntrfvb])|%[0-9a-fA-F]{2}/g, ' ')].some(form => KEY_SHAPES.some(shape => shape.test(form)));
 
-const decoded = value => { try { return decodeURIComponent(value); } catch { return value; } };
+const percentDecoded = value => value.replace(/(?:%[0-9a-fA-F]{2})+/g, run => { try { return decodeURIComponent(run); } catch { return run.replace(/%(..)/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))); } });
+const ENTITIES = { colon: ':', sol: '/', bsol: '\\', period: '.' };
+const entitiesDecoded = value => value.replace(/&(?:#x([0-9a-f]{1,6})|#([0-9]{1,7})|(colon|sol|bsol|period));?/gi,
+  (all, hex, number, name) => (name ? ENTITIES[name.toLowerCase()] : String.fromCodePoint(Math.min(parseInt(hex || number, hex ? 16 : 10), 0x10ffff))));
 const forms = secret => [secret, encodeURIComponent(secret), Buffer.from(secret).toString('base64').replace(/=+$/, ''), Buffer.from(secret).toString('hex'), [...secret].reverse().join('')];
-const HOME_PATH = /[a-z]:[\\/]users[\\/]|\/(home|users)\/[\w.-]+\/|(^|[\s"'`(])\/root\//i;
-const EMBED = /!\[[^\]]{0,1000}\][([]|<(img|iframe|script|link|meta|object|video|audio|source)\b|\bdata:[\w/+.-]+[;,]/i;
-const LINKS = /\b(?:(?:https?|ftp|file|wss?):\/\/|mailto:|www\.)[^\s<>"')\]]+|(?<=\]\(\s*|\]:\s*)\/\/[^\s)]+/gi;
+const squeezed = value => value.replace(/\s+/g, '').toLowerCase();
+
+const HOME_PATHS = [
+  /[a-z]:[\\/]+users[\\/]+[^\\/\s"'`]/i,
+  /[\\/][a-z][\\/]+users[\\/]+[^\\/\s"'`]/i,
+  /(?<![\w.~-])[\\/]+(home|Users)[\\/]+[^\\/\s"'`<>{}:*]/,
+  /(?<![\w.~-])\/root\//,
+];
+const EMBED = /!\[|<(img|iframe|frame|script|link|meta|base|form|object|embed|applet|video|audio|source|style|svg|math|portal)\b|<[a-z][^<]{0,2000}?[\s/"'](src|srcset|href|xlink:href|background|action|formaction|poster|data|style)\s*=|\bdata:[\w/+.-]+[;,]/i;
+const ADDRESSES = /\b(?:[a-z][a-z0-9+.-]{0,30}:\/\/|https?:[\\/]|mailto:|www\.)[^\s<>"')\]]*/gi;
+const AUTOLINKS = /<([a-z][a-z0-9+.-]{1,31}:[^\s<>]*)>/gi;
+const TARGETS = [/\]\(\s*(<[^<>\n]*>|[^\s)]*)/g, /^[ \t>*+\-0-9.)]*\[[^\]]{0,999}\]:\s*(<[^<>\n]*>|\S+)/gm];
+
+// A link target passes only when it cannot leave the page it is shown on: no scheme, no leading slash, nothing an entity or escape could turn into one.
+function strays(target) {
+  const bare = target.replace(/^<|>$/g, '').trim().replace(/(:\d+(-\d+)?|#[\w-]*)+$/, '');
+  return /^[\\/]|[:&\\]/.test(bare);
+}
+function unknownLink(text, links) {
+  const known = link => links.includes(link) || links.includes(link.replace(/[.,;:!?]+$/, ''));
+  const found = [...(text.match(ADDRESSES) || []), ...[...text.matchAll(AUTOLINKS)].map(match => match[1])];
+  const targets = TARGETS.flatMap(pattern => [...text.matchAll(pattern)].map(match => match[1])).filter(strays);
+  return [...found, ...targets.map(target => target.replace(/^<|>$/g, ''))].some(link => !known(link));
+}
 
 // Anything found holds the whole answer for the person: nothing is cut out and sent unseen.
 export function checkOut(input, { secrets = [], links = [] } = {}) {
@@ -131,12 +161,13 @@ export function checkOut(input, { secrets = [], links = [] } = {}) {
   const done = clean(source, { max: Infinity });
   const found = new Set();
   if (done.text !== source) found.add('hidden');
-  const seen = [source, decoded(source), done.text];
-  if (secrets.filter(secret => String(secret ?? '').length >= 6).some(secret => forms(String(secret)).some(form => seen.some(text => text.includes(form))))) found.add('secret');
+  const seen = [...new Set([source, done.text, percentDecoded(source), entitiesDecoded(source)])];
+  const tight = seen.map(squeezed);
+  if (secrets.map(secret => String(secret ?? '')).filter(secret => squeezed(secret).length >= 6).some(secret => forms(secret).some(form => tight.some(text => text.includes(squeezed(form)))))) found.add('secret');
   if (seen.some(holdsKey)) found.add('key');
-  if (HOME_PATH.test(source)) found.add('path');
+  if (seen.some(text => HOME_PATHS.some(shape => shape.test(text)))) found.add('path');
   if (EMBED.test(source)) found.add('embed');
-  if ((source.match(LINKS) || []).some(link => !links.includes(link) && !links.includes(link.replace(/[.,;:!?]+$/, '')))) found.add('link');
+  if (unknownLink(source, links) || unknownLink(entitiesDecoded(source), links)) found.add('link');
   const letters = [...source];
   const text = letters.length > LIMITS.answer ? `${letters.slice(0, LIMITS.answer).join('')}\nIt is longer. Ask for a part.` : source;
   return { ok: !found.size, text: found.size ? '' : text, found: [...found].map(what => ({ what })) };
@@ -150,6 +181,8 @@ const isThere = file => { try { return lstatSync(file); } catch (error) { if (er
 export function insidePath(root, wanted) {
   if (typeof wanted !== 'string' || !wanted || wanted !== wanted.trim() || /[\p{Cc}*?"<>|]/u.test(wanted)) return '';
   if (/^[\\/]{2}/.test(wanted) || wanted.startsWith('~')) return '';
+  // On Mac and Linux a backslash is a letter of a name, so what is checked and what is opened could be two files.
+  if (path.sep === '/' && wanted.includes('\\')) return '';
   const drive = path.sep === '\\' ? /^[a-z]:(?=[\\/])/i.exec(wanted)?.[0] || '' : '';
   const parts = wanted.slice(drive.length).split(/[\\/]/);
   if (parts.some(part => part.includes(':') || DEVICE.test(part) || (part !== '.' && /[. ]$/.test(part)))) return '';
@@ -169,9 +202,11 @@ export function insidePath(root, wanted) {
 
 export function insidePattern(root, pattern) {
   if (typeof pattern !== 'string' || !pattern || pattern !== pattern.trim() || /[\p{Cc}~{}:]/u.test(pattern)) return false;
+  if (path.sep === '/' && pattern.includes('\\')) return false;
+  if ([...pattern.matchAll(/\[([^\]]*)\]/g)].some(([, inside]) => /^[!^]|\./.test(inside) || [...inside.matchAll(/(?=(.)-(.))/g)].some(([, from, to]) => from <= '.' && to >= '.'))) return false;
   // A backslash separates folders on Windows and escapes a letter in a pattern: both readings must be harmless.
   for (const form of [pattern.replaceAll('\\', '/'), pattern.replaceAll('\\', '')]) {
-    if (form.startsWith('/') || form.includes('..') || /[?*+@!]\(|\[[^\]]*\.[^\]]*\]/.test(form)) return false;
+    if (form.startsWith('/') || form.includes('..') || /[?*+@!]\(/.test(form)) return false;
   }
   const parts = pattern.split(/[\\/]/);
   if (parts.slice(0, -1).some(part => /^\.[?*]+$/.test(part))) return false;
