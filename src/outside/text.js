@@ -24,7 +24,7 @@ function balanced(line) {
 }
 
 // A refused or too long text comes back empty, so a caller that forgets to look passes nothing on.
-export function clean(input, { max = LIMITS.message } = {}) {
+export function clean(input, { max = LIMITS.message, cut = false } = {}) {
   const source = lineBreaks(input), took = new Set();
   const no = (refused, cp) => ({ text: '', took: cp === undefined ? [...took] : [...took, hex(cp)], tooLong: false, refused });
   const long = { text: '', took: [], tooLong: true, refused: '' };
@@ -37,7 +37,7 @@ export function clean(input, { max = LIMITS.message } = {}) {
   const paired = at => (lines[at].paired ??= balanced(lines[at].line));
   const out = [];
   let run = 0, blank = 0, marks = 0, line = 0;
-  for (let i = 0; i < cps.length; i++) {
+  for (let i = 0; i < cps.length && !(cut && out.length === max); i++) {
     const cp = cps[i], ch = String.fromCodePoint(cp);
     // Plain letters need no look at their neighbours, and most text is made of them.
     if (cp === 10 || (cp >= 0x20 && cp < 0x7f)) { if (cp === 10) line++; run = blank = marks = 0; out.push(ch); continue; }
@@ -88,8 +88,15 @@ const LOOKALIKE = Object.fromEntries([...'авеіјкмнорсѕтухԁԛԝ']
 const unmasked = word => [...word].map(c => LOOKALIKE[c] || c).join('');
 
 // For word checks only: the text that is delivered is never changed by this.
-export const folded = input => clean(String(input ?? '').slice(0, LIMITS.answer), { max: LIMITS.answer }).text.normalize('NFKC').toLowerCase()
-  .replace(/\p{L}+/gu, word => (/\p{sc=Latin}/u.test(word) && /[\p{sc=Cyrillic}\p{sc=Greek}]/u.test(word) ? unmasked(word) : word));
+export function folded(input) {
+  // Cut far behind what a message or an answer may hold, since hidden signs and two-unit letters fill it too.
+  const all = lineBreaks(String(input ?? '').slice(0, LIMITS.answer * 10));
+  // A flag cut in half would read as hidden letters, and the whole text as refused.
+  const read = all.length > LIMITS.answer * 5 ? all.slice(0, LIMITS.answer * 5).replace(/\u{1f3f4}?[\u{e0000}-\u{e007f}]*$/u, '') : all;
+  const words = clean(read, { max: LIMITS.answer, cut: true }).text.normalize('NFKC').toLowerCase();
+  return /[\p{sc=Cyrillic}\p{sc=Greek}]/u.test(words)
+    ? words.replace(/\p{L}+/gu, word => (/\p{sc=Latin}/u.test(word) && /[\p{sc=Cyrillic}\p{sc=Greek}]/u.test(word) ? unmasked(word) : word)) : words;
+}
 
 const SCRIPTS = ['Latin', 'Han', 'Hiragana', 'Katakana', 'Hangul', 'Bopomofo', 'Khmer', 'Thai', 'Arabic', 'Hebrew', 'Cyrillic', 'Greek', 'Devanagari'];
 const MIXES = [['Latin', 'Han', 'Hiragana', 'Katakana'], ['Latin', 'Han', 'Bopomofo'], ['Latin', 'Han', 'Hangul'], ['Latin', 'Khmer']];
@@ -128,8 +135,8 @@ const KEY_SHAPES = [
 export const holdsKey = text => [...new Set([text, text.replace(/\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[ntrfvb])|%[0-9a-fA-F]{2}/g, ' ')])].some(form => KEY_SHAPES.some(shape => shape.test(form)));
 
 const percentDecoded = value => value.replace(/(?:%[0-9a-fA-F]{2})+/g, run => { try { return decodeURIComponent(run); } catch { return run.replace(/%(..)/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))); } });
-const ENTITIES = { colon: ':', sol: '/', bsol: '\\', period: '.' };
-const entitiesDecoded = value => value.replace(/&(?:#x([0-9a-f]{1,6})|#([0-9]{1,7})|(colon|sol|bsol|period));?/gi,
+const ENTITIES = { colon: ':', sol: '/', bsol: '\\', period: '.', tab: '\t', newline: '\n' };
+const entitiesDecoded = value => value.replace(/&(?:#x([0-9a-f]{1,6})|#([0-9]{1,7})|(colon|sol|bsol|period|tab|newline));?/gi,
   (all, hex, number, name) => (name ? ENTITIES[name.toLowerCase()] : String.fromCodePoint(Math.min(parseInt(hex || number, hex ? 16 : 10), 0x10ffff))));
 const forms = secret => [secret, encodeURIComponent(secret), Buffer.from(secret).toString('base64').replace(/(?<!=)=+$/, ''), Buffer.from(secret).toString('hex'), [...secret].reverse().join('')];
 const squeezed = value => value.replace(/\s+/g, '').toLowerCase();
@@ -140,14 +147,36 @@ const HOME_PATHS = [
   /(?<![\\/])(?:(?<![\w.~-])[\\/]+|[\\/]{2,})(home|Users)[\\/]+[^\\/\s"'`<>{}:*]/,
   /(?<![\w.~-])\/root\//,
 ];
-const EMBED = /!\[|<(img|iframe|frame|script|link|meta|base|form|object|embed|applet|video|audio|source|style|svg|math|portal)\b|\bdata:[\w/+.-]+[;,]/i;
-// Asked apart: a quoted value may hold < or >, so a tag cannot be read as one run.
-const TAG = /<[a-z][^\s/<>]*[\s/<]/i, LOADS = /[\s/"'](src|srcset|href|xlink:href|background|action|formaction|poster|data|style)\s*=/i;
+const EMBED = /<(img|iframe|frame|script|link|meta|base|form|object|embed|applet|video|audio|source|style|svg|math|portal)\b|\bdata:[\w/+.-]+[;,]/i;
+const BRACKETS = /!\[((?:\\[\s\S]|[^[\]\\]|\[(?:\\[\s\S]|[^[\]\\])*\])*)\]/g;
+const DEFINED = /\[((?:\\[\s\S]|[^[\]\\])+)\]:/g;
+const label = text => text.replace(/\s+/g, ' ').trim().toLowerCase();
+// "![" is common in code. It shows a picture only with an address or a name behind it, or a line that says where its own name leads.
+function picture(text) {
+  const names = new Set([...text.matchAll(DEFINED)].map(match => label(match[1])));
+  return [...text.matchAll(BRACKETS)].some(match => /[([]/.test(text.charAt(match.index + match[0].length)) || names.has(label(match[1])));
+}
+
+// A tag as a browser reads it: a quote counts only right after "name=", so a ">" inside one does not end the tag.
+const TAG_START = /<(?=[a-z][^\s/<>]*[\s/<])/gi;
+const WHOLE_TAG = /<[a-z][^\s/>]*(?:[\s/]+|[^\s/>][^\s/>=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*))?)*>?/iy;
+const LOADS = /[\s/"'](src|srcset|href|xlink:href|background|action|formaction|poster|data|style)\s*=/i;
+const RUNS = /[\s/"'`]on[a-z]{3,}\s*=/i, ADDRESS_INSIDE = /[\\/]{2}[^\s\\/"'`]|(?:https?|wss?|ftp|mailto|javascript|data):\S|www\./i;
+const asRun = tag => entitiesDecoded(tag).replace(/\\(?:x([0-9a-f]{2})|u([0-9a-f]{4}))/gi, (_, two, four) => String.fromCharCode(parseInt(two || four, 16))).replace(/[\t\n\r]/g, '');
+function tagLeadsOut(text) {
+  let read = 0;
+  for (const { index } of text.matchAll(TAG_START)) {
+    WHOLE_TAG.lastIndex = index;
+    const [tag] = WHOLE_TAG.exec(text);
+    const address = () => ADDRESS_INSIDE.test(asRun(tag));
+    // Tags opened inside tags make this endless work, and no honest answer has them.
+    // A tag that never closes is mostly code, such as "i<n", so it counts only with an address in it.
+    if ((read += tag.length) > 2e6 || (LOADS.test(tag) && (tag.endsWith('>') || address())) || (RUNS.test(tag) && address())) return true;
+  }
+  return false;
+}
 const ADDRESSES = /(?<![a-z0-9])(?:[a-z][a-z0-9+.-]{0,30}:\/\/|https?:[\\/]|mailto:|www\.)[^\s<>"')\]]*/gi;
 const AUTOLINKS = /<([a-z][a-z0-9+.-]{1,31}:[^\s<>]*)>/gi;
-// Every "]:" counts, whatever stands before it, and a quote mark may start the next line.
-const TARGETS = [/\]\([\s>]*(<[^<>\n]*>|[^\s)]*)/g, /\]:(?:[^\S\n]|>)*(?:\n(?:[^\S\n]|>)*)?(<[^<>\n]*>|\S+)/g];
-
 // A link target passes only when it cannot leave the page it is shown on: no scheme, no leading slash, nothing an entity or escape could turn into one.
 function strays(target) {
   const bare = target.replace(/^<|>$/g, '').trim();
@@ -156,12 +185,20 @@ function strays(target) {
   // One cut and at most one line number: a repeated group here can take minutes.
   return /^[\\/]|[:&\\]/.test(bare.split('#', 1)[0].replace(/:\d+(-\d+)?$/, ''));
 }
+// What follows "]:" is mostly code, so it counts only when it can lead out: a scheme or two slashes, once the tricks are undone.
+function leadsOut(target) {
+  const bare = entitiesDecoded(target.replace(/^<|>$/g, '')).replace(/[\t\n\r]/g, '').replace(/^[\0- ]+/, '');
+  // To a browser a backslash is a slash, to Markdown it may only mark the next letter as plain.
+  return [bare.replaceAll('\\', '/'), bare.replaceAll('\\', '')].some(form => /^(\/\/|[a-z][a-z0-9+.-]*:)/i.test(form));
+}
+// Every "]:" counts, whatever stands before it, and a quote mark may start the next line.
+const TARGETS = [[/\]\([\s>]*(<[^<>\n]*>|[^\s)]*)/g, strays], [/\]:(?:[^\S\n]|>)*(?:\n(?:[^\S\n]|>)*)?(<[^<>\n]*>|\S+)/g, leadsOut]];
 // Counted from the end, because a pattern for this takes seconds on a long row of dots.
 const unpunctuated = link => { let end = link.length; while (end && '.,;:!?'.includes(link[end - 1])) end--; return link.slice(0, end); };
 function unknownLink(text, links) {
   const known = link => links.includes(link) || links.includes(unpunctuated(link));
   const found = [...(text.match(ADDRESSES) || []), ...[...text.matchAll(AUTOLINKS)].map(match => match[1])];
-  const targets = TARGETS.flatMap(pattern => [...text.matchAll(pattern)].map(match => match[1])).filter(strays);
+  const targets = TARGETS.flatMap(([pattern, out]) => [...text.matchAll(pattern)].map(match => match[1]).filter(out));
   return [...found, ...targets.map(target => target.replace(/^<|>$/g, ''))].some(link => !known(link));
 }
 
@@ -180,7 +217,7 @@ export function checkOut(input, { secrets = [], links = [] } = {}) {
   if (secrets.map(secret => String(secret ?? '')).filter(secret => squeezed(secret).length >= 6).some(secret => forms(secret).some(form => tight.some(text => text.includes(squeezed(form)))))) found.add('secret');
   if (seen.some(holdsKey)) found.add('key');
   if (seen.some(text => HOME_PATHS.some(shape => shape.test(text)))) found.add('path');
-  if (EMBED.test(source) || (TAG.test(source) && LOADS.test(source))) found.add('embed');
+  if (EMBED.test(source) || picture(source) || tagLeadsOut(source)) found.add('embed');
   if (unknownLink(source, links) || unknownLink(entitiesDecoded(source), links)) found.add('link');
   const text = raw.length > LIMITS.answer * 5 || letters.length > LIMITS.answer ? `${letters.slice(0, LIMITS.answer).join('')}\nIt is longer. Ask for a part.` : source;
   return { ok: !found.size, text: found.size ? '' : text, found: [...found].map(what => ({ what })) };

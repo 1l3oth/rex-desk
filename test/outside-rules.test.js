@@ -310,9 +310,11 @@ test('a search pattern stays inside the folder', () => {
 });
 
 test('a link target that could leave the page is held, however it is written', () => {
-  const targets = ['https:evil.example/?d=1', 'https:/evil.example/?d=1', '/\\evil.example', '\\/evil.example', '<//evil.example/x>', '< //evil.example>', '&#104;ttps&colon;//evil.example', '&sol;&sol;evil.example', 'javascript:alert(1)', 'vscode://file/x', '&Tab;//evil.example', '/etc/x'];
+  const targets = ['https:evil.example/?d=1', 'https:/evil.example/?d=1', '/\\evil.example', '\\/evil.example', '<//evil.example/x>', '< //evil.example>', '&#104;ttps&colon;//evil.example', '&sol;&sol;evil.example', 'javascript:alert(1)', 'vscode://file/x', '&Tab;//evil.example'];
   for (const target of targets) for (const answer of [`[docs](${target})`, `[docs]: ${target}`, `> - [docs]:\n  ${target}`])
     assert.ok(codes(checkOut(answer).found).includes('link'), answer);
+  // Behind "]:" a single slash is mostly code, and leads nowhere else.
+  assert.ok(codes(checkOut('[docs](/etc/x)').found).includes('link'));
   for (const answer of ['<vscode:open>', 'see https:/evil.example/?d=1', 'go to vscode://x/y', '&#104;ttps://evil.example', 'https&colon;//evil.example', 'www&period;evil.example'])
     assert.ok(codes(checkOut(answer).found).includes('link'), answer);
   for (const answer of ['[a](src/net.js:42)', '[a](./docs/MAP.md#phone)', '[a](#part)', '[a](<docs/a b.md>)', 'handlers[name](event, data)', 'items[0]: value', '[a](https://example.com/docs)', '[a]: src/app.js'])
