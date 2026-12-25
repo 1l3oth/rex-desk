@@ -92,6 +92,20 @@ test('A2A on our address: a quiet computer still asks for new messages at least 
   assert.ok(Math.max(...asked.slice(1).map((at, i) => at - asked[i])) <= 20, `asked at seconds ${asked.join(', ')}`);
 });
 
+test('A2A on our address: a job that runs long is answered "working" after about 10 seconds', async t => {
+  const { store, desk } = setup();
+  try {
+    desk.specialistTurn = async () => { store.put('run', 'long-run', { id: 'long-run', state: 'running' }); return { id: 'long-run' }; };
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+    const relay = new A2aRelay(desk); relay.poller = { wake() {} };
+    void relay.answer({ id: 'call-1', body: { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { parts: [{ kind: 'text', text: 'Build the report' }] } } } });
+    let seconds = 0;
+    while (!relay.replies.length && seconds < 60) { await new Promise(setImmediate); t.mock.timers.tick(1000); seconds++; await new Promise(setImmediate); }
+    assert.ok(seconds <= 12, `answered after ${seconds} seconds`);
+    assert.equal(relay.replies[0].body.result.status.state, 'working');
+  } finally { t.mock.timers.reset(); await desk.shutdown?.(); store.close(); }
+});
+
 test('a risky A2A message waits in Needs you and the agent never sees it; Approve gives it to the agent once, Deny rejects it (L759)', async () => {
   const { store, desk, prompts } = setup();
   const send = (text, n) => handleA2aRpc(desk, { jsonrpc: '2.0', id: n, method: 'message/send', params: { message: { kind: 'message', role: 'user', messageId: `m${n}`, parts: [{ kind: 'text', text }] }, metadata: { from: 'Shop bot' } } }, { waitMs: 10000, pollMs: 50 });

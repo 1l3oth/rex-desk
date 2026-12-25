@@ -174,7 +174,7 @@ export async function handleA2aHttp(desk, request, response, url, readBody) {
 
 const sha = value => crypto.createHash('sha256').update(String(value)).digest('hex');
 export class A2aRelay {
-  constructor(desk, { everyMs = 3000, maxMs = 20000, waitMs = 30000 } = {}) { this.desk = desk; this.everyMs = everyMs; this.maxMs = maxMs; this.waitMs = waitMs; this.replies = []; this.busy = false; this.poller = null; }
+  constructor(desk, { everyMs = 3000, maxMs = 20000, waitMs = 10000 } = {}) { this.desk = desk; this.everyMs = everyMs; this.maxMs = maxMs; this.waitMs = waitMs; this.replies = []; this.busy = false; this.poller = null; }
   get store() { return this.desk.store; }
   start() { if (this.poller || this.desk.closed) return; this.poller = new BackoffPoll(() => this.tick(), { minMs: this.everyMs, maxMs: this.maxMs }); this.poller.start(); }
   stop() { this.poller?.stop(); this.poller = null; }
