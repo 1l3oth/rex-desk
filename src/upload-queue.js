@@ -87,11 +87,11 @@ export class UploadQueue {
     this.since ||= Date.now();
   }
   clear(destination) { this.write(() => { for (const table of ['cloud_outbox', 'cloud_queue']) this.db.prepare(`DELETE FROM ${table} WHERE destination=? AND sequence>0`).run(destination); }); this.since = 0; }
-  // The same changes in the same order, for another address. How far a clean-up came counts places in the old database: in the other one it starts again.
+  // The same changes in the same order, for another address. How far a clean-up came counts places in the old database: in the other one it starts again. What the old one refused is tried there at once.
   move(from, to) {
     this.write(() => {
       this.db.prepare('UPDATE cloud_outbox SET destination=? WHERE destination=? AND sequence>0').run(to, from);
-      this.db.prepare('UPDATE cloud_queue SET destination=?, done=NULL, top=NULL WHERE destination=? AND sequence>0').run(to, from);
+      this.db.prepare('UPDATE cloud_queue SET destination=?, done=NULL, top=NULL, held=CASE WHEN tries>0 THEN NULL ELSE held END, tries=NULL WHERE destination=? AND sequence>0').run(to, from);
     });
   }
   count(destination) {

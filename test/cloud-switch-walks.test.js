@@ -167,6 +167,11 @@ test('a try that is over stays over, also after another one, and its late end do
   await assert.rejects(one.lockStart(first), { code: 'taken_back' }); await one.lockUndo('first'); await assert.rejects(one.lockDone({ id: 'first', word: copyWord(key) }), { code: 'taken_back' }); await a.switcher.thaw('first').catch(() => {});
   assert.equal(account.row.id, id); assert.equal(account.row.next, next); assert.equal(data(account.copy), guards); stop.go(); await started.done; await whole(account, list, true);
 });
+test('the open copy is opened again only while it still stands still for that same try', async t => {
+  const { account, list } = await desk(t, ['Home PC'], { events: 250 }), [a] = list, stop = hold(a, page('rex_events')), started = await lockIt(a); await stop.there; const guards = data(account.copy); let hit = 0;
+  a.who.hook = async (when, sqls) => { if (when === 'before' && sqls.some(sql => sql.startsWith('DROP TRIGGER'))) { hit += 1; account.copy.exec("UPDATE rex_workspaces SET lock_id='another'"); } }; const undone = a.switcher.undo(); stop.go(); await started.done; await undone;
+  assert.equal(hit, 1); assert.equal(data(account.copy), guards); assert.equal(account.copy.prepare('SELECT lock,lock_id FROM rex_workspaces').get().lock_id, 'another');
+});
 test('a sign-in that did not stand on the page gets no key for the new copy, and a new copy of an open one is refused', async t => {
   const { account, list } = await desk(t), [a] = list, stop = hold(a, page('rex_events')), started = await lockIt(a); await stop.there;
   await assert.rejects(account.calls(account.signIn('Somebody')).lockStart({ id: account.row.id }), { code: 'not_on_the_page' }); stop.go(); await started.done; await whole(account, list, true);

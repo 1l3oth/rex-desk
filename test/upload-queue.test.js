@@ -247,3 +247,10 @@ test('a clean-up that was half done starts again at another address, where every
   cloud.queue.move(URL_, next); assert.equal(cloud.queue.count(next), 1); await cloud.queue.drain(other.turso.clientFactory({}), next); assert.equal(cloud.queue.count(next), 0);
   assert.deepEqual(other.turso.remote.prepare('SELECT run_id, count(*) AS n FROM rex_chat GROUP BY run_id').all().map(row => [row.run_id, Number(row.n)]), [['stays', 300]]);
 });
+
+test('what one address refused several times is sent to another one at once; what is kept back on purpose is not', async t => {
+  const d = await desk(t), { queue, workspace } = d.cloud, next = 'libsql://rex-next.example.invalid', later = Date.now() + 3600000;
+  for (const id of ['refused', 'kept back']) queue.add(URL_, 'DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [workspace, 'task', id]);
+  const lines = d.store.db.prepare('SELECT sequence FROM cloud_queue WHERE sequence>0 ORDER BY sequence').all().slice(-2); d.store.db.prepare('UPDATE cloud_queue SET held=?').run(later); d.store.db.prepare('UPDATE cloud_queue SET tries=3 WHERE sequence=?').run(lines[0].sequence);
+  assert.equal(queue.due(URL_), false); queue.move(URL_, next); assert.deepEqual(lines.map(line => d.store.db.prepare('SELECT held FROM cloud_queue WHERE sequence=?').get(line.sequence).held), [null, later]); assert.equal(queue.stuck(next), 0);
+});
