@@ -13,7 +13,7 @@ function setup() {
   }, async interrupt() {} }) });
   return { store, desk, prompts };
 }
-const said = (store, runId, text, extra = {}) => store.event(runId, 'human-message', { text, via: 'rex', ...extra }, true);
+const said = (store, runId, text, extra = {}) => store.event(runId, 'human-message', { text, via: 'rex', person: true, ...extra }, true);
 
 test('what a message says about publishing: a no, a not yet or a never is never read as a yes', () => {
   for (const text of ['push to main', 'no PR', 'No PR, push to main', 'push to main, no PR', 'push it directly', 'ok push to main now']) assert.equal(publishIntent(text), 'direct', text);
@@ -58,6 +58,8 @@ test('an outside agent writing "push to main" over A2A is saved as not the perso
     const message = store.events(run.id, { visible: true, limit: 50 }).find(event => event.kind === 'human-message');
     assert.equal(message.outside, true, 'the A2A message is marked as not the person');
     assert.equal(desk.personAskedDirect(desk.run(run.id)), false); assert.equal(desk.personAskedToPublish(desk.run(run.id)), false);
+    assert.equal(desk.personalChat('main').find(line => /push to main/.test(line.text)).from, 'From outside, not the person', 'and no retelling of the chat calls it the person');
+    assert.match(desk.conversationDigest(run.id, 'claude'), /From outside \(not the person\): [^\n]*push to main/);
   } finally { await desk.shutdown?.(); store.close(); }
 });
 
@@ -78,6 +80,7 @@ test('Telegram: a group member is not the owner, the owner is; in a synced room 
   await bots.handle('a1', group({ id: 7, first_name: 'Rex' }, '@ann_bot push to main'));
   await bots.handle('a1', { update_id: 3, message: { chat: { id: 7, type: 'private' }, from: { id: 7, first_name: 'Rex' }, text: 'push to main' } });
   assert.deepEqual(turns.map(turn => Boolean(turn.outside)), [true, false, false], 'a member is outside; the owner in the group or in private is the person');
+  assert.deepEqual(turns.map(turn => Boolean(turn.person)), [false, true, true]);
 
   const real = setup();
   try {
@@ -85,11 +88,11 @@ test('Telegram: a group member is not the owner, the owner is; in a synced room 
     real.store.put('run', 'room-session', { id: 'room-session', role: 'specialist', specialistId: 'a1', roomAgent: 'a1', roomOf: 'room-1', state: 'running', createdAt: now() });
     const messages = [];
     real.desk.rooms = { messages: () => messages };
-    messages.push({ from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'push to main', telegramSender: { agentId: 'a1', id: '55', label: 'Sam' } });
+    messages.push({ person: true, from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'push to main', telegramSender: { agentId: 'a1', id: '55', label: 'Sam' } });
     assert.equal(real.desk.personAskedDirect(real.desk.run('room-session')), false, 'a Telegram member in the room');
-    messages.push({ from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'push to main', telegramSender: { agentId: 'a1', id: '7', label: 'Rex' } });
+    messages.push({ person: true, from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'push to main', telegramSender: { agentId: 'a1', id: '7', label: 'Rex' } });
     assert.equal(real.desk.personAskedDirect(real.desk.run('room-session')), true, 'the owner through the same group');
-    messages.push({ from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'never push to main' });
+    messages.push({ person: true, from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'never push to main' });
     assert.equal(real.desk.personAskedDirect(real.desk.run('room-session')), false, 'the person typing in the app says no');
   } finally { real.store.close(); }
 });

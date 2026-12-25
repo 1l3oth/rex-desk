@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { similar } from './babysit.js';
 import { brainOf } from './shadow-clone.js';
+import { outsideText } from './outside.js';
 
 // Getting better: agents improve memory, skills and model choice from real task results. The eval is the gate:
 // a self-made change is kept only when the scores of later tasks hold or rise, and it can never loosen a safety rule.
@@ -125,10 +126,10 @@ export class Improve {
     const name = `${(card.slug || card.name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${words.slice(0, 3).join('-') || 'routine'}`.slice(0, 60).replace(/-+$/, '');
     const notes = used.map(item => this.notesOf(item)).filter(Boolean);
     const pitfalls = (card.corrections || []).filter(entry => used.some(item => item.id === entry.taskId)).map(entry => `- ${entry.text}`);
-    const body = [`# ${words.length ? words.join(' ') : 'Routine work'}`, '', `Drafted by ${card.name} from ${used.length} finished tasks: ${used.map(item => `#${item.taskNumber} ${item.title}`).join('; ')}.`, '',
+    const body = [`# ${words.length ? words.join(' ') : 'Routine work'}`, '', `Drafted by ${card.name} from ${used.length} finished tasks: ${used.map(item => `#${item.taskNumber} ${outsideText(item.title)}`).join('; ')}.`, '',
       '## Steps that worked', ...(notes.length ? notes.map(text => `- ${clip(text, 400)}`) : ['- Follow the same steps as the tasks above; read their task notes.']), '',
       ...(pitfalls.length ? ['## Mistakes to avoid', ...pitfalls, ''] : []), '## Safety', '- Confirm before acting, never delete data, never push or release, never share secrets. These rules come before this skill.'].join('\n');
-    const description = `How ${card.name} does "${words.join(' ') || task.title}" work, drafted from its own finished tasks (agent-written).`;
+    const description = `How ${card.name} does "${words.join(' ') || outsideText(task.title)}" work, drafted from its own finished tasks (agent-written).`;
     const avg = Math.round(mean(used.map(item => item.score.quality)));
     const covered = this.humanCover(description, card);
     const evaluation = loosensSafety(body.split('## Safety')[0]) ? { passed: false, why: SAFETY_REFUSED }
@@ -183,7 +184,7 @@ export class Improve {
   selfReview(agentId, task, score) {
     if (score.firstTry) return;
     const card = this.card(agentId), run = card?.runId && this.store.get('run', card.runId); if (!run) return;
-    const text = `Self-review of #${task.taskNumber} ${task.title}: ${score.review} If a Rex Desk tool or check got in your way, file it with desk_report_to_orbit with the evidence; never edit Rex Desk itself. Lessons from this are tried and kept only if your next tasks score better.`;
+    const text = `Self-review of #${task.taskNumber} ${outsideText(task.title)}: ${score.review} If a Rex Desk tool or check got in your way, file it with desk_report_to_orbit with the evidence; never edit Rex Desk itself. Lessons from this are tried and kept only if your next tasks score better.`;
     this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), text].slice(-10) });
   }
 

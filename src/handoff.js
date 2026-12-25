@@ -1,8 +1,10 @@
+import { forPrompt } from './outside.js';
 const clip = (value, size) => { const text = String(value || '').replace(/\r/g, '').trim(); return text.length > size ? `${text.slice(0, size)}\n… (${text.length - size} more characters; read the rest with desk_task)` : text; };
 const line = (label, value) => (value ? `- ${label}: ${value}` : '');
 
-export function handoffPrompt({ task, run, messages = [], repository } = {}) {
-  if (!task) throw new Error('Choose an issue to hand over.');
+export function handoffPrompt({ task: stored, run, messages = [], repository } = {}) {
+  if (!stored) throw new Error('Choose an issue to hand over.');
+  const task = forPrompt(stored);
   const workflow = [
     'How Rex Desk work is done:',
     '- Use the rex_desk MCP tools. Start with desk_connect to register this conversation, and use the runId it returns for desk_message and desk_ask.',

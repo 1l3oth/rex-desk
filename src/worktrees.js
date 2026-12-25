@@ -2,6 +2,7 @@ import path from 'node:path';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { git } from './processes.js';
+import { titleForPrompt } from './outside.js';
 
 const now = () => new Date().toISOString();
 // Windows can name one folder two ways (RUNNER~1 or the long name git prints), so short names are turned long before comparing.
@@ -113,7 +114,7 @@ export class Worktrees {
   forTask(taskId) { return this.all().find(item => item.state !== 'gone' && (item.tasks || []).includes(taskId)) || null; }
   briefFor(taskId) {
     const item = this.forTask(taskId); if (!item) return '';
-    const others = (item.tasks || []).filter(id => id !== taskId).map(id => this.taskLabel(id)).filter(Boolean).map(task => `#${task.number} ${task.title}`);
+    const others = (item.tasks || []).filter(id => id !== taskId).map(id => { const label = this.taskLabel(id); return label && `#${label.number} ${titleForPrompt(this.store.get('task', id), label.title)}`; }).filter(Boolean);
     return `This task lives in the worktree ${item.path}${item.branch ? ` on branch ${item.branch}` : ''}${others.length ? `, together with ${others.join(', ')}` : ''}. Work there, not in a new branch or worktree.`;
   }
   card(item, note = '') {

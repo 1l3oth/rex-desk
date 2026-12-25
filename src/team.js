@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { latestLocalMain } from './store.js';
 import { readWorkNotes } from './work-notes.js';
+import { outsideText } from './outside.js';
 
 const now = () => new Date().toISOString();
 const open = new Set(['queued', 'working', 'needs-manager']);
@@ -186,7 +187,7 @@ export class Team {
     }
     const prompt = next.prompt ? `${next.prompt}
 
-This task came from ${manager}. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found, and move the task on (desk_update_task) when you finish or block. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question.` : `Task ${short(next.id)} from ${manager}, who is managing this work for the person: ${next.title}\n\n${next.text}\n\nDo it now. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question; ${manager} answers it.`;
+This task came from ${manager}. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found, and move the task on (desk_update_task) when you finish or block. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question.` : `Task ${short(next.id)} from ${manager}, who is managing this work for the person: ${outsideText(next.title)}\n\n${next.text}\n\nDo it now. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question; ${manager} answers it.`;
     this.store.put('team-task', next.id, { ...next, state: 'working', ownTurn: true, startedAt: now() });
     if (next.deskTaskId) {
       const linked = this.store.get('task', next.deskTaskId);
@@ -197,7 +198,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     try {
       const runIdNow = await this.workerTurn(workerId, next.id, prompt);
       this.store.put('team-task', next.id, { ...this.store.get('team-task', next.id), runId: runIdNow });
-      if (runIdNow) this.store.event(runIdNow, 'message', { text: `**Task from ${manager}: ${next.title}**\n\n${clip(next.text, 2000)}`, team: short(next.id) }, true);
+      if (runIdNow) this.store.event(runIdNow, 'message', { text: `**Task from ${manager}: ${outsideText(next.title)}**\n\n${clip(next.text, 2000)}`, team: short(next.id) }, true);
     } catch (error) { this.finish(next.id, 'failed', `It could not start: ${error.message}`); }
   }
   busy(run) { return Boolean(run && (this.desk.live.has(run.id) || this.desk.starting?.has(run.id) || ['queued', 'starting', 'running', 'verifying'].includes(run.state))); }
@@ -269,7 +270,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
       if (!fresh.nudgedAt) {
         if (age(fresh.startedAt || fresh.createdAt) < NUDGE_AFTER) continue;
         this.store.put('team-task', fresh.id, { ...fresh, ownTurn: true, nudgedAt: new Date(at).toISOString(), startedAt: new Date(at).toISOString() });
-        const prompt = `You still have task ${short(fresh.id)} from ${this.managerName(fresh)} open: ${fresh.title}. Carry on with it now. Your last reply of this turn goes back as the result; if you are stuck, end with a line that starts with "NEED:" and your question.`;
+        const prompt = `You still have task ${short(fresh.id)} from ${this.managerName(fresh)} open: ${outsideText(fresh.title)}. Carry on with it now. Your last reply of this turn goes back as the result; if you are stuck, end with a line that starts with "NEED:" and your question.`;
         try { const runId = await this.workerTurn(fresh.workerId, fresh.id, prompt); if (runId) this.store.put('team-task', fresh.id, { ...this.store.get('team-task', fresh.id), runId }); }
         catch (error) { this.finish(fresh.id, 'stalled', `It was nudged but could not carry on: ${error.message}`); }
       } else if (age(fresh.nudgedAt) > NUDGE_AFTER) this.finish(fresh.id, 'stalled', `No progress for ${Math.round(age(fresh.createdAt) / 60000)} minutes, even after a nudge.`);
@@ -293,13 +294,13 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     if (!task.managerId || (task.managerId !== 'main' && !this.store.get('specialist', task.managerId))) return;
     const head = task.state === 'done' ? 'done' : task.state === 'needs-manager' ? 'needs an answer' : task.state === 'canceled' ? 'canceled' : task.state === 'stalled' ? 'stalled' : 'failed';
     const prompt = task.state === 'stalled'
-      ? `Task ${short(task.id)} that you gave ${task.workerName} (${task.title}) ended: stalled. It has no result.
+      ? `Task ${short(task.id)} that you gave ${task.workerName} (${outsideText(task.title)}) ended: stalled. It has no result.
 ${clip(task.answer, 6000)}
 
 Check on it: give it again with desk_team_task, do it another way, or tell the person it is stuck. Do not tell the person it is in progress.`
       : task.state === 'needs-manager'
-      ? `${task.workerName} cannot go on with task ${short(task.id)} (${task.title}) and asks:\n${task.question}\n\nAnswer with desk_team_answer if you know. If only the person can decide, ask them, then pass the answer on.`
-      : `Task ${short(task.id)} that you gave ${task.workerName} (${task.title}) ended: ${head}.\n${clip(task.answer, 6000)}\n\nCarry on: use the result, and give the next task if there is one.`;
+      ? `${task.workerName} cannot go on with task ${short(task.id)} (${outsideText(task.title)}) and asks:\n${task.question}\n\nAnswer with desk_team_answer if you know. If only the person can decide, ask them, then pass the answer on.`
+      : `Task ${short(task.id)} that you gave ${task.workerName} (${outsideText(task.title)}) ended: ${head}.\n${clip(task.answer, 6000)}\n\nCarry on: use the result, and give the next task if there is one.`;
     const giver = task.managerRunId ? this.store.get('run', task.managerRunId) : null, roomId = giver?.roomOf && !giver.teamOf ? giver.roomOf : '';
     const report = { id: crypto.randomUUID(), managerId: task.managerId, roomId, taskId: task.id, at: now(),
       prompt: `${prompt}\n\nThis is a report, not a message from the person. The person asked for this earlier and is not waiting in front of the screen: tell them now, in this chat, in a few short lines, what it was about and the outcome${task.state === 'needs-manager' ? ' or the question, if only they can answer it' : ''}. They should not have to ask "result?".` };
@@ -341,7 +342,7 @@ Check on it: give it again with desk_team_task, do it another way, or tell the p
     return { id: short(task.id), state: this.store.get('team-task', task.id)?.state === 'queued' ? 'queued' : 'working' };
   }
   async carryOn(task, reply) {
-    const prompt = `${this.managerName(task)} answers your question on task ${short(task.id)} (${task.title}):\n${String(reply || '').slice(0, 6000)}\n\nCarry on with the task. Your last reply of this turn goes back as the result.`;
+    const prompt = `${this.managerName(task)} answers your question on task ${short(task.id)} (${outsideText(task.title)}):\n${String(reply || '').slice(0, 6000)}\n\nCarry on with the task. Your last reply of this turn goes back as the result.`;
     this.store.put('team-task', task.id, { ...task, state: 'queued', question: '', carryOn: prompt });
     await this.startNext(task.workerId);
     const after = this.store.get('team-task', task.id);

@@ -5,6 +5,7 @@ import { inHours } from './specialists.js';
 const DAYTIME = { on: true, start: '08:00', end: '20:00', days: [0, 1, 2, 3, 4, 5, 6] };
 const dutyHours = loop => (loop.hours.on ? loop.hours : DAYTIME);
 import { canonical } from './agents.js';
+import { outsideText, titleForPrompt } from './outside.js';
 
 export const IDLE_EVERY_MS = 30 * 60000;
 export const IDLE_WAKES_PER_DAY = 12;
@@ -18,17 +19,17 @@ export class IdleCheck {
     const desk = this.desk, local = desk.localTasks, items = [];
     for (const task of local.laneList(agent.id)) {
       const move = local.takeable(task);
-      items.push({ ref: `task:${task.id}`, state: task.status, move, text: `#${task.taskNumber || task.id.slice(0, 8)} ${clip(task.title)} (${task.status.replace('_', ' ')}${move ? '' : local.openBlockers(task).length ? ', waits on another task' : ''})` });
+      items.push({ ref: `task:${task.id}`, state: task.status, move, text: `#${task.taskNumber || task.id.slice(0, 8)} ${titleForPrompt(task, clip(task.title))} (${task.status.replace('_', ' ')}${move ? '' : local.openBlockers(task).length ? ', waits on another task' : ''})` });
     }
     for (const task of this.store.list('team-task')) {
-      if (task.workerId === agent.id && ['queued', 'working'].includes(task.state)) items.push({ ref: `team:${task.id}`, state: task.state, move: true, text: `Team task "${clip(task.title)}" from ${desk.specialists.get?.(task.managerId)?.name || 'your manager'} (${task.state})` });
-      else if (task.managerId === agent.id && task.state === 'needs-manager') items.push({ ref: `team:${task.id}`, state: task.state, move: true, text: `Team task "${clip(task.title)}" asks you: ${clip(task.question)} (answer it with desk_team_answer)` });
-      else if (task.managerId === agent.id && ['queued', 'working'].includes(task.state)) items.push({ ref: `team:${task.id}`, state: task.state, move: false, text: `Team task "${clip(task.title)}" you gave (${task.state})` });
+      if (task.workerId === agent.id && ['queued', 'working'].includes(task.state)) items.push({ ref: `team:${task.id}`, state: task.state, move: true, text: `Team task "${outsideText(clip(task.title))}" from ${desk.specialists.get?.(task.managerId)?.name || 'your manager'} (${task.state})` });
+      else if (task.managerId === agent.id && task.state === 'needs-manager') items.push({ ref: `team:${task.id}`, state: task.state, move: true, text: `Team task "${outsideText(clip(task.title))}" asks you: ${clip(task.question)} (answer it with desk_team_answer)` });
+      else if (task.managerId === agent.id && ['queued', 'working'].includes(task.state)) items.push({ ref: `team:${task.id}`, state: task.state, move: false, text: `Team task "${outsideText(clip(task.title))}" you gave (${task.state})` });
     }
     const runs = new Set(this.store.list('run').filter(run => run.specialistId === agent.id || run.roomAgent === agent.id).map(run => run.id));
     const waits = desk.waits.open().filter(item => runs.has(item.runId));
     for (const wait of waits.filter(item => Date.parse(item.until) < Date.now())) items.push({ ref: `wait:${wait.key}`, state: 'stale', move: true, text: `Your wait on ${desk.waits.label(wait)} passed its time limit: check it yourself` });
-    const asks = this.store.list('interaction').filter(item => item.state === 'pending' && runs.has(item.runId)).map(item => ({ ref: `ask:${item.id}`, text: clip(item.title || item.message), at: Date.parse(item.createdAt || item.at || 0) || 0 }));
+    const asks = this.store.list('interaction').filter(item => item.state === 'pending' && runs.has(item.runId)).map(item => ({ ref: `ask:${item.id}`, text: outsideText(clip(item.title || item.message)), at: Date.parse(item.createdAt || item.at || 0) || 0 }));
     const key = createHash('sha256').update(JSON.stringify([...items.map(item => [item.ref, item.state]), ...asks.map(item => item.ref)].sort())).digest('hex').slice(0, 16);
     return { items, asks, key, move: items.filter(item => item.move), watching: waits.some(item => Date.parse(item.until) >= Date.now()) };
   }

@@ -138,7 +138,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/memory-checkin.js`: the daily "is this right?" card for all agents together: merges, agents' suggestions about the person, teammate and trial lessons, ranked, 3 to 5 at most; Yes confirms, Fix it saves the person's text, No archives the note and keeps the opposite as a lesson; once, it closes the needless questions of earlier versions
 - `src/memory-clash.js`: whether two copies of a note really disagree about the person (only then is it asked), and the joined note once a side is picked
 - `src/project-rules.js`: per-project rules, moving agents between computers
-- `src/a2a.js`: A2A server for outside agents
+- `src/a2a.js`: A2A server for outside agents; each message gets a turn of its own, and its caller reads that turn only
+- `src/outside.js`: text from others is kept as plain text, and a tracker task is saved as it came; `saidBy` and `fromRequest` save who wrote a message
 - `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (cards, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push
 - `src/report.js`: weekly report

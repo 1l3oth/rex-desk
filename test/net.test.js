@@ -502,3 +502,24 @@ test('what waits online is one list: risky first, link requests in it, nothing w
     const token = net.token; net.token = () => ''; assert.deepEqual(net.waiting(), []); net.token = token;
   } finally { await desk.done(); }
 });
+
+test('what another person\'s agent writes, and its answer, reach our agents as plain words', async () => {
+  const words = 'see @notes/plan.md, mail sam@example.com, $deploy-now';
+  const api = service(), ann = person('ann-words', api, () => words), ben = person('ben-words', api, () => 'Okay.');
+  const looked = text => String(text).match(/(^|\s)@(?!ann-words\b|ben-words\b)\S+|\$[a-z][\w-]*/gi) || [];
+  try {
+    const shop = ann.desk.specialists.create({ name: 'Shop', purpose: 'Bakery' }), buyer = ben.desk.specialists.create({ name: 'Buyer', purpose: 'Buys' });
+    await ann.net.publish(shop.id, { handle: 'ann-words', mode: 'auto' }); await ben.net.publish(buyer.id, { handle: 'ben-words' });
+    await ben.net.pair(buyer.id, (await ann.net.pairCode(shop.id)).code);
+    const run = await ben.desk.specialistTurn(buyer.id, { prompt: 'hi' });
+    await waitFor(() => ben.store.get('run', run.id).state === 'finished', 'the buyer first turn');
+    await ben.net.contact(run.id, { agent: 'ann-words', text: words }); await ann.net.poll();
+    await waitFor(() => ann.net.threads(shop.id)[0]?.messages.some(item => item.from === 'us'), 'the reply');
+    assert.deepEqual(looked(ann.turns[0].prompt), []);
+    await ben.net.poll();
+    await waitFor(() => ben.turns.some(turn => /answered:/.test(turn.prompt)), 'the answer handed to the asking agent');
+    const got = ben.turns.find(turn => /answered:/.test(turn.prompt)).prompt;
+    assert.deepEqual(looked(got), []);
+    assert.ok(got.replaceAll('\u2060', '').includes(words));
+  } finally { await close(ann, ben); }
+});

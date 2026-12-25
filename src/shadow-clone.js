@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { git, createWorktree, slug as slugOf } from './processes.js';
 import { workFolder } from './work-folder.js';
 import { rank } from './toolbox.js';
+import { forPrompt, titleForPrompt } from './outside.js';
 
 
 export const PER_AGENT = 3, ON_COMPUTER = 5, LOW_MEMORY = 1024 ** 3;
@@ -251,7 +252,7 @@ export class ShadowClones {
     const step = steps.find(item => item.id === task?.step)?.name || '';
     if (task && parent && takeOver) {
       const fresh = this.desk.localTasks.get(task.id);
-      const prompt = [`Your clone on #${fresh.taskNumber} ${fresh.title} was stopped by ${by}. You take this task over now, from ${step ? `the ${step} step` : 'where it was'}: do not start again.`,
+      const prompt = [`Your clone on #${fresh.taskNumber} ${titleForPrompt(fresh, fresh.title)} was stopped by ${by}. You take this task over now, from ${step ? `the ${step} step` : 'where it was'}: do not start again.`,
         folder ? `Its work is in ${folder} (its own git worktree and branch). Work there: read git status and git log first to see what it did, then carry on.` : 'Read the task and its history first to see what was done, then carry on.',
         `Follow the ${fresh.playbook === 'bug' ? 'bug fix' : fresh.playbook === 'feature' ? 'plan or feature' : 'everyday'} playbook from that step and move the task on with desk_step.`].join('\n');
       await this.desk.specialistTurn(parent.id, { prompt, shown: `Take over #${fresh.taskNumber} from the clone${step ? `, at ${step}` : ''}.` });
@@ -370,7 +371,7 @@ export class ShadowClones {
 
   shownLine(task, steps, resumed = false) {
     const fresh = this.desk.localTasks.get(task.id) || task, step = steps.find(item => item.id === fresh.step)?.name;
-    return `${resumed ? 'Carry on with' : 'Work on'} #${fresh.taskNumber} ${fresh.title}${step ? `, from the ${step} step` : ''}.`;
+    return `${resumed ? 'Carry on with' : 'Work on'} #${fresh.taskNumber} ${titleForPrompt(fresh, fresh.title)}${step ? `, from the ${step} step` : ''}.`;
   }
   stepSkills(projectSlug, steps) {
     let skills = []; try { skills = this.desk.toolbox?.skills?.(this.desk.memory.list?.().find(item => item.slug === projectSlug)?.path || '') || []; } catch { skills = []; }
@@ -391,7 +392,7 @@ export class ShadowClones {
     const skills = this.stepSkills(agent.projectSlug, steps);
     const lines = steps.map((step, index) => `${index + 1}. ${step.name}: done when ${step.doneWhen || 'it is done'}${skills[step.id] ? ` (skill: ${skills[step.id]}, open it with desk_run "skill:${skills[step.id]}")` : ''}${index === at ? '  (you are here)' : ''}`);
     return [
-      `${resumed ? 'Carry on' : 'Work on'} task #${task.taskNumber} ${task.title}. You are a Shadow Clone of ${agent.name}: the same agent, with the same memory and rules, on this one task.`,
+      `${resumed ? 'Carry on' : 'Work on'} task #${task.taskNumber} ${titleForPrompt(task, task.title)}. You are a Shadow Clone of ${agent.name}: the same agent, with the same memory and rules, on this one task.`,
       `Follow the ${task.playbook === 'bug' ? 'bug fix' : task.playbook === 'feature' ? 'plan or feature' : 'everyday'} playbook, one step at a time, from step ${at + 1}:`,
       ...lines,
       'At the start of each step, use the skill named for it above. For a step with none, look for a skill for that step\'s job with desk_find (for example "debug root cause" for Find cause, "minimal clean fix" for Fix, "code review" for Review) and use the best match. When none fits, say so in one line and do the step yourself.',
@@ -401,7 +402,7 @@ export class ShadowClones {
       task.cloneFolder ? `Your folder for this task is ${task.cloneFolder}, a git worktree of its own${task.cloneBase ? `, on a short-lived branch made from ${task.cloneBase}` : ''}; work only there and commit your work there. What earlier clones did on this task is in it.` : 'Work only in your own folder and commit your work.',
       task.cloneBase ? `When the task is done, Rex Desk brings your commits back onto ${task.cloneBase} and removes the folder. Its node_modules is linked to the shared packages: never run npm ci or npm install in it.` : '',
       'When the task is done you and your chat are removed, and only what you learned stays.',
-      task.description ? `The task:\n${String(task.description).slice(0, 4000)}` : '',
+      task.description ? `The task:\n${String(forPrompt(task).description).slice(0, 4000)}` : '',
     ].filter(Boolean).join('\n');
   }
 

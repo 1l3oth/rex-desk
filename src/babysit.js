@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { outsideText } from './outside.js';
 
 const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
@@ -343,8 +344,8 @@ export class Babysit {
     for (const project of projects) { const known = this.knowledge(sitterId, project); if (known.rules) sections.push(known.rules); }
     const known = this.knowledge(sitterId, '');
     const lines = events.map(event => {
-      const past = this.similarPast(sitterId, event).map(entry => `   Past answer to a similar case (${entry.at.slice(0, 10)}): "${clip(entry.question || entry.case, 160)}" -> "${clip(entry.text, 200)}"`);
-      return [`- [${event.id}] ${event.agentName}${event.clone ? ' (clone)' : ''}${event.project ? ` on ${event.project}` : ''}: ${event.event}${event.limit ? ` (touches ${event.limit}; a saved rule allows it)` : ''}. ${event.text}`, ...past].join('\n');
+      const past = this.similarPast(sitterId, event).map(entry => `   Past answer to a similar case (${entry.at.slice(0, 10)}): "${outsideText(clip(entry.question || entry.case, 160))}" -> "${clip(entry.text, 200)}"`);
+      return [`- [${event.id}] ${event.agentName}${event.clone ? ' (clone)' : ''}${event.project ? ` on ${event.project}` : ''}: ${event.event}${event.limit ? ` (touches ${event.limit}; a saved rule allows it)` : ''}. ${outsideText(event.text)}`, ...past].join('\n');
     });
     return [
       'Babysit: you are babysitting agents for the person. This is not a message from the person. Handle each event below the way the person would.',

@@ -1,3 +1,4 @@
+import { saidBy } from './outside.js';
 import { seal } from './sealed.js';
 import { doing, step, waitStep } from './stall-watch.js';
 import os from 'node:os';
@@ -363,7 +364,7 @@ export class Peers {
   }
   async command(agent, action, input) {
     const text = String(input?.text || '');
-    const repeat = action === 'say' && text && this.store.list('peercmd').find(item => item.agentId === agent.id && item.action === 'say' && String(item.input?.text || '') === text && Date.now() - Date.parse(item.at || 0) < REPEAT_MS);
+    const repeat = action === 'say' && text && this.store.list('peercmd').find(item => item.agentId === agent.id && item.action === 'say' && String(item.input?.text || '') === text && Boolean(item.input?.person) === Boolean(input?.person) && Date.now() - Date.parse(item.at || 0) < REPEAT_MS);
     if (repeat) return { queued: true, repeat: true, message: `${agent.name} already has this message.` };
     if (this.direct(agent.node) && this.byNode(agent.node)) {
       const route = action === 'say' ? `/api/specialists/${agent.id}/say` : `/api/specialists/${agent.id}/assign`;
@@ -378,7 +379,7 @@ export class Peers {
     (this.running ||= new Set()).add(command.id);
     let result = {}, error = '';
     try {
-      if (command.action === 'say') result = await this.desk.specialistTurn(command.agentId, { prompt: (await this.unpackFiles(command.input)).slice(0, 8000) });
+      if (command.action === 'say') result = await this.desk.specialistTurn(command.agentId, { prompt: (await this.unpackFiles(command.input)).slice(0, 8000), ...saidBy(command.input) });
       else if (command.action === 'assign') result = await this.desk.assignTask({ specialistId: command.agentId, ...this.localTask(command.input) });
       else if (command.action === 'chat-stop') { result = await this.desk.stop(command.runId); const agentId = this.store.get('run', command.runId)?.specialistId; if (agentId && !this.desk.shadow.isClone(agentId) && this.desk.shadow.clonesOf(agentId).length) await this.desk.shadow.stopAll({ agentId, by: 'you on another computer' }); }
       else if (command.action === 'shadow') result = await this.desk.shadow.fromPeer(command.input || {});
@@ -399,7 +400,7 @@ export class Peers {
         if (command.input?.echo?.uid) this.store.applyChatEvents([{ ...command.input.echo, run_id: run.id, deleted: 0 }]);
         if (run.sentIds?.includes(command.id)) result = run;
         else {
-          const picked = this.pickedHere(run, command.input);
+          const picked = { ...this.pickedHere(run, command.input), ...saidBy(command.input) };
           result = await this.inOrder(run.id, () => {
             // A turn still live counts as busy even when its saved state already says it ended: resuming it would refuse the message.
             const busy = this.desk.live.has(run.id) || ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(this.store.get('run', run.id)?.state);
@@ -851,8 +852,9 @@ export class Peers {
     const id = sendId ? `send-${sendId}` : randomUUID(), packed = action === 'stop' ? { text, files: [] } : this.packFiles(text, copy.node, copy.agentId);
     const options = action === 'stop' ? {} : Object.fromEntries(['model', 'effort', 'permissionMode'].filter(key => input[key]).map(key => [key, String(input[key])]));
     if (Object.keys(options).length) Object.assign(packed, options, { provider: String(input.provider || '') });
+    Object.assign(packed, saidBy(input));
     if (action !== 'stop' && this.store.syncedChat(copy.id)) {
-      if (!shown?.uid) this.store.event(copy.id, 'human-message', { text: keepLines(text), via: 'rex', from: this.self.id }, true);
+      if (!shown?.uid) this.store.event(copy.id, 'human-message', { text: keepLines(text), via: 'rex', from: this.self.id, ...saidBy(input) }, true);
       const row = shown?.uid ? shown : this.store.db.prepare('SELECT uid, kind, visible, value, created_at FROM events WHERE run_id=? ORDER BY sequence DESC LIMIT 1').get(copy.id);
       if (row?.uid) { packed.uid = row.uid; packed.echo = { ...row }; }
     }

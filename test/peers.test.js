@@ -20,7 +20,7 @@ function computers() {
     if (url.pathname === '/api/peer/hello') return desk.peers.self;
     if (url.pathname === '/api/peer/pull') return desk.peers.serve({ since: Number(url.searchParams.get('since')), filesSince: Number(url.searchParams.get('files')) });
     const say = url.pathname.match(/^\/api\/specialists\/([^/]+)\/say$/);
-    if (say) return desk.specialistTurn(say[1], { prompt: data.text });
+    if (say) return desk.specialistTurn(say[1], { prompt: data.text, person: data.person === true });
     throw new Error(`no route ${route}`);
   };
   const make = (name, label) => {
@@ -683,4 +683,22 @@ test('a message to an agent by hand from the other computer (desk_agent_say) or 
   await waitFor(() => !a.desk.live.has(runId));
   assert.equal(a.desk.store.get('specialist', dara.id).runId, runId, 'A2A kept the same chat');
   assert.equal(heard(), next + 1);
+});
+
+test('what the person typed on one computer is still their word on the other', async () => {
+  const { a, b } = computers();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
+  const runId = a.desk.store.get('specialist', dara.id).runId;
+  const idle = () => waitFor(() => !a.desk.live.size && !['queued', 'starting', 'running'].includes(a.desk.store.get('run', runId).state));
+  await idle(); await a.desk.peers.copyChat(runId);
+  const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  await carry(a, b, ['specialist', 'chatcopy']);
+  const copy = b.desk.peers.chatCopy(runId), yes = () => a.desk.personAskedDirect(a.desk.run(runId));
+  const send = async (text, extra) => { const turns = a.turns.length; await b.desk.peers.chatAction(copy, 'resume', { prompt: text, ...extra }); await carry(b, a, ['peercmd']); await waitFor(() => a.turns.length > turns); await idle(); };
+
+  await send('push to master', {});
+  assert.equal(yes(), false, 'not marked as typed by the person');
+  await send('push to master now', { person: true });
+  assert.equal(yes(), true, 'typed by the person on the other computer');
 });
