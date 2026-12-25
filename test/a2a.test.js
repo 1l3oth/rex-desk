@@ -81,6 +81,17 @@ test('A2A on our address: the desk puts up its card with only a key hash, answer
   } finally { await desk.shutdown?.(); store.close(); }
 });
 
+test('A2A on our address: a quiet computer still asks for new messages at least every 20 seconds', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const relay = new A2aRelay({ closed: false }), asked = [];
+  let second = 0;
+  relay.tick = async () => { asked.push(second); return false; };
+  relay.start();
+  while (second < 300) { second++; t.mock.timers.tick(1000); await new Promise(setImmediate); }
+  relay.stop();
+  assert.ok(Math.max(...asked.slice(1).map((at, i) => at - asked[i])) <= 20, `asked at seconds ${asked.join(', ')}`);
+});
+
 test('a risky A2A message waits in Needs you and the agent never sees it; Approve gives it to the agent once, Deny rejects it (L759)', async () => {
   const { store, desk, prompts } = setup();
   const send = (text, n) => handleA2aRpc(desk, { jsonrpc: '2.0', id: n, method: 'message/send', params: { message: { kind: 'message', role: 'user', messageId: `m${n}`, parts: [{ kind: 'text', text }] }, metadata: { from: 'Shop bot' } } }, { waitMs: 10000, pollMs: 50 });
