@@ -236,3 +236,14 @@ test('a leftover line under the number of a new change is replaced, and nothing 
   down = false; await d.cloud.flush(); assert.equal(d.waiting(), 0);
   for (const id of ['before', 'one', 'two', 'three']) assert.equal(d.value(id)?.title, id);
 });
+
+test('a clean-up that was half done starts again at another address, where every row has another place', async t => {
+  let down = false, sweeps = 0; const d = await desk(t, statements => { if (down) return 'fetch failed'; if (/^DELETE FROM rex_chat/.test(statements[0].sql) && ++sweeps > 1) { down = true; return 'fetch failed'; } return ''; }), { cloud } = d, other = await desk(t), next = 'libsql://rex-next.example.invalid';
+  const fill = (at, from, to) => { const add = at.turso.remote.prepare("INSERT INTO rex_chat(workspace,uid,run_id,kind,visible,value,created_at,v,node,deleted) VALUES(?,?,?,'human-message',1,'{}','2027-01-01','1','n',0)"); at.turso.remote.exec('BEGIN'); for (let n = from; n <= to; n++) add.run(cloud.workspace, `m${n}`, n <= 300 ? 'stays' : 'goes'); at.turso.remote.exec('COMMIT'); };
+  fill(d, 1, 6000); cloud.enqueue('DELETE FROM rex_chat WHERE workspace=? AND run_id=?', [cloud.workspace, 'goes']); await cloud.flush();
+  const { done } = d.store.db.prepare("SELECT done FROM cloud_queue WHERE kind='run'").get(); assert.ok(done > 300 && done < 6000, `half done: ${done}`); assert.equal(d.count('SELECT count(*) AS n FROM rex_chat'), 6300 - done);
+  // What is left was copied to the other one, in its order.
+  const left = d.turso.remote.prepare('SELECT * FROM rex_chat ORDER BY rowid').all(), copy = other.turso.remote.prepare(`INSERT INTO rex_chat(${Object.keys(left[0]).join(',')}) VALUES(${Object.keys(left[0]).map(() => '?').join(',')})`); for (const row of left) copy.run(...Object.values(row));
+  cloud.queue.move(URL_, next); assert.equal(cloud.queue.count(next), 1); await cloud.queue.drain(other.turso.clientFactory({}), next); assert.equal(cloud.queue.count(next), 0);
+  assert.deepEqual(other.turso.remote.prepare('SELECT run_id, count(*) AS n FROM rex_chat GROUP BY run_id').all().map(row => [row.run_id, Number(row.n)]), [['stays', 300]]);
+});
