@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { Storage } from '../src/storage.js';
 import { cloudKey, idKey, openEntry, openRecord } from '../src/cloud-lock.js';
 import { lockWithRecovery, newRecoveryKey, openWithRecovery, recoveryFromLine } from '../src/cloud-key.js';
-import { COPY, deleteLocked, lockCopy, nameUpThere, sealRecord } from './locked-cloud.js';
+import { COPY, deleteLocked, lockCopy, nameUpThere, sealRecord, writeLocked } from './locked-cloud.js';
 import { KEY, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 const HOUR = 3600000, KINDS = ['specialist', 'task', 'pin', 'memnote', 'notice', 'config', 'room', 'roommsg', 'babysit', 'schedmsg', 'artifact', 'run'];
@@ -166,6 +166,37 @@ test('a desk that never saw a lock sends nothing into a copy that holds another,
   const before = at.all(), had = desk(one.store); at.sent.length = 0; one.cloud.clientFactory = at.clientFactory; await one.cloud.connect({ url: 'libsql://new.example.invalid', authToken }); await one.cloud.retry(); await one.cloud.flush(); await one.cloud.pullLatest(); assert.equal(await one.cloud.presence('Old', {}), null);
   assert.deepEqual([one.cloud.status().error, one.cloud.ready, one.cloud.lock], ['Your account has a new desk. This computer still has the old one, only here.', false, 0]); assert.deepEqual(desk(one.store), had);
   assert.equal(at.all(), before); one.store.put('task', 'local:zebra', { id: 'local:zebra', title: 'Zebra, later' }); await one.cloud.flush(); assert.equal(at.all(), before);
+});
+
+test('what arrives late or is put back does not win over what is newer, in the copy and on a computer', async t => {
+  let { at, a, b } = await two(t); const { store } = a, pin = id => count(at, 'rex_records', "kind='pin' AND id=?", nameUpThere(store, 'pin', id)), drop = ids => a.cloud.enqueue(`DELETE FROM rex_records WHERE workspace=? AND kind=? AND id IN (${ids.map(() => '?').join(',')})`, [WORKSPACE, 'pin', ...ids]);
+  // Changed here without internet, removed later on the other one: the late change does not bring it back.
+  at.state.down = true; store.put('pin', 'pin-1', { ...store.get('pin', 'pin-1'), text: 'Changed before' }); at.state.down = false; later(b, a); b.store.delete('pin', 'pin-1'); await b.cloud.flush(); await a.cloud.retry(); await a.cloud.flush(); assert.equal(pin('pin-1'), 0);
+  // Made again up there after it was removed: an older removal that still waits leaves it.
+  store.put('pin', 'pin-2', { id: 'pin-2', agentId: 'app-agent', text: 'One' }); await a.cloud.flush(); store.delete('pin', 'pin-2'); await a.cloud.flush(); assert.deepEqual([pin('pin-2'), removalUp(at, 'pin', 'pin-2')], [0, 1]);
+  writeLocked(at.remote, store2(store), 'pin', 'pin-2', { id: 'pin-2', agentId: 'app-agent', text: 'Made again', _v: `${(Date.now() + 60000).toString(36).padStart(9, '0')}.0001.x` }, { shared: false }); drop(['pin-2']); await a.cloud.flush(); assert.equal(pin('pin-2'), 1);
+  // The removal of a kind without a stamp is written once, however often it is sent.
+  store.put('config', 'gone', { word: 'x' }); await a.cloud.flush(); store.delete('config', 'gone'); await a.cloud.flush(); const said = () => at.remote.prepare("SELECT v FROM rex_shared WHERE kind='config' AND id=?").get(nameUpThere(store, 'config', 'gone')).v, first = said();
+  a.cloud.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [WORKSPACE, 'config', 'gone']); await a.cloud.flush(); assert.equal(said(), first);
+  // A message that was taken back stays so when an older line of it goes up.
+  store.event('run-1', 'human-message', { text: 'Taken back later' }, true); await a.cloud.flush(); const row = at.remote.prepare('SELECT * FROM rex_chat ORDER BY v DESC LIMIT 1').get(); store.unsendEvent('run-1', store.db.prepare('SELECT max(sequence) AS n FROM events').get().n); await a.cloud.flush();
+  a.cloud.enqueue('INSERT INTO rex_chat(workspace,uid,run_id,kind,visible,value,created_at,v,node,deleted) VALUES(?,?,?,?,?,?,?,?,?,0) ON CONFLICT(workspace,uid) DO UPDATE SET value=excluded.value', [WORKSPACE, row.uid, 'run-1', 'human-message', 1, '{"text":"Taken back later"}', row.created_at, row.v, store.nodeId]); await a.cloud.flush();
+  assert.equal(at.remote.prepare('SELECT deleted FROM rex_chat WHERE uid=?').get(row.uid).deleted, 1);
+  // On a computer: an older record, an older removal and a record its removal left behind are put back up there.
+  await sync(b); const old = { task: at.remote.prepare("SELECT * FROM rex_records WHERE kind='task' AND id=?").get(nameUpThere(store, 'task', 'local:1')) }, early = store2(store).stamp().replace(/^.{9}/, (Date.now() - HOUR).toString(36).padStart(9, '0'));
+  store.put('task', 'local:1', { ...store.get('task', 'local:1'), title: 'Newer' }); store.put('pin', 'pin-3', { id: 'pin-3', agentId: 'app-agent', text: 'Newer' }); const left = b.store.get('task', 'local:3'); b.store.delete('task', 'local:3'); await b.cloud.flush(); await a.cloud.flush(); await a.close();
+  at.remote.prepare("UPDATE rex_records SET value=?,v=? WHERE kind='task' AND id=?").run(old.task.value, old.task.v, old.task.id);
+  deleteLocked(at.remote, 'rex_records', "kind='pin' AND id=?", [nameUpThere(store, 'pin', 'pin-3')]); deleteLocked(at.remote, 'rex_shared', "kind='pin' AND id=?", [nameUpThere(store, 'pin', 'pin-3')]); const gone = sealRecord(store2(store), 'rex_shared', { kind: 'pin', id: 'pin-3', v: early, deleted: 1 }, '');
+  at.remote.prepare('INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,1,?,?,?)').run('pin', gone.id, gone.value, early, 'x', WORKSPACE); writeLocked(at.remote, store2(store), 'task', 'local:3', left, { shared: false });
+  a = await computer(t, at, { directory: a.directory }); assert.deepEqual([a.store.get('task', 'local:1').title, a.store.get('pin', 'pin-3')?.text, a.store.get('task', 'local:3')], ['Newer', 'Newer', undefined]);
+});
+
+test('what belongs to an agent that was kept off the cloud meanwhile does not go up, and the others are told what did', async t => {
+  const { at, a } = await two(t), { store } = a, told = []; a.cloud.onUploaded = (...given) => told.push(JSON.stringify(given));
+  at.state.down = true; store.put('pin', 'pin-9', { id: 'pin-9', agentId: 'app-agent', text: 'Mine alone' }); store.put('task', 'local:1', { ...store.get('task', 'local:1'), title: 'As it is now' });
+  const line = store.db.prepare("SELECT sequence,args FROM cloud_outbox WHERE sql LIKE 'INSERT INTO rex_shared%' AND args LIKE '%As it is now%'").get(); store.db.prepare('UPDATE cloud_outbox SET args=? WHERE sequence=?').run(line.args.replaceAll('As it is now', 'As it was'), line.sequence);
+  store.put('specialist', 'app-agent', { ...store.get('specialist', 'app-agent'), noCloud: true }); at.state.down = false; await a.cloud.retry(); await a.cloud.flush();
+  assert.deepEqual([count(at, 'rex_records', "kind='pin' AND id=?", nameUpThere(store, 'pin', 'pin-9')), a.cloud.status().pending], [0, 0]); assert.match(told.join(), /As it is now/); assert.doesNotMatch(told.join(), /As it was|Mine alone/);
 });
 
 test('the lock of the recovery key: rubbish, an old one or nothing in its place is put right, and the right key opens it', async t => {
