@@ -6,6 +6,11 @@ export function outsideText(value) {
     .replace(/(attached)\u2060*( files)/gi, '$1\u2060$2');
 }
 
+// The door that other AIs come in by. Our own agents never get it: they would ask themselves as strangers.
+export const outsideDoor = config => [config?.url, ...(Array.isArray(config?.args) ? config.args : [])].some(value => {
+  try { return new URL(String(value)).hostname.replace(/\.$/, '') === 'mcp.rexdesk.dev'; } catch { return false; }
+});
+
 export const outsideName = (value, max = 80) => outsideText(String(value ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, max));
 
 // Who wrote a message is saved with it.

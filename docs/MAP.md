@@ -141,6 +141,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/a2a.js`: A2A server for outside agents; each message gets a turn of its own, and its caller reads that turn only
 - `src/outside/text.js`: rules for text from and to another AI: hidden characters, names, the words around it, the check of an answer, and whether a path or search pattern stays inside a folder
 - `src/outside/copy.js`: `cleanCopy`, the files of a project's last commit in a folder of their own, without git, links, ignored or key files, with the list of what was left out
+- `src/outside/talk.js`: `lockedTurn`, one question from another AI answered by an AI that can only read one folder (Claude, OpenRouter or Codex, nothing saved), and `Copies`, the clean project copies kept ready for it
+- `src/outside/read-tools.js`: the only tools Codex has in that talk: read, list and search inside its folder
 - `src/outside.js`: text from others is kept as plain text, and a tracker task is saved as it came; `saidBy` and `fromRequest` save who wrote a message
 - `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (cards, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push

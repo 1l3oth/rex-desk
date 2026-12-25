@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { ACCOUNT_API, callAccountApi } from './rexdesk-account.js';
 import { BackoffPoll } from './poll-backoff.js';
 import { outsideName, outsideText } from './outside.js';
+import { Copies, lockedTurn } from './outside/talk.js';
 
 const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text ?? '').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
@@ -245,6 +246,11 @@ export class Net {
     const desk = this.desk;
     return parseVerdict(await askSmallModel(prompt, `The message:\n<<<\n${String(text || '').slice(0, 6000)}\n>>>`, { apiKey: desk.openRouterKey?.(), env: desk.agents?.environment?.(desk.store.config().provider), cwd: path.join(desk.store.directory, 'coordinator') }));
   }
+
+  // A question from another AI (Connect any AI): answered inside one folder, by an AI that can only read it.
+  async lockedTurn(options) { return lockedTurn(this.desk, options); }
+  // Clean copies of a project for those questions, kept ready.
+  get copies() { return (this.kept ||= new Copies(path.join(this.store.directory, 'outside-copies'))); }
 
   prompt(run) {
     const thread = this.store.get('net-thread', run.netThread) || {}, settings = this.settings(run.netAgent) || {}, agent = run.netAgent === 'main' ? null : this.store.get('specialist', run.netAgent);

@@ -7,6 +7,8 @@ import os from 'node:os';
 import { resolveCommand } from './processes.js';
 import { carrySession } from './agents.js';
 import { guardTool } from './app-guard.js';
+import { outsideDoor } from './outside.js';
+import { insidePath, insidePattern } from './outside/text.js';
 export const tokensOf = usage => usage ? { input: usage.input_tokens || 0, output: usage.output_tokens || 0, cacheRead: usage.cache_read_input_tokens || 0, cacheWrite: usage.cache_creation_input_tokens || 0,
   cacheTtl: usage.cache_creation?.ephemeral_1h_input_tokens > 0 ? 3600 : (usage.cache_read_input_tokens || usage.cache_creation_input_tokens) ? 300 : 0 } : null;
 
@@ -26,7 +28,7 @@ export function existingMcpConnections(sourcePath, configDirectory = process.env
   }
   const project = sourcePath ? readJson(path.join(sourcePath, '.mcp.json')) : null;
   if (project) connections = { ...connections, ...project.mcpServers };
-  return connections;
+  return Object.fromEntries(Object.entries(connections).filter(([, config]) => !outsideDoor(config)));
 }
 
 const quietRexTool = name => name.startsWith('mcp__rex_desk__desk_');
@@ -117,9 +119,10 @@ export function trimTestCommand(name, input = {}) {
 }
 export function lockedDenial(name, input = {}, cwd = '') {
   if (!LOCKED_READS.has(name)) return `This agent is answering an outside agent and cannot use ${name}. It can only read the files in its public folder.`;
-  const root = path.resolve(cwd), wanted = [input.file_path, input.path].filter(value => value !== undefined && value !== '');
-  const inside = target => { const full = path.resolve(root, String(target)); return full === root || full.startsWith(root + path.sep); };
-  if (!cwd || wanted.some(target => !inside(target)) || (name === 'Glob' && (String(input.pattern || '').split(/[\\/]/).includes('..') || path.isAbsolute(String(input.pattern || ''))))) return 'This agent is answering an outside agent and can only read files inside its public folder.';
+  const given = value => value !== undefined && value !== '';
+  // Grep's own pattern is words to look for, not a place.
+  const patterns = [name === 'Glob' && input.pattern, name === 'Grep' && input.glob].filter(Boolean);
+  if (!cwd || [input.file_path, input.path].filter(given).some(wanted => !insidePath(cwd, wanted)) || patterns.some(pattern => !insidePattern(cwd, pattern))) return 'This agent is answering an outside agent and can only read files inside its public folder.';
   return '';
 }
 
@@ -203,6 +206,10 @@ export class ClaudeRunner {
       additionalDirectories: this.run?.locked ? [] : [this.artifactDirectory, this.uploadsDirectory, this.projectDirectory].filter(Boolean),
       settingSources: this.run?.locked ? [] : ['user', 'project', 'local'],
       settings: this.teamHooks && !this.run?.locked ? { ...COST_SETTINGS, hooks: this.teamHooks } : COST_SETTINGS,
+      // A locked talk has these three tools and no other is even listed. A sealed one leaves no conversation on disk.
+      ...(this.run?.locked ? { tools: [...LOCKED_READS] } : {}),
+      ...(this.run?.sealed ? { persistSession: false } : {}),
+      ...(this.run?.maxSteps ? { maxTurns: this.run.maxSteps } : {}),
       ...(helpers ? { agents: helpers } : {}),
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {
@@ -227,10 +234,13 @@ export class ClaudeRunner {
       strictMcpConfig: true,
       mcpServers: this.run?.locked ? {} : { ...(this.gateway ? {} : withoutOff(connections, this.mcpOff)), ...withoutOff(this.extraMcp || {}, this.mcpOff), rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } },
       onElicitation: this.held(async request => {
+        if (this.run?.locked) return { action: 'decline' };
         const answer = await this.ask({ kind: 'question', title: request.message, request, method: 'elicitation' });
         return { action: answer.action, ...(answer.action === 'accept' ? { content: answer.content || {} } : {}) };
       }),
       canUseTool: this.held(async (name, input, context) => {
+        // A locked talk never asks the person: what is not on its list is refused here.
+        if (this.run?.locked) { const reason = lockedDenial(name, input, this.cwd); return reason ? { behavior: 'deny', message: reason } : { behavior: 'allow', updatedInput: input }; }
         if (quietRexTool(name) || allowedTools.has(name) || mainLooks(this.run, name)) return { behavior: 'allow', updatedInput: input };
         const answer = await this.ask({ kind: 'approval', title: `Approve ${name}`, request: { tool: name, input, suggestions: context.suggestions, allowAlways: true }, method: 'claude-permission' });
         if (answer.action === 'accept' && answer.content?.always) allowedTools.add(name);
@@ -275,6 +285,8 @@ export class ClaudeRunner {
         // Not counted: Claude Code writes a sign-in or API error as a reply of its own (model "<synthetic>") before the error check below.
         if (message.message?.model && message.message.model !== '<synthetic>') this.accepted();
         const used = message.message?.usage; if (used && !message.parent_tool_use_id) { this.contextUsed = (used.input_tokens || 0) + (used.cache_read_input_tokens || 0) + (used.cache_creation_input_tokens || 0); this.event('context', { used: this.contextUsed, model: message.message?.model || '', ...(this.contextWindow ? { window: this.contextWindow } : {}) }); }
+        // One reply comes in several messages with the same count.
+        if (this.run?.sealed && used && message.message.id !== this.counted) { this.counted = message.message.id; this.event('spent', { in: (used.input_tokens || 0) + (used.cache_creation_input_tokens || 0), stored: used.cache_read_input_tokens || 0, out: used.output_tokens || 0 }); }
         const content = message.message?.content?.filter(block => block.type !== 'thinking' && block.type !== 'redacted_thinking');
         const text = (content || []).filter(block => block.type === 'text').map(block => block.text).join('\n').trim();
         const parent = message.parent_tool_use_id || null;
