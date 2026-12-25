@@ -43,7 +43,8 @@ export class LockedWriter {
   // here(kind, id): the text of a record as this computer has it now, '' when it is not to be in the cloud, null when it is gone. unread(table, kind, id): an entry up there that did not open, as { v, head }.
   // sitters(agent): the babysitters up there that hold words of this agent, without them.
   // made(kind, id): the version a change made here was given, for a kind without a stamp of its own.
-  constructor({ store, workspace, keys, here, unread = () => null, sitters = async () => [], made = () => '' }) { Object.assign(this, { store, workspace, keys, here, unread, sitters, made }); }
+  // gone(kind, id, v): told the version a removal goes up with, so the same record made again later is newer than that.
+  constructor({ store, workspace, keys, here, unread = () => null, sitters = async () => [], made = () => '', gone = () => {} }) { Object.assign(this, { store, workspace, keys, here, unread, sitters, made, gone }); }
   versionOf(kind, id, text) { return JSON.parse(text)?._v || this.made(kind, id) || this.store.stamp(); }
   name(kind, id) { return cloudId(this.keys.id, kind, id); }
   // An entry that does not open is written over by the next change of the same record, but only while it is still that one.
@@ -90,7 +91,7 @@ export class LockedWriter {
   // A removal is always two things: the locked entry that says so, for every kind, and the record itself out of the copy.
   removal(kind, ids) {
     const both = ids.filter(id => !isShared(kind, id)); // For a shared one that entry waits in a line of its own.
-    return [...(both.length ? this.shared(both.map(id => ({ kind, id, v: this.store.stamp(), deleted: true })), { once: true }) : []), ...this.removedAway(kind, ids)];
+    return [...(both.length ? this.shared(both.map(id => { const v = this.store.stamp(); this.gone(kind, id, v); return { kind, id, v, deleted: true }; }), { once: true }) : []), ...this.removedAway(kind, ids)];
   }
 
   // What goes up for one waiting line, made from what this computer has now: { statements, said }. said: what the other computers can be told straight away.
