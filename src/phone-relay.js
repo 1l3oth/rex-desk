@@ -51,13 +51,14 @@ export class PhoneRelay {
   admit(request) {
     const { id, name, signin, place } = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
     if (!id || !account || id.startsWith('desk.')) return { ok: false, missing: true };
-    const key = keyOf(id), known = this.list.find(key, account), phone = { id, name, account, signin, place }, ending = this.list.ending().some(item => item.signin === signin && item.account === account);
+    // First: the file may be free again a moment later, and then a phone that was not found yet is no "no".
+    const held = this.list.held, key = keyOf(id), known = this.list.find(key, account), phone = { id, name, account, signin, place }, ending = this.list.ending().some(item => item.signin === signin && item.account === account);
     if (known && known.how !== 'out') { if (signin && known.signin !== signin) this.list.note(known, { signin }); return { ok: true, approved: known.how === 'yes' }; }
     if (!known && !ending && account === this.account && this.list.open()) { this.cameIn(key, phone); return { ok: true, approved: false }; }
     if (known && signin && !known.signin) { this.list.note(known, { signin }); this.signOutSoon(); }
     // Told no, until it signs in anew: then it asks again.
     const told = Boolean(known) && (known.signin || '') === signin;
-    return { ok: false, held: this.list.held, out: told || (Boolean(known) && ending), ended: told && Boolean(known.ended), phone };
+    return { ok: false, held, out: told || (Boolean(known) && ending), ended: told && Boolean(known.ended), phone };
   }
   // Did this phone (the id the relay gives it) get its yes on this computer? One that came in by itself did not.
   approved(phoneId) { const id = cleanId(phoneId); return Boolean(id && this.account) && this.list.find(keyOf(id), this.account)?.how === 'yes'; }

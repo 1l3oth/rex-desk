@@ -363,7 +363,9 @@ test('while another program holds the list, an open page hears "try again", not 
   // As after a start: nothing in memory yet, and the file cannot be read.
   const { list } = phoneRelay, { file } = list, call = () => fetch(`${base}/api/auth`, { headers: phone('lina') }); list.list = null; list.file = path.dirname(file);
   for (const refused of [await call(), await post('/api/settings', phone('lina'), {})]) { assert.equal(refused.status, 503); assert.equal((await refused.json()).approve, undefined); }
-  list.file = file; assert.equal((await call()).status, 200, 'and it is in as soon as the file can be read');
+  // The file is free again in the middle of one question.
+  const { find } = list; list.find = (...of) => { delete list.find; const none = find.apply(list, of); list.file = file; return none; }; assert.equal((await call()).status, 503);
+  assert.equal((await call()).status, 200, 'and it is in as soon as the file can be read');
   assert.equal((await fetch(`${base}/api/auth`, { headers: phone('other') })).status, 403);
 });
 
