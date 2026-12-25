@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
-import { skip, at, task, agents, desk, open, sendNow, settle, asks, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, parts, two, tile, LANGS, speak } from './tasks-page.js';
+import { skip, at, task, agents, desk, open, sendNow, settle, asks, aside, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, parts, two, tile, LANGS, speak } from './tasks-page.js';
 
 const busy = { state: 'busy', label: 'Working', runId: 'r1', now: { verb: 'Writing', tool: 'cart.js' } };
 const filterBy = async (page, row, option) => {
@@ -542,7 +542,7 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
     telegramInbox: [{ id: 'g1', chatName: 'Chat', text: 'Hello there', at: at(11), runId: 'r1', agentId: 'a1' }],
   });
   const { page, sent, waitSent } = await open(t, { state, hash: '/inbox', routes: { 'POST /mcp-sign-in/start': route => route.fulfill({ json: { url: 'about:blank' } }) } });
-  await asks(page, 'Deny me');
+  await asks(page, 'Deny me'); await aside(page);
   const press = async (item, button, prepare) => { await bring(page, item); await prepare?.(); sent.length = 0; await page.locator('.yd-on').getByRole('button', { name: button }).last().click(); };
   const answered = async (id, want, undo = true) => { if (undo) await sendNow(page); assert.deepEqual((await waitSent('POST', new RegExp(`/interactions/${id}/answer$`)))?.data, want); await page.waitForTimeout(600); };
   const write = words => () => page.locator('.yd-on .composer textarea').fill(words);
@@ -563,8 +563,8 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
   await press('Change this', /^Send$/, write('Bigger')); await answered('q6', { action: 'accept', content: { change: 'Bigger' } });
   await press('Dismiss me', /Dismiss/); await sendNow(page); assert.ok(await waitSent('DELETE', /\/rooms\/x\/wakes\/w1$/)); await page.waitForTimeout(600);
   // A phone at the door is let in or kept out at once: no Undo there.
-  await press('Phone one', /Deny/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'deny', device: 'p1' }); await page.waitForTimeout(900);
-  await press('Phone two', /Approve/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'approve', device: 'p2', code: '654321' }); await page.waitForTimeout(900);
+  await press('Phone one', /Not my phone/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'deny', device: 'p1' }); await page.waitForTimeout(900);
+  await press('Phone two', /Let it in/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'approve', device: 'p2', code: '654321' }); await page.waitForTimeout(900);
   await press('sign-in expired', /Sign in again/); assert.deepEqual((await waitSent('POST', /\/mcp-sign-in\/start$/)).data, { name: 'tool' });
   await page.bringToFront();
   await press('Hello there', /Open chat/);
@@ -959,7 +959,7 @@ test('Needs you at phone size in Korean: no word breaks in the middle, No fits o
   const row = (id, minutes, more) => ({ id, runId: 'r1', kind: 'approval', state: 'pending', createdAt: at(minutes), request: {}, ...more });
   const { page } = await open(t, { hash: '/inbox', state: desk({ interactions: [row('q1', 1, { title: 'Publish?', request: { command: 'npm run deploy' } }), row('q2', 2, { kind: 'question', title: 'Is this right?', memoryCheck: { items: [note] }, request: { requestedSchema: { properties: { q1: { type: 'string' } } } } })],
     phones: { pending: [{ id: 'p', name: 'Pixel 10', code: '654321', createdAt: at(3) }] }, mcpExpired: [{ id: 'm', name: 'slack', label: 'Slack', at: at(4) }] }) });
-  await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => localStorage.setItem('rex-lang', 'ko')); await page.reload(); await page.locator('.yd-tile').first().waitFor({ timeout: 20000 });
+  await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => localStorage.setItem('rex-lang', 'ko')); await page.reload(); await page.locator('.yd-tile').first().waitFor({ timeout: 20000 }); await aside(page);
   const front = async text => { await page.locator('.yd-count > button').click(); await page.locator('.yd-all button', { hasText: text }).click(); await settle(page); await settle(page); };
   // Every place where a line ends inside a word: two letters with no space between them on different lines.
   const broken = selector => page.locator(selector).evaluateAll(nodes => nodes.flatMap(node => {

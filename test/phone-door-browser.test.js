@@ -45,6 +45,8 @@ test('a new iPhone shows a number and waits; the window on the computer shows th
   assert.equal(await pc.evaluate(() => window.pressedEarly && document.activeElement.className), 'pd', 'the box has the focus, not a button'); assert.equal(relay.pending().length, 1, 'the press that came too early did nothing');
   await snap('phone-waits.png'); if (shots) { await pc.screenshot({ path: path.join(shots, 'computer-asks.png') }); }
 
+  await pc.setViewportSize({ width: 420, height: 760 }); await until(async () => { const box = await ask.boundingBox(); return box.x === 0 && box.width === 420 && Math.round(box.y + box.height) === 760; }, 'a narrow window: along the whole bottom edge'); await pc.setViewportSize({ width: 1280, height: 800 });
+
   line.off = true; await phone.getByText('No answer from Home PC. Trying again.').waitFor();
   line.off = false; await phone.getByText('Waiting for Home PC').waitFor(); assert.equal(await number(phone), shown, 'the same number still');
 
