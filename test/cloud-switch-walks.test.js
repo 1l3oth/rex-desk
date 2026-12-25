@@ -260,3 +260,27 @@ test('an older, open state of the copy is put back, with and without the marks o
     assert.deepEqual(await a.switcher.startAgain(), { ok: true }); await a.switcher.going; assert.equal(account.row.no, 2, a.lines.join('\n')); await whole(account, list, true); assert.ok([7, 8, 9].every(n => titles(b.store).includes(`Never in the open ${n}`)));
   }
 });
+test('a row that stands there differently from what was sent is written once more, and when it stays so it is taken back', async t => {
+  for (const always of [false, true]) {
+    const { account, list } = await desk(t), [a] = list; let spoiled = 0;
+    a.who.hook = async (when, sqls, url) => { if (when !== 'after' || url === account.row.url || (spoiled && !always) || !page('rex_chat')(when, sqls)) return; spoiled += 1; const remote = account.dbs.get(url).remote, { uid } = remote.prepare('SELECT uid FROM rex_chat LIMIT 1').get(); remote.prepare('UPDATE rex_chat SET value=? WHERE uid=?').run(Buffer.from('something else'), uid); };
+    const started = await lockIt(a); await started.done; a.who.hook = null; assert.equal(spoiled, always ? 2 : 1); await whole(account, list, !always); assert.equal(a.said.some(text => /did not come back the same/.test(text)), always);
+    if (!always) for (const row of account.copy.prepare('SELECT * FROM rex_chat').all()) assert.ok(a.cloud.openRow('rex_chat', row));
+  }
+});
+test('one of three pages does not get there: the place does not move on, and the next look goes on from it', async t => {
+  const { account, list } = await desk(t, ['Home PC', 'Laptop'], { events: 900 }), [a] = list; let n = 0, places = 0;
+  a.who.hook = async (when, sqls) => { if (when === 'before' && page('rex_events')('after', sqls)) { n += 1; if (n === 2) throw new Error('fetch failed'); } if (n && n < 4 && when === 'before' && sqls.some(sql => /SET lock_done=/.test(sql))) places += 1; };
+  await (await lockIt(a)).done; assert.equal(places, 0); assert.equal(a.switcher.state.is, 'stopped'); assert.equal(account.row.locked, false); await a.tick(); assert.equal(account.row.locked, true); assert.ok(!a.said.some(text => text.includes(AWAY))); await whole(account, list, true);
+  assert.equal(account.copy.prepare('SELECT count(*) AS n FROM rex_events').get().n, 902);
+});
+test('a new copy that takes long keeps its place at the account', async t => {
+  const { account, list } = await desk(t, ['Home PC', 'Laptop'], { events: 900 }), [a, b] = list; await (await lockIt(a)).done; await whole(account, list, true); let turns = 0;
+  a.who.hook = async (when, sqls) => { if (!page('rex_events')(when, sqls)) return; turns += 1; account.later(3 * MINUTES); await assert.rejects(account.calls(b.session).lockStart({ id: `other-${turns}`, print: 'p', recovery: { n: 1, lock: 'x' }, again: true }), { code: 'already_locking' }); };
+  assert.deepEqual(await a.switcher.startAgain(), { ok: true }); await a.switcher.going; a.who.hook = null; assert.ok(turns > 3, String(turns)); assert.equal(account.row.no, 2, a.lines.join('\n')); await whole(account, list, true);
+});
+test('taken back: the open copy stands still until the account has said yes, also when the account does not answer', async t => {
+  const { account, list } = await desk(t), [a] = list, stop = hold(a, page('rex_events')), started = await lockIt(a); await stop.there; const state = () => Number(account.copy.prepare('SELECT lock FROM rex_workspaces').get().lock), real = a.cloud.account.lockUndo;
+  a.cloud.account.lockUndo = async () => { throw new Error('fetch failed'); }; const undone = a.switcher.undo(); stop.go(); await started.done; await undone; assert.equal(state(), 99); assert.ok(account.row.next);
+  const seen = []; account.points['undo:read'] = async () => { seen.push(state()); }; a.cloud.account.lockUndo = real; await a.tick(); assert.equal(seen[0], 99); await whole(account, list, false); assert.ok(a.said.some(text => text.includes(AWAY)));
+});
