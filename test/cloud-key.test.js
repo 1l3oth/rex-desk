@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { commonSecret, endsWithTyped, handProof, isHandProof, lockWithRecovery, newCopyKey, newHandPair, newRecoveryKey, openCopyKey, openWithRecovery, readRecoveryKey, recoveryAsLine, recoveryAsText, recoveryFromLine, recoveryFromText, sealCopyKey } from '../src/cloud-key.js';
+import { commonSecret, copyPrint, copyWord, endsWithTyped, handProof, isCopyKey, isHandProof, lockWithRecovery, newCopyKey, newHandPair, newRecoveryKey, openCopyKey, openWithRecovery, printOf, readRecoveryKey, recoveryAsLine, recoveryAsText, recoveryFromLine, recoveryFromText, sealCopyKey } from '../src/cloud-key.js';
 
 const SIGNS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', desk = 'desk-1', deskKey = Buffer.alloc(32, 7), copyKey = Buffer.alloc(32, 9);
 
@@ -62,4 +62,13 @@ test('two pairs have one secret, and a public half that is none is refused', () 
 test('a public half counts only with the proof of a computer that has the desk', () => {
   const { public: half } = newHandPair(), proof = handProof(deskKey, desk, 'node-1', half); assert.equal(isHandProof(deskKey, desk, 'node-1', half, proof), true);
   for (const [key, where, node, publicHalf, given] of [[copyKey, desk, 'node-1', half, proof], [deskKey, 'desk-2', 'node-1', half, proof], [deskKey, desk, 'node-2', half, proof], [deskKey, desk, 'node-1', newHandPair().public, proof], [deskKey, desk, 'node-1', half, ''], [deskKey, desk, 'node-1', half, null], [deskKey, desk, 'node-1', half, `${proof}a`]]) assert.equal(isHandProof(key, where, node, publicHalf, given), false);
+});
+
+test('the word and the print of a copy key: always the same for it, and different for every other', () => {
+  const key = Buffer.alloc(32, 5), word = copyWord(key), print = copyPrint(key);
+  // Written down: the account and the app count the same.
+  assert.deepEqual([word, print], ['r61RGv2i4P6iHywBwWTagmXNr-uB1bNaYOWJ7dbw66M', 'bs4-6hAZTBBEfp6OznzFpgYSUVW2fOiljyYbn4_C1C8']);
+  assert.equal(printOf(word), print); assert.equal(isCopyKey(key, print), true); assert.doesNotMatch(word + print, new RegExp(key.toString('base64url')));
+  for (const [other, given] of [[newCopyKey(), print], [key, ''], [key, undefined], [key, word], [null, print], [Buffer.alloc(31, 5), print]]) assert.equal(isCopyKey(other, given), false);
+  for (const wrong of [print, '', null, word.slice(1), `${word}AAAA`]) assert.notEqual(printOf(wrong), print);
 });

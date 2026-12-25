@@ -1,5 +1,5 @@
 // The keys of a locked cloud copy: its own key, how it gets to the other computers of the desk, and the recovery key.
-import { createCipheriv, createDecipheriv, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const NONCE = 12, TAG = 16, KEY = 32;
 const derive = (key, salt, info) => Buffer.from(hkdfSync('sha256', key, salt, info, KEY));
@@ -18,6 +18,12 @@ export function openSmall(key, place, sealed) {
 
 // Made from nothing, so nothing that was in the cloud before leads to it.
 export const newCopyKey = () => randomBytes(KEY);
+// What only a computer with the copy key can say, and what everybody may know of it: word and print, as text. print is the SHA-256 of the bytes of word.
+export const copyWord = copyKey => derive(copyKey, '', 'rexdesk-copy-key-word-1').toString('base64url');
+export function printOf(word) { const bytes = Buffer.from(String(word ?? ''), 'base64url'); return bytes.length === KEY ? createHash('sha256').update(bytes).digest('base64url') : ''; }
+export const copyPrint = copyKey => printOf(copyWord(copyKey));
+// Is this the copy key the account knows? Without a print nothing fits.
+export const isCopyKey = (copyKey, print) => copyKey?.length === KEY && Boolean(print) && copyPrint(copyKey) === print;
 
 // A pair for handing over a key, as text: { private, public }. The public half may be seen by everybody.
 export function newHandPair() { const { d, x } = generateKeyPairSync('x25519').privateKey.export({ format: 'jwk' }); return { private: d, public: x }; }
