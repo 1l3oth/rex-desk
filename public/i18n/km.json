@@ -4083,5 +4083,9 @@
  "That is not there any more.": "វាលែងមាននៅទីនោះហើយ។",
  "signed in since today, {0}": "បានចូលតាំងពីថ្ងៃនេះ {0}",
  "signed in since {0}": "បានចូលតាំងពី {0}",
- "Last seen {0}": "ឃើញចុងក្រោយ {0}"
+ "Last seen {0}": "ឃើញចុងក្រោយ {0}",
+ "This replaces your recovery key, so we check it is really you.": "វាជំនួសសោសង្គ្រោះរបស់អ្នក ដូច្នេះយើងពិនិត្យថាពិតជាអ្នកមែន។",
+ "The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.": "ពពកមិនទាន់ឆ្លើយទេ។ Rex Desk បន្តដោយខ្លួនឯង ហើយប្រាប់អ្នកពេលសោថ្មីប្រើបាន។ រក្សាទុកសោទាំងពីររហូតដល់ពេលនោះ។",
+ "It was done already, so your cloud copy stays locked. Keep the key you saved.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។ រក្សាទុកសោដែលអ្នកបានរក្សាទុក។",
+ "It was done already, so your cloud copy stays locked.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។"
 }

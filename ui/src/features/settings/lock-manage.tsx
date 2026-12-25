@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { proven } from '../../components/prove';
 import { t } from '../../lib/i18n';
 import { dayOf, lastSeen, lock, lockNo, longAway, nameOf, notSince, type Done, type Manage } from '../../lib/lock';
 import { Group } from './bits';
@@ -14,9 +15,10 @@ function NewKey({ value, back }: { value: string; back: () => void }) {
   const { busy, run } = useRun();
   useEffect(() => () => { void lock('drop').catch(() => {}); }, []);
   const saved = run(async () => {
-    const answer = await lastFour({ title: t('Do you have your new key?'), more: t('Look at your paper or file and type the last 4 letters and numbers of your new key.'), stay: t('After this, your old key stops working. Throw it away.'), yes: t('Use the new key'), press: typed => lock<Done>('confirmNew', { typed }) });
+    const answer = await lastFour({ title: t('Do you have your new key?'), more: t('Look at your paper or file and type the last 4 letters and numbers of your new key.'), stay: t('After this, your old key stops working. Throw it away.'), yes: t('Use the new key'), press: typed => proven(() => lock<Done>('confirmNew', { typed }), t('This replaces your recovery key, so we check it is really you.')) });
     if (!answer) return;
-    if (answer.ok) toast(t('Your new recovery key works now. The old one no longer does.'));
+    if (answer.ok && answer.waits) toast(t('The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.'));
+    else if (answer.ok) toast(t('Your new recovery key works now. The old one no longer does.'));
     else if (answer.why === 'locking') toast(isBusy(nameOf(answer.by)), true);
     else if (answer.why !== 'left') toast(answer.why === 'faster' ? t('Another computer just made a new recovery key. Throw the one you just saved away.') : t('The new key was not used. Your old key still works. Throw the new one away.'), true);
     back();

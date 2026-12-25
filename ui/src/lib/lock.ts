@@ -11,7 +11,8 @@ export type Look = {
   ready: boolean; why: '' | 'table' | 'desk' | 'sign_in' | 'old' | 'not_connected'; key?: string; computers: Machine[]; old: { node: string; name: string }[];
   twice: { name: string; here: boolean; signIns: Machine[] }[]; stray: Machine[]; desks: { workspace: string; name: string; computers: string[] }[]; then?: '' | 'password' | 'step';
 };
-export type Done = { ok: boolean; why?: string; look?: Look; by?: { name?: string } | string | null };
+/** waits: saved, and it goes on by itself. */
+export type Done = { ok: boolean; why?: string; waits?: boolean; look?: Look; by?: { name?: string } | string | null };
 export type Manage = { since: string; made: string; goneBy: string; busy: string; computers: { node: string; name: string; this: boolean; at: string }[] };
 /** How the lock stands, as it comes with the desk. from: the name of the computer, when this page is somewhere else. */
 export type LockState = { on: boolean; offered: boolean; since: string; from?: string };

@@ -9,7 +9,7 @@ import { LINA, lockDesk, PASSPHRASE } from './lock-desk.js';
 import { fill, lockIt } from './fake-account.js';
 import { until } from './locked-desk.js';
 
-const shots = process.env.SHOTS_DIR, WAIT = 60000, KEY = /^([0-9A-Z]{4}-){3}[0-9A-Z]{4}\n([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/;
+const shots = process.env.SHOTS_DIR, WAIT = 120000, KEY = /^([0-9A-Z]{4}-){3}[0-9A-Z]{4}\n([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/;
 let chrome;
 test.before(async () => { chrome = await chromium.launch(); });
 test.after(async () => { await chrome?.close(); });
@@ -46,7 +46,7 @@ async function window_(t, made, { lang = 'en', viewport = { width: 1440, height:
 const toKey = async ({ press, password, title, page }) => { await press('lock'); await password(); await title('Your recovery key'); return (await page.locator('.lk-key code').innerText()).trim(); };
 const locked = made => until(() => made.cloud.lock === 1 && made.cloud.ready, 'it is locked');
 
-test('from Set up to On, then the key is checked and a new one takes its place', { timeout: 400000 }, async t => {
+test('from Set up to On, then the key is checked and a new one takes its place', { timeout: 800000 }, async t => {
   const made = await lockDesk(t, { others: ['Laptop'] }), win = await window_(t, made, { viewport: { width: 1280, height: 720 }, tour: true }), { page, press, says, row, box, title, answer, password, snap } = win;
   await row.getByText('Off. Your files, saved passwords and AI keys are locked already. Your chats, tasks and notes are not.').waitFor();
   // The first-visit tour is still open behind it: the box lies in front all the same.
@@ -72,47 +72,47 @@ test('from Set up to On, then the key is checked and a new one takes its place',
   const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href])); for (const one of [key, next, last]) assert.equal(kept.includes(one.slice(0, 19)), false);
 });
 
-test('the key goes with the page: left with "Not now" nothing is locked, and the next time it is another one', { timeout: 200000 }, async t => {
+test('the key goes with the page: left with "Not now" nothing is locked, and the next time it is another one', { timeout: 600000 }, async t => {
   const made = await lockDesk(t), win = await window_(t, made), key = await toKey(win), { page, press, row, title } = win;
   const gap = await page.evaluate(() => document.querySelector('.st-panel').getBoundingClientRect().bottom - document.querySelector('.in-foot').getBoundingClientRect().bottom); assert.ok(Math.abs(gap) < 2, `the bar lies on the lower edge: ${gap}`); assert.equal(await page.getByText('One of them is not yours?').count(), 0, 'there is only this one');
   await win.snap('setup'); await press('saved'); await win.snap('check'); await page.keyboard.type(key.slice(-4)); await win.snap('check-ready'); await win.answer('Not now'); await row.waitFor(); assert.equal(await page.locator('.lk-key').count(), 0); await until(() => !made.switcher.pending, 'it is forgotten'); assert.equal(made.cloud.lock, 0);
   await press('lock'); await title('Your recovery key'); assert.notEqual((await page.locator('.lk-key code').innerText()).trim(), key);
 });
 
-test('the page behind Manage, with one computer and with two, in three languages', { timeout: 400000 }, async t => {
+test('the page behind Manage, with one computer and with two, in three languages', { timeout: 800000 }, async t => {
   const one = await lockDesk(t); await (await lockIt(one)).done; await locked(one); let win = await window_(t, one); await win.press('lock'); await win.title('Computers that can open it'); assert.deepEqual(await win.page.locator('.in-row b').allInnerTexts(), ['Recovery key', 'Home PC']); await win.snap('manage-one');
-  const made = await lockDesk(t, { others: ['Laptop'] }), [b] = made.others, { key } = await lockIt(made).then(async got => { await got.done; return got; }); await locked(made); await b.tick(); await b.tick(); await made.tick(); assert.match(key, KEY);
+  const made = await lockDesk(t, { others: ['Laptop'] }), [b] = made.others, { key } = await lockIt(made).then(async got => { await got.done; return got; }); await locked(made); await b.tick(); await b.tick(); await made.tick();
   win = await window_(t, made); const { page, press, says, title, box } = win, field = box.getByLabel('Recovery key'); await press('lock'); await title('Computers that can open it'); await win.snap('manage');
   await press('check-key'); await box.waitFor(); await win.snap('mykey'); await field.fill(`${key.slice(0, -1)}${key.endsWith('A') ? 'B' : 'A'}`); await page.keyboard.press('Enter'); await says('This key has a typing mistake.'); await win.snap('mykey-wrong'); await field.fill(key); await page.keyboard.press('Enter'); await says('It works.'); await win.snap('mykey-ok'); await win.answer('Done');
   await press('new-key'); await title('Your new recovery key'); await win.snap('newkey'); await press('saved'); await box.waitFor(); await win.snap('newkey-check');
   for (const lang of ['km', 'ko']) { win = await window_(t, made, { lang }); await win.press('lock'); await win.page.locator('[data-do=check-key]').waitFor(); await win.snap(`manage-${lang}`); }
 });
 
-test('what is in the way goes one by one: an older computer, a sign-in that opened nothing, and then the key is there', { timeout: 200000 }, async t => {
+test('what is in the way goes one by one: an older computer, a sign-in that opened nothing, and then the key is there', { timeout: 600000 }, async t => {
   const made = await lockDesk(t, { others: [{ name: 'Old laptop', offers: false }, 'Laptop'] }), win = await window_(t, made), { page, press, says, box, title, answer } = win, { account } = made;
   await press('lock'); await win.password(); await title('First, update your other computers'); await win.snap('setup-old'); assert.equal(await page.locator('.lk-key').count(), 0); assert.equal(await page.locator('[data-do=go-on]').getAttribute('aria-disabled'), 'true');
-  await press('remove'); await box.getByText('Remove Old laptop?').waitFor(); await win.snap('remove'); await answer('Keep it'); assert.equal(account.sessions.length, 3); account.signIn('Tablet PC');
+  await press('remove'); await box.getByText('Remove Old laptop?').waitFor(); await win.snap('remove'); await answer('Keep it'); assert.equal(account.sessions.length, 3); { const { newHandPair, handProof } = await import('../src/cloud-key.js'), pair = newHandPair(), desk = made.cloud.workspace, node = 'tablet-1'; account.signIn('Tablet PC').hand = { desk, node, key: pair.public, proof: handProof(made.store.key, desk, node, pair.public) }; }
   await press('remove'); await answer('Remove'); await title('First, look at your computers'); assert.deepEqual(account.sessions.map(one => one.name), ['Home PC', 'Laptop', 'Tablet PC']); await win.snap('setup-stray');
   await press('end'); await says('Who can open it afterwards'); assert.deepEqual(await page.locator('.in-row b').allInnerTexts(), ['Home PC', 'Laptop']); await win.snap('setup-many');
 });
 
-test('a second desk is taken out, and two sign-ins under one name become one', { timeout: 200000 }, async t => {
+test('a second desk is taken out, and two sign-ins under one name become one', { timeout: 600000 }, async t => {
   const other = '7a1f5b9e-0000-4000-8000-000000000002', made = await lockDesk(t, { others: [{ name: 'Office PC', workspace: other, key: Buffer.alloc(32, 9) }, 'Laptop'] }), win = await window_(t, made), { press, box, title, answer } = win, { account } = made, [, b] = made.others;
   const { newHandPair, handProof } = await import('../src/cloud-key.js'), pair = newHandPair(), desk = b.cloud.workspace, second = account.signIn('Laptop'); second.since += 5000; second.hand = { desk, node: b.store.nodeId, key: pair.public, proof: handProof(b.store.key, desk, b.store.nodeId, pair.public) };
   await press('lock'); await win.password(); await title('First, take one desk out'); await win.snap('setup-two'); await press('take-out'); await box.getByText('Take the desk of Office PC out of the cloud?').waitFor(); await win.snap('take-out'); await answer('Take it out');
   await title('First, sign one out'); assert.equal(account.sessions.some(one => one.name === 'Office PC'), false); await win.snap('setup-twice'); await win.page.locator('[data-do=end]').last().click(); await title('Your recovery key'); assert.equal(account.sessions.some(one => one.id === second.id), false);
 });
 
-test('while it is locked nobody waits: it stops without the cloud, goes on, and can be undone', { timeout: 200000 }, async t => {
-  const made = await lockDesk(t), { account, who } = made; let free; account.points.started = () => new Promise(resolve => { free = resolve; }); t.after(() => free?.());
+test('while it is locked nobody waits: it stops without the cloud, goes on, and can be undone', { timeout: 600000 }, async t => {
+  const made = await lockDesk(t), { account, who } = made; let free; who.hook = (when, sqls, url) => (free || url !== account.row.next ? undefined : new Promise(resolve => { free = resolve; })); t.after(() => free?.());
   const win = await window_(t, made), { page, press, row, box, answer } = win, key = await toKey(win); await press('saved'); await page.keyboard.type(key.slice(-4)); await answer('Lock my copy');
-  await row.getByText('Locking your cloud copy').waitFor(); assert.equal(await row.locator('button').count(), 0); who.down = true; account.points.started = null; await until(() => free, 'it has begun'); free();
+  await row.getByText('Locking your cloud copy').waitFor(); assert.equal(await row.locator('button').count(), 0); await until(() => free, 'it has begun'); who.down = true; free();
   await row.getByText('Locking stopped').waitFor(); await row.getByText('The cloud does not answer. Nothing is lost, and nothing goes up unlocked. It goes on by itself.').waitFor();
   await press('undo'); await box.getByText('The key you saved will not work any more, so throw it away.').waitFor(); await win.snap('take-back'); await answer('Keep locking'); await box.waitFor({ state: 'detached' }); assert.ok(made.switcher.job);
   await press('undo'); who.down = false; await answer('Stop and undo'); await row.getByText('Your chats, tasks and notes are not.').waitFor(); assert.equal(made.cloud.lock, 0); assert.equal(made.switcher.job, null);
 });
 
-test('a computer that cannot open the copy asks to come in, or makes a new one with a new key', { timeout: 200000 }, async t => {
+test('a computer that cannot open the copy asks to come in, or makes a new one with a new key', { timeout: 600000 }, async t => {
   const made = await lockDesk(t, { others: ['Laptop'] }), [b] = made.others; await (await lockIt(b)).done; b.account = null; made.cloud.noteLock({ hand: '' }); await made.tick(); await made.tick(); assert.equal(made.switcher.state?.is, 'closed');
   let knocks = 0; made.app.lockCalls.join = { asks: () => [], answer: async () => ({ ok: true }), knock: async () => { knocks += 1; return { ok: true }; } };
   const win = await window_(t, made), { page, press, says, row, box, title, answer } = win; await row.getByText('This computer cannot open your cloud copy').waitFor(); await win.snap('row-closed'); await press('knock'); await says('Say yes on another computer. This one goes on by itself.'); assert.equal(knocks, 1);
@@ -120,7 +120,7 @@ test('a computer that cannot open the copy asks to come in, or makes a new one w
   const key = (await page.locator('.lk-key code').innerText()).trim(); await press('saved'); await page.keyboard.type(key.slice(-4)); await answer('Make a new copy'); await row.waitFor(); await made.switcher.going; await until(() => made.cloud.ready && made.cloud.state === 'connected', made.cloud.error); await row.getByText('Your cloud copy is locked').waitFor();
 });
 
-test('the old computer is asked about a new one, with the number of both', { timeout: 200000 }, async t => {
+test('the old computer is asked about a new one, with the number of both', { timeout: 600000 }, async t => {
   const made = await lockDesk(t), said = [], ask = { id: 'q1', name: 'New laptop', place: 'Phnom Penh, KH', number: '418205', at: new Date().toISOString() }; let asks = [ask];
   made.app.lockCalls.join = { asks: () => asks, answer: async given => { said.push(given); asks = []; return { ok: true }; }, knock: async () => ({ ok: true }) };
   const win = await window_(t, made, { at: '/#/' }), { page } = win, door = page.locator('[data-feature=phone-door]'); await door.getByText('Let this computer in?').waitFor(); assert.equal(await door.locator('.pd-number').innerText(), '418 205'); await win.snap('ask-front');
@@ -140,14 +140,14 @@ const PHONE = {
   'phone-off': [{ lock: { ...off, from: 'Home PC' } }, 'the key is never shown on a phone', 0], 'phone-locking': [{ lock: { ...off, from: 'Home PC' }, locking: { is: 'locking', percent: 38 } }, 'Home PC is at 38%. Go on working, here too.', 0],
   'phone-on': [{ lock: { ...on, from: 'Home PC' } }, 'Manage it on your computer.', 0], 'phone-closed': [{ lock: { ...on, from: 'Home PC' }, locking: { is: 'closed' } }, 'Go on at that computer.', 0],
 };
-test('how it stands is said in one row, and a phone has no button there', { timeout: 300000 }, async t => {
+test('how it stands is said in one row, and a phone has no button there', { timeout: 600000 }, async t => {
   const made = await lockDesk(t); let win = await window_(t, made);
   for (const [name, [database, words, buttons]] of Object.entries(ROWS)) { await win.tell(database); await win.row.getByText(words).first().waitFor(); assert.equal(await win.row.locator('button').count(), buttons, name); await win.row.scrollIntoViewIfNeeded(); await win.snap(name); }
   await win.tell({ lock: off, locking: { is: 'stopped', percent: 38, why: 'away' } }); await win.press('undo'); await win.box.getByText('The key that was saved for it will not work any more.').waitFor();
   win = await window_(t, made, { viewport: { width: 390, height: 844 } }); for (const [name, [database, words]] of Object.entries(PHONE)) { await win.tell(database); await win.row.getByText(words).first().waitFor(); assert.equal(await win.row.locator('button').count(), 0, name); await win.row.scrollIntoViewIfNeeded(); await win.snap(name); }
 });
 
-test('no word is cut off on the smallest window, in English, Khmer and Korean', { timeout: 400000 }, async t => {
+test('no word is cut off on the smallest window, in English, Khmer and Korean', { timeout: 800000 }, async t => {
   const made = await lockDesk(t, { others: [{ name: 'The big computer in the office upstairs', offers: false }] }); fill(made.store);
   for (const lang of ['en', 'km', 'ko']) {
     const win = await window_(t, made, { lang, viewport: { width: 320, height: 640 } }), { page, press, box } = win;

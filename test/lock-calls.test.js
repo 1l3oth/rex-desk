@@ -92,3 +92,12 @@ test('five wrong keys in a row, and the sixth waits', async t => {
   const { lock, cloud } = await lockDesk(t); await lock('password', { passphrase: PASSPHRASE }); const { body: page } = await lock('setup'); await lock('confirm', { typed: page.key.slice(-4) }); await cloud.switcher.going; await until(() => cloud.lock === 1 && cloud.ready, 'locked');
   for (let n = 0; n < 5; n++) assert.equal((await lock('check', { key: 'nonsense' })).body.why, 'typed'); const wait = await lock('check', { key: page.key }); assert.deepEqual([wait.status, wait.body.code], [429, 'wait']); assert.ok(wait.body.retryAfter <= 60); assert.equal(LINA.includes('@'), true);
 });
+
+test('what the page is told of a new key that waits, of one the account asks about, and of an undo that came too late', async t => {
+  const { lock, account, switcher } = await lockDesk(t); await lock('password', { passphrase: PASSPHRASE }); const { body: page } = await lock('setup'); let undone;
+  account.points['done:changed'] = async () => { delete account.points['done:changed']; undone = lock('undo'); await new Promise(resolve => { setTimeout(resolve, 50); }); };
+  await lock('confirm', { typed: page.key.slice(-4) }); await until(() => undone, 'undo was pressed'); assert.deepEqual((await undone).body, { ok: false, why: 'already_locked' }); await switcher.going; assert.equal(account.row.locked, true);
+  const { body: { key } } = await lock('newKey'), press = () => lock('confirmNew', { typed: key.slice(-4) }), once = error => { account.points.recovery = async () => { delete account.points.recovery; throw error; }; };
+  once(Object.assign(new Error('x'), { code: 'confirm_needed', status: 403, ways: ['code'] })); const asked = await press(); assert.deepEqual([asked.status, asked.body.code, asked.body.by], [403, 'confirm_needed', ['code']]);
+  once(new Error('fetch failed')); assert.deepEqual((await press()).body, { ok: true, waits: true });
+});

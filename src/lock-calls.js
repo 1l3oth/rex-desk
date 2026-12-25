@@ -4,6 +4,8 @@ import { openWithRecovery, readRecoveryKey } from './cloud-key.js';
 
 const KNOWN_MS = 10 * 60000, PAUSE_MS = 60000, TRIES = 5;
 const no = (code, message, status = 409, more = {}) => Object.assign(new Error(message), { code, status, ...more });
+// The account wants to see once more who it is: the page opens its box for that, and the same call goes again.
+const proved = answer => { if (answer.why === 'confirm_needed') throw no('confirm_needed', 'Show once more that it is you.', 403, { by: answer.ways || answer.by || [] }); return answer; };
 const AWAY = 'The cloud does not answer. Try again in a moment.';
 
 export class LockCalls {
@@ -29,8 +31,7 @@ export class LockCalls {
   async setup() { this.hasPassword(); return this.shown(await this.switcher.prepare()); }
   async drop() { this.switcher.forget(); return { ok: true }; }
   async confirm({ typed }) {
-    const { ok, look, ...answer } = await this.switcher.confirm(typed);
-    if (answer.why === 'confirm_needed') throw no('confirm_needed', 'Show once more that it is you.', 403, { by: answer.ways || answer.by || [] });
+    const { ok, look, ...answer } = proved(await this.switcher.confirm(typed));
     return { ok, ...answer, ...(look ? { look: await this.shown(look) } : {}) };
   }
   async shown({ ready, why, computers = [], old = [], twice = [], stray = [], desks = [], tables = [], key }) {
@@ -79,12 +80,11 @@ export class LockCalls {
     if (++this.wrong >= TRIES) { this.wrong = 0; this.waitUntil = this.now() + PAUSE_MS; } return { ok: false, why };
   }
   async newKey() { this.hasPassword(); return this.switcher.prepareRecovery(); }
-  async confirmNew({ typed }) { return this.switcher.confirmRecovery(typed); }
+  async confirmNew({ typed }) { return proved(await this.switcher.confirmRecovery(typed)); }
   // A copy this computer cannot open: once more from the desk here. It keeps the recovery key when it is known here, else a new one is shown first.
   async again({ sure }) {
     this.hasPassword(); if (sure !== true) return { ok: false, why: this.cloud.copyKey && this.cloud.lockHere?.recovery ? 'same' : 'key' };
-    const { ok, ...answer } = await this.switcher.startAgain();
-    if (answer.why === 'confirm_needed') throw no('confirm_needed', 'Show once more that it is you.', 403, { by: answer.ways || answer.by || [] });
+    const { ok, ...answer } = proved(await this.switcher.startAgain());
     return answer.why === 'key' ? this.shown(await this.switcher.prepare({ again: true })) : { ok, ...answer };
   }
 
