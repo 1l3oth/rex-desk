@@ -18,7 +18,7 @@ import path from 'node:path';
 import { installedServer } from './disk.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync, existsSync, openSync, closeSync, fstatSync, createReadStream, createWriteStream, rmSync, statSync } from 'node:fs';
-import { Store } from './store.js';
+import { openText, Store } from './store.js';
 import { Accounts, cleanEmail } from './accounts.js';
 import { bringLater, findCloudWorkspace } from './turso.js';
 import { Updates } from './updates.js';
@@ -124,7 +124,9 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { AccountDoor, DOOR_CALLS, refusal } from './account-door.js';
+import { saidNo, Signing, SIGNING_CALLS } from './signing.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
@@ -237,6 +239,7 @@ export function serveFile(request, response, file, { sandbox = false, download =
 const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
 // A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
+const HERE_ONLY = { error: 'Do this on your computer.', code: 'here_only' };
 const WAITING = Symbol('waiting');
 const SIGN_IN_POLL_MS = Number(process.env.REX_SIGNIN_POLL_MS) || 20000;
 const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Promise(resolve => { const timer = setTimeout(() => resolve(WAITING), ms); timer.unref?.(); })]);
@@ -300,7 +303,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let bootStage = 'Starting Rex Desk', openingId;
   let restartWanted = false, session = null, address = '', tursoPending = null, tursoFound = null, accountPending = null, accountFound = null;
   const accountOptions = { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) };
-  const flagToken = () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '';
+  const accountDoor = accounts ? new AccountDoor({ keep: accounts, ...accountOptions }) : null;
+  const accountOf = () => session?.account?.token ? session.account : session?.store?.cloud?.account?.saved || null;
+  const flagToken = () => accountOf()?.token || '';
+  const signing = new Signing({ accountOf, ...accountOptions });
+  // "Is it you?" is answered at the computer only, so a phone is sent there and never shown the question.
+  const accountNo = (response, error) => { const { status, body: told } = saidNo(error); return response.rexRemote && told.code === 'confirm_needed' ? json(response, 403, HERE_ONLY) : json(response, status, told); };
   const featureFlags = new FeatureFlags({ file: path.join(dataRoot, 'feature-flags.json'), tokenOf: flagToken, ...(flagsEveryMs ? { everyMs: flagsEveryMs, checkMs: Math.min(15000, flagsEveryMs) } : {}),
     fetchFlags: token => token ? accountFlags(token, accountOptions) : publicFlags(accountOptions) });
   featureFlags.onChange(() => notify());
@@ -363,7 +371,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
     session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
     if (accounts) {
-      accounts.touch(entry.id);
+      accounts.touch(entry.id); accounts.know(entry.id, { name: store.cloud.account?.saved?.user?.name });
       if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { session.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
       // Runs after the workspace opens so Rex Desk shows at once and the window's watchdog does not restart a server that is only syncing.
       const opened = session, sync = async () => {
@@ -427,7 +435,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   async function closeSession({ forget = false } = {}) {
     if (!session) return;
-    const { desk, store, id } = session; session = null;
+    const { desk, store, id } = session; session = null; void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
     desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
@@ -459,9 +467,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
   async function workspaceFor(email, database) {
     if (!accounts || !email) return 'new';
-    if (accounts.workspaces.some(item => item.email && item.email.toLowerCase() === email.toLowerCase())) return 'here';
+    if (accounts.byEmail(email.toLowerCase())) return 'here';
     if (database) { try { await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: email }, cloudClientFactory); return 'backup'; } catch {} }
     return accounts.workspaces.some(item => !item.email) ? 'claim' : 'new';
+  }
+  // Signing in must not make a cloud database by itself: ask only when the account already has one.
+  async function foundAccount(signedIn) {
+    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; return null; }) : null;
+    const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
+    return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
   const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace });
   // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
@@ -529,7 +543,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       const waits = signedIn(request) ? waiting() : null;
       return json(response, 200, { mode: accounts ? 'accounts' : 'single', workspaces: accounts?.summary() || [], ...(waits ? { waiting: waits } : {}), current: signedIn(request) && !waits ? { id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud } : null, occupied: Boolean(session && !signedIn(request)) && session?.email,
-        requireAccount: Boolean(accounts && requireAccount), account: accountFound ? accountView() : null });
+        requireAccount: Boolean(accounts && requireAccount), account: accountFound ? accountView() : null, half: Boolean(accountDoor?.half) });
     }
     if (!accounts) return json(response, 400, { error: 'This Rex Desk opens a single data folder without accounts.' });
     if (request.method !== 'POST') return json(response, 405, { error: 'Use POST.' });
@@ -544,14 +558,45 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); const waits = waiting(); return json(response, 200, waits ? { current: null, waiting: waits } : { current: describe() }); };
     const slow = async error => { await new Promise(resolve => setTimeout(resolve, 700)); throw error; };
     // Only when the account service cannot be reached does an existing workspace open with its passphrase alone.
+    const doorCall = url.pathname.startsWith('/api/auth/door/') ? url.pathname.slice(15) : '';
+    if (doorCall) {
+      if (!accountDoor || !DOOR_CALLS.has(doorCall)) return json(response, 404, { error: 'Unknown sign-in action.' });
+      if (doorCall === 'leave' || doorCall === 'code' || doorCall === 'password') accountFound = null;
+      try {
+        const answer = await accountDoor[doorCall](input); if (answer.state !== 'in') return json(response, 200, answer);
+        // Two looks at once get the same yes. Someone who left while the account was looked up is not signed in after all.
+        const whole = accountDoor.whole, found = whole && await foundAccount(whole);
+        if (!found || accountDoor.whole?.token !== whole.token) return json(response, 200, { state: 'out' });
+        accountFound = found; return json(response, 200, { ...answer, ...accountView() });
+      } catch (error) { const told = refusal(error); return json(response, told.status, told.body); }
+    }
     const gated = requireAccount && ['/api/auth/create', '/api/auth/login', '/api/auth/cloud'].includes(url.pathname);
-    if (gated && !accountFound) {
-      if (!(url.pathname === '/api/auth/login' && input.offline && !await accountReachable(accountOptions))) throw new Error('Sign in with Rex Desk first.');
-    } else if (gated) input.email = accountFound.session.user?.email || '';
+    if (gated && accountFound) input.email = accountFound.session.user?.email || '';
+    const known = gated && !accountFound && url.pathname === '/api/auth/login' && accounts.byEmail(String(input.email || '').trim().toLowerCase());
+    if (gated && !accountFound && !known) throw new Error('Sign in with Rex Desk first.');
+    const refused = error => { if (!error.code) throw error; return json(response, error.status || 400, { error: error.message, code: error.code, ...(error.left === undefined ? {} : { left: error.left }), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) }); };
     // Kept on disk, locked with the workspace, so an update restart does not lose it.
-    const linked = () => { if (requireAccount && accountFound) { session.account = accountFound.session; accountFound = null; const link = session.store?.cloud?.account; if (link && !link.signedIn && session.account?.token) { try { link.save(session.account, {}); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } } surveyCheck(); } };
-    if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase)); linked(); joinAccount(); return respond(); }
-    if (url.pathname === '/api/auth/login') { await activate(await accounts.signIn(input.email, input.passphrase, { claimId: input.claimId }).catch(slow)); linked(); joinAccount(); return respond(); }
+    const linked = () => {
+      if (!requireAccount || !accountFound) return;
+      const { session: account } = accountFound; session.account = account; accountFound = null;
+      accounts.know(session.id, { name: account.user?.name, way: account.way });
+      const link = session.store?.cloud?.account, had = link?.saved;
+      if (link && account.token && (!had || had.user?.id === account.user?.id)) { try { link.save(account, { url: had?.url, expiresAt: had?.keyExpiresAt }); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } }
+      void accountDoor.opened().catch(error => console.error(`The finished sign-in could not be cleared: ${error.message}`));
+      surveyCheck();
+    };
+    if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase, { aside: input.aside === true })); linked(); joinAccount(); return respond(); }
+    if (url.pathname === '/api/auth/login') {
+      let opened; try { opened = await accounts.signIn(input.email, input.passphrase, { claimId: input.claimId }).catch(slow); } catch (error) { return refused(error); }
+      // The password alone opens a desk whose own account sign-in still stands: one ended from another device keeps it closed.
+      if (known && !await stillSignedIn(keptToken(accounts.directory(opened.entry), text => openText(opened.vaultKey, text)), accountOptions)) return refused(Object.assign(new Error('Your sign-in ended. Sign in again.'), { status: 401, code: 'signed_out' }));
+      await activate(opened); linked(); joinAccount(); return respond();
+    }
+    if (url.pathname === '/api/auth/passphrase') {
+      if (!signedIn(request)) return json(response, 401, { error: 'Not signed in.' });
+      await accounts.newPassphrase(session.id, session.store, input.passphrase);
+      return json(response, 200, { changed: true });
+    }
     if (url.pathname === '/api/auth/turso-start' || url.pathname === '/api/auth/turso-finish') ownDatabaseOnly();
     if (url.pathname === '/api/auth/turso-start') { tursoPending?.cancel(); tursoFound = null; tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
     if (url.pathname === '/api/auth/turso-finish') {
@@ -568,16 +613,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       try {
         const signedIn = await settled(pending.session);
         if (signedIn === WAITING) { done = false; return json(response, 200, { waiting: true }); }
-        // Signing in must not make a cloud database by itself: ask only when the account already has one.
-        const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(() => null) : null;
-        const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
-        accountFound = { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
-        return json(response, 200, requireAccount ? { found: Boolean(database), ...accountView() } : { found: true, email: signedIn.user?.email || '' });
+        const found = await foundAccount({ ...signedIn, way: pending.provider });
+        if (accountPending !== pending) { void accountDoor.signOut(signedIn.token); return json(response, 200, { waiting: true }); }
+        void accountDoor.leave(); void accountDoor.name(signedIn.token); accountFound = found;
+        return json(response, 200, requireAccount ? { found: Boolean(found.database), ...accountView() } : { found: true, email: signedIn.user?.email || '' });
       }
       catch (error) { if (!error.reason) throw error; return json(response, 503, { error: error.message, reason: error.reason }); }
       finally { if (done && accountPending === pending) accountPending = null; }
     }
-    if (url.pathname === '/api/auth/account-forget') { accountPending?.cancel(); accountPending = null; accountFound = null; return json(response, 200, { ok: true }); }
+    if (url.pathname === '/api/auth/account-forget') { accountPending?.cancel(); accountPending = null; accountFound = null; if (!input.keepHalf) await accountDoor.leave(); return json(response, 200, { ok: true }); }
     if (url.pathname === '/api/auth/cloud' && input.account) { if (!accountFound?.database) throw new Error('Sign in with Rex Desk first.'); input.url = accountFound.database.url; input.authToken = accountFound.database.authToken; }
     if (url.pathname === '/api/auth/cloud' && !input.account) ownDatabaseOnly();
     if (url.pathname === '/api/auth/cloud' && input.turso) { if (!tursoFound) throw new Error('Sign in with Turso first.'); input.url = tursoFound.url; input.authToken = tursoFound.authToken; }
@@ -588,13 +632,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (accounts.workspaces.some(item => item.id === found.id)) opened = await accounts.signIn(found.name, input.passphrase);
         else { opened = accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed }); bringLater(accounts.directory(opened.entry)); }
       }
-      catch (error) { return slow(error); }
+      catch (error) { return await slow(error).catch(refused); }
       await activate(opened);
       // Kept before connecting, so the restore knows the files are in the account's private folder.
       if (input.account && !session.store.cloud.enabled) session.store.cloud.account.save(accountFound.session, accountFound.database);
       if (!session.store.cloud.enabled) { await session.store.cloud.connect({ url: input.url, authToken: input.authToken }); session.cloud = { pulled: !session.store.fresh, restored: true }; }
       if (input.turso) tursoFound = null;
-      if (input.account) { session.store.cloud.account.save(accountFound.session, accountFound.database); accountFound = null; }
+      if (input.account) { session.store.cloud.account.save(accountFound.session, accountFound.database); if (!requireAccount) accountFound = null; }
       linked();
       return respond();
     }
@@ -860,6 +904,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!token) return json(response, 409, { error: 'Sign in with your Rex Desk account first (Settings, Backup and updates).', signedOut: true });
         return json(response, 200, { url: await studyAddress(token, await body(request), accountOptions) });
       }
+      if (url.pathname.startsWith('/api/signing/')) {
+        const name = url.pathname.slice(13); if (request.method !== 'POST' || !SIGNING_CALLS.has(name)) return json(response, 404, { error: 'API route not found.' });
+        if (response.rexRemote) return json(response, 403, HERE_ONLY);
+        try { return json(response, 200, await signing[name](await body(request))); } catch (error) { return accountNo(response, error); }
+      }
       // Sign out everywhere ends every sign-in of the account and its cloud keys; chats and files here are untouched, and the next sign-in gets a fresh backup key.
       if (url.pathname === '/api/account/sign-out-everywhere' && request.method === 'POST') {
         const token = session.account?.token || store.cloud.account?.saved?.token;
@@ -867,6 +916,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const signedOutHere = () => { session.account = null; store.cloud.account.clear(); billingSeen = null; desk.phoneRelay?.stop?.(); notify(); };
         try { await accountRevokeAll(token, accountOptions); }
         catch (error) {
+          if (error.code === 'confirm_needed') return accountNo(response, error);
           if (error.status === 401) { signedOutHere(); return json(response, 200, { done: false, outcome: 'ended' }); }
           // Did the sign-ins end before the failure? Then this computer is signed out too, but the rest is not confirmed.
           const stillIn = await accountMe(token, accountOptions).then(() => true, failed => failed.status !== 401);
@@ -1698,7 +1748,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return serveFile(request, response, location, { sandbox: artifact.type === 'text/html' ? (artifact.page ? 'scripts' : true) : false, download: url.searchParams.has('download') });
       }
       if (url.pathname.startsWith('/api/')) return json(response, 404, { error: 'API route not found.' });
-      const publicFiles = { '/html.js': 'html.js', '/presence.js': 'presence.js', '/chat.css': 'chat.css', '/glass.css': 'glass.css', '/install-guide.js': 'install-guide.js', '/install-guide.css': 'install-guide.css', '/rex-core.js': 'rex-core.js', '/themes.css': 'themes.css', '/xmas.css': 'xmas.css', '/ai-logos.js': 'ai-logos.js', '/win-bar.js': 'win-bar.js', '/graph-worker.js': 'graph-worker.js', '/playbook.css': 'playbook.css', '/theme.js': 'theme.js', '/login-scene.js': 'login-scene.js', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/recorder.js': 'recorder.js', '/pwa.js': 'pwa.js', '/sw.js': 'sw.js', '/offline.html': 'offline.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-180.png': 'icon-180.png', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
+      const publicFiles = { '/html.js': 'html.js', '/presence.js': 'presence.js', '/chat.css': 'chat.css', '/glass.css': 'glass.css', '/install-guide.js': 'install-guide.js', '/install-guide.css': 'install-guide.css', '/rex-core.js': 'rex-core.js', '/themes.css': 'themes.css', '/xmas.css': 'xmas.css', '/ai-logos.js': 'ai-logos.js', '/win-bar.js': 'win-bar.js', '/graph-worker.js': 'graph-worker.js', '/playbook.css': 'playbook.css', '/theme.js': 'theme.js', '/google.svg': 'google.svg', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/recorder.js': 'recorder.js', '/pwa.js': 'pwa.js', '/sw.js': 'sw.js', '/offline.html': 'offline.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-180.png': 'icon-180.png', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
       // three.js ships from the installed package; the page loads no remote scripts.
       const vendorFiles = { '/vendor/three/three.module.js': 'three/build/three.module.js', '/vendor/three/three.core.js': 'three/build/three.core.js', '/vendor/driver/driver.js.mjs': 'driver.js/dist/driver.js.mjs', '/vendor/driver/driver.css': 'driver.js/dist/driver.css' };
       if (vendorFiles[url.pathname]) return serveFile(request, response, path.join(root, 'node_modules', vendorFiles[url.pathname]), { cache: 'public, max-age=604800' });
@@ -1709,6 +1759,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (/^\/i18n\/[a-z]{2,3}\.json$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'no-cache' });
       if (/^\/connectors\/(?:color\/)?[a-z0-9-]+\.(?:svg|png|json)$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
       if (/^\/computers\/[a-z]+\.svg$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
+      // The folder's name changes with its pictures, so they can be kept.
+      if (/^\/door\/v\d+\/[a-z]+\/(?:sharp\/)?[a-z0-9]+\.webp$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=31536000, immutable' });
       if (NEW_LOOK_ASSET.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=31536000, immutable' });
       // The app (ui/, built into public/app) opens at / and at /signin.
       if (['/', '/signin', '/files'].includes(url.pathname)) {

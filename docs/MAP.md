@@ -57,7 +57,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Which computer.** On a phone the relay asks first which computer to open; that page, the names and the pictures are in the `rex-desk-api` repository. Frame `COMPUTER` carries a new name both ways, and the yes that turns the phone link on for a computer added from the phone (`PhoneRelay.told`; refused once anyone set the switch here). `/api/computers` reads the names and pictures for Devices. The page inside knows its computer from `window.rexComputer`, set by the relay's script (`ui/src/lib/computers.ts`).
 
-**Account sign-in.** `ui/src/routes/signin.tsx` calls `src/server.js`, which uses `accountSignIn` and `AccountLink` in `src/rexdesk-account.js`. Local passphrase accounts are in `src/accounts.js`. AI sign-ins are in `src/agents.js`.
+**Account sign-in.** `ui/src/features/signin/use-signin.ts` calls `src/server.js`, which uses `AccountDoor` in `src/account-door.js` for the code by mail, the account password and the second step (`/api/auth/door/<name>`), and `accountSignIn` and `AccountLink` in `src/rexdesk-account.js` for the ways that need the browser. Local passphrase accounts are in `src/accounts.js`; a new password is `/api/auth/passphrase`. AI sign-ins are in `src/agents.js`.
 
 **Connector sign-in.** The Connectors tab in `ui/src/features/settings/tab-connectors.tsx` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
 
@@ -188,7 +188,9 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/rexdesk-account.js`: Rex Desk account: sign-in, cloud key, billing
 - `src/feature-flags.js`: features the account server allows, kept for offline
-- `src/accounts.js`: local passphrase accounts
+- `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds the half sign-in
+- `src/signing.js`: the account's own settings for signing in and the question "Is it you?" (`/api/signing/<name>`), for the page in the app window only
+- `src/accounts.js`: desks on this computer and their passwords, wrong tries, a new password, what is kept locked for the sign-in page
 - `src/mcp-signin.js`: OAuth sign-in to MCP servers
 - `src/mcp-bridge.js`: calls signed-in MCP servers without showing the token
 - `src/mcp-guard.js`: keeps MCP secrets from leaking
@@ -304,6 +306,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 ### Agents
 
 - `ui/src/lib/sign-in.ts`: small agent card
+- `ui/src/lib/signing.ts`: calls to `src/signing.js`, and the account server's no in words
 - `ui/src/components/avatar-picker.tsx`: picture picker
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
@@ -322,8 +325,11 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/features/settings/tab-connectors.tsx`: Settings, Connectors
 - `public/guides/settings-tour-steps.js`: their text
 - `ui/src/components/chat/setup.tsx`: setup checklist
-- `ui/src/routes/signin.tsx`: sign-in screen
-- `public/login-scene.js`: its backdrop
+- `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code), `calls.ts` (calls), `local.tsx` (a checkout without accounts)
+- `ui/src/features/signin/frame.tsx`, `room.ts` and `ui/src/styles/signin.css`: the one place that says how the sign-in page looks. `<Room>` stands once around every screen of the way in, `<Frame>` is one screen and says how far the door stands open
+- `public/door/door.js`, `door.css` and `public/door/v1/`: the 3D door, as pictures. The start page in `rex-desk-api` uses the same files, so change both together; new pictures get a new folder name
+- `ui/src/features/signin/walk-in.ts`: the open door is carried over to the desk's page while the desk loads
+- `public/google.svg`: Google's own mark for its button
 - `public/social-icons.js`: brand icons in the survey
 - `ui/src/components/star.tsx`: GitHub star card
 - `ui/src/components/update.tsx`: update card
@@ -354,6 +360,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages
+- `ui/src/components/prove.tsx`, `ui/src/components/six.tsx` and `ui/src/styles/prove.css`: the box "Is it you?" before a change to how someone gets in: `proven(call, why)`
 - `ui/src/components/controls.tsx` and `ui/src/styles/controls.css`: buttons, menus (a sheet on a phone), segments, search field and day picker shared by Tasks, Babysit and Agents online
 - `ui/src/components/picker.tsx`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"

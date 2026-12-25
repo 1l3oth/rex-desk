@@ -188,6 +188,8 @@ export class TursoSync {
     this.noteLock({ recovery: next }); const { mark } = await this.lockUpThere(); if (!mark) throw new Error(UNMARKED_LINE);
     await this.keepRecovery(mark, { quiet: true }); return (await this.lockUpThere()).mark?.value.recovery?.lock === next.lock;
   }
+  // The open copy stands still while a locked one is made from it.
+  get standsStill() { return !this.lock && Boolean(this.beingLocked || this.switcher.job); }
   lockingLine() { return this.switcher.job && !this.switcher.job.given ? HERE_LINE : `${this.beingLocked?.name || 'Another computer'} is locking your cloud copy. Your changes wait here until it is done.`; }
   rememberLock(method) {
     if (method > this.deskLock) this.noteLock({ method });
@@ -685,6 +687,16 @@ export class TursoSync {
     this.opening ||= this.connectNow().finally(() => { this.opening = null; });
     return this.opening;
   }
+  // The lock of the desk key. The newest password wins, so a computer that still has the old one never puts it back. In a locked copy the line belongs to the recovery key.
+  async keepLock(auth = this.store.auth) {
+    if (auth?.kdf && !this.lock) await this.client.batch([{ sql: `INSERT INTO rex_workspaces(workspace,name,kdf,sealed_key,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET name=excluded.name,kdf=excluded.kdf,sealed_key=excluded.sealed_key,updated_at=excluded.updated_at
+      WHERE COALESCE(json_extract(rex_workspaces.kdf,'$.at'),0)<=COALESCE(json_extract(excluded.kdf,'$.at'),0)`,
+    args: [this.workspace, auth.name, JSON.stringify(auth.kdf), auth.sealedKey, new Date().toISOString()] }], 'write');
+  }
+  async lockThere() {
+    const { rows: [row] } = await this.client.execute({ sql: 'SELECT kdf,sealed_key FROM rex_workspaces WHERE workspace=?', args: [this.workspace] });
+    return row ? { kdf: JSON.parse(row.kdf), sealedKey: row.sealed_key } : null;
+  }
   retry() { if (this.closed) return Promise.resolve(); this.tellStill(); if (this.lock && Date.now() - (this.markAt || 0) > MARK_MS) this.ready = false; return this.ready && !this.account.due(this.connection) ? this.flush().finally(() => { void this.switcher.turn(); }) : this.open(); }
   // The desk may close at any await here (close() waits only a moment): from then on nothing of the desk is touched any more.
   async connectNow() {
@@ -718,8 +730,7 @@ export class TursoSync {
       await this.client.execute({ sql: 'CREATE INDEX IF NOT EXISTS rex_shared_workspace_v ON rex_shared(workspace, v)', args: [] }).catch(() => {});
       await this.client.execute({ sql: 'CREATE INDEX IF NOT EXISTS rex_presence_workspace ON rex_presence(workspace)', args: [] }).catch(() => {});
       for (const table of ['rex_shared', 'rex_presence']) await this.client.execute({ sql: `UPDATE ${table} SET workspace=? WHERE workspace IS NULL AND node IN (?, ?)`, args: [this.workspace, this.store.nodeId, this.workspace] }).catch(() => {});
-      if (this.store.auth?.kdf) await this.client.batch([{ sql: 'INSERT INTO rex_workspaces(workspace,name,kdf,sealed_key,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET name=excluded.name,kdf=excluded.kdf,sealed_key=excluded.sealed_key,updated_at=excluded.updated_at',
-        args: [this.workspace, this.store.auth.name, JSON.stringify(this.store.auth.kdf), this.store.auth.sealedKey, new Date().toISOString()] }], 'write');
+      await this.keepLock();
       if (this.closed) return null;
       const pending = existsSync(this.pendingRestore);
       if ((this.store.fresh || pending) && !existsSync(this.marker)) {

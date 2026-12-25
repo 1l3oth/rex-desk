@@ -37,6 +37,6 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { '/api': 'http://127.0.0.1:4317', '/i18n': 'http://127.0.0.1:4317', '/fonts': 'http://127.0.0.1:4317', '/connectors': 'http://127.0.0.1:4317' },
+    proxy: { '/api': 'http://127.0.0.1:4317', '/i18n': 'http://127.0.0.1:4317', '/door': 'http://127.0.0.1:4317', '/fonts': 'http://127.0.0.1:4317', '/connectors': 'http://127.0.0.1:4317' },
   },
 });
