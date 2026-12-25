@@ -1,0 +1,163 @@
+// Writing into a locked cloud copy: nothing goes up open, the computers end up the same, and only a removal that opens removes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { Storage } from '../src/storage.js';
+import { cloudKey, idKey, openEntry, openRecord } from '../src/cloud-lock.js';
+import { deleteLocked, lockCopy, nameUpThere, writeLocked } from './locked-cloud.js';
+import { KEY, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
+
+const HOUR = 3600000, KINDS = ['specialist', 'task', 'pin', 'memnote', 'notice', 'config', 'room', 'roommsg', 'babysit', 'schedmsg', 'artifact', 'run'];
+const says = store => store.events('run-1').map(event => event.text).sort();
+const desk = store => Object.fromEntries(KINDS.map(kind => [kind, store.db.prepare('SELECT id,value FROM records WHERE kind=? ORDER BY id').all(kind).map(row => `${row.id} ${row.value}`)]));
+const sync = async one => { await one.cloud.flush(); await one.pull(); one.store.applyChatEvents(await one.cloud.pullChat('')); };
+// This computer goes off and comes back, as at the next start.
+const restart = async (t, at, one) => { await one.close(); return computer(t, at, { directory: one.directory }); };
+// The next change of this computer is later than all that both have done.
+const later = (one, other) => { one.store.stampAt = Math.max(one.store.stampAt || 0, other.store.stampAt || 0, Date.now()) + 1; };
+const dropGuards = ({ remote }) => { for (const { name } of remote.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) remote.exec(`DROP TRIGGER ${name}`); };
+const count = (at, table, where = '1', ...args) => Number(at.remote.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).get(...args).n);
+const keys = { entry: cloudKey(KEY), id: idKey(KEY) };
+const removalUp = (at, kind, id) => { const row = at.remote.prepare('SELECT * FROM rex_shared WHERE kind=? AND id=?').get(kind, nameUpThere({ key: KEY }, kind, id)); return row && openRecord(keys, 'rex_shared', WORKSPACE, row) ? Number(row.deleted) : null; };
+// Everything the cloud was given or has, as one text: a word of the person may stand nowhere in it.
+const seenUpThere = at => [...at.sent, ...at.given.map(value => (ArrayBuffer.isView(value) ? Buffer.from(value).toString('latin1') : String(value))), at.all().replace(/\{"type":"Buffer"[^}]*\}/g, '')].join('\n');
+const inTime = async (shift, work) => { const real = Date.now; Date.now = () => real() + shift; try { return await work(); } finally { Date.now = real; } };
+async function two(t, options) { const made = await lockedDesk(t, { second: true, options }); made.at.sent.length = made.at.given.length = 0; return { ...made, a: await made.reopen(made.a), b: await made.reopen(made.b) }; }
+
+test('no word and no id of the person goes up open, from any place that sends', async t => {
+  const { at, a, b } = await two(t), { store } = a, zebra = 'local:zebra';
+  store.put('task', zebra, { id: zebra, title: 'Zebra task' }); store.put('memnote', 'user::zebra', { id: 'user::zebra', name: 'Zebra', body: 'Zebra note', version: 1 });
+  store.put('room', 'zebra', { id: 'zebra', name: 'Zebra room' }); store.put('roommsg', 'zebra-1', { id: 'zebra-1', roomId: 'zebra', text: 'Zebra said in a room' }); store.put('config', 'zebra', { word: 'Zebra setting' });
+  store.put('babysit', 'zebra', { id: 'zebra', name: 'Zebra sitter', open: [{ id: 'e', agent: 'app-agent', text: 'Zebra words' }] }); store.put('schedmsg', 'zebra', { id: 'zebra', agentId: 'app-agent', text: 'Zebra later' });
+  store.putMany([1, 2, 3].map(n => ({ kind: 'memnote', id: `agent:app-agent:zebra ${n}`, value: { id: `agent:app-agent:zebra ${n}`, name: `zebra ${n}`, body: 'x', version: 1 } })));
+  store.event('run-1', 'human-message', { text: 'Zebra said' }, true); store.event('run-1', 'human-message', { text: 'Zebra taken back' }, true);
+  await a.cloud.flush(); assert.equal(a.cloud.status().pending, 0); await b.pull(); assert.equal(b.store.get('memnote', 'user::zebra').body, 'Zebra note');
+  await a.cloud.presence('Zebra computer', { 'app-agent': { state: 'idle', doing: 'Zebra work' } }); assert.deepEqual((await b.cloud.presence('B', {})).map(row => [row.name, row.agents['app-agent'].doing]), [['Zebra computer', 'Zebra work']]);
+  assert.equal(await a.cloud.claimNumber('task', zebra), 1); await a.cloud.claimTaken('task', [{ number: 7, id: 'local:1' }]); assert.deepEqual([...await a.cloud.numberOwners('task')], [[1, zebra], [7, 'local:1']]);
+  store.put('task', zebra, { ...store.get('task', zebra), title: 'Zebra task, changed' }); await a.cloud.flush(); store.delete('task', zebra); store.deleteMany('memnote', [1, 2, 3].map(n => `agent:app-agent:zebra ${n}`)); store.delete('config', 'zebra');
+  store.unsendEvent('run-1', store.db.prepare('SELECT max(sequence) AS n FROM events').get().n); await a.cloud.flush();
+  // Clean-ups: notes of one agent, a part switched off and on, old history, a whole agent out of the cloud and back.
+  a.cloud.forgetNotes('app-agent'); a.cloud.setParts({ rooms: false, chats: false }); await a.cloud.flush(); a.cloud.setParts({ rooms: true, chats: true }); await a.cloud.flush();
+  store.saveConfig({ ...store.config(), keepHistory: 30 }); new Storage({ store }).dropOldHistory(); await a.cloud.flush(); a.cloud.forget('app-agent'); await a.cloud.flush(); a.cloud.restoreAgent('app-agent'); await a.cloud.flush();
+  assert.equal((await a.cloud.verify()).matched, true); assert.deepEqual([a.lines, a.cloud.status().pending], [[], 0]); await a.close();
+  const all = seenUpThere(at);
+  for (const word of [/zebra/i, /local:\d/, /user::/, /agent:app/, /Task \d/]) { const found = all.replaceAll(/\S*memory\/agents\/home\/app-agent\/\S*/g, '').match(word); assert.equal(found && all.slice(Math.max(0, all.search(word) - 80), all.search(word) + 40), null); }
+  // It is all there, for whoever has the key.
+  const fresh = await computer(t, at); assert.deepEqual([fresh.store.get('memnote', 'user::zebra').body, fresh.store.get('room', 'zebra').name, fresh.store.get('task', zebra), fresh.store.get('config', 'zebra')], ['Zebra note', 'Zebra room', undefined, undefined]);
+  assert.ok(says(fresh.store).includes('Zebra said') && !says(fresh.store).includes('Zebra taken back'));
+});
+
+test('two computers end up the same: new, changed, removed, both at once', async t => {
+  let { at, a, b } = await two(t);
+  a.store.put('task', 'local:new', { id: 'local:new', title: 'By A' }); b.store.put('task', 'local:b', { id: 'local:b', title: 'By B' }); a.store.put('config', 'one', { word: 'A' }); b.store.put('config', 'two', { word: 'B' });
+  a.store.put('task', 'local:1', { ...a.store.get('task', 'local:1'), title: 'Changed by A' }); later(b, a); b.store.put('task', 'local:1', { ...b.store.get('task', 'local:1'), title: 'Changed by B, later' });
+  a.store.delete('task', 'local:2'); later(b, a); b.store.put('task', 'local:2', { ...b.store.get('task', 'local:2'), title: 'Kept: B changed it after A removed it' }); b.store.put('pin', 'pin-1', { ...b.store.get('pin', 'pin-1'), text: 'Old' }); later(a, b); a.store.delete('pin', 'pin-1');
+  b.store.deleteMany('memnote', ['user::likes']); a.store.delete('notice', 'n-1'); b.store.event('run-1', 'human-message', { text: 'Said by B', from: b.store.nodeId }, true);
+  await b.cloud.flush(); await a.cloud.flush(); await sync(a); await sync(b); await sync(a);
+  a = await restart(t, at, a); b = await restart(t, at, b); a = await restart(t, at, a);
+  assert.deepEqual(desk(a.store), desk(b.store)); assert.deepEqual(titles(a.store), ['By A', 'By B', 'Changed by B, later', 'Kept: B changed it after A removed it', 'Task 3']);
+  assert.deepEqual([a.store.get('pin', 'pin-1'), a.store.get('memnote', 'user::likes'), b.store.get('notice', 'n-1'), b.store.get('config', 'one').word, a.store.get('config', 'two').word], [undefined, undefined, undefined, 'A', 'B']); assert.ok(says(b.store).includes('Said by B'));
+  assert.deepEqual([removalUp(at, 'pin', 'pin-1'), removalUp(at, 'notice', 'n-1'), removalUp(at, 'memnote', 'user::likes'), removalUp(at, 'task', 'local:2')], [1, 1, 1, 0]);
+  // One made again after it was removed stays, also of a kind that has no stamp of its own.
+  a.store.put('notice', 'n-1', { id: 'n-1', text: 'Again' }); a.store.put('pin', 'pin-1', { id: 'pin-1', agentId: 'app-agent', text: 'Again' }); a = await restart(t, at, a); b = await restart(t, at, b);
+  assert.deepEqual([b.store.get('notice', 'n-1').text, b.store.get('pin', 'pin-1').text], ['Again', 'Again']); assert.deepEqual(desk(a.store), desk(b.store)); assert.deepEqual([...a.lines, ...b.lines], []);
+});
+
+test('a clock that is wrong by hours changes nothing in who wins', async t => {
+  for (const shift of [-5 * HOUR, 5 * HOUR]) {
+    let { at, a, b } = await two(t); const wrong = work => inTime(shift, work);
+    await wrong(async () => { b.store.put('task', 'local:1', { ...b.store.get('task', 'local:1'), title: 'First, by the wrong clock' }); b.store.put('config', 'c', { word: 'first' }); await sync(b); });
+    await sync(a); a = await restart(t, at, a); a.store.put('task', 'local:1', { ...a.store.get('task', 'local:1'), title: 'Second' }); a.store.put('config', 'c', { word: 'second' }); a.store.delete('task', 'local:3'); await sync(a);
+    await wrong(async () => { b = await restart(t, at, b); assert.deepEqual([titles(b.store), b.store.get('config', 'c').word], [['Second', 'Task 2'], 'second'], `${shift}`); b.store.put('task', 'local:1', { ...b.store.get('task', 'local:1'), title: 'Third' }); b.store.put('config', 'c', { word: 'third' }); b.store.delete('task', 'local:2'); b.store.put('task', 'local:3', { id: 'local:3', title: 'Made again' }); await sync(b); });
+    a = await restart(t, at, a); assert.deepEqual([titles(a.store), a.store.get('config', 'c').word], [['Made again', 'Third'], 'third'], `${shift}`); assert.deepEqual(desk(a.store), desk(b.store)); await a.close(); await b.close();
+  }
+});
+
+test('what is missing up there takes nothing away on a computer, and a removal that opens does', async t => {
+  let { at, a, b } = await two(t); const lost = (kind, id) => { for (const table of ['rex_records', 'rex_shared']) deleteLocked(at.remote, table, 'kind=? AND id=?', [kind, nameUpThere(a.store, kind, id)]); };
+  a.store.put('config', 'c', { word: 'here' }); await sync(a); b = await restart(t, at, b); assert.equal(b.store.get('config', 'c').word, 'here');
+  lost('task', 'local:1'); lost('config', 'c'); lost('pin', 'pin-1'); a.store.delete('task', 'local:2'); a.store.delete('notice', 'n-1'); await sync(a);
+  b = await restart(t, at, b); await b.pull(); assert.deepEqual([titles(b.store), b.store.get('config', 'c').word, b.store.get('pin', 'pin-1').text, b.store.get('notice', 'n-1')], [['Task 1', 'Task 3'], 'here', 'Keep the header', undefined]);
+  // A removal written by hand, and an old one put back after the record was made again.
+  const row = at.remote.prepare("SELECT * FROM rex_shared WHERE kind='notice'").get(); a.store.put('notice', 'n-1', { id: 'n-1', text: 'Again' }); await sync(a); b = await restart(t, at, b); assert.equal(b.store.get('notice', 'n-1').text, 'Again');
+  at.remote.prepare("UPDATE rex_shared SET deleted=1, v=? WHERE kind='task' AND id=?").run(a.store.stamp(), nameUpThere(a.store, 'task', 'local:3')); deleteLocked(at.remote, 'rex_records', "kind='notice'", []); assert.equal(Number(row.deleted), 1);
+  b = await restart(t, at, b); await b.pull(); assert.deepEqual([titles(b.store), b.store.get('notice', 'n-1').text], [['Task 1', 'Task 3'], 'Again']);
+  // The check sends what is missing.
+  assert.equal((await b.cloud.verify()).matched, true); a = await restart(t, at, a); assert.deepEqual([titles(a.store).includes('Task 1'), count(at, 'rex_records', "kind='config' AND id=?", nameUpThere(a.store, 'config', 'c'))], [true, 1]);
+});
+
+test('what the released 0.0.221 left waiting goes up locked, as the desk is now', async t => {
+  const { at, a, b, reopen } = await lockedDesk(t, { second: true }), left = JSON.parse(readFileSync(new URL('./fixtures/waiting-0.0.221.json', import.meta.url), 'utf8')); at.sent.length = at.given.length = 0;
+  // The same lines, by this computer and from a moment ago.
+  const soon = Date.now() + 2000, fresh = text => text.replace(new RegExp(`[0-9a-z]{9}\\.([0-9a-z]{4})\\.${left.nodeId}`, 'g'), (_, n) => `${soon.toString(36).padStart(9, '0')}.${n}.${b.store.nodeId}`).replaceAll(left.nodeId, b.store.nodeId);
+  const one = await computer(t, at, { directory: b.directory, open: false }), { db } = one.store;
+  for (const [kind, id] of [['task', 'local:2'], ['memnote', 'user::likes'], ['notice', 'n-1']]) db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+  for (const row of left.records) db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value').run(row.kind, row.id, fresh(row.value));
+  for (const line of left.lines) {
+    db.prepare('INSERT INTO cloud_outbox(sequence,destination,sql,args) VALUES(?,?,?,?)').run(line.sequence + 1000, url, line.sql, fresh(line.args));
+    db.prepare('INSERT INTO cloud_queue(sequence,destination,lane,kind,run,size,mark,v) VALUES(?,?,?,?,?,?,?,?)').run(line.sequence + 1000, url, line.lane, line.kind, line.run, line.size, line.mark && fresh(line.mark), fresh(line.v || ''));
+  }
+  await one.close(); assert.ok(left.lines.length >= 20); const now = await reopen(b); assert.deepEqual([now.cloud.status().state, now.cloud.status().pending, now.lines], ['connected', 0, []]);
+  assert.doesNotMatch(seenUpThere(at), /zebra|local:\d|user::/i);
+  const other = await reopen(a), { store } = other; await sync(other);
+  assert.deepEqual([titles(store), store.get('memnote', 'user::likes'), store.get('notice', 'n-1'), store.get('config', 'zebra').word, store.get('room', 'zebra-room').name, store.get('babysit', 'sit').open[0].text], [['Task 3', 'Zebra, by 0.0.221'], undefined, undefined, 'Zebra setting', 'Zebra room', 'Zebra words']);
+  assert.ok((await other.cloud.pullChat('')).some(row => /Zebra, said to 0\.0\.221/.test(row.value))); assert.ok(store.get('pin', 'pin-1'), 'taken out of the cloud is not removed');
+});
+
+test('a line nobody knows never goes up open, and one record that cannot be sent holds up nothing', async t => {
+  const { at, a } = await two(t); a.cloud.enqueue('INSERT INTO rex_records(workspace,kind,id,value) SELECT ?,?,?,?', [WORKSPACE, 'task', 'local:zebra', '{"title":"Zebra"}']); a.cloud.enqueue('UPDATE rex_records SET value=? WHERE kind=?', ['Zebra', 'task']);
+  a.store.put('task', 'local:after', { id: 'local:after', title: 'After it' }); await a.cloud.flush(); assert.deepEqual([a.cloud.status().pending, a.cloud.status().state, count(at, 'rex_records', 'id=?', nameUpThere(a.store, 'task', 'local:after'))], [0, 'connected', 1]);
+  assert.doesNotMatch(seenUpThere(at), /zebra/i); assert.equal(a.lines.length, 1); assert.match(a.lines[0], /2 waiting changes were in a form this version does not know/);
+  at.remote.exec("CREATE TRIGGER no_pins BEFORE INSERT ON rex_records WHEN NEW.kind='pin' BEGIN SELECT RAISE(ABORT,'Update Rex Desk to use your cloud copy'); END"); a.store.put('pin', 'p', { id: 'p', agentId: 'app-agent', text: 'x' }); a.store.put('task', 'local:last', { id: 'local:last', title: 'Last' }); await a.cloud.flush();
+  assert.deepEqual([a.cloud.status().pending, a.cloud.ready, count(at, 'rex_records', 'id=?', nameUpThere(a.store, 'task', 'local:last'))], [1, true, 1]);
+});
+
+test('an entry that does not open is written over by the next change of that record, only while it is still that one', async t => {
+  let { at, a, b } = await two(t); const FAR = 'zzzzzzzzz.0001.someone', bad = randomBytes(80); dropGuards(at);
+  const spoil = (id, value = bad) => { for (const table of ['rex_records', 'rex_shared']) at.remote.prepare(`UPDATE ${table} SET value=?, v=? WHERE kind='task' AND id=?`).run(value, FAR, nameUpThere(a.store, 'task', id)); };
+  const opens = id => ['rex_records', 'rex_shared'].map(table => { const row = at.remote.prepare(`SELECT * FROM ${table} WHERE kind='task' AND id=?`).get(nameUpThere(a.store, 'task', id)); return row ? JSON.parse(openRecord(keys, table, WORKSPACE, row)?.value || '{}').title : null; });
+  spoil('local:1'); spoil('local:2'); spoil('local:3'); a = await restart(t, at, a); await a.pull(); assert.match(a.cloud.status().error, /^\d entries could not be opened and stayed out\.$/); assert.equal(titles(a.store).length, 3);
+  spoil('local:2', randomBytes(80)); // Another one stands there now.
+  for (const n of [1, 2]) a.store.put('task', `local:${n}`, { ...a.store.get('task', `local:${n}`), title: `Mine ${n}` }); a.store.delete('task', 'local:3'); await a.cloud.flush();
+  assert.deepEqual([opens('local:1'), opens('local:2'), opens('local:3')[0], removalUp(at, 'task', 'local:3')], [['Mine 1', 'Mine 1'], [undefined, undefined], null, 1]);
+  b = await restart(t, at, b); await b.pull(); assert.deepEqual(titles(b.store), ['Mine 1', 'Task 2']);
+});
+
+test('cleaning up takes entries out of the copy and is no removal', async t => {
+  let { at, a, b } = await two(t); const { store } = a, old = '2020-01-01T00:00:00.000Z';
+  store.importEvents('run-1', [{ kind: 'human-message', text: 'Long ago', createdAt: old }]); store.put('room', 'r', { id: 'r', name: 'Room' }); store.put('roommsg', 'm', { id: 'm', roomId: 'r', text: 'In it' }); await sync(a); await sync(b);
+  const before = [count(at, 'rex_events'), count(at, 'rex_chat')]; store.saveConfig({ ...store.config(), keepHistory: 30 }); new Storage({ store }).dropOldHistory(); await a.cloud.flush(); assert.deepEqual([count(at, 'rex_events'), count(at, 'rex_chat'), count(at, 'rex_events', "kind='-'")], [before[0] - 1, before[1] - 1, 0]);
+  a.cloud.setParts({ rooms: false }); await a.cloud.flush(); assert.deepEqual([count(at, 'rex_records', "kind='roommsg'"), count(at, 'rex_shared', "kind='roommsg'")], [0, 0]);
+  a.cloud.takeOut('pin', 'pin-1', '0'); await a.cloud.flush(); assert.equal(count(at, 'rex_records', "kind='pin'"), 1, 'the one up there is newer'); a.cloud.forgetNotes('app-agent'); await a.cloud.flush(); assert.deepEqual([count(at, 'rex_records', "kind='pin'"), removalUp(at, 'pin', 'pin-1')], [0, null]);
+  a.cloud.forget('app-agent'); await a.cloud.flush(); assert.deepEqual([count(at, 'rex_events', "run_id='run-1'"), count(at, 'rex_chat'), removalUp(at, 'run', 'run-1')], [0, 0, null]);
+  b = await restart(t, at, b); assert.deepEqual([b.store.get('pin', 'pin-1').text, b.store.get('run', 'run-1')?.id, b.store.get('roommsg', 'm').text], ['Keep the header', 'run-1', 'In it']); assert.deepEqual([...a.lines, ...b.lines], []);
+});
+
+test('the copy is locked while this computer has changes waiting: they go up locked by themselves', async t => {
+  const at = cloud(), a = await computer(t, at), b = await computer(t, at); a.store.put('task', 'local:1', { id: 'local:1', title: 'Task 1' }); await a.cloud.flush(); await b.pull(); await b.cloud.flush(); await a.close();
+  at.state.down = true; b.store.put('task', 'local:zebra', { id: 'local:zebra', title: 'Zebra' }); b.store.delete('task', 'local:1'); await b.cloud.flush(); at.state.down = false; lockCopy(at.remote, store2(a.store)); at.refused = 0; const told = []; b.cloud.onUploaded = info => told.push(info);
+  await b.cloud.flush(); await until(() => b.cloud.status().state === 'connected' && !b.cloud.status().pending, 'it did not go up'); await b.cloud.opening;
+  assert.deepEqual([count(at, 'rex_records', 'id=?', nameUpThere(b.store, 'task', 'local:zebra')), removalUp(at, 'task', 'local:1'), b.cloud.status().error], [1, 1, '']); assert.doesNotMatch(at.all(), /zebra/i);
+  // What the other computers are told straight away is what went up.
+  assert.deepEqual(told.flatMap(info => info.records.map(row => [row.id, row.deleted, row.value?.title])).sort(), [['local:1', true, undefined], ['local:zebra', false, 'Zebra']]);
+});
+
+test('an old desk with the key of a copy that holds another desk sends nothing and loses nothing', async t => {
+  const { b, reopen } = await lockedDesk(t, { second: true }), one = await reopen(b), before = desk(one.store), other = await lockedDesk(t); // It knows that its own copy was locked.
+  other.at.remote.prepare('UPDATE rex_workspaces SET workspace=?').run('another-desk'); for (const table of ['rex_records', 'rex_shared', 'rex_chat', 'rex_events']) other.at.remote.exec(`UPDATE ${table} SET workspace='another-desk'`);
+  const all = other.at.all(); one.cloud.clientFactory = other.at.clientFactory; one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); await one.cloud.connect({ url: 'libsql://new.example.invalid', authToken }); await one.cloud.retry(); await one.cloud.flush(); await one.cloud.pullLatest(); await one.cloud.presence('Old', {});
+  assert.equal(other.at.all(), all); assert.deepEqual([one.cloud.status().error, one.cloud.ready], ['Your account has a new desk. This computer still has the old one, only here.', false]);
+  one.store.delete('task', 'local:mine'); assert.deepEqual(desk(one.store), before);
+});
+
+test('how many rows a change costs in a locked copy', async t => {
+  const cost = async (one, at, work) => { const total = () => Number(at.remote.prepare('SELECT total_changes() AS n').get().n), before = total(); await work(one.store); await one.cloud.flush(); return total() - before; };
+  const kinds = { 'a task changed': store => store.put('task', 'local:1', { ...store.get('task', 'local:1'), title: 'Again' }), 'a setting changed': store => store.put('config', 'c', { word: 'x' }), 'a message': store => store.event('run-1', 'human-message', { text: 'Hi' }, true),
+    'a task removed': store => store.delete('task', 'local:2'), 'a notice removed': store => store.delete('notice', 'n-1') };
+  const plain = cloud(), first = await computer(t, plain), rows = []; first.store.put('specialist', 'app-agent', { id: 'app-agent', name: 'App Agent', runId: 'run-1' }); first.store.put('run', 'run-1', { id: 'run-1', state: 'finished', specialistId: 'app-agent' }); for (const n of [1, 2]) first.store.put('task', `local:${n}`, { id: `local:${n}`, title: `Task ${n}` }); first.store.put('notice', 'n-1', { id: 'n-1' }); await first.cloud.flush();
+  const { at, a } = await two(t);
+  for (const [name, work] of Object.entries(kinds)) { const open = await cost(first, plain, work), locked = await cost(a, at, work); rows.push([name, open, locked]); t.diagnostic(`${name}: ${open} open, ${locked} locked`); }
+  const by = Object.fromEntries(rows.map(([name, open, locked]) => [name, [open, locked]])); assert.deepEqual(by, { 'a task changed': [2, 2], 'a setting changed': [1, 1], 'a message': [2, 2], 'a task removed': [2, 3], 'a notice removed': [1, 3] });
+  assert.equal(openEntry(keys.entry, 'rex_events', WORKSPACE, at.remote.prepare('SELECT * FROM rex_events ORDER BY sequence DESC').get()).includes('Hi'), true);
+});

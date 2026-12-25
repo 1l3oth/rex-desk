@@ -1,6 +1,6 @@
-// What an entry of a locked cloud copy looks like, and how it is opened. This version only reads one.
-import { createDecipheriv, createHmac, hkdfSync } from 'node:crypto';
-import { inflateRawSync } from 'node:zlib';
+// What an entry of a locked cloud copy looks like, how it is made and how it is opened.
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 export const LOCK_METHOD = 1;
 // In rex_workspaces.lock while the copy is being locked: every other computer waits and looks again.
@@ -32,6 +32,11 @@ export const placeOf = (table, workspace, row) => Buffer.from(JSON.stringify(['r
 export const isBytes = value => value instanceof ArrayBuffer || ArrayBuffer.isView(value);
 const bytesOf = value => (value instanceof ArrayBuffer ? Buffer.from(value) : Buffer.from(value.buffer, value.byteOffset, value.byteLength));
 
+// An entry, for one place: moved to another one it does not open.
+export function sealEntry(key, table, workspace, row, value) {
+  const nonce = randomBytes(NONCE), cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: TAG }); cipher.setAAD(placeOf(table, workspace, row));
+  const data = Buffer.concat([cipher.update(deflateRawSync(Buffer.from(value))), cipher.final()]); return Buffer.concat([Buffer.from([LOCK_METHOD]), nonce, cipher.getAuthTag(), data]);
+}
 // The text of an entry, or null when it is not one of this desk, not at its place, changed, or not locked at all.
 export function openEntry(key, table, workspace, row, value = row.value) {
   if (!isBytes(value)) return null;
@@ -44,6 +49,8 @@ export function openEntry(key, table, workspace, row, value = row.value) {
 }
 // A record: its real id in the first line, then its text. The id has to be the one of the column.
 export const withId = (id, value) => `${JSON.stringify(String(id))}\n${value}`;
+// row has the real id; the entry is made for the name that stands in the id column.
+export const sealRecord = (keys, table, workspace, row, value) => sealEntry(keys.entry, table, workspace, { ...row, id: cloudId(keys.id, row.kind, row.id) }, withId(row.id, value));
 export function openRecord(keys, table, workspace, row) {
   const opened = openEntry(keys.entry, table, workspace, row); if (opened === null) return null;
   const end = opened.indexOf('\n'); let id; try { id = JSON.parse(opened.slice(0, end)); } catch { return null; }

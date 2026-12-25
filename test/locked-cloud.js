@@ -1,4 +1,4 @@
-// Makes a locked cloud copy for the tests. The app itself only reads one (src/cloud-lock.js).
+// Makes a locked cloud copy for the tests, by itself and not with the app's own code (src/cloud-lock.js), so the two check each other.
 import os from 'node:os';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
@@ -50,6 +50,7 @@ export function lockCopy(remote, store, { method = LOCK_METHOD, hint = method, g
   }
   for (const [table, name] of [['rex_chat', 'uid'], ['rex_events', 'sequence']]) for (const row of remote.prepare(`SELECT * FROM ${table} WHERE workspace=?`).all(workspace))
     remote.prepare(`UPDATE ${table} SET value=? WHERE workspace=? AND ${name}=?`).run(sealEntry(key, table, workspace, row, row.value || ''), workspace, row[name]);
+  for (const row of remote.prepare('SELECT kind,number,id FROM rex_numbers WHERE workspace=?').all(workspace)) remote.prepare('UPDATE rex_numbers SET id=? WHERE workspace=? AND kind=? AND number=?').run(nameUpThere(store, row.kind, row.id), workspace, row.kind, row.number);
   remote.prepare('DELETE FROM rex_presence WHERE workspace=?').run(workspace);
   const v = store.stamp?.() || '0', mark = sealRecord(store, 'rex_records', { kind: LOCK_KIND, id: LOCK_ID, v }, JSON.stringify({ method, at: new Date().toISOString() }));
   remote.prepare('INSERT INTO rex_records(workspace,kind,id,value,v) VALUES(?,?,?,?,?)').run(workspace, LOCK_KIND, mark.id, mark.value, v);

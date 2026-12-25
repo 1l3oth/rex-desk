@@ -214,6 +214,18 @@ export class UploadQueue {
       } finally { scratch.close(); }
     }
   }
+  // What these lines are in a locked copy, made in short slices. A line that cannot be made now waits; one in a form nobody knows never goes up open: it goes away here, and the log says so.
+  async locked(destination, rows, lock, stop) {
+    const out = []; let strange = 0, until = performance.now() + SLICE_MS;
+    for (const row of [...rows]) {
+      if (performance.now() > until) { await breath(); if (stop()) return out; until = performance.now() + SLICE_MS; }
+      if (row.lane === 'files') { out.push(statement(row)); continue; }
+      let made; try { made = lock.write(row); } catch (error) { this.log(`${new Date().toISOString()} Cloud copy: a waiting change could not be locked and is tried again later (${error.name}).`); this.aside(destination, row); rows.splice(rows.indexOf(row), 1); continue; }
+      row.said = made?.said || { records: [], rows: [] }; if (made) out.push(...made.statements); else strange += 1;
+    }
+    if (strange) this.log(`${new Date().toISOString()} Cloud copy: ${strange} waiting ${strange === 1 ? 'change was' : 'changes were'} in a form this version does not know and stayed out.`);
+    return out;
+  }
   timed(client, statements, ms) {
     let timer; const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('The cloud did not answer in time; the changes are kept and sent again.')), ms + 1000); timer.unref?.(); });
     return Promise.race([limit.run(ms, () => client.batch(statements, 'write')), late]).finally(() => clearTimeout(timer));
@@ -228,7 +240,7 @@ export class UploadQueue {
     return { rows: rows.map(row => ({ ...row, sql: text.sql, args: '' })), table, where: `workspace=? AND run_id IN (${rows.map(() => '?').join(',')})`, args: [args[0], ...rows.map(row => row.run)], row: one };
   }
   // One stretch of a clean-up: the cloud reads a piece of the table at a time instead of all of it in one request.
-  async sweep(client, { rows, table, where, args, row, gone }) {
+  async sweep(client, { rows, table, where, args, row, gone }, lock = null) {
     if (gone) return true;
     if (row.top == null) {
       const [ends] = (await client.execute({ sql: `SELECT (SELECT min(rowid) FROM ${table}) AS low, (SELECT max(rowid) FROM ${table}) AS top`, args: [] })).rows;
@@ -236,7 +248,7 @@ export class UploadQueue {
     }
     if (row.done < row.top) {
       const to = Math.min(row.top, Number(row.done) + this.span), start = performance.now();
-      await this.timed(client, [{ sql: `DELETE FROM ${table} NOT INDEXED WHERE rowid>? AND rowid<=? AND (${where})`, args: [Number(row.done), to, ...args] }], this.waits.many);
+      await this.timed(client, lock?.sweep(table, where, args, Number(row.done), to) || [{ sql: `DELETE FROM ${table} NOT INDEXED WHERE rowid>? AND rowid<=? AND (${where})`, args: [Number(row.done), to, ...args] }], this.waits.many);
       row.done = to; const ms = performance.now() - start;
       this.span = ms < FAST_MS ? Math.min(this.widest, this.span * 2) : ms > SLOW_MS ? Math.max(1, Math.floor(this.span / 2)) : this.span;
     }
@@ -245,7 +257,8 @@ export class UploadQueue {
     this.write(() => { for (const one of rows) this.get('UPDATE cloud_queue SET done=?, top=? WHERE sequence=?').run(row.done, row.top, one.sequence); }); return false;
   }
   // Sends everything that is due. Throws when the cloud itself is the trouble (no network, full, key refused); one bad change is set aside instead.
-  async drain(client, destination, { stop = () => false, sent = () => {}, slow = () => {}, swept = () => {}, redact = text => text } = {}) {
+  // lock: makes what goes to a locked copy (LockedWriter). Without it every line goes up as it waits.
+  async drain(client, destination, { stop = () => false, sent = () => {}, slow = () => {}, swept = () => {}, redact = text => text, lock = null } = {}) {
     await this.tidy(stop);
     const state = { from: { sync: 0, all: 0 }, sweeps: new Map(), behind: new Map(), runs: new Map(), skip: new Set() }, suspects = [], begun = new Set();
     // A delete that waits after failing still keeps the later changes it is about behind it.
@@ -264,9 +277,10 @@ export class UploadQueue {
         if (!full.length) continue;
         this.going = new Set(full.map(row => row.sequence));
         try {
-          await this.timed(client, full.map(statement), full.length > 1 ? this.waits.many : this.waits.one).finally(() => { this.going = null; });
+          const statements = lock ? await this.locked(destination, full, lock, stop) : full.map(statement); if (stop()) return;
+          if (statements.length) await this.timed(client, statements, full.length > 1 ? this.waits.many : this.waits.one);
         } catch (error) {
-          if (stop()) return;
+          this.going = null; if (stop()) return;
           const reason = String(error?.message || error); this.report(error, full, performance.now() - start, redact); last = error;
           if (FULL.test(reason) || REJECTED.test(reason)) throw error;
           const away = NO_NETWORK.test(reason) && !TIMEOUT.test(reason), few = full.length === 1;
@@ -283,7 +297,7 @@ export class UploadQueue {
           lost += suspects.length; putAside(); last = null;
           if (lost >= MOST_ASIDE) throw error;
           continue;
-        }
+        } finally { this.going = null; }
         if (stop()) return;
         this.remove(full); moved = true; this.since = Date.now(); this.faster(performance.now() - start, full.length); last = null; lost = 0;
         if (suspects.length) putAside();
@@ -296,14 +310,14 @@ export class UploadQueue {
       const settled = () => { for (const row of group.rows) { state.sweeps.delete(row.sequence); state.runs.delete(`${row.lane} ${row.run}`); if (state.behind.get(row.lane) === row.sequence) state.behind.delete(row.lane); } state.from = { sync: 0, all: 0 }; };
       try {
         if (first.kind !== 'run' && group.row && !begun.has(first.sequence)) { await this.overtaken(destination, [group.row], stop); if (stop()) return; begun.add(first.sequence); }
-        if (await this.sweep(client, group)) {
+        if (await this.sweep(client, group, lock)) {
           if (group.row) swept(group.row.sql); settled(); waiting();
         }
         misses = 0; moved = true;
       } catch (error) {
         if (stop()) return;
         const reason = String(error?.message || error); this.report(error, group.rows.map(row => ({ ...row, size: 0 })), performance.now() - start, redact);
-        if (refusedAsOpen(reason) || FULL.test(reason) || REJECTED.test(reason) || (NO_NETWORK.test(reason) && !TIMEOUT.test(reason))) throw error;
+        if ((!lock && refusedAsOpen(reason)) || FULL.test(reason) || REJECTED.test(reason) || (NO_NETWORK.test(reason) && !TIMEOUT.test(reason))) throw error;
         // Not that wide again soon: every try that is cut off costs the full time.
         this.widest = Math.max(1, Math.floor(this.span / 2)); this.span = Math.max(1, Math.floor(this.span / 4));
         if (++misses >= 4) { for (const row of group.rows) this.aside(destination, row); settled(); waiting(); misses = 0; }

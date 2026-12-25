@@ -9,7 +9,7 @@ import { Peers } from '../src/peers.js';
 import { temporary } from './helpers.js';
 import { accountApp, browser } from './fake-cloud.js';
 import { GUARDS, lockCopy, nameUpThere, presenceLocked, sayLocked, writeLocked } from './locked-cloud.js';
-import { KEY, LINE, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
+import { KEY, LINE, NO_MARK, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 const FAR = 'zzzzzzzzz.0001.someone', junk = () => randomBytes(80), says = store => store.events('run-1').map(event => event.text);
 const dropGuards = ({ remote }) => { for (const { name } of remote.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) remote.exec(`DROP TRIGGER ${name}`); };
@@ -21,7 +21,7 @@ test('a number it does not know stops it for now, and the right one lets it read
     const { at, b, reopen } = await lockedDesk(t, { second: true, options: { hint: number } }), before = at.all(), one = await reopen(b);
     one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); await one.cloud.retry();
     assert.deepEqual([one.cloud.status().error, one.cloud.ready, at.all() === before], [line, false, true]);
-    mark(at, 1); await one.cloud.retry(); assert.deepEqual([one.cloud.status().error, one.cloud.ready], [LINE, true]);
+    mark(at, 1); await one.cloud.retry(); assert.deepEqual([one.cloud.status().error, one.cloud.ready, one.cloud.status().pending], ['', true, 0]);
   }
 });
 
@@ -32,22 +32,24 @@ test('a number in a copy that is not locked is not kept: when it is gone, everyt
   assert.deepEqual([a.cloud.status().state, a.cloud.status().pending, at.remote.prepare("SELECT count(*) AS n FROM rex_records WHERE id='local:1'").get().n], ['connected', 0, 1]);
 });
 
-test('only removals wait when the copy gets locked: nothing is taken away up there, and the lock is noticed', async t => {
-  for (const how of ['delete', 'many', 'take out', 'forget']) {
+test('only removals wait when the copy gets locked: the lock is noticed, and they go up as locked ones', async t => {
+  for (const how of ['delete', 'many', 'forget']) {
     const at = cloud(), a = await computer(t, at), b = await computer(t, at);
     a.store.put('specialist', 'app-agent', { id: 'app-agent', name: 'App Agent', runId: 'run-1' }); a.store.put('run', 'run-1', { id: 'run-1', state: 'finished', specialistId: 'app-agent' }); a.store.event('run-1', 'human-message', { text: 'Build it' }, true);
     for (const n of [1, 2]) a.store.put('pin', `p${n}`, { id: `p${n}`, agentId: 'app-agent', text: `Pin ${n}` }); await a.cloud.flush(); await b.pull(); await b.cloud.flush();
-    lockCopy(at.remote, a.store); const source = store2(a.store); writeLocked(at.remote, source, 'pin', 'p2', { id: 'p2', agentId: 'app-agent', text: 'Newer', node: source.nodeId, _v: source.stamp() }); const before = at.all();
-    if (how === 'delete') { b.store.delete('pin', 'p1'); b.store.delete('pin', 'p2'); } else if (how === 'many') b.store.deleteMany('pin', ['p1', 'p2']); else if (how === 'take out') b.cloud.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id IN (?,?)', [WORKSPACE, 'pin', nameUpThere(source, 'pin', 'p1'), nameUpThere(source, 'pin', 'p2')]);
+    lockCopy(at.remote, a.store); const source = store2(a.store); writeLocked(at.remote, source, 'pin', 'p2', { id: 'p2', agentId: 'app-agent', text: 'Newer', node: source.nodeId, _v: source.stamp() });
+    if (how === 'delete') { b.store.delete('pin', 'p1'); b.store.delete('pin', 'p2'); } else if (how === 'many') b.store.deleteMany('pin', ['p1', 'p2']);
     else b.cloud.enqueue('DELETE FROM rex_chat WHERE workspace=? AND run_id=?', [WORKSPACE, 'run-1']);
-    const waiting = b.cloud.status().pending; await b.cloud.flush(); await until(() => b.cloud.status().error === LINE && b.cloud.ready, `it did not notice (${how})`);
-    assert.deepEqual([at.all() === before, b.cloud.status().pending], [true, waiting], how); await a.close(); await b.close();
+    await b.cloud.flush(); await until(() => b.cloud.lock && b.cloud.status().state === 'connected' && !b.cloud.status().pending, `it did not notice (${how})`); await b.cloud.opening;
+    // The newer one stays, whoever removed it before.
+    const pins = at.remote.prepare("SELECT id FROM rex_records WHERE kind='pin'").all().map(row => row.id), left = how === 'forget' ? ['p1', 'p2'] : ['p2'];
+    assert.deepEqual([pins.sort(), at.remote.prepare('SELECT count(*) AS n FROM rex_chat').get().n], [left.map(id => nameUpThere(source, 'pin', id)).sort(), how === 'forget' ? 0 : 1], how); await a.close(); await b.close();
   }
 });
 
 test('its own line about who is there is enough to notice the lock', async t => {
   const at = cloud(), a = await computer(t, at), b = await computer(t, at); await b.cloud.presence('B', {}); lockCopy(at.remote, a.store);
-  await assert.rejects(b.cloud.presence('B', {})); await until(() => b.cloud.status().error === LINE && b.cloud.ready, 'it did not notice');
+  await assert.rejects(b.cloud.presence('B', {})); await until(() => b.cloud.lock && b.cloud.status().state === 'connected', 'it did not notice'); await b.cloud.opening; await b.cloud.presence('B', {}); assert.doesNotMatch(at.all(), /"name":"B"/);
 });
 
 test('the same computer set up again keeps its name in a locked copy, another one gets its own', async t => {
@@ -90,7 +92,7 @@ test('thousands removed here while it was locked do not hold up the start', asyn
 test('another address for the same desk does not make it an open one', async t => {
   const { at, b, reopen } = await lockedDesk(t, { second: true }), one = await reopen(b); wipeMark(at); const before = at.all();
   one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); await one.cloud.disconnect(); await one.cloud.connect({ url: 'libsql://moved.example.invalid', authToken }); await one.cloud.flush();
-  assert.deepEqual([one.cloud.status().error, at.all() === before], [LINE, true]);
+  assert.deepEqual([one.cloud.status().error, at.all() === before], [NO_MARK, true]);
 });
 
 test('entries that are bytes and do not open stop a computer that has not seen the lock', async t => {
@@ -118,16 +120,17 @@ test('an older entry that is put back is not taken in', async t => {
 });
 
 test('stop using the database and come back: what waits is still there, in its order, and nothing else', async t => {
-  const { b, reopen } = await lockedDesk(t, { second: true }), one = await reopen(b), line = () => one.store.db.prepare('SELECT args FROM cloud_outbox ORDER BY sequence').all().map(row => row.args);
-  one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); one.store.delete('task', 'local:2'); one.store.put('config', 'mine', { word: 'mine' }); const before = line(), waiting = one.cloud.status().pending;
+  const { at, source, b, reopen } = await lockedDesk(t, { second: true }), one = await reopen(b), line = () => one.store.db.prepare('SELECT args FROM cloud_outbox ORDER BY sequence').all().map(row => row.args);
+  at.state.down = true; one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); one.store.delete('task', 'local:2'); one.store.put('config', 'mine', { word: 'mine' }); const before = line(), waiting = one.cloud.status().pending;
   await one.cloud.disconnect(); one.store.put('pin', 'away', { id: 'away', agentId: 'app-agent', text: 'Made while away' }); const after = line();
   assert.deepEqual(after.slice(0, before.length), before); assert.ok(after.length > before.length); await one.cloud.connect({ url: 'libsql://moved.example.invalid', authToken });
-  assert.deepEqual([line(), one.cloud.status().pending], [after, waiting + after.length - before.length]); assert.equal(one.cloud.status().error, LINE);
+  assert.deepEqual([line(), one.cloud.status().pending], [after, waiting + after.length - before.length]); at.state.down = false; await one.cloud.retry(); assert.deepEqual([one.cloud.status().pending, one.cloud.status().state], [0, 'connected']);
+  const up = (kind, id) => Boolean(at.remote.prepare('SELECT 1 FROM rex_records WHERE kind=? AND id=?').get(kind, nameUpThere(source, kind, id))); assert.deepEqual([up('task', 'local:mine'), up('task', 'local:2'), up('pin', 'away')], [true, false, true]);
 });
 
 test('a new computer says how many entries are missing, and never sends its whole desk up', async t => {
   const { at } = await lockedDesk(t); dropGuards(at); at.remote.prepare("UPDATE rex_records SET value=? WHERE kind IN ('task','memnote')").run(junk()); at.remote.prepare('UPDATE rex_events SET value=?').run(junk());
-  const one = await computer(t, at), { error, unopened } = one.cloud.status(); assert.deepEqual([error, unopened, titles(one.store)], [`${LINE} 6 entries could not be opened and stayed out.`, 6, []]);
+  const rows = () => at.remote.prepare('SELECT count(*) AS n FROM rex_records').get().n, before = rows(), one = await computer(t, at), { error, unopened } = one.cloud.status(); assert.deepEqual([error, unopened, titles(one.store), rows() - before < 4], ['6 entries could not be opened and stayed out.', 6, [], true]);
   assert.ok(existsSync(path.join(one.directory, 'turso.migrated')));
 });
 

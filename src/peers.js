@@ -900,7 +900,7 @@ export class Peers {
     const due = this.due ||= {};
     if (Array.isArray(body.records) && body.records.length) {
       // Marked as read only once they are in: until then the next read of the cloud still brings them.
-      this.applyAll(body.records).then(() => { const seen = this.store.cloud?.pulled; if (seen) for (const item of body.records) seen.set(`${item.kind}\u001f${item.id}`, item.v); }, () => { if (body.shared && !this.stopped) this.hint('shared', String(body.shared)); });
+      this.applyAll(body.records).then(() => { this.store.cloud?.tookIn?.(body.records.map(item => ({ kind: item.kind, id: item.id, read: item.v }))); }, () => { if (body.shared && !this.stopped) this.hint('shared', String(body.shared)); });
     }
     if (Array.isArray(body.rows) && body.rows.length) {
       try { step('sync note: chat messages', () => this.takeChat(body.rows)); } catch { if (body.chat) this.hint('chat', String(body.chat)); }

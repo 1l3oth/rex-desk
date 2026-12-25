@@ -200,6 +200,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/node-version.js`: which Node versions are unsafe, for the installer build and a start from source
 - `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out
 - `src/turso.js`: cloud sync
+- `src/cloud-lock.js`: what a locked entry of the cloud copy looks like, made and opened
+- `src/cloud-statements.js`: every statement that changes the cloud copy, open and locked
 - `src/upload-queue.js`: changes waiting for the cloud, sent in steps that fit
 - `src/unsaved-notice.js`: says once that changes from the other computers cannot be saved here, and when that works again
 - `src/turso-setup.js`: one-click Turso sign-in
