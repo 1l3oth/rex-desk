@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { rmSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { deskAt, fill, lockIt, pretendAccount } from './fake-account.js';
+import { sealRecord } from './locked-cloud.js';
 import { titles } from './locked-desk.js';
 import { copyPrint, copyWord, handProof, newCopyKey, newHandPair, openWithRecovery, recoveryFromLine, sealCopyKey } from '../src/cloud-key.js';
 
@@ -82,6 +83,8 @@ test('a hand key told by somebody else under the name of a computer: no key is m
 test('the key of a computer and the mark were replaced while it was off: it takes nothing, sends nothing and says so', async t => {
   const { account, list } = await desk(t), [a, b] = list; b.who.down = true; await (await lockIt(a)).done; const his = newCopyKey(), { workspace } = a.cloud, { public: half } = b.switcher.handPair();
   account.copy.prepare('UPDATE rex_keys SET sealed=? WHERE node=?').run(sealCopyKey(his, { deskKey: a.store.key, desk: workspace, node: b.store.nodeId, publicHalf: half }), b.store.nodeId);
+  const v = a.store.stamp(), mark = sealRecord({ copyKey: his, cloud: { workspace } }, 'rex_records', { kind: 'cloud-lock', id: 'main', v }, JSON.stringify({ method: 1 }));
+  account.copy.prepare('INSERT INTO rex_records(workspace,kind,id,value,v) VALUES(?,?,?,?,?)').run(workspace, 'cloud-lock', mark.id, mark.value, v);
   task(b.store, 5, 'Stays here'); b.who.down = false; const from = account.sent.length; await b.tick(); await b.tick();
   assert.equal(b.cloud.error, 'This computer cannot open your cloud copy. Your desk is safe here, and nothing is sent.'); assert.equal(b.cloud.copyKey, null); assert.ok(b.cloud.status().pending > 0); assert.deepEqual(b.cloud.status().locking, { is: 'closed' });
   assert.equal(account.sent.slice(from).some(one => one.who === 'Laptop' && one.url === account.row.url && !/^SELECT/.test(one.sql)), false);
@@ -98,6 +101,13 @@ test('nothing opens before the last 4 signs were typed right', async t => {
 test('another computer goes on for one that is gone, and is stopped by nothing when that one wakes up', async t => {
   const { account, list } = await desk(t, ['Home PC', 'Laptop'], { events: 250 }), [a, b] = list, gate = hold(a, page('rex_events')), started = await lockIt(a); await gate.there;
   await b.cloud.presence('Laptop', []).catch(() => {}); await b.tick(); account.later(11 * MINUTES); await b.tick(); await b.tick(); assert.equal(account.row.locked, true, b.lines.join('\n')); gate.go(); await started.done; await whole(account, list, true);
+});
+test('two computers want to go on for one that is gone, and one whose key was replaced takes it back instead', async t => {
+  for (const replaced of [false, true]) {
+    const { account, list } = await desk(t, ['Home PC', 'Laptop', 'Mac'], { events: 250 }), [a, b, c] = list, gate = hold(a, page('rex_events')), started = await lockIt(a); await gate.there; for (const one of [b, c]) await one.tick();
+    if (replaced) for (const one of [b, c]) account.dbs.get(account.row.next).remote.prepare('UPDATE rex_keys SET sealed=? WHERE node=?').run(sealCopyKey(newCopyKey(), { deskKey: a.store.key, desk: a.cloud.workspace, node: one.store.nodeId, publicHalf: one.switcher.handPair().public }), one.store.nodeId);
+    account.later(11 * MINUTES); await Promise.all([b.tick(), c.tick()]); await Promise.all([b.tick(), c.tick()]); assert.equal(account.row.locked, !replaced, [...b.lines, ...c.lines].join('\n')); gate.go(); await started.done; await whole(account, list, !replaced);
+  }
 });
 test('files that came in are moved and it starts once more; when they keep coming it is taken back by itself', async t => {
   for (const [times, locked] of [[1, true], [9, false]]) {
