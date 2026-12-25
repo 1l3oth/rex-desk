@@ -1,7 +1,7 @@
 import { doing } from './stall-watch.js';
 import { createClient } from '@libsql/client/web';
 import { backup } from 'node:sqlite';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -10,8 +10,9 @@ import { SHARED, BACKUP_PARTS, MEMORY_KINDS, projectOwner, shared as isShared } 
 import { FileBackup, projectFiles } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, markOf, requestLimit } from './upload-queue.js';
+import { LOCK_METHOD, UPDATE_FIRST, cloudKey, isBytes, openEntry, refusedAsOpen } from './cloud-lock.js';
 export { FULL };
-const CLOSE_MS = 5000, SPACE_MS = 30 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000;
+const CLOSE_MS = 5000, SPACE_MS = 30 * 60000, MARK_MS = 10 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000;
 import { development } from './folders.js';
 
 const DEV_CLOUD_OFF = 'This is a development copy of Rex Desk, so cloud backup is off. Start it with REX_DEV_CLOUD=1 to use a cloud database.';
@@ -19,6 +20,9 @@ const cloudAllowed = () => !development() || process.env.REX_DEV_CLOUD === '1';
 
 export const scanned = (rows, read) => Object.assign(rows, { scanned: read.length, last: read.length ? String(read.at(-1).v) : '' });
 
+// Thrown when something shows that the cloud copy is locked, so the connection starts again as a reader of a locked one.
+class LockMet extends Error { constructor() { super(UPDATE_FIRST); } }
+const LOCKED_LINE = `${UPDATE_FIRST}. Your changes wait on this computer until then.`;
 // A value that is not a whole record is marked, so it does not stop the ones around it.
 function readValue(text) { let value = null; try { value = JSON.parse(text); } catch {} return value && typeof value === 'object' && !Array.isArray(value) ? { value } : { value: null, damaged: true }; }
 
@@ -51,6 +55,7 @@ const nameOf = (kind, item) => (kind === 'wait' ? item.key : item.id);
 const KEEPS_ITS_OWN = '  ';
 // The newer stamp stays, whichever computer sends its copy and in whatever order they arrive.
 const stampIn = side => `CASE WHEN json_valid(${side}) THEN json_extract(${side},'$._v') END`;
+const SHARED_UP = 'INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v';
 const NEWER = `INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value WHERE ${stampIn('excluded.value')} IS NULL OR ${stampIn('rex_records.value')} IS NULL OR ${stampIn('excluded.value')}>=${stampIn('rex_records.value')}`;
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue } = {}) {
@@ -58,12 +63,15 @@ export class TursoSync {
     this.account = new AccountLink(store, { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) });
     this.connectionFile = path.join(store.directory, 'turso.connection');
     this.marker = path.join(store.directory, 'turso.migrated');
+    this.lockFile = path.join(store.directory, 'turso.locked');
     this.pendingRestore = path.join(store.directory, 'turso.restore-pending');
     const workspaceFile = path.join(store.directory, 'workspace.id');
     if (!existsSync(workspaceFile)) writeFileSync(workspaceFile, randomUUID(), { flag: 'wx', mode: 0o600 });
     this.workspace = readFileSync(workspaceFile, 'utf8').trim();
     this.files = new FileBackup(this);
     this.queue = new UploadQueue(store.db, queue);
+    // Nothing of a locked copy is changed by this version, files too.
+    const run = this.files.run.bind(this.files); this.files.run = () => (this.lock ? Promise.resolve() : run());
     if (existsSync(this.connectionFile) && !cloudAllowed()) this.error = DEV_CLOUD_OFF;
     else if (existsSync(this.connectionFile)) {
       try { this.connection = JSON.parse(store.decrypt(readFileSync(this.connectionFile, 'utf8'))); }
@@ -71,6 +79,93 @@ export class TursoSync {
     }
   }
   get enabled() { return Boolean(this.connection); }
+  // The cloud copies this computer has seen locked. It never forgets one, whatever the cloud says later.
+  get locks() {
+    if (!this.seenLocked) { try { this.seenLocked = JSON.parse(readFileSync(this.lockFile, 'utf8')); } catch { this.seenLocked = existsSync(this.lockFile) ? [{ method: LOCK_METHOD }] : []; } }
+    return this.seenLocked;
+  }
+  // The method this copy is locked with, 0 for one that is not.
+  get lock() { return this.enabled && this.locks.length ? this.locks.find(each => !each.host || (each.host === new URL(this.connection.url).host && each.workspace === this.workspace))?.method || 0 : 0; }
+  rememberLock(method) {
+    if (method <= this.lock) return;
+    const host = new URL(this.connection.url).host; this.seenLocked = [...this.locks.filter(each => each.host && !(each.host === host && each.workspace === this.workspace)), { host, workspace: this.workspace, method }];
+    writeFileSync(`${this.lockFile}.tmp`, JSON.stringify(this.seenLocked), { mode: 0o600 }); renameSync(`${this.lockFile}.tmp`, this.lockFile);
+  }
+  // How the cloud copy is locked, by its own mark. Without one an entry that opens says it too.
+  async lockUpThere() {
+    const found = await this.client.execute({ sql: 'SELECT lock FROM rex_workspaces WHERE workspace=?', args: [this.workspace] }).catch(error => { if (/no such (column|table)/i.test(String(error?.message))) return { rows: [] }; throw error; });
+    const mark = found.rows[0]?.lock ?? 0; if (mark) return Number.isInteger(Number(mark)) && Number(mark) > 0 ? Number(mark) : LOCK_METHOD + 1;
+    if (this.lock) return this.lock;
+    const { rows } = await this.client.execute({ sql: "SELECT kind,id,v,value FROM rex_records WHERE workspace=? AND typeof(value)='blob' LIMIT 20", args: [this.workspace] }).catch(() => ({ rows: [] }));
+    return rows.some(row => this.openRow('rex_records', row) !== null) ? LOCK_METHOD : 0;
+  }
+  openRow(table, row, value) { return openEntry(this.lockKey ||= cloudKey(this.store.key), table, this.workspace, row, value); }
+  // Rows of a locked copy with their text; what does not open is left out and counted. Rows of any other copy as they are.
+  async readRows(table, rows) {
+    if (!this.lock) {
+      if (rows.some(row => isBytes(row.value)) && await this.lockUpThere().then(method => method && (this.rememberLock(method), true))) { if (this.ready) { this.ready = false; void this.open(); } throw new LockMet(); }
+      return rows;
+    }
+    const known = this.unread ||= new Set(), before = known.size, out = [];
+    for (const row of rows) { const value = this.openRow(table, row); if (value === null) known.add(`${table} ${row.kind} ${row.id ?? row.uid ?? row.sequence} ${row.v ?? ''}`); else out.push({ ...row, value }); }
+    if (known.size > before) this.queue.log(`${new Date().toISOString()} Cloud copy: ${known.size - before} ${known.size - before === 1 ? 'entry' : 'entries'} could not be opened and stayed out.`);
+    if (known.size > 50000) known.clear();
+    return out;
+  }
+  // Reads a locked copy and changes nothing up there: what is new here waits in the queue. False when it is not a locked one.
+  async readLocked(error) {
+    if (!this.lock && !(error instanceof LockMet) && !refusedAsOpen(error)) return false;
+    try {
+      const method = Math.max(this.lock, await this.lockUpThere()); if (this.closed) return true;
+      if (!method) return false;
+      this.rememberLock(method); this.markAt = Date.now();
+      if (method === LOCK_METHOD) {
+        const pending = existsSync(this.pendingRestore);
+        if ((this.store.fresh || pending) && !existsSync(this.marker)) {
+          if (!pending) writeFileSync(this.pendingRestore, new Date().toISOString(), { mode: 0o600 });
+          await this.restoreIfAvailable(); if (this.closed) return true;
+          rmSync(this.pendingRestore, { force: true });
+        } else if (!this.tookLocked) await this.pullLocked();
+        if (this.closed) return true;
+        this.tookLocked = true;
+        if (this.restoring) { this.restoring = false; void this.files.restoreMissing().then(result => { this.files.lastRestored = result.restored; if (result.restored) this.notify(); }, problem => { this.files.error = String(problem.message || problem); }); }
+        this.lastSyncedAt = new Date().toISOString();
+      }
+      this.ready = method === LOCK_METHOD; this.state = 'error'; this.error = LOCKED_LINE; this.notify();
+    } catch (problem) { if (!this.closed) { this.ready = false; this.fail(problem); } }
+    return true;
+  }
+  // Is a change of this still waiting here? What the cloud has is older then. Only a removal says which version it takes away.
+  waitsHere(kind, id, v = '') {
+    const line = this.queue.get('SELECT v FROM cloud_queue WHERE destination=? AND mark=?'), url = this.connection.url;
+    if (!isShared(kind, id)) return Boolean(line.get(url, markOf('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]).mark));
+    if (this.store.get(kind, id)) return false; // The newer stamp wins.
+    if (String(line.get(url, markOf(SHARED_UP, [kind, id]).mark)?.v || '') >= String(v || ' ')) return true;
+    // Many removed at once share one line.
+    return this.queue.get("SELECT o.args FROM cloud_queue q JOIN cloud_outbox o ON o.sequence=q.sequence WHERE q.destination=? AND q.lane='shared' AND q.mark IS NULL AND o.sql LIKE 'INSERT%'").all(url)
+      .some(row => { const args = JSON.parse(row.args); for (let at = 0; at < args.length; at += 7) if (args[at] === kind && args[at + 1] === id) return String(args[at + 4]) >= String(v || ''); return false; });
+  }
+  // What is newer in a locked copy comes in. Nothing here is removed because it is missing there: it may be what waits here.
+  async pullLocked() {
+    const remote = await this.cloudRecords(); await this.queue.tidy(() => this.closed); if (this.closed || !remote.length) return;
+    const db = this.store.db, key = row => `${row.kind}\u0000${row.id}`, local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row), row]));
+    const out = new Set([...this.store.list('cloudkept').map(item => item.id), ...this.store.privateOwners()]), schedules = []; let stopped = [];
+    this.store.transaction(() => {
+      const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
+      for (const row of remote) {
+        const here = local.get(key(row)), value = readValue(row.value).value;
+        if (!value || here?.value === row.value || (row.kind === 'peers' && row.id === 'main') || row.kind === 'cloudkept') continue;
+        if (this.store.isPrivate(row.kind, value) || this.store.agentsOf(row.kind, value).some(id => out.has(id)) || this.waitsHere(row.kind, row.id, value._v)) continue;
+        if (row.kind === 'schedmsg') { schedules.push(row); continue; }
+        if (isShared(row.kind, row.id)) { this.store.applyRemote(row.kind, row.id, value); continue; }
+        const run = row.kind === 'run' && ['running', 'queued', 'waiting', 'starting', 'verifying'].includes(value.state);
+        put.run(row.kind, row.id, run ? JSON.stringify({ ...value, state: 'interrupted', error: 'Opened on another computer. Resume this run explicitly.' }) : row.kind === 'babysit' ? this.withHeardHere(row, here, out) : row.value);
+      }
+      this.store.privateAgents = null; this.store.rewritten(); stopped = this.takeSchedules(schedules, local);
+    });
+    this.store.rewritten(); if (stopped.length) this.onSchedulesOff?.(stopped);
+    this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token')); this.notify();
+  }
   status() {
     return { configured: this.enabled, url: this.connection?.url || '', state: this.state, error: this.error,
       pending: this.enabled ? this.queue.count(this.connection.url) : 0, stuck: this.enabled ? this.queue.stuck(this.connection.url) : 0, still: this.still(),
@@ -78,10 +173,10 @@ export class TursoSync {
       lastSyncedAt: this.lastSyncedAt || '', workspace: this.workspace, parts: this.parts(), files: { error: this.files.error || '', restored: this.files.lastRestored || 0, full: Boolean(this.files.full) }, space: this.space || null };
   }
   // Whole minutes since a waiting change last went up; 0 while nothing waits or it has only been a moment.
-  still() { const ms = this.enabled && this.queue.since ? Date.now() - this.queue.since : 0; return ms >= STILL_MS ? Math.floor(ms / 60000) : 0; }
+  still() { const ms = this.enabled && !this.lock && this.queue.since ? Date.now() - this.queue.since : 0; return ms >= STILL_MS ? Math.floor(ms / 60000) : 0; }
   // Uploads that do not move are told in the chat, at most once a day. Being without internet is not worth a message.
   tellStill() {
-    if (this.still() * 60000 < TELL_MS || this.away || this.state === 'full' || Date.now() - (this.store.get('meta', 'cloud-still-told')?.at || 0) < 24 * 3600000) return;
+    if (this.lock || this.still() * 60000 < TELL_MS || this.away || this.state === 'full' || Date.now() - (this.store.get('meta', 'cloud-still-told')?.at || 0) < 24 * 3600000) return;
     const told = { minutes: this.still(), waiting: this.queue.count(this.connection.url) };
     this.store.put('meta', 'cloud-still-told', { at: Date.now() }); this.onSpace?.('still', told);
   }
@@ -96,18 +191,19 @@ export class TursoSync {
   // The same for a record that is not shared, so a computer that was off learns that it was removed on purpose.
   noteRemoval(kind, id, version = '') { this.sendShared(kind, id, null, true, version); }
   sendShared(kind, id, value, deleted, version) {
-    this.enqueue('INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v',
+    this.enqueue(SHARED_UP,
       [kind, id, deleted ? '' : JSON.stringify(value), deleted ? 1 : 0, deleted ? version || this.store.stamp() : value._v, this.store.nodeId, this.workspace]);
   }
   // The names of the other computers, on or off, whose version would take what is missing in the cloud (KEPT_KINDS) as removed. Two spaces in front of the agents say that it does not:
   // it stays when that computer closes, goes when an older version writes the line, and no version minds it.
   async olderComputers() {
-    if (!this.ready || this.closed) return null;
+    if (!this.ready || this.closed || this.lock) return null;
     const { rows } = await this.client.execute({ sql: 'SELECT name,agents FROM rex_presence WHERE node != ? AND (workspace = ? OR workspace IS NULL)', args: [this.store.nodeId, this.workspace] });
     return rows.filter(row => !String(row.agents).startsWith(KEEPS_ITS_OWN)).map(row => String(row.name || ''));
   }
   async presence(name, agents, { read = true } = {}) {
     if (!this.ready || this.closed) return null;
+    if (this.lock) return read ? this.readPresence() : [];
     const own = (await this.client.execute({ sql: 'SELECT host,at FROM rex_presence WHERE node=?', args: [this.store.nodeId] })).rows[0];
     if (own?.host && own.host !== os.hostname() && Date.now() - Number(own.at) < 7 * 86400000 && os.hostname() > own.host) this.store.reidentify();
     await this.client.execute({ sql: 'INSERT INTO rex_presence(node,name,at,agents,host,workspace) VALUES(?,?,?,?,?,?) ON CONFLICT(node) DO UPDATE SET name=excluded.name,at=excluded.at,agents=excluded.agents,host=excluded.host,workspace=excluded.workspace', args: [this.store.nodeId, name, Date.now(), `${KEEPS_ITS_OWN}${JSON.stringify(agents)}`, os.hostname(), this.workspace] });
@@ -118,24 +214,41 @@ export class TursoSync {
   async readPresence() {
     if (!this.ready || this.closed) return null;
     const result = await this.client.execute({ sql: 'SELECT node,name,at,agents FROM rex_presence WHERE node != ? AND workspace = ?', args: [this.store.nodeId, this.workspace] });
+    // The name of the computer is locked together with what its agents do.
+    if (this.lock) return result.rows.flatMap(row => { const { value } = readValue(this.openRow('rex_presence', row, row.agents)); return value ? [{ node: row.node, name: String(value.name || ''), at: Number(row.at), agents: value.agents || {} }] : []; });
     return result.rows.map(row => ({ node: row.node, name: row.name, at: Number(row.at), agents: JSON.parse(row.agents || '{}') }));
   }
   async pullShared(since, limit = 400) {
     if (!this.ready || this.closed) return null;
     const all = await this.client.execute({ sql: 'SELECT kind,id,deleted,v,node FROM rex_shared WHERE v > ? AND workspace = ? ORDER BY v LIMIT ?', args: [since, this.workspace, limit] });
     const heads = { rows: all.rows.filter(row => row.node !== this.store.nodeId) };
+    if (this.lock) return this.pullSharedLocked(heads.rows, all.rows);
     const seen = this.pulled ||= new Map(), key = row => `${row.kind}\u001f${row.id}`;
     if (seen.size > 50000) seen.clear();
     const wanted = heads.rows.filter(row => !Number(row.deleted) && seen.get(key(row)) !== row.v);
     const values = new Map();
     if (wanted.length) {
       const found = await this.client.execute({ sql: `SELECT kind,id,value,v FROM rex_shared WHERE (kind,id) IN (VALUES ${wanted.map(() => '(?,?)').join(',')}) AND +workspace = ?`, args: [...wanted.flatMap(row => [row.kind, row.id]), this.workspace] });
-      for (const row of found.rows) values.set(key(row), row);
+      for (const row of await this.readRows('rex_shared', found.rows)) values.set(key(row), row);
     }
     return scanned(heads.rows.map(row => {
       const deleted = Boolean(Number(row.deleted)), full = values.get(key(row));
       return { kind: row.kind, id: row.id, deleted, ...(deleted || !full ? { value: null } : readValue(full.value)), v: row.v, ...(full || deleted ? { read: full ? full.v : row.v } : {}) };
     }), all.rows);
+  }
+  // In a locked copy a removal is locked like any other entry, so its value is read too.
+  async pullSharedLocked(heads, scan) {
+    const seen = this.pulled ||= new Map(), key = row => `${row.kind}\u001f${row.id}`, wanted = heads.filter(row => seen.get(key(row)) !== row.v), values = new Map();
+    if (seen.size > 50000) seen.clear();
+    if (wanted.length) {
+      const found = await this.client.execute({ sql: `SELECT kind,id,value,deleted,v FROM rex_shared WHERE (kind,id) IN (VALUES ${wanted.map(() => '(?,?)').join(',')}) AND +workspace = ?`, args: [...wanted.flatMap(row => [row.kind, row.id]), this.workspace] });
+      for (const row of await this.readRows('rex_shared', found.rows)) values.set(key(row), row);
+    }
+    const gone = new Set(wanted.filter(row => !values.has(key(row))).map(key));
+    return scanned(heads.filter(row => !gone.has(key(row))).flatMap(row => {
+      const full = values.get(key(row)), deleted = Boolean(Number((full || row).deleted)); if (!full) return deleted ? [] : [{ kind: row.kind, id: row.id, deleted, value: null, v: row.v }];
+      return this.waitsHere(row.kind, row.id, full.v) ? [] : [{ kind: row.kind, id: row.id, deleted, ...(deleted ? { value: null } : readValue(full.value)), v: full.v, read: full.v }];
+    }), scan);
   }
   // Rows count as read only once they are saved here: until then the next look brings their values again.
   tookIn(rows) { const seen = this.pulled ||= new Map(); for (const row of rows) if (row.read) seen.set(`${row.kind}\u001f${row.id}`, row.read); }
@@ -143,10 +256,10 @@ export class TursoSync {
   async pullCommands(since, limit = 500) {
     if (!this.ready || this.closed) return null;
     const result = await this.client.execute({ sql: "SELECT kind,id,value,v FROM rex_shared WHERE workspace = ? AND v > ? AND kind = 'peercmd' AND deleted = 0 AND node != ? ORDER BY v LIMIT ?", args: [this.workspace, since, this.store.nodeId, limit] });
-    return result.rows.map(row => ({ kind: row.kind, id: row.id, deleted: false, ...readValue(row.value), v: row.v }));
+    return (await this.readRows('rex_shared', result.rows)).map(row => ({ kind: row.kind, id: row.id, deleted: false, ...readValue(row.value), v: row.v }));
   }
   async claimNumber(kind, id, floor = 1) {
-    if (!this.ready || this.closed || !this.client) return null;
+    if (!this.ready || this.closed || !this.client || this.lock) return null;
     const top = await this.client.execute({ sql: 'SELECT max(number) AS top FROM rex_numbers WHERE workspace=? AND kind=?', args: [this.workspace, kind] });
     let number = Math.max(Number(top.rows[0]?.top || 0) + 1, Number(floor) || 1);
     for (let attempt = 0; attempt < 25; attempt++, number++) {
@@ -156,7 +269,7 @@ export class TursoSync {
     return null;
   }
   async claimTaken(kind, items) {
-    if (!this.ready || this.closed || !this.client || !items.length) return;
+    if (!this.ready || this.closed || !this.client || !items.length || this.lock) return;
     await this.client.batch(items.map(item => ({ sql: 'INSERT OR IGNORE INTO rex_numbers(workspace,kind,number,id) VALUES(?,?,?,?)', args: [this.workspace, kind, item.number, item.id] })), 'write');
   }
   async numberOwners(kind) {
@@ -173,14 +286,16 @@ export class TursoSync {
     return mine.length ? JSON.stringify({ ...cloud, open: [...(cloud.open || []), ...mine] }) : row.value;
   }
   // add: only when the cloud has none with this name. A record with a stamp goes by its stamp instead.
-  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value)) return; if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? NEWER : add ? 'INSERT OR IGNORE INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)' : 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
+  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value) || this.tookFromLocked()) return; if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? NEWER : add ? 'INSERT OR IGNORE INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)' : 'INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
   // A change of one record that still waits to go up stays here while another computer is asked: dropped, or sent after all. One that is on its way is waited for.
   async holdUpload(kind, id) {
     const url = this.enabled && this.connection.url, mark = url && markOf('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]).mark; if (!url) return null;
     for (let left = 50; this.queue.onItsWay(url, mark); left--) { if (!left) throw new Error('An earlier change of this is still being saved. Try again in a moment.'); await new Promise(resolve => { setTimeout(resolve, 100); }); }
     const free = this.queue.hold(url, mark); return free && { drop: () => free(true), release: () => { free(false); this.schedule(); } };
   }
-  remove(kind, id, version = '') { this.shared(kind, id, null, true, version); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
+  // What came from a locked copy does not wait here to go back there.
+  tookFromLocked() { return Boolean(this.store.remote && this.lock); }
+  remove(kind, id, version = '') { if (this.tookFromLocked()) return; this.shared(kind, id, null, true, version); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
   // One statement for up to 100 removed records instead of two for each.
   removeMany(kind, ids) {
     for (let at = 0; at < ids.length; at += 100) {
@@ -203,7 +318,9 @@ export class TursoSync {
   async pullChat(since, limit = 500) {
     if (!this.ready || this.closed) return null;
     const result = await this.client.execute({ sql: 'SELECT uid,run_id,kind,visible,CASE WHEN node!=? THEN value END AS value,created_at,v,deleted,node FROM rex_chat WHERE workspace=? AND v>? ORDER BY v LIMIT ?', args: [this.store.nodeId, this.workspace, since, limit] });
-    return scanned(result.rows.filter(row => row.node !== this.store.nodeId).map(({ node, ...row }) => ({ ...row })), result.rows);
+    const others = await this.readRows('rex_chat', result.rows.filter(row => row.node !== this.store.nodeId));
+    const waits = this.lock && others.length ? this.queue.get('SELECT 1 FROM cloud_queue WHERE destination=? AND mark=?') : null, name = row => markOf('INSERT INTO rex_chat(workspace,uid,run_id,v,node,deleted) VALUES(?,?,?,?,?,1)', [this.workspace, row.uid, row.run_id]).mark;
+    return scanned(others.filter(row => !waits?.get(this.connection.url, name(row))).map(({ node, ...row }) => ({ ...row })), result.rows);
   }
   event(row) { if (!Number(row.visible) || this.store.privateRun(row.run_id) || this.store.backupOff('chats') || this.store.mainRun(row.run_id)) return; this.enqueue('INSERT INTO rex_events(workspace,sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,sequence) DO UPDATE SET run_id=excluded.run_id,kind=excluded.kind,visible=excluded.visible,value=excluded.value,created_at=excluded.created_at', [this.workspace, Number(row.sequence), row.run_id, row.kind, row.visible, row.value, row.created_at]); }
   forget(agentId, { schedules = true } = {}) {
@@ -328,7 +445,7 @@ export class TursoSync {
     this.opening ||= this.connectNow().finally(() => { this.opening = null; });
     return this.opening;
   }
-  retry() { if (this.closed) return Promise.resolve(); this.tellStill(); return this.ready && !this.account.due(this.connection) ? this.flush() : this.open(); }
+  retry() { if (this.closed) return Promise.resolve(); this.tellStill(); if (this.lock && Date.now() - (this.markAt || 0) > MARK_MS) this.ready = false; return this.ready && !this.account.due(this.connection) ? this.flush() : this.open(); }
   // The desk may close at any await here (close() waits only a moment): from then on nothing of the desk is touched any more.
   async connectNow() {
     if (this.flushing) await this.flushing;
@@ -338,7 +455,7 @@ export class TursoSync {
       if (authToken) { this.connection = { ...this.connection, authToken }; writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 }); }
     }
     if (this.closed) return null;
-    this.state = 'connecting'; this.notify();
+    if (!this.lock) { this.state = 'connecting'; this.notify(); }
     try {
       this.client?.close();
       this.client = this.clientFactory({ ...this.connection, fetch: async (input, options = {}) => {
@@ -347,6 +464,7 @@ export class TursoSync {
         if (response.status === 401 && this.ready && client === this.client) this.keyRefused(new Error('The cloud refused the key of this computer.'));
         return response;
       } });
+      if (this.lock) throw new LockMet();
       await this.client.batch([
         'CREATE TABLE IF NOT EXISTS rex_records (workspace TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(workspace,kind,id))',
         'CREATE TABLE IF NOT EXISTS rex_shared (kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL, node TEXT NOT NULL, PRIMARY KEY(kind,id))',
@@ -377,10 +495,11 @@ export class TursoSync {
       if (marker?.url !== this.connection.url || marker?.workspace !== this.workspace) this.seed();
       this.ready = true; this.error = '';
       await this.flush(); if (this.closed) return null;
+      if (this.lock) throw new LockMet();
       if (this.state === 'connected') writeFileSync(this.marker, JSON.stringify({ url: this.connection.url, workspace: this.workspace }), { mode: 0o600 });
       if (this.state === 'connected' && this.restoring) { this.restoring = false; void this.files.restoreMissing().then(result => { this.files.lastRestored = result.restored; if (result.restored) this.notify?.(); }, error => { this.files.error = String(error.message || error); }).finally(() => { if (this.state === 'connected') void this.files.run(); }); }
       else if (this.state === 'connected') void this.files.run();
-    } catch (error) { if (this.closed) return null; this.ready = false; this.fail(error); }
+    } catch (error) { if (this.closed) return null; this.ready = false; if (!await this.readLocked(error)) this.fail(error); if (this.closed) return null; }
     if (!this.retryTimer && !this.closed) { this.retryTimer = setInterval(() => void this.retry(), this.retryMs); this.retryTimer.unref(); }
     void this.checkSpace();
     if (!this.spaceTimer && !this.closed) { this.spaceTimer = setInterval(() => void this.checkSpace(), SPACE_MS); this.spaceTimer.unref(); }
@@ -397,8 +516,8 @@ export class TursoSync {
   async cloudRecords() {
     const rows = []; let kind = '', id = '';
     for (;;) {
-      const page = await this.client.execute({ sql: 'SELECT kind,id,value FROM rex_records WHERE workspace=? AND (kind>? OR (kind=? AND id>?)) ORDER BY kind,id LIMIT 1000', args: [this.workspace, kind, kind, id] });
-      rows.push(...page.rows); if (page.rows.length < 1000) return rows;
+      const page = await this.client.execute({ sql: `SELECT kind,id,${this.lock ? 'v,' : ''}value FROM rex_records WHERE workspace=? AND (kind>? OR (kind=? AND id>?)) ORDER BY kind,id LIMIT 1000`, args: [this.workspace, kind, kind, id] });
+      rows.push(...await this.readRows('rex_records', page.rows)); if (page.rows.length < 1000) { if (this.lock && !rows.length && (kind || page.rows.length)) throw new Error('The cloud copy does not open with the key of this computer.'); return rows; }
       ({ kind, id } = page.rows.at(-1));
     }
   }
@@ -406,7 +525,7 @@ export class TursoSync {
     const rows = []; let after = -1;
     for (;;) {
       const page = await this.client.execute({ sql: 'SELECT * FROM rex_events WHERE workspace=? AND sequence>? ORDER BY sequence LIMIT 2000', args: [this.workspace, after] });
-      rows.push(...page.rows); if (page.rows.length < 2000) return rows;
+      rows.push(...await this.readRows('rex_events', page.rows)); if (page.rows.length < 2000) return rows;
       after = Number(page.rows.at(-1).sequence);
     }
   }
@@ -458,6 +577,7 @@ export class TursoSync {
   }
   async pullLatest({ live = new Set() } = {}) {
     doing('cloud sync: catching up at start');
+    if (this.lock) return { pulled: this.ready, reason: this.error };
     await this.flush();
     if (this.state !== 'connected' || this.status().pending) return { pulled: false, reason: this.error || 'Local changes are still uploading.' };
     const remote = await this.cloudRecords();
@@ -537,8 +657,12 @@ export class TursoSync {
     this.store.rewritten();
     this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token'));
     await this.adoptIdentity(events.rows);
-    for (const run of this.store.list('run')) if (['running', 'queued', 'waiting', 'starting', 'verifying'].includes(run.state)) this.store.put('run', run.id, { ...run, state: 'interrupted', error: 'Restored from Turso. Resume this run explicitly.' });
-    for (const item of this.store.list('interaction')) if (item.state === 'pending' && !item.parked) this.store.put('interaction', item.id, { ...item, state: 'expired' });
+    // How they stand on this computer is no news for a locked copy.
+    this.store.remote = Boolean(this.lock);
+    try {
+      for (const run of this.store.list('run')) if (['running', 'queued', 'waiting', 'starting', 'verifying'].includes(run.state)) this.store.put('run', run.id, { ...run, state: 'interrupted', error: 'Restored from Turso. Resume this run explicitly.' });
+      for (const item of this.store.list('interaction')) if (item.state === 'pending' && !item.parked) this.store.put('interaction', item.id, { ...item, state: 'expired' });
+    } finally { this.store.remote = false; }
     this.store.fresh = false; this.notify();
   }
   async adoptIdentity(events = []) {
@@ -574,20 +698,20 @@ export class TursoSync {
   async flush() {
     if (this.flushing) return this.flushing;
     if (this.closed) return null;
-    if (!this.ready) return this.status();
+    if (!this.ready || this.lock) return this.status();
     this.flushing = (async () => {
       await Promise.resolve();
       try {
         this.state = 'syncing'; const client = this.client, url = this.connection.url;
         await this.queue.drain(client, url, {
-          stop: () => Boolean(this.closed || !this.ready || client !== this.client || (this.closing && Date.now() > this.closing)),
+          stop: () => Boolean(this.closed || !this.ready || this.lock || client !== this.client || (this.closing && Date.now() > this.closing)),
           sent: rows => { if (this.state !== 'syncing') { this.state = 'syncing'; this.error = ''; this.notify(); } this.onUploaded?.(uploadedOf(rows)); },
-          slow: error => { if (this.state === 'syncing') this.fail(error); },
+          slow: error => { if (refusedAsOpen(error)) throw error; if (this.state === 'syncing') this.fail(error); },
           swept: sql => { if (/visible=0/.test(sql)) this.store.put('meta', 'cloud-hidden-swept', { at: Date.now() }); },
           redact: text => this.redact(text),
         });
-        if (this.ready) { this.state = 'connected'; this.error = ''; this.lastSyncedAt = new Date().toISOString(); }
-      } catch (error) { if (!this.closed) { if (REJECTED.test(String(error?.message || error)) && !FULL.test(String(error?.message || error))) this.keyRefused(error); else this.fail(error); } }
+        if (this.ready && !this.lock) { this.state = 'connected'; this.error = ''; this.lastSyncedAt = new Date().toISOString(); }
+      } catch (error) { if (!this.closed) { if (refusedAsOpen(error) && await this.lockUpThere().then(method => method && (this.rememberLock(method), true), () => false)) { this.ready = false; void this.open(); } else if (REJECTED.test(String(error?.message || error)) && !FULL.test(String(error?.message || error))) this.keyRefused(error); else this.fail(error); } }
       finally { this.flushing = null; if (!this.closed) this.notify(); }
       if (this.closed) return null;
       if (this.state === 'connected' && this.queue.due(this.connection.url)) this.schedule();
@@ -597,7 +721,7 @@ export class TursoSync {
   }
   async verify({ repaired = false } = {}) {
     doing('cloud sync: checking the cloud copy');
-    await this.flush();
+    await this.flush(); if (this.lock) throw new Error(this.error);
     if (this.state !== 'connected') throw new Error('Turso is offline. Pending writes are safe in the local outbox.');
     const local = this.store.db.prepare('SELECT kind,id,value FROM records ORDER BY kind,id').all().filter(row => { const value = JSON.parse(row.value); return !this.store.isPrivate(row.kind, value) && !this.theirs(row.kind, value); });
     const privateRuns = new Set(this.store.list('run').filter(run => this.store.isPrivate('run', run)).map(run => run.id));
@@ -642,7 +766,7 @@ export class TursoSync {
     clearTimeout(this.timer); clearTimeout(this.renewing); clearInterval(this.retryTimer); clearInterval(this.filesTimer); clearTimeout(this.files.soonTimer);
     const within = async (work, end) => { let timer; await Promise.race([Promise.resolve(work).catch(() => {}), new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, end - Date.now())); })]); clearTimeout(timer); };
     await within((async () => { await this.files.running?.catch(() => {}); await this.opening; if (this.ready) await this.flush(); })(), until - 1000);
-    if (this.ready && this.client) await within(this.client.execute({ sql: 'UPDATE rex_presence SET at=0 WHERE node=? AND workspace=?', args: [this.store.nodeId, this.workspace] }), until);
+    if (this.ready && this.client && !this.lock) await within(this.client.execute({ sql: 'UPDATE rex_presence SET at=0 WHERE node=? AND workspace=?', args: [this.store.nodeId, this.workspace] }), until);
     this.closed = true;
     clearInterval(this.retryTimer); clearInterval(this.spaceTimer); clearInterval(this.filesTimer);
     this.retryTimer = this.spaceTimer = this.filesTimer = null;
