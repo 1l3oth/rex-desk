@@ -41,7 +41,9 @@ import { Speaker } from './tts.js';
 import { readyLines } from '../public/voice-phrases.js';
 import { setupPrompt } from './setup-prompt.js';
 import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
-import { PhoneRelay, waitingPage, phoneOffPage } from './phone-relay.js';
+import { PhoneRelay, phoneOffPage } from './phone-relay.js';
+import { PhoneList } from './phone-list.js';
+import { doorPage, DOOR_FILES } from './phone-door.js';
 import { PeerFiles, RETRY_REASONS, dataKey, servableFile, openedInside } from './peer-files.js';
 import { handoffPrompt } from './handoff.js';
 import { cachedTaskImage, cachedTaskMedia } from './images.js';
@@ -94,7 +96,8 @@ function missingPage(response, store, key, peerFiles = null, { download = false 
 }
 // Over the phone relay the whole desk goes on every change: an agent's full instructions and a task's raw tracker copy are never shown
 // by the page, and together they were about a fifth of it (8.8 MB on a busy desk), enough to push a phone's read past its limit.
-const relaySlim = snapshot => ({ runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
+// Which phone waits, and its number, is for the window on this computer only.
+const relaySlim = snapshot => ({ phones: snapshot.phones && { ...snapshot.phones, pending: [] }, runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
 
 export const LOCAL_VOICE_WAIT_MS = 20000;
 // ffmpeg (REX_FFMPEG or PATH, not bundled) only turns Telegram voice notes (Ogg/Opus) into WAV; without it they are posted as audio.
@@ -126,7 +129,7 @@ import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
 import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { AccountDoor, DOOR_CALLS, refusal } from './account-door.js';
-import { saidNo, Signing, SIGNING_CALLS } from './signing.js';
+import { READING, saidNo, Signing, SIGNING_CALLS } from './signing.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
@@ -306,7 +309,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const accountDoor = accounts ? new AccountDoor({ keep: accounts, ...accountOptions }) : null;
   const accountOf = () => session?.account?.token ? session.account : session?.store?.cloud?.account?.saved || null;
   const flagToken = () => accountOf()?.token || '';
-  const signing = new Signing({ accountOf, ...accountOptions });
+  const signing = new Signing({ accountOf, ...accountOptions, onWaiting: () => notify(), offered: () => featureFlags.values().second_step === true });
   // "Is it you?" is answered at the computer only, so a phone is sent there and never shown the question.
   const accountNo = (response, error) => { const { status, body: told } = saidNo(error); return response.rexRemote && told.code === 'confirm_needed' ? json(response, 403, HERE_ONLY) : json(response, status, told); };
   const featureFlags = new FeatureFlags({ file: path.join(dataRoot, 'feature-flags.json'), tokenOf: flagToken, ...(flagsEveryMs ? { everyMs: flagsEveryMs, checkMs: Math.min(15000, flagsEveryMs) } : {}),
@@ -336,6 +339,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     await breathe();
     doing('open session: agents and runs');
     const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
+    // Before the cloud copy is read: only now a new computer still looks new.
+    desk.phoneList = new PhoneList(store);
     mark('agents');
     await breathe();
     doing('open session: start');
@@ -368,6 +373,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (store.config().sources.length) void desk.sources.sync().catch(error => store.event('', 'sync-error', { message: error.message }));
     }
     store.on('change', notify);
+    if (store.cloud) store.cloud.onAccount = me => void signing.heard(me.signing);
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
     session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
     if (accounts) {
@@ -705,8 +711,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!desk) return json(response, 503, { error: 'Rex Desk on this computer is locked. Sign in on it first.' });
         if (url.pathname === '/mcp') return json(response, 403, { error: 'Agents connect on this computer only.' });
         if (url.pathname === '/login.css') return serveFile(request, response, path.join(root, 'public', 'login.css'));
-        if (['/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/favicon.svg', '/offline.html'].includes(url.pathname)) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)));
-        // Relay requests are already checked there: the same account's phone comes straight in, any other phone waits for OK; a peer file ask gets only this computer's data-folder files.
+        if (['/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/favicon.svg', '/offline.html', ...DOOR_FILES].includes(url.pathname)) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)));
+        // Relay requests are already checked there: a phone on this computer's list comes in, any other waits for a yes here; a peer file ask gets only this computer's data-folder files.
         if (relayed && url.pathname === '/api/peer/file' && request.method === 'GET' && desk.phoneRelay.fromOwnDesk(request)) {
           // Only a regular file whose real path (links and junctions followed) stays in the data folders and is under the relay limit.
           const key = String(url.searchParams.get('key') || ''), found = servableFile(desk.store, key);
@@ -720,12 +726,19 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           return json(response, 503, { error: `The phone link is off on ${name || 'this computer'}. Pick another computer, or turn it on there in Settings, Devices.`, phoneOff: true });
         }
         if (relayed) {
+          if (url.pathname === '/api/phone-door' && request.method === 'GET') return json(response, 200, desk.phoneRelay.door(request));
+          if (url.pathname === '/api/phone-door' && request.method === 'POST' && request.headers['x-rex-desk'] === '1') {
+            const { action } = await body(request, 1024); if (!['stop', 'again'].includes(action)) throw new Error('Unknown action.');
+            return json(response, 200, desk.phoneRelay.door(request, action));
+          }
           const entry = desk.phoneRelay.admit(request);
           if (entry.missing) return json(response, 400, { error: 'The relay did not say which phone or account this is.' });
           if (!entry.ok) {
-            const waiting = desk.phoneRelay.pendingFor(entry.phone);
-            if (request.method === 'GET' && !url.pathname.startsWith('/api/')) { response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end(waitingPage(waiting.code)); }
-            return json(response, 403, { error: 'Approve this phone on your desk first.', approve: true, code: waiting.code });
+            const user = session.store.cloud?.account?.saved?.user, asksPage = request.method === 'GET' && !url.pathname.startsWith('/api/') && /text\/html/.test(request.headers.accept || '');
+            if (asksPage) return doorPage(response, { ...desk.phoneRelay.door(request, 'open'), person: user?.name || user?.email || session.email }, request.headers['accept-language']);
+            // An open page that hears "approve" clears itself, so not while nobody can tell whether this phone is in.
+            if (entry.held) return json(response, 503, { error: 'Rex Desk is still opening. Nothing was changed. Try again in a moment.' });
+            return json(response, 403, { error: 'Say yes to this phone on your computer first.', approve: true });
           }
         }
         if (relayed) peerSignedIn = true;
@@ -815,7 +828,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (url.pathname === '/api/phone-relay' && request.method === 'POST') {
           const input = await body(request);
           if (input.action === 'enable') return json(response, 200, desk.phoneRelay.setEnabled(input.on));
-          if (input.action === 'ask-code') return json(response, 200, desk.phoneRelay.setAskCode(input.on));
+          if (input.action === 'ask-now') return json(response, 200, desk.phoneRelay.askNow());
           if (input.action === 'approve') return json(response, 200, desk.phoneRelay.approve(input.device, input.code));
           if (input.action === 'deny') return json(response, 200, desk.phoneRelay.deny(input.device));
           if (input.action === 'forget') return json(response, 200, desk.phoneRelay.forget(input.device));
@@ -840,7 +853,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting() }), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -906,8 +919,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname.startsWith('/api/signing/')) {
         const name = url.pathname.slice(13); if (request.method !== 'POST' || !SIGNING_CALLS.has(name)) return json(response, 404, { error: 'API route not found.' });
-        if (response.rexRemote) return json(response, 403, HERE_ONLY);
-        try { return json(response, 200, await signing[name](await body(request))); } catch (error) { return accountNo(response, error); }
+        if (response.rexRemote && !READING.has(name)) return json(response, 403, HERE_ONLY);
+        // Who asks to come in, and the number, is for the window on this computer only.
+        try { const answer = await signing.run(name, await body(request)); return json(response, 200, response.rexRemote ? { ...answer, asks: [] } : answer); } catch (error) { return accountNo(response, error); }
       }
       // Sign out everywhere ends every sign-in of the account and its cloud keys; chats and files here are untouched, and the next sign-in gets a fresh backup key.
       if (url.pathname === '/api/account/sign-out-everywhere' && request.method === 'POST') {
@@ -1605,11 +1619,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/notices/push-test' && request.method === 'POST') return json(response, 200, await desk.notifier.testPush());
       if (url.pathname === '/api/notices/webpush' && request.method === 'GET') {
         const push = desk.notifier.webPush; if (!push?.token()) return json(response, 200, { signedIn: false, publicKey: '' });
-        try { return json(response, 200, { signedIn: true, publicKey: await push.key() }); } catch (error) { return json(response, 200, { signedIn: error.code !== 'signed_out', publicKey: '', error: error.message }); }
+        // A phone that signed in anew sees another mark, and saves its address again under the new sign-in.
+        const signin = desk.phoneRelay.signinOf(request), mark = signin && createHash('sha256').update(signin).digest('hex').slice(0, 16);
+        try { return json(response, 200, { signedIn: true, publicKey: await push.key(), ...(mark ? { mark } : {}) }); } catch (error) { return json(response, 200, { signedIn: error.code !== 'signed_out', publicKey: '', error: error.message }); }
       }
       if (url.pathname === '/api/notices/webpush/phone' && request.method === 'POST') {
         const input = await body(request);
-        try { return json(response, 200, await desk.notifier.webPush.savePhone({ subscription: input.subscription, name: String(input.name || 'Phone').slice(0, 60) })); }
+        try { return json(response, 200, await desk.notifier.webPush.savePhone({ subscription: input.subscription, name: String(input.name || 'Phone').slice(0, 60), signin: desk.phoneRelay.signinOf(request) })); }
         catch (error) { return json(response, 400, { error: error.message }); }
       }
       if (url.pathname === '/api/notices/webpush/phones' && request.method === 'GET') {

@@ -87,7 +87,7 @@ test('a 10.5 MB page shared on the other computer opens here with its script, st
     assert.ok(Buffer.byteLength(html) > KEEP_BYTES, 'over the carry limit, so it is streamed, not kept');
     const socketB = fakeSocket(), relayB = new PhoneRelay(deskB.desk, { socket: () => socketB, port: () => deskB.server.address().port });
     deskB.desk.phoneRelay = relayB; deskB.desk.net.token = () => 'desk-b-token';
-    relayB.save({ enabled: true, askCode: true }); relayB.start(); socketB.emit('open');
+    relayB.save({ enabled: true }); relayB.start(); socketB.emit('open');
     socketB.play(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify({ url: 'https://app.rexdesk.dev', account: ACCOUNT })));
 
     const relay = fakeRelay(new Map([[deskB.store.nodeId, socketB]]));

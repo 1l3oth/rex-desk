@@ -1,0 +1,30 @@
+@font-face{font-family:'Kantumruy Pro';font-weight:300 700;font-display:swap;src:url(/fonts/kantumruy-pro-khmer.woff2) format('woff2');unicode-range:U+1780-17FF,U+19E0-19FF,U+200C-200D,U+25CC}
+:root{color-scheme:light dark;--bg:#dfe4eb;--ink:#1c2230;--mut:#566173;--acc:#1f5fd0;--accink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#15181e;--ink:#e8ebf0;--mut:#a3adbb;--acc:#5b98ff;--accink:#0a1428}}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.5 "Kantumruy Pro",-apple-system,system-ui,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%;padding:calc(71px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px))}
+:lang(km) body{line-height:1.7}
+:lang(ko) body{word-break:keep-all}
+main{width:min(342px,100%);margin:0 auto;text-align:center;overflow-wrap:anywhere}
+.mark{display:block;margin:0 auto 26px}
+.mark text{font:700 13.5px "Kantumruy Pro",-apple-system,system-ui,"Segoe UI",sans-serif;fill:#1f56c4}
+body[data-state=waiting] .no,body[data-state=no] .waiting{display:none}
+h1{font-size:25px;line-height:1.22;letter-spacing:-.018em;font-weight:600;text-wrap:balance}
+:lang(km) h1{line-height:1.5;letter-spacing:0}
+p{margin-top:7px;padding:0 8px;color:var(--mut);text-wrap:balance}
+.number{margin-top:26px;padding:0;color:var(--ink);font-size:54px;line-height:1.1;font-weight:500;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;-webkit-user-select:none;user-select:none}
+[data-unnumbered] .number,[data-unnumbered] .same{display:none}
+.live{margin-top:12px;color:var(--ink);font-weight:500}
+.live i{display:inline-block;width:9px;height:9px;margin:0 9px 1px 0;border-radius:50%;background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 25%,transparent)}
+[data-silent] .live i{background:var(--mut);box-shadow:none}
+.more{margin-top:24px;font-size:14px}
+button{font:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.link{min-width:88px;min-height:44px;margin-top:18px;padding:0 16px;border-radius:12px;background:none;color:var(--acc);font-size:14.5px;font-weight:500}
+.main,.boot .btn{min-height:44px;margin-top:22px;padding:0 20px;border-radius:12px;background:var(--acc);color:var(--accink);font-size:14.5px;font-weight:600}
+.main:active,.link:active{opacity:.7}
+@media (max-width:340px){.number{font-size:46px}}
+/* The relay's own cover for a computer that is off comes with these class names. */
+.boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);text-align:center}
+.boot h2{font-size:20px;line-height:1.3;font-weight:600}
+.boot p{max-width:342px}

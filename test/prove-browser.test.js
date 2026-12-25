@@ -22,7 +22,7 @@ async function pressed(t, { step = false, passkeys = [], lang = 'en', viewport =
   const post = async (route, data) => { const answer = await context.request.post(app.address + route, { headers, data }); assert.equal(answer.status(), 200, `${route}: ${await answer.text()}`); };
   const known = app.accounts.byEmail(LINA);
   await post('/api/auth/door/code', { email: LINA, otp: MAIL_CODE }); await post(`/api/auth/${known ? 'login' : 'create'}`, { email: LINA, passphrase: 'correct horse battery' });
-  Object.assign(server.people.get(LINA), { step, passkeys, backup: new Set([BACKUP.replace('-', '')]) }); const session = server.session(LINA); session.fresh = false;
+  Object.assign(server.people.get(LINA), { step, code: step, passkeys, backup: new Set([BACKUP.replace('-', '')]) }); const session = server.session(LINA); session.fresh = false;
   const page = await context.newPage(); page.setDefaultTimeout(WAIT); page.on('pageerror', error => errors.push(error.message));
   await page.goto(`${app.address}/#/settings?tab=backup`); await page.locator('.st-everywhere button').click(); await page.locator('.confirm-back [data-confirm=yes]').click();
   const box = page.locator('[data-feature=prove]'); await box.waitFor();

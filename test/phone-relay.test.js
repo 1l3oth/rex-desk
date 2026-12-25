@@ -2,7 +2,6 @@ import { source } from './ui-source.js';
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { createHash } from 'node:crypto';
 import { PhoneRelay, relayProblem } from '../src/phone-relay.js';
 import { relayFrame, readRelayFrame, RELAY_OP } from '../src/phone-relay-frame.js';
 
@@ -60,63 +59,32 @@ test('the relay connection says hello with the account and plays phone requests 
   } finally { server.close(); }
 });
 
-test('a new phone gets one 6-digit code and comes in only after the person approves that code', () => {
-  const { desk, events } = fakeDesk(0), relay = new PhoneRelay(desk, { socket: () => fakeSocket() });
-  const phone = { id: 'phone-1', name: 'Pixel', account: 'user-2' };
-  assert.equal(relay.approved('phone-1', 'user-2'), false);
-  const first = relay.pendingFor(phone), again = relay.pendingFor(phone);
-  assert.match(first.code, /^\d{6}$/); assert.equal(again.code, first.code);
-  assert.equal(events.filter(([, kind]) => kind === 'phone-approval').length, 1);
-  const [waiting] = relay.view().pending, ref = waiting.id;
-  assert.notEqual(ref, 'phone-1'); assert.ok(!JSON.stringify(relay.view()).includes('phone-1')); assert.ok(!JSON.stringify(desk.store.get('phone-relay', 'main')).includes('phone-1'));
-  assert.throws(() => relay.approve('phone-1', first.code), /no longer waiting/);
-  assert.throws(() => relay.approve(ref, first.code === '000000' ? '111111' : '000000'));
-  assert.equal(relay.approved('phone-1', 'user-2'), false);
-  relay.approve(ref, first.code);
-  assert.equal(relay.approved('phone-1', 'user-2'), true); assert.equal(relay.approved(ref, 'user-2'), false);
-  assert.deepEqual(relay.view().pending, []);
-  assert.equal(relay.view().devices[0].id, ref);
-  relay.forget(ref);
-  assert.equal(relay.approved('phone-1', 'user-2'), false);
-});
+const asPhone = (relay, id, account) => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': id, ...(account ? { 'x-rex-relay-account': account } : {}) } });
 
-test('an approval from before accounts were kept lets the phone in under no account: it pairs again', () => {
-  const { desk } = fakeDesk(0), relay = new PhoneRelay(desk, { socket: () => fakeSocket() });
-  const key = createHash('sha256').update('rex-phone:old-phone').digest('hex');
-  relay.save({ devices: [{ key, ref: key.slice(0, 20), name: 'Old phone', at: '2026-11-01T00:00:00.000Z' }] });
-  const as = account => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': 'old-phone', ...(account ? { 'x-rex-relay-account': account } : {}) } });
-  for (const account of ['user-1', 'user-2']) {
-    assert.equal(relay.approved('old-phone', account), false, `no stored account: not accepted under ${account}`);
-    assert.equal(relay.admit(as(account)).ok, false);
-  }
-  assert.equal(relay.approved('old-phone'), false); assert.equal(relay.admit(as('')).missing, true, 'no account from the relay: no code can let it in');
-  const waiting = relay.pendingFor({ ...relay.admit(as('user-2')).phone }); relay.approve(waiting.ref, waiting.code);
-  assert.equal(relay.admit(as('user-2')).ok, true); assert.equal(relay.admit(as('user-1')).ok, false);
-  assert.equal(relay.settings().devices.length, 1, 'the new approval replaces the old one');
-});
-
-test('a waiting code belongs to the phone id and its account: the same id under another account gets its own code', () => {
+test('a waiting number belongs to the phone id and its account: the same id under another account gets its own number', () => {
   const { desk } = fakeDesk(0), relay = new PhoneRelay(desk, { socket: () => fakeSocket() });
   const mine = relay.pendingFor({ id: 'phone-1', name: 'Pixel', account: 'user-2' });
   const copied = relay.pendingFor({ id: 'phone-1', name: 'Pixel', account: 'user-3' });
   assert.notEqual(copied.ref, mine.ref); assert.equal(relay.pendingFor({ id: 'phone-1', name: 'Pixel', account: 'user-2' }).ref, mine.ref, 'same id and account: same wait');
-  assert.equal(relay.view().pending.length, 2);
+  assert.equal(relay.view().pending.length, 2); assert.ok(!JSON.stringify(relay.view()).includes('phone-1'));
   relay.approve(mine.ref, mine.code);
-  assert.equal(relay.approved('phone-1', 'user-2'), true); assert.equal(relay.approved('phone-1', 'user-3'), false);
-  assert.deepEqual(relay.view().pending.map(item => item.id), [copied.ref], 'the other account still waits for its own code');
+  assert.equal(relay.admit(asPhone(relay, 'phone-1', 'user-2')).ok, true); assert.equal(relay.admit(asPhone(relay, 'phone-1', 'user-3')).ok, false);
+  assert.equal(relay.admit(asPhone(relay, 'phone-1', '')).missing, true, 'the relay names no account: nobody comes in');
+  assert.deepEqual(relay.view().pending.map(item => item.id), [copied.ref], 'the other account still waits for its own answer');
   assert.throws(() => relay.approve(copied.ref, mine.code === copied.code ? String((Number(mine.code) + 1) % 1000000).padStart(6, '0') : mine.code), /no longer waiting/);
 });
 
 test('removing a phone ends its open requests at once', () => {
   const { desk } = fakeDesk(1), socket = fakeSocket(), relay = new PhoneRelay(desk, { socket: () => socket });
-  relay.pendingFor({ id: 'phone-1', name: 'Pixel' }); const { id: ref, code } = relay.view().pending[0]; relay.approve(ref, code);
+  const { ref, code, key } = relay.pendingFor({ id: 'phone-1', name: 'Pixel', account: 'user-2' }); relay.approve(ref, code);
   relay.setEnabled(true); socket.emit('open');
   const destroyed = [];
-  relay.streams.set(5, { key: relay.settings().devices[0].key, request: { destroy: () => destroyed.push(5) } });
+  relay.streams.set(5, { key, request: { destroy: () => destroyed.push(5) } });
   relay.streams.set(6, { key: 'other', request: { destroy: () => destroyed.push(6) } });
   relay.forget(ref);
   assert.deepEqual(destroyed, [5]); assert.ok(relay.streams.has(6)); assert.ok(!relay.streams.has(5));
   assert.ok(socket.sent.some(frame => frame.op === RELAY_OP.ABORT && frame.streamId === 5));
+  assert.equal(relay.admit(asPhone(relay, 'phone-1', 'user-2')).ok, false);
   relay.stop();
 });
 
@@ -153,44 +121,19 @@ test('a failed relay connect says why: not signed in, plan, server unreachable, 
   assert.match(page, /problem\?\.reason === 'unreachable'/, 'the status line shows the reason');
 });
 
-test('a phone signed in to the desk\'s own account comes in with no code; another account or a forged header still needs it', () => {
-  const { desk } = fakeDesk(1), socket = fakeSocket(), relay = new PhoneRelay(desk, { socket: () => socket });
-  relay.setEnabled(true);
-  const ask = account => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': 'new-phone', ...(account ? { 'x-rex-relay-account': account } : {}) } });
-  assert.equal(relay.sameAccount(ask('user-1')), false, 'no WELCOME yet: the desk does not know its account');
-  socket.emit('message', { data: relayFrame(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify({ url: 'https://web.rexdesk.app', account: 'user-1' }))) });
-  assert.equal(relay.sameAccount(ask('user-1')), true, 'same account: straight in');
-  assert.equal(relay.sameAccount(ask('user-2')), false, 'another account needs the code');
-  assert.equal(relay.sameAccount(ask('')), false, 'an older relay that sends no account needs the code');
-  assert.equal(relay.sameAccount({ headers: { 'x-rex-relay': 'forged', 'x-rex-relay-account': 'user-1' } }), false, 'only requests the relay played count');
-  relay.save({ askCode: true }); assert.equal(relay.sameAccount(ask('user-1')), false, 'the person can still ask for the code');
-  relay.save({ askCode: false });
-  assert.deepEqual(relay.admit({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-account': 'user-1' } }), { ok: true }, 'same account with no phone id');
-  assert.equal(relay.admit({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-account': 'user-2' } }).missing, true, 'another account still needs a phone id');
-  const waiting = relay.pendingFor({ id: 'their-phone', name: 'Pixel', account: 'user-2' }); relay.approve(waiting.ref, waiting.code);
-  const as = account => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': 'their-phone', ...(account ? { 'x-rex-relay-account': account } : {}) } });
-  assert.equal(relay.admit(as('user-2')).ok, true, 'approved phone, same account as when approved');
-  assert.equal(relay.admit(as('user-3')).ok, false, 'the copied id under another account');
-  assert.equal(relay.admit(as('')).ok, false, 'the copied id with no account');
-  assert.equal(relay.setAskCode(true).askCode, true); assert.equal(relay.admit({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-account': 'user-1' } }).ok, false, 'askCode on: the same account needs the code too');
-  assert.equal(relay.setAskCode(false).askCode, false, 'off again');
-  socket.emit('close', { code: 1006 }); relay.stop();
-  assert.equal(relay.account, '', 'a closed connection forgets the account');
-});
-
-test('the desk copies the relay\'s account into the request and drops one the phone sent', async () => {
-  const server = http.createServer((request, response) => { response.end(JSON.stringify({ account: request.headers['x-rex-relay-account'] || '' })); });
+test('the desk copies the relay\'s account and sign-in into the request and drops what the phone sent', async () => {
+  const server = http.createServer(({ headers }, response) => { response.end(JSON.stringify({ account: headers['x-rex-relay-account'] || '', signin: headers['x-rex-relay-signin'] || '', place: decodeURIComponent(headers['x-rex-relay-place'] || '') })); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const { desk } = fakeDesk(server.address().port), socket = fakeSocket(), relay = new PhoneRelay(desk, { socket: () => socket });
     relay.setEnabled(true);
     const body = async (streamId, meta) => {
-      socket.play(RELAY_OP.REQ, streamId, Buffer.from(JSON.stringify({ method: 'GET', path: '/x', end: true, device: { id: 'p1' }, headers: { 'x-rex-relay-account': 'user-1' }, ...meta })));
+      socket.play(RELAY_OP.REQ, streamId, Buffer.from(JSON.stringify({ method: 'GET', path: '/x', end: true, device: { id: 'p1' }, headers: { 'x-rex-relay-account': 'user-1', 'x-rex-relay-signin': 'fake', 'x-rex-relay-place': 'Elsewhere' }, ...meta })));
       for (let i = 0; i < 50 && !socket.sent.some(frame => frame.op === RELAY_OP.RES_BODY && frame.streamId === streamId && frame.payload.length); i++) await new Promise(resolve => setTimeout(resolve, 20));
-      return JSON.parse(socket.sent.find(frame => frame.op === RELAY_OP.RES_BODY && frame.streamId === streamId && frame.payload.length).payload.toString()).account;
+      return JSON.parse(socket.sent.find(frame => frame.op === RELAY_OP.RES_BODY && frame.streamId === streamId && frame.payload.length).payload.toString());
     };
-    assert.equal(await body(1, {}), '', 'a header the phone set itself is not passed on');
-    assert.equal(await body(3, { account: { id: 'user-1' } }), 'user-1', 'the relay\'s account is');
+    assert.deepEqual(await body(1, {}), { account: '', signin: '', place: '' }, 'a header the phone set itself is not passed on');
+    assert.deepEqual(await body(3, { account: { id: 'user-1' }, device: { id: 'p1', signin: 'session-1', place: 'Seoul, KR' } }), { account: 'user-1', signin: 'session-1', place: 'Seoul, KR' }, 'what the relay says is');
     relay.stop();
   } finally { server.close(); }
 });

@@ -1,0 +1,20 @@
+/* A new phone asks to come in (components/phone-door.tsx). Over every other layer: it waits for one press. */
+.pd-back.pd-back { z-index: 70; }
+.pd { box-sizing: border-box; width: min(430px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); overflow-y: auto; padding: 24px 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--solid, var(--panel)); color: var(--ink); text-align: center; overflow-wrap: anywhere; font-size: 15px; line-height: 1.5; }
+/* A narrow window: along the bottom edge, like every other box there. */
+@media (max-width: 760px) { .pd { width: 100%; max-height: 92dvh; padding-bottom: calc(24px + env(safe-area-inset-bottom)); border: 0; border-radius: 16px 16px 0 0; } }
+.pd:focus-visible { outline: 1px solid var(--ctl-line); outline-offset: -1px; }
+.pd small { display: block; color: var(--muted); font-size: 13px; }
+.pd h2 { margin: 12px 0 4px; font-size: 23px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.pd p { margin: 0; color: var(--muted); text-wrap: balance; }
+.pd .pd-number, .yd-code, .dv-code { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd .pd-number { margin: 16px 0 4px; color: var(--ink); font-size: 46px; line-height: 1.1; }
+.pd-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 20px 0 14px; }
+.pd-acts .ctl { height: 42px; padding: 0 20px; border-radius: 12px; font-size: 14.5px; font-weight: 600; }
+.pd-acts .ctl:not(.main) { background: none; box-shadow: inset 0 0 0 1px var(--ctl-line); font-weight: 500; }
+.pd-acts .ctl:not(.main):hover { background: var(--ctl-fill); }
+.pd-acts .ctl[aria-disabled=true] { opacity: .45; }
+.pd .pd-foot { font-size: 13.5px; }
+.pd .pd-wrong { color: var(--bad); font-size: 13.5px; }
+:root:lang(km) .pd h2 { line-height: 1.5; }
+:root:lang(ko) .pd { word-break: keep-all; }

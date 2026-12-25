@@ -653,6 +653,7 @@ export class TursoSync {
     this.spaceAt = now;
     try {
       const me = await accountMe(this.account.saved.token, this.account);
+      this.onAccount?.(me);
       this.space = me.space ? { ...me.space, plan: me.plan, at: new Date(now).toISOString() } : null;
       const files = this.space?.files || {}, share = files.limit ? files.used / files.limit : 0;
       const level = share >= 0.95 ? 95 : share >= 0.8 ? 80 : 0, before = this.store.get('meta', 'cloud-space-level')?.level || 0;

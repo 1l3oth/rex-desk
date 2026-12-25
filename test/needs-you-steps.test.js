@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skip, at, agents, desk, open, sendNow, settle, asks, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, two, tile, LANGS, SIZES, speak, place } from './tasks-page.js';
+import { skip, at, agents, desk, open, sendNow, settle, asks, aside, bring, oneAsk, write, answerOf, type, press, attach, uploads, quietly, two, tile, LANGS, SIZES, speak, place } from './tasks-page.js';
 
 test('Needs you: words typed on an early step of an approval have a Next button, on a computer and at phone size, in every language', { skip }, async t => {
   const request = { requestedSchema: { properties: { version: { type: 'string', title: 'Which version?' }, where: { type: 'string', title: 'Where?', options: [{ label: 'Site' }, { label: 'Shop' }] } }, required: ['version', 'where'] } };
@@ -131,7 +131,7 @@ test('Needs you: the number beside it in the sidebar and on the phone tab is the
     phones: { pending: [{ id: 'p1', name: 'Pixel 10', code: '654321', createdAt: at(5) }] }, mcpExpired: [{ id: 'm1', name: 'slack', label: 'Slack', at: at(6) }], telegramInbox: [{ id: 'g1', chatName: 'Chat', text: 'Hello there', at: at(7), runId: 'r1', agentId: 'a1' }] });
   const { page } = await open(t, { state, hash: '/inbox' });
   const numbers = () => page.evaluate(() => [...document.querySelectorAll('.place > b, .tb-badge')].filter(node => `${node.parentElement.ariaLabel} ${node.parentElement.textContent}`.includes('Needs you')).map(node => node.textContent));
-  await asks(page, 'Ask q1?'); await settle(page);
+  await asks(page, 'Ask q1?'); await aside(page); await settle(page);
   assert.equal(await page.locator('.yd-count > button').innerText(), '6 in line'); assert.deepEqual(await numbers(), ['6', '6']);
   await press(page, /No, not now/); await asks(page, 'Ask q2?'); await page.locator('.yd-undo button').waitFor();
   assert.equal(await page.locator('.yd-count > button').innerText(), '5 in line'); assert.deepEqual(await numbers(), ['5', '5'], 'without the answer that waits for Undo');
