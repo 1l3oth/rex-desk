@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { Storage } from '../src/storage.js';
 import { cloudKey, idKey, openEntry, openRecord } from '../src/cloud-lock.js';
-import { deleteLocked, lockCopy, nameUpThere, writeLocked } from './locked-cloud.js';
+import { deleteLocked, lockCopy, nameUpThere } from './locked-cloud.js';
 import { KEY, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 const HOUR = 3600000, KINDS = ['specialist', 'task', 'pin', 'memnote', 'notice', 'config', 'room', 'roommsg', 'babysit', 'schedmsg', 'artifact', 'run'];
