@@ -1,7 +1,10 @@
 // A stand-in for the Rex Desk account server while someone signs in: first proof, second step, trust, ask, three days.
 import { createHash, randomBytes } from 'node:crypto';
+import { APP_CODE, askFirst, OWN_CODE, SECRET, settingsCall } from './fake-signing.js';
 
-export const API = 'https://accounts.test', MAIL_CODE = '246810', APP_CODE = '135790', OWN_CODE = '417093', BACKUP = 'ABCD-EFGH', PASSWORD = 'an account password';
+export { APP_CODE, OWN_CODE, SECRET };
+
+export const API = 'https://accounts.test', MAIL_CODE = '246810', BACKUP = 'ABCD-EFGH', PASSWORD = 'an account password';
 const DAY = 86400000;
 
 export function fakeDoor() {
@@ -10,7 +13,7 @@ export function fakeDoor() {
   const reply = (status, data) => ({ status, ok: status >= 200 && status < 300, json: async () => data });
   const no = (status, code, extra = {}) => reply(status, { error: { code, message: `server says ${code}`, ...extra } });
   door.person = (email, { step = false, computer = false, name = 'Lina', password = PASSWORD } = {}) => {
-    const person = { id: `u-${email}`, email, name, image: null, step, computer, password, passkeys: [], notMine: false, backup: new Set([BACKUP.replace('-', '')]), left: 5, retryAfter: 0, spent: 0 };
+    const person = { id: `u-${email}`, email, name, image: null, step, code: step, computer, password, passkeys: [], accounts: [], devices: [], trusted: [], atStep: [], asks: [], waits: [], undo: null, offered: { step: true, passkey: true }, madeAt: '2026-12-20T09:00:00.000Z', notMine: false, backup: new Set([BACKUP.replace('-', '')]), left: 5, retryAfter: 0, spent: 0 };
     people.set(email, person); return person;
   };
   const open = (person, headers, { whole } = {}) => {
@@ -77,23 +80,10 @@ export function fakeDoor() {
     if (route === 'POST /signin/step/lost') { session.wait ||= { since: door.now(), until: door.now() + 3 * DAY }; return reply(200, { wait: state(session).wait }); }
     if (route === 'POST /signin/step/lost/stop') { session.wait = null; return reply(200, { stopped: true }); }
     if (!session.whole) return no(401, 'step_needed');
-    if (route === 'GET /v1/me') return reply(200, { user: { id: person.id, email: person.email }, plan: 'free', sync: { on: Boolean(person.sync) } });
-    // Settings. Whoever signed in or showed who they are a moment ago is not asked again.
-    const ways = [person.passkeys.length && 'passkey', person.step && 'code', person.step && person.backup.size && 'backup', !person.step && 'email'].filter(Boolean);
-    const shown = () => { session.fresh = true; return reply(200, { ok: true, for: 600 }); };
-    if (route === 'GET /v1/signing') return reply(200, { offered: { step: true, passkey: true }, on: person.step, code: person.step, backupLeft: person.step ? person.backup.size : 0, passkeys: person.passkeys, confirmed: session.fresh });
-    if (route === 'POST /v1/signing/confirm/mail') { if (person.step) return no(409, 'not_now'); if (person.retryAfter) return no(429, 'wait', { retryAfter: person.retryAfter }); session.mailed = (session.mailed || 0) + 1; return reply(200, { ok: true }); }
-    if (route === 'POST /v1/signing/confirm') {
-      if (body.handed !== undefined) {
-        const found = handed.get(body.handed); handed.delete(body.handed);
-        return found?.email === person.email && createHash('sha256').update(body.verifier).digest('base64url') === found.challenge ? shown() : no(400, 'wrong');
-      }
-      const backup = String(body.backup ?? '').toUpperCase().replace(/[\s-]/g, '');
-      if (body.mail !== undefined ? !person.step && session.mailed && body.mail === OWN_CODE : person.step && (body.code === APP_CODE || person.backup.delete(backup))) return shown();
-      return no(400, 'wrong', { left: --person.left });
-    }
+    if (route === 'GET /v1/me') return reply(200, { user: { id: person.id, email: person.email }, plan: 'free', sync: { on: Boolean(person.sync) }, signing: person.counts || { on: person.step, asks: 0, waits: 0, atStep: 0 } });
+    if (/^\w+ \/v1\/signing(\/|$)/.test(route)) return settingsCall({ person, session, sessions, handed, route, body, reply, no });
     if (route === 'POST /v1/sessions/revoke-all') {
-      if ((person.step || door.careful) && !session.fresh) return no(403, 'confirm_needed', { by: ways });
+      const first = person.step || door.careful ? askFirst(person, session, no) : null; if (first) return first;
       for (const [token, item] of sessions) if (item.email === person.email) sessions.delete(token);
       return reply(200, { ok: true });
     }
