@@ -102,8 +102,8 @@ export function pretendAccount() {
 }
 
 // A computer of the desk, signed in to the pretend account. Closing it in the middle and opening it again on the same folder is a restart.
-export async function deskAt(t, account, name, { directory = temporary('switch'), session = account.signIn(name), offers = true, key = KEY, open = true, locking = {} } = {}) {
-  writeFileSync(path.join(directory, 'workspace.id'), WORKSPACE); const store = new Store(directory, { key, auth }); store.cloud.closed = true;
+export async function deskAt(t, account, name, { directory = temporary('switch'), session = account.signIn(name), offers = true, key = KEY, workspace = WORKSPACE, open = true, locking = {}, after = shut => t.after(shut) } = {}) {
+  writeFileSync(path.join(directory, 'workspace.id'), workspace); const store = new Store(directory, { key, auth }); store.cloud.closed = true;
   const who = { name, down: false, hook: null }, lines = [], said = [], calls = account.calls(session);
   const cloud = new TursoSync(store, { clientFactory: account.clientFactory(who), retryMs: 3600000, queue: { log: line => lines.push(line) }, accountFetcher: async () => { throw new Error('no network in a test'); }, locking: { now: () => account.now, ...locking } }); store.cloud = cloud;
   for (const [call, does] of Object.entries(calls)) cloud.account[call] = async (...given) => { if (who.down) throw new Error('fetch failed'); return does.apply(calls, given); };
@@ -113,7 +113,7 @@ export async function deskAt(t, account, name, { directory = temporary('switch')
     if (!cloud.enabled) { const place = account.where(); cloud.account.save({ token: `token-${session.id}`, user: { id: 'u-1' } }, { url: place.url }); await cloud.connect({ url: place.url, authToken: place.authToken }); } else await cloud.open();
     await cloud.switcher.going;
   }
-  let shut = false; const close = async () => { if (shut) return; shut = true; await cloud.close(); store.close(); }; t.after(close);
+  let shut = false; const close = async () => { if (shut) return; shut = true; await cloud.close(); store.close(); }; after(close);
   const one = { name, store, cloud, switcher: cloud.switcher, peers, lines, said, who, session, directory, close,
     // What its timer does every half minute.
     async tick() { await this.beat(); await cloud.switcher.going; await cloud.retry(); await cloud.switcher.turn(); await cloud.opening; await cloud.flushing; },
@@ -121,7 +121,7 @@ export async function deskAt(t, account, name, { directory = temporary('switch')
     async pull() { const rows = await cloud.pullShared(''); await peers.applyAll(rows, { cloud: true }); cloud.tookIn(rows); },
     // Gone at once: nothing is said or sent any more, and the files stay as they are.
     async die() { who.down = true; cloud.closing = 1; cloud.closed = true; clearInterval(cloud.retryTimer); clearInterval(cloud.spaceTimer); clearInterval(cloud.filesTimer); clearTimeout(cloud.timer); await cloud.switcher.going; shut = true; store.close(); },
-    again: more => deskAt(t, account, name, { directory, session, offers, key, locking, ...more }) };
+    again: more => deskAt(t, account, name, { directory, session, offers, key, workspace, locking, after, ...more }) };
   return one;
 }
 // The person turns it on: looks, saves the key, types its end.
