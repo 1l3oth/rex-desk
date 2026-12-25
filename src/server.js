@@ -558,16 +558,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // After "Start with an empty desk" in front of a locked copy the new one gets its lock before anything else.
   const lockFirst = () => Boolean(session?.store.get('meta', 'lock-first')) && !session.store.cloud?.lock && !['no-plan', 'other-desk'].includes(session.store.get('meta', 'account-join')?.state) && featureFlags.values().copy_lock !== false;
   // A desk that is still on its way from the cloud is not open yet, whoever is signed in.
-  const waiting = () => session?.store.cloud?.waiting || null;
+  const waiting = () => session?.store.cloud?.waiting || null, whose = () => { const { name = '', email = session.email } = accounts?.find(session.id) || {}; return { name, email }; };
   async function handleAuth(request, response, url, peerSignedIn = false) {
     if (url.pathname === '/api/auth' && request.method === 'GET') {
       if (session && accounts && session.staySignedIn && !signedIn(request) && (holdsWindowKey(request) || peerSignedIn)) {
         response.setHeader('Set-Cookie', sessionCookie(session.cookie));
-        if (waiting()) return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: null, waiting: waiting() });
+        if (waiting()) return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: null, waiting: waiting(), who: whose() });
         return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: { id: session.id, email: session.email, role: role(), staySignedIn: true, cloud: session.cloud } });
       }
       const waits = signedIn(request) ? waiting() : null;
-      return json(response, 200, { mode: accounts ? 'accounts' : 'single', workspaces: accounts?.summary() || [], ...(waits ? { waiting: waits } : {}), current: signedIn(request) && !waits ? { id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud } : null, occupied: Boolean(session && !signedIn(request)) && session?.email,
+      return json(response, 200, { mode: accounts ? 'accounts' : 'single', workspaces: accounts?.summary() || [], ...(waits ? { waiting: waits, who: whose() } : {}), current: signedIn(request) && !waits ? { id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud } : null, occupied: Boolean(session && !signedIn(request)) && session?.email,
         ...(signedIn(request) && !peerSignedIn && joins.knocked ? { join: true } : {}), requireAccount: Boolean(accounts && requireAccount), account: accountFound ? accountView() : null, half: Boolean(accountDoor?.half) });
     }
     if (!accounts) return json(response, 400, { error: 'This Rex Desk opens a single data folder without accounts.' });
@@ -580,7 +580,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (input.staySignedIn && !session.staySignedIn) session.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
       } else { await closeSession(); await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
     };
-    const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); const waits = waiting(); return json(response, 200, waits ? { current: null, waiting: waits } : { current: describe() }); };
+    const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); const waits = waiting(); return json(response, 200, waits ? { current: null, waiting: waits, who: whose() } : { current: describe() }); };
     const slow = async error => { await new Promise(resolve => setTimeout(resolve, 700)); throw error; };
     // Only when the account service cannot be reached does an existing workspace open with its passphrase alone.
     const doorCall = url.pathname.startsWith('/api/auth/door/') ? url.pathname.slice(15) : '';

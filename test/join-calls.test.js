@@ -41,7 +41,7 @@ test('no key and no word of the desk is in an answer or stands open in the folde
 
 test('nobody works in the desk before it has arrived, and it comes although the app stops in between', async t => {
   const at = await newComputer(t); await at.signIn(); await at.join('key', { key: at.key }); at.who.hook = (when, [sql]) => { if (/FROM rex_(events|chat)/.test(sql)) throw new Error('fetch failed'); };
-  const { waiting, current } = await at.join('open', { passphrase: OWN, staySignedIn: true }); assert.equal(current, null); assert.equal(waiting.line, 'Bringing your desk.');
+  const { waiting, current, who } = await at.join('open', { passphrase: OWN, staySignedIn: true }); assert.equal(current, null); assert.deepEqual([who, (await at.auth()).who], [{ name: 'Lina', email: LINA }, { name: 'Lina', email: LINA }]); assert.equal(waiting.line, 'Bringing your desk.');
   const blocked = await at.page('/api/state'); assert.equal(blocked.status, 401); assert.equal(blocked.body.waiting.line, 'Bringing your desk.'); await at.restart(); assert.ok(existsSync(path.join(folderOf(at), 'turso.restore-pending')));
   assert.equal((await at.signIn()).workspace, 'here'); const again = (await at.post('login', { email: LINA, passphrase: OWN })).body; assert.equal(again.current, null); assert.equal(again.waiting.line, 'Bringing your desk.');
   at.who.hook = null; await at.app.store.cloud.retry(); await at.arrived(); assert.equal(at.app.store.get('task', 'local:3').title, `Task 3 ${MARKER}`);
@@ -65,6 +65,7 @@ test('no computer and no key: the locked copy goes only after "Is it you?", and 
   who.down = true; assert.equal((await at.post('join/empty')).body.code, 'unreached'); who.down = false; assert.equal((await at.join('empty')).workspace, 'new'); assert.ok(!account.dbs.has(old)); assert.equal((await at.join('look')).code, 'signed_out', 'there is nothing to come into any more');
   assert.equal((await at.post('create', { email: LINA, passphrase: OWN })).body.current.email, LINA); const { store } = at.app; assert.ok(!store.key.equals(KEY)); assert.notEqual(store.cloud.workspace, WORKSPACE);
   await until(() => store.cloud.ready && store.cloud.offersLock(), 'the new copy is there'); assert.equal((await at.page('/api/state')).body.lockFirst, true); const call = (name, data = {}) => at.page(`/api/lock/${name}`, { method: 'POST', data });
+  assert.deepEqual((await at.page('/api/signing/who', { method: 'POST', data: {} })).body, { ok: true }, 'who was asked at the door is not asked again');
   const { body: look } = await call('setup'); assert.equal(look.ready, true, JSON.stringify(look)); assert.equal(look.computers.length >= 1, true); const { body: done } = await call('confirm', { typed: look.key.slice(-4) }); assert.equal(done.ok, true, JSON.stringify(done));
   assert.equal((await at.page('/api/state')).body.lockFirst, undefined); await until(() => store.cloud.lock === 1 && !store.cloud.shut, 'the new copy is locked'); assert.equal(account.row.locked, true);
   // Home PC still has the old desk, and nothing of it goes up or away.

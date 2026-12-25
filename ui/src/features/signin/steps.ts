@@ -7,7 +7,7 @@ export interface Door { state: 'out' | 'step' | 'in'; user?: { email?: string; n
 // A desk behind a locked cloud copy (src/cloud-join.js). desk: this computer has the desk and only lacks the key of the copy.
 export interface Join { step: 'ask' | 'same' | 'no' | 'in' | 'many' | 'open' | 'out' | 'done'; number?: string; by?: string; others?: string[]; busy?: boolean; said?: 'stopped' | 'broken'; offline?: boolean; desk?: boolean; until?: number }
 // A desk that is still on its way from the cloud copy (src/turso.js waiting).
-export interface Coming { is?: '' | 'key' | 'locking' | 'offline' | 'update' | 'trouble'; by?: string; why?: string }
+export interface Coming { is?: '' | 'key' | 'locking' | 'offline' | 'update' | 'trouble'; by?: string; why?: string; who?: { name?: string; email?: string } }
 export type View = '' | 'first' | 'who' | 'mail' | 'forgot' | 'code' | 'backup' | 'lost' | 'ask' | 'sent' | 'mykey' | 'nokey' | 'blank' | 'prove';
 export type Screen = 'first' | 'who' | 'back' | 'again' | 'mail' | 'browser' | 'unreached' | 'offline' | 'nonet' | 'code' | 'backup' | 'key' | 'ask' | 'denied' | 'lost' | 'sent' | 'wait3' | 'many' | 'forgot' | 'new' | 'claim' | 'cloud' | 'locked' | 'pressed' | 'refused' | 'mykey' | 'nokey' | 'blank' | 'prove' | 'coming';
 // "Is it you?" before the locked copy is deleted: the ways the account has, the one on the screen, and the browser page of a passkey.
@@ -67,8 +67,8 @@ export const doorOf = (answer: Door, now: number): Door => ({ ...answer, retryAt
 export const firstDesk = (desks: Desk[], occupied = '') => (desks.find(item => item.email === occupied && !item.aside) || desks.find(item => !item.aside))?.email || '';
 // The letter on the logo's fourth square: of the person who is in, or who has a desk on this computer. A half sign-in gives none, since that would tell that the account exists.
 const STRANGER = new Set<Screen>(['first', 'who', 'mail', 'browser', 'nonet', 'unreached']);
-export function letterOf(screen: Screen, { account, desk, door }: { account?: Account | null; desk?: Desk | null; door?: Door }) {
-  const who = STRANGER.has(screen) ? null : account || (door?.state === 'step' && door.user?.email !== desk?.email ? null : desk);
+export function letterOf(screen: Screen, { account, desk, door, coming }: { account?: Account | null; desk?: Desk | null; door?: Door; coming?: Coming | null }) {
+  const who = STRANGER.has(screen) ? null : account || coming?.who || (door?.state === 'step' && door.user?.email !== desk?.email ? null : desk);
   return [...(who?.name || who?.email || '').trim()][0]?.toUpperCase() || '';
 }
 // Rounded up, so the last try is never offered too early.

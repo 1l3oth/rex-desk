@@ -6,7 +6,7 @@ import type { Does, Kind, Shown } from './screens';
 import { brandOf } from './parts';
 import { atLock, doorOf, firstDesk, screenOf, type Account, type Coming, type Desk, type Door, type Facts, type Join, type Prove, type Screen, type View, type Way } from './steps';
 
-export interface Auth { workspaces?: Desk[]; occupied?: string | false; requireAccount?: boolean; account?: Account | null; half?: boolean; door?: Door | null; unreached?: string; join?: boolean; waiting?: Coming | null }
+export interface Auth { workspaces?: Desk[]; occupied?: string | false; requireAccount?: boolean; account?: Account | null; half?: boolean; door?: Door | null; unreached?: string; join?: boolean; waiting?: Coming | null; who?: Coming['who'] }
 type Whole = Account & { found?: boolean; state?: string };
 interface State {
   picked: string; view: View; account: Account | null; door: Door; ended: boolean; empty: string; browser: boolean; way: string; authUrl: string; unreached: string;
@@ -25,7 +25,7 @@ const gone = () => new Promise<never>(() => {});
 // Everything the sign-in page knows and does. What it shows is decided by steps.ts and drawn by screens.tsx.
 export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: Does } {
   const all = auth.workspaces || [], desks = all.filter(item => item.claimed && !item.aside), occupied = auth.occupied || '';
-  const [s, setS] = useState<State>(() => ({ picked: auth.account ? '' : firstDesk(desks, occupied), view: '', account: auth.account || null, door: auth.door ? doorOf(auth.door, Date.now()) : OUT, ended: false, empty: '', browser: false, way: '', authUrl: '', unreached: auth.unreached || '', pause: null, email: '', trust: false, ways: {}, busy: false, restoring: false, bad: '', note: firstNote, join: null, coming: auth.waiting || null, knocked: Boolean(auth.join), prove: null }));
+  const [s, setS] = useState<State>(() => ({ picked: auth.account ? '' : firstDesk(desks, occupied), view: '', account: auth.account || null, door: auth.door ? doorOf(auth.door, Date.now()) : OUT, ended: false, empty: '', browser: false, way: '', authUrl: '', unreached: auth.unreached || '', pause: null, email: '', trust: false, ways: {}, busy: false, restoring: false, bad: '', note: firstNote, join: null, coming: auth.waiting ? { ...auth.waiting, who: auth.who } : null, knocked: Boolean(auth.join), prove: null }));
   const { walkIn } = useRoom(), [offline, setOffline] = useState(() => !navigator.onLine), [now, setNow] = useState(Date.now);
   const live = useRef(s); live.current = s;
   // The look that is on its way: one at a time, and once a button overtook it its answer no longer counts.
@@ -60,15 +60,15 @@ export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: 
   };
   const inside = () => { walkIn(); location.href = '/'; return gone(); };
   const enter = async (kind: Kind, data: Record<string, unknown>): Promise<Partial<State>> => {
-    const { waiting } = await post<{ waiting?: Coming }>(kind === 'join' ? 'join/open' : kind, data); kept.current = null;
-    return waiting ? { coming: waiting, join: null, account: null, view: '' } : inside();
+    const { waiting, who } = await post<{ waiting?: Coming; who?: Coming['who'] }>(kind === 'join' ? 'join/open' : kind, data); kept.current = null;
+    return waiting ? { coming: { ...waiting, who }, join: null, account: null, view: '' } : inside();
   };
   // Is the desk there? It is open, still on its way, or somebody closed it from another window.
   const arriving = async (): Promise<Partial<State>> => {
     const found = await fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()) as Auth & { current?: unknown };
     if (found.current) return inside();
     if (!found.waiting) { location.reload(); return gone(); }
-    return { coming: found.waiting, join: null, ...(live.current.coming?.is === found.waiting.is ? {} : { view: '' }) };
+    return { coming: { ...found.waiting, who: found.who }, join: null, ...(live.current.coming?.is === found.waiting.is ? {} : { view: '' }) };
   };
   const signOut = async (note: string) => { try { sessionStorage.setItem('rex-signout-note', note); } catch { /* the page then says nothing */ } await post('logout').catch(() => {}); location.reload(); return gone(); };
   // The sign-in in front of the lock ended.

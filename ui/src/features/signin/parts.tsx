@@ -9,6 +9,7 @@ const LINES = {
   mail: 'M5 5.500h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7.500l8 5.500 8-5.500',
   list: 'M5 6h14M5 12h14M5 18h9',
   computer: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4',
+  warn: 'M12 4 2.500 20h19zM12 10v4M12 17v.01',
   clock: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM12 7.500V12l3 2',
   globe: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM3.500 12h17M12 3.500c2.600 2.500 3.800 5.300 3.800 8.500s-1.200 6-3.800 8.500c-2.600-2.500-3.800-5.300-3.800-8.500s1.200-6 3.800-8.500z',
 };
@@ -19,6 +20,7 @@ export const brandOf = (way = '') => way === 'google' || way === 'github' ? BRAN
 
 export const Act = ({ children }: { children: ReactNode }) => <div className="signin-act">{children}</div>;
 export const Links = ({ children }: { children: ReactNode }) => <div className="signin-links">{children}</div>;
+export const Warn = ({ children }: { children: ReactNode }) => <p className="signin-warn"><Line name="warn" size={20} /><span>{children}</span></p>;
 export const Small = ({ children }: { children: ReactNode }) => <p className="signin-small">{children}</p>;
 // bad: what it does cannot be taken back.
 export const Link = ({ id, onClick, children, disabled, bad = false }: { id: string; onClick: () => void; children: ReactNode; disabled?: boolean; bad?: boolean }) => <button type="button" className={`signin-link${bad ? ' bad' : ''}`} data-do={id} onClick={onClick} disabled={disabled}>{children}</button>;

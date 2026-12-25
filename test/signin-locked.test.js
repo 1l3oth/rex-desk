@@ -21,7 +21,7 @@ async function laptop(t, { lang = 'en', viewport = BIG, ...options } = {}) {
   page.on('response', async answer => { if (answer.url().includes('/api/auth')) heard.push(await answer.text().catch(() => '')); });
   const title = async text => { await page.locator('#signin h1', { hasText: text }).waitFor().catch(async () => { throw new Error(`waited for "${text}", the page shows: ${await page.locator('body').innerText()}`); }); assert.deepEqual(await page.evaluate(audit, lang), [], `on "${text}"`); };
   const says = text => page.locator('#signin').getByText(text).first().waitFor(), press = id => page.locator(`#signin [data-do="${id}"]`).click(), type = (text, then = 'Enter') => page.keyboard.type(text).then(() => then && page.keyboard.press(then));
-  const snap = async name => { if (!shots) return; await page.waitForTimeout(900); await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
+  const snap = async name => { if (!shots) return; await page.mouse.move(2, 2); await page.waitForTimeout(900); await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
   await page.goto(`${at.app.address}/signin`);
   const mailed = async () => { await page.locator('#signin input[name=email]').waitFor(); await page.locator('#signin input[name=email]').fill(LINA); await page.keyboard.press('Enter'); await page.locator('#signin input[name=code]').waitFor(); await type(MAIL_CODE, ''); };
   const number = () => page.locator('.signin-num').innerText();
@@ -72,6 +72,12 @@ test('no computer and no key: a page that is honest, one that says what goes, "I
   assert.equal(await first.locator('[data-do=not-now], [data-do=back], .st-x').count(), 0, 'there is no way past it'); await page.keyboard.press('Escape'); await page.mouse.click(5, 450); await first.waitFor(); await snap('first-lock'); await page.reload(); await first.getByRole('heading', { name: 'Your recovery key' }).waitFor();
   const key = (await page.locator('.lk-key code').innerText()).trim(); assert.match(key, KEY); assert.notEqual(key, at.key); if (await page.locator('[data-do=show]').count()) await page.locator('[data-do=show]').click(); await page.locator('[data-do=saved]').click(); await type(key.slice(-4)); await first.waitFor({ state: 'detached' });
   await until(() => at.app.store.cloud.lock === 1 && !at.app.store.cloud.shut, 'the new copy is locked'); await page.reload(); await page.locator('.chat-shell').waitFor(); assert.equal(await first.count(), 0);
+});
+
+test('a cloud copy with no desk of this person in it: one warning before the password, and none for an account without a copy', { timeout: 240000 }, async t => {
+  const { title, says, snap, mailed, page } = await laptop(t, { locked: false }); await mailed(); await title('Create a password'); await says('Did you lock your cloud copy? Then do not go on, look at your other computer first.'); assert.equal(await page.locator('.signin-warn').count(), 1); await snap('door-new-warn');
+  const small = await laptop(t, { locked: false, lang: 'ko', viewport: { width: 480, height: 700 } }); await small.mailed(); await small.page.locator('.signin-warn').waitFor(); assert.deepEqual(await small.page.evaluate(audit, 'ko'), []); await small.snap('ko-480-new-warn');
+  const none = await laptop(t, { locked: false }); none.at.person.sync = false; await none.mailed(); await none.title('Create a password'); assert.equal(await none.page.locator('.signin-warn').count(), 0);
 });
 
 test('from Settings, on a computer that has the desk: the same pages, and a way back to it', { timeout: 240000 }, async t => {

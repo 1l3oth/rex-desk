@@ -1,7 +1,7 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import { dateText, t } from '../../lib/i18n';
 import { Frame } from './frame';
-import { Act, Bad, brandOf, BRANDS, Button, Check, Code, Field, KeyField, Line, Link, Links, Live, NewPassword, Rows, Small, Stay } from './parts';
+import { Act, Bad, brandOf, BRANDS, Button, Check, Code, Field, KeyField, Line, Link, Links, Live, NewPassword, Rows, Small, Stay, Warn } from './parts';
 import { letterOf, openOf, waitDone, waitLeft, type Account, type Coming, type Desk, type Door, type Join, type Prove, type Screen, type View, type Way } from './steps';
 
 export interface Shown {
@@ -22,6 +22,8 @@ export interface Does {
 type Made = { title: string; text?: ReactNode; body?: ReactNode };
 
 const bold = (text: string, value: string) => { const [before, after = ''] = text.split('{who}'); return <>{before}<b>{value}</b>{after}</>; };
+// A short computer name stays on one line.
+const whole = (name = '') => name.length < 15 ? name.replaceAll(' ', '\u00a0') : name;
 const clock = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 const form = (does: Does, kind: Kind, mode: string, children: ReactNode) => <form id="si-form" data-mode={mode} key={mode} onSubmit={event => { event.preventDefault(); does.open(kind, event.currentTarget); }}>{children}</form>;
 const typed = (event: FormEvent<HTMLFormElement>, name: string) => { event.preventDefault(); return String(new FormData(event.currentTarget).get(name) || '').trim(); };
@@ -81,7 +83,7 @@ const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
   },
   forgot: ({ busy }, does) => ({ title: t('Forgot this computer’s password?'), text: t('We do not have it, so we cannot send it. You can start with an empty desk. The old one stays on this computer, and its password still opens it.'), body: <><Act><Button id="empty" onClick={does.startEmpty} disabled={busy}>{t('Start with an empty desk')}</Button></Act><Links><Link id="back" onClick={() => does.go('')}>{t('Back')}</Link></Links></> }),
   locked: (shown, does) => {
-    const { number, by, others = [], busy, offline, desk } = shown.join || {}, who = by || (others.length === 1 ? others[0] : '');
+    const { number, by, others = [], busy, offline, desk } = shown.join || {}, who = whole(by || (others.length === 1 ? others[0] : ''));
     const says = number ? who ? t`${who} shows this same number: press “Let it in” there.` : t('Your other computer shows this same number: press “Let it in” there.')
       : who ? t`In a moment a number comes up here and on ${who}. Then press “Let it in” there.` : t('In a moment a number comes up here and on your other computer. Then press “Let it in” there.');
     return {
@@ -92,7 +94,7 @@ const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
     };
   },
   pressed: ({ join, busy }, does) => {
-    const { number = '', by = '' } = join || {};
+    const { number = '' } = join || {}, by = whole(join?.by);
     return { title: by ? t`Did you press “Let it in” on ${by}?` : t('Did you press “Let it in” on your other computer?'), text: by ? t`${by} showed this number. We ask to be sure it was you, and nobody else.` : t('Your other computer showed this number. We ask to be sure it was you, and nobody else.'),
       body: <><div className="signin-num">{number}</div><Act><Button id="yes" onClick={() => does.same(true)} disabled={busy}>{t('Yes, I did')}</Button></Act><Links><Link id="no" onClick={() => does.same(false)} disabled={busy}>{t('No, stop')}</Link></Links></> };
   },
@@ -115,12 +117,12 @@ const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
     };
   },
   coming: (shown, does) => {
-    const { is = '', by = '', why = '' } = shown.coming || {};
+    const { is = '', why = '' } = shown.coming || {}, by = whole(shown.coming?.by);
     const says = is === 'locking' ? by ? t`${by} is still locking your cloud copy. Keep it on and online. This page goes on by itself.` : t('Another computer is still locking your cloud copy. Keep it on and online. This page goes on by itself.')
       : is === 'offline' ? t('This computer is offline. This page goes on by itself.') : is === 'update' ? t('Update Rex Desk on this computer first. Then your desk comes by itself.') : is ? `${t(why)} ${t('This page goes on by itself.')}` : t('Your agents, chats and settings are on their way. This page goes on by itself.');
     return { title: t('Bringing your desk'), text: says, body: <>{is === 'locking' ? <Live>{by ? t`Waiting for ${by}` : t('Waiting for your other computer')}</Live> : is ? null : <progress className="signin-line" aria-label={t('Bringing your desk')} />}<Links><Away shown={shown} does={does} /></Links></> };
   },
-  new: ({ empty, desks, bad, busy, join, account }, does) => join?.step === 'in' ? { title: t('Create a password'), text: t('This password opens your desk on this computer. We do not have it, so we cannot send it.'), body: <>{form(does, 'join', 'create', <><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Open my desk')}</Button></Act></>)}<Links><Link id="cancel" onClick={does.leave}>{t('Cancel sign-in')}</Link></Links></> } : ({ title: t('Create a password'), text: empty ? t('This password opens the empty desk. The old desk keeps its own.') : t`This password opens Rex Desk on this computer and keeps your agents' keys safe. If you forget it, Rex Desk cannot get it back.${desks.length ? ' Your desk stays apart from the other accounts on this computer.' : ''}`, body: <>{account?.copy && !empty ? <Small>{t('Did you lock your cloud copy? Then do not go on, look at your other computer first.')}</Small> : null}{form(does, 'create', 'create', <><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Set up my desk')}</Button></Act></>)}<Links><Link id="not-you" onClick={does.leave}>{t('Not you?')}</Link></Links></> }),
+  new: ({ empty, desks, bad, busy, join, account }, does) => join?.step === 'in' ? { title: t('Create a password'), text: t('This password opens your desk on this computer. We do not have it, so we cannot send it.'), body: <>{form(does, 'join', 'create', <><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Open my desk')}</Button></Act></>)}<Links><Link id="cancel" onClick={does.leave}>{t('Cancel sign-in')}</Link></Links></> } : ({ title: t('Create a password'), text: empty ? t('This password opens the empty desk. The old desk keeps its own.') : t`This password opens Rex Desk on this computer and keeps your agents' keys safe. If you forget it, Rex Desk cannot get it back.${desks.length ? ' Your desk stays apart from the other accounts on this computer.' : ''}`, body: <>{account?.copy && !empty ? <Warn>{t('Did you lock your cloud copy? Then do not go on, look at your other computer first.')}</Warn> : null}{form(does, 'create', 'create', <><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Set up my desk')}</Button></Act></>)}<Links><Link id="not-you" onClick={does.leave}>{t('Not you?')}</Link></Links></> }),
   claim: ({ unclaimed, bad, busy }, does) => ({ title: t('Make this computer’s desk yours'), text: t('This computer has a desk from before Rex Desk accounts. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.'), body: <>{form(does, 'login', 'claim', <><input type="hidden" name="claimId" value={unclaimed} /><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Claim and open')}</Button></Act></>)}<Links><Link id="not-you" onClick={does.leave}>{t('Not you?')}</Link></Links></> }),
   cloud: ({ account, bad, busy, restoring }, does) => restoring ? { title: t('Bringing your desk here'), body: <><p className="signin-who">{account?.email}</p><progress className="signin-line" aria-label={t('Restoring your account…')} /></> }
     : { title: t('Your backup is here'), text: t('Rex Desk found your cloud backup. Enter its password and your agents, chats, pictures and settings come back.'), body: <>{form(does, 'cloud', 'cloud', <><input type="hidden" name="account" value="1" /><Field label={t('Password')} name="passphrase" type="password" complete="current-password" focus bad={bad} /><Stay /><Act><Button disabled={busy}>{t('Bring back my desk')}</Button></Act></>)}<Links><Link id="not-you" onClick={does.leave}>{t('Not you?')}</Link></Links></> },
