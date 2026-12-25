@@ -144,15 +144,18 @@ export class CloudSwitch {
     const no = again ? Number((await this.account.place()).no || 0) : 0;
     const job = { id: randomBytes(16).toString('base64url'), by: this.me, key: this.store.encrypt(copyKey.toString('base64url')), recovery, computers: [...new Map(computers.map(({ node, key }) => [node, { node, key }])).values()], signIns: signIns || computers.map(one => one.id), again, no, tries, maker };
     this.save(job);
+    const undone = () => this.job?.id !== job.id;
     try { await this.startThere(job); } catch (error) {
+      if (undone()) return { ok: false, why: 'undone' };
       if (!['confirm_needed', 'already_locking', 'already_locked', 'taken_back', 'not_locked'].includes(error.code)) { this.pending = null; this.say({ is: 'stopped', why: this.reason(error) }); return { ok: true }; }
       this.save(null); if (error.code !== 'confirm_needed') this.pending = null; if (error.code === 'already_locking') this.say({ is: 'faster', by: error.by || null });
       return { ok: false, why: error.code === 'already_locking' ? 'faster' : error.code, ...(error.ways ? { ways: error.ways } : {}), ...(error.by ? { by: error.by } : {}) };
     }
+    if (undone()) return { ok: false, why: 'undone' };
     this.pending = null; this.say({ is: 'locking', percent: 0 }); void this.turn(); return { ok: true };
   }
   async startThere(job) {
-    const place = await this.account.lockStart({ id: job.id, print: copyPrint(this.copyKeyOf(job)), recovery: { n: job.recovery.n, lock: job.recovery.lock }, computers: job.signIns, ...(job.again ? { again: true } : {}) }); if (!this.job.begun) this.save({ ...this.job, begun: true });
+    const place = await this.account.lockStart({ id: job.id, print: copyPrint(this.copyKeyOf(job)), recovery: { n: job.recovery.n, lock: job.recovery.lock }, computers: job.signIns, ...(job.again ? { again: true } : {}) }); if (this.job?.id === job.id && !this.job.begun) this.save({ ...this.job, begun: true });
     return place;
   }
   async moveFiles() { await this.sync.files.running?.catch(() => {}); await this.sync.files.moveToFolder(this.sync.files.index() || { files: {} }); }
@@ -372,9 +375,11 @@ export class CloudSwitch {
     const { job } = this, copyKey = job && this.copyKeyOf(job);
     if (!place.locked) { if (job?.given && place.locking?.id !== job.id) return this.over(job); return undefined; }
     if (job && isCopyKey(copyKey, place.print)) {
+      // A recovery key that still waits was for the copy before this one.
+      const waited = Boolean(job.maker && this.sync.lockHere?.nextRecovery); if (waited) this.sync.noteLock({ nextRecovery: null });
       // What was changed here while a copy was made anew went to the one before it, so this desk goes up once more like all others.
-      if (!await this.moveIn(place, copyKey, { recovery: job.recovery, seed: Boolean(job.again) })) { if (!job.stuck) this.save({ ...job, stuck: true }); return this.outside(place); }
-      this.save(null); this.say(null); if (job.maker) this.tell('Your cloud copy is locked now. Only your own computers can open it.'); return undefined; }
+      if (!await this.moveIn(place, copyKey, { recovery: job.recovery })) { if (!job.stuck) this.save({ ...job, stuck: true }); return this.outside(place); }
+      this.save(null); this.say(null); if (job.maker) this.tell(`Your cloud copy is locked now. Only your own computers can open it.${waited ? ' Only the newest recovery key counts. Throw the older ones away.' : ''}`); return undefined; }
     if (job) { this.save(null); if (job.maker) this.tell(FASTER); }
     return this.follow(place);
   }
@@ -415,6 +420,7 @@ export class CloudSwitch {
   async takeBack(why) {
     const { job } = this; if (!job.undo) this.save({ ...job, undo: why });
     try { await this.endThere(job.id); } catch (error) { if (error.code === 'already_locked') return this.settled(await this.account.place()); this.say({ is: 'stopped', why: this.reason(error) }); throw error; }
+    if (this.job?.undo === 'person') return this.over(job, 'person');
     // A file came in between the look and the standing still: it is moved, and the same keys try once more, after this look.
     if (why === 'files' && job.tries < 2) {
       this.save({ ...this.job, undo: '', restart: true }); await this.sync.open(); return this.startOver();
@@ -425,7 +431,7 @@ export class CloudSwitch {
   async startOver() {
     const { job } = this; if (job.undo) return this.over(job, job.undo); try { await this.moveFiles(); } catch (error) { if (this.sync.closed || this.sync.closing) throw error; return this.over(job, 'files'); }
     const failed = () => { if (this.job?.undo) return; if (this.job?.restart) { this.save(null); this.say(null); } this.tell(THROW_AWAY); };
-    void this.going?.then(() => this.begin({ copyKey: this.copyKeyOf(job), recovery: job.recovery, computers: job.computers, signIns: job.signIns, tries: job.tries + 1 })).then(done => { if (!done.ok) failed(); }, failed); return undefined;
+    void this.going?.then(() => this.begin({ copyKey: this.copyKeyOf(job), recovery: job.recovery, computers: job.computers, signIns: job.signIns, tries: job.tries + 1 })).then(done => { if (!done.ok && done.why !== 'undone') failed(); }, failed); return undefined;
   }
   async endThere(id) { const back = await this.account.lockUndo(id); this.stopped(); if (back?.authToken && !back.locked && back.url === this.sync.connection?.url) this.sync.keepKey(back.authToken); if (!this.job?.again) await this.thaw(id); }
   // Only where the open copy still has the marks of this very try.

@@ -307,7 +307,7 @@ export class TursoSync {
   }
   entryHere(kind, id, seen, others) {
     const text = this.textHere(kind, id); if (!text) return null; const value = JSON.parse(text), last = seen.get(kind, id), own = String(value?._v || ''); if (!others && this.theirs(kind, value)) return null;
-    if (last?.gone && last.v >= own) return null; const v = own || last?.v || ''; return { kind, id, text, v: v || this.store.stamp(), known: Boolean(v) };
+    if (last?.gone && last.v >= own) return null; const v = own || (last && !farAhead(last.v) ? last.v : ''); return { kind, id, text, v: v || this.store.stamp(), known: Boolean(v) };
   }
   removalsHere() {
     const own = this.store.db.prepare('SELECT value FROM records WHERE kind=? AND id=?');
@@ -371,7 +371,9 @@ export class TursoSync {
   // What is newer in a locked copy comes in. Nothing here is removed because it is missing there: it may be what waits here.
   async pullLocked() {
     const read = await this.cloudRecords(); await this.queue.tidy(() => this.closed); if (this.closed || !read.length) return;
-    const remote = this.notOlder(read), together = this.removedTogether();
+    const together = this.removedTogether();
+    // What was read of a record without a stamp is not its version here while a change made here still waits.
+    const remote = this.notOlder(read, row => { const { value } = readValue(row.value); return Boolean(value?._v) || !this.waitsHere(row.kind, row.id, undefined, together); });
     const db = this.store.db, key = row => `${row.kind}\u0000${row.id}`, local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row), row]));
     const out = new Set([...this.store.list('cloudkept').map(item => item.id), ...this.store.privateOwners()]), schedules = []; let stopped = [];
     this.store.transaction(() => {
