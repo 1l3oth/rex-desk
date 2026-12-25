@@ -19,7 +19,7 @@ function Ask({ phone, onLater }: { phone: PhoneAsk; onLater: () => void }) {
   const press = async (yes: boolean) => {
     if (busy || Date.now() - since.current < SETTLE_MS) return;
     setBusy(true); setWrong('');
-    try { await answerPhone(phone, yes); say(yes ? t`${phone.name} is in.` : t`${phone.name} stays out.`); await refresh(); }
+    try { await answerPhone(phone, yes); say(yes ? t`${phone.name} is in.` : t`${phone.name} is signed out.`); await refresh(); }
     catch (error) { setWrong((error as Error).message); setBusy(false); void refresh(); }
   };
   const keys = (event: React.KeyboardEvent) => {
@@ -37,7 +37,7 @@ function Ask({ phone, onLater }: { phone: PhoneAsk; onLater: () => void }) {
         <p className="pd-number">{digits(phone.code)}</p>
         <p id="pd-same">{t('Is it in your hand and shows this same number?')}</p>
         <div className="pd-acts"><button type="button" className="ctl main" aria-disabled={busy} onClick={() => void press(true)}>{t('Let it in')}</button><button type="button" className="ctl" aria-disabled={busy} onClick={() => void press(false)}>{t('Not my phone')}</button></div>
-        {wrong ? <p className="pd-wrong" role="alert">{wrong}</p> : <p className="pd-foot">{t('“Not my phone” keeps it out.')}</p>}
+        {wrong ? <p className="pd-wrong" role="alert">{wrong}</p> : <p className="pd-foot">{t('“Not my phone” signs it out at once.')}</p>}
       </div>
     </div>
   );

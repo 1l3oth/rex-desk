@@ -144,6 +144,15 @@ test('nothing is asked on load; the tap asks, saves the phone, sends a test, and
   assert.match(html, /On for this phone/); assert.match(html, /Send a test/); assert.match(html, /Test sent/);
 });
 
+test('a phone that signed in anew saves its address again under the new sign-in, once', async () => {
+  const b = browser(), log = [], saved = []; let mark = 'first';
+  const ctx = desk({ '/notices/webpush': () => ({ signedIn: true, publicKey: key, mark }), '/notices/webpush/phone': ({ data }) => { saved.push(data.subscription.endpoint); return { id: 'phone-1' }; }, '/notices/webpush/test': { sent: 1 }, '/notices/webpush/phones': { signedIn: true, phones: [{ id: 'phone-1', name: 'Phone' }] } }, log);
+  reset(); await checkWebPush(ctx, b.w); await turnOnWebPush(ctx, b.w); assert.equal(saved.length, 1);
+  reset(); await checkWebPush(ctx, b.w); assert.equal(webPushState.name, 'on'); assert.equal(saved.length, 1, 'the same sign-in: nothing to do');
+  mark = 'second'; for (let i = 0; i < 2; i++) { reset(); await checkWebPush(ctx, b.w); assert.equal(webPushState.name, 'on'); }
+  assert.deepEqual(saved, ['https://fcm.googleapis.com/x', 'https://fcm.googleapis.com/x']); assert.equal(b.calls.filter(([what]) => what === 'ask').length, 1, 'the person is not asked again');
+});
+
 test('an installed iPhone app shows a one-time card with the steps and Turn on, which asks from that tap', async () => {
   reset(); const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
   const b = browser({ ua: iphone, standalone: true });
@@ -230,13 +239,18 @@ test('the desk turns a phone on through the account service and sends its test t
     const push = app.desk.notifier.webPush;
     push.token = () => 'desk-key'; push.base = 'https://api.test';
     push.fetcher = async (url, init) => {
-      const pathname = new URL(url).pathname, body = init.body ? JSON.parse(init.body) : null; calls.push([init.method, pathname, body?.locked?.map(item => item.phone) || body?.endpoint || '']);
+      const pathname = new URL(url).pathname, body = init.body ? JSON.parse(init.body) : null; calls.push([init.method, pathname, body?.locked?.map(item => item.phone) || body?.endpoint || '', body?.signin]);
       const reply = pathname === '/v1/push/key' ? { publicKey: key } : pathname === '/v1/push/phones' && init.method === 'POST' ? { id: 'p2', name: body.name } : pathname === '/v1/push/phones' ? { phones: [{ id: 'p1', keys: { p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url'), auth: Buffer.alloc(16).toString('base64url') } }, { id: 'p2', keys: { p256dh: (await import('node:crypto')).createECDH('prime256v1').generateKeys().toString('base64url'), auth: Buffer.alloc(16, 2).toString('base64url') } }] } : { sent: body.locked.map(item => item.phone), gone: [], failed: [] };
       return new Response(JSON.stringify(reply), { status: 200 });
     };
     const call = async (pathname, data) => { const r = await fetch(app.address + pathname, { method: data ? 'POST' : 'GET', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, ...(data ? { body: JSON.stringify(data) } : {}) }); return [r.status, await r.json()]; };
     assert.deepEqual(await call('/api/notices/webpush'), [200, { signedIn: true, publicKey: key }]);
     assert.deepEqual(await call('/api/notices/webpush/phone', { subscription: { endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'k', auth: 'a' } }, name: 'Android phone' }), [200, { id: 'p2', name: 'Android phone' }]);
+    const { phoneRelay } = app.desk, { admit } = phoneRelay; phoneRelay.save({ enabled: true }); phoneRelay.admit = () => ({ ok: true });
+    const viaRelay = { 'content-type': 'application/json', 'x-rex-desk': '1', 'x-rex-relay': phoneRelay.secret, 'x-rex-relay-device': 'lina', 'x-rex-relay-account': 'me', 'x-rex-relay-signin': 'session-1' };
+    const { mark } = await (await fetch(`${app.address}/api/notices/webpush`, { headers: viaRelay })).json(); assert.match(mark, /^[0-9a-f]{16}$/); assert.ok(!mark.includes('session'));
+    await fetch(`${app.address}/api/notices/webpush/phone`, { method: 'POST', headers: viaRelay, body: JSON.stringify({ subscription: { endpoint: 'https://fcm.googleapis.com/y', keys: {} }, name: 'iPhone', signin: 'forged' }) });
+    phoneRelay.admit = admit; assert.deepEqual(calls.filter(([method]) => method === 'POST').map(([, , endpoint, signin]) => [endpoint, signin]), [['https://fcm.googleapis.com/x', undefined], ['https://fcm.googleapis.com/y', 'session-1']], 'the server hears which sign-in the phone has, from our relay alone');
     const [status, result] = await call('/api/notices/webpush/test', { phone: 'p2' });
     assert.equal(status, 200); assert.equal(result.sent, 1);
     assert.deepEqual(calls.find(([, pathname]) => pathname === '/v1/push/send')[2], ['p2'], 'the test goes only to the new phone');

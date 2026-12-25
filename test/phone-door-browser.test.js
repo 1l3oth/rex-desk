@@ -18,7 +18,7 @@ test('a new iPhone shows a number and waits; the window on the computer shows th
   const line = { id: 'lina', off: false };
   const way = await standBetween(app.server.address().port, (request, response, pass) => {
     if (line.off) { response.writeHead(503, { 'cache-control': 'no-store' }); return response.end('desk offline'); }
-    Object.assign(request.headers, { 'x-rex-relay': relay.secret, 'x-rex-relay-device': line.id, 'x-rex-relay-name': 'Lina%27s%20iPhone', 'x-rex-relay-account': 'me' }); pass(request, response);
+    Object.assign(request.headers, { 'x-rex-relay': relay.secret, 'x-rex-relay-device': line.id, 'x-rex-relay-name': 'Lina%27s%20iPhone', 'x-rex-relay-account': 'me', 'x-rex-relay-place': 'Phnom%20Penh%2C%20KH' }); pass(request, response);
   });
   const release = await webkitTurn(), phoneBrowser = await webkit.launch(), pcBrowser = await chromium.launch();
   t.after(async () => { await phoneBrowser.close(); await pcBrowser.close(); release(); way.close(); await app.close(); remove(); });
@@ -34,7 +34,7 @@ test('a new iPhone shows a number and waits; the window on the computer shows th
   await phone.goto(way.address); await phone.getByRole('heading', { name: 'Now say yes on your computer' }).waitFor();
   await ask.waitFor(); const shown = await number(phone);
   assert.match(shown, /^\d{3} \d{3}$/); assert.equal(await ask.locator('.pd-number').innerText(), shown, 'the same number on both');
-  assert.match(await ask.innerText(), /Lina's iPhone, just now/); assert.equal(await phone.locator('main').innerText().then(text => /Waiting for Home PC/.test(text)), true);
+  assert.match(await ask.innerText(), /Lina's iPhone, near Phnom Penh, just now/); assert.equal(await phone.locator('main').innerText().then(text => /Waiting for Home PC/.test(text)), true);
   assert.equal(await pc.evaluate(() => window.pressedEarly && document.activeElement.className), 'pd', 'the box has the focus, not a button'); assert.equal(relay.pending().length, 1, 'the press that came too early did nothing');
   if (shots) { await phone.screenshot({ path: path.join(shots, 'phone-waits.png') }); await pc.screenshot({ path: path.join(shots, 'computer-asks.png') }); }
 
@@ -75,6 +75,9 @@ test('the waiting page speaks Khmer and Korean, and no word is cut off on a smal
       if (shots) await page.screenshot({ path: path.join(shots, `phone-small-${locale}-${colorScheme}.png`), fullPage: true });
     }
     relay.deny(relay.pending()[0].id); await page.locator('body[data-state=no]').waitFor(); assert.deepEqual(await cut(), [], `${locale} no`);
-    await page.close();
+    // After a no it stays with its answer: another question would only lead a phone that is signed out away from it.
+    let asked = 0; page.on('request', () => { asked += 1; }); await page.waitForTimeout(3000); assert.equal(asked, 0);
+    await page.locator('#again').click(); await page.getByText(words).waitFor(); await until(() => relay.pending().length === 1, 'it asks again');
+    relay.deny(relay.pending()[0].id); await page.close();
   }
 });
