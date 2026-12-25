@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { agentCard, handleA2aRpc, handleA2aHttp, setA2a, a2aSettings, A2aRelay } from '../src/a2a.js';
+import { agentCard, beginA2aTurn, handleA2aRpc, handleA2aHttp, setA2a, a2aSettings, A2aRelay } from '../src/a2a.js';
 import crypto from 'node:crypto';
 import { temporary } from './helpers.js';
 
@@ -95,7 +95,7 @@ test('A2A on our address: a quiet computer still asks for new messages at least 
 test('A2A on our address: a job that runs long is answered "working" after about 10 seconds', async t => {
   const { store, desk } = setup();
   try {
-    desk.specialistTurn = async () => { store.put('run', 'long-run', { id: 'long-run', state: 'running' }); return { id: 'long-run' }; };
+    desk.specialistTurn = async (agentId, { a2a }) => { store.put('run', 'long-run', { id: 'long-run', state: 'running' }); beginA2aTurn(desk, a2a, 'long-run'); return { id: 'long-run' }; };
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
     const relay = new A2aRelay(desk); relay.poller = { wake() {} };
     void relay.answer({ id: 'call-1', body: { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { parts: [{ kind: 'text', text: 'Build the report' }] } } } });
