@@ -9,7 +9,7 @@ import { COPY, lockCopy } from './locked-cloud.js';
 import { authToken, cloud, computer, store2, url } from './locked-desk.js';
 
 const passphrase = 'a good long passphrase', email = 'owner@example.com', data = { url, authToken, email, passphrase }, SHUT = 'Bringing your desk.';
-const LOCKING = 'Your cloud copy is being locked right now. This page waits.', OFFLINE = 'This computer is offline. This page waits.', KEYLESS = 'This computer cannot open your cloud copy yet. This page waits.';
+const LOCKING = 'Another computer is still locking your cloud copy. Keep it on and online. This page goes on by itself.', OFFLINE = 'This computer is offline. This page goes on by itself.', KEYLESS = 'This computer cannot open your cloud copy yet. This page waits.';
 // A desk of one computer, up in the cloud.
 async function atHome() {
   const at = cloud(), home = await accountApp(temporary('door-home'), { cloudClientFactory: at.clientFactory, ownDatabase: true }), client = browser(home);

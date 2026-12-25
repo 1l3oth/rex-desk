@@ -17,7 +17,7 @@ const wipeMark = at => { dropGuards(at); at.remote.exec("UPDATE rex_workspaces S
 const mark = (at, number) => at.remote.prepare('UPDATE rex_workspaces SET lock=?').run(number);
 
 test('a number it does not know stops it for now, and the right one lets it read on', async t => {
-  for (const [number, line] of [[5, LINE], [99, 'Your cloud copy is being locked on another computer. Your changes wait here until it is done.']]) {
+  for (const [number, line] of [[5, LINE], [99, 'Another computer is locking your cloud copy. Your changes wait here until it is done.']]) {
     const { at, b, reopen } = await lockedDesk(t, { second: true, options: { hint: number } }), before = at.all(), one = await reopen(b);
     one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); await one.cloud.retry();
     assert.deepEqual([one.cloud.status().error, one.cloud.ready, at.all() === before], [line, false, true]);

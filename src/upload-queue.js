@@ -14,6 +14,7 @@ export const TIMEOUT = /timed? ?out|did not answer|abort/i;
 // How long one request to the cloud may take: a write says so itself, everything else keeps the short limit.
 const limit = new AsyncLocalStorage();
 export const requestLimit = () => limit.getStore() || 15000;
+export const withLimit = (ms, work) => limit.run(ms, work);
 
 export const laneOf = sql => /\brex_(\w+)/.exec(sql)?.[1] || '';
 const ONE_SHARED = /^INSERT INTO rex_shared\([^)]*\) VALUES\((?:\?,){6}\?\) ON/;

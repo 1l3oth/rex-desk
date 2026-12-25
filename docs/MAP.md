@@ -201,6 +201,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out
 - `src/turso.js`: cloud sync
 - `src/cloud-lock.js`: what a locked entry of the cloud copy looks like, made and opened
+- `src/cloud-switch.js`: locks the cloud copy: writes a second, locked one next to it and turns over to that, or takes it back
 - `src/cloud-key.js`: the keys of a locked cloud copy, handing them to another computer, and the recovery key
 - `src/cloud-statements.js`: every statement that changes the cloud copy, open and locked
 - `src/upload-queue.js`: changes waiting for the cloud, sent in steps that fit
