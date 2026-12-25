@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { PhoneRelay } from '../src/phone-relay.js';
@@ -13,11 +13,13 @@ const DAY = 86400000, keyOf = id => createHash('sha256').update(`rex-phone:${id}
 
 // A computer: its own folder, and the records it shares with the other computers of the desk.
 function computer({ before, dir = temporary('phone-door'), fresh = false } = {}) {
-  const rows = new Map(before ? [['phone-relay/main', before]] : []), events = [], notices = [], server = { ended: [], answer: async () => ({ ok: true }) };
-  const store = { nodeId: 'node-1', directory: dir, fresh, get: (kind, key) => rows.get(`${kind}/${key}`), put: (kind, key, value) => (rows.set(`${kind}/${key}`, value), value), event: (...args) => events.push(args) };
+  const rows = new Map(before ? [['phone-relay/main', before]] : []), events = [], notices = [], disk = { full: false }, server = { ended: [], answer: async () => ({ ok: true }) };
+  const room = () => { if (disk.full) throw new Error('database or disk is full'); };
+  const store = { nodeId: 'node-1', directory: dir, fresh, get: (kind, key) => rows.get(`${kind}/${key}`), put: (kind, key, value) => { room(); rows.set(`${kind}/${key}`, value); return value; }, event: (...args) => { room(); events.push(args); } };
   const desk = { store, port: 0, net: { token: () => 'account-token', api: async (method, pathname) => { server.ended.push(`${method} ${pathname}`); return server.answer(); } }, peers: { self: { name: 'Home PC' } }, notifier: { notify: notice => notices.push(notice) } };
-  const start = () => { const relay = new PhoneRelay(desk, { socket: () => ({ readyState: 0, addEventListener() {}, close() {} }) }); relay.account = 'me'; return relay; };
-  return { dir, rows, events, notices, server, start };
+  const start = ({ line = true } = {}) => { const relay = new PhoneRelay(desk, { socket: () => ({ readyState: 0, addEventListener() {}, close() {} }) }); if (line) relay.onFrame({ op: RELAY_OP.WELCOME, streamId: 0, payload: Buffer.from(JSON.stringify({ url: '', account: 'me' })) }); return relay; };
+  const files = () => readdirSync(dir).filter(name => name.startsWith('phones.json')).map(name => path.join(dir, name));
+  return { dir, rows, events, notices, disk, server, start, files };
 }
 const from = (relay, id, { account = 'me', name = 'iPhone', signin = '', place = '' } = {}) => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': id, 'x-rex-relay-name': encodeURIComponent(name), 'x-rex-relay-account': account, 'x-rex-relay-signin': signin, 'x-rex-relay-place': encodeURIComponent(place) } });
 const ask = (relay, id) => relay.pendingFor(relay.admit(from(relay, id)).phone);
@@ -43,7 +45,7 @@ test('a desk that had phones before: every phone comes in for 14 days, is writte
     const pc = computer({ before: { enabled: true, devices: [], pending: [] } }), relay = pc.start();
     assert.deepEqual(relay.admit(from(relay, 'lina', { name: 'Lina\'s iPhone' })), { ok: true, approved: false }, 'in, but not the same as a yes');
     relay.admit(from(relay, 'lina')); relay.admit(from(relay, 'lina'));
-    assert.equal(pc.notices.length, 1); assert.match(`${pc.notices[0].title} ${pc.notices[0].body}`, /Lina's iPhone came in.*Not yours\?.*Sign it out/);
+    assert.equal(pc.notices.length, 1); assert.match(`${pc.notices[0].title} ${pc.notices[0].body}`, /Lina's iPhone came in.*Not yours\?.*Sign it out on your computer/);
     assert.deepEqual(relay.view().devices.map(({ name, how }) => ({ name, how })), [{ name: 'Lina\'s iPhone', how: 'came' }]);
     assert.equal(relay.admit(from(relay, 'guest', { account: 'someone' })).ok, false, 'another account still waits');
     mock.timers.tick(13 * DAY);
@@ -67,7 +69,8 @@ test('no 14 days where no phone could be in without a yes: a new computer, the l
     assert.equal(relay.admit(from(relay, 'pixel')).ok, false, why); assert.equal(relay.view().until, 0, why); relay.stop();
   }
   const pc = computer({ before: { enabled: true, askCode: true, devices: [allowed, { key: keyOf('old'), ref: 'r2', name: 'No account kept', at: '' }], pending: [] } }), relay = pc.start();
-  assert.deepEqual(relay.admit(from(relay, 'pixel')), { ok: true, approved: true }, 'allowed with a code before: stays in');
+  assert.deepEqual(relay.admit(from(relay, 'pixel')), { ok: true, approved: false }, 'allowed with a code before, maybe on another computer: stays in, without a yes of this one');
+  assert.deepEqual(relay.view().devices.map(item => item.how), ['came']);
   assert.equal(relay.admit(from(relay, 'old')).ok, false); assert.equal(relay.admit(from(relay, 'lina')).ok, false);
 });
 
@@ -160,6 +163,78 @@ test('a sign-out the server did not hear is tried again: later, and when the lin
     mock.timers.tick(9000); await settle(); assert.deepEqual(pc.server.ended, ['DELETE /v1/signing/devices/s-new']);
     next.onFrame({ op: RELAY_OP.WELCOME, streamId: 0, payload: Buffer.from(JSON.stringify({ url: '', account: 'me' })) });
     mock.timers.tick(9000); await settle(); assert.equal(pc.server.ended.length, 1, 'done is done'); next.stop();
+  } finally { mock.timers.reset(); }
+});
+
+const word = signin => `DELETE /v1/signing/devices/${signin}`;
+const held = run => async () => { mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2027-01-01T00:00:00Z') }); try { await run(async ms => { mock.timers.tick(ms); await settle(); await settle(); }); } finally { mock.timers.reset(); } };
+
+test('every sign-in that was told no ends, also when the phone is back with another one first; a yes takes back only its own', held(async pass => {
+  const pc = computer({ fresh: true }), relay = pc.start(), as = signin => from(relay, 'visitor', { signin }), no = signin => { relay.door(as(signin), 'open'); relay.deny(relay.pending()[0].id); };
+  no('s-a'); await pass(3000); no('s-b'); assert.equal(relay.door(as('s-a')).state, 'no', 'the first no still stands'); await pass(9000);
+  assert.deepEqual(pc.server.ended, [word('s-a'), word('s-b')]);
+  pc.server.answer = async () => { throw new Error('offline'); }; no('s-c'); await pass(9000); await pass(20 * 60000); no('s-d'); await pass(9000); relay.stop();
+  const next = pc.start(); pc.server.ended.length = 0; pc.server.answer = async () => ({ ok: true }); next.signOutSoon(); await pass(9000); assert.deepEqual(pc.server.ended, [word('s-c'), word('s-d')], 'both are still known after a restart');
+  await pass(2 * 60 * 60000); assert.equal(pc.server.ended.length, 2, 'each one once');
+  const last = computer({ fresh: true }), desk = last.start(), come = signin => desk.door(from(desk, 'visitor', { signin }), 'open');
+  const both = computer({ before: { enabled: true, devices: [], pending: [] } }), open = both.start(), guest = id => from(open, id, { account: 'someone', signin: 's-g' });
+  open.door(guest('g-1'), 'open'); open.deny(open.pending()[0].id); await pass(9000); assert.deepEqual(both.server.ended, [], 'our server is asked only for the account of this line'); open.account = 'someone'; assert.equal(open.admit(guest('g-2')).ok, false, 'a sign-in that has to end does not come in by itself under a new phone id'); assert.equal(open.admit(from(open, 'g-3', { account: 'someone', signin: 's-h' })).ok, true);
+  come('s-e'); desk.deny(desk.pending()[0].id); come('s-f'); const [asked] = desk.pending(); desk.approve(asked.id, asked.code); await pass(9000); assert.deepEqual(last.server.ended, [word('s-e')]); assert.equal(desk.admit(from(desk, 'visitor', { signin: 's-f' })).ok, true);
+}));
+
+test('a phone that was signed out before this computer knew its sign-in: the first one it comes with ends, and the next one asks', held(async pass => {
+  const pc = computer({ before: { enabled: true, devices: [{ key: keyOf('pixel'), ref: 'r1', name: 'Pixel', account: 'me', at: '2026-12-01T00:00:00.000Z' }], pending: [] } }), relay = pc.start();
+  relay.forget('r1'); await pass(9000); assert.deepEqual(pc.server.ended, []); relay.stop();
+  const next = pc.start(); await pass(60000); assert.equal(next.door(from(next, 'pixel', { signin: 's-a' }), 'open').state, 'no'); await pass(9000); assert.deepEqual(pc.server.ended, [word('s-a')]);
+  assert.equal(next.door(from(next, 'pixel', { signin: 's-b' }), 'open').state, 'waiting'); await pass(60 * 60000); assert.equal(pc.server.ended.length, 1);
+}));
+
+test('a full disk: signing a phone out closes its open pages, ends its sign-in, and goes on trying', held(async pass => {
+  const pc = computer({ before: { enabled: true, devices: [{ key: keyOf('pixel'), ref: 'r1', name: 'Pixel', account: 'me' }], pending: [] } }), relay = pc.start(), pixel = from(relay, 'pixel', { signin: 's-a' }); let closed = 0;
+  assert.equal(relay.admit(pixel).ok, true); relay.streams.set(7, { key: keyOf('pixel'), request: { destroy: () => { closed += 1; } } }); relay.streams.set(8, { key: keyOf('other') });
+  pc.disk.full = true; relay.list.write = () => { throw new Error('ENOSPC'); }; pc.server.answer = async () => { throw new Error('offline'); };
+  assert.throws(() => relay.forget('r1'), /could not be saved/); assert.equal(closed, 1); assert.deepEqual([...relay.streams.keys()], [8]); assert.equal(relay.admit(pixel).ok, false);
+  await pass(9000); assert.deepEqual(pc.server.ended, [word('s-a')]); pc.server.answer = async () => ({ ok: true }); await pass(60000); assert.equal(pc.server.ended.length, 2, 'tried again'); await pass(60 * 60000); assert.equal(pc.server.ended.length, 2);
+}));
+
+test('a list that is gone or empty does not start the 14 days again, and does not cut them short', held(async pass => {
+  for (const lose of [pc => pc.files().forEach(file => rmSync(file)), pc => pc.files().forEach(file => writeFileSync(file, ''))]) {
+    const pc = computer({ before: { enabled: true, devices: [], pending: [] } }), relay = pc.start(); relay.admit(from(relay, 'lina')); await pass(10 * DAY);
+    lose(pc); const within = pc.start(); assert.equal(within.admit(from(within, 'lina')).ok, true, 'day 10'); await pass(5 * DAY);
+    lose(pc); const over = pc.start(); assert.equal(over.admit(from(over, 'lina')).ok, false, 'day 15'); assert.equal(over.view().until, 0);
+    const asks = computer({ before: { enabled: true, devices: [{ key: keyOf('pixel'), ref: 'r1', name: 'Pixel', account: 'me' }], pending: [] } }); asks.start().askNow(); lose(asks);
+    const after = asks.start(); for (const id of ['lina', 'pixel']) assert.equal(after.admit(from(after, id)).ok, false, 'after "Ask from now on"');
+    const off = computer({ before: { enabled: false, devices: [], pending: [] } }); off.start().setEnabled(true); lose(off);
+    const on = off.start(); assert.equal(on.admit(from(on, 'lina')).ok, false, 'the link was off at the first start: never had the 14 days'); on.stop();
+  }
+}));
+
+test('a damaged list is read from its second copy: who was in stays in, who was signed out stays out', held(async pass => {
+  const zeros = file => writeFileSync(file, Buffer.alloc(300)), pc = computer({ before: { enabled: true, devices: [], pending: [] } }), relay = pc.start();
+  for (const id of ['lina', 'visitor']) relay.admit(from(relay, id, { name: id })); await pass(15 * DAY); relay.forget(relay.view().devices.find(item => item.name === 'visitor').id);
+  zeros(path.join(pc.dir, 'phones.json')); const next = pc.start(); assert.equal(next.admit(from(next, 'lina')).ok, true); assert.equal(next.admit(from(next, 'visitor')).ok, false);
+  const both = computer({ before: { enabled: true, devices: [], pending: [] } }); both.start(); both.files().forEach(zeros); assert.equal(both.files().length, 2);
+  const within = both.start(); assert.equal(within.admit(from(within, 'lina')).ok, true, 'both damaged: the 14 days go on'); await pass(15 * DAY); assert.equal(within.admit(from(within, 'new')).ok, false);
+  // A second copy that cannot be written goes: an older one would let a phone back in that was signed out.
+  const old = both.files().find(file => file !== path.join(both.dir, 'phones.json')); mkdirSync(`${old}.tmp`); within.forget(within.view().devices[0].id); assert.equal(existsSync(old), false);
+}));
+
+test('turning the phone link off right after a no still ends that sign-in', held(async pass => {
+  const pc = computer({ fresh: true }), relay = pc.start(); relay.door(from(relay, 'visitor', { signin: 's-a' }), 'open'); relay.deny(relay.pending()[0].id);
+  relay.setEnabled(false); await pass(1000); assert.deepEqual(pc.server.ended, [word('s-a')]); await pass(60 * 60000); assert.equal(pc.server.ended.length, 1);
+}));
+
+test('a clock that was wrong at the first start: 14 days from the first time the line is up, not years and not none; a date in the file alone gives nothing', () => {
+  const at = now => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: Date.parse(now) }); };
+  try {
+    at('2020-01-01T00:00:00Z'); const early = computer({ before: { enabled: true, devices: [], pending: [] } }); early.start({ line: false });
+    at('2036-05-01T00:00:00Z'); const pc = computer({ before: { enabled: true, devices: [], pending: [] } }); pc.start({ line: false });
+    at('2027-01-01T00:00:00Z'); const set = early.start(); assert.equal(set.admit(from(set, 'lina')).ok, true); assert.equal(set.view().until, Date.parse('2027-01-15T00:00:00Z'));
+    const relay = pc.start(); assert.equal(relay.admit(from(relay, 'lina')).ok, true, 'nobody is shut out'); assert.equal(relay.view().until, Date.parse('2027-01-15T00:00:00Z'));
+    at('2027-01-14T00:00:00Z'); assert.equal(relay.admit(from(relay, 'late')).ok, true); at('2027-01-16T00:00:00Z');
+    for (const now of [relay, pc.start()]) { assert.equal(now.admit(from(now, 'new')).ok, false); assert.equal(now.admit(from(now, 'lina')).ok, true); }
+    relay.askNow(); const file = path.join(pc.dir, 'phones.json'), saved = JSON.parse(readFileSync(file, 'utf8')); writeFileSync(file, JSON.stringify({ ...saved, until: Date.parse('2027-01-20T00:00:00Z') }));
+    const next = pc.start(); assert.equal(next.admit(from(next, 'new')).ok, false); assert.equal(next.admit(from(next, 'lina')).ok, true);
   } finally { mock.timers.reset(); }
 });
 

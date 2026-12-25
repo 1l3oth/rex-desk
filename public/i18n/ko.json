@@ -3840,7 +3840,7 @@
  "The phone is in.": "휴대폰이 들어왔어요.",
  "Came in {0}": "{0} 들어옴",
  "{0} came in": "{0}이(가) 들어왔어요",
- "Not yours? Sign it out in Devices.": "내 휴대폰이 아닌가요? 기기에서 로그아웃하세요.",
+ "Not yours? Sign it out on your computer, in Devices.": "내 휴대폰이 아닌가요? 컴퓨터의 기기에서 로그아웃하세요.",
  "A new phone comes in by itself until {0}": "{0}까지 새 휴대폰은 바로 들어와요",
  "Only a phone signed in to your account, so the update locks nobody out. After that, each new phone needs your yes here.": "업데이트 때문에 못 들어오는 일이 없도록, 내 계정으로 로그인한 휴대폰만 그래요. 그 뒤에는 새 휴대폰마다 여기서 허락해야 해요.",
  "Ask from now on": "지금부터 물어보기",

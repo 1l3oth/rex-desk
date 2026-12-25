@@ -51,18 +51,19 @@ export class PhoneRelay {
   admit(request) {
     const { id, name, signin, place } = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
     if (!id || !account || id.startsWith('desk.')) return { ok: false, missing: true };
-    const key = keyOf(id), known = this.list.find(key, account), phone = { id, name, account, signin, place };
+    const key = keyOf(id), known = this.list.find(key, account), phone = { id, name, account, signin, place }, ending = this.list.ending().some(item => item.signin === signin && item.account === account);
     if (known && known.how !== 'out') { if (signin && known.signin !== signin) this.list.note(known, { signin }); return { ok: true, approved: known.how === 'yes' }; }
-    if (!known && account === this.account && this.list.open()) { this.cameIn(key, phone); return { ok: true, approved: false }; }
+    if (!known && !ending && account === this.account && this.list.open()) { this.cameIn(key, phone); return { ok: true, approved: false }; }
+    if (known && signin && !known.signin) { this.list.note(known, { signin }); this.signOutSoon(); }
     // Told no, until it signs in anew: then it asks again.
-    const out = Boolean(known) && (known.signin || '') === signin;
-    return { ok: false, out, ended: out && Boolean(known.ended), phone };
+    const told = Boolean(known) && (known.signin || '') === signin;
+    return { ok: false, out: told || (Boolean(known) && ending), ended: told && Boolean(known.ended), phone };
   }
   // Did this phone (the id the relay gives it) get its yes on this computer? One that came in by itself did not.
   approved(phoneId) { const id = cleanId(phoneId); return Boolean(id && this.account) && this.list.find(keyOf(id), this.account)?.how === 'yes'; }
   cameIn(key, { name, account, signin }) {
-    try { this.list.put({ key, ref: refOf(key, account), name, account, signin, at: new Date().toISOString(), how: 'came' }); } catch (error) { this.store.event('', 'phone-list-error', { message: error.message }); }
-    this.say({ title: `${name} came in`, body: 'Not yours? Sign it out in Devices.', target: { type: 'devices', id: '' }, from: name }); this.changed();
+    try { this.list.put({ key, ref: refOf(key, account), name, account, signin, at: new Date().toISOString(), how: 'came' }); } catch (error) { this.failedTo('phone-list-error', error); }
+    this.say({ title: `${name} came in`, body: 'Not yours? Sign it out on your computer, in Devices.', target: { type: 'devices', id: '' }, from: name }); this.changed();
   }
   say(notice) { this.desk.notifier?.notify({ kind: 'phone', ...notice }); }
   changed() { this.store.emit?.('change', { kind: 'phones', id: '' }); }
@@ -113,17 +114,19 @@ export class PhoneRelay {
     return { denied: true };
   }
   keep({ key, ref, name, account, signin = '' }, how, more) { this.stored(() => this.list.put({ key, ref, name, account, signin, at: new Date().toISOString(), how }, more)); }
+  // A full disk refuses this line too, and what comes after it still has to happen.
+  failedTo(kind, error) { try { this.store.event('', kind, { message: error.message }); } catch { console.warn(`${kind}: ${error.message}`); } }
   stored(change) {
     try { change(); }
-    catch (error) { this.store.event('', 'phone-list-error', { message: error.message }); throw new Error('Your answer could not be saved on this computer. Check that its disk has free space, then try again.'); }
+    catch (error) { this.failedTo('phone-list-error', error); throw new Error('Your answer could not be saved on this computer. Check that its disk has free space, then try again.'); }
   }
   // Also ends the 14 days: from then on every new phone asks.
   forget(ref) {
     const gone = this.list.phones().find(item => item.ref === ref && item.how !== 'out'); if (!gone) return { removed: true };
     try { this.keep(gone, 'out', { until: 0 }); } finally {
-      const { devices = [] } = this.settings(); if (devices.some(item => item.key === gone.key)) this.save({ devices: devices.filter(item => item.key !== gone.key) });
       for (const [streamId, stream] of this.streams) if (stream.key === gone.key) { this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
       this.changed(); this.signOutSoon();
+      const { devices = [] } = this.settings(); if (devices.some(item => item.key === gone.key)) this.stored(() => this.save({ devices: devices.filter(item => item.key !== gone.key) }));
     }
     return { removed: true };
   }
@@ -132,10 +135,10 @@ export class PhoneRelay {
   signOutSoon(wait = SIGN_OUT_MS) { clearTimeout(this.signer); this.signer = setTimeout(() => void this.signOutLeft(), wait); this.signer.unref?.(); }
   async signOutLeft() {
     let missed = false;
-    for (const phone of this.list.phones().filter(item => item.how === 'out' && item.signin && !item.ended && item.account === this.account)) {
-      if (!this.list.phones().includes(phone)) continue; // it got its yes while another one was being signed out
-      try { await this.desk.net.api('DELETE', `/v1/signing/devices/${encodeURIComponent(phone.signin)}`); this.list.note(phone, { ended: true }); this.dropQuestions(phone.signin); }
-      catch (error) { if (this.desk.closed) return; missed = true; this.store.event('', 'phone-sign-out-error', { message: error.message }); }
+    for (const left of this.list.ending().filter(item => item.account === this.account)) {
+      if (!this.list.ending().some(item => item.signin === left.signin)) continue; // it got its yes while another one was being signed out
+      try { await this.desk.net.api('DELETE', `/v1/signing/devices/${encodeURIComponent(left.signin)}`); this.list.ended(left); this.dropQuestions(left.signin); }
+      catch (error) { if (this.desk.closed) return; missed = true; this.failedTo('phone-sign-out-error', error); }
     }
     this.signOutWait = missed ? Math.min((this.signOutWait || SIGN_OUT_AGAIN_MS) * 2, SIGN_OUT_SLOW_MS) : 0; if (missed) this.signOutSoon(this.signOutWait);
   }
@@ -146,7 +149,7 @@ export class PhoneRelay {
       devices: this.list.phones().filter(item => item.how !== 'out').map(({ ref, name, at, how }) => ({ id: ref, name, at, how })), pending: this.pending() };
   }
 
-  setEnabled(on) { this.save({ enabled: Boolean(on) }); if (!on) this.waiting.clear(); this.stop(); if (this.wanted()) this.start(); return this.view(); }
+  setEnabled(on) { this.save({ enabled: Boolean(on) }); if (!on) { this.waiting.clear(); void this.signOutLeft(); } this.stop(); if (this.wanted()) this.start(); return this.view(); }
   // Only a switch nobody ever set may be turned on from a phone; one turned off here stays off.
   untouched() { return !this.store.get('phone-relay', 'main'); }
   sayName() { if (this.online) this.send(RELAY_OP.COMPUTER, 0, json({ name: this.desk.peers?.self?.name || '' })); }
@@ -234,7 +237,7 @@ export class PhoneRelay {
   dropStreams() { for (const stream of this.streams.values()) stream.request?.destroy(); this.streams.clear(); }
 
   onFrame({ op, streamId, payload }) {
-    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.(); this.signOutSoon();
+    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.(); this.list.begin(); this.signOutSoon();
       if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
       return; }
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
