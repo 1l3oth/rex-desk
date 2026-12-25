@@ -142,6 +142,14 @@ test('the counts that come with the account are enough to look, and nobody witho
   await ask('news'); assert.equal(looked(), 2, 'known to be on');
 });
 
+test('the relay only says look now: who asks comes from the account server, in a moment instead of half an hour', async t => {
+  const { app, page, person, server } = await desk(t, { step: true }), relay = app.desk.phoneRelay, waiting = async () => (await page('/api/state')).body.signing, looked = () => server.seen.filter(item => item.route === 'GET /v1/signing').length;
+  person.asks = [{ id: 'q1', number: '418 205', name: 'Chrome, Windows', place: '', at: '', until: new Date(Date.now() + 60000).toISOString() }];
+  relay.told({ name: 'Home' }); relay.told({ signing: 'true', asks: [{ id: 'made-up' }] }); assert.equal(looked(), 0);
+  relay.told({ signing: true, asks: [{ id: 'made-up' }] }); for (let i = 0; i < 100 && !(await waiting()); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(looked(), 1); assert.deepEqual((await waiting()).asks.map(ask => ask.id), ['q1']);
+});
+
 test('someone who asks to come in waits in this window only, and is gone when the time is over', async t => {
   const { app, page, ask, person, phone, letPhoneIn, server } = await desk(t, { step: true }), waiting = async () => (await page('/api/state')).body.signing;
   assert.equal(await waiting(), null);

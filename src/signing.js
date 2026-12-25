@@ -59,8 +59,9 @@ export class Signing {
   }
   // A window that comes to the front asks for it. Without the second step nobody can be waiting.
   async news() { if ((this.on || this.offered()) && this.accountOf()?.token && Date.now() - this.lookedAt >= AGAIN_MS) { this.lookedAt = Date.now(); await this.run('look', {}); } return { ok: true }; }
+  lookNow() { return this.run('look', {}).then(() => {}, () => {}); }
   // The counts that come along when the app reads the account anyway.
-  heard({ on = false, asks = 0, waits = 0 } = {}) { this.on = on; if (asks || waits) return this.run('look', {}).then(() => {}, () => {}); if (this.door) this.keep(this.door.token, {}); return Promise.resolve(); }
+  heard({ on = false, asks = 0, waits = 0 } = {}) { this.on = on; if (asks || waits) return this.lookNow(); if (this.door) this.keep(this.door.token, {}); return Promise.resolve(); }
 
   // The picture holds the key; "No camera?" shows it as text.
   async codeStart() { const { secret, uri } = await this.call('POST', '/code/start'); return { secret, picture: `data:image/svg+xml;base64,${Buffer.from(await QRCode.toString(uri, { type: 'svg', margin: 2 })).toString('base64')}` }; }
