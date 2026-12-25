@@ -82,7 +82,7 @@ test('a script that fails after the countdown started pauses it, and nothing rel
 });
 
 function watchOpenPage(answer, navigator = { language: 'en' }, clock = { now: 0 }) {
-  const intervals = [], covers = [], asked = [], location = { origin: 'http://rex.test', href: 'http://rex.test/', reloads: 0, reload() { this.reloads++; } };
+  const intervals = [], covers = [], asked = [], told = [], location = { origin: 'http://rex.test', href: 'http://rex.test/', reloads: 0, reload() { this.reloads++; told.push('reload'); } };
   const noop = () => {};
   const element = () => { const el = { dataset: {}, style: {}, html: '', button: { onclick: null } }; Object.defineProperty(el, 'innerHTML', { set(html) { el.html = html; }, get() { return el.html; } }); el.querySelector = () => el.button; el.setAttribute = noop; el.remove = () => { el.gone = true; }; return el; };
   const sandbox = {
@@ -91,11 +91,11 @@ function watchOpenPage(answer, navigator = { language: 'en' }, clock = { now: 0 
     fetch: async (url, options) => { asked.push(options); const reply = await answer(); if (reply instanceof Error) throw reply; return reply; },
     document: { querySelector: () => null, createElement: () => element(), head: { append: noop }, body: { append: el => covers.push(el) } },
     addEventListener: noop, setTimeout: () => 0, setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: noop, URL,
-    Date: { now: () => clock.now },
+    Date: { now: () => clock.now }, CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } }, dispatchEvent: event => { told.push(event.detail.out); event.detail.work.push(new Promise(resolve => { setImmediate(() => { told.push('cleared'); resolve(); }); })); },
   };
   vm.runInNewContext(readFileSync(new URL('../public/boot-watch.js', import.meta.url), 'utf8'), sandbox);
   const watch = intervals.find(item => item.ms === 4000);
-  return { pass: ms => { clock.now += ms; }, tick: () => { clock.now += 4000; return watch.fn(); }, covers, location, asked, sandbox };
+  return { pass: ms => { clock.now += ms; }, tick: () => { clock.now += 4000; return watch.fn(); }, covers, location, asked, told, sandbox };
 }
 
 test('a phone signed out over the relay shows a signed-out screen with a Sign in button, not "server stopped"', async () => {
@@ -111,6 +111,14 @@ test('a phone signed out over the relay shows a signed-out screen with a Sign in
   assert.equal(page.location.href, '/', 'Sign in opens the app again, which the relay sends to its sign-in page');
   await page.tick();
   assert.equal(page.covers.length, 1, 'still one screen on the next check');
+});
+
+test('a phone the computer signed out: the page clears what it keeps, then loads the page that says so, at the next check', async () => {
+  const page = watchOpenPage(() => ({ ok: false, status: 403, type: 'basic', json: async () => ({ approve: true }) }));
+  await page.tick(); assert.deepEqual(page.told, ['refused', 'cleared', 'reload']); assert.equal(page.covers.length, 0);
+  const other = watchOpenPage(() => ({ ok: false, status: 403, type: 'basic', json: async () => ({ error: 'no' }) })); await other.tick(); assert.deepEqual(other.told, [], 'another refusal is not a sign-out');
+  const away = watchOpenPage(() => ({ ok: false, status: 0, type: 'opaqueredirect' })); await away.tick(); await away.tick(); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(away.told, ['signed-out', 'cleared'], 'signed out on our server: cleared once, under the screen that says so');
 });
 
 test('a 401 from the relay also reads as signed out', async () => {

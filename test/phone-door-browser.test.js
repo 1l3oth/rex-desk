@@ -64,12 +64,18 @@ test('a new iPhone shows a number and waits; the window on the computer shows th
   await phone.locator('.chat-shell').waitFor();
   await phone.reload(); await phone.locator('.chat-shell').waitFor();
 
+  // What the page keeps of the last desk in this browser: a line of it, and how many are left.
+  const held = work => phone.evaluate(put => new Promise(resolve => { const open = indexedDB.open('rex-last-desk', 1); open.onupgradeneeded = () => open.result.createObjectStore('kept'); open.onsuccess = () => { const store = open.result.transaction('kept', 'readwrite').objectStore('kept'); if (put) store.put('a line of the desk', 'test'); store.count().onsuccess = event => { open.result.close(); resolve(event.target.result); }; }; }), work === 'put').catch(() => -1);
+  // Its sign-in ended on our server while it is open: the page says so and keeps nothing of the desk.
+  assert.ok(await held('put') >= 1); line.away = signInPage.address; await phone.getByRole('heading', { name: 'You are signed out' }).waitFor(); await until(async () => await held() === 0, 'nothing of the desk stays on the phone');
+  line.away = ''; await phone.getByRole('heading', { name: 'You are signed out' }).waitFor({ state: 'detached' }); await phone.locator('.chat-shell').waitFor();
+
   // Signed out in Devices while it is open: the open page goes, and the next one is the no.
-  await pc.goto(`${app.address}/#/devices`); await pc.getByRole('button', { name: "Sign Lina's iPhone out" }).click();
-  await phone.getByRole('heading', { name: 'Your computer said no' }).waitFor();
+  assert.ok(await held('put') >= 1); await pc.goto(`${app.address}/#/devices`); await pc.getByRole('button', { name: "Sign Lina's iPhone out" }).click();
+  await phone.getByRole('heading', { name: 'Your computer said no' }).waitFor(); assert.equal(await held(), 0, 'nothing of the desk stays on the phone');
 
   // Signed out on our server too: Try again leads to the sign-in page, also when that page takes its time.
-  line.away = signInPage.address; await phone.getByRole('button', { name: 'Try again' }).click();
+  signIns = 0; line.away = signInPage.address; await phone.getByRole('button', { name: 'Try again' }).click();
   await phone.getByRole('heading', { name: 'Sign in to Rex Desk' }).waitFor({ timeout: 40000 }); assert.equal(signIns, 1, 'on its way it does not start over');
 });
 

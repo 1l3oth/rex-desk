@@ -359,7 +359,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/picker.tsx`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
-- `public/boot-watch.js`: notice when the page fails to load, and show a small "Reconnecting" line while the server does not answer (it puts the line in the page's `.note-slot`)
+- `public/boot-watch.js`: notice when the page fails to load, and show a small "Reconnecting" line while the server does not answer (it puts the line in the page's `.note-slot`). It is also the first to see that a phone was signed out: the page then clears what it keeps in the browser (`rex-out`, `ui/src/lib/api.ts`)
 - `public/theme.js`: theme and text size
 - `public/see-through.js`: see-through window value (Windows), shared by `ui/src/components/solid-slider.tsx` in the window bar and Settings
 - `public/win-bar.js`: desktop window bar

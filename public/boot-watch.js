@@ -76,9 +76,12 @@
     try {
       const reply = await fetch('/api/auth', { cache: 'no-store', redirect: 'manual', signal: globalThis.AbortSignal?.timeout?.(ANSWER_WITHIN_MS) });
       if (reply.ok) return 'up';
+      if (reply.status === 403 && (await reply.json()).approve) return 'refused';
       return reply.type === 'opaqueredirect' || reply.status === 401 ? 'signed-out' : 'down';
     } catch (error) { return ['TimeoutError', 'AbortError'].includes(error?.name) ? 'frozen' : 'down'; }
   }
+  // This device is out: refused by the computer, or signed out on our server. The page clears what it keeps here (ui/src/lib/api.ts).
+  const clearPage = async out => { const work = []; try { dispatchEvent(new CustomEvent('rex-out', { detail: { out, work } })); } catch { /* an old browser */ } await Promise.race([Promise.allSettled(work), new Promise(resolve => { setTimeout(resolve, ANSWER_WITHIN_MS); })]); };
   // A relay drop or a phone waking from sleep fails a check or two for a few seconds; only a longer silence is a stopped server.
   const STOPPED_AFTER_MS = 15000;
   // awaySince counts every silence, a busy computer too: a word about it before that long only worries people.
@@ -126,8 +129,9 @@
     const asked = Date.now(), state = await deskState();
     // Back after a freeze: nothing was lost, so the page goes on as it is. Back after a real stop: it loads again.
     if (state === 'up') { awaySince = downSince = 0; hideNote(); if (cover || stopped) location.reload(); return; }
+    if (state === 'refused') { await clearPage(state); location.reload(); return; }
     if (state === 'signed-out') {
-      awaySince = downSince = 0; hideNote();
+      awaySince = downSince = 0; hideNote(); if (cover?.dataset.kind !== state) void clearPage(state);
       showCover('signed-out', '<h2>' + L('You are signed out', 'អ្នកបានចាកចេញហើយ', '로그아웃되었어요') + '</h2><p>' + L('Sign in again to open Rex Desk on this device.', 'សូមចូលម្តងទៀត ដើម្បីបើក Rex Desk លើឧបករណ៍នេះ។', '이 기기에서 Rex Desk를 열려면 다시 로그인하세요.') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Sign in', 'ចូល', '로그인') + '</button></div>');
       cover.querySelector('button').onclick = () => { location.href = '/'; };
       return;
