@@ -94,8 +94,10 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
     await refresh();
   });
   const act = { busy, run, again: load }, others = (look?.computers.length || 0) > 1;
-  const who = key && !again && (!first || others) ? <><h3>{t('Who can open it afterwards')}</h3><Group>{look!.computers.map(one => <MachineRow key={one.id} here={one.this} name={one.name} text={lineOf(one)} />)}</Group>
-    {others ? <p><Linked text={t`One of them is not yours? Sign it out in ${LINK}Devices${LINK} first.`} to={{ section: 'devices' }} /></p> : null}</> : null;
+  // Before a new desk opens there is no Devices page to go to, so it is done right here. The key goes by who can open the desk: a new one is shown.
+  const signOut = (id: string) => run(async () => { try { await lock('end', { id }); } catch (error) { toast(lockNo(error), true); return; } setLook(null); setNote(t('Your computers changed meanwhile. Look at them once more. Throw the key you saved away: it does not work.')); await load(); });
+  const who = key && !again && (!first || others) ? <><h3>{t('Who can open it afterwards')}</h3><Group>{look!.computers.map(one => <MachineRow key={one.id} here={one.this} name={one.name} text={lineOf(one)}>{first && !one.this ? <Do id="end" busy={busy} label={t`Sign out ${one.name}, ${machineLine(one)}`} onClick={signOut(one.id)}>{t('Sign out')}</Do> : null}</MachineRow>)}</Group>
+    {others ? <p>{first ? t('One of them is not yours? Sign it out first.') : <Linked text={t`One of them is not yours? Sign it out in ${LINK}Devices${LINK} first.`} to={{ section: 'devices' }} />}</p> : null}</> : null;
   return (
     <Inner feature="lock" back={first ? undefined : t('Account and backup')} onBack={leave} title={first ? t('Your new desk needs its own key') : again ? t('Make a new cloud copy') : t('Lock your cloud copy')} lead={first ? t('You started fresh, so your old recovery key opens nothing any more. Save the new one, then your desk opens.') : again ? t('Save your new recovery key first. Then the new copy is made.') : t('Your files, saved passwords and AI keys are locked already. This locks your chats, tasks and notes too.')}>
       {again || first ? null : <Covers />}
@@ -104,9 +106,9 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
       {coming ? <p role="status">{t('Making your new cloud copy…')}</p> : null}
       {look && !look.ready && !coming ? <InTheWay look={look} {...act} /> : null}
       {!look && !bad ? <p role="status">{t('Looking at your computers…')}</p> : null}
-      {first ? null : who}
+      {who}
       {key ? <><h3>{t('Your recovery key')}</h3><p className="lk-ink">{t('Lose all your computers and this key, and the copy is gone for good. Keep it on paper or on another device, not just here.')}</p><KeyBox value={key} at={box} />
-        {first ? <>{who}<details className="lk-more"><summary>{t('What does the lock cover?')}</summary><Covers /></details></> : null}
+        {first ? <details className="lk-more"><summary>{t('What does the lock cover?')}</summary><Covers /></details> : null}
         <Foot>{again || first ? null : <p className="lk-last">{stays()}</p>}<button type="button" className="btn primary" data-do={seen ? 'saved' : 'show'} aria-disabled={busy || undefined} onClick={seen ? saved : show}>{seen ? t('I saved my key') : t('Show my key')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</Foot></>
         : <div className="lk-end"><button type="button" className="btn primary" data-do="go-on" aria-disabled={!(bad || stale) || busy || undefined} onClick={() => { if (bad || stale) run(load)(); }}>{bad ? t('Try again') : t('Continue')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</div>}
     </Inner>

@@ -4080,6 +4080,7 @@
  "After this, only {0} can open your desk.": "이제부터 {0}로만 데스크를 열 수 있어요.",
  "this key": "이 키",
  "One of them is not yours? Sign it out in {0}Devices{1} first.": "이 중에 내 것이 아닌 것이 있나요? 먼저 {0}기기{1}에서 로그아웃하세요.",
+ "One of them is not yours? Sign it out first.": "이 중에 내 것이 아닌 것이 있나요? 먼저 로그아웃하세요.",
  "Last seen today": "마지막 사용: 오늘",
  "That password is not right.": "비밀번호가 맞지 않아요.",
  "Rex Desk cannot tell which sign-in that computer has. Sign it out in Devices, then come back.": "그 컴퓨터의 로그인이 어느 것인지 알 수 없어요. 기기에서 로그아웃한 다음 돌아오세요.",
