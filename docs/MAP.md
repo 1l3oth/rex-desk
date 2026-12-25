@@ -313,6 +313,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 - `ui/src/lib/sign-in.ts`: small agent card
 - `ui/src/lib/signing.ts`: calls to `src/signing.js`, and the account server's no in words
+- `ui/src/features/settings/lock*.tsx`: the lock of the cloud copy in Settings: its row, the set-up, the page once it is on, and their boxes; calls and words in `ui/src/lib/lock.ts`
+- `ui/src/features/settings/inner.tsx`: a page inside a Settings tab (`PAGES` in `dialog.tsx`)
 - `ui/src/components/avatar-picker.tsx`: picture picker
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture

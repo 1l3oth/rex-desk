@@ -1,0 +1,51 @@
+/* Pages inside a Settings tab (features/settings/inner.tsx), on the app's own boxes and rows. The selectors are this long because .settings-pop dresses every button, heading and box itself. */
+.settings-pop .st-panel > .in-back { display: flex; align-items: center; align-self: flex-start; gap: 6px; width: auto; min-height: 28px; margin: 0; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.settings-pop .st-panel > .in-back:hover { color: var(--ink); }
+.settings-pop :is(.in-back, .in-title, .linkish):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.settings-pop .in-title:focus:not(:focus-visible) { outline: 0; }
+.settings-pop .st-panel > h2.in-title { padding: 0 4px; margin: 0; }
+.settings-pop .st-panel > p.in-lead { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.settings-pop .st-box > .in-row { min-height: 56px; gap: 12px; }
+.in-row > .in-mark { display: grid; flex: none; place-items: center; width: 24px; color: var(--muted); }
+.in-row > .in-mark:empty { display: none; }
+.in-row > .in-mark:empty + span { flex: 1; display: flex; flex-direction: column; }
+.settings-pop .in-row > span:nth-child(2) { min-width: 0; gap: 2px; overflow-wrap: anywhere; }
+.in-row b { font-size: 13px; font-weight: 600; }
+.in-row > .btn { flex: none; white-space: nowrap; }
+.in-good { color: var(--good); }
+.in-warn { color: var(--warn); }
+.settings-pop .st-box.in-needs { border-color: var(--warn); }
+.in-needs .in-mark { color: var(--warn); }
+.settings-pop .in-needs small { color: var(--ink); }
+.settings-pop .st-box > .in-last { display: flex; justify-content: flex-end; }
+.in-row .in-said { flex: none; font-size: 13px; }
+.settings-pop .in-scan { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px; margin-top: 12px; }
+.in-scan img { flex: none; border-radius: 10px; }
+.in-scan ol { display: grid; flex: 1 1 300px; gap: 16px; min-width: 0; margin: 0; padding: 0 0 0 20px; }
+.in-scan li { font-size: 13px; line-height: 1.5; }
+.in-scan li :is(b, small) { display: block; }
+.in-scan li b { font-weight: 600; }
+.in-scan li small { color: var(--muted); font-size: 12px; }
+.in-scan code { color: var(--ink); font: 500 13px/1.6 var(--mono); overflow-wrap: anywhere; user-select: all; }
+.in-scan .linkish { font-size: 13px; }
+.settings-pop .in-scan .prove-code input[name=code] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: transparent; caret-color: transparent; font-size: 16px; opacity: .01; cursor: text; }
+.settings-pop .st-box > .in-codes { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 16px 20px; }
+.in-codes ul { display: grid; grid-template-rows: repeat(5, auto); grid-auto-flow: column; justify-content: start; gap: 4px 40px; margin: 0; padding: 0; list-style: none; }
+.in-codes li { color: var(--ink); font: 500 16px/1.6 var(--mono); font-variant-ligatures: none; white-space: nowrap; user-select: all; }
+.in-codes > span { display: grid; gap: 8px; }
+.settings-pop .st-panel > .in-foot { position: sticky; bottom: -40px; z-index: 1; display: flex; gap: 8px; width: calc(100% + 64px); margin: 8px -32px -40px; padding: 12px 32px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+.in-foot .btn { min-height: 34px; padding: 0 16px; font-size: 13px; }
+.settings-pop .btn[aria-disabled=true] { opacity: .62; cursor: default; }
+@media (max-width: 760px) {
+  .settings-pop .st-panel > .in-back { min-height: 44px; font-size: 15px; }
+  .settings-pop .st-panel > p.in-lead, .in-row b, .in-scan li, .in-row .in-said { font-size: 15px; }
+  .settings-pop .in-row small, .in-scan li small, .settings-pop .st-panel > p { font-size: 13px; }
+  .settings-pop .st-box > .in-row { flex-wrap: wrap; }
+  .settings-pop .in-row > span:nth-child(2) { flex: 1 1 60%; }
+  .settings-pop .st-box > .in-codes { grid-template-columns: minmax(0, 1fr); }
+  .in-codes ul { gap: 4px 24px; }
+  .in-codes > span { display: flex; }
+  .settings-pop .st-panel > .in-foot { bottom: calc(-24px - env(safe-area-inset-bottom)); width: calc(100% + 32px); margin: 8px -16px calc(-24px - env(safe-area-inset-bottom)); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .settings-pop .st-box .in-row > .btn, .settings-pop .in-codes .btn, .in-foot .btn { min-height: 44px; }
+}
+:root:lang(ko) .settings-pop :is(.in-row, .in-lead, .in-scan, .in-title) { word-break: keep-all; }
