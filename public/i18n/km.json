@@ -3829,11 +3829,11 @@
  "Is it in your hand and shows this same number?": "តើវានៅក្នុងដៃអ្នក ហើយបង្ហាញលេខដូចគ្នានេះឬទេ?",
  "Let it in": "ឱ្យចូល",
  "Not my phone": "មិនមែនទូរសព្ទខ្ញុំ",
- "“Not my phone” keeps it out.": "«មិនមែនទូរសព្ទខ្ញុំ» មិនឱ្យវាចូលទេ។",
+ "“Not my phone” signs it out at once.": "«មិនមែនទូរសព្ទខ្ញុំ» ឱ្យវាចាកចេញភ្លាម។",
  "{0} is in.": "{0} បានចូលហើយ។",
- "{0} stays out.": "{0} មិនបានចូលទេ។",
+ "{0} is signed out.": "{0} ត្រូវបានឱ្យចាកចេញហើយ។",
  "It shows the same number": "វាបង្ហាញលេខដូចគ្នា",
- "It stays out": "វាមិនបានចូលទេ",
+ "It is signed out": "វានឹងត្រូវចាកចេញ",
  "This computer shows the same number as the phone. Press “Let it in” here.": "កុំព្យូទ័រនេះបង្ហាញលេខដូចគ្នានឹងទូរសព្ទ។ ចុច «ឱ្យចូល» នៅទីនេះ។",
  "Sign this phone out": "ឱ្យទូរសព្ទនេះចេញ",
  "Sign {0} out": "ឱ្យ {0} ចេញ",
@@ -3850,7 +3850,8 @@
  "Only this first time. Is {0} off? Turn it on, this page waits.": "តែលើកដំបូងនេះប៉ុណ្ណោះ។ បើ {0} បិទ សូមបើកវា ទំព័រនេះរង់ចាំ។",
  "No answer from {0}. Trying again.": "{0} មិនឆ្លើយតប។ កំពុងព្យាយាមម្ដងទៀត។",
  "Your computer said no": "កុំព្យូទ័ររបស់អ្នកមិនយល់ព្រមទេ",
- "This phone cannot see your desk. If you pressed no by mistake, try again.": "ទូរសព្ទនេះមើលតុរបស់អ្នកមិនបានទេ។ បើអ្នកចុចទេដោយច្រឡំ សូមព្យាយាមម្ដងទៀត។",
+ "This phone is signed out and cannot see your desk. If you pressed no by mistake, try again.": "ទូរសព្ទនេះត្រូវបានឱ្យចាកចេញ ហើយមើលតុរបស់អ្នកមិនបានទេ។ បើអ្នកចុចទេដោយច្រឡំ សូមព្យាយាមម្ដងទៀត។",
  "That phone is no longer waiting. Open Rex Desk on the phone again for a new number.": "ទូរសព្ទនោះលែងរង់ចាំហើយ។ បើក Rex Desk នៅលើទូរសព្ទម្ដងទៀត ដើម្បីបានលេខថ្មី។",
- "Your answer could not be saved on this computer. Check that its disk has free space, then try again.": "មិនអាចរក្សាទុកចម្លើយរបស់អ្នកនៅលើកុំព្យូទ័រនេះបានទេ។ ពិនិត្យមើលថាថាសនៅមានទំហំទំនេរ រួចព្យាយាមម្ដងទៀត។"
+ "Your answer could not be saved on this computer. Check that its disk has free space, then try again.": "មិនអាចរក្សាទុកចម្លើយរបស់អ្នកនៅលើកុំព្យូទ័រនេះបានទេ។ ពិនិត្យមើលថាថាសនៅមានទំហំទំនេរ រួចព្យាយាមម្ដងទៀត។",
+ "near {0}": "ក្បែរ {0}"
 }

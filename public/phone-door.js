@@ -29,12 +29,14 @@ async function ask(action = '') {
   } catch { missed += 1; if (missed > 1) silent(true); }
   finally { clearTimeout(late); asking = false; next(); }
 }
+// After a no there is nothing to wait for, and this phone is signed out: another question would only lead away from the answer.
+const quiet = () => document.hidden || body.dataset.state === 'no';
 function next() {
-  clearTimeout(timer); if (document.hidden) return;
+  clearTimeout(timer); if (quiet()) return;
   timer = setTimeout(() => void ask(), Date.now() - opened > SLOW_AFTER_MS ? SLOW_MS : FAST_MS);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else if (!asking) void ask(); });
-addEventListener('pageshow', event => { if (event.persisted) void ask(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else if (!asking && !quiet()) void ask(); });
+addEventListener('pageshow', event => { if (event.persisted && !quiet()) void ask(); });
 document.getElementById('stop').addEventListener('click', () => { void ask('stop').finally(() => { clearTimeout(timer); location.assign('/__rd/'); }); });
-document.getElementById('again').addEventListener('click', () => { if (!asking) void ask('again'); });
+document.getElementById('again').addEventListener('click', () => { if (asking) return; body.dataset.state = 'waiting'; body.toggleAttribute('data-unnumbered', true); void ask('again'); });
 next();

@@ -10,7 +10,7 @@ const TEXT = {
   stop: 'Stop',
   silent: 'No answer from {0}. Trying again.',
   no: 'Your computer said no',
-  noMore: 'This phone cannot see your desk. If you pressed no by mistake, try again.',
+  noMore: 'This phone is signed out and cannot see your desk. If you pressed no by mistake, try again.',
   again: 'Try again',
 };
 const LANGS = ['en', 'km', 'ko'], WHERE = path.join(import.meta.dirname, '..', 'public', 'i18n');

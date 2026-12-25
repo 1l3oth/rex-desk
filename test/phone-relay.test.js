@@ -121,19 +121,19 @@ test('a failed relay connect says why: not signed in, plan, server unreachable, 
   assert.match(page, /problem\?\.reason === 'unreachable'/, 'the status line shows the reason');
 });
 
-test('the desk copies the relay\'s account into the request and drops one the phone sent', async () => {
-  const server = http.createServer((request, response) => { response.end(JSON.stringify({ account: request.headers['x-rex-relay-account'] || '' })); });
+test('the desk copies the relay\'s account and sign-in into the request and drops what the phone sent', async () => {
+  const server = http.createServer(({ headers }, response) => { response.end(JSON.stringify({ account: headers['x-rex-relay-account'] || '', signin: headers['x-rex-relay-signin'] || '', place: decodeURIComponent(headers['x-rex-relay-place'] || '') })); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const { desk } = fakeDesk(server.address().port), socket = fakeSocket(), relay = new PhoneRelay(desk, { socket: () => socket });
     relay.setEnabled(true);
     const body = async (streamId, meta) => {
-      socket.play(RELAY_OP.REQ, streamId, Buffer.from(JSON.stringify({ method: 'GET', path: '/x', end: true, device: { id: 'p1' }, headers: { 'x-rex-relay-account': 'user-1' }, ...meta })));
+      socket.play(RELAY_OP.REQ, streamId, Buffer.from(JSON.stringify({ method: 'GET', path: '/x', end: true, device: { id: 'p1' }, headers: { 'x-rex-relay-account': 'user-1', 'x-rex-relay-signin': 'fake', 'x-rex-relay-place': 'Elsewhere' }, ...meta })));
       for (let i = 0; i < 50 && !socket.sent.some(frame => frame.op === RELAY_OP.RES_BODY && frame.streamId === streamId && frame.payload.length); i++) await new Promise(resolve => setTimeout(resolve, 20));
-      return JSON.parse(socket.sent.find(frame => frame.op === RELAY_OP.RES_BODY && frame.streamId === streamId && frame.payload.length).payload.toString()).account;
+      return JSON.parse(socket.sent.find(frame => frame.op === RELAY_OP.RES_BODY && frame.streamId === streamId && frame.payload.length).payload.toString());
     };
-    assert.equal(await body(1, {}), '', 'a header the phone set itself is not passed on');
-    assert.equal(await body(3, { account: { id: 'user-1' } }), 'user-1', 'the relay\'s account is');
+    assert.deepEqual(await body(1, {}), { account: '', signin: '', place: '' }, 'a header the phone set itself is not passed on');
+    assert.deepEqual(await body(3, { account: { id: 'user-1' }, device: { id: 'p1', signin: 'session-1', place: 'Seoul, KR' } }), { account: 'user-1', signin: 'session-1', place: 'Seoul, KR' }, 'what the relay says is');
     relay.stop();
   } finally { server.close(); }
 });

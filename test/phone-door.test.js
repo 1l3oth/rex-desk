@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { PhoneRelay } from '../src/phone-relay.js';
+import { RELAY_OP } from '../src/phone-relay-frame.js';
 import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
 import { quietRunner, testFolder } from './test-desk.js';
@@ -12,13 +13,13 @@ const DAY = 86400000, keyOf = id => createHash('sha256').update(`rex-phone:${id}
 
 // A computer: its own folder, and the records it shares with the other computers of the desk.
 function computer({ before, dir = temporary('phone-door'), fresh = false } = {}) {
-  const rows = new Map(before ? [['phone-relay/main', before]] : []), events = [], notices = [];
+  const rows = new Map(before ? [['phone-relay/main', before]] : []), events = [], notices = [], server = { ended: [], answer: async () => ({ ok: true }) };
   const store = { nodeId: 'node-1', directory: dir, fresh, get: (kind, key) => rows.get(`${kind}/${key}`), put: (kind, key, value) => (rows.set(`${kind}/${key}`, value), value), event: (...args) => events.push(args) };
-  const desk = { store, port: 0, net: { token: () => 'account-token' }, peers: { self: { name: 'Home PC' } }, notifier: { notify: notice => notices.push(notice) } };
+  const desk = { store, port: 0, net: { token: () => 'account-token', api: async (method, pathname) => { server.ended.push(`${method} ${pathname}`); return server.answer(); } }, peers: { self: { name: 'Home PC' } }, notifier: { notify: notice => notices.push(notice) } };
   const start = () => { const relay = new PhoneRelay(desk, { socket: () => ({ readyState: 0, addEventListener() {}, close() {} }) }); relay.account = 'me'; return relay; };
-  return { dir, rows, events, notices, start };
+  return { dir, rows, events, notices, server, start };
 }
-const from = (relay, id, { account = 'me', name = 'iPhone' } = {}) => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': id, 'x-rex-relay-name': encodeURIComponent(name), 'x-rex-relay-account': account } });
+const from = (relay, id, { account = 'me', name = 'iPhone', signin = '', place = '' } = {}) => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': id, 'x-rex-relay-name': encodeURIComponent(name), 'x-rex-relay-account': account, 'x-rex-relay-signin': signin, 'x-rex-relay-place': encodeURIComponent(place) } });
 const ask = (relay, id) => relay.pendingFor(relay.admit(from(relay, id)).phone);
 
 test('a new desk: a phone of the same account waits, one yes lets it in, a no keeps it out, both after a restart too', () => {
@@ -91,6 +92,84 @@ test('signing a phone out ends the 14 days: from then on a new phone asks; the o
     assert.equal(now.admit(from(now, 'lina')).ok, true);
     assert.deepEqual(now.view().devices.map(item => item.name), ['Lina'], 'a phone that was signed out is not in the list');
   }
+});
+
+// Lets what waits on a promise go on, also while the clock is held.
+const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+
+test('a no signs the phone out on the account server too: a few seconds later, so its page can still say so, and the phones that are in stay', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  try {
+    const pc = computer({ fresh: true }), relay = pc.start(), as = (id, signin) => from(relay, id, { signin, place: 'Phnom Penh, KH' });
+    relay.door(as('lina', 's-lina'), 'open'); relay.door(as('visitor', 's-visitor'), 'open'); const [lina, visitor] = relay.pending();
+    assert.equal(lina.place, 'Phnom Penh, KH'); assert.ok(!JSON.stringify(relay.view()).includes('s-lina'), 'the window is not told the sign-in');
+    relay.approve(lina.id, lina.code); relay.deny(visitor.id);
+    assert.equal(relay.door(as('visitor', 's-visitor')).state, 'no'); mock.timers.tick(4000); await settle(); assert.deepEqual(pc.server.ended, []);
+    mock.timers.tick(5000); await settle(); assert.deepEqual(pc.server.ended, ['DELETE /v1/signing/devices/s-visitor']);
+    mock.timers.tick(60 * 60000); await settle(); assert.equal(pc.server.ended.length, 1, 'once');
+    // It signs in again: asked anew, not met with the old no.
+    assert.equal(relay.door(as('visitor', 's-again'), 'open').state, 'waiting'); relay.deny(relay.pending()[0].id); assert.equal(relay.door(as('visitor', 's-again'), 'open').state, 'no');
+    mock.timers.tick(9000); await settle(); assert.equal(pc.server.ended.at(-1), 'DELETE /v1/signing/devices/s-again');
+  } finally { mock.timers.reset(); }
+});
+
+test('No by mistake: a yes in the first seconds after it takes it back, and the phone stays signed in', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  try {
+    const pc = computer({ fresh: true }), relay = pc.start(), lina = from(relay, 'lina', { signin: 's-lina' });
+    relay.door(lina, 'open'); relay.deny(relay.pending()[0].id); relay.door(lina, 'again');
+    mock.timers.tick(5000); await settle(); const [asked] = relay.pending(); relay.approve(asked.id, asked.code);
+    mock.timers.tick(60 * 60000); await settle(); assert.deepEqual(pc.server.ended, []); assert.equal(relay.admit(lina).ok, true);
+  } finally { mock.timers.reset(); }
+});
+
+test('a yes for one phone holds while another one is being signed out', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  try {
+    const pc = computer({ fresh: true }), relay = pc.start(), phones = ['a', 'b'].map(id => from(relay, id, { signin: `s-${id}` })); let answer;
+    for (const phone of phones) { relay.door(phone, 'open'); relay.deny(relay.pending()[0].id); }
+    pc.server.answer = () => new Promise(done => { answer = done; }); mock.timers.tick(9000); await settle(); assert.deepEqual(pc.server.ended, ['DELETE /v1/signing/devices/s-a']);
+    relay.door(phones[1], 'again'); const [b] = relay.pending(); relay.approve(b.id, b.code); answer({ ok: true }); await settle();
+    assert.equal(pc.server.ended.length, 1); assert.equal(relay.admit(phones[1]).ok, true);
+  } finally { mock.timers.reset(); }
+});
+
+test('a no ends the sign-in also while the phone asks again; its question leaves the screen until it signs in anew', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  try {
+    const pc = computer({ fresh: true }), relay = pc.start(), visitor = from(relay, 'visitor', { signin: 's-old' });
+    relay.door(visitor, 'open'); relay.deny(relay.pending()[0].id); relay.door(from(relay, 'visitor-2', { signin: 's-old' }), 'open');
+    for (let i = 0; i < 4; i++) { assert.equal(relay.door(visitor, 'again').state, 'waiting'); mock.timers.tick(2000); await settle(); }
+    assert.deepEqual(pc.server.ended, ['DELETE /v1/signing/devices/s-old']); assert.deepEqual(relay.pending(), []);
+    assert.equal(relay.door(visitor, 'again').state, 'no', 'a sign-in that ended asks nothing any more'); assert.deepEqual(relay.pending(), []);
+    assert.equal(relay.door(from(relay, 'visitor', { signin: 's-new' }), 'open').state, 'waiting');
+  } finally { mock.timers.reset(); }
+});
+
+test('a sign-out the server did not hear is tried again: later, and when the line is back after a restart', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  try {
+    const pc = computer({ fresh: true }), relay = pc.start(), lina = from(relay, 'lina', { signin: 's-old' });
+    relay.door(lina, 'open'); const [asked] = relay.pending(); relay.approve(asked.id, asked.code);
+    relay.admit(from(relay, 'lina', { signin: 's-new' })); // signed in again meanwhile: that one ends
+    pc.server.answer = async () => { throw new Error('offline'); }; relay.forget(asked.id);
+    mock.timers.tick(9000); await settle(); mock.timers.tick(60000); await settle(); assert.deepEqual([...new Set(pc.server.ended)], ['DELETE /v1/signing/devices/s-new']); assert.ok(pc.server.ended.length >= 2);
+    assert.equal(relay.admit(from(relay, 'lina', { signin: 's-new' })).ok, false, 'here it is out all the while'); relay.stop();
+    const next = pc.start(); pc.server.ended.length = 0; pc.server.answer = async () => ({ ok: true });
+    next.onFrame({ op: RELAY_OP.WELCOME, streamId: 0, payload: Buffer.from(JSON.stringify({ url: '', account: 'me' })) });
+    mock.timers.tick(9000); await settle(); assert.deepEqual(pc.server.ended, ['DELETE /v1/signing/devices/s-new']);
+    next.onFrame({ op: RELAY_OP.WELCOME, streamId: 0, payload: Buffer.from(JSON.stringify({ url: '', account: 'me' })) });
+    mock.timers.tick(9000); await settle(); assert.equal(pc.server.ended.length, 1, 'done is done'); next.stop();
+  } finally { mock.timers.reset(); }
+});
+
+test('approved(phone) is for doors that open wider: true after a yes here, not for a phone that came in by itself, one that is out, or one never seen', () => {
+  const pc = computer({ before: { enabled: true, devices: [], pending: [] } }), relay = pc.start();
+  relay.admit(from(relay, 'came')); assert.equal(relay.admit(from(relay, 'came')).ok, true); assert.equal(relay.approved('came'), false);
+  relay.askNow(); const lina = ask(relay, 'lina'); assert.equal(relay.approved('lina'), false); relay.approve(lina.ref, lina.code); assert.equal(relay.approved('lina'), true);
+  relay.account = 'someone'; assert.equal(relay.approved('lina'), false, 'under another account'); relay.account = 'me';
+  relay.forget(lina.ref); assert.equal(relay.approved('lina'), false); for (const id of ['never', '', undefined]) assert.equal(relay.approved(id), false);
+  relay.stop();
 });
 
 test('"Ask from now on" ends the 14 days and keeps the phones that came in', () => {

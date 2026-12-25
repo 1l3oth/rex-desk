@@ -41,6 +41,8 @@ export class PhoneList {
   open() { return Date.now() < this.until; }
   phones() { return this.read().phones; }
   find(key, account) { return this.phones().find(item => item.key === key && item.account === account); }
+  // Which sign-in it came with, and whether that one was ended: counts at once, and is written now or with the next change.
+  note(phone, more) { Object.assign(phone, more); try { this.write(this.read()); } catch { /* the list in memory has it */ } }
   put(phone, more = {}) {
     const phones = [...this.phones().filter(item => item.ref !== phone.ref && !(item.key === phone.key && item.account === phone.account)), phone];
     for (const how of HOW) while (phones.length > MAX_PHONES && phones.some(item => item.how === how)) phones.splice(phones.findIndex(item => item.how === how), 1);

@@ -1556,11 +1556,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/notices/push-test' && request.method === 'POST') return json(response, 200, await desk.notifier.testPush());
       if (url.pathname === '/api/notices/webpush' && request.method === 'GET') {
         const push = desk.notifier.webPush; if (!push?.token()) return json(response, 200, { signedIn: false, publicKey: '' });
-        try { return json(response, 200, { signedIn: true, publicKey: await push.key() }); } catch (error) { return json(response, 200, { signedIn: error.code !== 'signed_out', publicKey: '', error: error.message }); }
+        // A phone that signed in anew sees another mark, and saves its address again under the new sign-in.
+        const signin = desk.phoneRelay.signinOf(request), mark = signin && createHash('sha256').update(signin).digest('hex').slice(0, 16);
+        try { return json(response, 200, { signedIn: true, publicKey: await push.key(), ...(mark ? { mark } : {}) }); } catch (error) { return json(response, 200, { signedIn: error.code !== 'signed_out', publicKey: '', error: error.message }); }
       }
       if (url.pathname === '/api/notices/webpush/phone' && request.method === 'POST') {
         const input = await body(request);
-        try { return json(response, 200, await desk.notifier.webPush.savePhone({ subscription: input.subscription, name: String(input.name || 'Phone').slice(0, 60) })); }
+        try { return json(response, 200, await desk.notifier.webPush.savePhone({ subscription: input.subscription, name: String(input.name || 'Phone').slice(0, 60), signin: desk.phoneRelay.signinOf(request) })); }
         catch (error) { return json(response, 400, { error: error.message }); }
       }
       if (url.pathname === '/api/notices/webpush/phones' && request.method === 'GET') {

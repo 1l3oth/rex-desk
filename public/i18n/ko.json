@@ -3829,11 +3829,11 @@
  "Is it in your hand and shows this same number?": "지금 손에 들고 있고, 같은 번호가 보이나요?",
  "Let it in": "들여보내기",
  "Not my phone": "내 휴대폰이 아님",
- "“Not my phone” keeps it out.": "“내 휴대폰이 아님”을 누르면 들어오지 못해요.",
+ "“Not my phone” signs it out at once.": "“내 휴대폰이 아님”을 누르면 바로 로그아웃돼요.",
  "{0} is in.": "{0}이(가) 들어왔어요.",
- "{0} stays out.": "{0}은(는) 들어오지 못해요.",
+ "{0} is signed out.": "{0}이(가) 로그아웃됐어요.",
  "It shows the same number": "같은 번호가 보여요",
- "It stays out": "들어오지 못해요",
+ "It is signed out": "로그아웃돼요",
  "This computer shows the same number as the phone. Press “Let it in” here.": "이 컴퓨터에 휴대폰과 같은 번호가 보여요. 여기서 “들여보내기”를 누르세요.",
  "Sign this phone out": "이 휴대폰 로그아웃",
  "Sign {0} out": "{0} 로그아웃",
@@ -3850,7 +3850,8 @@
  "Only this first time. Is {0} off? Turn it on, this page waits.": "처음 한 번만 해요. {0}이(가) 꺼져 있으면 켜 주세요. 이 화면이 기다려요.",
  "No answer from {0}. Trying again.": "{0}의 응답이 없어요. 다시 시도하는 중이에요.",
  "Your computer said no": "컴퓨터에서 거절했어요",
- "This phone cannot see your desk. If you pressed no by mistake, try again.": "이 휴대폰으로는 데스크를 볼 수 없어요. 실수로 거절했다면 다시 시도하세요.",
+ "This phone is signed out and cannot see your desk. If you pressed no by mistake, try again.": "이 휴대폰은 로그아웃되어 데스크를 볼 수 없어요. 실수로 거절했다면 다시 시도하세요.",
  "That phone is no longer waiting. Open Rex Desk on the phone again for a new number.": "그 휴대폰은 더 이상 기다리지 않아요. 휴대폰에서 Rex Desk를 다시 열면 새 번호가 나와요.",
- "Your answer could not be saved on this computer. Check that its disk has free space, then try again.": "이 컴퓨터에 답을 저장하지 못했어요. 디스크에 빈 공간이 있는지 확인하고 다시 시도하세요."
+ "Your answer could not be saved on this computer. Check that its disk has free space, then try again.": "이 컴퓨터에 답을 저장하지 못했어요. 디스크에 빈 공간이 있는지 확인하고 다시 시도하세요.",
+ "near {0}": "{0} 근처"
 }

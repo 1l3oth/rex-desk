@@ -70,8 +70,9 @@ export class WebPush {
     return this.busy;
   }
   async key() { if (!this.publicKey) this.publicKey = (await this.call('GET', '/v1/push/key')).publicKey || ''; return this.publicKey; }
-  async savePhone({ subscription, name }) {
-    const sub = subscription || {}, phone = await this.call('POST', '/v1/push/phones', { endpoint: sub.endpoint, keys: sub.keys, name });
+  // signin: the phone's sign-in, so its notices stop on the server when that ends.
+  async savePhone({ subscription, name, signin = '' }) {
+    const sub = subscription || {}, phone = await this.call('POST', '/v1/push/phones', { endpoint: sub.endpoint, keys: sub.keys, name, ...(signin ? { signin } : {}) });
     this.forget(); this.status = ''; this.seen(1); return phone;
   }
   async phonesList() {
