@@ -41,7 +41,8 @@ function rowsOf(sql, args) {
 
 export class LockedWriter {
   // here(kind, id): the text of a record as this computer has it now, '' when it is not to be in the cloud, null when it is gone. unread(table, kind, id): an entry up there that did not open, as { v, head }.
-  constructor({ store, workspace, keys, here, unread = () => null }) { Object.assign(this, { store, workspace, keys, here, unread }); }
+  // sitters(agent): the babysitters up there that hold words of this agent, without them.
+  constructor({ store, workspace, keys, here, unread = () => null, sitters = async () => [] }) { Object.assign(this, { store, workspace, keys, here, unread, sitters }); }
   name(kind, id) { return cloudId(this.keys.id, kind, id); }
   // An entry that does not open is written over by the next change of the same record, but only while it is still that one.
   over(table, kind, id) { const bad = this.unread(table, kind, id); return bad ? { sql: ` OR (${table}.v=? AND substr(${table}.value,1,${HEAD}) IS ?)`, args: [bad.v, bad.head] } : { sql: '', args: [] }; }
@@ -112,11 +113,13 @@ export class LockedWriter {
       return { statements: this.away('rex_shared', name, [this.workspace, kind, this.name(kind, id)], ...(sql === open.takeShared ? [' AND deleted=0 AND v<=?', [v]] : [])), said };
     }
     if (sql === open.dropEvent) return { statements: this.away('rex_events', 'workspace=? AND sequence=?', [this.workspace, Number(args[1])]), said };
-    // Nothing can be changed inside a locked entry, so this computer's own copy goes up without those words.
-    if (sql === open.unheard) {
-      return { statements: this.store.list('babysit').flatMap(item => { const text = this.here('babysit', item.id, args[0]); return text ? [this.record('babysit', item.id, text, item._v || this.store.stamp())] : []; }), said };
-    }
+    if (sql === open.unheard) return this.withoutWords(args[0], said);
     return null;
+  }
+  // Nothing can be changed inside a locked entry: it is read, and written again without those words while it is still the same one.
+  async withoutWords(agent, said) {
+    const rows = await this.sitters(agent), v = rows.length ? this.store.stamp() : '';
+    return { statements: rows.map(({ id, text, read }) => ({ sql: "UPDATE rex_records SET value=?,v=? WHERE workspace=? AND kind='babysit' AND id=? AND v=?", args: [sealRecord(this.keys, 'rex_records', this.workspace, { kind: 'babysit', id, v }, text), v, this.workspace, this.name('babysit', id), read] })), said };
   }
   writeShared(rows, said) {
     const up = [];

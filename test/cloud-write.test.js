@@ -134,6 +134,15 @@ test('cleaning up takes entries out of the copy and is no removal', async t => {
   b = await restart(t, at, b); assert.deepEqual([b.store.get('pin', 'pin-1').text, b.store.get('run', 'run-1')?.id, b.store.get('roommsg', 'm').text], ['Keep the header', 'run-1', 'In it']); assert.deepEqual([...a.lines, ...b.lines], []);
 });
 
+test('the words of one agent leave a babysitter up there, and its newer settings stay', async t => {
+  const { at, a, b } = await two(t), open = ['app-agent', 'other'].map(agent => ({ id: `e-${agent}`, agent, text: agent })), save = ({ store }, note, more = {}) => store.put('babysit', 'main', { id: 'main', on: true, note, open, ...more }), row = () => at.remote.prepare("SELECT * FROM rex_records WHERE kind='babysit'").get(), up = () => JSON.parse(openRecord(keys, 'rex_records', WORKSPACE, row()).value);
+  save(a, 'Old'); await a.cloud.flush(); later(b, a); save(b, 'Newer'); await b.cloud.flush(); a.cloud.forgetNotes('app-agent'); await a.cloud.flush(); assert.deepEqual([up().note, up().open.map(event => event.agent)], ['Newer', ['other']]);
+  const { v } = row(); a.cloud.forgetNotes('app-agent'); await a.cloud.flush(); assert.equal(row().v, v, 'nothing to take out: not written again');
+  // No network in between: it waits and is done later.
+  later(b, a); save(b, 'Newest'); await b.cloud.flush(); at.state.down = true; a.cloud.forgetNotes('app-agent'); await a.cloud.flush(); assert.ok(a.cloud.status().pending); at.state.down = false; a.store.db.exec('UPDATE cloud_queue SET held=0'); await a.cloud.retry(); await a.cloud.flush();
+  assert.deepEqual([a.cloud.status().pending, up().note, up().open.map(event => event.agent)], [0, 'Newest', ['other']]);
+});
+
 test('the copy is locked while this computer has changes waiting: they go up locked by themselves', async t => {
   const at = cloud(), a = await computer(t, at), b = await computer(t, at); a.store.put('task', 'local:1', { id: 'local:1', title: 'Task 1' }); await a.cloud.flush(); await b.pull(); await b.cloud.flush(); await a.close();
   at.state.down = true; b.store.put('task', 'local:zebra', { id: 'local:zebra', title: 'Zebra' }); b.store.delete('task', 'local:1'); await b.cloud.flush(); at.state.down = false; lockCopy(at.remote, store2(a.store)); at.refused = 0; const told = []; b.cloud.onUploaded = info => told.push(info);

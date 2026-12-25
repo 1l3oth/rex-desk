@@ -220,7 +220,7 @@ export class UploadQueue {
     for (const row of [...rows]) {
       if (performance.now() > until) { await breath(); if (stop()) return out; until = performance.now() + SLICE_MS; }
       if (row.lane === 'files') { out.push(statement(row)); continue; }
-      let made; try { made = lock.write(row); } catch (error) { this.log(`${new Date().toISOString()} Cloud copy: a waiting change could not be locked and is tried again later (${error.name}).`); this.aside(destination, row); rows.splice(rows.indexOf(row), 1); continue; }
+      let made; try { made = lock.write(row); if (made instanceof Promise) made = await made; } catch (error) { this.log(`${new Date().toISOString()} Cloud copy: a waiting change could not be locked and is tried again later (${error.name}).`); this.aside(destination, row); rows.splice(rows.indexOf(row), 1); continue; }
       row.said = made?.said || { records: [], rows: [] }; if (made) out.push(...made.statements); else strange += 1;
     }
     if (strange) this.log(`${new Date().toISOString()} Cloud copy: ${strange} waiting ${strange === 1 ? 'change was' : 'changes were'} in a form this version does not know and stayed out.`);

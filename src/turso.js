@@ -107,14 +107,20 @@ export class TursoSync {
   // Makes everything that goes to a locked copy. Null for an open one.
   get writer() {
     if (!this.lock) return null;
-    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`) });
+    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`), sitters: agent => this.sittersWith(agent) });
     return this.sealer;
   }
-  // A record as this computer has it now, for the cloud: '' when it is not to be there, null when it is gone. without: an agent whose words are left out.
-  textHere(kind, id, without = '') {
+  // The settings of a babysitter up there can be newer than the ones here, so only the words of this agent go.
+  async sittersWith(agent) {
+    const { rows } = await this.client.execute({ sql: "SELECT kind,id,v,value FROM rex_records WHERE workspace=? AND kind='babysit'", args: [this.workspace] }), out = [];
+    for (const row of await this.readRows('rex_records', rows)) { const value = JSON.parse(row.value); if (value.open?.some(event => event.agent === agent)) out.push({ id: row.id, read: row.v, text: JSON.stringify({ ...value, open: value.open.filter(event => event.agent !== agent) }) }); }
+    return out;
+  }
+  // A record as this computer has it now, for the cloud: '' when it is not to be there, null when it is gone.
+  textHere(kind, id) {
     const row = this.store.db.prepare('SELECT value FROM records WHERE kind=? AND id=?').get(kind, id); if (!row) return null;
     const value = JSON.parse(row.value); if (this.store.isPrivate(kind, value)) return '';
-    return kind === 'babysit' ? JSON.stringify(this.openEvents(value, event => !this.store.privateAgent(event.agent) && (!without || event.agent !== without || Boolean(this.store.get('specialist', without))))) : row.value;
+    return kind === 'babysit' ? JSON.stringify(this.openEvents(value, event => !this.store.privateAgent(event.agent))) : row.value;
   }
   rememberLock(method) {
     if (method > this.deskLock) this.noteLock({ method });
