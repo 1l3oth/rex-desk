@@ -7,7 +7,7 @@ import { failReason, reach } from './reach.js';
 export const ACCOUNT_API = (process.env.REX_DESK_API || 'https://api.rexdesk.dev').replace(/\/$/, '');
 // The website whose Study page (the courses) is shown inside the app.
 export const STUDY_SITE = new URL(process.env.REX_DESK_SITE || 'https://rexdesk.app').origin;
-const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px;background:#16181d;color:#e6e8eb">Signed in. You can close this tab and go back to Rex Desk.</body>';
+const donePage = text => `<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px;background:#16181d;color:#e6e8eb">${text}</body>`;
 const BAD_PAGE = '<!doctype html><meta charset="utf-8"><body style="font:18px system-ui;padding:40px">This sign-in is not the one Rex Desk is waiting for. Start it again from Rex Desk.</body>';
 
 const logged = new Map();
@@ -31,18 +31,20 @@ export async function callAccountApi(fetcher, base, method, pathname, { token, b
   if (response.ok) return data;
   // Sign-in calls answer in the sign-in library's shape, with nothing around the code.
   const told = data?.error && typeof data.error === 'object' ? data.error : data || {};
-  throw Object.assign(new Error(told.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: told.code || '', left: told.left, retryAfter: told.retryAfter });
+  throw Object.assign(new Error(told.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: told.code || '', left: told.left, retryAfter: told.retryAfter, by: told.by });
 }
 
-export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher = fetch, provider = '' } = {}) {
+// Opens a page of ours in the browser and waits for the one-time code it hands back, to a port and with a mark only this app knows.
+// swap trades that code for what was wanted.
+export function throughBrowser({ page, params = {}, done, swap, base = ACCOUNT_API, timeoutMs = 270000 }) {
   const state = randomBytes(16).toString('hex'), verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   let finish, fail; const result = new Promise((resolve, reject) => { finish = resolve; fail = reject; }); result.catch(() => {});
   const server = http.createServer((request, response) => {
     const query = new URL(request.url, 'http://127.0.0.1').searchParams;
     if (query.get('state') !== state || !query.get('code')) { response.writeHead(400, { 'content-type': 'text/html; charset=utf-8' }).end(BAD_PAGE); return; }
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(DONE_PAGE);
-    callAccountApi(fetcher, base, 'POST', '/desktop/exchange', { body: { code: query.get('code'), verifier } }).then(finish, fail);
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(donePage(done));
+    swap(query.get('code'), verifier).then(finish, fail);
   });
   const timer = setTimeout(() => fail(new Error('The Rex Desk sign-in took too long. Try again.')), timeoutMs);
   const close = () => { clearTimeout(timer); server.close(); };
@@ -50,10 +52,15 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
-      const url = `${base}/desktop/start?${new URLSearchParams({ port: String(server.address().port), state, challenge, ...(['google', 'github', 'passkey'].includes(provider) ? { provider } : {}) })}`;
-      resolve({ url, provider, session: result, cancel: () => { fail(new Error('The Rex Desk sign-in was cancelled.')); } });
+      const url = `${base}${page}?${new URLSearchParams({ port: String(server.address().port), state, challenge, ...params })}`;
+      resolve({ url, result, cancel: () => { fail(new Error('The Rex Desk sign-in was cancelled.')); } });
     });
   });
+}
+export async function accountSignIn({ timeoutMs, base = ACCOUNT_API, fetcher = fetch, provider = '' } = {}) {
+  const { url, result, cancel } = await throughBrowser({ page: '/desktop/start', params: ['google', 'github', 'passkey'].includes(provider) ? { provider } : {}, base, timeoutMs, done: 'Signed in. You can close this tab and go back to Rex Desk.',
+    swap: (code, verifier) => callAccountApi(fetcher, base, 'POST', '/desktop/exchange', { body: { code, verifier } }) });
+  return { url, provider, session: result, cancel };
 }
 
 export const accountDatabase = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sync/database', { token });

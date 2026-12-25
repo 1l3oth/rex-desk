@@ -3891,5 +3891,17 @@
  "We mail you a link that turns it off": "끄는 링크를 이메일로 보내 드려요",
  "That is not possible any more. Choose another way.": "이제는 할 수 없어요. 다른 방법을 고르세요.",
  "Look in your mail": "이메일을 확인하세요",
- "The link in it turns the second step off and signs every device out.": "메일 속 링크를 누르면 2단계 확인이 꺼지고 모든 기기가 로그아웃돼요."
+ "The link in it turns the second step off and signs every device out.": "메일 속 링크를 누르면 2단계 확인이 꺼지고 모든 기기가 로그아웃돼요.",
+ "Is it you?": "본인이 맞나요?",
+ "This signs out every device, so we check it is really you.": "모든 기기에서 로그아웃되기 때문에 정말 본인인지 확인할게요.",
+ "We are sending a 6-digit code to your email.": "이메일로 6자리 코드를 보내고 있어요.",
+ "We sent a 6-digit code to {0}.": "{0} 주소로 6자리 코드를 보냈어요.",
+ "Send it again": "다시 보내기",
+ "Type the 6 digits from your authenticator app.": "인증 앱에 보이는 6자리 숫자를 입력하세요.",
+ "Type one of your backup codes. Each one works once.": "백업 코드 하나를 입력하세요. 코드마다 한 번만 쓸 수 있어요.",
+ "Go on in your browser.": "브라우저에서 계속하세요.",
+ "Use the code from my phone": "휴대폰에 있는 코드 쓰기",
+ "Do this on your computer.": "컴퓨터에서 해 주세요.",
+ "Sign in with your Rex Desk account first.": "먼저 Rex Desk 계정으로 로그인하세요.",
+ "Show once more that it is you.": "본인인지 한 번 더 확인해 주세요."
 }

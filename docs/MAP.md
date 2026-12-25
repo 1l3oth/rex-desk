@@ -189,6 +189,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/rexdesk-account.js`: Rex Desk account: sign-in, cloud key, billing
 - `src/feature-flags.js`: features the account server allows, kept for offline
 - `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds the half sign-in
+- `src/signing.js`: the account's own settings for signing in and the question "Is it you?" (`/api/signing/<name>`), for the page in the app window only
 - `src/accounts.js`: desks on this computer and their passwords, wrong tries, a new password, what is kept locked for the sign-in page
 - `src/mcp-signin.js`: OAuth sign-in to MCP servers
 - `src/mcp-bridge.js`: calls signed-in MCP servers without showing the token
@@ -301,6 +302,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 ### Agents
 
 - `ui/src/lib/sign-in.ts`: small agent card
+- `ui/src/lib/signing.ts`: calls to `src/signing.js`, and the account server's no in words
 - `ui/src/components/avatar-picker.tsx`: picture picker
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
@@ -354,6 +356,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages
+- `ui/src/components/prove.tsx`, `ui/src/components/six.tsx` and `ui/src/styles/prove.css`: the box "Is it you?" before a change to how someone gets in: `proven(call, why)`
 - `ui/src/components/controls.tsx` and `ui/src/styles/controls.css`: buttons, menus (a sheet on a phone), segments, search field and day picker shared by Tasks, Babysit and Agents online
 - `ui/src/components/picker.tsx`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"

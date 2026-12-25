@@ -16,7 +16,7 @@ From a screenshot to the feature and its code, without searching.
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | Agent page, Market, Knowledge (about you), Agents online |
 | Computer | Devices, Monitor, Experimental, Files window |
-| Start | Sign-in, First run |
+| Start | Sign-in, Is it you?, First run |
 | Settings | Settings window and its tabs |
 
 ## Chat
@@ -336,6 +336,12 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/routes/signin.tsx`, `ui/src/features/signin/screens.tsx`, `ui/src/features/signin/parts.tsx`, `ui/src/features/signin/local.tsx` (a checkout without accounts), `ui/src/features/signin/frame.tsx` and `ui/src/styles/signin.css` (how it looks), `public/door/door.js` (the 3D door), `ui/src/features/signin/walk-in.ts` (through the door into the desk).
 - **Server:** `src/account-door.js`, `src/rexdesk-account.js`, `src/accounts.js`, `/api/auth`.
 - **Tests:** `test/signin-page.test.js`, `test/signin-steps.test.js`, `test/signin-door.test.js`, `test/account-door.test.js`, `test/computer-password.test.js`, `test/reach.test.js`.
+
+### Is it you? (`prove`)
+- **Words on screen:** "Is it you?", "We sent a 6-digit code to …", "Type the 6 digits from your authenticator app.", "Type one of your backup codes. Each one works once.", "Use the code from my phone".
+- **UI:** `ui/src/components/prove.tsx` (one box for the whole app: `proven(call, why)` makes the call again after the yes), `ui/src/components/six.tsx` (one field over six boxes), `ui/src/styles/prove.css`, `ui/src/lib/signing.ts`.
+- **Server:** `src/signing.js`, `/api/signing`.
+- **Tests:** `test/signing.test.js`, `test/prove-browser.test.js`.
 
 ### First run (`first-run`)
 - **Words on screen:** "Connect your AI", "Pick your AI", "I use ChatGPT", "I use Claude", "Paste the code here", "Open Rex Agent".

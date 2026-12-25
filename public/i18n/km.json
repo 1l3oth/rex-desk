@@ -3891,5 +3891,17 @@
  "We mail you a link that turns it off": "យើងផ្ញើតំណដែលបិទវាទៅអ៊ីមែលអ្នក",
  "That is not possible any more. Choose another way.": "ធ្វើបែបនេះលែងបានហើយ។ សូមជ្រើសវិធីផ្សេង។",
  "Look in your mail": "សូមមើលក្នុងអ៊ីមែលរបស់អ្នក",
- "The link in it turns the second step off and signs every device out.": "តំណក្នុងនោះបិទជំហានទីពីរ ហើយឱ្យគ្រប់ឧបករណ៍ចាកចេញ។"
+ "The link in it turns the second step off and signs every device out.": "តំណក្នុងនោះបិទជំហានទីពីរ ហើយឱ្យគ្រប់ឧបករណ៍ចាកចេញ។",
+ "Is it you?": "ជាអ្នកមែនទេ?",
+ "This signs out every device, so we check it is really you.": "វានឹងចាកចេញពីឧបករណ៍ទាំងអស់ ដូច្នេះយើងពិនិត្យថាជាអ្នកពិតមែន។",
+ "We are sending a 6-digit code to your email.": "យើងកំពុងផ្ញើលេខកូដ 6 ខ្ទង់ទៅអ៊ីមែលរបស់អ្នក។",
+ "We sent a 6-digit code to {0}.": "យើងបានផ្ញើលេខកូដ 6 ខ្ទង់ទៅ {0}។",
+ "Send it again": "ផ្ញើម្ដងទៀត",
+ "Type the 6 digits from your authenticator app.": "វាយលេខ 6 ខ្ទង់ពីកម្មវិធីលេខកូដរបស់អ្នក។",
+ "Type one of your backup codes. Each one works once.": "វាយកូដបម្រុងមួយរបស់អ្នក។ កូដនីមួយៗប្រើបានម្ដង។",
+ "Go on in your browser.": "បន្តនៅក្នុងកម្មវិធីរុករក។",
+ "Use the code from my phone": "ប្រើលេខកូដពីទូរសព្ទខ្ញុំ",
+ "Do this on your computer.": "សូមធ្វើវានៅលើកុំព្យូទ័ររបស់អ្នក។",
+ "Sign in with your Rex Desk account first.": "សូមចូលគណនី Rex Desk របស់អ្នកជាមុនសិន។",
+ "Show once more that it is you.": "សូមបញ្ជាក់ម្ដងទៀតថាជាអ្នក។"
 }

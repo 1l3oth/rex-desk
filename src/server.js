@@ -126,6 +126,7 @@ import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
 import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { AccountDoor, DOOR_CALLS, refusal } from './account-door.js';
+import { saidNo, Signing, SIGNING_CALLS } from './signing.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
@@ -238,6 +239,7 @@ export function serveFile(request, response, file, { sandbox = false, download =
 const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
 // A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
+const HERE_ONLY = { error: 'Do this on your computer.', code: 'here_only' };
 const WAITING = Symbol('waiting');
 const SIGN_IN_POLL_MS = Number(process.env.REX_SIGNIN_POLL_MS) || 20000;
 const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Promise(resolve => { const timer = setTimeout(() => resolve(WAITING), ms); timer.unref?.(); })]);
@@ -302,7 +304,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let restartWanted = false, session = null, address = '', tursoPending = null, tursoFound = null, accountPending = null, accountFound = null;
   const accountOptions = { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) };
   const accountDoor = accounts ? new AccountDoor({ keep: accounts, ...accountOptions }) : null;
-  const flagToken = () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '';
+  const accountOf = () => session?.account?.token ? session.account : session?.store?.cloud?.account?.saved || null;
+  const flagToken = () => accountOf()?.token || '';
+  const signing = new Signing({ accountOf, ...accountOptions });
+  // "Is it you?" is answered at the computer only, so a phone is sent there and never shown the question.
+  const accountNo = (response, error) => { const { status, body: told } = saidNo(error); return response.rexRemote && told.code === 'confirm_needed' ? json(response, 403, HERE_ONLY) : json(response, status, told); };
   const featureFlags = new FeatureFlags({ file: path.join(dataRoot, 'feature-flags.json'), tokenOf: flagToken, ...(flagsEveryMs ? { everyMs: flagsEveryMs, checkMs: Math.min(15000, flagsEveryMs) } : {}),
     fetchFlags: token => token ? accountFlags(token, accountOptions) : publicFlags(accountOptions) });
   featureFlags.onChange(() => notify());
@@ -429,7 +435,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   async function closeSession({ forget = false } = {}) {
     if (!session) return;
-    const { desk, store, id } = session; session = null;
+    const { desk, store, id } = session; session = null; void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
     desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
@@ -889,6 +895,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!token) return json(response, 409, { error: 'Sign in with your Rex Desk account first (Settings, Backup and updates).', signedOut: true });
         return json(response, 200, { url: await studyAddress(token, await body(request), accountOptions) });
       }
+      if (url.pathname.startsWith('/api/signing/')) {
+        const name = url.pathname.slice(13); if (request.method !== 'POST' || !SIGNING_CALLS.has(name)) return json(response, 404, { error: 'API route not found.' });
+        if (response.rexRemote) return json(response, 403, HERE_ONLY);
+        try { return json(response, 200, await signing[name](await body(request))); } catch (error) { return accountNo(response, error); }
+      }
       // Sign out everywhere ends every sign-in of the account and its cloud keys; chats and files here are untouched, and the next sign-in gets a fresh backup key.
       if (url.pathname === '/api/account/sign-out-everywhere' && request.method === 'POST') {
         const token = session.account?.token || store.cloud.account?.saved?.token;
@@ -896,6 +907,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const signedOutHere = () => { session.account = null; store.cloud.account.clear(); billingSeen = null; desk.phoneRelay?.stop?.(); notify(); };
         try { await accountRevokeAll(token, accountOptions); }
         catch (error) {
+          if (error.code === 'confirm_needed') return accountNo(response, error);
           if (error.status === 401) { signedOutHere(); return json(response, 200, { done: false, outcome: 'ended' }); }
           // Did the sign-ins end before the failure? Then this computer is signed out too, but the rest is not confirmed.
           const stillIn = await accountMe(token, accountOptions).then(() => true, failed => failed.status !== 401);
