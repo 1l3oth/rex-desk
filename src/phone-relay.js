@@ -1,9 +1,10 @@
 import http from 'node:http';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { relayFrame, readRelayFrame, RELAY_OP } from './phone-relay-frame.js';
+import { PhoneList } from './phone-list.js';
 
 const RELAY_URL = 'wss://api.rexdesk.dev/v1/relay/desk';
-const PENDING_MS = 10 * 60000, MAX_PENDING = 5, MAX_BODY = 50 * 1024 * 1024, CHUNK = 64 * 1024;
+const PENDING_MS = 10 * 60000, MAX_PENDING = 5, SAY_AGAIN_MS = 60 * 60000, MAX_PHONES_SAID = 50, MAX_BODY = 50 * 1024 * 1024, CHUNK = 64 * 1024;
 const RETRY_MS = [2000, 5000, 15000, 30000, 60000], QUICK_MS = 500;
 const REPLACED_MS = 30000, MAX_REPLACED = 3, STABLE_MS = 60000, REPLACED_SLOW_MS = 5 * 60000;
 const PING_MS = 20000, DEAD_MS = 70000, STALL_MS = 2000;
@@ -14,7 +15,7 @@ const cleanId = value => String(value || '').replace(/[^\w.-]/g, '').slice(0, 80
 const cleanName = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80) || 'A phone';
 const json = value => Buffer.from(JSON.stringify(value));
 const keyOf = id => createHash('sha256').update(`rex-phone:${id}`).digest('hex');
-const refOf = key => key.slice(0, 20);
+const refOf = (key, account) => createHash('sha256').update(`${key}:${account}`).digest('hex').slice(0, 20);
 
 const STOP_CODES = { 4001: 'replaced', 4002: 'not-paid', 4003: 'signed-out' };
 export function relayProblem({ code, reason = '', error = '', opened = false } = {}) {
@@ -27,61 +28,102 @@ export class PhoneRelay {
     this.desk = desk; this.url = url; this.makeSocket = socket; this.port = port; this.spread = spread;
     this.secret = randomBytes(24).toString('base64url');
     this.streams = new Map(); this.socket = null; this.state = 'off'; this.tries = 0; this.timer = null; this.publicUrl = ''; this.problem = null; this.account = ''; this.replacedTries = 0; this.timers = new Map();
+    this.list = desk.phoneList || new PhoneList(desk.store); this.waiting = new Map(); this.saidAt = new Map();
   }
   get store() { return this.desk.store; }
+  // Shared with the other computers of the desk; one on an older version still reads its phones here, so devices and pending stay.
   settings() { return this.store.get('phone-relay', 'main') || { enabled: false, devices: [], pending: [] }; }
   save(patch) { return this.store.put('phone-relay', 'main', { ...this.settings(), ...patch }); }
 
   isRelayed(request) { return same(request.headers['x-rex-relay'], this.secret); }
   device(request) { return { id: cleanId(request.headers['x-rex-relay-device']), name: cleanName(decodeURIComponent(String(request.headers['x-rex-relay-name'] || ''))) }; }
-  sameAccount(request) {
-    const account = cleanId(request.headers['x-rex-relay-account']);
-    return this.isRelayed(request) && Boolean(account) && account === this.account && !this.settings().askCode;
-  }
   fromOwnDesk(request) {
     const account = cleanId(request.headers['x-rex-relay-account']);
     return this.isRelayed(request) && Boolean(account) && account === this.account && /^desk\.[\w-]+$/.test(cleanId(request.headers['x-rex-relay-device']));
   }
-  approved(deviceId, account = '') {
-    const key = deviceId ? keyOf(deviceId) : '', who = cleanId(account); if (!key || !who) return false;
-    return this.settings().devices.some(item => item.key === key && Boolean(item.account) && item.account === who);
-  }
+  // approved is only for a phone that got its yes on this computer: what opens a door wider asks for that, not for ok.
   admit(request) {
-    if (this.sameAccount(request)) return { ok: true };
-    const phone = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
-    if (!phone.id || !account) return { ok: false, missing: true };
-    if (this.approved(phone.id, account)) return { ok: true };
-    return { ok: false, phone: { ...phone, account } };
+    const { id, name } = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
+    if (!id || !account || id.startsWith('desk.')) return { ok: false, missing: true };
+    const key = keyOf(id), known = this.list.find(key, account), phone = { id, name, account };
+    if (known && known.how !== 'out') return { ok: true, approved: known.how === 'yes' };
+    if (!known && account === this.account && this.list.open()) { this.cameIn(key, phone); return { ok: true, approved: false }; }
+    return { ok: false, out: Boolean(known), phone };
   }
+  cameIn(key, { name, account }) {
+    try { this.list.put({ key, ref: refOf(key, account), name, account, at: new Date().toISOString(), how: 'came' }); } catch (error) { this.store.event('', 'phone-list-error', { message: error.message }); }
+    this.say({ title: `${name} came in`, body: 'Not yours? Sign it out in Devices.', target: { type: 'devices', id: '' }, from: name }); this.changed();
+  }
+  say(notice) { this.desk.notifier?.notify({ kind: 'phone', ...notice }); }
+  changed() { this.store.emit?.('change', { kind: 'phones', id: '' }); }
   phonesOn() { return Boolean(this.settings().enabled); }
-  setAskCode(on) { this.save({ askCode: Boolean(on) }); return this.view(); }
-  pendingFor({ id, name, account = '' }) {
-    const at = Date.now(), live = this.settings().pending.filter(item => item.until > at);
-    const key = keyOf(id), who = cleanId(account); let item = live.find(entry => entry.key === key && (entry.account || '') === who);
-    if (!item) {
-      item = { key, ref: refOf(createHash('sha256').update(`${key}:${who}`).digest('hex')), name, account: who, code: String(randomInt(0, 1000000)).padStart(6, '0'), createdAt: new Date(at).toISOString(), until: at + PENDING_MS };
-      live.push(item); while (live.length > MAX_PENDING) live.shift();
-      this.store.event('', 'phone-approval', { device: item.ref, name, code: item.code }, true);
-    }
-    this.save({ pending: live }); return item;
+  askNow() { this.stored(() => this.list.save({ until: 0 })); this.changed(); return this.view(); }
+  // A question whose phone went away leaves the screen by itself.
+  sweep() {
+    clearTimeout(this.sweeper); const next = Math.min(...[...this.live().values()].map(item => item.until)); if (!Number.isFinite(next)) return;
+    this.sweeper = setTimeout(() => { const asked = this.waiting.size; if (this.live().size !== asked) this.changed(); this.sweep(); }, next - Date.now() + 1000); this.sweeper.unref?.();
   }
-  pending() { const at = Date.now(); return this.settings().pending.filter(item => item.until > at).map(({ ref, name, code, createdAt }) => ({ id: ref, name, code, createdAt })); }
+  live() { for (const [ref, item] of this.waiting) if (item.until <= Date.now()) this.waiting.delete(ref); return this.waiting; }
+  // The question and its number live in memory only. A phone that keeps asking keeps its question; a page load may push the oldest out.
+  pendingFor({ id, name, account }, { push = true } = {}) {
+    const key = keyOf(id), who = cleanId(account), ref = refOf(key, who), at = Date.now(), live = this.live();
+    let item = live.get(ref); if (item) { item.until = at + PENDING_MS; return item; }
+    if (live.size >= MAX_PENDING) { if (!push) return null; live.delete(live.keys().next().value); }
+    item = { key, ref, name: cleanName(name), account: who, code: String(randomInt(0, 1000000)).padStart(6, '0'), createdAt: new Date(at).toISOString(), until: at + PENDING_MS };
+    live.set(ref, item); this.changed(); this.sweep();
+    this.sayWaits(item, at);
+    return item;
+  }
+  // The window in front shows the question itself. Not saved as a notice: the phones that are in would see it too.
+  sayWaits({ ref, name }, at) {
+    if (at - (this.saidAt.get(ref) || 0) < SAY_AGAIN_MS || this.desk.notifier?.focused?.()) return;
+    this.saidAt.set(ref, at); if (this.saidAt.size > MAX_PHONES_SAID) this.saidAt.delete(this.saidAt.keys().next().value);
+    this.say({ title: 'Let this phone in?', body: `${name} wants to open your desk.`, target: { type: 'inbox', id: `phone:${ref}` }, save: false });
+  }
+  pending() { return [...this.live().values()].map(({ ref, name, code, createdAt }) => ({ id: ref, name, code, createdAt })); }
+  // What the waiting page of a phone asks (src/phone-door.js).
+  door(request, action = '') {
+    const entry = this.admit(request); if (entry.ok) return { state: 'in' };
+    if (entry.missing) return { state: 'missing' };
+    const ref = refOf(keyOf(entry.phone.id), entry.phone.account);
+    if (action === 'stop') { if (this.waiting.delete(ref)) this.changed(); return { state: 'stopped' }; }
+    const computer = this.desk.peers?.self?.name || '';
+    if (entry.out && action !== 'again' && !this.live().has(ref)) return { state: 'no', computer };
+    return { state: 'waiting', number: this.pendingFor(entry.phone, { push: action === 'again' || action === 'open' })?.code || '', computer };
+  }
   approve(ref, code) {
-    const settings = this.settings(), item = settings.pending.find(entry => entry.ref === ref && entry.until > Date.now());
-    if (!item || !same(String(code || ''), item.code)) throw new Error('That phone is no longer waiting. Open Rex Desk on the phone again for a new code.');
-    this.save({ pending: settings.pending.filter(entry => entry.ref !== ref), devices: [...settings.devices.filter(entry => entry.key !== item.key), { key: item.key, ref: item.ref, name: item.name, account: item.account || '', at: new Date().toISOString() }] });
+    const item = this.live().get(ref);
+    if (!item || !same(String(code || ''), item.code)) throw new Error('That phone is no longer waiting. Open Rex Desk on the phone again for a new number.');
+    this.keep(item, 'yes'); this.waiting.delete(ref); this.changed();
     return { approved: true };
   }
-  deny(ref) { this.save({ pending: this.settings().pending.filter(entry => entry.ref !== ref) }); return { denied: true }; }
+  deny(ref) {
+    const item = this.live().get(ref); if (!item) return { denied: true };
+    this.waiting.delete(ref); this.changed(); this.keep(item, 'out');
+    return { denied: true };
+  }
+  keep({ key, ref, name, account }, how, more) { this.stored(() => this.list.put({ key, ref, name, account, at: new Date().toISOString(), how }, more)); }
+  stored(change) {
+    try { change(); }
+    catch (error) { this.store.event('', 'phone-list-error', { message: error.message }); throw new Error('Your answer could not be saved on this computer. Check that its disk has free space, then try again.'); }
+  }
+  // Also ends the 14 days: from then on every new phone asks.
   forget(ref) {
-    const gone = this.settings().devices.filter(entry => entry.ref === ref);
-    this.save({ devices: this.settings().devices.filter(entry => entry.ref !== ref) });
-    for (const [streamId, stream] of this.streams) if (gone.some(entry => entry.key === stream.key)) { this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
+    const gone = this.list.phones().find(item => item.ref === ref && item.how !== 'out'); if (!gone) return { removed: true };
+    try { this.keep(gone, 'out', { until: 0 }); } finally {
+      const { devices = [] } = this.settings(); if (devices.some(item => item.key === gone.key)) this.save({ devices: devices.filter(item => item.key !== gone.key) });
+      for (const [streamId, stream] of this.streams) if (stream.key === gone.key) { this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
+      this.changed();
+    }
     return { removed: true };
   }
-  view() { const settings = this.settings(); return { enabled: Boolean(settings.enabled), askCode: Boolean(settings.askCode), state: this.state, problem: this.state === 'online' ? null : this.problem, url: this.publicUrl, devices: settings.devices.map(({ ref, name, at }) => ({ id: ref, name, at })), pending: this.pending() }; }
+  view() {
+    const settings = this.settings();
+    return { enabled: Boolean(settings.enabled), until: this.list.open() ? this.list.until : 0, state: this.state, problem: this.state === 'online' ? null : this.problem, url: this.publicUrl,
+      devices: this.list.phones().filter(item => item.how !== 'out').map(({ ref, name, at, how }) => ({ id: ref, name, at, how })), pending: this.pending() };
+  }
 
-  setEnabled(on) { this.save({ enabled: Boolean(on) }); this.stop(); if (this.wanted()) this.start(); return this.view(); }
+  setEnabled(on) { this.save({ enabled: Boolean(on) }); if (!on) this.waiting.clear(); this.stop(); if (this.wanted()) this.start(); return this.view(); }
   // Only a switch nobody ever set may be turned on from a phone; one turned off here stays off.
   untouched() { return !this.store.get('phone-relay', 'main'); }
   sayName() { if (this.online) this.send(RELAY_OP.COMPUTER, 0, json({ name: this.desk.peers?.self?.name || '' })); }
@@ -217,9 +259,4 @@ export class PhoneRelay {
 export function phoneOffPage(name) {
   const computer = String(name || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]).slice(0, 120) || 'This computer';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Phone link is off</title><link rel="stylesheet" href="/login.css"></head><body><form method="get" action="/__rd/"><h1>Phone link is off on ${computer}</h1><p>Open another computer, or turn the phone link on there in Settings, Devices.</p><button type="submit">Pick another computer</button><a class="quiet" href="/">Try again</a></form></body></html>`;
-}
-
-export function waitingPage(code) {
-  const digits = String(code).replace(/\D/g, '').slice(0, 6);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="refresh" content="4"><title>Approve this phone</title><link rel="stylesheet" href="/login.css"></head><body><main class="login"><h1>Approve this phone on your desk</h1><p>Rex Desk on your computer shows the same code. Check it matches, then press Approve there.</p><p class="code" aria-label="Code">${digits.slice(0, 3)} ${digits.slice(3)}</p></main></body></html>`;
 }
