@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -216,6 +217,30 @@ test('a talk reaches its model without the signed-in address, however it is writ
   assert.equal((await say(`${way.env.ANTHROPIC_BASE_URL}/v1/messages`, { 'content-encoding': 'gzip' })).status, 403, 'what cannot be read does not go on');
   assert.equal(model.requests.length, 1);
   way.close(); await model.close();
+});
+
+const listening = async server => { await new Promise(done => server.listen(0, '127.0.0.1', done)); return `http://127.0.0.1:${server.address().port}`; };
+
+test('an answer cut off in the middle is passed on as cut, so the talk can try again', async () => {
+  const model = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('event: ping\ndata: {}\n\n'); setTimeout(() => res.destroy(), 100); });
+  const way = await withoutAddress({ CLAUDE_CONFIG_DIR: temporary('locked-cut'), ANTHROPIC_BASE_URL: await listening(model) });
+  try {
+    const reply = await fetch(`${way.env.ANTHROPIC_BASE_URL}/v1/messages`, { method: 'POST', body: '{}', signal: AbortSignal.timeout(5000) });
+    await assert.rejects(reply.text(), error => error.name !== 'TimeoutError');
+  } finally { way.close(); model.closeAllConnections(); model.close(); }
+});
+
+test('a company proxy set on this computer is still used on the way to the model', async () => {
+  const seen = [], proxy = http.createServer((req, res) => { seen.push(req.url); res.end('by proxy'); });
+  proxy.on('connect', (req, socket) => { seen.push(req.url); socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); });
+  const at = await listening(proxy);
+  try {
+    for (const model of ['http://model.example.test', 'https://model.example.test']) {
+      const way = await withoutAddress({ CLAUDE_CONFIG_DIR: temporary('locked-proxy'), ANTHROPIC_BASE_URL: model, HTTP_PROXY: at, HTTPS_PROXY: at });
+      try { await (await fetch(`${way.env.ANTHROPIC_BASE_URL}/v1/messages`, { method: 'POST', body: '{}' })).text(); } finally { way.close(); }
+    }
+    assert.deepEqual(seen, ['http://model.example.test/v1/messages', 'model.example.test:443']);
+  } finally { proxy.closeAllConnections(); proxy.close(); }
 });
 
 test('the look through a big folder never stops the app, and the time limit counts during it', async () => {

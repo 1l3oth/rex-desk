@@ -19,6 +19,8 @@ async function addresses(env) {
 // The environment for Claude Code, and close() for when the talk is over.
 export async function withoutAddress(env) {
   const upstream = (env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, ''), secret = `/${randomUUID()}`;
+  // Node uses a proxy set on this computer only when it is handed to the agent.
+  const through = { 'http:': new http.Agent({ keepAlive: true, proxyEnv: env }), 'https:': new https.Agent({ keepAlive: true, proxyEnv: env }) };
   const server = http.createServer((req, res) => {
     // What cannot be read cannot be cleaned, so it does not go on.
     if (!req.url.startsWith(`${secret}/`) || !['', 'identity'].includes(req.headers['content-encoding'] || '')) return void res.writeHead(403).end();
@@ -31,7 +33,11 @@ export async function withoutAddress(env) {
         const body = Buffer.from(text), target = new URL(upstream + req.url.slice(secret.length));
         const headers = { ...req.headers, host: target.host, ...(chunks.length ? { 'content-length': body.length } : {}) };
         delete headers['transfer-encoding'];
-        const sent = (target.protocol === 'https:' ? https : http).request(target, { method: req.method, headers }, reply => { res.writeHead(reply.statusCode, reply.headers); reply.pipe(res); });
+        const sent = (target.protocol === 'https:' ? https : http).request(target, { method: req.method, headers, agent: through[target.protocol] }, reply => {
+          res.writeHead(reply.statusCode, reply.headers);
+          // An answer that breaks off must reach Claude Code as broken off, or it waits for the rest.
+          reply.on('error', () => res.destroy()).pipe(res);
+        });
         sent.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
         res.on('close', () => sent.destroy());
         sent.end(chunks.length ? body : undefined);
@@ -42,6 +48,6 @@ export async function withoutAddress(env) {
   const direct = [env.NO_PROXY || env.no_proxy, '127.0.0.1', 'localhost'].filter(Boolean).join(',');
   return {
     env: { ...env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}${secret}`, NO_PROXY: direct, no_proxy: direct },
-    close: () => { server.closeAllConnections(); server.close(); },
+    close: () => { server.closeAllConnections(); server.close(); for (const agent of Object.values(through)) agent.destroy(); },
   };
 }
