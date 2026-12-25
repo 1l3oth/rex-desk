@@ -68,6 +68,9 @@ const KEPT_KINDS = [...NOTE_KINDS, 'chatsplit', 'handover', ...DESK_KINDS];
 // A wait is saved under its key; its id is what it waits on.
 const nameOf = (kind, item) => (kind === 'wait' ? item.key : item.id);
 const KEEPS_ITS_OWN = '  ';
+// In the data folder of a desk that is only in the cloud so far: nobody works in it before it has arrived.
+const BRING = 'bring', RESTORE_FILE = 'turso.restore-pending';
+export const bringLater = directory => writeFileSync(path.join(directory, RESTORE_FILE), BRING, { mode: 0o600 });
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
@@ -75,7 +78,8 @@ export class TursoSync {
     this.connectionFile = path.join(store.directory, 'turso.connection');
     this.marker = path.join(store.directory, 'turso.migrated');
     this.lockFile = path.join(store.directory, 'turso.locked');
-    this.pendingRestore = path.join(store.directory, 'turso.restore-pending');
+    this.pendingRestore = path.join(store.directory, RESTORE_FILE);
+    this.brings = existsSync(this.pendingRestore) && !existsSync(this.marker) && readFileSync(this.pendingRestore, 'utf8') === BRING;
     const workspaceFile = path.join(store.directory, 'workspace.id');
     if (!existsSync(workspaceFile)) writeFileSync(workspaceFile, randomUUID(), { flag: 'wx', mode: 0o600 });
     this.workspace = readFileSync(workspaceFile, 'utf8').trim();
@@ -90,6 +94,13 @@ export class TursoSync {
     }
   }
   get enabled() { return Boolean(this.connection); }
+  // While the desk is on its way: { line, why }. What somebody wrote here before it arrives would be gone then.
+  get waiting() {
+    if (!this.brings || !this.enabled) return null;
+    const why = { [LOCKING_LINE]: 'Your cloud copy is being locked right now. This page waits.', [KEY_LINE]: 'This computer cannot open your cloud copy yet. This page waits.', [LOCKED_LINE]: `${UPDATE_FIRST}.` }[this.error];
+    return { line: 'Bringing your desk.', why: why || (this.error && this.away ? 'This computer is offline. This page waits.' : this.error) };
+  }
+  arrived() { rmSync(this.pendingRestore, { force: true }); if (this.brings) { this.brings = false; this.notify(); } }
   // The cloud copies this computer has seen locked. It never forgets one, whatever the cloud says later.
   get locks() {
     if (!this.seenLocked) { try { this.seenLocked = JSON.parse(readFileSync(this.lockFile, 'utf8')); } catch { this.seenLocked = existsSync(this.lockFile) ? [{ method: LOCK_METHOD }] : []; } }
@@ -222,7 +233,7 @@ export class TursoSync {
       if (found.method) this.rememberLock(found.method);
       this.markAt = Date.now(); this.proven = Boolean(found.proven); this.halted = Boolean(found.stop); if (!found.method && !found.stop) return false;
       if (!found.stop) {
-        if (restore) { await this.restoreIfAvailable(); if (this.closed) return true; rmSync(this.pendingRestore, { force: true }); }
+        if (restore) { await this.restoreIfAvailable(); if (this.closed) return true; this.arrived(); }
         else if (this.shut && !this.tookLocked) { await this.pullLocked(); this.tookLocked = true; }
         if (this.closed) return true;
         // Everything here came from that copy or waits in the queue: it is never sent up as a whole.
@@ -626,7 +637,7 @@ export class TursoSync {
       if ((this.store.fresh || pending) && !existsSync(this.marker)) {
         if (!pending) writeFileSync(this.pendingRestore, new Date().toISOString(), { mode: 0o600 });
         await this.restoreIfAvailable(); if (this.closed) return null;
-        rmSync(this.pendingRestore, { force: true });
+        this.arrived();
       }
       const marker = existsSync(this.marker) ? JSON.parse(readFileSync(this.marker, 'utf8')) : null;
       if (marker?.url !== this.connection.url || marker?.workspace !== this.workspace) this.seed();
@@ -806,7 +817,7 @@ export class TursoSync {
     const records = { rows: await this.cloudRecords() };
     if (!records.rows.length) return;
     if (this.lock) this.notOlder(records.rows);
-    this.restoring = true;
+    this.restoring = true; if (this.brings) this.error = ''; // It is coming now.
     const token = records.rows.find(row => row.kind === 'secret' && row.id === 'mcp-token');
     if (token) this.store.decrypt(JSON.parse(token.value));
     // Memory comes first on a new computer: notes are in place before the (much larger) chat history downloads.
@@ -861,6 +872,8 @@ export class TursoSync {
     const before = this.connection?.url || AWAY; this.connection = { url, authToken: token }; this.ready = false; this.proven = false;
     if (this.lock && before !== url) this.queue.move(before, url);
     writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 });
+    // Written now, so it still brings its desk when there is no internet before the next start.
+    if (this.store.fresh && !existsSync(this.marker) && !existsSync(this.pendingRestore)) writeFileSync(this.pendingRestore, new Date().toISOString(), { mode: 0o600 });
     // What a desk with a locked copy has to send waits in its queue already.
     if (!this.store.fresh && !this.lock) this.seed();
     return this.open();
@@ -925,7 +938,7 @@ export class TursoSync {
     const old = this.connection?.url || '', kept = Boolean(this.lock);
     try { this.client?.close(); } catch {}
     this.client = null; this.connection = null; this.ready = false; this.state = 'local'; this.error = ''; this.space = null; this.halted = false; this.tookLocked = false; this.proven = false;
-    rmSync(this.connectionFile, { force: true }); rmSync(this.marker, { force: true });
+    rmSync(this.connectionFile, { force: true }); rmSync(this.marker, { force: true }); this.arrived();
     if (old && kept) this.queue.move(old, AWAY); else if (old) this.queue.clear(old);
     if (this.account.saved?.url) this.account.save({ token: this.account.saved.token, expiresAt: this.account.saved.expiresAt, user: this.account.saved.user }, {});
     this.notify();

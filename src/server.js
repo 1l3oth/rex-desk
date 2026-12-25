@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync, existsSync, openSync, closeSync, fstatSync, createReadStream, createWriteStream, rmSync, statSync } from 'node:fs';
 import { Store } from './store.js';
 import { Accounts, cleanEmail } from './accounts.js';
-import { findCloudWorkspace } from './turso.js';
+import { bringLater, findCloudWorkspace } from './turso.js';
 import { Updates } from './updates.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Desk } from './coordinator.js';
@@ -518,13 +518,17 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (!me?.space?.paid || session !== opened || store.cloud.enabled) return false;
     store.event('', 'billing-paid', { plan: me.plan, granted: true }); joinAccount(); void featureFlags.refresh(); notify(); return true;
   })().finally(() => { planChecking = null; });
+  // A desk that is still on its way from the cloud is not open yet, whoever is signed in.
+  const waiting = () => session?.store.cloud?.waiting || null;
   async function handleAuth(request, response, url, peerSignedIn = false) {
     if (url.pathname === '/api/auth' && request.method === 'GET') {
       if (session && accounts && session.staySignedIn && !signedIn(request) && (holdsWindowKey(request) || peerSignedIn)) {
         response.setHeader('Set-Cookie', sessionCookie(session.cookie));
+        if (waiting()) return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: null, waiting: waiting() });
         return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: { id: session.id, email: session.email, role: role(), staySignedIn: true, cloud: session.cloud } });
       }
-      return json(response, 200, { mode: accounts ? 'accounts' : 'single', workspaces: accounts?.summary() || [], current: signedIn(request) ? { id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud } : null, occupied: Boolean(session && !signedIn(request)) && session?.email,
+      const waits = signedIn(request) ? waiting() : null;
+      return json(response, 200, { mode: accounts ? 'accounts' : 'single', workspaces: accounts?.summary() || [], ...(waits ? { waiting: waits } : {}), current: signedIn(request) && !waits ? { id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud } : null, occupied: Boolean(session && !signedIn(request)) && session?.email,
         requireAccount: Boolean(accounts && requireAccount), account: accountFound ? accountView() : null });
     }
     if (!accounts) return json(response, 400, { error: 'This Rex Desk opens a single data folder without accounts.' });
@@ -537,7 +541,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (input.staySignedIn && !session.staySignedIn) session.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
       } else { await closeSession(); await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
     };
-    const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); return json(response, 200, { current: describe() }); };
+    const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); const waits = waiting(); return json(response, 200, waits ? { current: null, waiting: waits } : { current: describe() }); };
     const slow = async error => { await new Promise(resolve => setTimeout(resolve, 700)); throw error; };
     // Only when the account service cannot be reached does an existing workspace open with its passphrase alone.
     const gated = requireAccount && ['/api/auth/create', '/api/auth/login', '/api/auth/cloud'].includes(url.pathname);
@@ -580,7 +584,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (url.pathname === '/api/auth/cloud') {
       const found = await findCloudWorkspace({ url: input.url, authToken: input.authToken, name: cleanEmail(input.email) }, cloudClientFactory);
       let opened;
-      try { opened = accounts.workspaces.some(item => item.id === found.id) ? await accounts.signIn(found.name, input.passphrase) : accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed }); }
+      try {
+        if (accounts.workspaces.some(item => item.id === found.id)) opened = await accounts.signIn(found.name, input.passphrase);
+        else { opened = accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed }); bringLater(accounts.directory(opened.entry)); }
+      }
       catch (error) { return slow(error); }
       await activate(opened);
       // Kept before connecting, so the restore knows the files are in the account's private folder.
@@ -645,11 +652,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (keyed) url.pathname = `/artifacts/${keyedArtifact[2]}/${keyedArtifact[3]}`;
       // Served with the running build written in, before any sign-in, so the saved app refreshes on update.
       if (url.pathname === '/sw.js' && request.method === 'GET') return serveServiceWorker(request, response);
-      if (session?.desk && await handleA2aHttp(session.desk, request, response, url, request => body(request, 1024 * 1024))) return;
+      if (session?.desk && !waiting() && await handleA2aHttp(session.desk, request, response, url, request => body(request, 1024 * 1024))) return;
       let peerSignedIn = false;
       if (remoteSocket) response.rexRemote = true;
       if (remoteSocket) {
         const desk = session?.desk;
+        if (waiting()) return json(response, 503, { error: 'Rex Desk on this computer is still bringing your desk. Try again in a moment.' });
         if (!desk) return json(response, 503, { error: 'Rex Desk on this computer is locked. Sign in on it first.' });
         if (url.pathname === '/mcp') return json(response, 403, { error: 'Agents connect on this computer only.' });
         if (url.pathname === '/login.css') return serveFile(request, response, path.join(root, 'public', 'login.css'));
@@ -715,7 +723,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname === '/mcp') {
         const token = request.headers.authorization?.replace(/^Bearer /i, '');
-        if (!session) return json(response, 401, { error: 'Rex Desk is locked. Sign in to the dashboard first.' });
+        if (!session || waiting()) return json(response, 401, { error: 'Rex Desk is locked. Sign in to the dashboard first.' });
         const desk = session.desk, scope = desk.scope(token);
         if (!scope) return json(response, 401, { error: 'Supply the Rex Desk bearer token.' });
         if (!['POST', 'GET', 'DELETE'].includes(request.method)) return json(response, 405, { error: 'Use Streamable HTTP.' });
@@ -735,6 +743,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (url.pathname.startsWith('/artifacts/') && request.method === 'GET') return signInPage(response);
         return json(response, 401, { error: 'Sign in to Rex Desk.', signIn: true });
       }
+      if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/artifacts/')) && waiting()) return json(response, 401, { error: waiting().line, signIn: true, waiting: waiting() });
       const store = session?.store, desk = session?.desk;
       // Each account's key lives in its own locked workspace, so one account never sees or changes another's backup.
       if (url.pathname === '/api/events' && request.method === 'GET') {
