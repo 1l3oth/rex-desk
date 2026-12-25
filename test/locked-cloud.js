@@ -20,17 +20,18 @@ export function sealRecord(store, table, row, text) {
   return { id, value: sealEntry(cloudKey(copyKeyOf(store)), table, store.cloud.workspace, { ...row, id }, withId(row.id, text)) };
 }
 
-const locked = side => `EXISTS (SELECT 1 FROM rex_workspaces WHERE lock IS NOT NULL AND (workspace=${side}.workspace OR ${side}.workspace IS NULL))`;
+// One locked desk is enough: the copy is for that one, and nothing open goes in, of whichever desk.
+const locked = 'EXISTS (SELECT 1 FROM rex_workspaces WHERE lock IS NOT NULL)';
 const refuse = `BEGIN SELECT RAISE(ABORT,'${UPDATE_FIRST}'); END`;
 // The two columns, and what refuses an entry that is not locked, and the removal of one that was not marked for it first.
 export const COLUMNS = ["ALTER TABLE rex_records ADD COLUMN v TEXT NOT NULL DEFAULT ''", 'ALTER TABLE rex_workspaces ADD COLUMN lock INTEGER'];
 export const GONE = '-', MARKED_IN = { rex_records: 'v', rex_shared: 'v', rex_chat: 'v', rex_events: 'kind' };
 export const GUARDS = [
   ...Object.entries(MARKED_IN).flatMap(([table, column]) => [
-    ...['INSERT', 'UPDATE'].map(when => `CREATE TRIGGER IF NOT EXISTS ${table}_locked_${when.toLowerCase()} BEFORE ${when} ON ${table} WHEN typeof(NEW.value)<>'blob' AND ${locked('NEW')} ${refuse}`),
-    `CREATE TRIGGER IF NOT EXISTS ${table}_locked_delete BEFORE DELETE ON ${table} WHEN OLD.${column} IS NOT '${GONE}' AND ${locked('OLD')} ${refuse}`]),
-  `CREATE TRIGGER IF NOT EXISTS rex_presence_locked BEFORE INSERT ON rex_presence WHEN typeof(NEW.agents)<>'blob' AND ${locked('NEW')} ${refuse}`,
-  `CREATE TRIGGER IF NOT EXISTS rex_workspaces_locked BEFORE INSERT ON rex_workspaces WHEN NEW.lock IS NULL AND ${locked('NEW')} ${refuse}`,
+    ...['INSERT', 'UPDATE'].map(when => `CREATE TRIGGER IF NOT EXISTS ${table}_locked_${when.toLowerCase()} BEFORE ${when} ON ${table} WHEN typeof(NEW.value)<>'blob' AND ${locked} ${refuse}`),
+    `CREATE TRIGGER IF NOT EXISTS ${table}_locked_delete BEFORE DELETE ON ${table} WHEN OLD.${column} IS NOT '${GONE}' AND ${locked} ${refuse}`]),
+  `CREATE TRIGGER IF NOT EXISTS rex_presence_locked BEFORE INSERT ON rex_presence WHEN typeof(NEW.agents)<>'blob' AND ${locked} ${refuse}`,
+  `CREATE TRIGGER IF NOT EXISTS rex_workspaces_locked BEFORE INSERT ON rex_workspaces WHEN (NEW.lock IS NULL AND ${locked}) OR EXISTS (SELECT 1 FROM rex_workspaces WHERE lock IS NOT NULL AND workspace<>NEW.workspace) ${refuse}`,
 ];
 // Removes entries of a locked copy: marked first, then deleted, in one transaction.
 export function deleteLocked(remote, table, where, args) {

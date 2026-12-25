@@ -160,6 +160,13 @@ test('an old desk with the key of a copy that holds another desk sends nothing a
   one.store.delete('task', 'local:mine'); assert.deepEqual(desk(one.store), before);
 });
 
+test('a desk that never saw a lock sends nothing into a copy that holds another, locked desk', async t => {
+  const own = cloud(), one = await computer(t, own, { workspace: 'old-desk', key: Buffer.alloc(32, 9), copyKey: null }), { at } = await lockedDesk(t); one.store.put('task', 'local:zebra', { id: 'local:zebra', title: 'Zebra' }); one.store.put('config', 'zebra', { word: 'Zebra' }); await one.cloud.flush();
+  const before = at.all(), had = desk(one.store); at.sent.length = 0; one.cloud.clientFactory = at.clientFactory; await one.cloud.connect({ url: 'libsql://new.example.invalid', authToken }); await one.cloud.retry(); await one.cloud.flush(); await one.cloud.pullLatest(); assert.equal(await one.cloud.presence('Old', {}), null);
+  assert.deepEqual([one.cloud.status().error, one.cloud.ready, one.cloud.lock], ['Your account has a new desk. This computer still has the old one, only here.', false, 0]); assert.deepEqual(desk(one.store), had);
+  assert.equal(at.all(), before); one.store.put('task', 'local:zebra', { id: 'local:zebra', title: 'Zebra, later' }); await one.cloud.flush(); assert.equal(at.all(), before);
+});
+
 test('how many rows a change costs in a locked copy', async t => {
   const cost = async (one, at, work) => { const total = () => Number(at.remote.prepare('SELECT total_changes() AS n').get().n), before = total(); await work(one.store); await one.cloud.flush(); return total() - before; };
   const kinds = { 'a task changed': store => store.put('task', 'local:1', { ...store.get('task', 'local:1'), title: 'Again' }), 'a setting changed': store => store.put('config', 'c', { word: 'x' }), 'a message': store => store.event('run-1', 'human-message', { text: 'Hi' }, true),

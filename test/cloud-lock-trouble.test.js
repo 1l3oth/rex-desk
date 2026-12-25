@@ -83,10 +83,16 @@ test('a new computer that cannot read the copy yet still brings the whole desk l
   await one.close(); mark(at, 1); one = await reopen(one); assert.deepEqual([says(one.store).filter(Boolean).length, titles(one.store).length, one.store.get('config', 'other').word], [chats, 3, 'the real one']);
 });
 
-test('thousands removed here while it was locked do not hold up the start', async t => {
-  const at = cloud(), a = await computer(t, at), ids = Array.from({ length: 4000 }, (_, n) => `agent:app:n${n}`); a.store.putMany(ids.map(id => ({ kind: 'memnote', id, value: { id, name: id, body: 'x', version: 1 } }))); await a.cloud.flush();
+// Removed on this computer without a network, and still waiting to go up.
+async function removedWhile(t, count) {
+  const at = cloud(), a = await computer(t, at), ids = Array.from({ length: count }, (_, n) => `agent:app:n${n}`); a.store.putMany(ids.map(id => ({ kind: 'memnote', id, value: { id, name: id, body: 'x', version: 1 } }))); await a.cloud.flush();
   await a.close(); lockCopy(at.remote, store2(a.store)); const reopen = () => computer(t, at, { directory: a.directory }); let one = await reopen(); one.store.deleteMany('memnote', ids); await one.close(); one = await reopen();
-  const start = performance.now(); await one.cloud.pullLocked(); const took = performance.now() - start; t.diagnostic(`${Math.round(took)} ms`); assert.ok(took < 3000, `${took} ms`); assert.equal(one.store.list('memnote').length, 0);
+  return { one, at, ids };
+}
+test('thousands removed here while it was locked do not hold up the start', async t => {
+  // Four times as many take about four times as long, on a fast computer and on a busy one. Going through all of them for each would take sixteen times.
+  const measure = async count => { const { one } = await removedWhile(t, count), times = []; for (let turn = 0; turn < 3; turn++) { const start = performance.now(); await one.cloud.pullLocked(); times.push(performance.now() - start); } assert.equal(one.store.list('memnote').length, 0); await one.close(); return Math.min(...times); };
+  const few = await measure(1000), many = await measure(4000); t.diagnostic(`1000: ${Math.round(few)} ms, 4000: ${Math.round(many)} ms`); assert.ok(many < few * 8, `${many} ms for four times as many, ${few} ms before`);
 });
 
 test('another address for the same desk does not make it an open one', async t => {
@@ -117,6 +123,21 @@ test('an older entry that is put back is not taken in', async t => {
   one.store.applyChatEvents(await one.cloud.pullChat('')); writeLocked(remote, source, 'task', 'local:2', null, { deleted: true }); sayLocked(remote, source, { uid: 'x.1', run_id: 'run-1', deleted: 1 }, ''); await one.pull(); one.store.applyChatEvents(await one.cloud.pullChat(''));
   remote.prepare('UPDATE rex_shared SET value=?,deleted=0,v=? WHERE id=?').run(task.value, task.v, task.id); remote.prepare("UPDATE rex_chat SET value=?,deleted=0,v=?,kind=?,visible=1,created_at=? WHERE uid='x.1'").run(said.value, said.v, said.kind, said.created_at);
   await one.pull(); one.store.applyChatEvents(await one.cloud.pullChat('')); assert.deepEqual([titles(one.store), says(one.store).includes('Taken back')], [['Task 1', 'Task 3'], false]);
+});
+
+test('a change made here is newer than what was read, also of a kind without a stamp of its own and from a clock an hour ahead', async t => {
+  const { at, b, source, reopen } = await lockedDesk(t, { second: true }), one = await reopen(b), v = `${(Date.now() + 3600000).toString(36).padStart(9, '0')}.0001.${source.nodeId}`, id = nameUpThere(source, 'config', 'other');
+  writeLocked(at.remote, source, 'config', 'other', { word: 'by the fast clock' }, { shared: false, v }); await one.cloud.pullLocked(); assert.equal(one.store.get('config', 'other').word, 'by the fast clock');
+  one.store.put('config', 'other', { word: 'changed here' }); await one.cloud.flush(); assert.ok(at.remote.prepare('SELECT v FROM rex_records WHERE id=?').get(id).v > v);
+  const other = await computer(t, at); assert.equal(other.store.get('config', 'other').word, 'changed here');
+});
+
+test('an entry from a clock that is years ahead is put right by the next change, here and on the others', async t => {
+  const { at, a, b, source, reopen } = await lockedDesk(t, { second: true }), one = await reopen(b); let two = await reopen(a);
+  writeLocked(at.remote, source, 'config', 'other', { word: 'year 2099' }, { shared: false, v: FAR }); await one.cloud.pullLocked(); await two.cloud.pullLocked(); assert.deepEqual([one, two].map(({ store }) => store.get('config', 'other').word), ['year 2099', 'year 2099']);
+  assert.ok(one.store.stamp() < FAR.slice(0, 5), 'its clock does not follow'); one.store.put('config', 'other', { word: 'put right' }); await one.cloud.flush();
+  await two.cloud.pullLocked(); assert.equal(two.store.get('config', 'other').word, 'put right'); await two.close(); two = await reopen(a); assert.equal(two.store.get('config', 'other').word, 'put right');
+  two.store.put('config', 'other', { word: 'and again' }); await two.cloud.flush(); await one.cloud.pullLocked(); assert.equal(one.store.get('config', 'other').word, 'and again'); assert.deepEqual([...one.lines, ...two.lines], []);
 });
 
 test('stop using the database and come back: what waits is still there, in its order, and nothing else', async t => {

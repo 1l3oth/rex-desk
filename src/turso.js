@@ -24,6 +24,8 @@ export const scanned = (rows, read, sure = null) => { const last = read.length ?
 
 // Thrown when something shows that the cloud copy is locked, so the connection starts again as a reader of a locked one.
 class LockMet extends Error { constructor(found = null) { super(UPDATE_FIRST); this.found = found; } }
+// Written by a clock that is wrong by more than a day: it holds back nothing that is written after it.
+const farAhead = v => String(v) > (Date.now() + 86400000).toString(36).padStart(9, '0');
 const LOCKED_LINE = `${UPDATE_FIRST}. Your changes wait on this computer until then.`;
 const UNMARKED_LINE = 'Your cloud copy does not show its lock any more. Nothing is sent, and your changes wait on this computer.';
 const OTHER_DESK_LINE = 'Your account has a new desk. This computer still has the old one, only here.';
@@ -107,7 +109,7 @@ export class TursoSync {
   // Makes everything that goes to a locked copy. Null for an open one.
   get writer() {
     if (!this.lock) return null;
-    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`), sitters: agent => this.sittersWith(agent) });
+    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`) || this.ahead?.get(`${table} ${kind} ${id}`), sitters: agent => this.sittersWith(agent) });
     return this.sealer;
   }
   // The settings of a babysitter up there can be newer than the ones here, so only the words of this agent go.
@@ -134,7 +136,7 @@ export class TursoSync {
     if (hint && Number(hint) !== LOCK_METHOD) return { stop: LOCKED_LINE };
     // Without the copy key this computer can only see that there is a lock.
     const keys = this.lockKeys, [mark] = keys ? await ask('SELECT kind,id,v,value FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, LOCK_KIND, this.nameUpThere(LOCK_KIND, LOCK_ID)]) : [];
-    const opened = mark && this.openRow('rex_records', mark), said = Number(readValue(opened?.value).value?.method); if (opened) this.store.sawStamp(mark.v);
+    const opened = mark && this.openRow('rex_records', mark), said = Number(readValue(opened?.value).value?.method); if (opened && !farAhead(mark.v)) this.store.sawStamp(mark.v);
     let method = Number.isInteger(said) && said > 0 ? said : 0, bytes = Boolean(hint);
     if (!keys) bytes ||= (await ask('SELECT 1 FROM rex_records WHERE workspace=? AND kind=? LIMIT 1', [this.workspace, LOCK_KIND])).length > 0;
     if (!method && !this.lock) {
@@ -142,8 +144,11 @@ export class TursoSync {
       if (rows.some(row => this.openRow('rex_records', row))) method = LOCK_METHOD;
       for (const [table, column] of [['rex_shared', 'value'], ['rex_chat', 'value'], ['rex_events', 'value'], ['rex_presence', 'agents']]) bytes ||= (await ask(`SELECT 1 FROM ${table} WHERE workspace=? AND typeof(${column})='blob' LIMIT 1`)).length > 0;
     }
-    // Another desk took the place of this one: nothing of the two may mix.
-    if (!method && this.lock && !(await ask('SELECT 1 FROM rex_workspaces WHERE workspace=?')).length && (await ask('SELECT 1 FROM rex_workspaces LIMIT 1', [])).length) return { stop: OTHER_DESK_LINE };
+    // Another desk took the place of this one: nothing of the two may mix. A copy with one locked desk in it is for that desk alone.
+    if (!method) {
+      const desks = this.lock ? await ask('SELECT workspace,1 AS lock FROM rex_workspaces', []) : await ask('SELECT workspace,lock FROM rex_workspaces', []), own = desks.some(row => row.workspace === this.workspace);
+      if (!(this.lock && own) && desks.some(row => row.workspace !== this.workspace && row.lock !== null)) return { stop: OTHER_DESK_LINE };
+    }
     if (!keys && (bytes || this.lock)) return { stop: KEY_LINE };
     const proven = said === LOCK_METHOD && this.lock <= LOCK_METHOD; method = Math.max(method, this.lock);
     if (method) return { method, proven, ...(method === LOCK_METHOD ? {} : { stop: LOCKED_LINE }) };
@@ -163,11 +168,11 @@ export class TursoSync {
   // Rows of a locked copy with their text; what does not open is left out and counted. Rows of any other copy as they are.
   async readRows(table, rows) {
     if (!this.lock) { if (rows.some(row => isBytes(row.value))) { this.haltForLock(); throw new LockMet(); } return rows; }
-    const shut = this.unopened ||= new Map(), before = shut.size, out = []; let more = 0;
+    const shut = this.unopened ||= new Map(), ahead = this.ahead ||= new Map(), before = shut.size, out = []; let more = 0;
     for (const row of rows) {
       const name = `${table} ${row.id === undefined ? '' : row.kind} ${row.id ?? row.uid ?? row.sequence}`, opened = this.openRow(table, row), v = String(row.v ?? '');
       // A change made here has to be newer than all that was read, also of a kind without a stamp of its own.
-      if (opened) { shut.delete(name); this.store.sawStamp(row.v); out.push({ ...row, ...opened }); } else { if (shut.get(name)?.v !== v) more += 1; shut.set(name, { v, head: headOf(row.value) }); }
+      if (opened) { shut.delete(name); if (farAhead(v)) ahead.set(name, { v, head: headOf(row.value) }); else { ahead.delete(name); this.store.sawStamp(v); } out.push({ ...row, ...opened }); } else { if (shut.get(name)?.v !== v) more += 1; shut.set(name, { v, head: headOf(row.value) }); }
     }
     if (more) this.queue.log(`${new Date().toISOString()} Cloud copy: ${LEFT_OUT(more)}`);
     if (shut.size !== before && this.ready && !this.halted) { this.error = this.lockedLine(); this.notify(); }
@@ -178,10 +183,10 @@ export class TursoSync {
   notOlder(rows, note = () => true) {
     if (!rows.length) return rows;
     const db = this.store.db; if (!this.seenTable) { db.exec("CREATE TABLE IF NOT EXISTS cloud_seen (kind TEXT NOT NULL, id TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY(kind,id)) WITHOUT ROWID"); this.seenTable = true; }
-    const read = db.prepare('SELECT v FROM cloud_seen WHERE kind=? AND id=?'), write = db.prepare('INSERT INTO cloud_seen(kind,id,v) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET v=excluded.v WHERE excluded.v>cloud_seen.v'), out = [];
+    const read = db.prepare('SELECT v FROM cloud_seen WHERE kind=? AND id=?'), write = db.prepare('INSERT INTO cloud_seen(kind,id,v) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET v=excluded.v WHERE excluded.v>cloud_seen.v'), drop = db.prepare('DELETE FROM cloud_seen WHERE kind=? AND id=?'), out = [];
     // Said once for each, and not when the newer one is here: the two tables up there are not written in the same moment.
     const told = this.olderTold ||= new Set(); let count = 0; const said = (row, v) => { const name = `${row.kind} ${row.id} ${v}`; if (told.has(name) || String(this.store.get(row.kind, row.id)?._v || '') > v) return; told.add(name); count += 1; };
-    this.store.transaction(() => { for (const row of rows) { const v = String(row.v || ''), seen = read.get(row.kind, row.id)?.v; if (seen !== undefined && v < seen) { said(row, v); continue; } out.push(row); if (v !== seen && note(row)) write.run(row.kind, row.id, v); } });
+    this.store.transaction(() => { for (const row of rows) { const v = String(row.v || ''); let seen = read.get(row.kind, row.id)?.v; if (seen !== undefined && v < seen && farAhead(seen)) { drop.run(row.kind, row.id); seen = undefined; } if (seen !== undefined && v < seen) { said(row, v); continue; } out.push(row); if (v !== seen && note(row)) write.run(row.kind, row.id, v); } });
     if (count) this.queue.log(`${new Date().toISOString()} Cloud copy: ${count} ${count === 1 ? 'entry was' : 'entries were'} older than what this computer has read before and stayed out.`);
     return out;
   }
