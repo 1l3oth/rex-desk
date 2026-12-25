@@ -70,7 +70,9 @@ export class CloudSwitch {
   get offered() { return typeof this.account?.lockStart === 'function' && Boolean(this.sync.offersLock?.()); }
   get me() { return this.store.nodeId; }
   get desk() { return this.sync.workspace; }
-  say(state) { this.state = state; this.sync.notify(); }
+  say(state) { const { job } = this; this.state = job && ['locking', 'stopped'].includes(state?.is) ? { ...state, ...(job.again ? { again: true } : {}), ...(job.maker ? { maker: true } : {}) } : state; if (!state) this.beaten = false; this.sync.notify(); }
+  // The key that was shown here is worth nothing: that is said for as long as the other computer is at it.
+  wasFaster({ by }) { this.beaten = true; this.say({ is: 'faster', by: by || null }); }
   tell(text) { this.sync.onLock?.(text); }
   save(job) { this.job = job; if (!job) { rmSync(this.file, { force: true }); return; } writeFileSync(`${this.file}.tmp`, JSON.stringify(job), { mode: 0o600 }); renameSync(`${this.file}.tmp`, this.file); }
   copyKeyOf(job) { try { return Buffer.from(this.store.decrypt(job.key), 'base64url'); } catch { return null; } }
@@ -156,7 +158,7 @@ export class CloudSwitch {
     this.save(job);
     try { await this.startThere(job); } catch (error) {
       if (!['confirm_needed', 'already_locking', 'already_locked', 'taken_back', 'not_locked'].includes(error.code)) { this.pending = null; this.say({ is: 'stopped', why: this.reason(error) }); return { ok: true }; }
-      this.save(null); if (error.code !== 'confirm_needed') this.pending = null; if (error.code === 'already_locking') this.say({ is: 'faster', by: error.by || null });
+      this.save(null); if (error.code !== 'confirm_needed') this.pending = null; if (error.code === 'already_locking') this.wasFaster(error);
       return { ok: false, why: error.code === 'already_locking' ? 'faster' : error.code, ...(error.ways ? { ways: error.ways } : {}), ...(error.by ? { by: error.by } : {}) };
     }
     this.pending = null; this.say({ is: 'locking', percent: 0 }); void this.turn(); return { ok: true };
@@ -227,7 +229,7 @@ export class CloudSwitch {
       if (error instanceof Stop) throw error;
       if (error instanceof Lost || error.code === 'taken_back') return this.lost(job);
       if (error.code === 'already_locked') return this.settled(await this.account.place());
-      if (error.code === 'already_locking') { this.save(null); this.say({ is: 'faster', by: error.by || null }); this.tell(FASTER); return undefined; }
+      if (error.code === 'already_locking') { this.save(null); this.wasFaster(error); this.tell(FASTER); return undefined; }
       if ((error.code === 'confirm_needed' && !job.begun) || (error.code === 'not_locked' && job.again)) { this.save(null); this.say(null); this.tell(THROW_AWAY); return undefined; }
       if (error instanceof Twice) return this.takeBack(error.why);
       this.say({ is: 'stopped', why: this.reason(error), percent: this.state?.percent || 0 }); throw error;
@@ -439,7 +441,7 @@ export class CloudSwitch {
   // Another computer is locking the copy: wait, and see whether it still lives.
   async watch(row) {
     const sign = `${row.lock_id} ${row.lock_by} ${row.lock_at}`, now = this.now(); if (this.since?.sign !== sign) { if (this.since?.sign.split(' ')[0] !== row.lock_id) this.asked = -Infinity; this.since = { sign, at: now, first: this.since?.sign.split(' ')[0] === row.lock_id ? this.since.first : now }; }
-    this.say({ is: 'other', by: row.name || '', ...(now - this.since.first >= this.goneMs ? { long: true } : {}) }); const silent = now - this.since.at >= this.goneMs; if (!silent && now - this.asked < this.askMs) return undefined;
+    this.say({ is: this.beaten && now - this.since.first < this.goneMs ? 'faster' : 'other', by: row.name || '', ...(now - this.since.first >= this.goneMs ? { long: true } : {}) }); const silent = now - this.since.at >= this.goneMs; if (!silent && now - this.asked < this.askMs) return undefined;
     this.asked = now; const place = await this.account.place(); this.stopped();
     if (place.locked) return this.settled(place);
     if (place.locking?.id !== row.lock_id) { if (this.job?.given) return this.over(this.job); await this.thaw(row.lock_id); this.say(null); await this.sync.open(); return undefined; }

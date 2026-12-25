@@ -310,6 +310,17 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/peers.test.js`, `test/phone-https.test.js`, `test/switch-from-phone.test.js`.
 - **Shots:** ![desktop](feature-map/devices-desktop.png) ![phone](feature-map/devices-phone.png)
 
+### Lock your cloud copy (`lock-row`)
+- **Words on screen:** "Lock your cloud copy", "Set up", "Your recovery key", "Do you have your new key?", "Manage", "Make a new key"
+- **UI:** `ui/src/features/settings/lock-row.tsx` the row in Account and backup, `ui/src/features/settings/lock.tsx` its page, `ui/src/features/settings/lock-setup.tsx`, `ui/src/features/settings/lock-manage.tsx`, `ui/src/features/settings/lock-key.tsx`, `ui/src/features/settings/lock-bits.tsx`, `ui/src/features/settings/inner.tsx` (a page inside a tab), `ui/src/lib/lock.ts`; looks in `ui/src/styles/lock.css`, `ui/src/styles/settings-inner.css`.
+- **Server:** `/api/lock/<name>` in `src/lock-calls.js` (this computer only), `src/cloud-switch.js`, `src/turso.js`.
+- **Tests:** `test/lock-calls.test.js`, `test/lock-page-browser.test.js`.
+
+### The small boxes of the lock (`lock-box`)
+- **Words on screen:** the password of this computer, "Remove", "Stop and undo", the typed check of a new key.
+- **UI:** `ui/src/features/settings/lock-boxes.tsx`.
+- **Tests:** `test/lock-page-browser.test.js`.
+
 ### A new phone asks to come in (`phone-door`)
 - **Words on screen:** on the computer "Let this phone in?", "Is it in your hand and shows this same number?", "Let it in", "Not my phone"; on the phone "Now say yes on your computer", "Your computer said no".
 - **UI:** `ui/src/components/phone-door.tsx` the question that opens by itself, `ui/src/lib/phones.ts` its words and answers, shared with `ui/src/components/tasks/desk-asks.tsx` (Needs you) and `ui/src/features/pages/devices.tsx`; looks in `ui/src/styles/phone-door.css`. The page on the phone: `src/phone-door.js`, `public/phone-door.js`, `public/phone-door.css`.

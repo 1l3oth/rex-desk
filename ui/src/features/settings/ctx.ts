@@ -6,7 +6,7 @@ import { queryClient } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 
 export const PARTS: Record<string, string[]> = { general: ['general'], notify: ['notify'], voice: ['voice'], ai: ['accounts', 'localai'], agents: ['agents'], projects: ['projects', 'signins'], connectors: ['sources', 'schedule'], backup: ['backup'], storage: ['storage', 'folders'], about: ['about'] };
-export const ALIAS: Record<string, string> = { accounts: 'ai', localai: 'ai', signins: 'projects', tasks: 'connectors', sources: 'connectors', schedule: 'connectors', plan: 'backup', devices: 'backup', folders: 'storage' };
+export const ALIAS: Record<string, string> = { accounts: 'ai', localai: 'ai', signins: 'projects', tasks: 'connectors', sources: 'connectors', schedule: 'connectors', plan: 'backup', devices: 'backup', signing: 'backup', lock: 'backup', folders: 'storage' };
 export const SAVE_PARTS = ['general', 'agents', 'accounts', 'projects', 'sources', 'voice', 'schedule', 'signins'];
 
 export const toast = (text: string, bad = false) => useUi.getState().say(text, bad);
