@@ -228,6 +228,21 @@ test('what the waiting page asks: it waits with its number, sees the yes and the
   relay.stop();
 });
 
+test('the waiting page leaves once: the page it goes to may take its time, and only a page that never came is asked for again', async () => {
+  const script = readFileSync(new URL('../public/phone-door.js', import.meta.url), 'utf8');
+  for (const answer of [{ type: 'opaqueredirect' }, { type: 'basic', ok: true, json: async () => ({ state: 'in' }) }]) {
+    mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+    try {
+      const words = Object.fromEntries(['same', 'once', 'wait', 'silent'].map(key => [key, key])), node = () => ({ textContent: JSON.stringify({ computer: 'Home', words: { en: words } }), addEventListener() {} }); let loads = 0;
+      const document = { hidden: false, body: { dataset: { state: 'waiting' }, toggleAttribute() {} }, documentElement: { lang: 'en' }, getElementById: node, querySelector: node, querySelectorAll: () => [], addEventListener() {} };
+      new Function('document', 'location', 'localStorage', 'fetch', 'addEventListener', script)(document, { reload: () => { loads += 1; } }, { getItem: () => null }, async () => answer, () => {});
+      mock.timers.tick(2000); await settle(); assert.equal(loads, 1);
+      for (let i = 0; i < 10; i++) { mock.timers.tick(2000); await settle(); } assert.equal(loads, 1, 'it does not start over');
+      mock.timers.tick(12000); await settle(); assert.equal(loads, 2, 'nothing came: once more');
+    } finally { mock.timers.reset(); }
+  }
+});
+
 test('many phones at once: at most 5 questions, and a waiting page never pushes another one out', () => {
   const pc = computer({ fresh: true }), relay = pc.start();
   for (let i = 0; i < 5; i++) relay.door(from(relay, `phone-${i}`));

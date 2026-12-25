@@ -17,7 +17,7 @@ function Ask({ phone, onLater }: { phone: PhoneAsk; onLater: () => void }) {
     return () => before?.focus?.();
   }, []);
   const press = async (yes: boolean) => {
-    if (busy || Date.now() - since.current < SETTLE_MS) return;
+    if (busy || !since.current || Date.now() - since.current < SETTLE_MS) return;
     setBusy(true); setWrong('');
     try { await answerPhone(phone, yes); say(yes ? t`${phone.name} is in.` : t`${phone.name} is signed out.`); await refresh(); }
     catch (error) { setWrong((error as Error).message); setBusy(false); void refresh(); }
