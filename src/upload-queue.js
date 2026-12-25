@@ -1,6 +1,7 @@
 // The changes that wait to go to the cloud database, and how they are sent: small enough to get through, one table never holding up another.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
+import { refusedAsOpen } from './cloud-lock.js';
 
 const MB = 1024 * 1024, MOST = { rows: 200, bytes: 2 * MB }, START = { rows: 50, bytes: MB };
 const WAITS = [60000, 10 * 60000, 3600000, 6 * 3600000, 24 * 3600000];
@@ -85,6 +86,8 @@ export class UploadQueue {
     this.since ||= Date.now();
   }
   clear(destination) { this.write(() => { for (const table of ['cloud_outbox', 'cloud_queue']) this.db.prepare(`DELETE FROM ${table} WHERE destination=? AND sequence>0`).run(destination); }); this.since = 0; }
+  // The same changes in the same order, for another address.
+  move(from, to) { this.write(() => { for (const table of ['cloud_outbox', 'cloud_queue']) this.db.prepare(`UPDATE ${table} SET destination=? WHERE destination=? AND sequence>0`).run(to, from); }); }
   count(destination) {
     const known = Number(this.get('SELECT COUNT(*) AS total FROM cloud_queue WHERE destination=?').get(destination).total);
     return known + (this.unread ? Math.max(0, this.unread - Number(this.get('SELECT min(sequence) AS low FROM cloud_outbox').get().low || this.unread)) : 0);
@@ -300,7 +303,7 @@ export class UploadQueue {
       } catch (error) {
         if (stop()) return;
         const reason = String(error?.message || error); this.report(error, group.rows.map(row => ({ ...row, size: 0 })), performance.now() - start, redact);
-        if (FULL.test(reason) || REJECTED.test(reason) || (NO_NETWORK.test(reason) && !TIMEOUT.test(reason))) throw error;
+        if (refusedAsOpen(reason) || FULL.test(reason) || REJECTED.test(reason) || (NO_NETWORK.test(reason) && !TIMEOUT.test(reason))) throw error;
         // Not that wide again soon: every try that is cut off costs the full time.
         this.widest = Math.max(1, Math.floor(this.span / 2)); this.span = Math.max(1, Math.floor(this.span / 4));
         if (++misses >= 4) { for (const row of group.rows) this.aside(destination, row); settled(); waiting(); misses = 0; }

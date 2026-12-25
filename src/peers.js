@@ -16,6 +16,8 @@ import { PhoneHttps } from './phone-https.js';
 import { chatLinks } from './chat-links.js';
 
 const now = () => new Date().toISOString();
+// What starts or stops work on another computer. After a day it is not done any more; an answer or a result still arrives.
+const ORDERS = new Set(['say', 'assign', 'chat-say', 'chat-stop', 'shadow', 'team-start']);
 const STALE_CHAT_MS = 24 * 3600000, SWEEP_MS = 5 * 60000, SWEEP_BACK_MS = 3 * 3600000;
 // Messages sent within one millisecond keep their send order through n, which only grows on the computer that sent them.
 let sent = 0;
@@ -376,8 +378,10 @@ export class Peers {
   async runCommand(command) {
     if (!command || command.done || command.target !== this.self.id || this.running?.has(command.id)) return;
     (this.running ||= new Set()).add(command.id);
-    let result = {}, error = '';
+    let result = {}, error = '', late = false;
     try {
+      late = ORDERS.has(command.action) && Date.now() - Date.parse(command.at || 0) > STALE_CHAT_MS;
+      if (late) throw new Error('it waited more than a day while this computer was off, so it was not passed to the agent. Send it again if it still matters.');
       if (command.action === 'say') result = await this.desk.specialistTurn(command.agentId, { prompt: (await this.unpackFiles(command.input)).slice(0, 8000) });
       else if (command.action === 'assign') result = await this.desk.assignTask({ specialistId: command.agentId, ...this.localTask(command.input) });
       else if (command.action === 'chat-stop') { result = await this.desk.stop(command.runId); const agentId = this.store.get('run', command.runId)?.specialistId; if (agentId && !this.desk.shadow.isClone(agentId) && this.desk.shadow.clonesOf(agentId).length) await this.desk.shadow.stopAll({ agentId, by: 'you on another computer' }); }
@@ -387,7 +391,6 @@ export class Peers {
       else if (command.action === 'answer' && command.input?.answer?.sealed) result = this.desk.saveSealedFile(command.input.interactionId, command.input.answer.sealed);
       else if (command.action === 'answer') result = this.desk.answer(command.input?.interactionId, command.input?.answer || {});
       else if (command.action === 'chat-say') {
-        if (Date.now() - Date.parse(command.at || 0) > STALE_CHAT_MS) throw new Error('it waited more than a day while this computer was off, so it was not passed to the agent. Send it again if it still matters.');
         const run = this.store.get('run', command.runId) || this.chatOf(command.agentId), text = await this.unpackFiles(command.input);
         if (!run) throw new Error('That chat is no longer on this computer.');
         if (/^\/clone(\s|$)/i.test(String(text).trim())) {
@@ -409,7 +412,8 @@ export class Peers {
         }
       }
     } catch (failure) { error = failure.message; }
-    if (error) { const runId = command.runId || result?.id; if (runId && this.store.get('run', runId)) this.store.event(runId, 'error', { message: `A message from ${this.deviceName(command.node) || 'your other computer'} could not be delivered: ${error}` }, true); }
+    if (late && command.action === 'team-start') this.desk.team?.send(command.node, 'team-result', command.agentId, { id: command.input?.id, state: 'failed', answer: `Not started: ${error}`, question: '' });
+    if (error && !(late && command.action === 'chat-stop')) { const runId = command.runId || result?.id || (late && this.chatOf(command.agentId)?.id); if (runId && this.store.get('run', runId)) this.store.event(runId, 'error', { message: `A message from ${this.deviceName(command.node) || 'your other computer'} could not be delivered: ${error}` }, true); }
     const sealed = command.action === 'answer' && command.input?.answer?.sealed;
     this.store.put('peercmd', command.id, { ...this.store.get('peercmd', command.id), ...(sealed ? { input: { interactionId: command.input.interactionId } } : {}), done: true, doneAt: now(), error, runId: result?.id || '' });
     this.running.delete(command.id);
@@ -470,11 +474,11 @@ export class Peers {
     for (let page = 0; page < 40; page++) {
       const rows = await waitStep(`sync chat: cloud page ${page + 1}`, () => this.store.cloud.pullChat(since));
       if (!Array.isArray(rows)) return false;
-      const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
+      const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : ''), sure = rows?.sure ?? last;
       if (!count) { finished = true; break; }
       if (rows.length) total += step(`sync chat: applyChatEvents (${rows.length} rows, page ${page + 1})`, () => this.takeChat(rows));
       step('sync chat: mark computers heard', () => { for (const row of rows) { const [time, , ...node] = String(row.v).split('.'); if (String(row.v) <= read || Date.now() - (parseInt(time, 36) || 0) > CLOUD_MS) continue; this.hear(node.join('.')); } });
-      newest = last > newest ? last : newest; since = last;
+      newest = sure > newest ? sure : newest; since = last;
       if (count < 500) { finished = true; break; }
     }
     const begin = after || from, through = !deep && finished && begin && settings.chatDeepFrom && begin <= String(settings.chatDeepFrom);
@@ -514,8 +518,8 @@ export class Peers {
         if (rows.filter(row => row.kind === 'memnote' && row.deleted).length > 25) await this.desk.vaultCopies?.load();
         await this.applyAll(rows, { cloud: true }); this.store.cloud.tookIn?.(rows);
         for (const row of rows || []) { const [time, , ...node] = String(row.v).split('.'), stamp = parseInt(time, 36) || 0, from = node.join('.'); if (from && stamp > ((this.newestFrom ||= new Map()).get(from) || 0)) { if (this.newestFrom.has(from)) this.hear(from); this.newestFrom.set(from, stamp); } }
-        const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
-        if (last) { newest = Math.max(newest, parseInt(last.split('.')[0], 36) || 0); if (last > newestV) newestV = last; }
+        const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : ''), sure = rows?.sure ?? last;
+        if (sure) { newest = Math.max(newest, parseInt(sure.split('.')[0], 36) || 0); if (sure > newestV) newestV = sure; }
         if (count < 400) { finished = true; break; }
         since = last;
       }

@@ -1,16 +1,23 @@
 // What an entry of a locked cloud copy looks like, and how it is opened. This version only reads one.
-import { createDecipheriv, hkdfSync } from 'node:crypto';
+import { createDecipheriv, createHmac, hkdfSync } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 
 export const LOCK_METHOD = 1;
+// In rex_workspaces.lock while the copy is being locked: every other computer waits and looks again.
+export const BEING_LOCKED = 99;
+// The entry that says how the copy is locked and since when. Only the key makes one, so it counts, and the number in rex_workspaces is a hint.
+export const LOCK_KIND = 'cloud-lock', LOCK_ID = 'main';
 // The cloud answers this when something not locked is sent to a locked copy.
 export const UPDATE_FIRST = 'Update Rex Desk to use your cloud copy';
 export const refusedAsOpen = error => String(error?.message || error).includes(UPDATE_FIRST);
 
 export const NONCE = 12, TAG = 16;
-export const cloudKey = deskKey => Buffer.from(hkdfSync('sha256', deskKey, '', 'rexdesk-cloud-copy-1', 32));
-
 const text = value => String(value ?? '');
+export const cloudKey = deskKey => Buffer.from(hkdfSync('sha256', deskKey, '', 'rexdesk-cloud-copy-1', 32));
+export const idKey = deskKey => Buffer.from(hkdfSync('sha256', deskKey, '', 'rexdesk-cloud-ids-1', 32));
+// The name of a record in the id column. The real id is locked inside, with the text.
+export const cloudId = (key, kind, id) => createHmac('sha256', key).update(JSON.stringify([text(kind), text(id)])).digest('base64url');
+
 // The columns that say what an entry is, for each table. All of them are sealed in with it.
 const COLUMNS = {
   rex_records: row => [text(row.kind), text(row.id), text(row.v)],
@@ -34,4 +41,11 @@ export function openEntry(key, table, workspace, row, value = row.value) {
     cipher.setAAD(placeOf(table, workspace, row)); cipher.setAuthTag(bytes.subarray(1 + NONCE, 1 + NONCE + TAG));
     return inflateRawSync(Buffer.concat([cipher.update(bytes.subarray(1 + NONCE + TAG)), cipher.final()])).toString('utf8');
   } catch { return null; }
+}
+// A record: its real id in the first line, then its text. The id has to be the one of the column.
+export const withId = (id, value) => `${JSON.stringify(String(id))}\n${value}`;
+export function openRecord(keys, table, workspace, row) {
+  const opened = openEntry(keys.entry, table, workspace, row); if (opened === null) return null;
+  const end = opened.indexOf('\n'); let id; try { id = JSON.parse(opened.slice(0, end)); } catch { return null; }
+  return typeof id === 'string' && cloudId(keys.id, row.kind, id) === row.id ? { id, value: opened.slice(end + 1) } : null;
 }

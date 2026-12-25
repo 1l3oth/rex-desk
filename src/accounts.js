@@ -4,6 +4,7 @@ import { randomBytes, randomUUID, scryptSync, createCipheriv, createDecipheriv }
 import { now } from './store.js';
 import { createKeychain } from './keychain.js';
 import { createDpapi } from './native.js';
+import { UPDATE_FIRST } from './cloud-lock.js';
 
 const kdfDefaults = { name: 'scrypt', N: 32768, r: 8, p: 1 };
 const deriveKey = (passphrase, kdf) => scryptSync(String(passphrase).normalize('NFKC'), Buffer.from(kdf.salt, 'base64'), 32, { N: kdf.N, r: kdf.r, p: kdf.p, maxmem: 64 * 1024 * 1024 });
@@ -16,6 +17,7 @@ export function sealKey(vaultKey, passphrase) {
 }
 
 export function openKey({ kdf, sealedKey }, passphrase) {
+  if (kdf?.name && kdf.name !== kdfDefaults.name) throw new Error(`${UPDATE_FIRST}.`);
   const data = Buffer.from(sealedKey, 'base64');
   const decipher = createDecipheriv('aes-256-gcm', deriveKey(passphrase, kdf), data.subarray(0, 12));
   decipher.setAuthTag(data.subarray(12, 28));

@@ -3,55 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { Store } from '../src/store.js';
-import { TursoSync } from '../src/turso.js';
-import { Peers } from '../src/peers.js';
 import { temporary } from './helpers.js';
-import { accountApp, browser, fakeTurso } from './fake-cloud.js';
-import { cloudKey, openEntry } from '../src/cloud-lock.js';
-import { lockCopy, presenceLocked, sayLocked, sealEntry, writeLocked } from './locked-cloud.js';
-
-const url = 'libsql://desk.example.invalid', authToken = 'secret-token', LINE = 'Update Rex Desk to use your cloud copy. Your changes wait on this computer until then.';
-const WORKSPACE = '6f1f5b9e-0000-4000-8000-000000000001', KEY = Buffer.alloc(32, 7), auth = { name: 'owner@example.com', kdf: { salt: 'x' }, sealedKey: 'y' };
-const until = async (check, message) => { for (let i = 0; i < 400; i++) { if (await check()) return; await new Promise(resolve => { setTimeout(resolve, 10); }); } throw new Error(message); };
-
-function cloud() {
-  const state = { down: false }, sent = [], turso = fakeTurso(() => { if (state.down) throw new Error('fetch failed'); });
-  const clientFactory = connection => { const client = turso.clientFactory(connection); return { ...client, async batch(statements, mode) { sent.push(...statements.map(one => (typeof one === 'string' ? one : one.sql))); return client.batch(statements, mode); }, async execute(one) { sent.push(one.sql); return client.execute(one); } }; };
-  // Everything that stands in the cloud, to compare before and after.
-  const all = () => JSON.stringify(turso.remote.prepare("SELECT name,sql FROM sqlite_master ORDER BY name").all().map(({ name, sql }) => [name, sql, /^CREATE TABLE/.test(sql || '') ? turso.remote.prepare(`SELECT * FROM ${name} ORDER BY 1,2`).all() : null]));
-  return { remote: turso.remote, clientFactory, state, sent, all };
-}
-async function computer(t, at, { directory = temporary('lock'), workspace = WORKSPACE, key = KEY, open = true } = {}) {
-  const store = new Store(directory, { key, auth }), lines = []; store.cloud.closed = true;
-  store.cloud = new TursoSync(store, { clientFactory: at.clientFactory, retryMs: 60000, queue: { log: line => lines.push(line) } }); store.cloud.workspace = workspace;
-  if (open) await (store.cloud.enabled ? store.cloud.open() : store.cloud.connect({ url, authToken }));
-  let gone = false; const close = async () => { if (gone) return; gone = true; await store.cloud.close(); store.close(); }; t.after(close);
-  const peers = new Peers({ store, rooms: { tasksIn: () => [], async deliver() {} }, vaultCopies: null });
-  return { store, cloud: store.cloud, peers, lines, directory, close, pull: async () => { const rows = await store.cloud.pullShared(''); await peers.applyAll(rows, { cloud: true }); store.cloud.tookIn(rows); return rows; } };
-}
-// Computer A with a few chats, tasks and notes, whose copy is locked then. B is a second computer that knows it, if wanted.
-async function lockedDesk(t, { second = false, options } = {}) {
-  const at = cloud(), a = await computer(t, at), { store } = a;
-  // An agent of another computer, so that this one takes its chat.
-  store.put('specialist', 'app-agent', { id: 'app-agent', name: 'App Agent', runId: 'run-1' });
-  store.put('run', 'run-1', { id: 'run-1', state: 'finished', specialistId: 'app-agent', createdAt: '2027-01-01T00:00:00.000Z' });
-  for (const n of [1, 2, 3]) store.put('task', `local:${n}`, { id: `local:${n}`, title: `Task ${n}`, status: 'todo' });
-  store.put('pin', 'pin-1', { id: 'pin-1', agentId: 'app-agent', text: 'Keep the header' });
-  store.put('memnote', 'user::likes', { id: 'user::likes', name: 'Likes', body: 'Short answers', version: 1 });
-  store.put('notice', 'n-1', { id: 'n-1', text: 'A notice' });
-  store.event('run-1', 'human-message', { text: 'Build the page' }, true); store.event('run-1', 'assistant-message', { text: 'It is built' }, true);
-  await store.cloud.flush();
-  const b = second ? await computer(t, at) : null;
-  await a.close(); if (b) await b.close();
-  lockCopy(at.remote, store2(store), options);
-  const reopen = async one => computer(t, at, { directory: one.directory });
-  return { at, a, b, source: store2(store), reopen };
-}
-// What the helpers need of a computer after it was closed.
-const store2 = store => ({ key: store.key, nodeId: store.nodeId, cloud: { workspace: store.cloud.workspace }, stamp: () => `${(Date.now() + 5000).toString(36).padStart(9, '0')}.${String(++count).padStart(4, '0')}.${store.nodeId}` });
-let count = 0;
-const titles = store => store.list('task').map(task => task.title).sort();
+import { accountApp, browser } from './fake-cloud.js';
+import { cloudKey, idKey, openEntry, openRecord, withId } from '../src/cloud-lock.js';
+import { lockCopy, nameUpThere, presenceLocked, sayLocked, sealEntry, sealRecord, writeLocked } from './locked-cloud.js';
+import { KEY, LINE, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 test('an entry opens only as itself: at its place, for its desk, unchanged', () => {
   const key = cloudKey(KEY), row = { kind: 'task', id: 'local:1', v: '1' }, sealed = sealEntry(key, 'rex_records', WORKSPACE, row, '{"title":"Hi"}');
@@ -64,6 +20,12 @@ test('an entry opens only as itself: at its place, for its desk, unchanged', () 
   assert.notDeepEqual(sealEntry(key, 'rex_records', WORKSPACE, row, 'x'), sealEntry(key, 'rex_records', WORKSPACE, row, 'x'), 'a fresh number every time');
   const chat = { uid: 'u', v: '1', run_id: 'r', kind: 'human-message', visible: 1, created_at: 'now', deleted: 0 }, said = sealEntry(key, 'rex_chat', WORKSPACE, chat, 'x');
   for (const [name, value] of Object.entries({ uid: 'w', v: '2', run_id: 's', kind: 'k', visible: 0, created_at: 'then', deleted: 1 })) assert.equal(open('rex_chat', WORKSPACE, { ...chat, [name]: value }, said), null, name);
+});
+
+test('a record opens with its real id, and only under the name made from it', () => {
+  const store = { key: KEY, cloud: { workspace: WORKSPACE } }, keys = { entry: cloudKey(KEY), id: idKey(KEY) }, row = { kind: 'memnote', id: 'user::a "b"\nc', v: '1' }, sealed = sealRecord(store, 'rex_records', row, '{"body":"x"}');
+  assert.deepEqual(openRecord(keys, 'rex_records', WORKSPACE, { ...row, ...sealed }), { id: row.id, value: '{"body":"x"}' }); assert.equal(openRecord(keys, 'rex_records', WORKSPACE, { ...row, value: sealed.value }), null);
+  for (const text of ['{"body":"x"}', '', 'no line', withId('another', 'x'), '5\nx']) assert.equal(openRecord(keys, 'rex_records', WORKSPACE, { ...row, id: sealed.id, value: sealEntry(keys.entry, 'rex_records', WORKSPACE, { ...row, id: sealed.id }, text) }), null, text);
 });
 
 test('200 typical entries take less room locked than open', t => {
@@ -127,15 +89,15 @@ test('a change made here waits on the computer, also over a restart, and what ot
 test('wrong entries are counted and stay out, and the rest comes in', async t => {
   const { at, b, source, reopen } = await lockedDesk(t, { second: true }), { remote } = at, key = cloudKey(KEY);
   await (await reopen(b)).close(); // it has seen the lock
-  const value = id => remote.prepare("SELECT value FROM rex_records WHERE kind='task' AND id=?").get(id).value, set = (id, bytes) => remote.prepare("UPDATE rex_records SET value=? WHERE kind='task' AND id=?").run(bytes, id);
+  const up = id => nameUpThere(source, 'task', id), value = id => remote.prepare("SELECT value FROM rex_records WHERE kind='task' AND id=?").get(up(id)).value, set = (id, bytes) => remote.prepare("UPDATE rex_records SET value=? WHERE kind='task' AND id=?").run(bytes, up(id));
   for (const n of [4, 5, 6]) writeLocked(remote, source, 'task', `local:${n}`, { id: `local:${n}`, title: `Task ${n}`, node: source.nodeId, _v: source.stamp() });
   const [one, two] = [value('local:1'), value('local:2')]; set('local:1', two); set('local:2', one); // swapped
   const changed = Buffer.from(value('local:3')); changed[40] ^= 1; set('local:3', changed);
-  set('local:4', sealEntry(key, 'rex_records', 'another-desk', { kind: 'task', id: 'local:4', v: remote.prepare("SELECT v FROM rex_records WHERE id='local:4'").get().v }, '{"id":"local:4","title":"Foreign"}'));
+  set('local:4', sealEntry(key, 'rex_records', 'another-desk', { kind: 'task', id: up('local:4'), v: remote.prepare('SELECT v FROM rex_records WHERE id=?').get(up('local:4')).v }, withId('local:4', '{"id":"local:4","title":"Foreign"}')));
   for (const { name } of remote.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) remote.exec(`DROP TRIGGER ${name}`);
   set('local:5', JSON.stringify({ id: 'local:5', title: 'Open one', _v: source.stamp() })); // not locked at all
-  const old = remote.prepare("SELECT value,v FROM rex_shared WHERE id='local:6'").get(); remote.prepare("UPDATE rex_shared SET v=? WHERE id='local:6'").run(source.stamp()); assert.ok(old);
-  remote.prepare("UPDATE rex_shared SET deleted=1, value='' , v=? WHERE id='local:3'").run(source.stamp()); // removed by hand
+  assert.equal(remote.prepare('UPDATE rex_shared SET v=? WHERE id=?').run(source.stamp(), up('local:6')).changes, 1);
+  remote.prepare("UPDATE rex_shared SET deleted=1, value='' , v=? WHERE id=?").run(source.stamp(), up('local:3')); // removed by hand
   const again = await reopen(b); assert.deepEqual(titles(again.store), ['Task 1', 'Task 2', 'Task 3', 'Task 6']);
   assert.equal(again.lines.length, 1); assert.match(again.lines[0], /Cloud copy: 5 entries could not be opened and stayed out\.$/); assert.doesNotMatch(again.lines[0], /task|local|Open one/i);
   await again.pull(); assert.ok(again.store.get('task', 'local:3'), 'an open removal removes nothing'); assert.match(again.lines[1], /Cloud copy: 2 entries/);
@@ -152,18 +114,18 @@ test('a method it does not know: it says so, goes on here, and changes nothing u
   assert.deepEqual([one.cloud.status().error, one.cloud.ready, titles(one.store)], [LINE, false, ['Task 1', 'Task 2', 'Task 3']]);
   one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); at.sent.length = 0; await one.cloud.retry(); await one.cloud.flush();
   assert.deepEqual([at.all() === before, one.cloud.status().pending > 0, at.sent], [true, true, ['SELECT lock FROM rex_workspaces WHERE workspace=?']]);
-  await one.close(); at.remote.exec('UPDATE rex_workspaces SET lock=1'); assert.equal((await reopen(b)).cloud.ready, false, 'and no way back to an older method');
+  await one.close(); at.remote.exec('UPDATE rex_workspaces SET lock=1'); assert.equal((await reopen(b)).cloud.ready, false, 'the locked entry says it, whatever the number says');
 });
 
 test('seen locked once, the copy never counts as open again', async t => {
   const { at, b, reopen } = await lockedDesk(t, { second: true }); let one = await reopen(b); await one.close();
   for (const { name } of at.remote.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) at.remote.exec(`DROP TRIGGER ${name}`);
-  at.remote.exec('UPDATE rex_workspaces SET lock=NULL'); at.remote.prepare('INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)').run(WORKSPACE, 'task', 'local:open', '{"id":"local:open","title":"Open one"}');
+  at.remote.exec("UPDATE rex_workspaces SET lock=NULL; DELETE FROM rex_records WHERE kind='cloud-lock'"); at.remote.prepare('INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?)').run(WORKSPACE, 'task', 'local:open', '{"id":"local:open","title":"Open one"}');
   const before = at.all(); one = await reopen(b); one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); await one.cloud.flush();
-  assert.deepEqual([one.cloud.status().error, one.store.get('task', 'local:open'), at.all() === before], [LINE, undefined, true]);
-  await one.cloud.disconnect(); await one.cloud.connect({ url: 'https://desk.example.invalid', authToken }); assert.deepEqual([one.cloud.status().error, at.all() === before], [LINE, true], 'also after it was disconnected');
+  assert.deepEqual([one.cloud.status().error, one.store.get('task', 'local:open'), at.all() === before], [`${LINE} 1 entry could not be opened and stayed out.`, undefined, true]);
+  await one.cloud.disconnect(); await one.cloud.connect({ url: 'https://desk.example.invalid', authToken }); assert.deepEqual([one.cloud.status().error.startsWith(LINE), at.all() === before], [true, true], 'also after it was disconnected');
   // A new computer that never saw the mark notices by the entries.
-  const fresh = await computer(t, at); assert.deepEqual([fresh.cloud.status().error, titles(fresh.store)], [LINE, ['Task 1', 'Task 2', 'Task 3']]);
+  const fresh = await computer(t, at); assert.deepEqual([fresh.cloud.status().error.startsWith(LINE), titles(fresh.store)], [true, ['Task 1', 'Task 2', 'Task 3']]);
 });
 
 test('the copy is locked while another computer is connected: its next change or look notices, and nothing is lost', async t => {
