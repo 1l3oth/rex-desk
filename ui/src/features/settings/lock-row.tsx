@@ -18,7 +18,7 @@ function Shown({ title, say, small, acts, children }: { title: ReactNode; say?: 
 async function stopLock({ is, by, again, maker }: Locking) {
   const key = is === 'other' ? t`The key saved on ${nameOf(by)} will not work any more.` : maker ? t('The key you saved will not work any more, so throw it away.') : again ? '' : t('The key that was saved for it will not work any more.');
   if (!await question({ title: again ? t('Stop making a new cloud copy?') : t('Stop and undo the lock?'), more: [again ? t('The one up there stays as it is. Nothing is lost.') : t('Your cloud copy goes back to how it was before. Nothing is lost.'), key].filter(Boolean).join(' '), no: again ? t('Go on') : t('Keep locking'), yes: t('Stop and undo'), safe: true })) return;
-  const { ok } = await lock('undo'); if (!ok) toast(t('It is not stopped yet. Rex Desk goes on trying.'), true);
+  const { ok, why } = await lock<Done>('undo'); if (!ok) toast(why === 'already_locked' ? maker ? t('It was done already, so your cloud copy stays locked. Keep the key you saved.') : t('It was done already, so your cloud copy stays locked.') : t('It is not stopped yet. Rex Desk goes on trying.'), true);
 }
 /** "Make a new cloud copy": what happens to the key is asked first, so the question can say it. */
 async function newCopy() {

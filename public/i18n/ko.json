@@ -4126,5 +4126,9 @@
  "{0} showed this number. We ask to be sure it was you, and nobody else.": "{0}에 이 번호가 보였어요. 다른 사람이 아니라 본인이 누른 게 맞는지 확인하려고 물어요.",
  "{0} is still locking your cloud copy. Keep it on and online. This page goes on by itself.": "{0}에서 아직 클라우드 사본을 잠그는 중이에요. 켜 두고 인터넷에 연결해 두세요. 이 페이지는 저절로 넘어가요.",
  "Good. Nothing was taken over.": "좋아요. 아무것도 넘어오지 않았어요.",
- "That did not work, so nothing was taken over. Try again.": "잘 안 됐어요. 아무것도 넘어오지 않았으니 다시 시도하세요."
+ "That did not work, so nothing was taken over. Try again.": "잘 안 됐어요. 아무것도 넘어오지 않았으니 다시 시도하세요.",
+ "This replaces your recovery key, so we check it is really you.": "복구 키가 바뀌는 일이라 정말 본인인지 확인해요.",
+ "The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.": "클라우드가 아직 응답하지 않아요. Rex Desk가 알아서 계속하고, 새 키를 쓸 수 있게 되면 알려 드려요. 그때까지 두 키를 모두 보관하세요.",
+ "It was done already, so your cloud copy stays locked. Keep the key you saved.": "이미 끝나서 클라우드 사본은 잠긴 상태로 유지돼요. 저장한 키를 계속 보관하세요.",
+ "It was done already, so your cloud copy stays locked.": "이미 끝나서 클라우드 사본은 잠긴 상태로 유지돼요."
 }

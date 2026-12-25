@@ -4126,5 +4126,9 @@
  "{0} showed this number. We ask to be sure it was you, and nobody else.": "{0} បានបង្ហាញលេខនេះ។ យើងសួរដើម្បីឱ្យប្រាកដថាជាអ្នក មិនមែនអ្នកផ្សេង។",
  "{0} is still locking your cloud copy. Keep it on and online. This page goes on by itself.": "{0} នៅតែកំពុងចាក់សោច្បាប់ចម្លងលើពពករបស់អ្នក។ ទុកវាឱ្យបើក និងមានអ៊ីនធឺណិត។ ទំព័រនេះនឹងបន្តដោយខ្លួនឯង។",
  "Good. Nothing was taken over.": "ល្អ។ គ្មានអ្វីត្រូវបានយកមកទេ។",
- "That did not work, so nothing was taken over. Try again.": "វាមិនដំណើរការទេ ដូច្នេះគ្មានអ្វីត្រូវបានយកមកទេ។ ព្យាយាមម្ដងទៀត។"
+ "That did not work, so nothing was taken over. Try again.": "វាមិនដំណើរការទេ ដូច្នេះគ្មានអ្វីត្រូវបានយកមកទេ។ ព្យាយាមម្ដងទៀត។",
+ "This replaces your recovery key, so we check it is really you.": "វាជំនួសសោសង្គ្រោះរបស់អ្នក ដូច្នេះយើងពិនិត្យថាពិតជាអ្នកមែន។",
+ "The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.": "ពពកមិនទាន់ឆ្លើយទេ។ Rex Desk បន្តដោយខ្លួនឯង ហើយប្រាប់អ្នកពេលសោថ្មីប្រើបាន។ រក្សាទុកសោទាំងពីររហូតដល់ពេលនោះ។",
+ "It was done already, so your cloud copy stays locked. Keep the key you saved.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។ រក្សាទុកសោដែលអ្នកបានរក្សាទុក។",
+ "It was done already, so your cloud copy stays locked.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។"
 }
