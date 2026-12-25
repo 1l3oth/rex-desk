@@ -96,9 +96,25 @@ const SOON = 7 * 86400000, WAIT = 10 * 60000, ENDED = 'Your Rex Desk account sig
 // The account looks into both cloud copies before it answers these.
 const LONG_MS = 90000;
 
-export class AccountLink {
+// What a sign-in may ask of the account about the locked cloud copy, before a desk is here (a new computer) and with one.
+class CopyCalls {
+  place() { return this.ask('GET', '/v1/sync/place'); }
+  key() { return this.ask('POST', '/v1/sync/database', { lock: 1 }); }
+  // Every sign-in of the account with what our server knows of it. what: its browser or app, never a name it chose.
+  async computers() {
+    const { devices = [] } = await this.ask('GET', '/v1/signing');
+    return devices.map(({ id, name, desk, node, key, proof, kind, what, place, since, usedAt, this: mine }) => ({ id, name, desk, node, key, proof, kind, what, place, since: Date.parse(since), at: Date.parse(usedAt), this: mine }));
+  }
+  async signOutDevice(id) { await this.ask('DELETE', `/v1/signing/devices/${encodeURIComponent(id)}`); }
+}
+export class DoorCalls extends CopyCalls {
+  constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}) { super(); Object.assign(this, { token, fetcher, base }); }
+  ask(method, pathname, body, options = {}) { return callAccountApi(this.fetcher, this.base, method, pathname, { token: this.token, body, ...options }); }
+}
+
+export class AccountLink extends CopyCalls {
   constructor(store, { fetcher = fetch, base = ACCOUNT_API } = {}) {
-    this.store = store; this.fetcher = fetcher; this.base = base; this.lastTry = 0;
+    super(); this.store = store; this.fetcher = fetcher; this.base = base; this.lastTry = 0;
     this.file = path.join(store.directory, 'rexdesk.account');
     this.avatarFile = path.join(store.directory, 'account-avatar');
     this.avatar = '';
@@ -159,8 +175,6 @@ export class AccountLink {
     catch (error) { if (error.status === 401 && this.saved === asked) this.over(); throw error; }
   }
   // The locked cloud copy (src/cloud-switch.js). An error carries the account's own word in code: by says which computer is faster, why what is missing, ways how to show who it is.
-  place() { return this.ask('GET', '/v1/sync/place'); }
-  key() { return this.ask('POST', '/v1/sync/database', { lock: 1 }); }
   async lockStart({ id, print, recovery, computers, again }) {
     try { return await this.ask('POST', '/v1/sync/lock', { id, print, recovery, computers, again }, { timeoutMs: LONG_MS }); }
     catch (error) { if (error.code === 'confirm_needed') { error.ways = error.by; delete error.by; } throw error; }
@@ -169,11 +183,6 @@ export class AccountLink {
   lockDone({ id, word }) { return this.ask('POST', '/v1/sync/locked', { id, word }, { timeoutMs: LONG_MS }); }
   async keepRecovery({ n, lock, word, only = false }) { await this.ask('PUT', '/v1/sync/recovery', { n, lock, word, only }); }
   async tellHandKey({ desk, node, key, proof }) { await this.ask('PUT', '/v1/signing/hand-key', { desk, node, key, proof }); }
-  // Every sign-in of the account with what our server knows of it. what: its browser or app, never a name it chose.
-  async computers() {
-    const { devices = [] } = await this.ask('GET', '/v1/signing');
-    return devices.map(({ id, name, node, key, proof, kind, what, place, since, usedAt, this: mine }) => ({ id, name, node, key, proof, kind, what, place, since: Date.parse(since), at: Date.parse(usedAt), this: mine }));
-  }
   async signOut() {
     const token = this.saved?.token; this.clear();
     if (token) await accountSignOut(token, this).catch(() => {});

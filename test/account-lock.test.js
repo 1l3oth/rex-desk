@@ -35,7 +35,7 @@ test('the sign-ins come with what the server knows of them, and the times as num
   const one = { id: 's-1', name: 'Home PC', place: 'Phnom Penh', kind: 'computer', what: 'Rex Desk', usedAt: '2026-12-26T01:00:00.000Z', since: '2026-12-03T08:00:00.000Z', this: true, how: 'code', desk: 'desk-1', node: 'pc-1', key: 'k', proof: 'x' };
   const { account, said } = linked(t, () => ({ data: { on: true, devices: [one, { ...one, id: 's-2', name: 'Phone', kind: 'phone', this: false, desk: '', node: '', key: '', proof: '' }] } }));
   const [home, phone] = await account.computers(); assert.deepEqual(said(), [['GET /v1/signing', null]]);
-  assert.deepEqual(home, { id: 's-1', name: 'Home PC', node: 'pc-1', key: 'k', proof: 'x', kind: 'computer', what: 'Rex Desk', place: 'Phnom Penh', since: Date.parse(one.since), at: Date.parse(one.usedAt), this: true }); assert.deepEqual([phone.key, phone.this], ['', false]);
+  assert.deepEqual(home, { id: 's-1', name: 'Home PC', desk: 'desk-1', node: 'pc-1', key: 'k', proof: 'x', kind: 'computer', what: 'Rex Desk', place: 'Phnom Penh', since: Date.parse(one.since), at: Date.parse(one.usedAt), this: true }); assert.deepEqual([phone.key, phone.this], ['', false]);
 });
 
 test('a no carries the account\'s own word, who is faster, what is missing, and the ways to show who it is', async t => {
