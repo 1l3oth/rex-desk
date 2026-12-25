@@ -9,7 +9,7 @@ import { takeCopy } from './schedules.js';
 import { SHARED, BACKUP_PARTS, MEMORY_KINDS, projectOwner, shared as isShared } from './store.js';
 import { FileBackup, projectFiles } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
-import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, markOf, requestLimit } from './upload-queue.js';
+import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, markOf, requestLimit, withLimit } from './upload-queue.js';
 import { DROP_RECORD, LockedWriter, SHARED_UP, headOf, open } from './cloud-statements.js';
 import { BEING_LOCKED, LOCK_ID, LOCK_KIND, LOCK_METHOD, UPDATE_FIRST, cloudId, cloudKey, idKey, isBytes, openEntry, openRecord, refusedAsOpen, sealEntry, sealRecord } from './cloud-lock.js';
 import { isCopyKey, copyPrint, recoveryAsLine } from './cloud-key.js';
@@ -165,12 +165,16 @@ export class TursoSync {
     this.store.transaction(() => { this.notePlace(place); if (from !== url) this.queue.move(from, url); });
     this.putPlace(place); this.pulled = null; this.unopened = null; this.ahead = null; this.sealer = null; this.halted = false; this.proven = false; this.tookLocked = false; this.beingLocked = null; this.away = false;
   }
-  // The copy was made anew from another computer: what it does not have goes up once more, and of the rest what is newer here.
+  // The copy was made anew from another computer: the whole desk goes there once more, entries and removals. The newest of each stays, so nothing old comes back. It stops in between: all of it again at the next start.
   async sendAgain() {
     const names = async (table, column, start) => { const all = new Set(); for (let after = start; ;) { const { rows } = await this.client.execute({ sql: `SELECT ${column} AS name FROM ${table} WHERE workspace=? AND ${column}>? ORDER BY ${column} LIMIT 20000`, args: [this.workspace, after] }); for (const row of rows) all.add(String(row.name)); if (rows.length < 20000) return all; after = rows.at(-1).name; } };
-    const chats = await names('rex_chat', 'uid', ''), events = await names('rex_events', 'sequence', -1); if (this.closed) return;
+    let part = [], size = 0, until = performance.now() + 12; const { writer } = this, send = async () => { if (part.length) await withLimit(60000, () => this.client.batch(part, 'write')); part = []; size = 0; };
+    for (const { kind, id, text, v, known } of this.wholeDesk()) {
+      part.push(...writer.onceMore(kind, id, text, v, { known })); size += text?.length || 0; if (part.length >= 200 || size > 1024 * 1024) await send();
+      if (performance.now() > until) { await new Promise(resolve => { setImmediate(resolve); }); until = performance.now() + 12; } if (this.closed) return;
+    }
+    await send(); const chats = await names('rex_chat', 'uid', ''), events = await names('rex_events', 'sequence', -1); if (this.closed) return;
     this.store.transaction(() => {
-      for (const row of this.store.db.prepare('SELECT * FROM records').all()) { const value = JSON.parse(row.value); if (!this.theirs(row.kind, value)) this.record(row.kind, row.id, value, { add: true }); }
       for (const row of this.store.db.prepare('SELECT * FROM events ORDER BY sequence').all()) { if (!events.has(String(row.sequence))) this.event(row); if (row.uid && !chats.has(row.uid)) this.chatEvent(row); }
       this.notePlace({ ...this.placeHere(), resend: false });
     });
@@ -267,13 +271,42 @@ export class TursoSync {
   // The newest version of each entry of a locked copy this computer has read, so an older one that is put back is not taken in. Only a computer with a locked copy has the table.
   notOlder(rows, note = () => true) {
     if (!rows.length) return rows;
-    const db = this.store.db; if (!this.seenTable) { db.exec("CREATE TABLE IF NOT EXISTS cloud_seen (kind TEXT NOT NULL, id TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY(kind,id)) WITHOUT ROWID"); this.seenTable = true; }
-    const read = db.prepare('SELECT v FROM cloud_seen WHERE kind=? AND id=?'), write = db.prepare('INSERT INTO cloud_seen(kind,id,v) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET v=excluded.v WHERE excluded.v>cloud_seen.v'), drop = db.prepare('DELETE FROM cloud_seen WHERE kind=? AND id=?'), out = [];
+    const db = this.store.db; this.seenHere();
+    const read = db.prepare('SELECT v,gone FROM cloud_seen WHERE kind=? AND id=?'), write = db.prepare('INSERT INTO cloud_seen(kind,id,v,gone) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET v=excluded.v,gone=excluded.gone WHERE excluded.v>cloud_seen.v'), drop = db.prepare('DELETE FROM cloud_seen WHERE kind=? AND id=?'), out = [];
     // Said once for each, and not when the newer one is here: the two tables up there are not written in the same moment.
     const told = this.olderTold ||= new Set(); let count = 0; const said = (row, v) => { const name = `${row.kind} ${row.id} ${v}`; if (told.has(name) || String(this.store.get(row.kind, row.id)?._v || '') > v) return; told.add(name); count += 1; };
-    this.store.transaction(() => { for (const row of rows) { const v = String(row.v || ''); let seen = read.get(row.kind, row.id)?.v; if (seen !== undefined && v < seen && farAhead(seen)) { drop.run(row.kind, row.id); seen = undefined; } if (seen !== undefined && v < seen) { said(row, v); continue; } out.push(row); if (v !== seen && note(row)) write.run(row.kind, row.id, v); } });
+    this.store.transaction(() => { for (const row of rows) { const v = String(row.v || ''); const last = read.get(row.kind, row.id); let seen = last?.v; if (seen !== undefined && v < seen && farAhead(seen)) { drop.run(row.kind, row.id); seen = undefined; } if (seen !== undefined && v < seen) { if (last.gone !== 2) said(row, v); continue; } out.push(row); if (v !== seen && note(row)) write.run(row.kind, row.id, v, Number(row.deleted) ? 1 : 0); } });
     if (count) this.queue.log(`${new Date().toISOString()} Cloud copy: ${count} ${count === 1 ? 'entry was' : 'entries were'} older than what this computer has read before and stayed out.`);
     return out;
+  }
+  // gone: the newest that is known of the entry is its removal, read up there (1) or made here (2). What is only missing on this computer is none.
+  seenHere() {
+    if (!this.seenTable) { this.store.db.exec('CREATE TABLE IF NOT EXISTS cloud_seen (kind TEXT NOT NULL, id TEXT NOT NULL, v TEXT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(kind,id)) WITHOUT ROWID'); this.seenTable = true; }
+    return this.store.db;
+  }
+  noteGone(kind, ids, version = '') { if (!this.deskLock) return; const write = this.seenHere().prepare('INSERT INTO cloud_seen(kind,id,v,gone) VALUES(?,?,?,2) ON CONFLICT(kind,id) DO UPDATE SET v=excluded.v,gone=2 WHERE excluded.v>=cloud_seen.v'); for (const id of ids) write.run(kind, id, version || this.store.stamp()); }
+  noteBack(kind, id, version) { if (this.deskLock) this.seenHere().prepare('UPDATE cloud_seen SET gone=0,v=? WHERE kind=? AND id=? AND gone>0').run(version || this.store.stamp(), kind, id); }
+  // The whole desk as it goes into a copy that was made anew: { kind, id, text, v, known }, each with the version it has here. known: false when it has none.
+  *wholeDesk({ others = false } = {}) {
+    const db = this.seenHere(), seen = db.prepare('SELECT v,gone FROM cloud_seen WHERE kind=? AND id=?');
+    for (const { kind, id } of db.prepare('SELECT kind,id FROM records').all()) { const one = this.entryHere(kind, id, seen, others); if (one) yield one; }
+    for (const { kind, id, v } of this.removalsHere()) yield { kind, id, text: null, v, known: true };
+  }
+  entryHere(kind, id, seen, others) {
+    const text = this.textHere(kind, id); if (!text) return null; const value = JSON.parse(text), last = seen.get(kind, id), own = String(value?._v || ''); if (!others && this.theirs(kind, value)) return null;
+    if (last?.gone && last.v >= own) return null; const v = own || last?.v || ''; return { kind, id, text, v: v || this.store.stamp(), known: Boolean(v) };
+  }
+  removalsHere() {
+    const own = this.store.db.prepare('SELECT value FROM records WHERE kind=? AND id=?');
+    return this.seenHere().prepare("SELECT kind,id,v FROM cloud_seen WHERE gone>0 AND kind NOT IN ('rex_chat',?)").all(LOCK_KIND).filter(({ kind, id, v }) => { const here = own.get(kind, id); return !here || v >= String(JSON.parse(here.value)?._v || ''); });
+  }
+  // Before a new copy is made: what still opens in the one up there is read once more, entries and removals. Gives the removed messages.
+  async lastLook() {
+    const messages = []; if (!this.lock || !this.lockKeys || !this.client) return messages;
+    const part = async work => { try { await work(); } catch (error) { if (this.closed) throw error; this.queue.log(`${new Date().toISOString()} Cloud copy: a part of it could not be read before the new one is made (${this.redact(String(error?.message || error))})`); } };
+    const removed = async (table, columns, take) => { for (let after = ''; ;) { const { rows } = await this.client.execute({ sql: `SELECT ${columns} FROM ${table} WHERE workspace=? AND deleted=1 AND v>? ORDER BY v LIMIT 1000`, args: [this.workspace, after] }); take(await this.readRows(table, rows)); if (rows.length < 1000) return; after = String(rows.at(-1).v); } };
+    await part(() => this.pullLocked()); await part(() => removed('rex_shared', 'kind,id,value,deleted,v,node', rows => this.notOlder(rows)));
+    await part(() => removed('rex_chat', 'uid,run_id,kind,visible,value,created_at,v,node,deleted', rows => messages.push(...rows))); return messages;
   }
   // Goes on with a locked copy: what waits goes up locked, once the copy has shown that it is the locked one of this desk. Else it is only read. False when it is not a locked one.
   async readLocked(error) {
@@ -463,7 +496,7 @@ export class TursoSync {
     let number = Math.max(Number(top.rows[0]?.top || 0) + 1, Number(floor) || 1);
     for (let attempt = 0; attempt < 25; attempt++, number++) {
       try { await this.client.execute({ sql: 'INSERT INTO rex_numbers(workspace,kind,number,id) VALUES(?,?,?,?)', args: [this.workspace, kind, number, name] }); return number; }
-      catch (error) { if (!/UNIQUE|constraint/i.test(String(error?.message || error))) throw error; }
+      catch (error) { if (refusedAsOpen(error)) { this.haltForLock(); return null; } if (!/UNIQUE|constraint/i.test(String(error?.message || error))) throw error; }
     }
     return null;
   }
@@ -486,7 +519,7 @@ export class TursoSync {
     return mine.length ? JSON.stringify({ ...cloud, open: [...(cloud.open || []), ...mine] }) : row.value;
   }
   // add: only when the cloud has none with this name. A record with a stamp goes by its stamp instead.
-  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value) || this.tookFromLocked()) return; if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? open.newer : add ? open.add : open.record, [this.workspace, kind, id, JSON.stringify(value)]); }
+  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value) || this.tookFromLocked()) return; this.noteBack(kind, id, value._v); if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? open.newer : add ? open.add : open.record, [this.workspace, kind, id, JSON.stringify(value)]); }
   // A change of one record that still waits to go up stays here while another computer is asked: dropped, or sent after all. One that is on its way is waited for.
   async holdUpload(kind, id) {
     const url = this.enabled && this.connection.url, mark = url && markOf('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]).mark; if (!url) return null;
@@ -495,9 +528,10 @@ export class TursoSync {
   }
   // What came from a locked copy does not wait here to go back there.
   tookFromLocked() { return Boolean(this.store.remote && this.deskLock); }
-  remove(kind, id, version = '') { if (this.tookFromLocked()) return; this.shared(kind, id, null, true, version); this.enqueue(DROP_RECORD, [this.workspace, kind, id]); }
+  remove(kind, id, version = '') { if (this.tookFromLocked()) return; this.noteGone(kind, [id], version); this.shared(kind, id, null, true, version); this.enqueue(DROP_RECORD, [this.workspace, kind, id]); }
   // One statement for up to 100 removed records instead of two for each.
   removeMany(kind, ids) {
+    this.noteGone(kind, ids);
     for (let at = 0; at < ids.length; at += 100) {
       const part = ids.slice(at, at + 100), sent = part.filter(id => isShared(kind, id));
       if (sent.length) this.enqueue(open.shared(sent.length), sent.flatMap(id => [kind, id, '', 1, this.store.stamp(), this.store.nodeId, this.workspace]));
@@ -637,7 +671,7 @@ export class TursoSync {
   redact(text) { return text.replaceAll(this.connection?.authToken || '\0', '[redacted]').replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]'); }
   // The cloud refused the key: a computer signed in to a Rex Desk account gets a new one at once and carries on, without a restart.
   keyRefused(error) {
-    this.ready = false; this.fail(error);
+    this.ready = false; this.fail(error); void this.switcher.turn();
     if (!this.closed && !this.renewing && this.account.due?.(this.connection, { failing: true })) this.renewing = setTimeout(() => { this.renewing = null; void this.open(); }, 50);
     else if (!this.account.signedIn) { this.error = 'The cloud database no longer accepts its key. Your changes wait on this computer. Connect it again with a new key.'; this.notify(); }
   }
@@ -699,7 +733,7 @@ export class TursoSync {
       else if (this.state === 'connected') void this.files.run();
     } catch (error) { if (this.closed) return null; this.ready = false; if (!await this.readLocked(error)) this.fail(error); if (this.closed) return null; }
     if (!this.retryTimer && !this.closed) { this.retryTimer = setInterval(() => void this.retry(), this.retryMs); this.retryTimer.unref(); }
-    void this.switcher.turn(); void this.checkSpace();
+    this.switcher.compared = false; void this.switcher.turn(); void this.checkSpace();
     if (!this.spaceTimer && !this.closed) { this.spaceTimer = setInterval(() => void this.checkSpace(), SPACE_MS); this.spaceTimer.unref(); }
     if (!this.filesTimer && !this.closed) { this.filesTimer = setInterval(() => void this.files.run(), Math.max(this.retryMs, 120000)); this.filesTimer.unref(); }
     return this.status();

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MARKER, deskAt, fill, lockIt, pretendAccount } from './fake-account.js';
 import { titles } from './locked-desk.js';
-import { openWithRecovery, recoveryFromText } from '../src/cloud-key.js';
+import { openWithRecovery } from '../src/cloud-key.js';
 
 // Everything in a database as bytes, free pages too.
 const bytesOf = remote => Buffer.from(remote.serialize ? remote.serialize() : JSON.stringify(remote.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(({ name }) => remote.prepare(`SELECT * FROM ${name}`).all().map(row => Object.values(row).map(value => (value instanceof Uint8Array ? Buffer.from(value).toString('latin1') : value))))), 'latin1');
@@ -17,7 +17,7 @@ test('the copy is locked: no word can be read in it, the open one is gone, and b
   assert.equal(account.row.locked, true, a.lines.join('\n')); assert.equal(account.dbs.has(before), false); assert.equal(account.dbs.size, 1);
   assert.equal(bytesOf(account.copy).includes(MARKER), false);
   assert.equal(a.cloud.state, 'connected'); assert.equal(a.cloud.lock, 1); assert.equal(a.cloud.connection.url, account.row.url); assert.equal(a.cloud.account.saved.url, account.row.url); assert.equal(a.switcher.job, null);
-  assert.ok(openWithRecovery(locked.key, a.cloud.workspace, recoveryFromText(account.row.recovery[0])).deskKey.equals(a.store.key));
+  assert.ok(openWithRecovery(locked.key, a.cloud.workspace, account.row.recovery[0]).deskKey.equals(a.store.key));
   // The other one wrote something while the copy was gone.
   b.store.put('task', 'local:4', { id: 'local:4', title: 'From the laptop', status: 'todo' }); await b.cloud.flush(); await b.tick(); await b.tick();
   assert.equal(b.cloud.state, 'connected', b.cloud.error); assert.equal(b.cloud.lock, 1); assert.equal(b.cloud.connection.url, account.row.url);

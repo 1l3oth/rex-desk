@@ -58,9 +58,10 @@ export class LockedWriter {
     return out;
   }
   // A record that was removed later than this stays away.
-  record(kind, id, text, v, { add = false } = {}) {
+  // unless: the removals up there that keep it away, from this version on. '' is any of them, null none.
+  record(kind, id, text, v, { add = false, unless = isShared(kind, id) ? v : null } = {}) {
     const name = this.name(kind, id), over = this.over('rex_records', kind, name), sent = [this.workspace, kind, name, sealRecord(this.keys, 'rex_records', this.workspace, { kind, id, v }, text), v];
-    const removed = isShared(kind, id) ? { sql: 'NOT EXISTS (SELECT 1 FROM rex_shared WHERE kind=? AND id=? AND deleted=1 AND v>=?)', args: [kind, name, v] } : { sql: 'true', args: [] };
+    const removed = unless !== null ? { sql: 'NOT EXISTS (SELECT 1 FROM rex_shared WHERE kind=? AND id=? AND deleted=1 AND v>=?)', args: [kind, name, unless] } : { sql: 'true', args: [] };
     const change = add && !over.sql ? 'DO NOTHING' : `DO UPDATE SET value=excluded.value,v=excluded.v WHERE ${add ? 'false' : 'excluded.v>=rex_records.v'}${over.sql}`;
     return { sql: `INSERT INTO rex_records(workspace,kind,id,value,v) SELECT ?,?,?,?,? WHERE ${removed.sql} ON CONFLICT(workspace,kind,id) ${change}`, args: [...sent, ...removed.args, ...over.args] };
   }
@@ -78,6 +79,11 @@ export class LockedWriter {
     const names = ids.map(id => this.name(kind, id)), bad = names.flatMap(name => { const over = this.over('rex_records', kind, name); return over.sql ? [{ sql: over.sql.replace(' OR (', ' OR (rex_records.id=? AND '), args: [name, ...over.args] }] : []; });
     return this.away('rex_records', `workspace=? AND kind=? AND id IN (${marks(ids)})`, [this.workspace, kind, ...names],
       ` AND (EXISTS (SELECT 1 FROM rex_shared s WHERE s.kind=rex_records.kind AND s.id=rex_records.id AND s.deleted=1 AND s.v>=rex_records.v)${bad.map(one => one.sql).join('')})`, bad.flatMap(one => one.args));
+  }
+  // The same record or removal (text null) once more, with the version it has here. known: false when that version was only made now: then it goes only where there is nothing.
+  onceMore(kind, id, text, v, { known = true } = {}) {
+    if (text === null) return [...this.shared([{ kind, id, v, deleted: true }]), ...this.recordAway(kind, id, v)];
+    return isShared(kind, id) ? [...this.shared([{ kind, id, text, v }]), this.record(kind, id, text, v)] : [this.record(kind, id, text, v, { add: !known, unless: known ? v : '' })];
   }
   // A removal is always two things: the locked entry that says so, for every kind, and the record itself out of the copy.
   removal(kind, ids) {

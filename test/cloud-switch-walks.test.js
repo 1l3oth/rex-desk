@@ -5,8 +5,9 @@ import { rmSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { deskAt, fill, lockIt, pretendAccount } from './fake-account.js';
 import { titles } from './locked-desk.js';
-import { copyPrint, copyWord, handProof, newCopyKey, newHandPair, sealCopyKey } from '../src/cloud-key.js';
+import { copyPrint, copyWord, handProof, newCopyKey, newHandPair, openWithRecovery, recoveryFromLine, sealCopyKey } from '../src/cloud-key.js';
 
+const wait = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 const MINUTES = 60000, AWAY = 'Throw that key away', DATA = ['rex_records', 'rex_shared', 'rex_chat', 'rex_events', 'rex_numbers'];
 const task = (store, n, title) => store.put('task', `local:${n}`, { id: `local:${n}`, title, status: 'todo' });
 const data = remote => JSON.stringify([DATA.map(table => remote.prepare(`SELECT * FROM ${table} ORDER BY 1,2,3`).all()), remote.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all().length]);
@@ -56,7 +57,7 @@ test('the second of three pages never arrives and the computer stops: whole afte
 });
 test('a copy of rubbish next to an open one that never stood still is not taken', async t => {
   const { account, list } = await desk(t), session = account.signIn('Somebody'), call = account.calls(session), key = newCopyKey();
-  await call.lockStart({ id: 'x'.repeat(22), print: copyPrint(key), recovery: '1.abc' }); const { remote } = account.dbs.get(account.row.next);
+  await call.lockStart({ id: 'x'.repeat(22), print: copyPrint(key), recovery: { n: 1, lock: 'abc' } }); const { remote } = account.dbs.get(account.row.next);
   for (const { sql } of account.copy.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name LIKE 'rex%'").all()) remote.exec(sql);
   remote.exec("ALTER TABLE rex_workspaces ADD COLUMN lock INTEGER; ALTER TABLE rex_workspaces ADD COLUMN lock_id TEXT; INSERT INTO rex_records VALUES('d','cloud-lock','x',x'01')"); remote.prepare("INSERT INTO rex_workspaces VALUES('d','','','','',1,?)").run('x'.repeat(22));
   await assert.rejects(call.lockDone({ id: 'x'.repeat(22), word: copyWord(key) }), { code: 'not_locked', why: 'old_open' }); await assert.rejects(call.lockDone({ id: 'x'.repeat(22), word: copyWord(newCopyKey()) }), { code: 'not_locked' });
@@ -151,4 +152,65 @@ test('taken back at any place on the way: the open copy is as before, and the ke
     a.who.hook = async (when, sqls, url) => { if (!hit && a.switcher.job && nameOf(when, sqls, url, account) === place) hit = a.switcher.undo(); };
     await (await lockIt(a)).done; await hit; if (!account.row.locked) { assert.equal(data(account.copy), before); assert.ok(a.said.some(text => text.includes(AWAY))); } await whole(account, [a]);
   });
+});
+
+const gate = () => { let open; const passed = new Promise(resolve => { open = resolve; }); return { open, passed }; };
+test('two calls with one id, the first one comes back after the turn-over: the copy lives, and a name in use is never deleted', async t => {
+  const { account, list } = await desk(t), [a] = list, slow = gate(), real = a.cloud.account.lockStart; let late; account.points.started = async () => { delete account.points.started; await slow.passed; };
+  a.cloud.account.lockStart = async given => { a.cloud.account.lockStart = real; late = real(given); late.catch(() => {}); throw new Error('fetch failed'); };
+  await lockIt(a); await a.switcher.going; await a.tick(); assert.equal(account.row.locked, true); slow.open(); await assert.rejects(late, { code: 'already_locked' });
+  account.gone.push({ url: account.row.url, id: 'by hand', was: 'taken_back', goneAt: null }); account.job(); assert.deepEqual(account.alarms, [account.row.url]); await whole(account, list, true);
+});
+test('a try that is over stays over, also after another one, and its late end does not touch the other one', async t => {
+  const { account, list } = await desk(t), [a, b] = list, one = account.calls(a.session), key = newCopyKey(), first = { id: 'first', print: copyPrint(key), recovery: { n: 1, lock: 'x' } };
+  await one.lockStart(first); await one.lockUndo('first'); const stop = hold(b, page('rex_events')), started = await lockIt(b); await stop.there; const { id, next } = account.row, guards = data(account.copy);
+  await assert.rejects(one.lockStart(first), { code: 'taken_back' }); await one.lockUndo('first'); await assert.rejects(one.lockDone({ id: 'first', word: copyWord(key) }), { code: 'taken_back' }); await a.switcher.thaw('first').catch(() => {});
+  assert.equal(account.row.id, id); assert.equal(account.row.next, next); assert.equal(data(account.copy), guards); stop.go(); await started.done; await whole(account, list, true);
+});
+test('a sign-in that did not stand on the page gets no key for the new copy, and a new copy of an open one is refused', async t => {
+  const { account, list } = await desk(t), [a] = list, stop = hold(a, page('rex_events')), started = await lockIt(a); await stop.there;
+  await assert.rejects(account.calls(account.signIn('Somebody')).lockStart({ id: account.row.id }), { code: 'not_on_the_page' }); stop.go(); await started.done; await whole(account, list, true);
+  const other = await desk(t, ['Home PC']); await assert.rejects(other.account.calls(other.list[0].session).lockStart({ id: 'again', print: 'p', recovery: { n: 1, lock: 'x' }, again: true }), { code: 'not_locked' }); await whole(other.account, other.list, false);
+});
+test('a new recovery key: the old one opens nothing any more, also when it stops after any of its steps', async t => {
+  for (const stop of ['', 'recovery', 'mark', 'recovery:only']) await t.test(stop || 'without a stop', async t => {
+    const { account, list } = await desk(t), [a, b] = list, { workspace } = a.cloud, first = await lockIt(a); await first.done; await whole(account, list, true); const old = account.row.recovery[0];
+    if (stop === 'mark') a.who.hook = async (when, sqls) => { if (when === 'before' && sqls[0].startsWith('UPDATE rex_records SET value=')) { a.who.down = true; throw new Error('fetch failed'); } }; else if (stop) account.points[stop] = async () => { delete account.points[stop]; a.who.down = true; throw new Error('fetch failed'); };
+    const { key } = a.switcher.prepareRecovery(); assert.equal((await a.switcher.confirmRecovery('0000')).why, 'typed'); const done = a.switcher.confirmRecovery(key.slice(-4)); let now = a;
+    if (stop) { await assert.rejects(done); await a.die(); now = await a.again(); await now.tick(); assert.ok(now.said.some(text => /new recovery key works now/.test(text))); } else assert.deepEqual(await done, { ok: true });
+    b.cloud.ready = false; await whole(account, [now, b], true); const line = account.copy.prepare('SELECT kdf,sealed_key FROM rex_workspaces').get(), up = recoveryFromLine(line.kdf, line.sealed_key);
+    assert.equal(account.row.recovery.length, 1); for (const lock of [up, account.row.recovery[0], b.cloud.lockHere.recovery]) { assert.ok(openWithRecovery(key, workspace, lock)); assert.equal(openWithRecovery(first.key, workspace, lock), null); }
+    await assert.rejects(account.calls(b.session).keepRecovery({ ...old, word: copyWord(b.cloud.copyKey), only: true }), { code: 'older' });
+  });
+});
+test('a new cloud copy from each computer in turn: what was deleted stays away and the newer setting stays, for one that was off for weeks too', async t => {
+  for (const maker of [0, 1, 2]) await t.test(`from computer ${maker + 1}`, async t => {
+    const { account, list } = await desk(t, ['Home PC', 'Laptop', 'Mac']), [a, b, c] = list; a.store.put('setting', 'look', { id: 'look', theme: 'dark' }); a.store.put('setting', 'old', { id: 'old', theme: 'x' }); await a.cloud.flush(); await (await lockIt(a)).done; await whole(account, list, true);
+    for (const one of [b, c]) await one.cloud.pullLatest(); assert.equal(c.store.get('setting', 'look')?.theme, 'dark');
+    c.who.down = true; await wait(3); a.store.delete('task', 'local:2'); a.store.delete('setting', 'old'); a.store.put('setting', 'look', { id: 'look', theme: 'light' }); await a.cloud.flush(); await b.pull(); await b.cloud.pullLatest(); assert.ok(!b.store.get('task', 'local:2'));
+    if (maker === 2) c.who.down = false; assert.deepEqual(await list[maker].switcher.startAgain(), { ok: true }); await list[maker].switcher.going; assert.equal(account.row.no, 2, list[maker].lines.join('\n')); c.who.down = false; await whole(account, list, true);
+    const fresh = await deskAt(t, account, 'New', { open: false }); fresh.cloud.keepCopyKey(a.cloud.copyKey); const place = account.where(); fresh.cloud.account.save({ token: 'n', user: { id: 'u-1' } }, { url: place.url }); fresh.store.fresh = true; await fresh.cloud.connect({ url: place.url, authToken: place.authToken });
+    for (const one of [a, fresh]) { assert.ok(!one.store.get('task', 'local:2') && !one.store.get('setting', 'old'), one.name); assert.equal(one.store.get('setting', 'look').theme, 'light', one.name); assert.equal(titles(one.store).length, 2); }
+  });
+});
+test('a desk with a hole in it makes a new cloud copy, or goes into one: nothing is deleted on any other computer', async t => {
+  for (const holed of [0, 1]) {
+    const { account, list } = await desk(t), [a, b] = list; await (await lockIt(a)).done; await whole(account, list, true); const all = titles(a.store);
+    list[holed].store.db.exec("DELETE FROM records WHERE kind='task'"); list[holed].store.rewritten(); await a.switcher.startAgain(); await a.switcher.going; await settle(list); await b.cloud.flush(); await b.pull(); await a.pull(); assert.equal(account.row.no, 2); assert.deepEqual(titles(list[1 - holed].store), all);
+  }
+});
+test('goes into a copy that was made anew and stops right after that: the whole desk is still sent at the next start', async t => {
+  const { account, list } = await desk(t), [a, b] = list; await (await lockIt(a)).done; await whole(account, list, true); b.store.event('run-1', 'human-message', { text: 'Only on the laptop' }, true); task(b.store, 5, 'Only on the laptop');
+  await b.cloud.flush(); await a.switcher.startAgain(); await a.switcher.going; b.who.hook = async (when, sqls) => { if (when === 'before' && sqls.length > 1) { b.who.down = true; throw new Error('fetch failed'); } }; await b.tick(); await b.tick(); assert.equal(b.cloud.placeHere().resend, true); await b.die();
+  const back = await b.again(); await whole(account, [a, back], true); assert.equal(back.cloud.placeHere().resend, false); assert.ok(titles(a.store).includes('Only on the laptop')); assert.equal(account.copy.prepare('SELECT count(*) AS n FROM rex_events').get().n, 3);
+});
+test('while a new copy is made nothing stands still: what another computer sends meanwhile is there afterwards', async t => {
+  const { account, list } = await desk(t, ['Home PC', 'Laptop', 'Mac'], { events: 250 }), [a, b, c] = list; await (await lockIt(a)).done; await whole(account, list, true); const stop = hold(a, page('rex_events')); await a.switcher.startAgain(); await stop.there;
+  task(b.store, 5, 'Sent meanwhile'); await b.cloud.flush(); task(a.store, 6, 'Made here meanwhile'); account.later(3 * MINUTES); const { id } = account.row; await assert.rejects(account.calls(c.session).lockStart({ id: 'other', print: 'p', recovery: { n: 1, lock: 'x' }, again: true }), { code: 'already_locking' });
+  assert.equal(a.switcher.prepareRecovery().ready, true); assert.equal((await a.switcher.confirmRecovery(a.switcher.pending.key.slice(-4))).why, 'locking'); stop.go(); await a.switcher.going; assert.equal(account.row.id, id); await whole(account, list, true); assert.ok(['Sent meanwhile', 'Made here meanwhile'].every(title => titles(c.store).includes(title)));
+});
+test('another computer that has waited for 10 minutes can cancel the lock, and a task made meanwhile only waits for its number', async t => {
+  const { account, list } = await desk(t), [a, b] = list, stop = hold(a, page('rex_events')), started = await lockIt(a); await stop.there; await b.tick(); assert.deepEqual(await b.switcher.undo(), { ok: false });
+  assert.equal(await b.cloud.claimNumber('task', 'local:9', 9), null); task(b.store, 9, 'Meanwhile'); for (let n = 0; n < 6; n++) { account.later(2 * MINUTES); account.copy.exec(`UPDATE rex_workspaces SET lock_at=${n}`); await b.tick(); }
+  assert.deepEqual(b.cloud.status().locking, { is: 'other', by: 'Home PC', long: true }); assert.deepEqual(await b.switcher.undo(), { ok: true }); stop.go(); await started.done; await whole(account, list, false); assert.ok(titles(a.store).includes('Meanwhile')); assert.ok(a.said.some(text => text.includes(AWAY)));
 });
