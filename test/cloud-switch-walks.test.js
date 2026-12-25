@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { deskAt, fill, lockIt, pretendAccount } from './fake-account.js';
 import { sealRecord } from './locked-cloud.js';
-import { titles } from './locked-desk.js';
+import { titles, until } from './locked-desk.js';
 import { copyPrint, copyWord, handProof, newCopyKey, newHandPair, openWithRecovery, recoveryFromLine, sealCopyKey } from '../src/cloud-key.js';
 
 const wait = ms => new Promise(resolve => { setTimeout(resolve, ms); });
@@ -21,6 +21,8 @@ const settle = async (list, turns = 2) => { for (let n = 0; n < turns; n++) for 
 // Exactly one whole copy, all computers on it, all with the same tasks.
 async function whole(account, list, locked = null) {
   await settle(list); for (const one of list) await one.cloud.flush(); for (const one of list) { await one.pull(); await one.cloud.flush(); } account.job();
+  // Each one also sends by itself, a moment after a change.
+  for (const one of list) await until(() => !one.cloud.flushing, `${one.name} is still sending`);
   assert.equal(account.dbs.size, 1, `databases left: ${account.dbs.size}`); if (locked !== null) assert.equal(account.row.locked, locked);
   for (const one of list) { assert.equal(one.cloud.state, 'connected', `${one.name}: ${one.cloud.error}`); assert.equal(one.cloud.connection.url, account.row.url); assert.equal(Boolean(one.cloud.lock), account.row.locked); assert.equal(one.cloud.status().pending, 0, `${one.name}: ${JSON.stringify(one.store.db.prepare('SELECT * FROM cloud_queue').all())}`); assert.equal(one.switcher.job, null); assert.deepEqual(titles(one.store), titles(list[0].store)); }
   if (account.row.locked) for (const table of ['rex_records', 'rex_shared', 'rex_chat', 'rex_events']) assert.equal(account.copy.prepare(`SELECT count(*) AS n FROM ${table} WHERE typeof(value)<>'blob'`).get().n, 0);
@@ -193,7 +195,7 @@ test('a new recovery key: the old one opens nothing any more, also when it stops
     const { account, list } = await desk(t), [a, b] = list, { workspace } = a.cloud, first = await lockIt(a); await first.done; await whole(account, list, true); const old = account.row.recovery[0];
     if (stop === 'mark') a.who.hook = async (when, sqls) => { if (when === 'before' && sqls[0].startsWith('UPDATE rex_records SET value=')) { a.who.down = true; throw new Error('fetch failed'); } }; else if (stop) account.points[stop] = async () => { delete account.points[stop]; a.who.down = true; throw new Error('fetch failed'); };
     const { key } = a.switcher.prepareRecovery(); assert.equal((await a.switcher.confirmRecovery('0000')).why, 'typed'); const done = a.switcher.confirmRecovery(key.slice(-4)); let now = a;
-    if (stop) { await assert.rejects(done); await a.die(); now = await a.again(); await now.tick(); assert.ok(now.said.some(text => /new recovery key works now/.test(text))); } else assert.deepEqual(await done, { ok: true });
+    if (stop) { assert.deepEqual(await done, { ok: true, waits: true }); await a.die(); now = await a.again(); await now.tick(); assert.ok(now.said.some(text => /new recovery key works now/.test(text))); } else assert.deepEqual(await done, { ok: true });
     b.cloud.ready = false; await whole(account, [now, b], true); const line = account.copy.prepare('SELECT kdf,sealed_key FROM rex_workspaces').get(), up = recoveryFromLine(line.kdf, line.sealed_key);
     assert.equal(account.row.recovery.length, 1); for (const lock of [up, account.row.recovery[0], b.cloud.lockHere.recovery]) { assert.ok(openWithRecovery(key, workspace, lock)); assert.equal(openWithRecovery(first.key, workspace, lock), null); }
     await assert.rejects(account.calls(b.session).keepRecovery({ ...old, word: copyWord(b.cloud.copyKey), only: true }), { code: 'older' });
