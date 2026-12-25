@@ -211,7 +211,7 @@ test('the app opens only after a Rex Desk sign-in: a new person sets a passphras
   } finally { await app.close(); }
 });
 
-test('a person with a workspace here signs in with Rex Desk, then the passphrase opens it; offline it opens with the passphrase alone', async () => {
+test('a person with a workspace here comes back with the passphrase while the Rex Desk sign-in in it still stands; offline too', async () => {
   const service = fakeAccounts(), turso = fakeTurso(), root = temporary('door-here');
   const options = { cloudClientFactory: turso.clientFactory, accountFetcher: service.fetcher, accountApi: API, requireAccount: true };
   let app = await accountApp(root, options), person = browser(app);
@@ -219,8 +219,11 @@ test('a person with a workspace here signs in with Rex Desk, then the passphrase
     await frontDoor(person, service);
     await person('/api/auth/create', { method: 'POST', data: { passphrase } });
     await person('/api/auth/logout', { method: 'POST' });
-    assert.equal((await person('/api/auth/login', { method: 'POST', data: { email: 'person@example.com', passphrase } })).status, 400, 'the passphrase alone does not open it while the service answers');
-    assert.equal((await person('/api/auth/login', { method: 'POST', data: { email: 'person@example.com', passphrase, offline: '1' } })).status, 400, 'nor by claiming to be offline');
+    const standing = [...service.sessions]; service.sessions.clear();
+    for (const offline of [undefined, '1']) assert.equal((await person('/api/auth/login', { method: 'POST', data: { email: 'person@example.com', passphrase, offline } })).status, 401, 'the passphrase alone does not open it once that sign-in was ended, nor by claiming to be offline');
+    for (const token of standing) service.sessions.add(token);
+    assert.equal((await person('/api/auth/login', { method: 'POST', data: { email: 'person@example.com', passphrase } })).status, 200, 'while it stands the passphrase is enough');
+    await person('/api/auth/logout', { method: 'POST' });
     const found = await frontDoor(person, service);
     assert.equal(found.workspace, 'here');
     assert.notEqual((await person('/api/auth/login', { method: 'POST', data: { passphrase: 'not the passphrase' } })).status, 200);

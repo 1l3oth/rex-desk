@@ -98,6 +98,12 @@ const cloneLimit = (value, fallback, most) => { const number = value === null ||
 export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 120000)));
 const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, (saved || {})[id] !== false]));
 
+export function openText(key, text) {
+  const [nonce, tag, data] = text.split('.').map(item => Buffer.from(item, 'base64'));
+  const cipher = createDecipheriv('aes-256-gcm', key, nonce);
+  cipher.setAuthTag(tag);
+  return Buffer.concat([cipher.update(data), cipher.final()]).toString('utf8');
+}
 export class Store extends EventEmitter {
   constructor(directory, { key, auth, cloud } = {}) {
     super(); this.setMaxListeners(30); // One for each part of the desk that follows changes.
@@ -477,12 +483,7 @@ export class Store extends EventEmitter {
     const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
     return [nonce, cipher.getAuthTag(), encrypted].map(item => item.toString('base64')).join('.');
   }
-  decrypt(text) {
-    const [nonce, tag, data] = text.split('.').map(item => Buffer.from(item, 'base64'));
-    const cipher = createDecipheriv('aes-256-gcm', this.key, nonce);
-    cipher.setAuthTag(tag);
-    return Buffer.concat([cipher.update(data), cipher.final()]).toString('utf8');
-  }
+  decrypt(text) { return openText(this.key, text); }
   encryptBytes(bytes) {
     const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', this.key, nonce);
     const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);

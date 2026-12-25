@@ -57,7 +57,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Which computer.** On a phone the relay asks first which computer to open; that page, the names and the pictures are in the `rex-desk-api` repository. Frame `COMPUTER` carries a new name both ways, and the yes that turns the phone link on for a computer added from the phone (`PhoneRelay.told`; refused once anyone set the switch here). `/api/computers` reads the names and pictures for Devices. The page inside knows its computer from `window.rexComputer`, set by the relay's script (`ui/src/lib/computers.ts`).
 
-**Account sign-in.** `ui/src/routes/signin.tsx` calls `src/server.js`, which uses `accountSignIn` and `AccountLink` in `src/rexdesk-account.js`. Local passphrase accounts are in `src/accounts.js`. AI sign-ins are in `src/agents.js`.
+**Account sign-in.** `ui/src/routes/signin.tsx` calls `src/server.js`, which uses `AccountDoor` in `src/account-door.js` for the code by mail, the account password and the second step (`/api/auth/door/<name>`), and `accountSignIn` and `AccountLink` in `src/rexdesk-account.js` for the ways that need the browser. Local passphrase accounts are in `src/accounts.js`; a new password is `/api/auth/passphrase`. AI sign-ins are in `src/agents.js`.
 
 **Connector sign-in.** The Connectors tab in `ui/src/features/settings/tab-connectors.tsx` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
 
@@ -188,7 +188,8 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/rexdesk-account.js`: Rex Desk account: sign-in, cloud key, billing
 - `src/feature-flags.js`: features the account server allows, kept for offline
-- `src/accounts.js`: local passphrase accounts
+- `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds the half sign-in
+- `src/accounts.js`: desks on this computer and their passwords, wrong tries, a new password, what is kept locked for the sign-in page
 - `src/mcp-signin.js`: OAuth sign-in to MCP servers
 - `src/mcp-bridge.js`: calls signed-in MCP servers without showing the token
 - `src/mcp-guard.js`: keeps MCP secrets from leaking

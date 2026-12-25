@@ -18,18 +18,20 @@ function logUnreached(method, pathname, reason) {
   logged.set(line, Date.now()); console.error(`${new Date().toISOString()} Account service not reached: ${line}`);
 }
 
-export async function callAccountApi(fetcher, base, method, pathname, { token, body } = {}) {
+export async function callAccountApi(fetcher, base, method, pathname, { token, body, headers = {}, timeoutMs = 20000 } = {}) {
   let response;
   try {
-    response = await reach(() => fetcher(`${base}${pathname}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) }));
+    response = await reach(() => fetcher(`${base}${pathname}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
+      ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(timeoutMs) }));
   } catch (error) {
     const reason = failReason(error); logUnreached(method, pathname, reason);
     throw Object.assign(new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'), { reason });
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error?.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: data.error?.code || '' });
-  return data;
+  if (response.ok) return data;
+  // Sign-in calls answer in the sign-in library's shape, with nothing around the code.
+  const told = data?.error && typeof data.error === 'object' ? data.error : data || {};
+  throw Object.assign(new Error(told.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: told.code || '', left: told.left, retryAfter: told.retryAfter });
 }
 
 export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher = fetch, provider = '' } = {}) {
@@ -49,7 +51,7 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const url = `${base}/desktop/start?${new URLSearchParams({ port: String(server.address().port), state, challenge, ...(['google', 'github'].includes(provider) ? { provider } : {}) })}`;
-      resolve({ url, session: result, cancel: () => { fail(new Error('The Rex Desk sign-in was cancelled.')); } });
+      resolve({ url, provider, session: result, cancel: () => { fail(new Error('The Rex Desk sign-in was cancelled.')); } });
     });
   });
 }
@@ -72,11 +74,15 @@ export const accountFlags = (token, { base = ACCOUNT_API, fetcher = fetch } = {}
 export const publicFlags = ({ base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/flags');
 export const orbitAssertion = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/orbit/assertion', { token, body: {} });
 export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });
-export async function accountReachable({ base = ACCOUNT_API, fetcher = fetch } = {}) {
-  try { await fetcher(`${base}/health`, { signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
+// Is the account sign-in kept inside a desk still good? false only when the server says it ended; without an answer nobody is kept out.
+export async function stillSignedIn(token, { base = ACCOUNT_API, fetcher = fetch } = {}) {
+  try { await callAccountApi(fetcher, base, 'GET', token ? '/v1/me' : '/health', { token, timeoutMs: 8000 }); return Boolean(token); }
+  catch (error) { return error.status !== 401; }
 }
 export const accountSignOut = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'DELETE', '/v1/session', { token });
 export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sessions/revoke-all', { token, body: {} });
+
+export function keptToken(directory, open) { try { return JSON.parse(open(readFileSync(path.join(directory, 'rexdesk.account'), 'utf8'))).token || ''; } catch { return ''; } }
 
 const SOON = 7 * 86400000, WAIT = 10 * 60000;
 
