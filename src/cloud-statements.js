@@ -42,7 +42,9 @@ function rowsOf(sql, args) {
 export class LockedWriter {
   // here(kind, id): the text of a record as this computer has it now, '' when it is not to be in the cloud, null when it is gone. unread(table, kind, id): an entry up there that did not open, as { v, head }.
   // sitters(agent): the babysitters up there that hold words of this agent, without them.
-  constructor({ store, workspace, keys, here, unread = () => null, sitters = async () => [] }) { Object.assign(this, { store, workspace, keys, here, unread, sitters }); }
+  // made(kind, id): the version a change made here was given, for a kind without a stamp of its own.
+  constructor({ store, workspace, keys, here, unread = () => null, sitters = async () => [], made = () => '' }) { Object.assign(this, { store, workspace, keys, here, unread, sitters, made }); }
+  versionOf(kind, id, text) { return JSON.parse(text)?._v || this.made(kind, id) || this.store.stamp(); }
   name(kind, id) { return cloudId(this.keys.id, kind, id); }
   // An entry that does not open is written over by the next change of the same record, but only while it is still that one.
   over(table, kind, id) { const bad = this.unread(table, kind, id); return bad ? { sql: ` OR (${table}.v=? AND substr(${table}.value,1,${HEAD}) IS ?)`, args: [bad.v, bad.head] } : { sql: '', args: [] }; }
@@ -99,7 +101,7 @@ export class LockedWriter {
     if (insert?.table === 'rex_shared') return this.writeShared(insert.rows, said);
     if (insert?.table === 'rex_records') {
       const [{ kind, id }] = insert.rows, text = this.here(kind, id); if (text === '') return nothing;
-      return { statements: text === null ? this.removal(kind, [id]) : [this.record(kind, id, text, JSON.parse(text)?._v || this.store.stamp(), { add: /^INSERT OR IGNORE/.test(sql) })], said };
+      return { statements: text === null ? this.removal(kind, [id]) : [this.record(kind, id, text, this.versionOf(kind, id, text), { add: /^INSERT OR IGNORE/.test(sql) })], said };
     }
     if (insert?.table === 'rex_chat') return this.writeChat(insert.rows[0], said);
     if (insert?.table === 'rex_events') {
@@ -110,7 +112,7 @@ export class LockedWriter {
       const [, kind, id] = args, text = this.here(kind, id);
       // Still here but out of the cloud: no removal. Back again meanwhile: as it is now.
       if (text === '') return { statements: this.recordAway(kind, id), said };
-      return { statements: text === null ? this.removal(kind, [id]) : [this.record(kind, id, text, JSON.parse(text)?._v || this.store.stamp())], said };
+      return { statements: text === null ? this.removal(kind, [id]) : [this.record(kind, id, text, this.versionOf(kind, id, text))], said };
     }
     if (/^DELETE FROM rex_records WHERE workspace=\? AND kind=\? AND id IN \([?,]+\)$/.test(sql)) return { statements: this.removal(args[1], args.slice(2)), said };
     if (sql === open.takeRecord) { const [, kind, id, v] = args; return { statements: this.recordAway(kind, id, isShared(kind, id) ? v : null), said }; }
