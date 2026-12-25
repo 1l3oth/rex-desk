@@ -4077,6 +4077,8 @@
  "Sign out {0}, {1}": "ចាកចេញពី {0}, {1}",
  "After that, only {0} has your desk.": "បន្ទាប់ពីនោះ មានតែ {0} ទេដែលមាន Desk របស់អ្នក។",
  "After this, only {0} can open it.": "បន្ទាប់ពីនេះ មានតែ {0} ទេដែលបើកវាបាន។",
+ "After this, only {0} can open your desk.": "បន្ទាប់ពីនេះ មានតែ {0} ទេដែលបើក Desk របស់អ្នកបាន។",
+ "this key": "សោនេះ",
  "One of them is not yours? Sign it out in {0}Devices{1} first.": "មួយក្នុងចំណោមនេះមិនមែនរបស់អ្នក? ចាកចេញពីវាក្នុង {0}ឧបករណ៍{1} ជាមុនសិន។",
  "Last seen today": "ឃើញចុងក្រោយថ្ងៃនេះ",
  "That password is not right.": "ពាក្យសម្ងាត់នោះមិនត្រឹមត្រូវទេ។",
