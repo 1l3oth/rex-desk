@@ -98,7 +98,7 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
 .yd-cmd { padding: 14px 16px; overflow: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .yd-note { padding: 16px 20px; overflow-y: auto; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .yd-list { padding: 16px 20px 16px 40px; overflow-y: auto; font-size: 15px; line-height: 1.6; }
-.yd-code { display: grid; place-items: center; font-family: var(--mono); font-size: 40px; font-weight: 650; }
+.yd-code { display: grid; place-items: center; border: 0; background: none; font-family: var(--mono); font-size: 40px; font-weight: 650; }
 .yd-compare { position: relative; min-height: 160px; }
 .yd-compare > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--yd-tile); }
 .yd-compare > img.after { clip-path: inset(0 0 0 var(--yd-cut)); }

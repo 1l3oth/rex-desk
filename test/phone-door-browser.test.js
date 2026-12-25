@@ -58,6 +58,7 @@ test('a new iPhone shows a number and waits; the window on the computer shows th
   await phone.getByRole('button', { name: 'Try again' }).click(); await ask.waitFor();
   await pc.keyboard.press('Escape'); await ask.waitFor({ state: 'detached' }); assert.equal(relay.pending().length, 1, 'put aside, it still waits in Needs you');
   await pc.goto(`${app.address}/#/inbox`); await pc.locator('.yd-code').waitFor(); await until(async () => await pc.locator('.yd-code').innerText() === await number(phone), 'Needs you shows the same number');
+  assert.deepEqual(await pc.locator('.yd-code').evaluate(e => { const { backgroundColor, borderTopWidth } = getComputedStyle(e); return [backgroundColor, borderTopWidth]; }), ['rgba(0, 0, 0, 0)', '0px'], 'the number does not look like a third answer to press');
   assert.equal(await ask.count(), 0, 'not twice on one screen');
   assert.deepEqual(errors, [], 'the waiting page keeps to its own rules'); await pc.getByRole('button', { name: /^Let it in/ }).click();
   await phone.locator('.chat-shell').waitFor();
