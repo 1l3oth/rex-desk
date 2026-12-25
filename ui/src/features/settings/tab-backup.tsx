@@ -48,6 +48,15 @@ function FirstMonth({ offer, space, busy, manage }: { offer: any; space: any; bu
     <p className="pl-fine">{ends ? t`Rex Desk Plus ends on ${billDay(space.renews)}. Everything stays on your computer.` : t`Cancel there any time. Plus then works until ${billDay(space.renews, false)}, and you pay nothing more.`}</p></div>;
 }
 
+// What one more 5 GB costs, as Stripe works it out. held: a share too small to charge by itself, kept for the next bill.
+type PackQuote = { packs: number; at: number; price: number; interval: 'month' | 'year'; today: number; held: number; next: number | null; nextAt: string };
+const packQuestion = ({ price, interval, today, held, next, nextAt }: PackQuote) => [
+  t('Add 5 GB of cloud space?'), '',
+  interval === 'year' ? t`${money(price)} a year, on the card your plan uses.` : t`${money(price)} a month, on the card your plan uses.`, '',
+  held ? t`Today: $0. The ${money(held)} for the rest of this period goes on your next bill.` : t`Today: ${money(today)}, for the rest of this period`,
+  next === null ? t`Rex Desk Plus ends on ${billDay(nextAt)}, so there is no next bill.` : t`Next bill, ${billDay(nextAt)}: ${money(next)}`,
+].join('\n');
+
 function usePlan(billing: any, database: any) {
   const client = useQueryClient();
   const { billingBusy: busy, billingCycle, billingWaiting, billingJustPaid } = useSettings(state => state.extra);
@@ -73,10 +82,15 @@ function usePlan(billing: any, database: any) {
   };
   const again = async () => { put({ billingBusy: true }); const data = await reload(); if (data) client.setQueryData(['billing'], data); put({ billingBusy: false }); };
   const pack = async () => {
-    if (!await askConfirm(t('Add 5 GB of cloud space for $1 a month ($10 a year on a yearly plan)? It is charged to the card your plan uses.'))) return;
     put({ billingBusy: true });
-    try { await api('/billing/pack', { method: 'POST' }); const data = await reload(); if (data) client.setQueryData(['billing'], data); toast(t('5 GB more cloud space added.')); }
-    catch (error) { toast((error as Error).message, true); }
+    try {
+      const quote = await api<PackQuote>('/billing/pack');
+      if (!await askConfirm(packQuestion(quote), { ok: t('Add 5 GB') })) return;
+      const failed = await api('/billing/pack', { method: 'POST', data: { packs: quote.packs, at: quote.at } }).then(() => null, (error: Error) => error);
+      const data = await reload(); if (data && !(data.error && !data.space)) client.setQueryData(['billing'], data);
+      if (failed) throw failed;
+      toast(t('5 GB more cloud space added.'));
+    } catch (error) { toast(/^Your bank did not accept/.test((error as Error).message) ? t('Your bank did not accept the payment. Nothing was charged and no space was added. Check your card in Manage billing and try again.') : (error as Error).message, true); }
     finally { put({ billingBusy: false }); }
   };
   if (!billing) return null;
@@ -106,7 +120,7 @@ function usePlan(billing: any, database: any) {
   }
   const files = space.files || {}, share = files.limit ? Math.min(1, files.used / files.limit) : 0, gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(bytes >= 1024 ** 3 ? 1 : 2);
   const yearly = space.interval === 'year', date = space.renews ? day(space.renews) : '';
-  const packCost = (space.packs || 0) * (yearly ? 10 : 1), total = space.amount ?? (space.interval ? (yearly ? 24 : 2.99) + packCost : 0);
+  const packCost = space.packAmount || 0, total = space.amount ?? (space.interval ? (yearly ? 24 : 2.99) + packCost : 0);
   const amount = space.interval ? usd(space.nextAmount ?? total).slice(1) : '';
   const status = space.status === 'past_due' ? [t('Payment problem'), 'bad'] : space.endsAtPeriodEnd ? [t('Cancelled'), 'warn'] : [t('Active'), 'good'];
   const next = space.status === 'past_due' ? t('Your last payment did not go through. Update your card in Manage billing to keep Rex Desk Plus.')

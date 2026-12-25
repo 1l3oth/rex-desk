@@ -60,7 +60,8 @@ export const billingOffer = (token, lang, { base = ACCOUNT_API, fetcher = fetch 
 export const billingOfferClose = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/offer/close', { token, body: {} });
 export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/portal', { token, body: {} });
 export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/details', { token });
-export const billingPack = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/pack', { token, body: {} });
+export const billingPackQuote = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/pack', { token });
+export const billingPack = (token, { packs, at } = {}, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/pack', { token, body: { packs, at } });
 // The address of the courses inside the app, signed in with a one-time code that lasts 60 seconds (never the account's own token).
 export async function studyAddress(token, { lang, theme } = {}, { base = ACCOUNT_API, fetcher = fetch } = {}) {
   const { code } = await callAccountApi(fetcher, base, 'POST', '/v1/study/handoff', { token });

@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { chromium, webkit } from 'playwright';
+import { createApp } from '../src/server.js';
+import { DEVICES, needsPage, quietRunner, testFolder } from './test-desk.js';
+import { webkitTurn } from './webkit-turn.js';
+
+const API = 'https://accounts.test', reply = (status, data) => ({ status, ok: status < 300, json: async () => data }), NEXT = '2027-01-24T09:00:00.000Z';
+const quote = { packs: 0, at: 1798000000, addMb: 5120, price: 1, interval: 'month', today: 0.9, held: 0, next: 5.89, nextAt: NEXT };
+
+// A stand-in account service: one person on Plus, whose packs cost what the test says.
+async function desk(label) {
+  const service = { calls: [], quote, refuse: null, space: { paid: true, status: 'active', interval: 'month', amount: 4.89, nextAmount: 4.89, packAmount: 0, renews: NEXT, endsAtPeriodEnd: false, packs: 0, files: { used: 0, limit: 1024 ** 3 } } };
+  const fetcher = async (url, options = {}) => {
+    const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`; service.calls.push({ route, body: options.body ? JSON.parse(options.body) : null });
+    if (route === 'GET /v1/me') return reply(200, { user: { email: 'demo@example.com' }, plan: 'cloud', space: service.space, offer: null });
+    if (route === 'GET /v1/billing/details') return reply(200, { card: null, invoices: [] });
+    if (route === 'GET /v1/billing/pack') return service.quote ? reply(200, service.quote) : reply(502, { error: { message: 'The payment service did not answer. Try again in a minute.' } });
+    if (route === 'POST /v1/billing/pack') { if (service.refuse) return reply(402, { error: { message: service.refuse } }); service.space = { ...service.space, packs: 1, amount: 5.89, nextAmount: 5.89, packAmount: 1, files: { used: 0, limit: 6 * 1024 ** 3 } }; return reply(200, { addedMb: 5120 }); }
+    return reply(404, { error: { message: 'not in the stand-in' } });
+  };
+  const { dir, remove } = testFolder(label), app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner, accountApi: API, accountFetcher: fetcher });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
+  app.store.cloud.account.save({ token: 'session-1', expiresAt: new Date(Date.now() + 86400000).toISOString(), user: { id: 'u1', email: 'demo@example.com', name: 'Demo' } }, { url: '', expiresAt: '' });
+  return { service, base: `http://127.0.0.1:${app.server.address().port}`, sent: () => service.calls.filter(call => call.route === 'POST /v1/billing/pack').map(call => call.body), close: async () => { await app.close?.(); remove(); } };
+}
+
+for (const { name, device } of DEVICES) test(`adding 5 GB on a ${name}: the amounts first, then one yes, and the page shows the same next bill`, { skip: needsPage, timeout: 120000 }, async () => {
+  const where = await desk(`pack-${name}`), phone = name === 'phone', release = phone ? await webkitTurn() : () => {}; let browser;
+  try {
+    browser = await (phone ? webkit : chromium).launch(); const context = await browser.newContext({ ...device, serviceWorkers: 'block' });
+    await context.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); });
+    const page = await context.newPage(); await page.goto(`${where.base}/#/settings?tab=plan`);
+    const add = page.locator('.pl-actions').getByRole('button', { name: 'Add 5 GB' }), box = page.getByRole('alertdialog'), text = async () => (await box.innerText()).replace(/\s+/g, ' ').trim();
+    const ask = async () => { await add.click({ timeout: 30000 }); await box.waitFor(); return text(); }, no = () => box.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await ask(), 'Add 5 GB of cloud space? $1 a month, on the card your plan uses. Today: $0.90, for the rest of this period Next bill, 24 January 2027: $5.89 Cancel Add 5 GB');
+    await no(); assert.deepEqual(where.sent(), [], 'Cancel charges nothing');
+    where.service.quote = { ...quote, today: 0, held: 0.19, next: 6.08 }; assert.match(await ask(), /Today: \$0\. The \$0\.19 for the rest of this period goes on your next bill\. Next bill, 24 January 2027: \$6\.08/); await no();
+    where.service.quote = { ...quote, price: 10, interval: 'year', next: null }; assert.match(await ask(), /\$10 a year, on the card.*Rex Desk Plus ends on 24 January 2027, so there is no next bill\./); await no();
+    where.service.quote = null; await add.click(); await page.getByText('The payment service did not answer.').waitFor(); assert.equal(await box.count(), 0, 'without the amounts nothing is asked');
+    where.service.quote = quote; where.service.refuse = 'Your bank did not accept the payment. Nothing was charged and no space was added. Check your card in Manage billing and try again.';
+    await ask(); await box.getByRole('button', { name: 'Add 5 GB' }).click(); await page.getByText('Your bank did not accept the payment. Nothing was charged').waitFor(); assert.equal(await page.getByText('Next payment $4.89').count(), 1);
+    where.service.refuse = null; where.service.calls.length = 0; await ask(); await box.getByRole('button', { name: 'Add 5 GB' }).dblclick();
+    await page.getByText('Next payment $5.89').waitFor(); await page.getByText('Includes 5 GB of extra space').waitFor();
+    assert.equal((await page.locator('.pl-price b').innerText()).trim(), '$4.89', 'the plan by itself costs what it did'); assert.deepEqual(where.sent(), [{ packs: 0, at: quote.at }], 'one yes, with what was shown');
+  } finally { await browser?.close(); release(); await where.close(); }
+});

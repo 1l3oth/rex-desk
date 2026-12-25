@@ -124,7 +124,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
@@ -837,12 +837,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           return json(response, 200, { ...answer, watching: Boolean(billingWatch) });
         }
         if (!token) throw new Error('Sign in with your Rex Desk account first (Settings, Backup and updates).');
+        if (url.pathname === '/api/billing/pack' && request.method === 'GET') return json(response, 200, await billingPackQuote(token, accountOptions));
         const input = await body(request); billingSeen = null;
         if (url.pathname === '/api/billing/checkout') { const result = await billingCheckout(token, input.offer === 'year' ? 'year' : 'month', accountOptions); watchPlan(token); return json(response, 200, result); }
         if (url.pathname === '/api/billing/offer') { const result = await billingOffer(token, String(input.lang || 'en'), accountOptions); watchPlan(token, result.at); return json(response, 200, result); }
         if (url.pathname === '/api/billing/offer/close') return json(response, 200, await billingOfferClose(token, accountOptions));
         if (url.pathname === '/api/billing/portal') return json(response, 200, await billingPortal(token, accountOptions));
-        if (url.pathname === '/api/billing/pack') { const result = await billingPack(token, accountOptions); if (store.cloud.checkSpace) { store.cloud.spaceAt = 0; void store.cloud.checkSpace(); } return json(response, 200, result); }
+        if (url.pathname === '/api/billing/pack') { const result = await billingPack(token, input, accountOptions); if (store.cloud.checkSpace) { store.cloud.spaceAt = 0; void store.cloud.checkSpace(); } return json(response, 200, result); }
       }
       if (url.pathname === '/api/study' && request.method === 'POST') {
         const token = session.account?.token || store.cloud.account?.saved?.token;
