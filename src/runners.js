@@ -182,8 +182,8 @@ export class ClaudeRunner {
     const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
     const env = { ...subscriptionEnv(this.agentEnv || process.env), REX_AGENT_TOKEN: this.token, REX_DESK_TOKEN: this.token, REX_DESK_URL: this.mcpUrl, MCP_TOOL_TIMEOUT: '86400000' };
     if (!env.ENABLE_TOOL_SEARCH) env.ENABLE_TOOL_SEARCH = 'true';
-    // With tool search on, Claude Code puts one tool more beside the three.
-    if (this.run?.locked) Object.assign(env, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false' });
+    // With tool search on, Claude Code puts one tool more beside the three. The last two keep the folder's full path and the Git user's name out.
+    if (this.run?.locked) Object.assign(env, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false', CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO: '1', CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1' });
     // A helper model already chosen (by the person, or the one model of a local AI) holds for every helper.
     const helpers = this.run?.locked || env.CLAUDE_CODE_SUBAGENT_MODEL !== undefined ? null : CHEAP_HELPERS;
     for (const [key, value] of Object.entries(COST_ENV)) if (env[key] === undefined) env[key] = value;
@@ -264,6 +264,11 @@ export class ClaudeRunner {
       if (message.type === 'stream_event') {
         const part = message.event || {};
         if (!message.parent_tool_use_id) {
+          // What a reply costs is known when it ends: at its start it has written nothing yet.
+          if (this.run?.sealed) {
+            if (part.type === 'message_start') this.asked = part.message?.usage || {};
+            if (part.type === 'message_delta' && part.usage) { const used = { ...this.asked, ...part.usage }; this.event('spent', { in: (used.input_tokens || 0) + (used.cache_creation_input_tokens || 0), stored: used.cache_read_input_tokens || 0, out: used.output_tokens || 0 }); }
+          }
           if (part.type === 'content_block_start') {
             this.partial = '';
             const block = part.content_block || {};
@@ -286,8 +291,6 @@ export class ClaudeRunner {
         // Not counted: Claude Code writes a sign-in or API error as a reply of its own (model "<synthetic>") before the error check below.
         if (message.message?.model && message.message.model !== '<synthetic>') this.accepted();
         const used = message.message?.usage; if (used && !message.parent_tool_use_id) { this.contextUsed = (used.input_tokens || 0) + (used.cache_read_input_tokens || 0) + (used.cache_creation_input_tokens || 0); this.event('context', { used: this.contextUsed, model: message.message?.model || '', ...(this.contextWindow ? { window: this.contextWindow } : {}) }); }
-        // One reply comes in several messages with the same count.
-        if (this.run?.sealed && used && message.message.id !== this.counted) { this.counted = message.message.id; this.event('spent', { in: (used.input_tokens || 0) + (used.cache_creation_input_tokens || 0), stored: used.cache_read_input_tokens || 0, out: used.output_tokens || 0 }); }
         const content = message.message?.content?.filter(block => block.type !== 'thinking' && block.type !== 'redacted_thinking');
         const text = (content || []).filter(block => block.type === 'text').map(block => block.text).join('\n').trim();
         const parent = message.parent_tool_use_id || null;
@@ -335,6 +338,8 @@ export class ClaudeRunner {
         if (windows.length) { this.contextWindow = Math.max(...windows); if (this.contextUsed) this.event('context', { used: this.contextUsed, window: this.contextWindow }); }
         // The CLI reports a signed-out profile as an ordinary result: marked error from the start so it never reaches Telegram as the agent's words.
         const signedOut = /not logged in|please run \/login/i.test(String(message.result || ''));
+        const total = message.usage;
+        if (this.run?.sealed && (total?.input_tokens || total?.output_tokens)) this.event('spent', { total: true, final: true, in: (total.input_tokens || 0) + (total.cache_creation_input_tokens || 0), stored: total.cache_read_input_tokens || 0, out: total.output_tokens || 0 });
         this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
         if (signedOut) throw new Error(`Claude Code profile ${env.CLAUDE_CONFIG_DIR || '~/.claude'} is not signed in. Open Setup, choose a signed-in Claude Code profile, then continue this run.`);
         if (message.is_error && !remote) throw new Error(message.errors?.join('\n') || message.result || `Claude ended with ${message.subtype}.`);

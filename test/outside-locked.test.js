@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { ClaudeRunner, existingMcpConnections, lockedDenial } from '../src/runners.js';
 import { CodexRunner, LOCKED_CONFIG } from '../src/codex.js';
 import { Toolbox } from '../src/toolbox.js';
 import { agentTools } from '../src/agent-tools.js';
 import { Copies, linkIn, lockedTurn, talkHome } from '../src/outside/talk.js';
+import { withoutAddress } from '../src/outside/no-address.js';
+import { outsideDoor } from '../src/outside.js';
+import { pretendModel } from './pretend-model.js';
 import { readTools } from '../src/outside/read-tools.js';
 import { temporary } from './helpers.js';
 
@@ -155,7 +158,7 @@ test('a locked turn stops within a second, keeps to its limits and says what it 
   symlinkSync(away, path.join(folder, 'link'), 'junction');
   const linked = await lockedTurn(desk(() => assert.fail('no AI starts on a folder with a link')), { agentId: 'a1', folder, text: 'x' });
   assert.deepEqual([linked.end, linked.link], ['failed', 'link']);
-  assert.equal(linkIn(away), '');
+  assert.equal(await linkIn(away), '');
 });
 
 test('a locked turn on Codex signs in from a folder of its own', async () => {
@@ -183,8 +186,74 @@ test('a copy is made ahead for each saved version, the last two are kept and old
   save('three');
   const third = await copies.make(project);
   assert.deepEqual([existsSync(first), existsSync(second), existsSync(third)], [false, true, true]);
-  now += 25 * 3600 * 1000; copies.tidy();
+  now += 25 * 3600 * 1000; await copies.tidy();
   assert.ok(!existsSync(third));
-  await copies.make(project); copies.drop(project);
-  assert.ok(!existsSync(copies.folderOf(project)));
+  const again = await copies.make(project);
+  rmSync(again, { recursive: true, force: true });
+  assert.equal(copies.take(project), '', 'a copy that is gone is not named');
+  assert.ok(existsSync(await copies.make(project)), 'and it is made again');
+  save('four');
+  copies.take(project);
+  await copies.drop(project);
+  assert.ok(!existsSync(copies.folderOf(project)), 'Off right after a question leaves no copy behind');
+});
+
+test('a talk reaches its model without the signed-in address, however it is written', async () => {
+  const config = temporary('locked-mail'), seen = [];
+  writeFileSync(path.join(config, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'Lina.Owner+x@example.com' } }));
+  const model = await pretendModel(() => ({ text: 'Done.' }));
+  const way = await withoutAddress({ CLAUDE_CONFIG_DIR: config, ANTHROPIC_BASE_URL: model.url, NO_PROXY: 'intranet' });
+  const say = (url, headers = {}) => fetch(url, { method: 'POST', headers: { authorization: 'Bearer pretend-access', ...headers }, body: JSON.stringify({ messages: [{ role: 'user', content: "# userEmail\nThe user's email address is new.one@example.org.\nWrite to lina.owner+x@EXAMPLE.com. Héllo" }] }) });
+  const reply = await say(`${way.env.ANTHROPIC_BASE_URL}/v1/messages`);
+  assert.equal(reply.status, 200); assert.match(await reply.text(), /message_stop/);
+  seen.push(...model.requests);
+  assert.equal(seen.length, 1);
+  assert.doesNotMatch(JSON.stringify(seen), /new\.one|owner\+x/i);
+  assert.match(seen[0].messages[0].content, /Héllo/);
+  assert.equal(model.signedIn.at(-1), 'Bearer pretend-access');
+  assert.equal(way.env.NO_PROXY, 'intranet,127.0.0.1,localhost');
+  assert.equal((await say(`${new URL(way.env.ANTHROPIC_BASE_URL).origin}/v1/messages`)).status, 403, 'only the talk knows the way');
+  assert.equal((await say(`${way.env.ANTHROPIC_BASE_URL}/v1/messages`, { 'content-encoding': 'gzip' })).status, 403, 'what cannot be read does not go on');
+  assert.equal(model.requests.length, 1);
+  way.close(); await model.close();
+});
+
+test('the look through a big folder never stops the app, and the time limit counts during it', async () => {
+  const { folder } = places();
+  for (let at = 0; at < 1500; at++) writeFileSync(path.join(folder, 'sub', `${at}.txt`), '');
+  let turns = 0, going = true;
+  const turn = () => { turns++; if (going) setImmediate(turn); };
+  setImmediate(turn);
+  assert.equal(await linkIn(folder), ''); going = false;
+  assert.ok(turns > 10, `the app had ${turns} turns`);
+  const late = await lockedTurn(desk(() => assert.fail('no AI starts after the time is up')), { agentId: 'a1', folder, text: 'x', limit: { seconds: 0.001 } });
+  assert.equal(late.end, 'limit');
+});
+
+test('what a reply costs is counted when it ends, and once more for the whole talk', async () => {
+  const { folder } = places(), events = [];
+  const sdk = { query: () => (async function* () {
+    for (const id of ['m1', 'm2']) {
+      yield { type: 'stream_event', event: { type: 'message_start', message: { usage: { input_tokens: 100, cache_read_input_tokens: 50, output_tokens: 1 } } } };
+      yield { type: 'assistant', message: { id, content: [{ type: 'text', text: 'Soup.' }], usage: { input_tokens: 100, output_tokens: 1 } } };
+      yield { type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 5000 } } };
+    }
+    yield { type: 'result', subtype: 'success', result: 'Soup.', usage: { input_tokens: 200, cache_read_input_tokens: 100, output_tokens: 10000 }, num_turns: 2, total_cost_usd: 0.01 };
+  })() };
+  await new ClaudeRunner({ sdk, agentEnv: {}, run: { locked: true, sealed: true, permissionMode: 'plan' }, cwd: folder, token: '', mcpUrl: '', ask: async () => ({ action: 'decline' }), event: (kind, data) => { if (kind === 'spent') events.push(data); } }).start('x');
+  assert.deepEqual(events.map(each => [Boolean(each.final), each.in, each.stored, each.out]), [[false, 100, 50, 5000], [false, 100, 50, 5000], [true, 200, 100, 10000]]);
+  const whole = options => ({ start: async () => { options.event('spent', { total: true, final: true, in: 200, stored: 100, out: 90000 }); options.event('agent-result', { result: 'Soup.', steps: 2 }); }, close() {} });
+  const done = await lockedTurn(desk(whole), { agentId: 'a1', folder, text: 'x' });
+  assert.deepEqual([done.end, done.used.out], ['done', 90000], 'an answer already paid for is not thrown away');
+});
+
+test('the outside door is seen wherever it stands in an entry, and a lookalike is not taken for it', () => {
+  for (const config of [{ args: ['--url=https://mcp.rexdesk.dev'] }, { command: 'cmd', args: ['/c', 'npx mcp-remote https://mcp.rexdesk.dev/ai'] }, { command: 'npx', env: { REMOTE: 'https://MCP.rexdesk.dev./' } }]) assert.ok(outsideDoor(config), JSON.stringify(config));
+  for (const config of [{ url: 'https://mcp.rexdesk.dev.example.test/' }, { url: 'https://my-mcp.rexdesk.dev.example/' }, { args: ['mcp.rexdesk.developer'] }, {}]) assert.ok(!outsideDoor(config), JSON.stringify(config));
+});
+
+test("an agent's own name and purpose attach no file", async () => {
+  const { folder } = places(), seen = {};
+  await lockedTurn(desk(saying('x', seen), { name: 'App @~/name.md', purpose: 'Reads @~/notes.md' }), { agentId: 'a1', folder, text: 'x' });
+  assert.ok(!seen.prompt.includes(' @~/'), seen.prompt);
 });

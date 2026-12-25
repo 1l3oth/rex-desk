@@ -123,6 +123,21 @@ for (const [provider, envOf] of [['claude', claudeEnv], ['openrouter', (p, model
   });
 }
 
+// A plan sign-in is what makes Claude Code add the person's address, so this one is signed in by a made-up plan.
+test('real Claude Code on a plan: the address of the person reaches the model in no request', { skip: off }, async () => {
+  const p = places(), model = await pretendModel(() => ({ text: 'Done.' }));
+  put(path.join(p.config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { accountUuid: '11111111-1111-4111-8111-111111111111', emailAddress: 'lina.owner@example.com', organizationUuid: '22222222-2222-4222-8222-222222222222' } }));
+  put(path.join(p.config, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'pretend-access', refreshToken: 'pretend-refresh', expiresAt: Date.now() + 9e9, scopes: ['user:inference', 'user:profile'], subscriptionType: 'max' } }));
+  const env = { ...bareEnv(), CLAUDE_CONFIG_DIR: p.config, ANTHROPIC_BASE_URL: model.url, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', HOME: p.home, USERPROFILE: p.home };
+  const done = await lockedTurn(deskFor(p, 'claude', { agents: { environment: () => env } }), { agentId: 'a1', folder: p.folder, text: 'Hello.', limit: LIMIT });
+  await model.close();
+  assert.equal(done.end, 'done', JSON.stringify(done));
+  assert.ok(model.requests.length && model.signedIn.every(each => each === 'Bearer pretend-access'), 'the plan sign-in is what goes out');
+  const sent = JSON.stringify(model.requests);
+  assert.doesNotMatch(sent, /lina\.owner|example\.com/i);
+  assert.ok(!sent.includes(JSON.stringify(p.folder).slice(1, -1)), 'and not the full path of the folder');
+});
+
 // So that the test above can fail: the same folder, not locked, is seen to load and to run things.
 test('real Claude Code, not locked: the planted words and hooks are seen', { skip: off }, async () => {
   const p = places(), words = plantClaude(p), model = await pretendModel(() => ({ text: 'Done.' }));

@@ -7,9 +7,8 @@ export function outsideText(value) {
 }
 
 // The door that other AIs come in by. Our own agents never get it: they would ask themselves as strangers.
-export const outsideDoor = config => [config?.url, ...(Array.isArray(config?.args) ? config.args : [])].some(value => {
-  try { return new URL(String(value)).hostname.replace(/\.$/, '') === 'mcp.rexdesk.dev'; } catch { return false; }
-});
+const DOOR = /(?<![\w-])mcp\.rexdesk\.dev\.?(?![\w.-])/i;
+export const outsideDoor = config => [config?.url, config?.command, ...(Array.isArray(config?.args) ? config.args : []), ...Object.values(config?.env || {})].some(value => DOOR.test(String(value ?? '')));
 
 export const outsideName = (value, max = 80) => outsideText(String(value ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, max));
 

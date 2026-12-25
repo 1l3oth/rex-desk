@@ -35,7 +35,7 @@ function responses(res, action, model) {
 
 // next(body) is asked for every model request and returns { text } or { tool, input, id }.
 export async function pretendModel(next) {
-  const requests = [], other = [];
+  const requests = [], other = [], signedIn = [];
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
@@ -45,14 +45,14 @@ export async function pretendModel(next) {
       if (req.headers['content-encoding'] === 'gzip') data = zlib.gunzipSync(data);
       let body = {}; try { body = JSON.parse(data.toString('utf8')); } catch {}
       const url = req.url.split('?')[0], made = /\/messages$/.test(url) ? anthropic : /\/responses$/.test(url) ? responses : null;
-      if (req.method === 'POST' && made) { requests.push(body); return made(res, next(body) || { text: 'Done.' }, body.model); }
+      if (req.method === 'POST' && made) { requests.push(body); signedIn.push(req.headers.authorization || ''); return made(res, next(body) || { text: 'Done.' }, body.model); }
       other.push(req.url);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(url.endsWith('count_tokens') ? '{"input_tokens":1}' : '{}');
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, requests, other, close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
+  return { url: `http://127.0.0.1:${server.address().port}`, requests, other, signedIn, close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
 }
 
 // An environment with nothing of this computer's AI settings in it.
