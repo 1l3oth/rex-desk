@@ -316,6 +316,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `/api/lock/<name>` in `src/lock-calls.js` (this computer only), `src/cloud-switch.js`, `src/turso.js`.
 - **Tests:** `test/lock-calls.test.js`, `test/lock-page-browser.test.js`.
 
+### The lock before a new desk opens (`lock-first`)
+- **Words on screen:** "Lock your cloud copy", "Your new desk gets its own lock and a new recovery key before anything is in it.", "I saved my key". After "Start with an empty desk" at the sign-in.
+- **UI:** `ui/src/features/settings/lock-first.tsx`, around `ui/src/features/settings/lock-setup.tsx`; shown by `ui/src/routes/__root.tsx`.
+- **Server:** `lockFirst` in `/api/state` (`src/server.js`), `src/lock-calls.js`.
+- **Tests:** `test/signin-locked.test.js`, `test/join-calls.test.js`.
+
 ### The small boxes of the lock (`lock-box`)
 - **Words on screen:** the password of this computer, "Remove", "Stop and undo", the typed check of a new key.
 - **UI:** `ui/src/features/settings/lock-boxes.tsx`.
@@ -349,10 +355,10 @@ From a screenshot to the feature and its code, without searching.
 ## Start
 
 ### Sign-in (`signin`)
-- **Words on screen:** "Sign in to Rex Desk", "Enter the code we sent", "Enter the 6-digit code", "Get back in without your phone", "Welcome back", "Password for this computer", "Forgot this computer’s password?", "Create a password", "Who is it?", "Too many tries".
+- **Words on screen:** "Sign in to Rex Desk", "Enter the code we sent", "Enter the 6-digit code", "Get back in without your phone", "Welcome back", "Password for this computer", "Forgot this computer’s password?", "Create a password", "Who is it?", "Too many tries". In front of a locked desk: "Say yes on your other computer", "Did you press “Let it in” on …?", "Type your recovery key", "Without the key, your old desk stays shut", "Start with an empty desk?", "Is it you?", "Bringing your desk".
 - **UI:** `ui/src/routes/signin.tsx`, `ui/src/features/signin/screens.tsx`, `ui/src/features/signin/parts.tsx`, `ui/src/features/signin/local.tsx` (a checkout without accounts), `ui/src/features/signin/frame.tsx` and `ui/src/styles/signin.css` (how it looks), `public/door/door.js` (the 3D door), `ui/src/features/signin/walk-in.ts` (through the door into the desk).
-- **Server:** `src/account-door.js`, `src/rexdesk-account.js`, `src/accounts.js`, `/api/auth`.
-- **Tests:** `test/signin-page.test.js`, `test/signin-steps.test.js`, `test/signin-door.test.js`, `test/account-door.test.js`, `test/computer-password.test.js`, `test/reach.test.js`.
+- **Server:** `src/account-door.js`, `src/rexdesk-account.js`, `src/accounts.js`, `/api/auth`; in front of a locked desk `src/join-calls.js` and `src/cloud-join.js`, `/api/auth/join`.
+- **Tests:** `test/signin-page.test.js`, `test/signin-locked.test.js`, `test/join-calls.test.js`, `test/cloud-join.test.js`, `test/signin-steps.test.js`, `test/signin-door.test.js`, `test/account-door.test.js`, `test/computer-password.test.js`, `test/reach.test.js`.
 
 ### Is it you? (`prove`)
 - **Words on screen:** "Is it you?", "We sent a 6-digit code to …", "Type the 6 digits from your authenticator app.", "Type one of your backup codes. Each one works once.", "Use the code from my phone".

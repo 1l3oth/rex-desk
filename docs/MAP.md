@@ -61,6 +61,8 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Account sign-in.** `ui/src/features/signin/use-signin.ts` calls `src/server.js`, which uses `AccountDoor` in `src/account-door.js` for the code by mail, the account password and the second step (`/api/auth/door/<name>`), and `accountSignIn` and `AccountLink` in `src/rexdesk-account.js` for the ways that need the browser. Local passphrase accounts are in `src/accounts.js`; a new password is `/api/auth/passphrase`. AI sign-ins are in `src/agents.js`.
 
+**A new computer in front of a locked desk.** The account says "locked", so `account.workspace` is `locked` and the sign-in page calls `/api/auth/join/<name>`: `src/join-calls.js` keeps the try, `src/cloud-join.js` does it (the number and the yes, or the recovery key), `join/open` in `src/server.js` makes the desk with the password of this computer, and `src/turso.js` `waiting` says why it is still on its way. `join/empty` deletes the locked copy after "Is it you?"; the new desk then shows only `ui/src/features/settings/lock-first.tsx` until its copy has a lock (`lockFirst` in `/api/state`).
+
 **Connector sign-in.** The Connectors tab in `ui/src/features/settings/tab-connectors.tsx` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
 
 **Cloud sync.** Every saved record in `src/store.js` goes to the outbox of `TursoSync` in `src/turso.js`; `flush` uploads and `pullShared` downloads. It runs after the local save and never delays it. `src/peers.js` carries chats and commands between computers, and `src/file-backup.js` carries files. What a project that is kept out of the cloud takes along is `agentsOf` in `src/store.js` (whose record is it) and `KEPT_KINDS` in `src/turso.js`; `src/project-rules.js` waits with it until every computer has a version that keeps its own copy.
@@ -335,7 +337,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/features/settings/tab-connectors.tsx`: Settings, Connectors
 - `public/guides/settings-tour-steps.js`: their text
 - `ui/src/components/chat/setup.tsx`: setup checklist
-- `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code), `calls.ts` (calls), `local.tsx` (a checkout without accounts)
+- `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code, the recovery key), `calls.ts` (calls), `local.tsx` (a checkout without accounts)
 - `ui/src/features/signin/frame.tsx`, `room.ts` and `ui/src/styles/signin.css`: the one place that says how the sign-in page looks. `<Room>` stands once around every screen of the way in, `<Frame>` is one screen and says how far the door stands open
 - `public/door/door.js`, `door.css` and `public/door/v1/`: the 3D door, as pictures. The start page in `rex-desk-api` uses the same files, so change both together; new pictures get a new folder name
 - `ui/src/features/signin/walk-in.ts`: the open door is carried over to the desk's page while the desk loads

@@ -105,11 +105,12 @@ export class TursoSync {
   get enabled() { return Boolean(this.connection); }
   // The copy is locked, and this computer does not have its key.
   get keyless() { return this.enabled && this.error === KEY_LINE; }
-  // While the desk is on its way: { line, why }. What somebody wrote here before it arrives would be gone then.
+  // While the desk is on its way: { line, why, is, by }. What somebody wrote here before it arrives would be gone then.
   get waiting() {
     if (!this.brings || !this.enabled) return null;
-    const why = { [KEY_LINE]: 'This computer cannot open your cloud copy yet. This page waits.', [LOCKED_LINE]: `${UPDATE_FIRST}.` }[this.error] || (this.beingLocked && this.error === this.lockingLine() ? `${this.beingLocked.name || 'Another computer'} is still locking your cloud copy. Keep it on and online. This page goes on by itself.` : '');
-    return { line: 'Bringing your desk.', ...(this.keyless ? { keyless: true } : {}), ...(this.beingLocked?.name ? { by: this.beingLocked.name } : {}), why: why || (this.error && this.away ? 'This computer is offline. This page goes on by itself.' : this.error) };
+    const is = this.keyless ? 'key' : this.error === LOCKED_LINE ? 'update' : this.beingLocked && this.error === this.lockingLine() ? 'locking' : !this.error ? '' : this.away ? 'offline' : 'trouble', by = is === 'locking' ? this.beingLocked.name : '';
+    const why = { key: 'This computer cannot open your cloud copy yet. This page waits.', update: `${UPDATE_FIRST}.`, locking: `${by || 'Another computer'} is still locking your cloud copy. Keep it on and online. This page goes on by itself.`, offline: 'This computer is offline. This page goes on by itself.' }[is] || this.error;
+    return { line: 'Bringing your desk.', why, ...(is ? { is } : {}), ...(by ? { by } : {}) };
   }
   arrived() { rmSync(this.pendingRestore, { force: true }); if (this.brings) { this.brings = false; this.notify(); } }
   // The cloud copies this computer has seen locked. It never forgets one, whatever the cloud says later.

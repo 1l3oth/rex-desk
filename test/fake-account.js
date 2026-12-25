@@ -30,7 +30,7 @@ export function pretendAccount() {
   const change = (read, next, out, was) => { if (row.id !== read.id || row.next !== read.next) return false; Object.assign(row, next); if (out) gone.push({ url: out, id: read.id, was, goneAt: null }); return true; };
   const open = { next: null, nextPrint: '', nextRecovery: '', nextAgain: false, nextFor: [] };
   const place = () => ({ locked: row.locked, url: row.url, no: row.no, print: row.print, recovery: [...row.recovery], goneBy: row.goneBy, locking: row.next ? { id: row.id, print: row.nextPrint, at: row.nextAt, by: row.by, again: row.nextAgain } : null });
-  const where = () => ({ ...place(), authToken: key(row.url) });
+  const where = () => { row.url ||= make(); const authToken = key(row.url); return { ...place(), authToken }; };
 
   function look(url, old, again) {
     const tables = one => all(one, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").map(one => one.name);
@@ -95,7 +95,9 @@ export function pretendAccount() {
     };
   };
   const signIn = name => { const session = { id: `s-${sessions.length + 1}`, name, since: clock, fresh: true, hand: null }; sessions.push(session); return session; };
-  return { dbs, row, sent, gone, alarms, mails, sessions, points, log, state, place, where, calls, clientFactory, signIn, sweep, all, make, key,
+  // The person turned the cloud copy off: it and its keys go, and the next one starts from nothing.
+  const remove = () => { dbs.delete(row.url); Object.assign(row, open, { url: '', locked: false, print: '', recovery: [], no: 0, id: '', by: null, goneBy: '' }); };
+  return { remove, dbs, row, sent, gone, alarms, mails, sessions, points, log, state, place, where, calls, clientFactory, signIn, sweep, all, make, key,
     // The regular job: what is left to delete, and a try nobody ended within 7 days.
     job() { if (row.next && clock - row.nextAt > 7 * 86400000) change({ ...row }, open, row.next, 'taken_back'); sweep(); },
     get now() { return clock; }, later(ms) { clock += ms; }, get copy() { return dbs.get(row.url)?.remote; } };

@@ -217,15 +217,15 @@ export function TourGate() {
   const embed = document.documentElement.classList.contains('embed');
   const config = snap?.config;
   useEffect(() => {
-    if (!config || snap.devSkipSetup || open || finished || config.tourDismissed || (config.repositories || []).length) return;
+    if (!config || snap.devSkipSetup || snap.lockFirst || open || finished || config.tourDismissed || (config.repositories || []).length) return;
     set('first');
-  }, [config, snap?.devSkipSetup, open, finished, set]);
+  }, [config, snap?.devSkipSetup, snap?.lockFirst, open, finished, set]);
   useEffect(() => {
     const stamp = snap?.surveyStamp;
-    if (stamp === undefined || stamp === asked.current || snap.devSkipSetup || open || embed) return;
+    if (stamp === undefined || stamp === asked.current || snap.devSkipSetup || snap.lockFirst || open || embed) return;
     asked.current = stamp;
     void api<any>('/survey/status').catch(() => null).then(found => { if (found?.needed && !useTour.getState().open) setSurvey(found.round); });
-  }, [snap?.surveyStamp, snap?.devSkipSetup, open, embed]);
+  }, [snap?.surveyStamp, snap?.devSkipSetup, snap?.lockFirst, open, embed]);
   if (snap?.devSkipSetup) return <div className="dev-skip-note">{t('Setup skipped (dev)')}</div>;
   if (open) return <Tour key={open} firstRun={open === 'first'} />;
   if (survey !== null) return <SurveyPopup round={survey} close={() => setSurvey(null)} />;

@@ -10,7 +10,7 @@ import { leave, LINK, Linked, MachineRow } from './lock-bits';
 import { lastFour, question, withPassword } from './lock-boxes';
 import { KeyBox } from './lock-key';
 
-const LOOK_MS = 20000;
+const LOOK_MS = 20000, SOON_MS = 2000;
 const why = () => t('Locking is a big change, so we check it is really you.');
 const stays = () => t('Once locked, it stays locked. You cannot turn this off later.');
 const lineOf = (one: Machine) => one.this ? t('This computer') : machineLine(one);
@@ -48,8 +48,8 @@ function InTheWay({ look, busy, run, again }: Act & { look: Look }) {
   return <p className="lk-ink" role="alert">{look.why === 'table' ? t('There is something in your cloud copy that this version does not know. Update Rex Desk, then try again.') : t('The cloud does not answer. Try again in a moment.')}</p>;
 }
 
-/** Who can open it afterwards, the key, and the check that it was saved. again: a new cloud copy instead of the lock. */
-export function LockSetup({ again = false }: { again?: boolean }) {
+/** Who can open it afterwards, the key, and the check that it was saved. again: a new cloud copy instead of the lock. first: a new desk that opens only once this is done. */
+export function LockSetup({ again = false, first = false }: { again?: boolean; first?: boolean }) {
   const { busy, run } = useRun(), [look, setLook] = useState<Look | null>(null), [bad, setBad] = useState(''), [note, setNote] = useState(''), [stale, setStale] = useState(false), [seen, setSeen] = useState(false);
   const box = useRef<HTMLDivElement>(null), begun = useRef(false), here = useRef(true), done = useRef(false), key = look?.ready ? look.key : undefined;
   const take = useCallback((next: Look) => { if (!here.current) return; setBad(''); setStale(false); setLook(next); }, []);
@@ -57,21 +57,21 @@ export function LockSetup({ again = false }: { again?: boolean }) {
   const load = useCallback(async () => {
     setBad('');
     try {
-      if (!await proven(() => signing('who'), why())) { leave(); return; }
-      const next = await withPassword(() => lock<Look & Done>(again ? 'again' : 'setup', again ? { sure: true } : {})); if (!next) { leave(); return; }
+      if (!await proven(() => signing('who'), why())) { if (first) setBad(why()); else leave(); return; }
+      const next = await withPassword(() => lock<Look & Done>(again ? 'again' : 'setup', again ? { sure: true } : {})); if (!next) { if (first) setBad(t('Type the password of this computer to go on.')); else leave(); return; }
       if (again && next.ok) { done.current = true; leave(); await refresh(); return; }
       take(next);
     } catch (error) { if (here.current) setBad(lockNo(error)); }
-  }, [again, take]);
+  }, [again, first, take]);
   useEffect(() => { here.current = true; if (!begun.current) { begun.current = true; void load(); } return () => { here.current = false; }; }, [load]);
   // The key is forgotten with the page.
   useEffect(() => () => { if (!done.current) setTimeout(() => { if (!here.current) void lock('drop').catch(() => {}); }, 0); }, []);
   // A computer that updates or signs out meanwhile is noticed here by itself.
-  const waits = Boolean(look && !look.ready && !stale);
+  const waits = Boolean(look && !look.ready && !stale), coming = first && look?.why === 'not_connected';
   useEffect(() => {
-    if (!waits) return; const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.confirm-back')) void lock<Look>('setup').then(take, () => { if (here.current) setStale(true); }); }, LOOK_MS);
+    if (!waits) return; const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.confirm-back')) void lock<Look>('setup').then(take, () => { if (here.current && !first) setStale(true); }); }, first ? SOON_MS : LOOK_MS);
     return () => clearInterval(timer);
-  }, [waits, take]);
+  }, [waits, first, take]);
   // On a small window the key is below the edge: the blue button brings it up first.
   useEffect(() => {
     setSeen(false); const node = box.current; if (!key || !node) return;
@@ -85,26 +85,28 @@ export function LockSetup({ again = false }: { again?: boolean }) {
     setNote('');
     const answer = await lastFour({ title: t('Do you have your key?'), more: t('Look at your paper or file and type its last 4 letters and numbers.'), stay: again ? t('After this, your old key stops working. Throw it away.') : `${t`After this, only ${names} can open it.`} ${stays()}`, yes: again ? t('Make a new copy') : t('Lock my copy'),
       press: typed => proven(() => lock<Done>('confirm', { typed }), why()) });
-    if (!answer) { show(); return; }
+    if (!answer || (first && answer.why === 'left')) { show(); return; }
     if (answer.ok) done.current = true;
     if (answer.ok || answer.why === 'left') { leave(); await refresh(); return; }
     if (answer.why === 'changed' || answer.why === 'gone') { setLook(null); setNote(answer.why === 'gone' ? t('That key was on the screen for too long. Here is a new one. Throw the first one away.') : t('Your computers changed meanwhile. Look at them once more. Throw the key you saved away: it does not work.')); await load(); return; }
     toast(answer.why === 'faster' ? t`${nameOf(answer.by)} is locking your cloud copy` : answer.why === 'already_locked' ? t('Your cloud copy is locked already. Throw the key you just saved away.') : t('It could not start. Throw the key you just saved away and try again.'), true);
-    leave(); await refresh();
+    if (first) await load(); else leave();
+    await refresh();
   });
   const act = { busy, run, again: load };
   return (
-    <Inner feature="lock" back={t('Account and backup')} onBack={leave} title={again ? t('Make a new cloud copy') : t('Lock your cloud copy')} lead={again ? t('Save your new recovery key first. Then the new copy is made.') : t('Your files, saved passwords and AI keys are locked already. This locks your chats, tasks and notes too.')}>
+    <Inner feature="lock" back={first ? undefined : t('Account and backup')} onBack={leave} title={again ? t('Make a new cloud copy') : t('Lock your cloud copy')} lead={first ? t('Your new desk gets its own lock and a new recovery key before anything is in it. The old key opens nothing any more, throw it away.') : again ? t('Save your new recovery key first. Then the new copy is made.') : t('Your files, saved passwords and AI keys are locked already. This locks your chats, tasks and notes too.')}>
       {again ? null : <Covers />}
       {note ? <p className="lk-ink" role="status">{note}</p> : null}
       {bad ? <p className="lk-ink" role="alert">{bad}</p> : null}
-      {look && !look.ready ? <InTheWay look={look} {...act} /> : null}
+      {coming ? <p role="status">{t('Making your new cloud copy…')}</p> : null}
+      {look && !look.ready && !coming ? <InTheWay look={look} {...act} /> : null}
       {!look && !bad ? <p role="status">{t('Looking at your computers…')}</p> : null}
       {key && !again ? <><h3>{t('Who can open it afterwards')}</h3><Group>{look!.computers.map(one => <MachineRow key={one.id} here={one.this} name={one.name} text={lineOf(one)} />)}</Group>
         {look!.computers.length > 1 ? <p><Linked text={t`One of them is not yours? Sign it out in ${LINK}Devices${LINK} first.`} to={{ section: 'devices' }} /></p> : null}</> : null}
       {key ? <><h3>{t('Your recovery key')}</h3><p className="lk-ink">{t('Lose all your computers and this key, and the copy is gone for good. Keep it on paper or on another device, not just here.')}</p><KeyBox value={key} at={box} />
-        <Foot>{again ? null : <p className="lk-last">{stays()}</p>}<button type="button" className="btn primary" data-do={seen ? 'saved' : 'show'} aria-disabled={busy || undefined} onClick={seen ? saved : show}>{seen ? t('I saved my key') : t('Show my key')}</button><button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button></Foot></>
-        : <div className="lk-end"><button type="button" className="btn primary" data-do="go-on" aria-disabled={!(bad || stale) || busy || undefined} onClick={() => { if (bad || stale) run(load)(); }}>{bad ? t('Try again') : t('Continue')}</button><button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button></div>}
+        <Foot>{again ? null : <p className="lk-last">{stays()}</p>}<button type="button" className="btn primary" data-do={seen ? 'saved' : 'show'} aria-disabled={busy || undefined} onClick={seen ? saved : show}>{seen ? t('I saved my key') : t('Show my key')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</Foot></>
+        : <div className="lk-end"><button type="button" className="btn primary" data-do="go-on" aria-disabled={!(bad || stale) || busy || undefined} onClick={() => { if (bad || stale) run(load)(); }}>{bad ? t('Try again') : t('Continue')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</div>}
     </Inner>
   );
 }

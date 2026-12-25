@@ -4,13 +4,30 @@ export interface Account { workspace: string; email?: string; name?: string; ima
 export interface Ask { number: string; until: string; answer: 'waiting' | 'no' }
 export interface Wait { since: string; until: string }
 export interface Door { state: 'out' | 'step' | 'in'; user?: { email?: string; name?: string }; ways?: { passkey?: boolean; code?: boolean; backup?: boolean; computer?: boolean }; ask?: Ask | null; wait?: Wait | null; retryAfter?: number; retryAt?: number; canTrust?: boolean; notMine?: boolean }
-export type View = '' | 'first' | 'who' | 'mail' | 'forgot' | 'code' | 'backup' | 'lost' | 'ask' | 'sent';
-export type Screen = 'first' | 'who' | 'back' | 'again' | 'mail' | 'browser' | 'unreached' | 'offline' | 'nonet' | 'code' | 'backup' | 'key' | 'ask' | 'denied' | 'lost' | 'sent' | 'wait3' | 'many' | 'forgot' | 'new' | 'claim' | 'cloud';
+// A desk behind a locked cloud copy (src/cloud-join.js). desk: this computer has the desk and only lacks the key of the copy.
+export interface Join { step: 'ask' | 'same' | 'no' | 'in' | 'many' | 'open' | 'out' | 'done'; number?: string; by?: string; others?: string[]; busy?: boolean; said?: 'stopped' | 'broken'; offline?: boolean; desk?: boolean; until?: number }
+// A desk that is still on its way from the cloud copy (src/turso.js waiting).
+export interface Coming { is?: '' | 'key' | 'locking' | 'offline' | 'update' | 'trouble'; by?: string; why?: string }
+export type View = '' | 'first' | 'who' | 'mail' | 'forgot' | 'code' | 'backup' | 'lost' | 'ask' | 'sent' | 'mykey' | 'nokey' | 'blank' | 'prove';
+export type Screen = 'first' | 'who' | 'back' | 'again' | 'mail' | 'browser' | 'unreached' | 'offline' | 'nonet' | 'code' | 'backup' | 'key' | 'ask' | 'denied' | 'lost' | 'sent' | 'wait3' | 'many' | 'forgot' | 'new' | 'claim' | 'cloud' | 'locked' | 'pressed' | 'refused' | 'mykey' | 'nokey' | 'blank' | 'prove' | 'coming';
+// "Is it you?" before the locked copy is deleted: the ways the account has, the one on the screen, and the browser page of a passkey.
+export type Way = 'passkey' | 'code' | 'backup' | 'email';
+export interface Prove { by: Way[]; way: Way; email: string; url: string }
 export interface Facts {
   desks: Desk[]; picked: string; ended: boolean; empty: boolean;
   account: Account | null; door: Door; view: View;
   browser: boolean; unreached: string; offline: boolean;
   pause: { on: Screen; until: number } | null; now: number;
+  join?: Join | null; coming?: Coming | null; knocked?: boolean; // knocked: opened from Settings, over a desk that is open
+}
+
+export const atLock = ({ account, coming, knocked, empty }: Facts) => Boolean(knocked || coming?.is === 'key' || (account?.workspace === 'locked' && !empty));
+// The number comes from the other computer, so what is typed here stays while a yes comes in there.
+function lockScreen({ join, view, now }: Facts): Screen {
+  if (join?.step === 'in') return 'new';
+  if (join?.step === 'no') return 'refused';
+  if (view === 'mykey' || ((view === 'nokey' || view === 'blank' || view === 'prove') && !join?.desk)) return view;
+  return join?.step === 'same' ? 'pressed' : join?.step === 'many' && (join.until || 0) > now ? 'many' : 'locked';
 }
 
 function stepScreen({ door, view }: Facts): Screen {
@@ -25,6 +42,8 @@ function stepScreen({ door, view }: Facts): Screen {
 function plainScreen(facts: Facts): Screen {
   const { account, door, view, picked, desks } = facts;
   if (facts.browser) return 'browser';
+  if (facts.coming && facts.coming.is !== 'key') return 'coming';
+  if (atLock(facts)) return lockScreen(facts);
   if (facts.unreached) return 'unreached';
   if (!account && door.state === 'step') return stepScreen(facts);
   if (account && (facts.empty || account.workspace !== 'here')) return account.workspace === 'claim' ? 'claim' : account.workspace === 'backup' && !facts.empty ? 'cloud' : 'new';
@@ -59,7 +78,7 @@ export const waitDone = (wait: Wait, now: number) => { const since = Date.parse(
 // The door of a screen: how far it stands open, 0 to 84, and how bright the person's own square is, 0 to 1. Each digit of a code makes it brighter.
 const OPEN: Partial<Record<Screen, number>> = { new: 26, claim: 26, cloud: 26 };
 export const lightOf = (digits: number) => Math.min(6, digits) / 6 * .92;
-export function openOf(screen: Screen, { door, now, restoring = false }: { door: Door; now: number; restoring?: boolean }): [number, number] {
+export function openOf(screen: Screen, { door, now, restoring = false, coming }: { door: Door; now: number; restoring?: boolean; coming?: Coming | null }): [number, number] {
   if (screen === 'wait3') return [0, waitDone(door.wait!, now) * .92];
-  const angle = restoring && screen === 'cloud' ? 54 : OPEN[screen] || 0; return [angle, angle ? 1 : 0];
+  const angle = (restoring && screen === 'cloud') || (screen === 'coming' && !coming?.is) ? 54 : OPEN[screen] || 0; return [angle, angle ? 1 : 0];
 }

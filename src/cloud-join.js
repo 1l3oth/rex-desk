@@ -31,9 +31,9 @@ const no = (code, message, status = 409) => Object.assign(new Error(message), { 
 const ask = async (client, sql, args = []) => (await withLimit(REQUEST_MS, () => client.execute({ sql, args }))).rows;
 
 // The new computer. account: place, key and computers of src/rexdesk-account.js. deskKey and desk: only on a computer that has the desk and just not the key of its copy.
-// step: ask (number, by: who shows it, others: who could, busy: somebody else asks right now), same (did you press yes there?), no, in, open (the copy is not locked), out (the sign-in ended).
+// step: ask (number, by: who shows it, others: who could, busy: somebody else asks right now), same (did you press yes there?), no, in, many (until: nobody is asked before), open (the copy is not locked), out (the sign-in ended).
 export class JoinAsk {
-  constructor({ account, clientFor, desk = '', deskKey = null }) { Object.assign(this, { account, clientFor, desk, deskKey }); this.own = desk; this.line = null; this.got = null; this.state = { step: 'ask', number: '', others: [] }; }
+  constructor({ account, clientFor, desk = '', deskKey = null, now = Date.now, tries = { at: [] } }) { Object.assign(this, { account, clientFor, desk, deskKey, now, tries }); this.own = desk; this.line = null; this.got = null; this.state = { step: 'ask', number: '', others: [] }; }
   say(state) { this.state = state; return state; }
   // One step further. The page asks for it every few seconds.
   look() { return this.looking ||= this.turn().catch(error => this.trouble(error)).finally(() => { this.looking = null; }); }
@@ -74,6 +74,8 @@ export class JoinAsk {
         return this.say({ step: 'ask', number: line.number ? spaced(line.number) : '', by: line.by || '', others: this.others });
       }
     }
+    // The other computers do not ask about a sixth one either.
+    const { tries } = this; tries.at = tries.at.filter(at => at > this.now() - JOIN_MS); if (tries.at.length >= JOIN_MOST) return this.say({ step: 'many', until: tries.at[0] + JOIN_MS });
     const put = await this.put(); return this.closed ? this.state : this.say({ step: 'ask', number: '', others: this.others, ...(put ? {} : { busy: true }) });
   }
   // One open line at a time. A line this sign-in left behind goes first.
@@ -83,7 +85,7 @@ export class JoinAsk {
     await withLimit(REQUEST_MS, () => this.client.batch([JOIN_TABLE, { sql: `DELETE FROM rex_join WHERE device=? OR NOT ${LIVE}`, args: [this.device] }], 'write'));
     if (this.closed) return false;
     const rows = await ask(this.client, `INSERT INTO rex_join(id,workspace,device,commitment,at) SELECT ?,?,?,?,${NOW} WHERE NOT EXISTS (SELECT 1 FROM rex_join WHERE workspace=? AND answer IS NULL AND ${LIVE}) RETURNING id`, [line.id, line.desk, line.device, commitmentOf(line), line.desk]);
-    if (!rows.length) return false; this.line = line; if (this.closed) await this.leave(); return true;
+    if (!rows.length) return false; this.line = line; this.tries.at.push(this.now()); if (this.closed) await this.leave(); return true;
   }
   async leave() { const { line, client } = this; this.line = null; if (line && client) await ask(client, 'DELETE FROM rex_join WHERE id=? RETURNING id', [line.id]).catch(() => {}); }
   // Did the person press yes over there? Only then anything is opened.

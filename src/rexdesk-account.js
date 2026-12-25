@@ -106,6 +106,8 @@ class CopyCalls {
     return devices.map(({ id, name, desk, node, key, proof, kind, what, place, since, usedAt, this: mine }) => ({ id, name, desk, node, key, proof, kind, what, place, since: Date.parse(since), at: Date.parse(usedAt), this: mine }));
   }
   async signOutDevice(id) { await this.ask('DELETE', `/v1/signing/devices/${encodeURIComponent(id)}`); }
+  // The copy online and its files, for good. Our server asks "Is it you?" first when it is locked.
+  async removeCopy() { await this.ask('DELETE', '/v1/sync/database'); }
 }
 export class DoorCalls extends CopyCalls {
   constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}) { super(); Object.assign(this, { token, fetcher, base }); }

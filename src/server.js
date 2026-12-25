@@ -127,10 +127,10 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { DoorCalls, accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { AccountDoor, DOOR_CALLS, refusal } from './account-door.js';
 import { READING, saidNo, Signing, SIGNING_CALLS } from './signing.js';
-import { JOIN_CALLS, JoinCalls } from './join-calls.js';
+import { DOOR_PROOF, JOIN_CALLS, JoinCalls } from './join-calls.js';
 import { LOCK_CALLS, LockCalls } from './lock-calls.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
@@ -314,6 +314,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const signing = new Signing({ accountOf, ...accountOptions, onWaiting: () => notify(), offered: () => featureFlags.values().second_step === true });
   const lockCalls = new LockCalls({ sessionOf: () => session, accounts, signOut: id => signing.run('signOut', { id }), look: () => signing.run('look', {}) });
   const joins = new JoinCalls({ foundOf: () => (accountFound?.workspace === 'locked' ? accountFound : null), sessionOf: () => session, options: accountOptions, ...(cloudClientFactory ? { clientFactory: cloudClientFactory } : {}), onAsk: () => notify() });
+  // Who may start with an empty desk from the door: a new computer, or one whose desk never arrived. Not a computer that has its desk.
+  const starter = () => (accountFound?.workspace === 'locked' ? accountFound.session : session?.store.cloud?.waiting?.is === 'key' ? session.store.cloud.account.saved : null);
+  const doorSigning = new Signing({ accountOf: starter, ...accountOptions });
   lockCalls.join = { asks: () => joins.asks(), answer: input => joins.answer(input), knock: () => joins.knock() };
   // "Is it you?" is answered at the computer only, so a phone is sent there and never shown the question.
   const accountNo = (response, error) => { const { status, body: told } = saidNo(error); return response.rexRemote && told.code === 'confirm_needed' ? json(response, 403, HERE_ONLY) : json(response, status, told); };
@@ -495,9 +498,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace });
   // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
+  let joiningFor = null;
   const joinAccount = () => {
     const opened = session, store = opened?.store, signedIn = opened?.account || store?.cloud?.account?.saved;
-    if (!requireAccount || !store || store.cloud.enabled || !signedIn?.token) return;
+    if (!requireAccount || !store || store.cloud.enabled || !signedIn?.token || joiningFor === opened) return;
+    joiningFor = opened;
     // Written only while the same desk is still open: a sign-out or a closed workspace ends it quietly.
     const note = value => { try { if (session === opened) store.put('meta', 'account-join', value); } catch { /* the desk closed meanwhile */ } };
     void (async () => {
@@ -512,8 +517,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         await store.cloud.connect({ url: database.url, authToken: database.authToken });
         note({ state: 'joined', at: new Date().toISOString() });
       } catch (error) { note(error.code === 'needs_plan' ? { state: 'no-plan', at: new Date().toISOString() } : { state: 'failed', error: String(error.message || error).slice(0, 300), at: new Date().toISOString() }); }
+      finally { if (joiningFor === opened) joiningFor = null; }
     })();
   };
+  lockCalls.reconnect = joinAccount;
   const survey = createSurvey({ store: () => session?.store, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', base: accountOptions.base || ACCOUNT_API, fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) });
   const sendSurvey = survey.send;
   let surveyStamp = 0;
@@ -548,6 +555,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (!me?.space?.paid || session !== opened || store.cloud.enabled) return false;
     store.event('', 'billing-paid', { plan: me.plan, granted: true }); joinAccount(); void featureFlags.refresh(); notify(); return true;
   })().finally(() => { planChecking = null; });
+  // After "Start with an empty desk" in front of a locked copy the new one gets its lock before anything else.
+  const lockFirst = () => Boolean(session?.store.get('meta', 'lock-first')) && !session.store.cloud?.lock && !['no-plan', 'other-desk'].includes(session.store.get('meta', 'account-join')?.state) && featureFlags.values().copy_lock !== false;
   // A desk that is still on its way from the cloud is not open yet, whoever is signed in.
   const waiting = () => session?.store.cloud?.waiting || null;
   async function handleAuth(request, response, url, peerSignedIn = false) {
@@ -589,8 +598,21 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const joinCall = url.pathname.startsWith('/api/auth/join/') ? url.pathname.slice(15) : '';
     if (joinCall) {
       if (response.rexRemote) return json(response, 403, HERE_ONLY);
-      if (!requireAccount || !(JOIN_CALLS.has(joinCall) || joinCall === 'open')) return json(response, 404, { error: 'Unknown sign-in action.' });
+      const erases = joinCall === 'empty' || DOOR_PROOF.has(joinCall);
+      if (!requireAccount || !(erases || JOIN_CALLS.has(joinCall) || joinCall === 'open')) return json(response, 404, { error: 'Unknown sign-in action.' });
       if (accountFound?.workspace !== 'locked' && !signedIn(request)) return json(response, 401, { error: 'Your sign-in ended. Sign in again.', code: 'signed_out' });
+      if (erases) {
+        try {
+          const account = starter(); if (!account?.token) throw Object.assign(new Error('Your sign-in ended. Sign in again.'), { code: 'signed_out', status: 409 });
+          if (joinCall !== 'empty') return json(response, 200, await doorSigning.run(joinCall, input));
+          // A copy that is not locked any more can be opened, so it stays.
+          const calls = new DoorCalls(account.token, accountOptions), there = await calls.place(); if (there.url && !there.locked) return json(response, 200, { step: 'open' });
+          await calls.removeCopy(); joins.drop();
+          // A desk that never arrived opens no more. It is put aside, so the new one takes its place.
+          const aside = !accountFound; if (aside) await closeSession({ forget: true });
+          accountFound = { session: account, database: null, workspace: 'new', lockFirst: true, aside }; return json(response, 200, accountView());
+        } catch (error) { const told = saidNo(error); return json(response, told.status, told.body); }
+      }
       if (joinCall !== 'open') { try { return json(response, 200, await joins.run(joinCall, input)); } catch (error) { const told = refusal(error); return json(response, told.status, told.body); } }
     }
     const gated = requireAccount && ['/api/auth/create', '/api/auth/login', '/api/auth/cloud'].includes(url.pathname);
@@ -608,7 +630,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       void accountDoor.opened().catch(error => console.error(`The finished sign-in could not be cleared: ${error.message}`));
       surveyCheck();
     };
-    if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase, { aside: input.aside === true })); linked(); joinAccount(); return respond(); }
+    if (url.pathname === '/api/auth/create') { const { lockFirst = false, aside = false } = accountFound || {}; await activate(accounts.create(input.email, input.passphrase, { aside: aside || input.aside === true })); if (lockFirst) { session.store.put('meta', 'lock-first', { at: new Date().toISOString() }); lockCalls.knows(session.id); } linked(); joinAccount(); return respond(); }
     if (joinCall) {
       const { got } = joins; if (!got) return json(response, 409, { error: 'Your sign-in ended. Sign in again.', code: 'signed_out' });
       const { session: account } = accountFound, { desk: id, deskKey, copyKey, recovery, url: place, authToken, expiresAt, no } = got;
@@ -877,7 +899,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting() }), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {

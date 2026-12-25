@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { browser as client } from './fake-cloud.js';
-import { MAIL_CODE } from './fake-door.js';
+import { MAIL_CODE, OWN_CODE } from './fake-door.js';
 import { LINA, newComputer, OWN } from './new-computer.js';
 import { deskAt, fill, lockIt, MARKER, pretendAccount } from './fake-account.js';
 import { KEY, until, WORKSPACE } from './locked-desk.js';
@@ -56,6 +56,30 @@ test('the account says locked, so a copy that looks open or has the lock of a pa
 test('who left, who was told no and who is signed out gets nothing any more', async t => {
   const at = await newComputer(t); await at.signIn(); const { asks } = await at.met(); await at.host.answer({ id: asks.id, yes: false }); assert.deepEqual(await at.join('look'), { step: 'no' }); assert.equal((await at.join('again')).step, 'out');
   const two = await newComputer(t); await two.signIn(); await two.join('key', { key: two.key }); await two.post('door/leave'); assert.equal((await two.join('open', { passphrase: OWN })).code, 'signed_out'); assert.equal((await two.join('look')).code, 'signed_out'); assert.equal(two.app.joins.got, null);
+});
+
+test('no computer and no key: the locked copy goes only after "Is it you?", and the new desk waits for its lock', async t => {
+  const at = await newComputer(t), { account, who } = at, old = account.row.url; await at.signIn(); at.server.sessions.forEach(one => { one.fresh = false; });
+  const refused = await at.post('join/empty'); assert.equal(refused.status, 403); assert.deepEqual([refused.body.code, refused.body.by], ['confirm_needed', ['email']]); assert.ok(account.dbs.has(old), 'nothing is deleted before the answer'); assert.equal((await at.auth()).account.workspace, 'locked');
+  assert.deepEqual(await at.join('confirmMail'), { email: LINA }); assert.equal((await at.join('confirm', { mail: '000000' })).code, 'wrong'); assert.ok(account.dbs.has(old)); assert.equal((await at.join('confirm', { mail: OWN_CODE })).ok, true);
+  who.down = true; assert.equal((await at.post('join/empty')).body.code, 'unreached'); who.down = false; assert.equal((await at.join('empty')).workspace, 'new'); assert.ok(!account.dbs.has(old)); assert.equal((await at.join('look')).code, 'signed_out', 'there is nothing to come into any more');
+  assert.equal((await at.post('create', { email: LINA, passphrase: OWN })).body.current.email, LINA); const { store } = at.app; assert.ok(!store.key.equals(KEY)); assert.notEqual(store.cloud.workspace, WORKSPACE);
+  await until(() => store.cloud.ready && store.cloud.offersLock(), 'the new copy is there'); assert.equal((await at.page('/api/state')).body.lockFirst, true); const call = (name, data = {}) => at.page(`/api/lock/${name}`, { method: 'POST', data });
+  const { body: look } = await call('setup'); assert.equal(look.ready, true, JSON.stringify(look)); assert.equal(look.computers.length >= 1, true); const { body: done } = await call('confirm', { typed: look.key.slice(-4) }); assert.equal(done.ok, true, JSON.stringify(done));
+  assert.equal((await at.page('/api/state')).body.lockFirst, undefined); await until(() => store.cloud.lock === 1 && !store.cloud.shut, 'the new copy is locked'); assert.equal(account.row.locked, true);
+  // Home PC still has the old desk, and nothing of it goes up or away.
+  account.later(200000); await at.home.tick(); assert.equal(at.home.store.get('task', 'local:1').title, `Task 1 ${MARKER}`); assert.equal(account.copy.prepare('SELECT count(*) AS n FROM rex_records WHERE workspace=?').get(WORKSPACE).n, 0);
+});
+
+test('the new desk was made while the cloud was away: the set-up finds its copy later, and the lock still comes first', async t => {
+  const at = await newComputer(t), { who } = at; await at.signIn(); assert.equal((await at.join('empty')).workspace, 'new'); who.down = true; assert.ok((await at.post('create', { email: LINA, passphrase: OWN })).body.current); const { store } = at.app;
+  await until(() => store.get('meta', 'account-join')?.state === 'failed', 'the first try has failed'); const setup = async () => (await at.page('/api/lock/setup', { method: 'POST', data: {} })).body;
+  assert.equal((await setup()).why, 'not_connected'); assert.equal((await at.page('/api/state')).body.lockFirst, true); who.down = false; let look; await until(async () => { look = await setup(); return look.ready; }, 'the copy is there'); assert.equal((await at.page('/api/state')).body.lockFirst, true); assert.ok(look.key);
+});
+
+test('a copy that is not locked any more is not deleted from the door, and a computer that has its desk cannot either', async t => {
+  const at = await newComputer(t); await at.signIn(); at.account.row.locked = false; const old = at.account.row.url; assert.deepEqual(await at.join('empty'), { step: 'open' }); assert.ok(at.account.dbs.has(old));
+  const two = await newComputer(t); await two.signIn(); await two.join('key', { key: two.key }); await two.join('open', { passphrase: OWN }); await two.arrived(); assert.equal((await two.post('join/empty')).body.code, 'signed_out'); assert.ok(two.account.dbs.has(two.account.row.url));
 });
 
 test('the desk that is open is only for its own window: not for another one, not for a phone', async t => {

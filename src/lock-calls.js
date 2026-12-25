@@ -8,7 +8,7 @@ const AWAY = 'The cloud does not answer. Try again in a moment.';
 
 export class LockCalls {
   // signOut ends one sign-in of the account; accounts knows the password of this computer.
-  constructor({ sessionOf, accounts, signOut, look = async () => ({}), now = Date.now }) { Object.assign(this, { sessionOf, accounts, signOut, look, now, known: null, wrong: 0, waitUntil: 0, join: null }); }
+  constructor({ sessionOf, accounts, signOut, look = async () => ({}), now = Date.now }) { Object.assign(this, { sessionOf, accounts, signOut, look, now, known: null, wrong: 0, waitUntil: 0, join: null, reconnect: () => {} }); }
   get cloud() { const cloud = this.sessionOf()?.store.cloud; if (!cloud) throw no('not_connected', AWAY); return cloud; }
   get switcher() { return this.cloud.switcher; }
   async run(name, input = {}) {
@@ -23,14 +23,18 @@ export class LockCalls {
     const { entry } = this.accounts.openEntry(this.accounts.find(id), String(passphrase ?? '')); if (entry.id !== id) throw no('wrong', 'That password is not right.', 400);
     this.known = { id, until: this.now() + KNOWN_MS }; return { ok: true };
   }
+  // Typed a moment ago, when the desk was made.
+  knows(id) { this.known = { id, until: this.now() + KNOWN_MS }; }
   hasPassword() { const { known } = this; if (!known || known.id !== this.sessionOf()?.id || known.until <= this.now()) throw no('password_needed', 'Type the password of this computer first.', 403); }
 
   // The set-up. The answer has a key only when every computer is ready.
-  async setup() { this.hasPassword(); return this.shown(await this.switcher.prepare()); }
+  // A new desk may still be without its cloud copy: then that is tried once more.
+  async setup() { this.hasPassword(); if (!this.cloud.enabled) this.reconnect(); return this.shown(await this.switcher.prepare()); }
   async drop() { this.switcher.forget(); return { ok: true }; }
   async confirm({ typed }) {
     const { ok, look, ...answer } = await this.switcher.confirm(typed);
     if (answer.why === 'confirm_needed') throw no('confirm_needed', 'Show once more that it is you.', 403, { by: answer.ways || answer.by || [] });
+    if (ok) this.sessionOf()?.store.delete('meta', 'lock-first');
     return { ok, ...answer, ...(look ? { look: await this.shown(look) } : {}) };
   }
   async shown({ ready, why, computers = [], old = [], twice = [], stray = [], desks = [], tables = [], key }) {

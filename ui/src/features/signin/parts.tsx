@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../lib/i18n';
+import { inFours } from '../../lib/lock';
 import { useRoom } from './room';
 
 // What the sign-in screens are made of: buttons, links, fields, the six boxes of a code, and rows to choose from.
@@ -19,7 +20,8 @@ export const brandOf = (way = '') => way === 'google' || way === 'github' ? BRAN
 export const Act = ({ children }: { children: ReactNode }) => <div className="signin-act">{children}</div>;
 export const Links = ({ children }: { children: ReactNode }) => <div className="signin-links">{children}</div>;
 export const Small = ({ children }: { children: ReactNode }) => <p className="signin-small">{children}</p>;
-export const Link = ({ id, onClick, children, disabled }: { id: string; onClick: () => void; children: ReactNode; disabled?: boolean }) => <button type="button" className="signin-link" data-do={id} onClick={onClick} disabled={disabled}>{children}</button>;
+// bad: what it does cannot be taken back.
+export const Link = ({ id, onClick, children, disabled, bad = false }: { id: string; onClick: () => void; children: ReactNode; disabled?: boolean; bad?: boolean }) => <button type="button" className={`signin-link${bad ? ' bad' : ''}`} data-do={id} onClick={onClick} disabled={disabled}>{children}</button>;
 // With onClick it acts by itself, without it sends the form it stands in.
 export const Button = ({ id, onClick, children, main = true, mark, disabled, provider }: { id?: string; onClick?: () => void; children: ReactNode; main?: boolean; mark?: ReactNode; disabled?: boolean; provider?: string }) =>
   <button type={onClick ? 'button' : 'submit'} className={`btn signin-btn${main ? ' primary' : ''}`} data-do={id} data-provider={provider} onClick={onClick} disabled={disabled}>{mark}{children}</button>;
@@ -34,6 +36,21 @@ export function Field({ label, name, type = 'text', value, complete, bad = '', f
     </div>
   );
 }
+// The recovery key, in fours on two lines as it stands on the paper. Enter sends it.
+export function KeyField({ bad = '', busy }: { bad?: string; busy: boolean }) {
+  const [typed, setTyped] = useState(''), id = useId(), field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (bad) field.current?.focus(); }, [bad]);
+  return (
+    <div className={`signin-field${bad ? ' bad' : ''}`}>
+      <label htmlFor={id}>{t('Recovery key')}</label>
+      <textarea ref={field} id={id} name="key" rows={2} value={typed} readOnly={busy} required autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={bad ? true : undefined} aria-describedby={bad ? `${id}-bad` : undefined}
+        onChange={event => { const { value, selectionStart } = event.target; setTyped(selectionStart === value.length ? inFours(value) : value); }}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+      {bad ? <em id={`${id}-bad`} role="alert">{bad}</em> : null}
+    </div>
+  );
+}
+export const Live = ({ children }: { children: ReactNode }) => <div className="signin-live" role="status"><i aria-hidden="true" />{children}</div>;
 export const NewPassword = ({ focus }: { focus: boolean }) => <><Field label={t('Password')} name="passphrase" type="password" complete="new-password" minLength={8} focus={focus} /><Field label={t('Type it again')} name="repeat" type="password" complete="new-password" minLength={8} /></>;
 export const Bad = ({ text }: { text: string }) => text ? <p className="signin-bad" role="alert">{text}</p> : null;
 export const Check = ({ name, children, checked, onChange }: { name: string; children: ReactNode; checked?: boolean; onChange?: (on: boolean) => void }) =>

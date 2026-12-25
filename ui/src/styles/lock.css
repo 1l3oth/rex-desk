@@ -1,4 +1,6 @@
 /* The lock of the cloud copy (features/settings/lock*.tsx), on the app's own rows, boxes and confirm box. The selectors are this long because .settings-pop and .dialog dress every field, button and paragraph themselves. */
+/* Before a new desk opens there is only this page, without the list of sections. */
+.lk-first .settings-pop { grid-template-columns: minmax(0, 1fr); width: min(780px, 96vw); }
 .settings-pop .lk-row > span:first-child { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .settings-pop .lk-row > .btn { flex: none; white-space: nowrap; }
 .settings-pop .lk-row .pl-meter { margin: 6px 0 4px; }

@@ -15,12 +15,12 @@ const LINES = {
 export type LineName = keyof typeof LINES;
 export const Line = ({ name, size = 20 }: { name: LineName; size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={LINES[name]} /></svg>;
 
-/** A page inside a Settings tab: the way back on top, a title, a line under it, then headings and boxes of rows. */
-export function Inner({ feature, back, onBack, title, lead, children }: { feature: string; back: string; onBack: () => void; title: string; lead?: ReactNode; children: ReactNode }) {
+/** A page inside a Settings tab: the way back on top (none where there is nothing to go back to), a title, a line under it, then headings and boxes of rows. */
+export function Inner({ feature, back, onBack, title, lead, children }: { feature: string; back?: string; onBack?: () => void; title: string; lead?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { head.current?.closest('[data-st-panel]')?.scrollTo({ top: 0 }); head.current?.focus({ preventScroll: true }); }, []);
   return <>
-    <button type="button" className="in-back" data-do="back" onClick={onBack}><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>{back}</button>
+    {back ? <button type="button" className="in-back" data-do="back" onClick={onBack}><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>{back}</button> : null}
     <h2 ref={head} className="in-title" tabIndex={-1} data-feature={feature}>{title}</h2>
     {lead ? <p className="in-lead">{lead}</p> : null}
     {children}

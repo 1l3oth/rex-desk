@@ -124,8 +124,16 @@ test('a thousand lines at once: five keys, no question, and quiet again after te
 });
 
 test('one line after the other: the sixth in ten minutes gets no key', async t => {
-  const at = await locked(t), host = at.answers(at.home), guest = at.asks(); for (let i = 0; i < 5; i++) { assert.ok(await met(guest, host), `try ${i + 1}`); await guest.leave(); await host.look(); }
+  // This one does not count its own tries.
+  const at = await locked(t), host = at.answers(at.home), guest = at.asks('Laptop', { tries: { get at() { return []; }, set at(_more) {} } }); for (let i = 0; i < 5; i++) { assert.ok(await met(guest, host), `try ${i + 1}`); await guest.leave(); await host.look(); }
   assert.equal(await met(guest, host), null); assert.equal(at.lines()[0].host_key, null); at.later(10 * 60000 + 1000); assert.ok(await met(guest, host));
+});
+
+test('six tries in ten minutes: the page says how long to wait instead of asking for nothing', async t => {
+  const { account, asks } = await locked(t); let time = Date.now(); const tries = { at: [] }, one = asks('Laptop', { now: () => time, tries }); await one.look();
+  for (let i = 0; i < 4; i++) { time += 1000; assert.equal((await one.again()).step, 'ask'); }
+  const { step, until } = await one.again(); assert.equal(step, 'many'); assert.equal(until, tries.at[0] + 10 * 60000); assert.equal(account.copy.prepare('SELECT count(*) AS n FROM rex_join').get().n, 0);
+  const next = asks('Laptop', { now: () => time, tries }); assert.equal((await next.look()).step, 'many', 'also after going away and coming back'); time = until + 1; assert.equal((await one.look()).step, 'ask');
 });
 
 test('two computers at home: one takes the line, the other one keeps still; after a restart the line makes room', async t => {

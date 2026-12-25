@@ -9,12 +9,12 @@ const AWAY = 'The cloud does not answer. Try again in a moment.';
 
 export class JoinCalls {
   // foundOf: the sign-in that stands at the door of a locked desk, or null. sessionOf: the desk that is open.
-  constructor({ foundOf, sessionOf, options = {}, clientFactory = createClient, onAsk = () => {} }) { Object.assign(this, { foundOf, sessionOf, options, clientFactory, onAsk, who: '', join: null, host: null, knocked: false }); }
+  constructor({ foundOf, sessionOf, options = {}, clientFactory = createClient, onAsk = () => {} }) { Object.assign(this, { foundOf, sessionOf, options, clientFactory, onAsk, who: '', join: null, host: null, knocked: false, tries: { at: [] } }); }
   // Who comes in: a new computer, or one of this desk that only lacks the key of its cloud copy.
   get comer() {
     const found = this.foundOf(), cloud = this.sessionOf()?.store.cloud;
-    if (found) return { id: `new ${found.session.token}`, make: () => new JoinAsk({ account: new DoorCalls(found.session.token, this.options), clientFor: ({ url, authToken }) => this.clientFactory({ url, authToken }) }) };
-    return cloud?.keyless ? { id: `desk ${cloud.workspace}`, cloud, make: () => new JoinAsk({ account: cloud.account, clientFor: at => cloud.clientFor(at), desk: cloud.workspace, deskKey: cloud.store.key }) } : null;
+    if (found) return { id: `new ${found.session.token}`, make: () => new JoinAsk({ account: new DoorCalls(found.session.token, this.options), clientFor: ({ url, authToken }) => this.clientFactory({ url, authToken }), tries: this.tries }) };
+    return cloud?.keyless ? { id: `desk ${cloud.workspace}`, cloud, make: () => new JoinAsk({ account: cloud.account, clientFor: at => cloud.clientFor(at), desk: cloud.workspace, deskKey: cloud.store.key, tries: this.tries }) } : null;
   }
   drop() { const { join } = this; this.join = null; this.who = ''; void join?.stop(); }
   // What was handed over to a new computer, until its desk is made. Null for anybody else than the one who asked.
@@ -47,3 +47,5 @@ export class JoinCalls {
   async answer(input) { if (!this.host) throw no('not_found', 'That request is over. Look at the number on the other computer again.', 404); return this.host.answer(input); }
 }
 export const JOIN_CALLS = new Set(['look', 'again', 'same', 'key', 'leave']);
+// "Is it you?" at the door, before the locked copy is deleted.
+export const DOOR_PROOF = new Set(['confirm', 'confirmMail', 'confirmBrowser', 'confirmWait', 'confirmStop']);
