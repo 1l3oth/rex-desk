@@ -41,7 +41,7 @@ export function deleteLocked(remote, table, where, args) {
 }
 
 // hint: the number in rex_workspaces, when it is to say something else than the locked entry.
-export function lockCopy(remote, store, { method = LOCK_METHOD, hint = method, guards = true } = {}) {
+export function lockCopy(remote, store, { method = LOCK_METHOD, hint = method, guards = true, recovery } = {}) {
   const workspace = store.cloud.workspace, key = cloudKey(copyKeyOf(store));
   remote.exec('BEGIN');
   for (const sql of COLUMNS) remote.exec(sql);
@@ -56,9 +56,10 @@ export function lockCopy(remote, store, { method = LOCK_METHOD, hint = method, g
     remote.prepare(`UPDATE ${table} SET value=? WHERE workspace=? AND ${name}=?`).run(sealEntry(key, table, workspace, row, row.value || ''), workspace, row[name]);
   for (const row of remote.prepare('SELECT kind,number,id FROM rex_numbers WHERE workspace=?').all(workspace)) remote.prepare('UPDATE rex_numbers SET id=? WHERE workspace=? AND kind=? AND number=?').run(nameUpThere(store, row.kind, row.id), workspace, row.kind, row.number);
   remote.prepare('DELETE FROM rex_presence WHERE workspace=?').run(workspace);
-  const v = store.stamp?.() || '0', mark = sealRecord(store, 'rex_records', { kind: LOCK_KIND, id: LOCK_ID, v }, JSON.stringify({ method, at: new Date().toISOString() }));
+  const v = store.stamp?.() || '0', mark = sealRecord(store, 'rex_records', { kind: LOCK_KIND, id: LOCK_ID, v }, JSON.stringify({ method, at: new Date().toISOString(), recovery }));
   remote.prepare('INSERT INTO rex_records(workspace,kind,id,value,v) VALUES(?,?,?,?,?)').run(workspace, LOCK_KIND, mark.id, mark.value, v);
   remote.prepare('UPDATE rex_workspaces SET lock=? WHERE workspace=?').run(hint, workspace);
+  if (recovery) remote.prepare('UPDATE rex_workspaces SET kdf=?,sealed_key=? WHERE workspace=?').run(JSON.stringify({ name: 'recovery-1', n: recovery.n }), recovery.lock, workspace);
   if (guards) for (const sql of GUARDS) remote.exec(sql);
   remote.exec('COMMIT');
 }

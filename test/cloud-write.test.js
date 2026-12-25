@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { Storage } from '../src/storage.js';
 import { cloudKey, idKey, openEntry, openRecord } from '../src/cloud-lock.js';
-import { COPY, deleteLocked, lockCopy, nameUpThere } from './locked-cloud.js';
-import { WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
+import { lockWithRecovery, newRecoveryKey, openWithRecovery, recoveryFromLine } from '../src/cloud-key.js';
+import { COPY, deleteLocked, lockCopy, nameUpThere, sealRecord } from './locked-cloud.js';
+import { KEY, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 const HOUR = 3600000, KINDS = ['specialist', 'task', 'pin', 'memnote', 'notice', 'config', 'room', 'roommsg', 'babysit', 'schedmsg', 'artifact', 'run'];
 const says = store => store.events('run-1').map(event => event.text).sort();
@@ -165,6 +166,26 @@ test('a desk that never saw a lock sends nothing into a copy that holds another,
   const before = at.all(), had = desk(one.store); at.sent.length = 0; one.cloud.clientFactory = at.clientFactory; await one.cloud.connect({ url: 'libsql://new.example.invalid', authToken }); await one.cloud.retry(); await one.cloud.flush(); await one.cloud.pullLatest(); assert.equal(await one.cloud.presence('Old', {}), null);
   assert.deepEqual([one.cloud.status().error, one.cloud.ready, one.cloud.lock], ['Your account has a new desk. This computer still has the old one, only here.', false, 0]); assert.deepEqual(desk(one.store), had);
   assert.equal(at.all(), before); one.store.put('task', 'local:zebra', { id: 'local:zebra', title: 'Zebra, later' }); await one.cloud.flush(); assert.equal(at.all(), before);
+});
+
+test('the lock of the recovery key: rubbish, an old one or nothing in its place is put right, and the right key opens it', async t => {
+  const make = n => { const key = newRecoveryKey(); return { key, at: '2027-01-01T00:00:00.000Z', ...lockWithRecovery(key, { desk: WORKSPACE, n, deskKey: KEY, copyKey: COPY }) }; }, first = make(1), second = make(2), said = ({ n, at, lock }) => ({ n, at, lock });
+  const { at, a, b, source, reopen } = await lockedDesk(t, { second: true, options: { recovery: said(first) } }), { remote } = at, told = [], line = () => remote.prepare('SELECT * FROM rex_workspaces').all(), marked = () => remote.prepare("SELECT * FROM rex_records WHERE kind='cloud-lock'").get();
+  const start = async one => { const back = await reopen(one); back.cloud.onRepaired = text => told.push(text); await back.cloud.retry(); return back; }, again = async one => { one.cloud.markAt = 0; await one.cloud.retry(); }, opens = made => { const [row] = line(); return openWithRecovery(made.key, WORKSPACE, recoveryFromLine(row.kdf, row.sealed_key)); };
+  const one = await start(b), good = line(); assert.deepEqual([one.cloud.lockHere.recovery, told], [said(first), []]); at.sent.length = 0; await again(one); assert.equal(at.sent.filter(sql => !/^SELECT/.test(sql)).length, 0, 'nothing is written while all is right');
+  const damage = { rubbish: "UPDATE rex_workspaces SET kdf='{}',sealed_key='rubbish'", 'the lock of a password': `UPDATE rex_workspaces SET kdf='{"name":"scrypt"}',sealed_key='y'`, nothing: 'DELETE FROM rex_workspaces', 'the number gone': 'UPDATE rex_workspaces SET lock=NULL' };
+  for (const [what, sql] of Object.entries(damage)) { told.length = 0; one.store.delete('meta', 'cloud-key-told'); remote.exec(sql); await again(one); const [row] = line(); assert.deepEqual([row.kdf, row.sealed_key, row.lock, row.name, line().length], [good[0].kdf, good[0].sealed_key, 1, good[0].name, 1], what); assert.deepEqual(opens(first), { deskKey: KEY, copyKey: COPY }, what); assert.deepEqual(told, what === 'the number gone' ? [] : ['Your recovery key was damaged in the cloud. This computer repaired it.'], what); }
+  told.length = 0; one.store.put('meta', 'cloud-key-told', { at: Date.now() }); remote.exec(damage.rubbish); await again(one); assert.deepEqual([told, line()[0].sealed_key], [[], first.lock], 'said once, repaired every time');
+  // A new recovery key was made on another computer, and then the older state of both is put back.
+  const old = marked(), v = source.stamp(), next = sealRecord(source, 'rex_records', { kind: 'cloud-lock', id: 'main', v }, JSON.stringify({ method: 1, at: 'x', recovery: said(second) }));
+  remote.prepare("UPDATE rex_records SET value=?,v=? WHERE kind='cloud-lock'").run(next.value, v); await again(one); assert.deepEqual([one.cloud.lockHere.recovery.n, line()[0].sealed_key], [2, second.lock]);
+  remote.prepare("UPDATE rex_records SET value=?,v=? WHERE kind='cloud-lock'").run(old.value, old.v); remote.prepare('UPDATE rex_workspaces SET kdf=?,sealed_key=?').run(good[0].kdf, first.lock); await again(one);
+  assert.deepEqual([one.cloud.lockHere.recovery.n, one.cloud.ready, line()[0].sealed_key, opens(first), opens(second)], [2, true, second.lock, null, { deskKey: KEY, copyKey: COPY }]);
+  const two = await start(a); assert.deepEqual([two.cloud.lockHere.recovery, two.cloud.ready], [said(second), true], 'a computer that never saw the new one learns it from the entry');
+  // Another computer makes a new one in the moment between looking and repairing: that one stays.
+  const third = make(3), late = source.stamp(), newest = sealRecord(source, 'rex_records', { kind: 'cloud-lock', id: 'main', v: late }, JSON.stringify({ method: 1, at: 'x', recovery: said(third) })), look = one.cloud.lockUpThere.bind(one.cloud);
+  one.cloud.lockUpThere = async () => { const found = await look(); remote.prepare("UPDATE rex_records SET value=?,v=? WHERE kind='cloud-lock'").run(newest.value, late); remote.prepare('UPDATE rex_workspaces SET kdf=?,sealed_key=?').run(JSON.stringify({ name: 'recovery-1', n: 3 }), third.lock); return found; };
+  await again(one); assert.equal(line()[0].sealed_key, third.lock); one.cloud.lockUpThere = look; await again(one); assert.deepEqual([one.cloud.lockHere.recovery.n, line()[0].sealed_key], [3, third.lock]);
 });
 
 test('how many rows a change costs in a locked copy', async t => {

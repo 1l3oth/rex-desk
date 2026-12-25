@@ -11,7 +11,8 @@ import { FileBackup, projectFiles } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, markOf, requestLimit } from './upload-queue.js';
 import { DROP_RECORD, LockedWriter, SHARED_UP, headOf, open } from './cloud-statements.js';
-import { BEING_LOCKED, LOCK_ID, LOCK_KIND, LOCK_METHOD, UPDATE_FIRST, cloudId, cloudKey, idKey, isBytes, openEntry, openRecord, refusedAsOpen, sealEntry } from './cloud-lock.js';
+import { BEING_LOCKED, LOCK_ID, LOCK_KIND, LOCK_METHOD, UPDATE_FIRST, cloudId, cloudKey, idKey, isBytes, openEntry, openRecord, refusedAsOpen, sealEntry, sealRecord } from './cloud-lock.js';
+import { recoveryAsLine } from './cloud-key.js';
 export { FULL };
 const CLOSE_MS = 5000, SPACE_MS = 30 * 60000, MARK_MS = 10 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000;
 import { development } from './folders.js';
@@ -26,6 +27,7 @@ export const scanned = (rows, read, sure = null) => { const last = read.length ?
 class LockMet extends Error { constructor(found = null) { super(UPDATE_FIRST); this.found = found; } }
 // Written by a clock that is wrong by more than a day: it holds back nothing that is written after it.
 const farAhead = v => String(v) > (Date.now() + 86400000).toString(36).padStart(9, '0');
+const isRecovery = one => Number.isSafeInteger(one?.n) && one.n > 0 && typeof one.lock === 'string' && one.lock !== '';
 const LOCKED_LINE = `${UPDATE_FIRST}. Your changes wait on this computer until then.`;
 const UNMARKED_LINE = 'Your cloud copy does not show its lock any more. Nothing is sent, and your changes wait on this computer.';
 const OTHER_DESK_LINE = 'Your account has a new desk. This computer still has the old one, only here.';
@@ -151,8 +153,27 @@ export class TursoSync {
     }
     if (!keys && (bytes || this.lock)) return { stop: KEY_LINE };
     const proven = said === LOCK_METHOD && this.lock <= LOCK_METHOD; method = Math.max(method, this.lock);
-    if (method) return { method, proven, ...(method === LOCK_METHOD ? {} : { stop: LOCKED_LINE }) };
+    if (method) return { method, proven, ...(proven ? { mark: { v: String(mark.v), value: readValue(opened.value).value } } : {}), ...(method === LOCK_METHOD ? {} : { stop: LOCKED_LINE }) };
     return bytes ? { stop: KEY_LINE } : {};
+  }
+  // The lock of the recovery key stands in the entry that says the copy is locked, with a number. The highest one a computer has seen counts:
+  // an older one is put right, and so is the line of the desk, where a new computer looks for it.
+  async keepRecovery({ v, value }) {
+    const known = this.lockHere?.recovery, there = isRecovery(value.recovery) ? value.recovery : null, place = [this.workspace, LOCK_KIND, this.nameUpThere(LOCK_KIND, LOCK_ID)]; let right = there, at = v;
+    if (known && !(there?.n >= known.n)) {
+      right = known; at = this.store.stamp();
+      const entry = sealRecord(this.lockKeys, 'rex_records', this.workspace, { kind: LOCK_KIND, id: LOCK_ID, v: at }, JSON.stringify({ ...value, recovery: known }));
+      if (!(await this.client.execute({ sql: 'UPDATE rex_records SET value=?,v=? WHERE workspace=? AND kind=? AND id=? AND v=? RETURNING v', args: [entry, at, ...place, v] })).rows.length) return;
+    } else if (there && (there.n !== known?.n || there.lock !== known.lock)) this.noteLock({ recovery: { n: there.n, at: there.at, lock: there.lock } });
+    if (!right) return;
+    const line = recoveryAsLine(right), [row] = (await this.client.execute({ sql: 'SELECT kdf,sealed_key,lock FROM rex_workspaces WHERE workspace=?', args: [this.workspace] })).rows, same = row?.kdf === line.kdf && row.sealed_key === line.sealedKey;
+    if (same && Number(row.lock) === LOCK_METHOD) return;
+    // Only while the entry is the one that was read: a new recovery key changes both at once.
+    const put = await this.client.execute({ sql: `INSERT INTO rex_workspaces(workspace,name,kdf,sealed_key,updated_at,lock) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM rex_records WHERE workspace=? AND kind=? AND id=? AND v=?)
+      ON CONFLICT(workspace) DO UPDATE SET kdf=excluded.kdf,sealed_key=excluded.sealed_key,updated_at=excluded.updated_at,lock=excluded.lock WHERE kdf<>excluded.kdf OR sealed_key<>excluded.sealed_key OR lock IS NOT excluded.lock RETURNING workspace`,
+    args: [this.workspace, this.store.auth?.name || '', line.kdf, line.sealedKey, new Date().toISOString(), LOCK_METHOD, ...place, at] });
+    if (same || !put.rows.length || Date.now() - (this.store.get('meta', 'cloud-key-told')?.at || 0) < 24 * 3600000) return;
+    this.store.put('meta', 'cloud-key-told', { at: Date.now() }); this.onRepaired?.('Your recovery key was damaged in the cloud. This computer repaired it.');
   }
   // Null while this computer does not have the copy key.
   get lockKeys() { if (!this.keysHere) { const { copyKey } = this; if (copyKey) this.keysHere = { entry: cloudKey(copyKey), id: idKey(copyKey) }; } return this.keysHere || null; }
@@ -208,6 +229,8 @@ export class TursoSync {
         writeFileSync(this.marker, JSON.stringify({ url: this.connection.url, workspace: this.workspace }), { mode: 0o600 });
         const back = this.restoring; this.restoring = false; if (back) void this.files.restoreMissing().then(result => { this.files.lastRestored = result.restored; if (result.restored) this.notify(); }, problem => { this.files.error = String(problem.message || problem); }).finally(() => { void this.files.run(); });
         this.lastSyncedAt = new Date().toISOString();
+        if (found.mark) await this.keepRecovery(found.mark).catch(problem => this.queue.log(`${new Date().toISOString()} Cloud copy: the lock of the recovery key could not be looked after: ${this.redact(String(problem.message || problem))}`));
+        if (this.closed) return true;
         if (!this.shut) { this.ready = true; this.error = this.lockedLine(); await this.flush(); if (!this.closed && !back) void this.files.run(); return true; }
       }
       this.ready = !found.stop; this.state = 'error'; this.error = found.stop || this.lockedLine(); this.notify();
