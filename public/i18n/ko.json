@@ -4086,7 +4086,9 @@
  "signed in since {0}": "{0}부터 로그인됨",
  "Last seen {0}": "마지막 사용: {0}",
  "Type the password of this computer to go on.": "계속하려면 이 컴퓨터의 비밀번호를 입력하세요.",
- "Your new desk gets its own lock and a new recovery key before anything is in it. The old key opens nothing any more, throw it away.": "새 데스크에 무언가 담기기 전에 잠금과 새 복구 키를 먼저 만들어요. 예전 키로는 이제 아무것도 열 수 없으니 버리세요.",
+ "Your new desk needs its own key": "새 데스크에는 새 키가 필요해요",
+ "You started fresh, so your old recovery key opens nothing any more. Save the new one, then your desk opens.": "새로 시작했기 때문에 예전 복구 키로는 이제 아무것도 열 수 없어요. 새 키를 저장하면 데스크가 열려요.",
+ "What does the lock cover?": "잠금은 무엇을 지키나요?",
  "Making your new cloud copy…": "새 클라우드 사본을 만드는 중…",
  "Use my recovery key": "내 복구 키 사용",
  "Your other computer shows this same number: press “Let it in” there.": "다른 컴퓨터에 같은 번호가 보여요. 거기서 “들여보내기”를 누르세요.",
@@ -4133,5 +4135,5 @@
  "The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.": "클라우드가 아직 응답하지 않아요. Rex Desk가 알아서 계속하고, 새 키를 쓸 수 있게 되면 알려 드려요. 그때까지 두 키를 모두 보관하세요.",
  "It was done already, so your cloud copy stays locked. Keep the key you saved.": "이미 끝나서 클라우드 사본은 잠긴 상태로 유지돼요. 저장한 키를 계속 보관하세요.",
  "It was done already, so your cloud copy stays locked.": "이미 끝나서 클라우드 사본은 잠긴 상태로 유지돼요.",
- "Did you lock your cloud copy? Then do not go on, look at your other computer first.": "클라우드 사본을 잠그셨나요? 그렇다면 계속하지 말고 먼저 다른 컴퓨터를 확인하세요."
+ "Did you lock your cloud copy? Then cancel this sign-in and open Rex Desk on your other computer first.": "클라우드 사본을 잠그셨나요? 그렇다면 로그인을 취소하고 먼저 다른 컴퓨터에서 Rex Desk를 여세요."
 }

@@ -317,7 +317,7 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/lock-calls.test.js`, `test/lock-page-browser.test.js`.
 
 ### The lock before a new desk opens (`lock-first`)
-- **Words on screen:** "Lock your cloud copy", "Your new desk gets its own lock and a new recovery key before anything is in it.", "I saved my key". After "Start with an empty desk" at the sign-in.
+- **Words on screen:** "Your new desk needs its own key", "You started fresh, so your old recovery key opens nothing any more.", "I saved my key", "What does the lock cover?". After "Start with an empty desk" at the sign-in.
 - **UI:** `ui/src/features/settings/lock-first.tsx`, around `ui/src/features/settings/lock-setup.tsx`; shown by `ui/src/routes/__root.tsx`.
 - **Server:** `lockFirst` in `/api/state` (`src/server.js`), `src/lock-calls.js`.
 - **Tests:** `test/signin-locked.test.js`, `test/join-calls.test.js`.

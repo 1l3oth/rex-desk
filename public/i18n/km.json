@@ -4086,7 +4086,9 @@
  "signed in since {0}": "បានចូលតាំងពី {0}",
  "Last seen {0}": "ឃើញចុងក្រោយ {0}",
  "Type the password of this computer to go on.": "វាយពាក្យសម្ងាត់របស់កុំព្យូទ័រនេះ ដើម្បីបន្ត។",
- "Your new desk gets its own lock and a new recovery key before anything is in it. The old key opens nothing any more, throw it away.": "Desk ថ្មីរបស់អ្នកទទួលបានសោផ្ទាល់ខ្លួន និងសោសង្គ្រោះថ្មី មុនពេលមានអ្វីនៅក្នុងវា។ សោចាស់លែងបើកអ្វីបានទៀតហើយ សូមបោះវាចោល។",
+ "Your new desk needs its own key": "Desk ថ្មីរបស់អ្នកត្រូវការសោផ្ទាល់ខ្លួន",
+ "You started fresh, so your old recovery key opens nothing any more. Save the new one, then your desk opens.": "អ្នកបានចាប់ផ្តើមថ្មី ដូច្នេះសោសង្គ្រោះចាស់របស់អ្នកលែងបើកអ្វីបានទៀតហើយ។ រក្សាទុកសោថ្មី បន្ទាប់មក Desk របស់អ្នកនឹងបើក។",
+ "What does the lock cover?": "តើសោការពារអ្វីខ្លះ?",
  "Making your new cloud copy…": "កំពុងបង្កើតច្បាប់ចម្លងថ្មីលើពពក…",
  "Use my recovery key": "ប្រើសោសង្គ្រោះរបស់ខ្ញុំ",
  "Your other computer shows this same number: press “Let it in” there.": "កុំព្យូទ័រផ្សេងរបស់អ្នកបង្ហាញលេខដូចគ្នានេះ៖ ចុច «ឱ្យចូល» នៅទីនោះ។",
@@ -4133,5 +4135,5 @@
  "The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.": "ពពកមិនទាន់ឆ្លើយទេ។ Rex Desk បន្តដោយខ្លួនឯង ហើយប្រាប់អ្នកពេលសោថ្មីប្រើបាន។ រក្សាទុកសោទាំងពីររហូតដល់ពេលនោះ។",
  "It was done already, so your cloud copy stays locked. Keep the key you saved.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។ រក្សាទុកសោដែលអ្នកបានរក្សាទុក។",
  "It was done already, so your cloud copy stays locked.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។",
- "Did you lock your cloud copy? Then do not go on, look at your other computer first.": "តើអ្នកបានចាក់សោច្បាប់ចម្លងលើ cloud របស់អ្នកទេ? បើបានចាក់ សូមកុំបន្ត សូមមើលកុំព្យូទ័រផ្សេងរបស់អ្នកជាមុនសិន។"
+ "Did you lock your cloud copy? Then cancel this sign-in and open Rex Desk on your other computer first.": "តើអ្នកបានចាក់សោច្បាប់ចម្លងលើ cloud របស់អ្នកទេ? បើបានចាក់ សូមបោះបង់ការចូលនេះ ហើយបើក Rex Desk លើកុំព្យូទ័រផ្សេងរបស់អ្នកជាមុនសិន។"
 }

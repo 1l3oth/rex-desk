@@ -10,7 +10,7 @@ export default function LockFirst() {
   const st = useMemo(() => ({ go: () => {}, close: () => {}, open: () => {} }) as unknown as St, []);
   return (
     <div className="dialog-back settings lk-first" role="presentation">
-      <form data-feature="lock-first" className="settings-pop st-open" role="dialog" aria-modal="true" aria-label={t('Lock your cloud copy')} onSubmit={event => event.preventDefault()}>
+      <form data-feature="lock-first" className="settings-pop st-open" role="dialog" aria-modal="true" aria-label={t('Your new desk needs its own key')} onSubmit={event => event.preventDefault()}>
         <div className="st-body"><div className="st-panel" data-st-panel><StContext.Provider value={st}><LockSetup first /></StContext.Provider></div></div>
       </form>
     </div>

@@ -83,7 +83,7 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
   const names = nameList([...new Set((look?.computers || []).map(one => one.name).filter(Boolean))]);
   const saved = run(async () => {
     setNote('');
-    const answer = await lastFour({ title: t('Do you have your key?'), more: t('Look at your paper or file and type its last 4 letters and numbers.'), stay: again ? t('After this, your old key stops working. Throw it away.') : `${t`After this, only ${names} can open it.`} ${stays()}`, yes: again ? t('Make a new copy') : t('Lock my copy'),
+    const answer = await lastFour({ title: t('Do you have your key?'), more: t('Look at your paper or file and type its last 4 letters and numbers.'), stay: again ? t('After this, your old key stops working. Throw it away.') : first ? t`After this, only ${names} can open it.` : `${t`After this, only ${names} can open it.`} ${stays()}`, yes: again ? t('Make a new copy') : first ? t('Open my desk') : t('Lock my copy'),
       press: typed => proven(() => lock<Done>('confirm', { typed }), why()) });
     if (!answer || (first && answer.why === 'left')) { show(); return; }
     if (answer.ok) done.current = true;
@@ -93,19 +93,21 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
     if (first) await load(); else leave();
     await refresh();
   });
-  const act = { busy, run, again: load };
+  const act = { busy, run, again: load }, others = (look?.computers.length || 0) > 1;
+  const who = key && !again && (!first || others) ? <><h3>{t('Who can open it afterwards')}</h3><Group>{look!.computers.map(one => <MachineRow key={one.id} here={one.this} name={one.name} text={lineOf(one)} />)}</Group>
+    {others ? <p><Linked text={t`One of them is not yours? Sign it out in ${LINK}Devices${LINK} first.`} to={{ section: 'devices' }} /></p> : null}</> : null;
   return (
-    <Inner feature="lock" back={first ? undefined : t('Account and backup')} onBack={leave} title={again ? t('Make a new cloud copy') : t('Lock your cloud copy')} lead={first ? t('Your new desk gets its own lock and a new recovery key before anything is in it. The old key opens nothing any more, throw it away.') : again ? t('Save your new recovery key first. Then the new copy is made.') : t('Your files, saved passwords and AI keys are locked already. This locks your chats, tasks and notes too.')}>
-      {again ? null : <Covers />}
+    <Inner feature="lock" back={first ? undefined : t('Account and backup')} onBack={leave} title={first ? t('Your new desk needs its own key') : again ? t('Make a new cloud copy') : t('Lock your cloud copy')} lead={first ? t('You started fresh, so your old recovery key opens nothing any more. Save the new one, then your desk opens.') : again ? t('Save your new recovery key first. Then the new copy is made.') : t('Your files, saved passwords and AI keys are locked already. This locks your chats, tasks and notes too.')}>
+      {again || first ? null : <Covers />}
       {note ? <p className="lk-ink" role="status">{note}</p> : null}
       {bad ? <p className="lk-ink" role="alert">{bad}</p> : null}
       {coming ? <p role="status">{t('Making your new cloud copy…')}</p> : null}
       {look && !look.ready && !coming ? <InTheWay look={look} {...act} /> : null}
       {!look && !bad ? <p role="status">{t('Looking at your computers…')}</p> : null}
-      {key && !again ? <><h3>{t('Who can open it afterwards')}</h3><Group>{look!.computers.map(one => <MachineRow key={one.id} here={one.this} name={one.name} text={lineOf(one)} />)}</Group>
-        {look!.computers.length > 1 ? <p><Linked text={t`One of them is not yours? Sign it out in ${LINK}Devices${LINK} first.`} to={{ section: 'devices' }} /></p> : null}</> : null}
+      {first ? null : who}
       {key ? <><h3>{t('Your recovery key')}</h3><p className="lk-ink">{t('Lose all your computers and this key, and the copy is gone for good. Keep it on paper or on another device, not just here.')}</p><KeyBox value={key} at={box} />
-        <Foot>{again ? null : <p className="lk-last">{stays()}</p>}<button type="button" className="btn primary" data-do={seen ? 'saved' : 'show'} aria-disabled={busy || undefined} onClick={seen ? saved : show}>{seen ? t('I saved my key') : t('Show my key')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</Foot></>
+        {first ? <>{who}<details className="lk-more"><summary>{t('What does the lock cover?')}</summary><Covers /></details></> : null}
+        <Foot>{again || first ? null : <p className="lk-last">{stays()}</p>}<button type="button" className="btn primary" data-do={seen ? 'saved' : 'show'} aria-disabled={busy || undefined} onClick={seen ? saved : show}>{seen ? t('I saved my key') : t('Show my key')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</Foot></>
         : <div className="lk-end"><button type="button" className="btn primary" data-do="go-on" aria-disabled={!(bad || stale) || busy || undefined} onClick={() => { if (bad || stale) run(load)(); }}>{bad ? t('Try again') : t('Continue')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</div>}
     </Inner>
   );
