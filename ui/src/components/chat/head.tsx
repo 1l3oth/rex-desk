@@ -17,7 +17,7 @@ import './head.css';
 /** A row with `node` draws that instead of a button (the see-through slider). */
 export type MenuItem = { id: string; label: string; icon: React.ReactNode; /** Its tooltip. */ hint?: string; on?: boolean; run: () => void; node?: React.ReactNode };
 export type MenuGroup = { title: string; items: MenuItem[] };
-const WEB = 'https://web.rexdesk.app';
+const WEB = 'https://app.rexdesk.dev';
 
 const svg = (body: React.ReactNode, width = 2) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{body}</svg>;
 export const ICONS = {

@@ -46,7 +46,7 @@ Never change or delete a test to make it pass. Change it only when the behavior 
 
 ## Phone relay, end to end
 
-Unit tests cover frames and pairing. The full path needs the live relay: start the desk, sign in, open `web.rexdesk.app` at phone size with the same account, and check that the desk opens and a reply arrives. If you make a test account, remove it and its plan afterwards.
+Unit tests cover frames and pairing. The full path needs the live relay: start the desk, sign in, open `app.rexdesk.dev` at phone size with the same account, and check that the desk opens and a reply arrives. If you make a test account, remove it and its plan afterwards.
 
 ## The installed app, on GitHub's machines
 

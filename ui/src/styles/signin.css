@@ -1,0 +1,48 @@
+/* The frame of every sign-in screen: background, where the column stands, the logo and the language. With features/signin/frame.tsx this is the one place a new look changes. */
+.signin-body{min-height:100dvh}.signin-body::before{display:none}
+.signin-body .btn.primary{background:var(--accent);border:1px solid var(--accent);box-shadow:none;isolation:auto}.signin-body .btn.primary::after{display:none}
+.signin-body .btn.primary:hover:enabled{transform:none;box-shadow:none;filter:none;background:color-mix(in srgb,var(--accent) 90%,var(--ink))}.signin-body .btn.primary:active:enabled{transform:none}
+.signin{--signin-width:372px;--signin-mark:80px;min-height:100dvh;display:grid;grid-template-rows:1fr auto;justify-items:center;padding:64px 24px 20px}
+/* layout: one short question at a time and nothing beside it to compare, as in the drawing */
+.signin-col{width:min(var(--signin-width),100%);min-width:0;align-self:center;display:flex;flex-direction:column;align-items:center;text-align:center}
+.signin-mark{position:relative;flex:none;width:var(--signin-mark);height:var(--signin-mark);margin-bottom:24px}.signin-mark img{display:block;width:100%;height:100%}
+.signin-mark b{position:absolute;left:53%;top:53%;width:22%;height:22%;display:grid;place-items:center;border-radius:4px;background:var(--accent-ink);color:var(--accent);font-size:14px;line-height:1}
+.signin-lang{margin-top:32px}.signin-lang .lang-pick{min-height:40px}
+/* A phone's keyboard leaves half the screen: the logo gets small so the field and its button stay in sight. */
+@media (max-width:600px) and (max-height:560px){.signin{--signin-mark:48px;padding-top:20px}.signin-mark{margin-bottom:12px}}
+
+/* What stands in the frame: words, fields, buttons, the six boxes of a code, rows to choose from. */
+.signin-col h1{margin:0;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}.signin-col h1:focus:not(:focus-visible){outline:0}
+.signin-col h1:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+.signin-col :is(p,form,.signin-ways,.signin-rows){width:100%}.signin-col p{margin:8px 0 0;overflow-wrap:anywhere;text-wrap:balance}
+.signin-text,.signin-who,.signin-small,.signin-or{color:var(--muted);font-size:15px}.signin-text b{color:var(--ink);font-weight:600}.signin-col .signin-small{margin-top:20px;font-size:14px}.signin-or{padding-top:32px;font-size:14px}
+.signin-col .signin-note{margin-top:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px}
+.signin-col .signin-bad{margin-top:14px;color:var(--bad);font-size:14px}
+.signin-field{margin-top:20px;text-align:start}.signin-field label{display:block;margin-bottom:6px;font-size:14px;font-weight:600}
+.signin-field input{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--signin-edge);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-size:16px}
+.signin{--signin-edge:color-mix(in srgb,var(--ink) 48%,var(--bg))}
+.signin-field input:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}.signin-field.bad input{border-color:var(--bad)}
+.signin-field em{display:block;margin-top:6px;color:var(--bad);font-size:14px;font-style:normal}
+.signin-act{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}
+.signin-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:10px;font-size:15px;font-weight:600;line-height:1.35}
+.signin-btn:not(.primary){border-color:var(--signin-edge);background:transparent;font-weight:500}.signin-btn:not(.primary):hover:enabled{background:var(--raised)}
+.signin-btn:disabled,.signin-link:disabled,.signin-row:disabled{opacity:.6;cursor:default}
+.signin :is(.signin-btn,.signin-link,.signin-row,.signin-tab):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.signin-chip{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--signin-paper)}.signin{--signin-paper:#fff}
+.signin-ways{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+.signin-links{display:flex;flex-wrap:wrap;justify-content:center;gap:0 20px;margin-top:12px}
+.signin-link{min-height:44px;padding:0 2px;border:0;border-radius:8px;background:none;color:var(--accent);font:inherit;font-size:15px;font-weight:500;cursor:pointer}.signin-link:hover:enabled{text-decoration:underline}
+.signin-check{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;margin-top:10px;font-size:15px;cursor:pointer}.signin-check input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--accent)}
+/* The one real field lies over the boxes, so a tap, a paste and the code from the mail all land in it. */
+.signin-code{position:relative;display:flex;justify-content:center;gap:8px;width:min(372px,calc(100vw - 48px));margin-top:24px}
+.signin-code input{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;color:transparent;caret-color:transparent;font-size:16px;opacity:.01;cursor:text}
+.signin-code span{flex:1;max-width:52px;height:56px;display:grid;place-items:center;border:1px solid var(--signin-edge);border-radius:12px;background:var(--panel);font-size:24px;font-weight:500;font-variant-numeric:tabular-nums}
+.signin-code .on{border-color:var(--accent);outline:1px solid var(--accent)}.signin-code.bad span:not(.on){border-color:var(--bad)}
+.signin-rows{margin-top:20px;display:grid}.signin-row{display:flex;align-items:center;gap:14px;min-height:64px;padding:12px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.signin-row:last-child{border-bottom:0}.signin-row span{flex:1;min-width:0;overflow-wrap:anywhere}.signin-row :is(b,small){display:block}.signin-row b{font-weight:600}.signin-row small{color:var(--muted);font-size:14px}.signin-row svg{flex:none;color:var(--muted)}.signin-row:hover:enabled b{color:var(--accent)}
+.signin-num{margin-top:24px;font-size:48px;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums}
+.signin-live,.signin-wait{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:20px;font-weight:600}.signin-wait{font-size:18px;font-variant-numeric:tabular-nums}.signin-wait svg{flex:none;color:var(--accent)}
+.signin-live i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--accent)}
+.signin-line{display:block;width:min(372px,calc(100vw - 48px));height:8px;margin-top:24px;accent-color:var(--accent)}
+.signin-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:16px}.signin-tab{min-height:44px;padding:8px 14px;border:0;border-radius:10px;background:none;color:var(--muted);font:inherit;cursor:pointer}.signin-tab[aria-selected=true]{background:var(--raised);color:var(--ink);font-weight:600}
+:is(html:lang(km),html:lang(ko)) .signin-col h1{letter-spacing:0;line-height:1.45}html:lang(ko) .signin :is(h1,p,label,b,small){word-break:keep-all}

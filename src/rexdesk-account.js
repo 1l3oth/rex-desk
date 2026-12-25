@@ -50,7 +50,7 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
-      const url = `${base}/desktop/start?${new URLSearchParams({ port: String(server.address().port), state, challenge, ...(['google', 'github'].includes(provider) ? { provider } : {}) })}`;
+      const url = `${base}/desktop/start?${new URLSearchParams({ port: String(server.address().port), state, challenge, ...(['google', 'github', 'passkey'].includes(provider) ? { provider } : {}) })}`;
       resolve({ url, provider, session: result, cancel: () => { fail(new Error('The Rex Desk sign-in was cancelled.')); } });
     });
   });

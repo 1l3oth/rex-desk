@@ -89,14 +89,14 @@ test('when only Rex Desk cannot connect, the sign-in never says the person is of
         await fetch(`http://127.0.0.1:${link.searchParams.get('port')}/?${new URLSearchParams({ code, state: link.searchParams.get('state') })}`);
       };
       await signIn();
-      const card = page.locator('.si-card'); await card.getByText(title).first().waitFor();
+      const card = page.locator('#signin'); await card.getByText(title).first().waitFor();
       const text = await card.innerText(); assert.doesNotMatch(text, /offline|needs the internet|គ្មានអ៊ីនធឺណិត|오프라인/i, lang); assert.match(text, /SELF_SIGNED_CERT_IN_CHAIN/);
-      assert.ok(await page.evaluate(() => { const box = document.querySelector('.si-card').getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `${lang} ${size}: the card fits`);
+      assert.ok(await page.evaluate(() => { const box = document.querySelector('#signin .signin-col').getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `${lang} ${size}: the page fits`);
       if (shots) await page.screenshot({ path: path.join(shots, `${size}-${lang}.png`) });
       blocked = false;
-      await card.locator('.si-submit').first().click(); await signIn();
+      await card.locator('[data-do="again"]').click(); await signIn();
       await page.locator('#si-form[data-mode="create"]').waitFor();
-      await page.locator('[data-switch]').click(); await page.locator('[data-provider="google"]').waitFor(); // signed out again for the next one
+      await page.locator('[data-do="not-you"]').click(); await page.locator('[data-provider="google"]').waitFor(); // signed out again for the next one
       await context.close();
     }
   } finally { await browser.close(); await app.close(); }

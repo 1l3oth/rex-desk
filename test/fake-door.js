@@ -24,7 +24,7 @@ export function fakeDoor() {
     if (session.ask?.answer === 'yes') session.whole = true;
     if (session.whole) return { state: 'in', user };
     const wait = session.wait && { since: new Date(session.wait.since).toISOString(), until: new Date(session.wait.until).toISOString() };
-    return { state: 'step', user, ways: { passkey: false, code: true, backup: person.backup.size > 0, computer: person.computer }, ask: session.ask && { number: session.ask.number, until: session.ask.until, answer: session.ask.answer }, wait, retryAfter: person.retryAfter };
+    return { state: 'step', user, ways: { passkey: false, code: true, backup: person.backup.size > 0, computer: person.computer }, ask: session.ask && session.ask.answer !== 'yes' && Date.parse(session.ask.until) > Date.now() ? { number: session.ask.number, until: session.ask.until, answer: session.ask.answer } : null, wait, retryAfter: person.retryAfter };
   };
   door.fetcher = async (url, options = {}) => {
     const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`, headers = options.headers || {}, body = options.body ? JSON.parse(options.body) : {};
