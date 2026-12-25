@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { takeCopy } from './schedules.js';
-import { SHARED, BACKUP_PARTS, MEMORY_KINDS, projectOwner, shared as isShared } from './store.js';
+import { SHARED, BACKUP_PARTS, MEMORY_KINDS, projectOwner, sealText, shared as isShared } from './store.js';
 import { FileBackup, projectFiles } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, markOf, requestLimit, withLimit } from './upload-queue.js';
@@ -71,15 +71,20 @@ const KEPT_KINDS = [...NOTE_KINDS, 'chatsplit', 'handover', ...DESK_KINDS];
 const nameOf = (kind, item) => (kind === 'wait' ? item.key : item.id);
 const KEEPS_ITS_OWN = '  ';
 // In the data folder of a desk that is only in the cloud so far: nobody works in it before it has arrived.
-const BRING = 'bring', RESTORE_FILE = 'turso.restore-pending';
+const BRING = 'bring', RESTORE_FILE = 'turso.restore-pending', CONNECTION_FILE = 'turso.connection', LOCK_FILE = 'turso.locked';
 export const bringLater = directory => writeFileSync(path.join(directory, RESTORE_FILE), BRING, { mode: 0o600 });
+// A new computer that was let into a locked copy: where that is and its keys, written before the desk is opened here for the first time, so nobody ever works in it before it has arrived.
+export function arriveLocked(directory, { workspace, deskKey, url, authToken, copyKey, recovery }) {
+  const keep = (name, text) => writeFileSync(path.join(directory, name), text, { mode: 0o600 });
+  bringLater(directory); keep(LOCK_FILE, JSON.stringify([{ method: LOCK_METHOD, key: sealText(deskKey, copyKey.toString('base64url')), recovery, workspace }])); keep(CONNECTION_FILE, sealText(deskKey, JSON.stringify({ url, authToken })));
+}
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue, locking } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
     this.account = new AccountLink(store, { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) });
-    this.connectionFile = path.join(store.directory, 'turso.connection');
+    this.connectionFile = path.join(store.directory, CONNECTION_FILE);
     this.marker = path.join(store.directory, 'turso.migrated');
-    this.lockFile = path.join(store.directory, 'turso.locked');
+    this.lockFile = path.join(store.directory, LOCK_FILE);
     this.pendingRestore = path.join(store.directory, RESTORE_FILE);
     this.brings = existsSync(this.pendingRestore) && !existsSync(this.marker) && readFileSync(this.pendingRestore, 'utf8') === BRING;
     const workspaceFile = path.join(store.directory, 'workspace.id');
@@ -98,11 +103,13 @@ export class TursoSync {
     }
   }
   get enabled() { return Boolean(this.connection); }
+  // The copy is locked, and this computer does not have its key.
+  get keyless() { return this.enabled && this.error === KEY_LINE; }
   // While the desk is on its way: { line, why }. What somebody wrote here before it arrives would be gone then.
   get waiting() {
     if (!this.brings || !this.enabled) return null;
     const why = { [KEY_LINE]: 'This computer cannot open your cloud copy yet. This page waits.', [LOCKED_LINE]: `${UPDATE_FIRST}.` }[this.error] || (this.beingLocked && this.error === this.lockingLine() ? `${this.beingLocked.name || 'Another computer'} is still locking your cloud copy. Keep it on and online. This page goes on by itself.` : '');
-    return { line: 'Bringing your desk.', why: why || (this.error && this.away ? 'This computer is offline. This page goes on by itself.' : this.error) };
+    return { line: 'Bringing your desk.', ...(this.keyless ? { keyless: true } : {}), ...(this.beingLocked?.name ? { by: this.beingLocked.name } : {}), why: why || (this.error && this.away ? 'This computer is offline. This page goes on by itself.' : this.error) };
   }
   arrived() { rmSync(this.pendingRestore, { force: true }); if (this.brings) { this.brings = false; this.notify(); } }
   // The cloud copies this computer has seen locked. It never forgets one, whatever the cloud says later.

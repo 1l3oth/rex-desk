@@ -209,6 +209,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/lock-calls.js`: what the lock's page in Settings may ask and press (`/api/lock/<name>`), for the app window only
 - `src/cloud-key.js`: the keys of a locked cloud copy, handing them to another computer, and the recovery key
 - `src/cloud-join.js`: a new computer comes into a desk with a locked cloud copy: with a yes on another computer, or with the recovery key
+- `src/join-calls.js`: the same for the sign-in page (`/api/auth/join/<name>`): a new computer, or one of the desk that lacks the key of the copy; and the question in the window of a computer that is in it
 - `src/cloud-statements.js`: every statement that changes the cloud copy, open and locked
 - `src/upload-queue.js`: changes waiting for the cloud, sent in steps that fit
 - `src/unsaved-notice.js`: says once that changes from the other computers cannot be saved here, and when that works again

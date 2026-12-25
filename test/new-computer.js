@@ -1,0 +1,43 @@
+// The real app on a new computer, in front of a desk whose cloud copy Home PC has locked, with a pretend account and cloud behind both.
+import os from 'node:os';
+import { accountApp, browser } from './fake-cloud.js';
+import { API, fakeDoor, fakeLock, MAIL_CODE } from './fake-door.js';
+import { deskAt, fill, lockIt, pretendAccount } from './fake-account.js';
+import { until } from './locked-desk.js';
+import { temporary } from './helpers.js';
+import { JoinAnswer } from '../src/cloud-join.js';
+
+export const LINA = 'lina@example.com', OWN = 'correct horse battery';
+export async function newComputer(t, { locked = true, name = 'Laptop', after = close => t.after(close), directory = temporary('new-computer') } = {}) {
+  // Both are this one real computer, and one that comes back takes its old name again. So Home PC writes another machine's name.
+  const real = os.hostname; os.hostname = () => 'home-pc';
+  const account = pretendAccount(), home = await deskAt(t, account, 'Home PC', { after }); fill(home.store); home.store.put('room', 'room-1', { id: 'room-1', name: 'Launch', members: [], createdAt: '2027-01-01T00:00:00.000Z' }); await home.cloud.flush(); let key = '';
+  if (locked) { const made = await lockIt(home); await made.done; await home.tick(); key = made.key; } else await home.tick();
+  os.hostname = real;
+  const server = fakeDoor(), person = server.person(LINA); person.sync = true;
+  const mine = account.signIn(name), who = { name, down: false, hook: null }, calls = account.calls(mine), there = () => account.sessions.includes(mine), said = [];
+  const devices = () => account.sessions.map(({ id, name: called, hand, since }) => ({ id, name: called, kind: 'computer', what: 'Rex Desk on Windows', place: 'Phnom Penh', since: new Date(since).toISOString(), usedAt: new Date(account.now).toISOString(), this: id === mine.id, desk: '', node: '', key: '', proof: '', ...hand }));
+  const fetcher = async (url, options = {}) => {
+    if (who.down) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+    const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`, body = options.body ? JSON.parse(options.body) : {}, reply = (status, data) => ({ status, ok: status < 300, json: async () => data }), answer = data => reply(200, data); said.push(route);
+    if (/\/v1\/(sync|signing)/.test(route) && !there()) return reply(401, { error: { code: 'signed_out', message: 'signed out' } });
+    if (route === 'POST /v1/sync/database') return answer({ ...await calls.key(), expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), database: 'x', created: false });
+    if (route === 'GET /v1/sync/place') return answer(await calls.place());
+    if (route === 'GET /v1/signing') return answer({ on: false, devices: devices() });
+    if (route === 'PUT /v1/signing/hand-key') { await calls.tellHandKey(body); return answer({ ok: true }); }
+    if (route === 'PUT /v1/sync/recovery') { await calls.keepRecovery(body); return answer({ ok: true }); }
+    if (/^GET (\/v1)?\/flags$/.test(route)) return answer({ flags: { copy_lock: true }, plan: { tier: 'plus', source: 'test' } });
+    return server.fetcher(url, options);
+  };
+  const start = () => accountApp(directory, { cloudClientFactory: account.clientFactory(who), accountFetcher: fetcher, accountApi: API, requireAccount: true, dpapi: fakeLock() });
+  const bench = { account, home, key, server, person, mine, who, said, directory, app: await start(), async restart() { await bench.app.close(); bench.app = await start(); bench.page = browser(bench.app); return bench.app; } };
+  after(() => bench.app.close()); bench.page = browser(bench.app);
+  const post = (route, data = {}) => bench.page(`/api/auth/${route}`, { method: 'POST', data }), join = async (call, data) => (await post(`join/${call}`, data)).body, signIn = async () => (await post('door/code', { email: LINA, otp: MAIL_CODE })).body;
+  Object.assign(home.cloud.account, { computers: async () => devices().map(one => ({ ...one, since: Date.parse(one.since), at: Date.parse(one.usedAt), this: one.id === home.session.id })), signOutDevice: async id => { const at = account.sessions.findIndex(one => one.id === id); if (at >= 0) account.sessions.splice(at, 1); } });
+  const host = new JoinAnswer(home.cloud, { now: () => account.now });
+  // Up to the number on both, then the yes on Home PC.
+  const met = async () => { await join('look'); await host.look(); const shown = await join('look'); await host.look(); return { shown, asks: host.question }; };
+  const yes = async () => { const { shown, asks } = await met(); await host.answer({ id: asks.id, yes: true, number: asks.number }); return { shown, asks }; };
+  const auth = async () => (await bench.page('/api/auth')).body, arrived = () => until(async () => (await auth()).current, 'the desk has arrived');
+  return Object.assign(bench, { post, join, signIn, host, met, yes, auth, arrived });
+}

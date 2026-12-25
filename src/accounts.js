@@ -67,16 +67,18 @@ export class Accounts {
   byEmail(email) { const here = this.workspaces.filter(item => item.email === email); return here.find(item => !item.aside) || here[0]; }
   directory(entry) { return path.resolve(this.root, entry.dir); }
   claimAdmin(email) { if (!this.superadmins.length) { this.superadmins.push(email); this.save(); } }
-  create(email, passphrase, { id = randomUUID(), sealed, aside = false } = {}) {
+  // key: a desk that comes from another computer has one already. first: what has to be in its folder before anybody can open it.
+  create(email, passphrase, { id = randomUUID(), sealed, key = null, aside = false, first = () => {} } = {}) {
     const address = cleanEmail(email), there = this.byEmail(address);
     if (there && !aside) throw new Error('An account with that email already exists on this computer. Sign in instead.');
     if (!sealed) checkPassphrase(passphrase);
     if (there) { this.forget(there.id); there.aside = true; }
-    const vaultKey = sealed ? openKey(sealed, passphrase) : randomBytes(32);
+    if (this.workspaces.some(item => item.id === id)) throw new Error('This desk is on this computer already. Open it with its own password.');
+    const vaultKey = sealed ? openKey(sealed, passphrase) : key || randomBytes(32);
     const entry = { id, email: address, dir: path.join('workspaces', id), createdAt: now(), ...(sealed || sealKey(vaultKey, passphrase)) };
     const directory = this.directory(entry);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
-    writeFileSync(path.join(directory, 'workspace.id'), id, { mode: 0o600 });
+    writeFileSync(path.join(directory, 'workspace.id'), id, { mode: 0o600 }); first(directory);
     this.workspaces.push(entry); this.claimAdmin(address); this.save();
     return { entry, vaultKey };
   }
