@@ -4130,5 +4130,6 @@
  "This replaces your recovery key, so we check it is really you.": "복구 키가 바뀌는 일이라 정말 본인인지 확인해요.",
  "The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.": "클라우드가 아직 응답하지 않아요. Rex Desk가 알아서 계속하고, 새 키를 쓸 수 있게 되면 알려 드려요. 그때까지 두 키를 모두 보관하세요.",
  "It was done already, so your cloud copy stays locked. Keep the key you saved.": "이미 끝나서 클라우드 사본은 잠긴 상태로 유지돼요. 저장한 키를 계속 보관하세요.",
- "It was done already, so your cloud copy stays locked.": "이미 끝나서 클라우드 사본은 잠긴 상태로 유지돼요."
+ "It was done already, so your cloud copy stays locked.": "이미 끝나서 클라우드 사본은 잠긴 상태로 유지돼요.",
+ "Did you lock your cloud copy? Then do not go on, look at your other computer first.": "클라우드 사본을 잠그셨나요? 그렇다면 계속하지 말고 먼저 다른 컴퓨터를 확인하세요."
 }

@@ -140,12 +140,12 @@ test('a checkout without accounts: a new desk with an email and a password, and 
 
 // Every screen from made-up answers, so the words of each language are checked for room, names and focus without walking there.
 const desks = [{ id: 'd1', email: LINA, name: 'Lina', way: 'google', claimed: true }, { id: 'd2', email: TOM, claimed: true }], soon = new Date(Date.now() + 3600000).toISOString(), step = { state: 'step', user: { name: 'Lina', email: LINA }, ways: { passkey: true, code: true, backup: true, computer: true }, canTrust: true };
-const whole = workspace => ({ auth: { workspaces: workspace === 'claim' ? [{ id: 'old', email: '', claimed: false }] : [], account: { email: LINA, name: 'Lina', image: '', workspace } } }), inStep = (more, press = []) => ({ auth: { half: true }, state: { ...step, ...more }, press });
+const whole = (workspace, more) => ({ auth: { workspaces: workspace === 'claim' ? [{ id: 'old', email: '', claimed: false }] : [], account: { email: LINA, name: 'Lina', image: '', workspace, ...more } } }), inStep = (more, press = []) => ({ auth: { half: true }, state: { ...step, ...more }, press });
 const ALL = {
   first: {}, who: { auth: { workspaces: desks }, press: ['not-you'] }, back: { auth: { workspaces: desks } }, forgot: { auth: { workspaces: desks }, press: ['forgot'] }, again: { auth: { workspaces: desks }, press: ['forgot', 'empty'] },
   code: inStep(), key: inStep({ ways: { passkey: true, backup: true } }), backup: inStep({}, ['lost', 'backup']), lost: inStep({}, ['lost']), all: inStep({ notMine: true }, ['lost']), sent: inStep({ notMine: true }, ['lost', 'not-mine']), many: inStep({ retryAfter: 840 }), wait3: inStep({ wait: { since: new Date().toISOString(), until: soon } }),
   ask: inStep({ ask: { number: '418 205', until: soon, answer: 'waiting' } }, ['lost', 'ask']), denied: inStep({ ask: { number: '418 205', until: soon, answer: 'no' } }, ['lost', 'ask']),
-  new: whole('new'), claim: whole('claim'), cloud: whole('backup'), here: whole('here'),
+  new: whole('new', { copy: true }), claim: whole('claim'), cloud: whole('backup'), here: whole('here'),
 };
 test('every screen in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, the field has the focus', async t => {
   const { app } = await bench(t), chrome = await chromium.launch(); t.after(() => chrome.close()); const wrong = [], titles = new Set();

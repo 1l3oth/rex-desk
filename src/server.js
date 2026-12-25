@@ -496,7 +496,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
     return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
-  const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace });
+  const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace, copy: Boolean(accountFound.database) });
   // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
   let joiningFor = null;
   const joinAccount = () => {

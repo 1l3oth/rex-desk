@@ -66,6 +66,14 @@ test('5 wrong passwords pause for 15 minutes, a restart does not clear it, and a
   } finally { await here.app.close(); }
 });
 
+test('a cloud copy with no desk of theirs in it: the page is told that there is one', async () => {
+  const server = fakeDoor(), turso = fakeTurso(); synced(server); const here = await bench(server, turso)(temporary('own'));
+  try {
+    const found = await here.proof(); assert.deepEqual([found.workspace, found.copy], ['new', true]); assert.equal((await here.page('/api/auth')).body.account.copy, true);
+    server.person(LINA).sync = false; const none = await here.proof(); assert.deepEqual([none.workspace, none.copy], ['new', false], 'an account with no copy');
+  } finally { await here.app.close(); }
+});
+
 test('a new password opens the desk and the old one does not, here and from the cloud copy; another computer never puts the old one back', async () => {
   const server = fakeDoor(), turso = fakeTurso(); synced(server);
   const first = await lina(server, turso), others = [];

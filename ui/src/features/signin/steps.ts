@@ -1,6 +1,6 @@
 // Which sign-in screen is shown. Nothing here touches the page or the network, so test/signin-steps.test.js covers every screen.
 export interface Desk { id: string; email: string; name?: string; way?: string; aside?: boolean; claimed?: boolean }
-export interface Account { workspace: string; email?: string; name?: string; image?: string }
+export interface Account { workspace: string; email?: string; name?: string; image?: string; copy?: boolean }
 export interface Ask { number: string; until: string; answer: 'waiting' | 'no' }
 export interface Wait { since: string; until: string }
 export interface Door { state: 'out' | 'step' | 'in'; user?: { email?: string; name?: string }; ways?: { passkey?: boolean; code?: boolean; backup?: boolean; computer?: boolean }; ask?: Ask | null; wait?: Wait | null; retryAfter?: number; retryAt?: number; canTrust?: boolean; notMine?: boolean }
