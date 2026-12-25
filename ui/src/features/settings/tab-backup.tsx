@@ -90,7 +90,11 @@ function usePlan(billing: any, database: any) {
       const data = await reload(); if (data && !(data.error && !data.space)) client.setQueryData(['billing'], data);
       if (failed) throw failed;
       toast(t('5 GB more cloud space added.'));
-    } catch (error) { toast(/^Your bank did not accept/.test((error as Error).message) ? t('Your bank did not accept the payment. Nothing was charged and no space was added. Check your card in Manage billing and try again.') : (error as Error).message, true); }
+    } catch (error) {
+      const said = (error as Error).message;
+      toast(/^Your bank wants you to approve/.test(said) ? t('Your bank wants you to approve this payment, and that cannot be done here. Nothing was charged and no space was added. Try another card in Manage billing.')
+        : /^Your bank did not accept/.test(said) ? t('Your bank did not accept the payment. Nothing was charged and no space was added. Check your card in Manage billing and try again.') : said, true);
+    }
     finally { put({ billingBusy: false }); }
   };
   if (!billing) return null;

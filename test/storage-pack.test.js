@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { createApp } from '../src/server.js';
@@ -45,4 +46,23 @@ for (const { name, device } of DEVICES) test(`adding 5 GB on a ${name}: the amou
     await page.getByText('Next payment $5.89').waitFor(); await page.getByText('Includes 5 GB of extra space').waitFor();
     assert.equal((await page.locator('.pl-price b').innerText()).trim(), '$4.89', 'the plan by itself costs what it did'); assert.deepEqual(where.sent(), [{ packs: 0, at: quote.at }], 'one yes, with what was shown');
   } finally { await browser?.close(); release(); await where.close(); }
+});
+
+const APPROVE = 'Your bank wants you to approve this payment, and that cannot be done here. Nothing was charged and no space was added. Try another card in Manage billing.';
+test('a payment the bank wants approved is said in the person\'s own language', { skip: needsPage, timeout: 180000 }, async () => {
+  const where = await desk('pack-approve'); let browser;
+  try {
+    where.service.refuse = APPROVE; browser = await chromium.launch();
+    for (const lang of ['en', 'km', 'ko']) {
+      const words = lang === 'en' ? {} : JSON.parse(readFileSync(new URL(`../public/i18n/${lang}.json`, import.meta.url), 'utf8')), said = text => words[text] || text;
+      const context = await browser.newContext({ ...DEVICES[0].device, serviceWorkers: 'block' });
+      await context.addInitScript(code => { localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', code); }, lang);
+      const page = await context.newPage(); await page.goto(`${where.base}/#/settings?tab=plan`);
+      await page.locator('.pl-actions').getByRole('button', { name: said('Add 5 GB') }).click({ timeout: 30000 });
+      await page.getByRole('alertdialog').getByRole('button', { name: said('Add 5 GB') }).click();
+      if (lang !== 'en') assert.notEqual(said(APPROVE), APPROVE, `${lang} has its own words`);
+      await page.getByText(said(APPROVE)).waitFor({ timeout: 15000 });
+      await context.close();
+    }
+  } finally { await browser?.close(); await where.close(); }
 });

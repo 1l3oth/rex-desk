@@ -1884,6 +1884,7 @@
  "Next bill, {0}: {1}": "다음 결제, {0}: {1}",
  "Rex Desk Plus ends on {0}, so there is no next bill.": "Rex Desk Plus가 {0}에 끝나서 다음 결제는 없어요.",
  "Your bank did not accept the payment. Nothing was charged and no space was added. Check your card in Manage billing and try again.": "은행이 결제를 승인하지 않았어요. 청구된 금액도, 추가된 공간도 없어요. 결제 관리에서 카드를 확인하고 다시 시도하세요.",
+ "Your bank wants you to approve this payment, and that cannot be done here. Nothing was charged and no space was added. Try another card in Manage billing.": "은행에서 이 결제에 본인 승인을 요구하는데, 여기서는 승인할 수 없어요. 청구된 금액도, 추가된 공간도 없어요. 결제 관리에서 다른 카드로 시도해 보세요.",
  "5 GB more cloud space added.": "클라우드 공간 5GB를 추가했어요.",
  "Your plan": "내 플랜",
  "pack": "팩",
