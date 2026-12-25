@@ -6,6 +6,7 @@ import { createKeychain } from './keychain.js';
 import { createDpapi } from './native.js';
 
 const TRIES = 5, PAUSE_MS = 15 * 60000;
+const CLOUD = 'Your cloud copy could not be reached, so the password stays as it was. Try again when you are online.', HERE = 'The new password could not be saved on this computer, so the old one stays. Check that the disk has room and try again.';
 const kdfDefaults = { name: 'scrypt', N: 32768, r: 8, p: 1 };
 const deriveKey = (passphrase, kdf) => scryptSync(String(passphrase).normalize('NFKC'), Buffer.from(kdf.salt, 'base64'), 32, { N: kdf.N, r: kdf.r, p: kdf.p, maxmem: 64 * 1024 * 1024 });
 
@@ -90,13 +91,18 @@ export class Accounts {
     return { entry: legacy, vaultKey };
   }
   // A desk set aside by "Start with an empty desk" still opens with its own old password.
+  // coming: a new lock whose change was cut off half way. The password typed next says which of the two counts, and its stamp makes the cloud copy follow.
   openEntry(entry, passphrase) {
     const wait = Math.min((entry.waitUntil || 0) - Date.now(), PAUSE_MS);
     if (wait > 0) throw Object.assign(new Error('Too many tries. Wait a little and try again.'), { status: 429, code: 'wait', retryAfter: Math.ceil(wait / 1000) });
     for (const item of [entry, ...this.workspaces.filter(other => other.aside && other.kdf && other.email === entry.email)]) {
-      let vaultKey; try { vaultKey = openKey(item, passphrase); } catch (error) { if (error.code !== 'wrong') throw error; continue; }
-      if (entry.tries || entry.waitUntil) { delete entry.tries; delete entry.waitUntil; this.save(); }
-      return { entry: item, vaultKey };
+      const locks = [{ kdf: item.kdf, sealedKey: item.sealedKey }, ...(item.coming ? [item.coming] : [])];
+      for (const lock of locks) {
+        let vaultKey; try { vaultKey = openKey(lock, passphrase); } catch (error) { if (error.code !== 'wrong') throw error; continue; }
+        if (item.coming) { Object.assign(item, lock === item.coming ? lock : { kdf: { ...lock.kdf, at: item.coming.kdf.at + 1 } }); delete item.coming; this.save(); }
+        if (entry.tries || entry.waitUntil) { delete entry.tries; delete entry.waitUntil; this.save(); }
+        return { entry: item, vaultKey };
+      }
     }
     const tries = (entry.tries || 0) + 1, left = TRIES - tries;
     if (left > 0) { entry.tries = tries; delete entry.waitUntil; } else { delete entry.tries; entry.waitUntil = Date.now() + PAUSE_MS; }
@@ -104,22 +110,22 @@ export class Accounts {
     if (left > 0) throw Object.assign(new Error('The email or password is wrong.'), { code: 'wrong', left });
     throw Object.assign(new Error('Too many tries. Wait a little and try again.'), { status: 429, code: 'wait', retryAfter: PAUSE_MS / 1000 });
   }
-  // The desk key stays, only its lock changes: in the cloud copy first, then here. Each is read back and opened with the new password before the old lock counts as gone.
+  // The desk key stays, only its lock changes: in the cloud copy first, then here. Until both have it, coming holds it here, since the computer may go off in between. Each is read back and opened with the new password before the old lock counts as gone.
   async newPassphrase(id, store, passphrase) {
     checkPassphrase(passphrase);
     const entry = this.find(id), before = { kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud = store.cloud.enabled ? store.cloud : null, lock = sealKey(store.key, passphrase);
     const check = found => { if (!found || !openKey(found, passphrase).equals(store.key)) throw new Error('Read back, the lock does not open the desk.'); };
-    const put = next => { Object.assign(entry, next); store.auth = { ...store.auth, ...next }; delete entry.tries; delete entry.waitUntil; this.save(); };
+    const put = next => { Object.assign(entry, next); store.auth = { ...store.auth, ...next }; for (const old of ['coming', 'tries', 'waitUntil']) delete entry[old]; this.save(); };
     // Stamped newer than the lock that was tried, so a cloud copy that took the new one after all gets the old one back with the next connection.
     const undo = () => { try { put({ kdf: { ...before.kdf, at: lock.kdf.at + 1 }, sealedKey: before.sealedKey }); } catch (error) { console.error(`The old lock could not be written again: ${error.message}`); } };
     lock.kdf.at = Date.now();
     if (cloud) {
-      let sent = false;
-      try { lock.kdf.at = Math.max(lock.kdf.at, ((await cloud.lockThere())?.kdf.at || 0) + 1); sent = true; await cloud.keepLock({ ...store.auth, ...lock }); check(await cloud.lockThere()); }
-      catch { if (sent) undo(); throw new Error('Your cloud copy could not be reached, so the password stays as it was. Try again when you are online.'); }
+      const earlier = entry.coming; let sent = false, trouble = CLOUD;
+      try { lock.kdf.at = Math.max(lock.kdf.at, ((await cloud.lockThere())?.kdf.at || 0) + 1); trouble = HERE; entry.coming = lock; this.save(); trouble = CLOUD; sent = true; await cloud.keepLock({ ...store.auth, ...lock }); check(await cloud.lockThere()); }
+      catch { entry.coming = earlier; if (sent) undo(); throw new Error(trouble); }
     }
     try { put(lock); check(JSON.parse(readFileSync(this.file, 'utf8')).workspaces.find(item => item.id === id)); }
-    catch { undo(); if (cloud) await cloud.keepLock().catch(() => {}); throw new Error('The new password could not be saved on this computer, so the old one stays. Check that the disk has room and try again.'); }
+    catch { undo(); if (cloud) await cloud.keepLock().catch(() => {}); throw new Error(HERE); }
   }
   know(id, { name, way } = {}) {
     const entry = this.workspaces.find(item => item.id === id); if (!entry) return;

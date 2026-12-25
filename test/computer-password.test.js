@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { accountApp, browser, fakeTurso } from './fake-cloud.js';
 import { fakeDoor, fakeLock, API, MAIL_CODE } from './fake-door.js';
@@ -83,6 +83,7 @@ test('a new password opens the desk and the old one does not, here and from the 
     assert.equal((await first.post('login', { email: LINA, passphrase: OLD })).body.code, 'wrong'); assert.equal((await first.post('login', { email: LINA, passphrase: NEW })).status, 200);
     const third = await bench(server, turso)(temporary('own-third')); others.push(third); await third.proof();
     assert.equal((await third.post('cloud', { account: '1', passphrase: OLD })).body.code, 'wrong'); assert.equal((await third.post('cloud', { account: '1', passphrase: NEW })).status, 200);
+    await third.post('logout'); const after = (await third.page('/api/auth')).body; assert.deepEqual([after.workspaces[0].name, after.workspaces[0].way, after.half], ['Lina', 'email', false], 'a desk from the cloud copy knows the person too');
   } finally { for (const { app } of [first, ...others]) await app.close(); }
 });
 
@@ -102,13 +103,32 @@ test('a new password is read back, here and in the cloud copy, before the old on
     turso.remote.exec(`CREATE TRIGGER damage AFTER UPDATE ON rex_workspaces BEGIN UPDATE rex_workspaces SET sealed_key='AAAA' WHERE workspace=NEW.workspace; END`);
     await stays(await change(NEW)); turso.remote.exec('DROP TRIGGER damage'); await app.store.cloud.keepLock(); assert.equal(cloudOpens(OLD), true, 'a damaged copy is not taken for a good one');
 
-    const save = app.accounts.save; let broken = 1; app.accounts.save = function () { if (broken-- > 0) throw new Error('disk full'); return save.call(this); };
-    await stays(await change(NEW)); delete app.accounts.save; assert.deepEqual([cloudOpens(OLD), cloudOpens(NEW)], [true, false], 'the cloud copy goes back too');
+    for (const full of [1, 2]) {
+      let saves = 0; const save = app.accounts.save; app.accounts.save = function () { if (++saves === full) throw new Error('disk full'); return save.call(this); };
+      const told = await change(NEW); delete app.accounts.save; await stays(told); assert.match(told.body.error, /on this computer/); assert.deepEqual([cloudOpens(OLD), cloudOpens(NEW)], [true, false], 'the cloud copy stays or goes back too');
+    }
 
     turso.remote.prepare(`UPDATE rex_workspaces SET kdf=json_set(kdf,'$.at',?)`).run(Date.now() + 86400000);
     assert.equal((await change(NEW)).body.changed, true, 'a computer whose clock runs ahead does not win for a day');
     assert.deepEqual([hereOpens(OLD), hereOpens(NEW), cloudOpens(OLD), cloudOpens(NEW)], [false, true, false, true]);
   } finally { await app.close(); }
+});
+
+test('the power goes off in the middle of a password change: the one typed next counts, here and in the cloud copy', async () => {
+  let halfway = '', reads = 0; const server = fakeDoor(), root = temporary('own-power'), file = path.join(root, 'accounts.json');
+  const turso = fakeTurso((_, sql = '') => { if (halfway === null && /sealed_key FROM rex_workspaces WHERE workspace/.test(sql) && ++reads > 1) { halfway = readFileSync(file, 'utf8'); throw new Error('the line went dead'); } }); synced(server);
+  const { app, post } = await lina(server, turso, root); await inCloud(app); const { key } = app.store;
+  const opens = (lock, passphrase) => { try { return openKey(lock, passphrase).equals(key); } catch { return false; } }, both = passphrase => { const row = turso.remote.prepare('SELECT kdf,sealed_key FROM rex_workspaces').get(); return [opens(JSON.parse(readFileSync(file, 'utf8')).workspaces[0], passphrase), opens({ kdf: JSON.parse(row.kdf), sealedKey: row.sealed_key }, passphrase)]; };
+  halfway = null; await post('passphrase', { passphrase: NEW }); assert.deepEqual([both(NEW)[1], opens(JSON.parse(halfway).workspaces[0], OLD)], [true, true], 'the cloud has the new lock, this computer still the old one'); await app.close();
+  for (const [typed, other] of [[NEW, OLD], [OLD, NEW]]) {
+    writeFileSync(file, halfway); const here = await bench(server, turso)(root);
+    try {
+      await here.post('logout'); assert.equal((await here.post('login', { email: LINA, passphrase: 'neither of them' })).body.code, 'wrong');
+      assert.equal((await here.post('login', { email: LINA, passphrase: typed })).status, 200, typed); await inCloud(here.app); await here.app.store.cloud.keepLock();
+      assert.deepEqual([both(typed), both(other)], [[true, true], [false, false]]);
+      await here.post('logout'); assert.equal((await here.post('login', { email: LINA, passphrase: other })).body.code, 'wrong');
+    } finally { await here.app.close(); }
+  }
 });
 
 test('"Start with an empty desk" needs the account, keeps the old desk here, and its old password still opens it', async () => {
