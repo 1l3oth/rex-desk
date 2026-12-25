@@ -3808,7 +3808,7 @@
  "A desk on this computer": "이 컴퓨터의 데스크",
  "New here? The same steps make your account.": "처음이신가요? 같은 단계로 계정이 만들어져요.",
  "Continue": "계속",
- "Or use": "다른 방법",
+ "or": "또는",
  "Passkey": "패스키",
  "Who is it?": "누구신가요?",
  "Someone else": "다른 사람",
@@ -3886,5 +3886,10 @@
  "Rex Desk is not answering": "Rex Desk가 응답하지 않아요",
  "Your cloud copy could not be reached, so the password stays as it was. Try again when you are online.": "클라우드 사본에 연결하지 못해 비밀번호는 그대로예요. 인터넷이 될 때 다시 시도하세요.",
  "The new password could not be saved on this computer, so the old one stays. Check that the disk has room and try again.": "새 비밀번호를 이 컴퓨터에 저장하지 못해 예전 것이 그대로예요. 디스크 공간을 확인하고 다시 시도하세요.",
- "Nobody answered in time. Ask again or use another way.": "제때 답이 없었어요. 다시 묻거나 다른 방법을 쓰세요."
+ "Nobody answered in time. Ask again or use another way.": "제때 답이 없었어요. 다시 묻거나 다른 방법을 쓰세요.",
+ "I did not turn this on": "제가 켠 게 아니에요",
+ "We mail you a link that turns it off": "끄는 링크를 이메일로 보내 드려요",
+ "That is not possible any more. Choose another way.": "이제는 할 수 없어요. 다른 방법을 고르세요.",
+ "Look in your mail": "이메일을 확인하세요",
+ "The link in it turns the second step off and signs every device out.": "메일 속 링크를 누르면 2단계 확인이 꺼지고 모든 기기가 로그아웃돼요."
 }

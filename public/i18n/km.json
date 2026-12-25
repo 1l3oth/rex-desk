@@ -811,7 +811,7 @@
  "Main folder": "ថតមេ",
  "Main profile": "ប្រវត្តិរូបមេ",
  "Make a new private topic? Your phone stops getting pushes until you subscribe to the new one.": "បង្កើតប្រធានបទឯកជនថ្មីឬ? ទូរសព្ទរបស់អ្នកឈប់ទទួលការជូនដំណឹង រហូតដល់អ្នកជាវប្រធានបទថ្មី។",
- "Make this computer’s desk yours": "ធ្វើឱ្យ Desk របស់កុំព្យូទ័រនេះជារបស់អ្នក",
+ "Make this computer’s desk yours": "ធ្វើឱ្យ Desk នេះ ជារបស់អ្នក",
  "Making the change now.": "កំពុងធ្វើការផ្លាស់ប្ដូរឥឡូវនេះ។",
  "Making the code…": "កំពុងបង្កើតកូដ…",
  "Manage": "គ្រប់គ្រង",
@@ -3808,7 +3808,7 @@
  "A desk on this computer": "Desk នៅលើកុំព្យូទ័រនេះ",
  "New here? The same steps make your account.": "ថ្មីមែនទេ? ជំហានដដែលនេះបង្កើតគណនីរបស់អ្នក។",
  "Continue": "បន្ត",
- "Or use": "ឬប្រើ",
+ "or": "ឬ",
  "Passkey": "សោចូល",
  "Who is it?": "តើអ្នកជានរណា?",
  "Someone else": "អ្នកផ្សេង",
@@ -3886,5 +3886,10 @@
  "Rex Desk is not answering": "Rex Desk មិនឆ្លើយតបទេ",
  "Your cloud copy could not be reached, so the password stays as it was. Try again when you are online.": "មិនអាចភ្ជាប់ទៅច្បាប់ចម្លងលើពពកបានទេ ដូច្នេះពាក្យសម្ងាត់នៅដដែល។ សូមព្យាយាមម្ដងទៀតពេលមានអ៊ីនធឺណិត។",
  "The new password could not be saved on this computer, so the old one stays. Check that the disk has room and try again.": "ពាក្យសម្ងាត់ថ្មីមិនអាចរក្សាទុកលើកុំព្យូទ័រនេះបានទេ ដូច្នេះពាក្យសម្ងាត់ចាស់នៅដដែល។ ពិនិត្យថាថាសនៅមានកន្លែង ហើយព្យាយាមម្ដងទៀត។",
- "Nobody answered in time. Ask again or use another way.": "គ្មានអ្នកឆ្លើយទាន់ពេលទេ។ សួរម្ដងទៀត ឬប្រើវិធីផ្សេង។"
+ "Nobody answered in time. Ask again or use another way.": "គ្មានអ្នកឆ្លើយទាន់ពេលទេ។ សួរម្ដងទៀត ឬប្រើវិធីផ្សេង។",
+ "I did not turn this on": "ខ្ញុំមិនបានបើកវាទេ",
+ "We mail you a link that turns it off": "យើងផ្ញើតំណដែលបិទវាទៅអ៊ីមែលអ្នក",
+ "That is not possible any more. Choose another way.": "ធ្វើបែបនេះលែងបានហើយ។ សូមជ្រើសវិធីផ្សេង។",
+ "Look in your mail": "សូមមើលក្នុងអ៊ីមែលរបស់អ្នក",
+ "The link in it turns the second step off and signs every device out.": "តំណក្នុងនោះបិទជំហានទីពីរ ហើយឱ្យគ្រប់ឧបករណ៍ចាកចេញ។"
 }

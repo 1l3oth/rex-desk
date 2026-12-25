@@ -2,7 +2,7 @@ import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import { dateText, t } from '../../lib/i18n';
 import { Frame } from './frame';
 import { Act, Bad, brandOf, BRANDS, Button, Check, Code, Field, Line, Link, Links, NewPassword, Rows, Small, Stay } from './parts';
-import { letterOf, waitDone, waitLeft, type Account, type Desk, type Door, type Screen, type View } from './steps';
+import { letterOf, openOf, waitDone, waitLeft, type Account, type Desk, type Door, type Screen, type View } from './steps';
 
 export interface Shown {
   screen: Screen; now: number; busy: boolean; restoring: boolean; bad: string; note: string; pauseUntil: number;
@@ -12,7 +12,7 @@ export interface Shown {
 export interface Does {
   go: (view: View) => void; pick: (email: string) => void; stranger: () => void; mail: (email: string) => void; code: (code: string) => void;
   browser: (provider: string) => void; reopen: () => void; cancel: () => void; leave: () => void; again: () => void;
-  step: (way: 'code' | 'backup', code: string) => void; trust: (on: boolean) => void; ask: () => void; lost: () => void; stop: () => void;
+  step: (way: 'code' | 'backup', code: string) => void; trust: (on: boolean) => void; ask: () => void; lost: () => void; stop: () => void; disown: () => void;
   open: (kind: 'login' | 'create' | 'cloud', form: HTMLFormElement) => void; startEmpty: () => void;
 }
 type Made = { title: string; text?: ReactNode; body?: ReactNode };
@@ -26,9 +26,9 @@ const typed = (event: FormEvent<HTMLFormElement>, name: string) => { event.preve
 const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
   first: ({ email, ways, bad, busy }, does) => ({
     title: t('Sign in to Rex Desk'), text: t('New here? The same steps make your account.'),
-    body: <><form noValidate onSubmit={event => does.mail(typed(event, 'email'))}><Field label={t('Email')} name="email" type="email" value={email} complete="username" focus bad={bad} /><Act><Button disabled={busy}>{t('Continue')}</Button></Act></form>
-      <div className="signin-or">{t('Or use')}</div>
-      <div className="signin-ways" role="group" aria-label={t('Ways to sign in')}><Button main={false} provider="passkey" disabled={busy} mark={<Line name="key" size={17} />} onClick={() => does.browser('passkey')}>{t('Passkey')}</Button>{(['google', 'github'] as const).map(way => ways[way] === false ? null : <Button key={way} main={false} provider={way} disabled={busy} mark={BRANDS[way].mark} onClick={() => does.browser(way)}>{BRANDS[way].name}</Button>)}</div></>,
+    body: <><div className="signin-ways" role="group" aria-label={t('Ways to sign in')}>{(['google', 'github'] as const).map(way => ways[way] === false ? null : <Button key={way} main={false} provider={way} disabled={busy} mark={BRANDS[way].mark} onClick={() => does.browser(way)}>{BRANDS[way].name}</Button>)}<Button main={false} provider="passkey" disabled={busy} mark={<Line name="key" size={20} />} onClick={() => does.browser('passkey')}>{t('Passkey')}</Button></div>
+      <div className="signin-or">{t('or')}</div>
+      <form noValidate onSubmit={event => does.mail(typed(event, 'email'))}><Field label={t('Email')} name="email" type="email" value={email} complete="username" focus bad={bad} /><Act><Button disabled={busy}>{t('Continue')}</Button></Act></form></>,
   }),
   who: ({ desks, busy }, does) => ({ title: t('Who is it?'), body: <><Rows disabled={busy} rows={desks.map(item => ({ id: `desk-${item.email}`, line: 'computer', title: item.name || item.email, text: item.name ? item.email : t('A desk on this computer'), onClick: () => does.pick(item.email) }))} /><Links><Link id="stranger" onClick={does.stranger}>{t('Someone else')}</Link></Links></> }),
   back: (shown, does) => openDesk(shown, does, { title: hello(shown), who: true }),
@@ -57,8 +57,9 @@ const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
   backup: ({ door, trust, bad, busy }, does) => ({ title: t('Enter a backup code'), text: t('Each one works once.'), body: <><form onSubmit={event => does.step('backup', typed(event, 'backup'))}><Field label={t('Backup code')} name="backup" complete="off" focus bad={bad} /><Trust door={door} on={trust} does={does} /><Act><Button disabled={busy}>{t('Continue')}</Button></Act></form><Links><Link id="back" onClick={() => does.go('lost')}>{t('Back')}</Link></Links></> }),
   lost: ({ door, busy }, does) => ({
     title: t('Get back in without your phone'), text: t('We never do this by chat or email. If someone offers to help you in, it is not us.'),
-    body: <><Rows disabled={busy} rows={[...(door.ways?.backup ? [{ id: 'backup', line: 'list' as const, title: t('Use a backup code'), text: t('One of the 10 you saved'), onClick: () => does.go('backup') }] : []), ...(door.ways?.computer ? [{ id: 'ask', line: 'computer' as const, title: t('Ask your other computer'), text: t('Say yes there'), onClick: does.ask }] : []), { id: 'none', line: 'clock', title: t('I have none of these'), text: t('Takes 3 days, to keep thieves out'), onClick: does.lost }]} /><Links><Link id="back" onClick={() => does.go('')}>{t('Back')}</Link><Link id="not-you" onClick={does.leave}>{t('Not you?')}</Link></Links></>,
+    body: <><Rows disabled={busy} rows={[...(door.ways?.backup ? [{ id: 'backup', lead: true, line: 'list' as const, title: t('Use a backup code'), text: t('One of the 10 you saved'), onClick: () => does.go('backup') }] : []), ...(door.ways?.computer ? [{ id: 'ask', lead: !door.ways.backup, line: 'computer' as const, title: t('Ask your other computer'), text: t('Say yes there'), onClick: does.ask }] : []), { id: 'none', line: 'clock', title: t('I have none of these'), text: t('Takes 3 days, to keep thieves out'), onClick: does.lost }, ...(door.notMine ? [{ id: 'not-mine', line: 'mail' as const, title: t('I did not turn this on'), text: t('We mail you a link that turns it off'), onClick: does.disown }] : [])]} /><Links><Link id="back" onClick={() => does.go('')}>{t('Back')}</Link><Link id="not-you" onClick={does.leave}>{t('Not you?')}</Link></Links></>,
   }),
+  sent: (_shown, does) => ({ title: t('Look in your mail'), text: t('The link in it turns the second step off and signs every device out.'), body: <Links><Link id="back" onClick={() => does.go('lost')}>{t('Back')}</Link></Links> }),
   ask: ({ door }, does) => ({ title: t('Now say yes on your other computer'), text: t('It shows this same number. Press “Let it in” there.'), body: <><div className="signin-num">{door.ask?.number}</div><div className="signin-live" role="status"><i aria-hidden="true" />{t('Waiting for your other computer')}</div><Small>{t('Is it off? Turn it on, Rex Desk waits here.')}</Small><Links><Link id="stop" onClick={() => does.go('lost')}>{t('Stop')}</Link></Links></> }),
   denied: ({ busy }, does) => ({ title: t('Your other computer said no'), text: t('If you pressed no by mistake, try again.'), body: <><Act><Button id="again" onClick={does.ask} disabled={busy}>{t('Try again')}</Button></Act><Links><Link id="lost" onClick={() => does.go('lost')}>{t('Another way')}</Link></Links></> }),
   wait3: ({ door, now, busy }, does) => {
@@ -86,12 +87,12 @@ const nameOf = ({ account, desk, door }: Shown) => account?.name || desk?.name |
 const hello = (shown: Shown) => nameOf(shown) ? t`Welcome back, ${nameOf(shown)}` : t('Welcome back');
 // The password of this computer: the same field coming back, without internet, and after signing in to the account.
 function openDesk({ account, desk, bad, busy, desks }: Shown, does: Does, { title, text }: { title: string; text?: string; who: boolean }): Made {
-  return { title, text, body: <><p className="signin-who">{account?.email || desk?.email}</p>{form(does, 'login', 'signin', <><Field label={t('Password for this computer')} name="passphrase" type="password" complete="current-password" focus bad={bad} /><Stay /><Act><Button disabled={busy}>{t('Open')}</Button></Act></>)}<Links><Link id="forgot" onClick={() => does.go('forgot')}>{t('Forgot it')}</Link><Link id="not-you" onClick={() => !account && desks.length > 1 ? does.go('who') : does.leave()}>{t('Not you?')}</Link></Links></> };
+  return { title, text: text || account?.email || desk?.email, body: <>{text ? <p className="signin-who">{account?.email || desk?.email}</p> : null}{form(does, 'login', 'signin', <><Field label={t('Password for this computer')} name="passphrase" type="password" complete="current-password" focus bad={bad} /><Stay /><Act><Button disabled={busy}>{t('Open')}</Button></Act></>)}<Links><Link id="forgot" onClick={() => does.go('forgot')}>{t('Forgot it')}</Link><Link id="not-you" onClick={() => !account && desks.length > 1 ? does.go('who') : does.leave()}>{t('Not you?')}</Link></Links></> };
 }
 
 export function SignInScreen({ shown, does }: { shown: Shown; does: Does }) {
   const { title, text, body } = SCREENS[shown.screen](shown, does), before = useRef(shown.screen);
   // Where a new screen has no field of its own to start in, a screen reader starts at its title.
   useEffect(() => { if (before.current === shown.screen) return; before.current = shown.screen; if (!document.querySelector('#signin :focus')) document.querySelector<HTMLElement>('#signin h1')?.focus(); }, [shown.screen]);
-  return <Frame key={shown.screen} letter={letterOf(shown.screen, shown)} title={title} text={text} note={shown.note}>{body}</Frame>;
+  return <Frame key={shown.screen} open={openOf(shown.screen, shown)} letter={letterOf(shown.screen, shown)} title={title} text={text} note={shown.note}>{body}</Frame>;
 }

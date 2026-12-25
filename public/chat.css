@@ -20,6 +20,7 @@ code,pre{font-family:var(--mono);font-size:12px}
 *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 /* Loading screen: the mark breathes over a thin running bar. If the page cannot start, the same spot becomes a card that says why and retries. */
 .boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;background:var(--bg);color:var(--muted);font-size:13px;text-align:center}
+html.walk-in,html.walk-in .boot:not(.boot-msg){background:#161b27}html.walk-in .boot:not(.boot-msg)>*{visibility:hidden}.door-room.walk-in-room{z-index:80;pointer-events:none}
 .boot-mark{width:44px;height:44px;border-radius:11px;animation:boot-breathe 1.8s ease-in-out infinite}
 .boot .rex-anim.boot-mark{--s:72px;width:var(--s);height:var(--s);border-radius:0;animation:none;margin-bottom:4px}
 /* The animated Rex Desk mark: four robot agents look around, then become the four white tiles of the logo (the last one 

@@ -91,7 +91,7 @@ test('when only Rex Desk cannot connect, the sign-in never says the person is of
       await signIn();
       const card = page.locator('#signin'); await card.getByText(title).first().waitFor();
       const text = await card.innerText(); assert.doesNotMatch(text, /offline|needs the internet|គ្មានអ៊ីនធឺណិត|오프라인/i, lang); assert.match(text, /SELF_SIGNED_CERT_IN_CHAIN/);
-      assert.ok(await page.evaluate(() => { const box = document.querySelector('#signin .signin-col').getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `${lang} ${size}: the page fits`);
+      assert.ok(await page.evaluate(() => { const box = document.querySelector('#signin .door-words').getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `${lang} ${size}: the page fits`);
       if (shots) await page.screenshot({ path: path.join(shots, `${size}-${lang}.png`) });
       blocked = false;
       await card.locator('[data-do="again"]').click(); await signIn();

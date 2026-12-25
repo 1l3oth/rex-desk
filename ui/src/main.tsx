@@ -49,7 +49,7 @@ declare module '@tanstack/react-router' {
   interface Register { router: typeof router }
 }
 
-if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) { listenForChanges(queryClient); void showLastDesk(queryClient); }
+if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) { listenForChanges(queryClient); void showLastDesk(queryClient); if (document.documentElement.classList.contains('walk-in')) void import('./features/signin/walk-in').then(({ walkIn }) => walkIn()); }
 router.subscribe('onResolved', ({ toLocation }) => rememberChat(toLocation.pathname));
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.

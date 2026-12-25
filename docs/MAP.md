@@ -319,8 +319,10 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/features/settings/tab-connectors.tsx`: Settings, Connectors
 - `public/guides/settings-tour-steps.js`: their text
 - `ui/src/components/chat/setup.tsx`: setup checklist
-- `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code), `door.ts` (calls), `local.tsx` (a checkout without accounts)
-- `ui/src/features/signin/frame.tsx` and the first part of `ui/src/styles/signin.css`: the one place that says how the sign-in page looks
+- `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code), `calls.ts` (calls), `local.tsx` (a checkout without accounts)
+- `ui/src/features/signin/frame.tsx`, `room.ts` and `ui/src/styles/signin.css`: the one place that says how the sign-in page looks. `<Room>` stands once around every screen of the way in, `<Frame>` is one screen and says how far the door stands open
+- `public/door/door.js`, `door.css` and `public/door/v1/`: the 3D door, as pictures. The start page in `rex-desk-api` uses the same files, so change both together; new pictures get a new folder name
+- `ui/src/features/signin/walk-in.ts`: the open door is carried over to the desk's page while the desk loads
 - `public/google.svg`: Google's own mark for its button
 - `public/social-icons.js`: brand icons in the survey
 - `ui/src/components/star.tsx`: GitHub star card

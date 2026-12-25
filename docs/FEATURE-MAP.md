@@ -333,9 +333,9 @@ From a screenshot to the feature and its code, without searching.
 
 ### Sign-in (`signin`)
 - **Words on screen:** "Sign in to Rex Desk", "Enter the code we sent", "Enter the 6-digit code", "Get back in without your phone", "Welcome back", "Password for this computer", "Forgot this computer’s password?", "Create a password", "Who is it?", "Too many tries".
-- **UI:** `ui/src/routes/signin.tsx`, `ui/src/features/signin/screens.tsx`, `ui/src/features/signin/parts.tsx`, `ui/src/features/signin/local.tsx` (a checkout without accounts), `ui/src/features/signin/frame.tsx` and `ui/src/styles/signin.css` (how it looks).
+- **UI:** `ui/src/routes/signin.tsx`, `ui/src/features/signin/screens.tsx`, `ui/src/features/signin/parts.tsx`, `ui/src/features/signin/local.tsx` (a checkout without accounts), `ui/src/features/signin/frame.tsx` and `ui/src/styles/signin.css` (how it looks), `public/door/door.js` (the 3D door), `ui/src/features/signin/walk-in.ts` (through the door into the desk).
 - **Server:** `src/account-door.js`, `src/rexdesk-account.js`, `src/accounts.js`, `/api/auth`.
-- **Tests:** `test/signin-page.test.js`, `test/signin-steps.test.js`, `test/account-door.test.js`, `test/computer-password.test.js`, `test/reach.test.js`.
+- **Tests:** `test/signin-page.test.js`, `test/signin-steps.test.js`, `test/signin-door.test.js`, `test/account-door.test.js`, `test/computer-password.test.js`, `test/reach.test.js`.
 
 ### First run (`first-run`)
 - **Words on screen:** "Connect your AI", "Pick your AI", "I use ChatGPT", "I use Claude", "Paste the code here", "Open Rex Agent".

@@ -43,6 +43,7 @@ export function wireSkins() {
   const rough = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   rough.setAttribute('width', '0'); rough.setAttribute('height', '0'); rough.setAttribute('aria-hidden', 'true');
   rough.append(svgEl('filter', { id: 'crayon-rough' }, [svgEl('feTurbulence', { type: 'fractalNoise', baseFrequency: 0.035, numOctaves: 2, seed: 3 }), svgEl('feDisplacementMap', { in: 'SourceGraphic', scale: 4 })]));
+  rough.style.position = 'absolute'; // in the flow even an empty drawing is as high as a line of text, and a page that scrolls gets longer by that
   document.body.append(rough);
   dressSkin(fx);
   // Dressed again when the skin changes or the Christmas theme turns on or off, not on every other class change.

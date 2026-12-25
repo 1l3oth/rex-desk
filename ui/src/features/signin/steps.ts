@@ -3,9 +3,9 @@ export interface Desk { id: string; email: string; name?: string; way?: string; 
 export interface Account { workspace: string; email?: string; name?: string; image?: string }
 export interface Ask { number: string; until: string; answer: 'waiting' | 'no' }
 export interface Wait { since: string; until: string }
-export interface Door { state: 'out' | 'step' | 'in'; user?: { email?: string; name?: string }; ways?: { passkey?: boolean; code?: boolean; backup?: boolean; computer?: boolean }; ask?: Ask | null; wait?: Wait | null; retryAfter?: number; retryAt?: number; canTrust?: boolean }
-export type View = '' | 'first' | 'who' | 'mail' | 'forgot' | 'code' | 'backup' | 'lost' | 'ask';
-export type Screen = 'first' | 'who' | 'back' | 'again' | 'mail' | 'browser' | 'unreached' | 'offline' | 'nonet' | 'code' | 'backup' | 'key' | 'ask' | 'denied' | 'lost' | 'wait3' | 'many' | 'forgot' | 'new' | 'claim' | 'cloud';
+export interface Door { state: 'out' | 'step' | 'in'; user?: { email?: string; name?: string }; ways?: { passkey?: boolean; code?: boolean; backup?: boolean; computer?: boolean }; ask?: Ask | null; wait?: Wait | null; retryAfter?: number; retryAt?: number; canTrust?: boolean; notMine?: boolean }
+export type View = '' | 'first' | 'who' | 'mail' | 'forgot' | 'code' | 'backup' | 'lost' | 'ask' | 'sent';
+export type Screen = 'first' | 'who' | 'back' | 'again' | 'mail' | 'browser' | 'unreached' | 'offline' | 'nonet' | 'code' | 'backup' | 'key' | 'ask' | 'denied' | 'lost' | 'sent' | 'wait3' | 'many' | 'forgot' | 'new' | 'claim' | 'cloud';
 export interface Facts {
   desks: Desk[]; picked: string; ended: boolean; empty: boolean;
   account: Account | null; door: Door; view: View;
@@ -15,7 +15,7 @@ export interface Facts {
 
 function stepScreen({ door, view }: Facts): Screen {
   const { ways = {}, ask, wait } = door;
-  if (view === 'lost') return 'lost';
+  if (view === 'lost' || view === 'sent') return view;
   if (wait) return 'wait3';
   // The server ends a request nobody answered. The clock of this device may be wrong.
   if (view === 'ask') return ask?.answer === 'no' ? 'denied' : ask ? 'ask' : 'lost';
@@ -55,3 +55,11 @@ export function letterOf(screen: Screen, { account, desk, door }: { account?: Ac
 // Rounded up, so the last try is never offered too early.
 export const waitLeft = (until: number, now: number) => { const seconds = Math.max(1, Math.ceil((until - now) / 1000)); return seconds > 90 ? { minutes: Math.ceil(seconds / 60) } : { seconds }; };
 export const waitDone = (wait: Wait, now: number) => { const since = Date.parse(wait.since), until = Date.parse(wait.until); return until > since ? Math.min(1, Math.max(0, (now - since) / (until - since))) : 0; };
+
+// The door of a screen: how far it stands open, 0 to 84, and how bright the person's own square is, 0 to 1. Each digit of a code makes it brighter.
+const OPEN: Partial<Record<Screen, number>> = { new: 26, claim: 26, cloud: 26 };
+export const lightOf = (digits: number) => Math.min(6, digits) / 6 * .92;
+export function openOf(screen: Screen, { door, now, restoring = false }: { door: Door; now: number; restoring?: boolean }): [number, number] {
+  if (screen === 'wait3') return [0, waitDone(door.wait!, now) * .92];
+  const angle = restoring && screen === 'cloud' ? 54 : OPEN[screen] || 0; return [angle, angle ? 1 : 0];
+}

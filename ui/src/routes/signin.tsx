@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { Frame } from '../features/signin/frame';
+import { Frame, Room } from '../features/signin/frame';
 import { LocalSignIn } from '../features/signin/local';
 import { SignInScreen } from '../features/signin/screens';
-import { post } from '../features/signin/door';
+import { post } from '../features/signin/calls';
 import type { Door } from '../features/signin/steps';
 import { useSignIn, type Auth } from '../features/signin/use-signin';
 import { t } from '../lib/i18n';
@@ -17,7 +17,6 @@ const lastNote = () => { try { const left = sessionStorage.getItem('rex-signout-
 function SignIn() {
   const [auth, setAuth] = useState<(Auth & { current?: unknown }) | null>(null), [down, setDown] = useState(''), [note] = useState(lastNote);
   useEffect(() => {
-    document.body.classList.add('signin-body');
     void fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).then(async found => {
       if (found.current) return location.replace('/');
       void forgetDesk();
@@ -25,8 +24,7 @@ function SignIn() {
       const door = found.half && !found.account ? await post<Door>('door/state').catch(() => null) : null;
       setAuth({ ...found, ...(door?.state === 'in' ? { account: door } : { door }) });
     }).catch(error => setDown((error as Error).message));
-    return () => document.body.classList.remove('signin-body');
   }, []);
-  return <><WinBar bare />{auth ? auth.requireAccount ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</>;
+  return <><WinBar bare /><Room>{auth ? auth.requireAccount ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</Room></>;
 }
 function AccountSignIn({ auth, note }: { auth: Auth; note: string }) { return <SignInScreen {...useSignIn(auth, note)} />; }

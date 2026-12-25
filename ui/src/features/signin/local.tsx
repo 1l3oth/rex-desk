@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { t } from '../../lib/i18n';
-import { post, waitForBrowser } from './door';
+import { post, waitForBrowser } from './calls';
 import { Frame } from './frame';
 import { Act, Bad, Button, Field, NewPassword, Rows, Small, Stay } from './parts';
+import { useRoom } from './room';
 import type { Auth } from './use-signin';
 
 type Tab = 'signin' | 'create' | 'cloud';
@@ -12,14 +13,14 @@ const CALLS = { signin: 'login', create: 'create', cloud: 'cloud' };
 export function LocalSignIn({ auth, note }: { auth: Auth; note: string }) {
   const known = (auth.workspaces || []).filter(item => item.claimed), unclaimed = (auth.workspaces || []).find(item => !item.claimed)?.id || '';
   const [tab, setTab] = useState<Tab>(known.length || unclaimed ? 'signin' : 'create'), [email, setEmail] = useState(known.length === 1 ? known[0].email : ''), [backup, setBackup] = useState<'' | 'waiting' | 'found'>('');
-  const [bad, setBad] = useState(''), [busy, setBusy] = useState(false), form = useRef<HTMLFormElement>(null);
+  const { walkIn } = useRoom(), [bad, setBad] = useState(''), [busy, setBusy] = useState(false), form = useRef<HTMLFormElement>(null);
   const typed = () => String(new FormData(form.current || undefined).get('email') || '');
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
     if (data.repeat !== undefined && data.passphrase !== data.repeat) return setBad(t('The two passwords are not the same.'));
     if (tab === 'cloud' && backup !== 'found') return setBad(t('Sign in with Rex Desk first to find your backup.'));
     setBusy(true); setBad('');
-    try { await post(CALLS[tab], { ...data, staySignedIn: data.staySignedIn === 'on' }); location.href = '/'; } catch (error) { setBad((error as Error).message); setBusy(false); }
+    try { await post(CALLS[tab], { ...data, staySignedIn: data.staySignedIn === 'on' }); walkIn(); location.href = '/'; } catch (error) { setBad((error as Error).message); setBusy(false); }
   };
   const find = async () => {
     setBackup('waiting'); setBad('');

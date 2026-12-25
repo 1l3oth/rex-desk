@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { doorOf, firstDesk, letterOf, screenOf, waitDone, waitLeft } from '../ui/src/features/signin/steps.ts';
+import { doorOf, firstDesk, letterOf, lightOf, openOf, screenOf, waitDone, waitLeft } from '../ui/src/features/signin/steps.ts';
 
 const NOW = Date.parse('2026-12-25T10:00:00Z'), LATER = new Date(NOW + 60000).toISOString(), LINA = 'lina@example.com';
 const desk = { id: 'd1', email: LINA, name: 'Lina', way: 'google' };
@@ -44,7 +44,7 @@ test('the second step: what is open decides, and nothing goes past it', () => {
   assert.equal(step({ ask: { number: '418 205', until: LATER, answer: 'no' } }, { view: 'ask' }), 'denied');
   assert.equal(step({ ask: { number: '418 205', until: new Date(NOW - 1).toISOString(), answer: 'waiting' } }, { view: 'ask' }), 'ask', 'the clock of this computer may be wrong');
   assert.equal(step({ ask: null }, { view: 'ask' }), 'lost', 'nobody answered in time');
-  assert.equal(step({ wait: { since: LATER, until: LATER } }), 'wait3');
+  assert.equal(step({ wait: { since: LATER, until: LATER } }), 'wait3'); assert.equal(step({ wait: { since: LATER, until: LATER } }, { view: 'sent' }), 'sent', 'the mail with the link is on its way');
   assert.equal(step({}, { desks: [desk], picked: LINA, offline: true }), 'code', 'the open step comes first');
 });
 
@@ -54,6 +54,15 @@ test('after the account: open this computer, bring the cloud copy, or start new'
   assert.equal(shown(account('claim')), 'claim'); assert.equal(shown(account('backup')), 'cloud'); assert.equal(shown(account('new')), 'new');
   assert.equal(shown({ ...account('here'), empty: true }), 'new', 'an empty desk beside the old one');
   assert.equal(shown({ ...account('here'), pause: { on: 'back', until: NOW + 5000 } }), 'many');
+});
+
+test('every screen has its door: shut until the account is there, and brighter with each digit', () => {
+  const open = (screen, facts = {}) => openOf(screen, { door: { state: 'step' }, now: NOW, ...facts });
+  for (const screen of ['first', 'who', 'back', 'again', 'mail', 'browser', 'unreached', 'offline', 'nonet', 'code', 'backup', 'key', 'ask', 'denied', 'lost', 'sent', 'many', 'forgot']) assert.deepEqual(open(screen), [0, 0], screen);
+  for (const screen of ['new', 'claim', 'cloud']) assert.deepEqual(open(screen), [26, 1], screen);
+  assert.deepEqual(open('cloud', { restoring: true }), [54, 1], 'while the desk comes from the cloud');
+  assert.deepEqual(open('wait3', { door: { state: 'step', wait: { since: new Date(NOW - 1000).toISOString(), until: new Date(NOW + 1000).toISOString() } } }), [0, 0.46], 'half of the 3 days');
+  assert.deepEqual([0, 3, 6, 9].map(lightOf), [0, 0.46, 0.92, 0.92], 'full after six digits, but not lit before the answer');
 });
 
 test('small things on the screens: whose desk, whose letter, how long', () => {

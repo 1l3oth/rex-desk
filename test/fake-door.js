@@ -10,7 +10,7 @@ export function fakeDoor() {
   const reply = (status, data) => ({ status, ok: status >= 200 && status < 300, json: async () => data });
   const no = (status, code, extra = {}) => reply(status, { error: { code, message: `server says ${code}`, ...extra } });
   door.person = (email, { step = false, computer = false, name = 'Lina', password = PASSWORD } = {}) => {
-    const person = { id: `u-${email}`, email, name, image: null, step, computer, password, backup: new Set([BACKUP.replace('-', '')]), left: 5, retryAfter: 0, spent: 0 };
+    const person = { id: `u-${email}`, email, name, image: null, step, computer, password, notMine: false, backup: new Set([BACKUP.replace('-', '')]), left: 5, retryAfter: 0, spent: 0 };
     people.set(email, person); return person;
   };
   const open = (person, headers, { whole } = {}) => {
@@ -24,7 +24,7 @@ export function fakeDoor() {
     if (session.ask?.answer === 'yes') session.whole = true;
     if (session.whole) return { state: 'in', user };
     const wait = session.wait && { since: new Date(session.wait.since).toISOString(), until: new Date(session.wait.until).toISOString() };
-    return { state: 'step', user, ways: { passkey: false, code: true, backup: person.backup.size > 0, computer: person.computer }, ask: session.ask && session.ask.answer !== 'yes' && Date.parse(session.ask.until) > Date.now() ? { number: session.ask.number, until: session.ask.until, answer: session.ask.answer } : null, wait, retryAfter: person.retryAfter };
+    return { state: 'step', user, ways: { passkey: false, code: true, backup: person.backup.size > 0, computer: person.computer }, notMine: person.notMine, ask: session.ask && session.ask.answer !== 'yes' && Date.parse(session.ask.until) > Date.now() ? { number: session.ask.number, until: session.ask.until, answer: session.ask.answer } : null, wait, retryAfter: person.retryAfter };
   };
   door.fetcher = async (url, options = {}) => {
     const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`, headers = options.headers || {}, body = options.body ? JSON.parse(options.body) : {};
@@ -72,6 +72,7 @@ export function fakeDoor() {
       if (!person.computer) return no(409, 'not_now');
       session.ask = { number: '418 205', until: new Date(Date.now() + 5 * 60000).toISOString(), answer: 'waiting' }; return reply(200, { ask: session.ask });
     }
+    if (route === 'POST /signin/step/not-you') { if (!person.notMine) return no(409, 'not_now'); person.mailed = (person.mailed || 0) + 1; return reply(200, { ok: true }); }
     if (route === 'POST /signin/step/lost') { session.wait ||= { since: door.now(), until: door.now() + 3 * DAY }; return reply(200, { wait: state(session).wait }); }
     if (route === 'POST /signin/step/lost/stop') { session.wait = null; return reply(200, { stopped: true }); }
     if (!session.whole) return no(401, 'step_needed');

@@ -59,10 +59,12 @@ export class AccountDoor {
   async ask() { this.open(); await this.call('POST', '/signin/step/ask', {}); return this.state(); }
   async lost() { const now = this.open(); await this.call('POST', '/signin/step/lost', {}); await this.keep.keepWaiting(now); return this.state(); }
   async stop() { this.now ||= await this.keep.waitingSignIn(); this.open(); await this.call('POST', '/signin/step/lost/stop', {}); return this.state(); }
+  // The person says the second step is not theirs: the mail with the link that turns it off goes out once more.
+  async disown() { this.open(); await this.call('POST', '/signin/step/not-you', {}); return { sent: true }; }
   // Given once, and only when the server called the sign-in whole.
   take() { const whole = this.whole; this.whole = null; return whole; }
   signOut(token) { return this.call('POST', '/api/auth/sign-out', {}, { token }).catch(() => {}); }
   async drop() { const token = this.now?.token; this.now = null; this.whole = null; await this.keep.keepWaiting(null); if (token) await this.signOut(token); }
   async leave() { this.turn++; this.now ||= await this.keep.waitingSignIn(); await this.drop(); return { state: 'out' }; }
 }
-export const DOOR_CALLS = new Set(['ways', 'mail', 'code', 'password', 'state', 'step', 'ask', 'lost', 'stop', 'leave']);
+export const DOOR_CALLS = new Set(['ways', 'mail', 'code', 'password', 'state', 'step', 'ask', 'lost', 'stop', 'disown', 'leave']);

@@ -1,30 +1,57 @@
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { keepFit, mountDoor } from '../../../../public/door/door.js';
+import '../../../../public/door/door.css';
 import { LanguagePick } from '../../components/language-pick';
 import { t } from '../../lib/i18n';
 import '../../styles/signin.css';
+import { Line } from './parts';
+import { RoomContext, useRoom, type Inside, type Open } from './room';
+import { lightOf } from './steps';
+import { leaveOpen, PICTURES } from './walk-in';
 
-// The frame of every sign-in screen: background, where the column stands, the logo and the language. This file and the first part of styles/signin.css are the one place to change it.
-export function Frame({ letter = '', title, text, note, children }: { letter?: string; title: string; text?: ReactNode; note?: string; children?: ReactNode }) {
+// The frame of every screen on the way in. With styles/signin.css this is the one place to change it.
+// <Room> stands once around all of them: the dark room with the door, the wall for the words, the language. <Frame> is one screen on that wall and says how its door stands.
+const SHUT: Open = [0, 0];
+
+export function Room({ children }: { children: ReactNode }) {
+  const picture = useRef<HTMLDivElement>(null), wall = useRef<HTMLElement>(null), words = useRef<HTMLDivElement>(null), under = useRef<HTMLDivElement>(null);
+  const door = useRef<ReturnType<typeof mountDoor> | null>(null), page = useRef<ReturnType<typeof keepFit> | null>(null), wanted = useRef<{ open: Open; letter: string }>({ open: SHUT, letter: '' });
+  const inside = useMemo<Inside>(() => ({
+    screen: (open, letter) => { wanted.current = { open, letter }; page.current?.fit(); door.current?.letter(letter); void door.current?.to(...open); },
+    typed: digits => { if (wanted.current.open[0] === 0) void door.current?.to(0, Math.max(wanted.current.open[1], lightOf(digits))); },
+    walkIn: () => { void door.current?.to(84, 1); leaveOpen(() => ({ angle: door.current?.angle || 0, where: page.current!.where()! })); },
+  }), []);
+  useLayoutEffect(() => {
+    const hung = mountDoor(picture.current!, { base: PICTURES }), fitted = keepFit(hung, { wall: wall.current!, words: words.current!, under: under.current! }), { open, letter } = wanted.current;
+    door.current = hung; page.current = fitted; hung.letter(letter); void hung.to(...open); hung.warm(84);
+    return () => { fitted.stop(); hung.end(); door.current = page.current = null; };
+  }, []);
+  useEffect(() => {
+    const colors = [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')], before = colors.map(each => each.content);
+    document.body.classList.add('signin-body'); const bar = getComputedStyle(document.body).getPropertyValue('--signin-bar'); for (const each of colors) each.content = bar;
+    return () => { document.body.classList.remove('signin-body'); colors.forEach((each, at) => { each.content = before[at]; }); };
+  }, []);
   return (
-    <main data-feature="signin" className="signin" id="signin">
-      <div className="signin-col">
-        <Mark letter={letter} />
-        <h1 tabIndex={-1}>{title}</h1>
-        {text ? <p className="signin-text">{text}</p> : null}
-        {note ? <p className="signin-note" role="status">{note}</p> : null}
-        {children}
-      </div>
-      <div className="signin-lang"><LanguagePick label={t('Language')} /></div>
-    </main>
+    <RoomContext.Provider value={inside}>
+      <div className="door-room" ref={picture} />
+      <main data-feature="signin" className="signin" id="signin" ref={wall}>
+        <div className="door-words" ref={words}>{children}</div>
+        <div className="signin-lang" ref={under}><Line name="globe" /><LanguagePick label={t('Language')} /></div>
+      </main>
+    </RoomContext.Provider>
   );
 }
 
-// The logo. Its fourth square is faint for a stranger and carries the person's letter once this computer knows who it is.
-function Mark({ letter }: { letter: string }) {
+export function Frame({ open = SHUT, letter = '', title, text, note, children }: { open?: Open; letter?: string; title: string; text?: ReactNode; note?: string; children?: ReactNode }) {
+  const { screen } = useRoom(), [angle, light] = open;
+  useLayoutEffect(() => { scrollTo(0, 0); }, [note]); // the title and the message are read first, also after someone scrolled down to a button
+  useLayoutEffect(() => { screen([angle, light], letter); }, [screen, angle, light, letter]);
   return (
-    <span className="signin-mark" aria-hidden="true">
-      <img src="/favicon.svg" alt="" width="80" height="80" />
-      {letter ? <b>{letter}</b> : null}
-    </span>
+    <div className="signin-now">
+      <h1 tabIndex={-1}>{title}</h1>
+      {text ? <p className="signin-text">{text}</p> : null}
+      {note ? <p className="signin-note" role="status">{note}</p> : null}
+      {children ? <div className="signin-box">{children}</div> : null}
+    </div>
   );
 }
