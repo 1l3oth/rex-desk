@@ -76,6 +76,12 @@ test('on a long page the door scrolls with the words, so they never slide over i
   await at.page.waitForTimeout(700); const before = await gap(); assert.ok(before >= 0, `${before}`); await at.page.evaluate(() => scrollTo(0, 300)); assert.equal(await at.page.evaluate(() => scrollY), 300); assert.ok(Math.abs(await gap() - before) < 1); await at.end();
 });
 
+test('words that are lower beside the door than above it do not send it round and round', async t => {
+  const open = await bench(t), at = await open({ width: 960, height: 900 });
+  await at.page.addStyleTag({ content: 'main[data-look=above] .door-words{height:900px}main[data-look=beside] .door-words{height:720px}' });
+  assert.match(await at.page.evaluate(() => { try { window.page.fit(); return document.querySelector('main').dataset.look; } catch (error) { return error.message; } }), /^(above|beside)$/); await at.end();
+});
+
 // Runs in the page: window.keyboard(height) leaves that much of the window free, 0 closes it again.
 const before = () => { let left = 0; const view = Object.defineProperties(new EventTarget(), { scale: { value: 1 }, height: { get: () => left || innerHeight } }); Object.defineProperty(window, 'visualViewport', { value: view }); window.keyboard = height => { left = height; view.dispatchEvent(new Event('resize')); }; };
 

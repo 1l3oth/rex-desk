@@ -46,14 +46,16 @@ export function roomFor({ width, height, form, under = 0, typing = false }) {
  */
 export function keepFit(door, { wall, words, under }) {
   const view = window.visualViewport, sizes = new ResizeObserver(fit); let where = null, typed = false;
-  function fit() {
+  function fit() { place(2); }
+  // turns: the words are as high as their width makes them, and that can ask for the other look again.
+  function place(turns) {
     // A phone's keyboard makes the window lower. Two fingers that zoom in do not.
     const height = Math.round(!view || view.scale > 1.01 ? innerHeight : view.height), before = wall.dataset.look, field = document.activeElement, typing = height < innerHeight - 120 && words.contains(field) && field.matches('input');
     wall.toggleAttribute('data-typing', typing);
     const all = words.getBoundingClientRect(), form = typing ? (field.closest('form,[data-form]') || field).getBoundingClientRect().bottom - all.top + 16 : words.offsetHeight;
     where = roomFor({ width: document.documentElement.clientWidth, height, typing, form, under: typing ? 0 : under?.offsetHeight });
     wall.dataset.look = where.look; wall.style.setProperty('--left', `${where.left / where.zoom}px`); wall.style.setProperty('--zoom', String(where.zoom)); wall.style.setProperty('--top', `${where.top}px`);
-    if (where.look !== before) return fit(); // the words are as high as their new width makes them
+    if (where.look !== before && turns) return place(turns - 1);
     door.fit(where);
     // An iPhone moves the page by itself as its keyboard opens, to where the field was before.
     if (typing && !typed) scrollTo(0, clamp(0, where.top + form - height, where.top));
