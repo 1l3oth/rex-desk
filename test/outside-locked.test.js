@@ -51,10 +51,10 @@ const fakeSdk = (answer, seen) => ({ query: ({ options }) => { seen.options = op
 
 test('a locked Claude talk has three tools, never asks the person and leaves nothing on disk', async () => {
   const { folder, away } = places(), seen = {}, asked = [];
-  const runner = new ClaudeRunner({ sdk: fakeSdk('Soup.', seen), run: { locked: true, sealed: true, maxSteps: 12, permissionMode: 'plan' }, cwd: folder, token: '', mcpUrl: '', ask: async request => { asked.push(request); return { action: 'accept' }; }, event: () => {} });
+  const runner = new ClaudeRunner({ sdk: fakeSdk('Soup.', seen), agentEnv: { ENABLE_TOOL_SEARCH: 'true' }, run: { locked: true, sealed: true, maxSteps: 12, permissionMode: 'plan' }, cwd: folder, token: '', mcpUrl: '', ask: async request => { asked.push(request); return { action: 'accept' }; }, event: () => {} });
   await runner.start('What is for lunch?');
   const { options } = seen;
-  assert.deepEqual(options.tools, ['Read', 'Glob', 'Grep']);
+  assert.deepEqual([options.tools, options.env.ENABLE_TOOL_SEARCH], [['Read', 'Glob', 'Grep'], 'false']);
   assert.deepEqual([options.persistSession, options.maxTurns, options.mcpServers, options.settingSources, options.strictMcpConfig], [false, 12, {}, [], true]);
   assert.equal((await options.canUseTool('Bash', { command: 'dir' }, {})).behavior, 'deny');
   assert.equal((await options.canUseTool('Read', { file_path: path.join(away, 'secret.txt') }, {})).behavior, 'deny');

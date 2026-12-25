@@ -182,7 +182,8 @@ export class ClaudeRunner {
     const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
     const env = { ...subscriptionEnv(this.agentEnv || process.env), REX_AGENT_TOKEN: this.token, REX_DESK_TOKEN: this.token, REX_DESK_URL: this.mcpUrl, MCP_TOOL_TIMEOUT: '86400000' };
     if (!env.ENABLE_TOOL_SEARCH) env.ENABLE_TOOL_SEARCH = 'true';
-    if (this.run?.locked) env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+    // With tool search on, Claude Code puts one tool more beside the three.
+    if (this.run?.locked) Object.assign(env, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false' });
     // A helper model already chosen (by the person, or the one model of a local AI) holds for every helper.
     const helpers = this.run?.locked || env.CLAUDE_CODE_SUBAGENT_MODEL !== undefined ? null : CHEAP_HELPERS;
     for (const [key, value] of Object.entries(COST_ENV)) if (env[key] === undefined) env[key] = value;
