@@ -126,7 +126,7 @@ export class TursoSync {
   // Makes everything that goes to a locked copy. Null for an open one.
   get writer() {
     if (!this.lock) return null;
-    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`) || this.ahead?.get(`${table} ${kind} ${id}`), sitters: agent => this.sittersWith(agent) });
+    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`) || this.ahead?.get(`${table} ${kind} ${id}`), sitters: agent => this.sittersWith(agent), made: (kind, id) => this.madeHere(kind, id) });
     return this.sealer;
   }
   // The settings of a babysitter up there can be newer than the ones here, so only the words of this agent go.
@@ -173,6 +173,7 @@ export class TursoSync {
       part.push(...writer.onceMore(kind, id, text, v, { known })); size += text?.length || 0; if (part.length >= 200 || size > 1024 * 1024) await send();
       if (performance.now() > until) { await new Promise(resolve => { setImmediate(resolve); }); until = performance.now() + 12; } if (this.closed) return;
     }
+    for (const { uid, run_id } of this.chatGoneHere().prepare('SELECT uid,run_id FROM cloud_chat_gone WHERE uid NOT IN (SELECT uid FROM events WHERE uid IS NOT NULL)').all()) { part.push(...writer.writeChat({ uid, run_id, v: this.store.stamp(), node: this.store.nodeId, deleted: 1 }, { rows: [] }).statements); if (part.length >= 200) await send(); if (this.closed) return; }
     await send(); const chats = await names('rex_chat', 'uid', ''), events = await names('rex_events', 'sequence', -1); if (this.closed) return;
     this.store.transaction(() => {
       for (const row of this.store.db.prepare('SELECT * FROM events ORDER BY sequence').all()) { if (!events.has(String(row.sequence))) this.event(row); if (row.uid && !chats.has(row.uid)) this.chatEvent(row); }
@@ -288,7 +289,19 @@ export class TursoSync {
     return this.store.db;
   }
   noteGone(kind, ids, version = '') { if (!this.deskLock) return; const write = this.seenHere().prepare('INSERT INTO cloud_seen(kind,id,v,gone) VALUES(?,?,?,2) ON CONFLICT(kind,id) DO UPDATE SET v=excluded.v,gone=2 WHERE excluded.v>=cloud_seen.v'); for (const id of ids) write.run(kind, id, version || this.store.stamp()); }
-  noteBack(kind, id, version) { if (this.deskLock) this.seenHere().prepare('UPDATE cloud_seen SET gone=0,v=? WHERE kind=? AND id=? AND gone>0').run(version || this.store.stamp(), kind, id); }
+  // A record made or changed here. One of a kind without a stamp of its own gets its version here, and goes up with the same one.
+  noteBack(kind, id, version, { add = false } = {}) {
+    if (!this.deskLock) return; if (version || add) { this.seenHere().prepare('UPDATE cloud_seen SET gone=0,v=? WHERE kind=? AND id=? AND gone>0').run(version || this.store.stamp(), kind, id); return; }
+    this.sawSeen(kind, id); this.seenHere().prepare('INSERT INTO cloud_seen(kind,id,v,gone) VALUES(?,?,?,0) ON CONFLICT(kind,id) DO UPDATE SET v=excluded.v,gone=0').run(kind, id, this.store.stamp());
+  }
+  seenOf(kind, id) { return this.seenHere().prepare('SELECT v,gone FROM cloud_seen WHERE kind=? AND id=?').get(kind, id); }
+  // Later than what was read of it, also when that was before the last start. One from a clock far ahead does not count.
+  sawSeen(kind, id) { const v = this.seenOf(kind, id)?.v || ''; if (v && !farAhead(v)) this.store.sawStamp(v); }
+  // The version a change made here was given, '' when there is none.
+  madeHere(kind, id) { const seen = this.seenOf(kind, id); return seen && !seen.gone && String(seen.v).endsWith(`.${this.store.nodeId}`) ? seen.v : ''; }
+  // A message removed here, for a copy that is made anew.
+  noteChatGone(uid, runId) { if (this.deskLock) this.chatGoneHere().prepare('INSERT OR IGNORE INTO cloud_chat_gone(uid,run_id) VALUES(?,?)').run(uid, runId); }
+  chatGoneHere() { if (!this.goneTable) { this.store.db.exec('CREATE TABLE IF NOT EXISTS cloud_chat_gone (uid TEXT PRIMARY KEY, run_id TEXT NOT NULL) WITHOUT ROWID'); this.goneTable = true; } return this.store.db; }
   // The whole desk as it goes into a copy that was made anew: { kind, id, text, v, known }, each with the version it has here. known: false when it has none.
   *wholeDesk({ others = false } = {}) {
     const db = this.seenHere(), seen = db.prepare('SELECT v,gone FROM cloud_seen WHERE kind=? AND id=?');
@@ -297,7 +310,7 @@ export class TursoSync {
   }
   entryHere(kind, id, seen, others) {
     const text = this.textHere(kind, id); if (!text) return null; const value = JSON.parse(text), last = seen.get(kind, id), own = String(value?._v || ''); if (!others && this.theirs(kind, value)) return null;
-    if (last?.gone && last.v >= own) return null; const v = own || last?.v || ''; return { kind, id, text, v: v || this.store.stamp(), known: Boolean(v) };
+    if (last?.gone && last.v >= own) return null; const v = own || (last && !farAhead(last.v) ? last.v : ''); return { kind, id, text, v: v || this.store.stamp(), known: Boolean(v) };
   }
   removalsHere() {
     const own = this.store.db.prepare('SELECT value FROM records WHERE kind=? AND id=?');
@@ -361,7 +374,9 @@ export class TursoSync {
   // What is newer in a locked copy comes in. Nothing here is removed because it is missing there: it may be what waits here.
   async pullLocked() {
     const read = await this.cloudRecords(); await this.queue.tidy(() => this.closed); if (this.closed || !read.length) return;
-    const remote = this.notOlder(read), together = this.removedTogether();
+    const together = this.removedTogether();
+    // What was read of a record without a stamp is not its version here while a change made here still waits.
+    const remote = this.notOlder(read, row => { const { value } = readValue(row.value); return Boolean(value?._v) || !this.waitsHere(row.kind, row.id, undefined, together); });
     const db = this.store.db, key = row => `${row.kind}\u0000${row.id}`, local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row), row]));
     const out = new Set([...this.store.list('cloudkept').map(item => item.id), ...this.store.privateOwners()]), schedules = []; let stopped = [];
     this.store.transaction(() => {
@@ -528,7 +543,7 @@ export class TursoSync {
     return mine.length ? JSON.stringify({ ...cloud, open: [...(cloud.open || []), ...mine] }) : row.value;
   }
   // add: only when the cloud has none with this name. A record with a stamp goes by its stamp instead.
-  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value) || this.tookFromLocked()) return; this.noteBack(kind, id, value._v); if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? open.newer : add ? open.add : open.record, [this.workspace, kind, id, JSON.stringify(value)]); }
+  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value) || this.tookFromLocked()) return; this.noteBack(kind, id, value._v, { add }); if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? open.newer : add ? open.add : open.record, [this.workspace, kind, id, JSON.stringify(value)]); }
   // A change of one record that still waits to go up stays here while another computer is asked: dropped, or sent after all. One that is on its way is waited for.
   async holdUpload(kind, id) {
     const url = this.enabled && this.connection.url, mark = url && markOf('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]).mark; if (!url) return null;
@@ -556,7 +571,7 @@ export class TursoSync {
   }
   removeChatEvent(uid, runId) {
     if (!this.store.syncedChat(runId)) return;
-    this.enqueue(open.chatGone, [this.workspace, uid, runId, this.store.stamp(), this.store.nodeId]);
+    this.noteChatGone(uid, runId); this.enqueue(open.chatGone, [this.workspace, uid, runId, this.store.stamp(), this.store.nodeId]);
   }
   async pullChat(since, limit = 500) {
     if (!this.ready || this.closed) return null;
