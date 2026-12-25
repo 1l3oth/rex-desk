@@ -4,9 +4,10 @@ import { TursoSync } from '../src/turso.js';
 import { Peers } from '../src/peers.js';
 import { temporary } from './helpers.js';
 import { fakeTurso } from './fake-cloud.js';
-import { lockCopy } from './locked-cloud.js';
+import { COPY, lockCopy } from './locked-cloud.js';
 
 export const url = 'libsql://desk.example.invalid', authToken = 'secret-token', LINE = 'Update Rex Desk to use your cloud copy. Your changes wait on this computer until then.', NO_MARK = 'Your cloud copy does not show its lock any more. Nothing is sent, and your changes wait on this computer.';
+export const NO_KEY = 'This computer cannot open your cloud copy. Your desk is safe here, and nothing is sent.';
 export const WORKSPACE = '6f1f5b9e-0000-4000-8000-000000000001', KEY = Buffer.alloc(32, 7), auth = { name: 'owner@example.com', kdf: { salt: 'x' }, sealedKey: 'y' };
 export const until = async (check, message) => { for (let i = 0; i < 400; i++) { if (await check()) return; await new Promise(resolve => { setTimeout(resolve, 10); }); } throw new Error(message); };
 
@@ -17,9 +18,10 @@ export function cloud() {
   const all = () => JSON.stringify(turso.remote.prepare("SELECT name,sql FROM sqlite_master ORDER BY name").all().map(({ name, sql }) => [name, sql, /^CREATE TABLE/.test(sql || '') ? turso.remote.prepare(`SELECT * FROM ${name} ORDER BY 1,2`).all() : null]));
   return { remote: turso.remote, clientFactory, state, sent, given, all };
 }
-export async function computer(t, at, { directory = temporary('lock'), workspace = WORKSPACE, key = KEY, open = true } = {}) {
+export async function computer(t, at, { directory = temporary('lock'), workspace = WORKSPACE, key = KEY, copyKey = COPY, open = true } = {}) {
   const store = new Store(directory, { key, auth }), lines = []; store.cloud.closed = true;
   store.cloud = new TursoSync(store, { clientFactory: at.clientFactory, retryMs: 60000, queue: { log: line => lines.push(line) } }); store.cloud.workspace = workspace;
+  if (copyKey && !store.cloud.copyKey) store.cloud.keepCopyKey(copyKey);
   // As the server does it: connect, then catch up.
   if (open) { if (!store.cloud.enabled) await store.cloud.connect({ url, authToken }); else if ((await store.cloud.open()).state === 'connected' && !store.fresh) await store.cloud.pullLatest(); }
   let gone = false; const close = async () => { if (gone) return; gone = true; await store.cloud.close(); store.close(); }; t.after(close);

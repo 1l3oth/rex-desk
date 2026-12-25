@@ -28,7 +28,7 @@ const LOCKED_LINE = `${UPDATE_FIRST}. Your changes wait on this computer until t
 const UNMARKED_LINE = 'Your cloud copy does not show its lock any more. Nothing is sent, and your changes wait on this computer.';
 const OTHER_DESK_LINE = 'Your account has a new desk. This computer still has the old one, only here.';
 const LOCKING_LINE = 'Your cloud copy is being locked on another computer. Your changes wait here until it is done.';
-const KEY_LINE = 'The cloud copy does not open with the key of this computer.';
+const KEY_LINE = 'This computer cannot open your cloud copy. Your desk is safe here, and nothing is sent.';
 const LEFT_OUT = count => `${count} ${count === 1 ? 'entry' : 'entries'} could not be opened and stayed out.`;
 // Where changes wait while a desk with a locked copy has no database set.
 const AWAY = 'away';
@@ -92,7 +92,15 @@ export class TursoSync {
     return this.seenLocked;
   }
   // The method the copy of this desk is locked with, 0 when it is not. It goes by the desk: another address of its database changes nothing.
-  get deskLock() { return this.locks.length ? this.locks.find(each => !each.workspace || each.workspace === this.workspace)?.method || 0 : 0; }
+  get deskLock() { return this.lockHere?.method || 0; }
+  // What this computer knows of the lock of this desk: { method, key: the copy key, locked with the desk key }. The key can be here before the lock was seen.
+  get lockHere() { return this.locks.length ? this.locks.find(each => !each.workspace || each.workspace === this.workspace) : undefined; }
+  noteLock(change) {
+    this.seenLocked = [...this.locks.filter(each => each.workspace && each.workspace !== this.workspace), { method: 0, ...this.lockHere, ...change, workspace: this.workspace }];
+    writeFileSync(`${this.lockFile}.tmp`, JSON.stringify(this.seenLocked), { mode: 0o600 }); renameSync(`${this.lockFile}.tmp`, this.lockFile);
+  }
+  keepCopyKey(copyKey) { this.noteLock({ key: this.store.encrypt(copyKey.toString('base64url')) }); this.keysHere = null; }
+  get copyKey() { const { key } = this.lockHere || {}; if (!key) return null; try { return Buffer.from(this.store.decrypt(key), 'base64url'); } catch { return null; } }
   get lock() { return this.enabled ? this.deskLock : 0; }
   // Locked, and on this connection the copy has not shown the entry that says so: it is read, and nothing is sent.
   get shut() { return Boolean(this.lock) && !this.proven; }
@@ -109,9 +117,7 @@ export class TursoSync {
     return kind === 'babysit' ? JSON.stringify(this.openEvents(value, event => !this.store.privateAgent(event.agent) && (!without || event.agent !== without || Boolean(this.store.get('specialist', without))))) : row.value;
   }
   rememberLock(method) {
-    if (method <= this.deskLock) return;
-    this.seenLocked = [...this.locks.filter(each => each.workspace && each.workspace !== this.workspace), { workspace: this.workspace, method }];
-    writeFileSync(`${this.lockFile}.tmp`, JSON.stringify(this.seenLocked), { mode: 0o600 }); renameSync(`${this.lockFile}.tmp`, this.lockFile);
+    if (method > this.deskLock) this.noteLock({ method });
   }
   // How the cloud copy is locked. method: proven by an entry that opens with the key of this desk, and kept for good.
   // stop: the line that says why nothing is read or sent for now; it is not kept, and the next look asks again. Neither: the copy is open.
@@ -120,9 +126,11 @@ export class TursoSync {
     const hint = (await ask('SELECT lock FROM rex_workspaces WHERE workspace=?'))[0]?.lock ?? 0;
     if (Number(hint) === BEING_LOCKED) return { stop: LOCKING_LINE };
     if (hint && Number(hint) !== LOCK_METHOD) return { stop: LOCKED_LINE };
-    const [mark] = await ask('SELECT kind,id,v,value FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, LOCK_KIND, this.nameUpThere(LOCK_KIND, LOCK_ID)]);
+    // Without the copy key this computer can only see that there is a lock.
+    const keys = this.lockKeys, [mark] = keys ? await ask('SELECT kind,id,v,value FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, LOCK_KIND, this.nameUpThere(LOCK_KIND, LOCK_ID)]) : [];
     const opened = mark && this.openRow('rex_records', mark), said = Number(readValue(opened?.value).value?.method); if (opened) this.store.sawStamp(mark.v);
     let method = Number.isInteger(said) && said > 0 ? said : 0, bytes = Boolean(hint);
+    if (!keys) bytes ||= (await ask('SELECT 1 FROM rex_records WHERE workspace=? AND kind=? LIMIT 1', [this.workspace, LOCK_KIND])).length > 0;
     if (!method && !this.lock) {
       const rows = await ask("SELECT kind,id,v,value FROM rex_records WHERE workspace=? AND typeof(value)='blob' LIMIT 20"); bytes ||= rows.length > 0;
       if (rows.some(row => this.openRow('rex_records', row))) method = LOCK_METHOD;
@@ -130,14 +138,17 @@ export class TursoSync {
     }
     // Another desk took the place of this one: nothing of the two may mix.
     if (!method && this.lock && !(await ask('SELECT 1 FROM rex_workspaces WHERE workspace=?')).length && (await ask('SELECT 1 FROM rex_workspaces LIMIT 1', [])).length) return { stop: OTHER_DESK_LINE };
+    if (!keys && (bytes || this.lock)) return { stop: KEY_LINE };
     const proven = said === LOCK_METHOD && this.lock <= LOCK_METHOD; method = Math.max(method, this.lock);
     if (method) return { method, proven, ...(method === LOCK_METHOD ? {} : { stop: LOCKED_LINE }) };
-    return bytes ? { stop: `${KEY_LINE} Your changes wait on this computer.` } : {};
+    return bytes ? { stop: KEY_LINE } : {};
   }
-  get lockKeys() { return this.keysHere ||= { entry: cloudKey(this.store.key), id: idKey(this.store.key) }; }
+  // Null while this computer does not have the copy key.
+  get lockKeys() { if (!this.keysHere) { const { copyKey } = this; if (copyKey) this.keysHere = { entry: cloudKey(copyKey), id: idKey(copyKey) }; } return this.keysHere || null; }
   nameUpThere(kind, id) { return cloudId(this.lockKeys.id, kind, id); }
   // What changes in an entry when it is opened: its text, and for a record its real id. Null when it does not open.
   openRow(table, row) {
+    if (!this.lockKeys) return null;
     if (table === 'rex_records' || table === 'rex_shared') return openRecord(this.lockKeys, table, this.workspace, row);
     const value = openEntry(this.lockKeys.entry, table, this.workspace, row, table === 'rex_presence' ? row.agents : row.value); return value === null ? null : { value };
   }

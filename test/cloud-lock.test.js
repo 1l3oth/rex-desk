@@ -6,15 +6,15 @@ import path from 'node:path';
 import { temporary } from './helpers.js';
 import { accountApp, browser } from './fake-cloud.js';
 import { cloudKey, idKey, openEntry, openRecord, withId } from '../src/cloud-lock.js';
-import { lockCopy, nameUpThere, presenceLocked, sayLocked, sealEntry, sealRecord, writeLocked } from './locked-cloud.js';
-import { KEY, LINE, NO_MARK, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
+import { COPY, lockCopy, nameUpThere, presenceLocked, sayLocked, sealEntry, sealRecord, writeLocked } from './locked-cloud.js';
+import { KEY, LINE, NO_KEY, NO_MARK, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 test('an entry opens only as itself: at its place, for its desk, unchanged', () => {
-  const key = cloudKey(KEY), row = { kind: 'task', id: 'local:1', v: '1' }, sealed = sealEntry(key, 'rex_records', WORKSPACE, row, '{"title":"Hi"}');
+  const key = cloudKey(COPY), row = { kind: 'task', id: 'local:1', v: '1' }, sealed = sealEntry(key, 'rex_records', WORKSPACE, row, '{"title":"Hi"}');
   const open = (table, workspace, place, value = sealed, by = key) => openEntry(by, table, workspace, place, value);
   assert.equal(open('rex_records', WORKSPACE, row), '{"title":"Hi"}'); assert.equal(open('rex_records', WORKSPACE, row, new Uint8Array(sealed).buffer), '{"title":"Hi"}', 'as the cloud client gives bytes');
   for (const place of [{ ...row, id: 'local:2' }, { ...row, kind: 'pin' }, { ...row, v: '2' }]) assert.equal(open('rex_records', WORKSPACE, place), null);
-  assert.equal(open('rex_shared', WORKSPACE, row), null); assert.equal(open('rex_records', 'another-desk', row), null); assert.equal(open('rex_records', WORKSPACE, row, sealed, KEY), null, 'the desk key itself opens nothing');
+  assert.equal(open('rex_shared', WORKSPACE, row), null); assert.equal(open('rex_records', 'another-desk', row), null); assert.equal(open('rex_records', WORKSPACE, row, sealed, COPY), null, 'the copy key itself opens nothing'); assert.equal(open('rex_records', WORKSPACE, row, sealed, cloudKey(KEY)), null, 'nor does the desk key');
   for (let at = 0; at < sealed.length; at++) { const changed = Buffer.from(sealed); changed[at] ^= 1; assert.equal(open('rex_records', WORKSPACE, row, changed), null, `byte ${at}`); }
   for (const value of ['{"title":"Hi"}', null, Buffer.alloc(0), sealed.subarray(0, 20), sealed.subarray(0, -1)]) assert.equal(open('rex_records', WORKSPACE, row, value), null);
   assert.notDeepEqual(sealEntry(key, 'rex_records', WORKSPACE, row, 'x'), sealEntry(key, 'rex_records', WORKSPACE, row, 'x'), 'a fresh number every time');
@@ -23,19 +23,19 @@ test('an entry opens only as itself: at its place, for its desk, unchanged', () 
 });
 
 test('a record opens with its real id, and only under the name made from it', () => {
-  const store = { key: KEY, cloud: { workspace: WORKSPACE } }, keys = { entry: cloudKey(KEY), id: idKey(KEY) }, row = { kind: 'memnote', id: 'user::a "b"\nc', v: '1' }, sealed = sealRecord(store, 'rex_records', row, '{"body":"x"}');
+  const store = { key: KEY, cloud: { workspace: WORKSPACE } }, keys = { entry: cloudKey(COPY), id: idKey(COPY) }, row = { kind: 'memnote', id: 'user::a "b"\nc', v: '1' }, sealed = sealRecord(store, 'rex_records', row, '{"body":"x"}');
   assert.deepEqual(openRecord(keys, 'rex_records', WORKSPACE, { ...row, ...sealed }), { id: row.id, value: '{"body":"x"}' }); assert.equal(openRecord(keys, 'rex_records', WORKSPACE, { ...row, value: sealed.value }), null);
   for (const text of ['{"body":"x"}', '', 'no line', withId('another', 'x'), '5\nx']) assert.equal(openRecord(keys, 'rex_records', WORKSPACE, { ...row, id: sealed.id, value: sealEntry(keys.entry, 'rex_records', WORKSPACE, { ...row, id: sealed.id }, text) }), null, text);
 });
 
 test('200 typical entries take less room locked than open', t => {
-  const key = cloudKey(KEY), say = n => Array.from({ length: n }, (_, i) => ['the', 'build', 'passed', 'after', 'your', 'change', 'and', 'every', 'test', 'is', 'green', 'now', 'please', 'look', 'again'][(i * 7 + n * 3 + (i >> 2)) % 15]).join(' ');
+  const key = cloudKey(COPY), say = n => Array.from({ length: n }, (_, i) => ['the', 'build', 'passed', 'after', 'your', 'change', 'and', 'every', 'test', 'is', 'green', 'now', 'please', 'look', 'again'][(i * 7 + n * 3 + (i >> 2)) % 15]).join(' ');
   const all = Array.from({ length: 200 }, (_, n) => JSON.stringify(n % 2 ? { text: say(4 + (n * 13) % 80) } : { id: `local:${n}`, title: say(6), description: say((n * 11) % 90), status: 'todo', createdAt: '2027-01-01T00:00:00.000Z', node: WORKSPACE, _v: `0m${n}.0001.${WORKSPACE}` }));
   const open = all.reduce((sum, text) => sum + Buffer.byteLength(text), 0), locked = all.reduce((sum, text, n) => sum + sealEntry(key, 'rex_records', WORKSPACE, { kind: 'task', id: `local:${n}`, v: '1' }, text).length, 0);
   t.diagnostic(`open ${open} bytes, locked ${locked} bytes`); assert.ok(locked < open);
 });
 
-test('a second computer opens a locked copy with the desk password and shows the same chats, tasks and notes', async t => {
+test('a second computer opens a locked copy with the copy key and shows the same chats, tasks and notes', async t => {
   const at = cloud(), passphrase = 'a good long passphrase', data = { url, authToken, email: 'owner@example.com', passphrase };
   const home = await accountApp(temporary('lock-home'), { cloudClientFactory: at.clientFactory, ownDatabase: true }), atHome = browser(home); let source, chats;
   try {
@@ -49,7 +49,8 @@ test('a second computer opens a locked copy with the desk password and shows the
   const work = await accountApp(temporary('lock-work'), { cloudClientFactory: at.clientFactory, ownDatabase: true }), atWork = browser(work);
   try {
     assert.match((await atWork('/api/auth/cloud', { method: 'POST', data: { ...data, passphrase: 'wrong passphrase' } })).body.error, /password is wrong/);
-    const opened = await atWork('/api/auth/cloud', { method: 'POST', data }); assert.equal(opened.status, 200, opened.body.error);
+    const opened = await atWork('/api/auth/cloud', { method: 'POST', data }); assert.equal(opened.status, 200, opened.body.error); assert.deepEqual([work.store.cloud.status().error, work.store.get('task', 'local:home')], [NO_KEY, undefined], 'the password alone does not open it');
+    work.store.cloud.keepCopyKey(COPY); await work.store.cloud.retry();
     assert.equal(work.store.get('task', 'local:home').title, 'Made at home'); assert.equal(work.store.get('memnote', 'user::likes').body, 'Short answers'); assert.deepEqual(work.store.events('run-1').map(event => event.text), chats);
     assert.deepEqual([work.store.cloud.status().state, work.store.cloud.status().error], ['connected', '']);
     work.store.put('task', 'local:work', { id: 'local:work', title: 'Made at work' }); await work.store.cloud.flush();
@@ -86,7 +87,7 @@ test('a change made here without a network waits on the computer, also over a re
 });
 
 test('wrong entries are counted and stay out, and the rest comes in', async t => {
-  const { at, b, source, reopen } = await lockedDesk(t, { second: true }), { remote } = at, key = cloudKey(KEY);
+  const { at, b, source, reopen } = await lockedDesk(t, { second: true }), { remote } = at, key = cloudKey(COPY);
   await (await reopen(b)).close(); // it has seen the lock
   const up = id => nameUpThere(source, 'task', id), value = id => remote.prepare("SELECT value FROM rex_records WHERE kind='task' AND id=?").get(up(id)).value, set = (id, bytes) => remote.prepare("UPDATE rex_records SET value=? WHERE kind='task' AND id=?").run(bytes, up(id));
   for (const n of [4, 5, 6]) writeLocked(remote, source, 'task', `local:${n}`, { id: `local:${n}`, title: `Task ${n}`, node: source.nodeId, _v: source.stamp() });
@@ -104,8 +105,18 @@ test('wrong entries are counted and stay out, and the rest comes in', async t =>
 });
 
 test('a new computer with entries that all fail says so and starts no empty desk', async t => {
-  const { at } = await lockedDesk(t), other = await computer(t, at, { key: Buffer.alloc(32, 9) });
-  assert.match(other.cloud.status().error, /does not open with the key of this computer/); assert.deepEqual([other.cloud.ready, other.store.fresh], [false, true]);
+  const { at } = await lockedDesk(t), other = await computer(t, at, { copyKey: Buffer.alloc(32, 9) });
+  assert.deepEqual([other.cloud.status().error, other.cloud.ready, other.store.fresh], [NO_KEY, false, true]);
+});
+
+test('the desk key alone opens nothing: without the copy key a computer sends nothing and says so, and with it the desk comes', async t => {
+  const { at } = await lockedDesk(t), before = at.all(), one = await computer(t, at, { copyKey: null });
+  one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); await one.cloud.retry(); await one.cloud.flush();
+  assert.deepEqual([one.cloud.status().error, one.cloud.ready, one.store.get('task', 'local:1'), at.all() === before], [NO_KEY, false, undefined, true]);
+  // The mark entry alone is enough to see that there is a lock.
+  at.remote.exec('UPDATE rex_workspaces SET lock=NULL'); await one.cloud.retry(); assert.deepEqual([one.cloud.status().error, one.cloud.ready], [NO_KEY, false]); at.remote.exec('UPDATE rex_workspaces SET lock=1');
+  one.cloud.keepCopyKey(COPY); await one.cloud.retry(); assert.deepEqual([one.cloud.status().error, one.cloud.ready, one.store.get('task', 'local:1').title], ['', true, 'Task 1']);
+  const { readFileSync } = await import('node:fs'), kept = readFileSync(path.join(one.directory, 'turso.locked'), 'utf8'); assert.doesNotMatch(kept, new RegExp(COPY.toString('base64url').slice(0, 20))); assert.doesNotMatch(kept, new RegExp(COPY.toString('base64').slice(0, 20)));
 });
 
 test('a method it does not know: it says so, goes on here, and changes nothing up there', async t => {
@@ -146,7 +157,7 @@ test('no network while the copy is locked: it tries again later and reads on', a
 });
 
 test('a desk whose copy is not locked asks for nothing new and keeps no mark', async t => {
-  const at = cloud(), a = await computer(t, at); a.store.put('task', 'local:1', { id: 'local:1', title: 'Task 1' }); await a.cloud.flush(); await a.cloud.pullLatest(); await a.cloud.pullShared(''); await a.cloud.pullChat(''); await a.cloud.presence('A', {}); await a.cloud.verify();
+  const at = cloud(), a = await computer(t, at, { copyKey: null }); a.store.put('task', 'local:1', { id: 'local:1', title: 'Task 1' }); await a.cloud.flush(); await a.cloud.pullLatest(); await a.cloud.pullShared(''); await a.cloud.pullChat(''); await a.cloud.presence('A', {}); await a.cloud.verify();
   assert.deepEqual(at.sent.filter(sql => /\block\b|typeof|TRIGGER|kind,id,v,value FROM rex_records/i.test(sql)), []); assert.deepEqual([a.cloud.status().state, existsSync(path.join(a.directory, 'turso.locked'))], ['connected', false]);
   assert.ok(!at.remote.prepare('PRAGMA table_info(rex_records)').all().some(column => column.name === 'v'));
 });

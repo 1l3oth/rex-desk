@@ -4,17 +4,20 @@ import { createCipheriv, randomBytes } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 import { LOCK_ID, LOCK_KIND, LOCK_METHOD, NONCE, UPDATE_FIRST, cloudId, cloudKey, idKey, placeOf, withId } from '../src/cloud-lock.js';
 
+// The key of the copy the test desks have.
+export const COPY = Buffer.alloc(32, 5);
+const copyKeyOf = store => store.copyKey || COPY;
 export function sealEntry(key, table, workspace, row, text) {
   const nonce = randomBytes(NONCE), cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
   cipher.setAAD(placeOf(table, workspace, row));
   const data = Buffer.concat([cipher.update(deflateRawSync(Buffer.from(text))), cipher.final()]);
   return Buffer.concat([Buffer.from([LOCK_METHOD]), nonce, cipher.getAuthTag(), data]);
 }
-export const nameUpThere = (store, kind, id) => cloudId(idKey(store.key), kind, id);
+export const nameUpThere = (store, kind, id) => cloudId(idKey(copyKeyOf(store)), kind, id);
 // A record or a shared one: what stands in its id column, and the entry with the real id inside.
 export function sealRecord(store, table, row, text) {
   const id = nameUpThere(store, row.kind, row.id);
-  return { id, value: sealEntry(cloudKey(store.key), table, store.cloud.workspace, { ...row, id }, withId(row.id, text)) };
+  return { id, value: sealEntry(cloudKey(copyKeyOf(store)), table, store.cloud.workspace, { ...row, id }, withId(row.id, text)) };
 }
 
 const locked = side => `EXISTS (SELECT 1 FROM rex_workspaces WHERE lock IS NOT NULL AND (workspace=${side}.workspace OR ${side}.workspace IS NULL))`;
@@ -38,7 +41,7 @@ export function deleteLocked(remote, table, where, args) {
 
 // hint: the number in rex_workspaces, when it is to say something else than the locked entry.
 export function lockCopy(remote, store, { method = LOCK_METHOD, hint = method, guards = true } = {}) {
-  const workspace = store.cloud.workspace, key = cloudKey(store.key);
+  const workspace = store.cloud.workspace, key = cloudKey(copyKeyOf(store));
   remote.exec('BEGIN');
   for (const sql of COLUMNS) remote.exec(sql);
   for (const row of remote.prepare('SELECT kind,id,value FROM rex_records WHERE workspace=?').all(workspace)) {
@@ -74,9 +77,9 @@ export function sayLocked(remote, store, row, text) {
   const workspace = store.cloud.workspace, full = { node: store.nodeId, v: store.stamp(), kind: 'human-message', visible: 1, created_at: new Date().toISOString(), deleted: 0, ...row };
   remote.prepare(`INSERT INTO rex_chat(workspace,uid,run_id,kind,visible,value,created_at,v,node,deleted) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace,uid) DO UPDATE SET
     run_id=excluded.run_id,kind=excluded.kind,visible=excluded.visible,value=excluded.value,created_at=excluded.created_at,v=excluded.v,node=excluded.node,deleted=excluded.deleted WHERE excluded.v>=rex_chat.v`)
-    .run(workspace, full.uid, full.run_id, full.kind, full.visible, sealEntry(cloudKey(store.key), 'rex_chat', workspace, full, text), full.created_at, full.v, full.node, full.deleted);
+    .run(workspace, full.uid, full.run_id, full.kind, full.visible, sealEntry(cloudKey(copyKeyOf(store)), 'rex_chat', workspace, full, text), full.created_at, full.v, full.node, full.deleted);
 }
 export function presenceLocked(remote, store, name, agents, host = os.hostname()) {
   const workspace = store.cloud.workspace, node = store.nodeId;
-  remote.prepare('INSERT INTO rex_presence(node,name,at,agents,workspace) VALUES(?,?,?,?,?) ON CONFLICT(node) DO UPDATE SET name=excluded.name,at=excluded.at,agents=excluded.agents,host=NULL,workspace=excluded.workspace').run(node, '', Date.now(), sealEntry(cloudKey(store.key), 'rex_presence', workspace, { node }, JSON.stringify({ name, host, agents })), workspace);
+  remote.prepare('INSERT INTO rex_presence(node,name,at,agents,workspace) VALUES(?,?,?,?,?) ON CONFLICT(node) DO UPDATE SET name=excluded.name,at=excluded.at,agents=excluded.agents,host=NULL,workspace=excluded.workspace').run(node, '', Date.now(), sealEntry(cloudKey(copyKeyOf(store)), 'rex_presence', workspace, { node }, JSON.stringify({ name, host, agents })), workspace);
 }

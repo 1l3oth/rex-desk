@@ -9,7 +9,7 @@ import { Peers } from '../src/peers.js';
 import { temporary } from './helpers.js';
 import { accountApp, browser } from './fake-cloud.js';
 import { GUARDS, lockCopy, nameUpThere, presenceLocked, sayLocked, writeLocked } from './locked-cloud.js';
-import { KEY, LINE, NO_MARK, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
+import { KEY, LINE, NO_KEY, NO_MARK, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 const FAR = 'zzzzzzzzz.0001.someone', junk = () => randomBytes(80), says = store => store.events('run-1').map(event => event.text);
 const dropGuards = ({ remote }) => { for (const { name } of remote.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) remote.exec(`DROP TRIGGER ${name}`); };
@@ -27,7 +27,7 @@ test('a number it does not know stops it for now, and the right one lets it read
 
 test('a number in a copy that is not locked is not kept: when it is gone, everything goes up again', async t => {
   const at = cloud(), a = await computer(t, at); at.remote.exec('ALTER TABLE rex_workspaces ADD COLUMN lock INTEGER'); mark(at, 1); for (const sql of GUARDS) if (!/rex_records_locked_delete/.test(sql)) at.remote.exec(sql);
-  a.store.put('task', 'local:1', { id: 'local:1', title: 'Task 1' }); await a.cloud.flush(); await until(() => a.cloud.state === 'error', 'it did not stop'); assert.match(a.cloud.status().error, /does not open/);
+  a.store.put('task', 'local:1', { id: 'local:1', title: 'Task 1' }); await a.cloud.flush(); await until(() => a.cloud.state === 'error', 'it did not stop'); assert.equal(a.cloud.status().error, NO_KEY);
   dropGuards(at); mark(at, null); await a.cloud.retry(); await a.cloud.flush();
   assert.deepEqual([a.cloud.status().state, a.cloud.status().pending, at.remote.prepare("SELECT count(*) AS n FROM rex_records WHERE id='local:1'").get().n], ['connected', 0, 1]);
 });
@@ -98,7 +98,7 @@ test('another address for the same desk does not make it an open one', async t =
 test('entries that are bytes and do not open stop a computer that has not seen the lock', async t => {
   const { at } = await lockedDesk(t); wipeMark(at); for (let n = 0; n < 20; n++) at.remote.prepare("INSERT INTO rex_records(workspace,kind,id,value,v) VALUES(?,'aaa',?,?,'1')").run(WORKSPACE, `junk-${n}`, junk());
   const before = at.all(), one = await computer(t, at); one.store.put('task', 'local:mine', { id: 'local:mine', title: 'Mine' }); await one.cloud.retry(); await one.cloud.flush();
-  assert.match(one.cloud.status().error, /^The cloud copy does not open with the key of this computer/); assert.deepEqual([one.cloud.ready, at.remote.prepare('SELECT count(*) AS n FROM rex_records').get().n], [false, JSON.parse(before).find(([name]) => name === 'rex_records')[2].length]);
+  assert.equal(one.cloud.status().error, NO_KEY); assert.deepEqual([one.cloud.ready, at.remote.prepare('SELECT count(*) AS n FROM rex_records').get().n], [false, JSON.parse(before).find(([name]) => name === 'rex_records')[2].length]);
 });
 
 test('a message that is sent again opens', async t => {
@@ -136,7 +136,7 @@ test('a new computer says how many entries are missing, and never sends its whol
 
 test('the ids up there say nothing', async t => {
   const { at, source } = await lockedDesk(t), ids = ['rex_records', 'rex_shared'].flatMap(table => at.remote.prepare(`SELECT id FROM ${table}`).all().map(row => row.id));
-  assert.ok(ids.length > 8); for (const id of ids) assert.match(id, /^[\w-]{43}$/); assert.ok(ids.includes(nameUpThere(source, 'memnote', 'user::likes'))); assert.notEqual(nameUpThere({ key: Buffer.alloc(32, 9) }, 'memnote', 'user::likes'), nameUpThere(source, 'memnote', 'user::likes'));
+  assert.ok(ids.length > 8); for (const id of ids) assert.match(id, /^[\w-]{43}$/); assert.ok(ids.includes(nameUpThere(source, 'memnote', 'user::likes'))); assert.notEqual(nameUpThere({ copyKey: Buffer.alloc(32, 9) }, 'memnote', 'user::likes'), nameUpThere(source, 'memnote', 'user::likes'));
 });
 
 test('an order for an agent on another computer is not carried out after a day, an answer still is', async t => {

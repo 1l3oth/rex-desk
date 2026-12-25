@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { Storage } from '../src/storage.js';
 import { cloudKey, idKey, openEntry, openRecord } from '../src/cloud-lock.js';
-import { deleteLocked, lockCopy, nameUpThere } from './locked-cloud.js';
-import { KEY, WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
+import { COPY, deleteLocked, lockCopy, nameUpThere } from './locked-cloud.js';
+import { WORKSPACE, authToken, cloud, computer, lockedDesk, store2, titles, until, url } from './locked-desk.js';
 
 const HOUR = 3600000, KINDS = ['specialist', 'task', 'pin', 'memnote', 'notice', 'config', 'room', 'roommsg', 'babysit', 'schedmsg', 'artifact', 'run'];
 const says = store => store.events('run-1').map(event => event.text).sort();
@@ -18,8 +18,8 @@ const restart = async (t, at, one) => { await one.close(); return computer(t, at
 const later = (one, other) => { one.store.stampAt = Math.max(one.store.stampAt || 0, other.store.stampAt || 0, Date.now()) + 1; };
 const dropGuards = ({ remote }) => { for (const { name } of remote.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) remote.exec(`DROP TRIGGER ${name}`); };
 const count = (at, table, where = '1', ...args) => Number(at.remote.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).get(...args).n);
-const keys = { entry: cloudKey(KEY), id: idKey(KEY) };
-const removalUp = (at, kind, id) => { const row = at.remote.prepare('SELECT * FROM rex_shared WHERE kind=? AND id=?').get(kind, nameUpThere({ key: KEY }, kind, id)); return row && openRecord(keys, 'rex_shared', WORKSPACE, row) ? Number(row.deleted) : null; };
+const keys = { entry: cloudKey(COPY), id: idKey(COPY) };
+const removalUp = (at, kind, id) => { const row = at.remote.prepare('SELECT * FROM rex_shared WHERE kind=? AND id=?').get(kind, nameUpThere({}, kind, id)); return row && openRecord(keys, 'rex_shared', WORKSPACE, row) ? Number(row.deleted) : null; };
 // Everything the cloud was given or has, as one text: a word of the person may stand nowhere in it.
 const seenUpThere = at => [...at.sent, ...at.given.map(value => (ArrayBuffer.isView(value) ? Buffer.from(value).toString('latin1') : String(value))), at.all().replace(/\{"type":"Buffer"[^}]*\}/g, '')].join('\n');
 const inTime = async (shift, work) => { const real = Date.now; Date.now = () => real() + shift; try { return await work(); } finally { Date.now = real; } };

@@ -13,8 +13,9 @@ export const refusedAsOpen = error => String(error?.message || error).includes(U
 
 export const NONCE = 12, TAG = 16;
 const text = value => String(value ?? '');
-export const cloudKey = deskKey => Buffer.from(hkdfSync('sha256', deskKey, '', 'rexdesk-cloud-copy-1', 32));
-export const idKey = deskKey => Buffer.from(hkdfSync('sha256', deskKey, '', 'rexdesk-cloud-ids-1', 32));
+// Both come from the copy key (src/cloud-key.js), which is made from nothing: whoever has the desk key alone opens no entry.
+export const cloudKey = copyKey => Buffer.from(hkdfSync('sha256', copyKey, '', 'rexdesk-cloud-copy-1', 32));
+export const idKey = copyKey => Buffer.from(hkdfSync('sha256', copyKey, '', 'rexdesk-cloud-ids-1', 32));
 // The name of a record in the id column. The real id is locked inside, with the text.
 export const cloudId = (key, kind, id) => createHmac('sha256', key).update(JSON.stringify([text(kind), text(id)])).digest('base64url');
 
