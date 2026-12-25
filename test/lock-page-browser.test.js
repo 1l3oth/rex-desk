@@ -32,7 +32,14 @@ async function window_(t, made, { lang = 'en', viewport = { width: 1440, height:
   const answer = name => box.getByRole('button', { name, exact: true }).click(), password = async (text = PASSPHRASE) => { await box.getByLabel('Password').fill(text); await answer('Continue'); };
   const tell = async database => { told.database = database; await page.reload(); await page.locator('.st-panel').waitFor(); };
   const cut = () => page.evaluate(() => [...document.querySelectorAll('.st-panel :is(p,button,h2,h3,b,small,span,code), .confirm :is(p,button,label), .pd :is(p,button,h2)')].filter(node => { if (!node.getClientRects().length) return false; const { left, right } = node.getBoundingClientRect(); return left < 0 || right > innerWidth + .5 || node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline'; }).map(node => `${node.tagName} ${node.textContent}`));
-  const snap = async name => { await page.waitForTimeout(300); assert.deepEqual(await cut(), [], `${name}: a word is cut off`); if (shots) for (const colorScheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: path.join(shots, `${name}-${colorScheme}.png`) }); } if (shots) await page.emulateMedia({ colorScheme: 'dark' }); };
+  const take = async name => {
+    await page.waitForTimeout(300); assert.deepEqual(await cut(), [], `${name}: a word is cut off`); if (!shots) return;
+    const phone = viewport.width < 500; if (phone) await page.evaluate(() => { const note = document.createElement('div'); note.id = 'emulated'; note.textContent = 'Emulated, not a real iPhone'; note.style.cssText = 'position:fixed;inset:auto 0 0;z-index:999;padding:3px;background:#000;color:#fff;font:11px sans-serif;text-align:center'; document.body.append(note); });
+    for (const colorScheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: path.join(shots, `${name}-${colorScheme}.png`) }); } await page.emulateMedia({ colorScheme: 'dark' });
+    if (phone) await page.evaluate(() => document.getElementById('emulated').remove());
+  };
+  // A big window is looked at a second time as a small one.
+  const snap = async name => { await take(name); if (viewport.width !== 1440) return; await page.setViewportSize({ width: 1280, height: 720 }); await take(`w1280-${name}`); await page.setViewportSize(viewport); };
   return { page, context, press, says, row, box, title, answer, password, tell, cut, snap };
 }
 // Up to the key on the page.
@@ -68,8 +75,17 @@ test('from Set up to On, then the key is checked and a new one takes its place',
 test('the key goes with the page: left with "Not now" nothing is locked, and the next time it is another one', { timeout: 200000 }, async t => {
   const made = await lockDesk(t), win = await window_(t, made), key = await toKey(win), { page, press, row, title } = win;
   const gap = await page.evaluate(() => document.querySelector('.st-panel').getBoundingClientRect().bottom - document.querySelector('.in-foot').getBoundingClientRect().bottom); assert.ok(Math.abs(gap) < 2, `the bar lies on the lower edge: ${gap}`); assert.equal(await page.getByText('One of them is not yours?').count(), 0, 'there is only this one');
-  await win.snap('setup'); await press('saved'); await win.snap('check'); await win.answer('Not now'); await row.waitFor(); assert.equal(await page.locator('.lk-key').count(), 0); await until(() => !made.switcher.pending, 'it is forgotten'); assert.equal(made.cloud.lock, 0);
+  await win.snap('setup'); await press('saved'); await win.snap('check'); await page.keyboard.type(key.slice(-4)); await win.snap('check-ready'); await win.answer('Not now'); await row.waitFor(); assert.equal(await page.locator('.lk-key').count(), 0); await until(() => !made.switcher.pending, 'it is forgotten'); assert.equal(made.cloud.lock, 0);
   await press('lock'); await title('Your recovery key'); assert.notEqual((await page.locator('.lk-key code').innerText()).trim(), key);
+});
+
+test('the page behind Manage, with one computer and with two, in three languages', { timeout: 400000 }, async t => {
+  const one = await lockDesk(t); await (await lockIt(one)).done; await locked(one); let win = await window_(t, one); await win.press('lock'); await win.title('Computers that can open it'); assert.deepEqual(await win.page.locator('.in-row b').allInnerTexts(), ['Recovery key', 'Home PC']); await win.snap('manage-one');
+  const made = await lockDesk(t, { others: ['Laptop'] }), [b] = made.others, { key } = await lockIt(made).then(async got => { await got.done; return got; }); await locked(made); await b.tick(); await b.tick(); await made.tick(); assert.match(key, KEY);
+  win = await window_(t, made); const { page, press, says, title, box } = win, field = box.getByLabel('Recovery key'); await press('lock'); await title('Computers that can open it'); await win.snap('manage');
+  await press('check-key'); await box.waitFor(); await win.snap('mykey'); await field.fill(`${key.slice(0, -1)}${key.endsWith('A') ? 'B' : 'A'}`); await page.keyboard.press('Enter'); await says('This key has a typing mistake.'); await win.snap('mykey-wrong'); await field.fill(key); await page.keyboard.press('Enter'); await says('It works.'); await win.snap('mykey-ok'); await win.answer('Done');
+  await press('new-key'); await title('Your new recovery key'); await win.snap('newkey'); await press('saved'); await box.waitFor(); await win.snap('newkey-check');
+  for (const lang of ['km', 'ko']) { win = await window_(t, made, { lang }); await win.press('lock'); await win.page.locator('[data-do=check-key]').waitFor(); await win.snap(`manage-${lang}`); }
 });
 
 test('what is in the way goes one by one: an older computer, a sign-in that opened nothing, and then the key is there', { timeout: 200000 }, async t => {
