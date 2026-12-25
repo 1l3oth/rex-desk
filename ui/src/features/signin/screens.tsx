@@ -7,7 +7,7 @@ import { letterOf, openOf, waitDone, waitLeft, type Account, type Desk, type Doo
 export interface Shown {
   screen: Screen; now: number; busy: boolean; restoring: boolean; bad: string; note: string; pauseUntil: number;
   desk: Desk | null; desks: Desk[]; unclaimed: string; account: Account | null; door: Door; empty: boolean; ended: boolean;
-  email: string; ways: { google?: boolean; github?: boolean }; trust: boolean; way: string; unreached: string;
+  email: string; ways: { google?: boolean; github?: boolean; passkey?: boolean }; trust: boolean; way: string; unreached: string;
 }
 export interface Does {
   go: (view: View) => void; pick: (email: string) => void; stranger: () => void; mail: (email: string) => void; code: (code: string) => void;
@@ -26,7 +26,7 @@ const typed = (event: FormEvent<HTMLFormElement>, name: string) => { event.preve
 const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
   first: ({ email, ways, bad, busy }, does) => ({
     title: t('Sign in to Rex Desk'), text: t('New here? The same steps make your account.'),
-    body: <><div className="signin-ways" role="group" aria-label={t('Ways to sign in')}>{(['google', 'github'] as const).map(way => ways[way] === false ? null : <Button key={way} main={false} provider={way} disabled={busy} mark={BRANDS[way].mark} onClick={() => does.browser(way)}>{BRANDS[way].name}</Button>)}<Button main={false} provider="passkey" disabled={busy} mark={<Line name="key" size={20} />} onClick={() => does.browser('passkey')}>{t('Passkey')}</Button></div>
+    body: <><div className="signin-ways" role="group" aria-label={t('Ways to sign in')}>{(['google', 'github'] as const).map(way => ways[way] === false ? null : <Button key={way} main={false} provider={way} disabled={busy} mark={BRANDS[way].mark} onClick={() => does.browser(way)}>{BRANDS[way].name}</Button>)}{ways.passkey === false ? null : <Button main={false} provider="passkey" disabled={busy} mark={<Line name="key" size={20} />} onClick={() => does.browser('passkey')}>{t('Passkey')}</Button>}</div>
       <div className="signin-or">{t('or')}</div>
       <form noValidate onSubmit={event => does.mail(typed(event, 'email'))}><Field label={t('Email')} name="email" type="email" value={email} complete="username" focus bad={bad} /><Act><Button disabled={busy}>{t('Continue')}</Button></Act></form></>,
   }),

@@ -467,10 +467,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   // Signing in must not make a cloud database by itself: ask only when the account already has one.
   async function foundAccount(signedIn) {
-    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(() => null) : null;
+    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; return null; }) : null;
     const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
-    accountFound = { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
-    return database;
+    return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
   const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace });
   // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
@@ -554,9 +553,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (!accountDoor || !DOOR_CALLS.has(doorCall)) return json(response, 404, { error: 'Unknown sign-in action.' });
       if (doorCall === 'leave' || doorCall === 'code' || doorCall === 'password') accountFound = null;
       try {
-        const answer = await accountDoor[doorCall](input), whole = answer.state === 'in' ? accountDoor.take() : null;
-        if (!whole) return json(response, 200, answer.state === 'in' ? { state: 'out' } : answer);
-        await foundAccount(whole); return json(response, 200, { ...answer, ...accountView() });
+        const answer = await accountDoor[doorCall](input); if (answer.state !== 'in') return json(response, 200, answer);
+        // Two looks at once get the same yes. Someone who left while the account was looked up is not signed in after all.
+        const whole = accountDoor.whole, found = whole && await foundAccount(whole);
+        if (!found || accountDoor.whole?.token !== whole.token) return json(response, 200, { state: 'out' });
+        accountFound = found; return json(response, 200, { ...answer, ...accountView() });
       } catch (error) { const told = refusal(error); return json(response, told.status, told.body); }
     }
     const gated = requireAccount && ['/api/auth/create', '/api/auth/login', '/api/auth/cloud'].includes(url.pathname);
@@ -571,6 +572,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       accounts.know(session.id, { name: account.user?.name, way: account.way });
       const link = session.store?.cloud?.account, had = link?.saved;
       if (link && account.token && (!had || had.user?.id === account.user?.id)) { try { link.save(account, { url: had?.url, expiresAt: had?.keyExpiresAt }); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } }
+      void accountDoor.opened().catch(error => console.error(`The finished sign-in could not be cleared: ${error.message}`));
       surveyCheck();
     };
     if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase, { aside: input.aside === true })); linked(); joinAccount(); return respond(); }
@@ -601,9 +603,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       try {
         const signedIn = await settled(pending.session);
         if (signedIn === WAITING) { done = false; return json(response, 200, { waiting: true }); }
-        void accountDoor.leave(); void accountDoor.name(signedIn.token);
-        const database = await foundAccount({ ...signedIn, way: pending.provider });
-        return json(response, 200, requireAccount ? { found: Boolean(database), ...accountView() } : { found: true, email: signedIn.user?.email || '' });
+        const found = await foundAccount({ ...signedIn, way: pending.provider });
+        if (accountPending !== pending) { void accountDoor.signOut(signedIn.token); return json(response, 200, { waiting: true }); }
+        void accountDoor.leave(); void accountDoor.name(signedIn.token); accountFound = found;
+        return json(response, 200, requireAccount ? { found: Boolean(found.database), ...accountView() } : { found: true, email: signedIn.user?.email || '' });
       }
       catch (error) { if (!error.reason) throw error; return json(response, 503, { error: error.message, reason: error.reason }); }
       finally { if (done && accountPending === pending) accountPending = null; }
@@ -622,7 +625,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (input.account && !session.store.cloud.enabled) session.store.cloud.account.save(accountFound.session, accountFound.database);
       if (!session.store.cloud.enabled) { await session.store.cloud.connect({ url: input.url, authToken: input.authToken }); session.cloud = { pulled: !session.store.fresh, restored: true }; }
       if (input.turso) tursoFound = null;
-      if (input.account) { session.store.cloud.account.save(accountFound.session, accountFound.database); accountFound = null; }
+      if (input.account) { session.store.cloud.account.save(accountFound.session, accountFound.database); if (!requireAccount) accountFound = null; }
       linked();
       return respond();
     }

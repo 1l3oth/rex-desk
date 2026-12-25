@@ -6,11 +6,11 @@ import type { Does, Shown } from './screens';
 import { brandOf } from './parts';
 import { doorOf, firstDesk, screenOf, type Account, type Desk, type Door, type Facts, type Screen, type View } from './steps';
 
-export interface Auth { workspaces?: Desk[]; occupied?: string | false; requireAccount?: boolean; account?: Account | null; half?: boolean; door?: Door | null }
+export interface Auth { workspaces?: Desk[]; occupied?: string | false; requireAccount?: boolean; account?: Account | null; half?: boolean; door?: Door | null; unreached?: string }
 type Whole = Account & { found?: boolean; state?: string };
 interface State {
   picked: string; view: View; account: Account | null; door: Door; ended: boolean; empty: string; browser: boolean; way: string; authUrl: string; unreached: string;
-  pause: { on: Screen; until: number } | null; email: string; trust: boolean; ways: { google?: boolean; github?: boolean }; busy: boolean; restoring: boolean; bad: string; note: string;
+  pause: { on: Screen; until: number } | null; email: string; trust: boolean; ways: { google?: boolean; github?: boolean; passkey?: boolean }; busy: boolean; restoring: boolean; bad: string; note: string;
 }
 const OUT: Door = { state: 'out' };
 // The screens with a field, where a mistake is said beside it; everywhere else it is said under the title.
@@ -21,9 +21,11 @@ const EVERY: Partial<Record<Screen, number>> = { ask: 3000, wait3: 60000, many: 
 // Everything the sign-in page knows and does. What it shows is decided by steps.ts and drawn by screens.tsx.
 export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: Does } {
   const all = auth.workspaces || [], desks = all.filter(item => item.claimed && !item.aside), occupied = auth.occupied || '';
-  const [s, setS] = useState<State>(() => ({ picked: auth.account ? '' : firstDesk(desks, occupied), view: '', account: auth.account || null, door: auth.door ? doorOf(auth.door, Date.now()) : OUT, ended: false, empty: '', browser: false, way: '', authUrl: '', unreached: '', pause: null, email: '', trust: false, ways: {}, busy: false, restoring: false, bad: '', note: firstNote }));
+  const [s, setS] = useState<State>(() => ({ picked: auth.account ? '' : firstDesk(desks, occupied), view: '', account: auth.account || null, door: auth.door ? doorOf(auth.door, Date.now()) : OUT, ended: false, empty: '', browser: false, way: '', authUrl: '', unreached: auth.unreached || '', pause: null, email: '', trust: false, ways: {}, busy: false, restoring: false, bad: '', note: firstNote }));
   const { walkIn } = useRoom(), [offline, setOffline] = useState(() => !navigator.onLine), [now, setNow] = useState(Date.now);
   const live = useRef(s); live.current = s;
+  // The look that is on its way: one at a time, and once a button overtook it its answer no longer counts.
+  const looking = useRef<object | null>(null);
   // The password someone just typed, kept only until the account sign-in it waits for is done, so it is typed once.
   const kept = useRef<{ email: string; data: Record<string, unknown> } | null>(null);
   const set = useCallback((patch: Partial<State>) => setS(current => ({ ...current, ...patch })), []);
@@ -45,7 +47,7 @@ export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: 
   };
   const run = async (work: () => Promise<Partial<State> | void>) => {
     if (live.current.busy) return;
-    set({ busy: true, bad: '', note: '' });
+    looking.current = null; set({ busy: true, bad: '', note: '' });
     try { set(await work() || {}); } catch (error) { refuse(error); } finally { set({ busy: false, restoring: false }); }
   };
   const enter = async (kind: 'login' | 'create' | 'cloud', data: Record<string, unknown>) => { await post(kind, data); kept.current = null; walkIn(); location.href = '/'; await new Promise(() => {}); };
@@ -61,12 +63,16 @@ export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: 
     return next;
   };
   const look = async () => {
-    const asked = live.current.view === 'ask' && live.current.door.ask?.answer === 'waiting';
+    if (looking.current) return;
+    const mine = looking.current = {}, asked = live.current.view === 'ask' && live.current.door.ask?.answer === 'waiting';
     try {
-      const answer = await post<Door & Partial<Account>>('door/state'), next = { ...live.current, ...await met(answer), view: answer.state === 'step' ? live.current.view : '' as View };
+      const answer = await post<Door & Partial<Account>>('door/state');
+      if (looking.current !== mine || (answer.state === 'out' && live.current.door.state === 'out')) return;
+      const next = { ...live.current, ...await met(answer), view: answer.state === 'step' ? live.current.view : '' as View };
       if (asked && screenOf(factsOf(next)) === 'lost') Object.assign(next, { view: 'lost', note: t('Nobody answered in time. Ask again or use another way.') });
-      set({ account: next.account, door: next.door, ended: next.ended, view: next.view, note: next.note });
-    } catch (error) { if ((error as No).code !== 'unreached') refuse(error); }
+      set({ account: next.account, door: next.door, ended: next.ended, view: next.view, note: next.note, unreached: '' });
+    } catch (error) { if (looking.current === mine && (error as No).code !== 'unreached') refuse(error); }
+    finally { if (looking.current === mine) looking.current = null; }
   };
   const lookNow = useRef(look); lookNow.current = look;
 
@@ -86,14 +92,21 @@ export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: 
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, [every]);
 
-  const leave = () => { kept.current = null; void post('account-forget').catch(() => {}); set({ picked: '', view: desks.length > 1 ? 'who' : 'first', account: null, door: OUT, browser: false, ended: false, empty: '', pause: null, unreached: '', email: '', bad: '', note: '', way: '' }); };
+  const leave = () => { kept.current = null; looking.current = null; void post('account-forget').catch(() => {}); set({ picked: '', view: desks.length > 1 ? 'who' : 'first', account: null, door: OUT, browser: false, ended: false, empty: '', pause: null, unreached: '', email: '', bad: '', note: '', way: '' }); };
   // The way back from the browser is the screen they came from, so a second step that is half done stays.
   const cancel = () => { void post('account-forget', { keepHalf: true }).catch(() => {}); set({ browser: false, bad: '', note: '' }); };
   const does: Does = {
     leave, cancel, stranger: () => { kept.current = null; set({ picked: '', view: 'first', ended: false, bad: '', note: '' }); },
     go: view => set({ view, bad: '', note: '' }),
     pick: email => set({ picked: email, view: '', ended: false, unreached: '', bad: '', note: '' }),
-    again: () => { set({ unreached: '', bad: '', note: '' }); setOffline(!navigator.onLine); },
+    // The server may have said yes before the line dropped.
+    again: () => {
+      setOffline(!navigator.onLine); if (!live.current.unreached || live.current.account) return set({ unreached: '', bad: '', note: '' });
+      void run(async () => {
+        const answer = await post<Door & Partial<Account>>('door/state'); if (answer.state === 'out' && live.current.door.state === 'out') return { unreached: '' };
+        return { ...await met(answer), unreached: '', ...(answer.state === 'step' ? { view: live.current.view } : {}) };
+      });
+    },
     trust: trust => set({ trust }),
     mail: given => {
       const email = given.trim().toLowerCase();

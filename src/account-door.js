@@ -11,14 +11,22 @@ export function refusal(error) {
   return { status: error.reason ? 503 : error.status || 400, body: { error: error.message, code, ...(error.left === undefined ? {} : { left: error.left }), ...(code === 'wait' ? { retryAfter: Number(error.retryAfter) || 60 } : {}), ...(error.reason ? { reason: error.reason } : {}) } };
 }
 const no = (code, message, status = 400) => Object.assign(new Error(message), { code, status });
+// A page some network put in between answers 200 as well, and it says nothing about the sign-in.
+const strange = () => Object.assign(new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'), { reason: 'STRANGE_ANSWER' });
 
-// Signing in to the Rex Desk account from the app window. The key of a sign-in stays in here until the server says it is whole:
-// the page never gets it, and take() gives it out only then.
+// Signing in to the Rex Desk account from the app window. The key of a sign-in stays in here, also once the server says it is whole,
+// until the desk is open or the person leaves. The page never gets it, and whole gives it out only after the server's yes.
 export class AccountDoor {
   constructor({ keep, base = ACCOUNT_API, fetcher = fetch, deviceName = os.hostname() }) {
-    this.keep = keep; this.base = base; this.fetcher = fetcher; this.deviceName = deviceName; this.now = null; this.turn = 0; this.whole = null;
+    this.keep = keep; this.base = base; this.fetcher = fetcher; this.deviceName = deviceName; this.now = null; this.turn = 0;
   }
   get half() { return Boolean(this.now || this.keep.waiting); }
+  get whole() { return this.now?.whole || null; }
+  async held() {
+    if (this.now) return this.now;
+    const turn = this.turn, kept = await this.keep.waitingSignIn(); if (turn === this.turn) this.now ||= kept;
+    return this.now;
+  }
   async call(method, pathname, body, { token = this.now?.token, email = this.now?.user?.email, trusted = false } = {}) {
     const trust = trusted && email ? await this.keep.trustOf(email) : '';
     return callAccountApi(this.fetcher, this.base, method, pathname, { token, body, headers: { ...(pathname.startsWith('/api/auth/') ? { origin: new URL(this.base).origin } : {}), ...(trust ? { 'x-rd-trust': trust } : {}) } });
@@ -33,6 +41,7 @@ export class AccountDoor {
   async first(way, pathname, given, proof) {
     const email = String(given || '').trim().toLowerCase(), turn = ++this.turn;
     const { token, user } = await this.call('POST', pathname, { email, ...proof }, { token: '', email, trusted: true });
+    if (!token) throw strange();
     if (turn !== this.turn) { void this.signOut(token); throw no('signed_out', 'This sign-in was left.'); }
     await this.drop(); this.now = { token, user, way };
     await this.name(token);
@@ -40,12 +49,12 @@ export class AccountDoor {
   }
   name(token) { return this.call('POST', '/signin/name', { name: this.deviceName, kind: 'computer' }, { token }).catch(() => {}); }
   async state() {
-    this.now ||= await this.keep.waitingSignIn();
-    const now = this.now; if (!now) return { state: 'out' };
+    const now = await this.held(); if (!now) return { state: 'out' };
     const told = await this.call('GET', '/signin/state', undefined, { trusted: true });
     if (this.now !== now) return { state: 'out' };
-    if (told.state === 'in') { this.whole = { token: now.token, expiresAt: now.expiresAt || '', user: { ...now.user, ...told.user }, way: now.way }; this.now = null; await this.keep.keepWaiting(null); return { state: 'in' }; }
-    if (told.state !== 'step') { this.now = null; await this.keep.keepWaiting(null); return { state: 'out', ended: true }; }
+    if (told.state === 'in') { now.whole = { token: now.token, expiresAt: now.expiresAt || '', user: { ...now.user, ...told.user }, way: now.way }; return { state: 'in' }; }
+    if (told.state === 'out') { this.now = null; await this.keep.keepWaiting(null); return { state: 'out', ended: true }; }
+    if (told.state !== 'step') throw strange();
     if (this.keep.waiting && !told.wait) await this.keep.keepWaiting(null);
     return { ...told, canTrust: this.keep.canLock };
   }
@@ -58,13 +67,13 @@ export class AccountDoor {
   }
   async ask() { this.open(); await this.call('POST', '/signin/step/ask', {}); return this.state(); }
   async lost() { const now = this.open(); await this.call('POST', '/signin/step/lost', {}); await this.keep.keepWaiting(now); return this.state(); }
-  async stop() { this.now ||= await this.keep.waitingSignIn(); this.open(); await this.call('POST', '/signin/step/lost/stop', {}); return this.state(); }
+  async stop() { await this.held(); this.open(); await this.call('POST', '/signin/step/lost/stop', {}); return this.state(); }
   // The person says the second step is not theirs: the mail with the link that turns it off goes out once more.
   async disown() { this.open(); await this.call('POST', '/signin/step/not-you', {}); return { sent: true }; }
-  // Given once, and only when the server called the sign-in whole.
-  take() { const whole = this.whole; this.whole = null; return whole; }
+  // The desk is open and has the key now: nothing of it stays here.
+  async opened() { this.turn++; this.now = null; await this.keep.keepWaiting(null); }
   signOut(token) { return this.call('POST', '/api/auth/sign-out', {}, { token }).catch(() => {}); }
-  async drop() { const token = this.now?.token; this.now = null; this.whole = null; await this.keep.keepWaiting(null); if (token) await this.signOut(token); }
-  async leave() { this.turn++; this.now ||= await this.keep.waitingSignIn(); await this.drop(); return { state: 'out' }; }
+  async drop() { const token = this.now?.token; this.now = null; await this.keep.keepWaiting(null); if (token) await this.signOut(token); }
+  async leave() { this.turn++; await this.held(); await this.drop(); return { state: 'out' }; }
 }
 export const DOOR_CALLS = new Set(['ways', 'mail', 'code', 'password', 'state', 'step', 'ask', 'lost', 'stop', 'disown', 'leave']);

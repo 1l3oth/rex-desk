@@ -89,8 +89,16 @@ test('no phone: the other computer says no, does not answer, says yes; or 3 days
   await at.press('lost'); await at.title('Get back in without your phone'); (await ask()).answer = 'no'; await at.title('Your other computer said no');
   await at.press('lost'); (await ask()).until = new Date(Date.now() - 1000).toISOString(); await at.says('Nobody answered in time.'); await at.title('Get back in without your phone');
   await at.press('none'); await at.title('You can come in on'); await at.says('We told your email'); assert.equal(await at.page.locator('progress').getAttribute('value') < 0.01, true); await at.out();
+  door.down = true; at = await visit(); await at.title('Rex Desk could not connect'); door.down = false; await at.press('again'); await at.title('You can come in on'); await at.out(); // a bad line at the start does not hide the 3 days
   at = await visit(); await at.title('You can come in on'); await at.press('stop'); await at.title('Enter the 6-digit code');
-  await at.press('lost'); (await ask()).answer = 'yes'; await at.title('Create a password'); await at.out();
+  await at.press('lost'); const asked = await ask(); await at.page.evaluate(() => { window.looks = setInterval(() => document.dispatchEvent(new Event('visibilitychange')), 150); window.ended = false; new MutationObserver(() => { if (document.querySelector('.signin-note')) window.ended = true; }).observe(document.body, { childList: true, subtree: true }); });
+  door.slow['GET /v1/me'] = 900; asked.answer = 'yes'; await at.title('Create a password'); await at.page.waitForTimeout(1200); assert.equal(await at.page.evaluate(() => window.ended), false, 'looking again and again while the yes is on its way says nothing wrong'); await at.title('Create a password'); await at.out();
+});
+
+test('the line drops right after the last code: Try again goes on, and nothing has to be typed twice', async t => {
+  const { visit, door } = await bench(t); door.person(LINA, { step: true }); const at = await visit(); await at.mailed(LINA); await at.title('Enter the 6-digit code');
+  await at.press('lost'); await at.press('backup'); door.slow['GET /v1/me'] = 400; await at.type(BACKUP); while (!door.seen.some(call => call.route === 'GET /v1/me')) await new Promise(resolve => setTimeout(resolve, 20));
+  door.down = true; await at.title('Rex Desk could not connect'); door.down = false; await at.press('again'); await at.title('Create a password'); await at.out();
 });
 
 test('"I did not turn this on" is there only when it can help, sends the mail once, and says when it is too late', async t => {
@@ -141,7 +149,7 @@ test('two people on one computer: the last one is asked, "Not you?" lists both, 
 });
 
 test('Google goes on in the browser and comes back by itself; Cancel goes back to where it started', async t => {
-  const { visit, door } = await bench(t); door.person(LINA, { step: true }); const at = await visit(); await at.title('Sign in to Rex Desk');
+  const { visit, door } = await bench(t); door.person(LINA, { step: true }); door.ways.passkey = false; const at = await visit(); await at.title('Sign in to Rex Desk'); await at.page.locator('[data-provider="passkey"]').waitFor({ state: 'detached' }); // switched off by the server
   const google = async () => { await at.page.evaluate(() => { window.opened = ''; }); await at.page.locator('[data-provider="google"]').click(); await at.title('Go on in your browser'); await at.says('Waiting for Google'); await at.page.waitForFunction(() => window.opened); return at.page.evaluate(() => window.opened); };
   assert.equal(new URL(await google()).searchParams.get('provider'), 'google'); await at.press('cancel'); await at.title('Sign in to Rex Desk');
   await at.mailed(LINA); await at.title('Enter the 6-digit code'); await at.page.reload(); await at.title('Enter the 6-digit code');

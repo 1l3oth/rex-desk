@@ -6,7 +6,7 @@ const DAY = 86400000;
 
 export function fakeDoor() {
   const people = new Map(), sessions = new Map(), handed = new Map(), trusted = new Map(), seen = [];
-  const door = { people, sessions, seen, down: false, ways: { google: true, github: true, email: true, password: true, passkey: true }, now: () => Date.now() };
+  const door = { people, sessions, seen, down: false, slow: {}, ways: { google: true, github: true, email: true, password: true, passkey: true }, now: () => Date.now() };
   const reply = (status, data) => ({ status, ok: status >= 200 && status < 300, json: async () => data });
   const no = (status, code, extra = {}) => reply(status, { error: { code, message: `server says ${code}`, ...extra } });
   door.person = (email, { step = false, computer = false, name = 'Lina', password = PASSWORD } = {}) => {
@@ -30,6 +30,7 @@ export function fakeDoor() {
     const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`, headers = options.headers || {}, body = options.body ? JSON.parse(options.body) : {};
     seen.push({ route, headers, body });
     if (door.gate && route.startsWith('POST /api/auth/sign-in/')) await door.gate;
+    if (door.slow[route]) await new Promise(resolve => setTimeout(resolve, door.slow[route]));
     if (door.down) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
     if (route === 'GET /health') return reply(200, { ok: true });
     if (route === 'GET /signin/ways') return reply(200, door.ways);

@@ -110,6 +110,46 @@ test('the 3 days outlive a restart of the app, can be stopped, and let this comp
   } finally { await here.app.close(); }
 });
 
+test('a sign-in the server called whole is kept until the desk is open: a restart, a line that drops and a strange answer do not lose it', async () => {
+  const server = fakeDoor(), root = temporary('door-kept'), lina = server.person(LINA, { step: true }), real = server.fetcher; let cut = '', strange = false, here = await desk(server, root);
+  server.fetcher = async (url, options) => {
+    if (cut && String(url).endsWith(cut)) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+    return strange && String(url).endsWith('/signin/state') ? { ok: true, status: 200, json: async () => JSON.parse('<html>') } : real(url, options);
+  };
+  const again = async () => { await here.app.close(); here = await desk(server, root); };
+  try {
+    await again(); await here.door('code', { email: LINA, otp: MAIL_CODE }); await here.door('lost');
+    strange = true; const odd = await here.door('state'); assert.deepEqual([odd.status, odd.body.code], [503, 'unreached']); await again(); assert.equal((await here.door('state')).body.code, 'unreached');
+    strange = false; assert.ok((await here.door('state')).body.wait, 'the 3 days are still there');
+    server.now = () => Date.now() + 3.1 * 86400000; lina.sync = true;
+    for (cut of ['/v1/me', '/v1/sync/database']) assert.deepEqual([(await here.door('state')).body.code, (await here.page('/api/auth')).body.account], ['unreached', null], cut);
+    cut = ''; lina.sync = false; assert.equal((await here.door('state')).body.state, 'in'); const { token } = server.session(LINA);
+    await again(); assert.equal((await here.page('/api/auth')).body.half, true); assert.equal((await here.door('state')).body.state, 'in', 'closed before the password was typed');
+    for (const file of filesOf(root)) assert.equal(readFileSync(file).includes(token), false, `${path.basename(file)} holds the key as it is`);
+    assert.equal((await here.page('/api/auth/create', { method: 'POST', data: { passphrase } })).status, 200);
+    assert.equal(server.sessions.has(token), true, 'the open desk goes on with it'); assert.equal(here.app.accounts.waiting, null, 'and nothing of it is kept beside the desk');
+    await here.page('/api/auth/logout', { method: 'POST', data: {} }); assert.equal((await here.page('/api/auth')).body.half, false);
+
+    await here.door('code', { email: LINA, otp: MAIL_CODE }); lina.sync = true; cut = '/v1/sync/database';
+    assert.equal((await here.door('step', { way: 'backup', code: BACKUP })).body.code, 'unreached'); assert.equal(lina.backup.size, 0);
+    cut = ''; lina.sync = false; assert.equal((await here.door('state')).body.state, 'in', 'the backup code was not used up for nothing');
+  } finally { await here.app.close(); }
+});
+
+test('two looks at once get the same yes, and "Not you?" while the account is looked up leaves nobody signed in', async () => {
+  const server = fakeDoor(), real = server.fetcher; let gate = null; server.fetcher = async (url, options) => { if (gate && String(url).endsWith('/v1/me')) await gate; return real(url, options); };
+  const { app, page, door } = await desk(server); server.person(LINA, { step: true, computer: true });
+  const held = () => { let open; gate = new Promise(resolve => { open = resolve; }); return () => { gate = null; open(); }; }, asked = async count => { for (let i = 0; i < 500 && server.seen.filter(call => call.route === 'GET /signin/state').length < count; i++) await new Promise(resolve => setTimeout(resolve, 10)); };
+  try {
+    await door('code', { email: LINA, otp: MAIL_CODE }); await door('ask'); server.session(LINA).ask.answer = 'yes';
+    let open = held(), before = server.seen.filter(call => call.route === 'GET /signin/state').length; const first = door('state'); await asked(before + 1); const second = door('state'); await asked(before + 2); await new Promise(resolve => setTimeout(resolve, 50)); open();
+    assert.deepEqual([(await first).body.state, (await second).body.state], ['in', 'in']);
+    await door('leave'); await door('code', { email: LINA, otp: MAIL_CODE }); open = held(); before = server.seen.filter(call => call.route === 'GET /signin/state').length;
+    const late = door('step', { way: 'code', code: APP_CODE }); await asked(before + 1); await new Promise(resolve => setTimeout(resolve, 50)); await page('/api/auth/account-forget', { method: 'POST', data: {} }); open();
+    assert.equal((await late).body.state, 'out'); assert.equal((await page('/api/auth')).body.account, null); assert.equal(server.sessions.size, 0, 'and the key was given back');
+  } finally { await app.close(); }
+});
+
 test('leaving half way signs out on the server, and an answer that comes too late does not sign anyone in', async () => {
   const server = fakeDoor(), { app, page, door } = await desk(server); server.person(LINA, { step: true });
   try {

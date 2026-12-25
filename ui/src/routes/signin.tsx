@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { Frame, Room } from '../features/signin/frame';
 import { LocalSignIn } from '../features/signin/local';
 import { SignInScreen } from '../features/signin/screens';
-import { post } from '../features/signin/calls';
+import { post, type No } from '../features/signin/calls';
 import type { Door } from '../features/signin/steps';
 import { useSignIn, type Auth } from '../features/signin/use-signin';
 import { t } from '../lib/i18n';
@@ -21,8 +21,8 @@ function SignIn() {
       if (found.current) return location.replace('/');
       void forgetDesk();
       // A second step or the 3 days that were waiting when the app closed.
-      const door = found.half && !found.account ? await post<Door>('door/state').catch(() => null) : null;
-      setAuth({ ...found, ...(door?.state === 'in' ? { account: door } : { door }) });
+      let unreached = ''; const door = found.half && !found.account ? await post<Door>('door/state').catch(error => { unreached = navigator.onLine ? (error as No).reason : ''; return null; }) : null;
+      setAuth({ ...found, unreached, ...(door?.state === 'in' ? { account: door } : { door }) });
     }).catch(error => setDown((error as Error).message));
   }, []);
   return <><WinBar bare /><Room>{auth ? auth.requireAccount ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</Room></>;
