@@ -683,6 +683,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (!entry.ok) {
             const user = session.store.cloud?.account?.saved?.user, asksPage = request.method === 'GET' && !url.pathname.startsWith('/api/') && /text\/html/.test(request.headers.accept || '');
             if (asksPage) return doorPage(response, { ...desk.phoneRelay.door(request, 'open'), person: user?.name || user?.email || session.email }, request.headers['accept-language']);
+            // An open page that hears "approve" clears itself, so not while nobody can tell whether this phone is in.
+            if (entry.held) return json(response, 503, { error: 'Rex Desk is still opening. Nothing was changed. Try again in a moment.' });
             return json(response, 403, { error: 'Say yes to this phone on your computer first.', approve: true });
           }
         }

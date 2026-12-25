@@ -358,6 +358,15 @@ test('through the server: only a page load asks, the page is the waiting page, e
   assert.deepEqual(phoneRelay.pending(), []);
 });
 
+test('while another program holds the list, an open page hears "try again", not that its phone is out', async t => {
+  const { phoneRelay, base, phone, post } = await desk(t, 'door-held'), lina = ask(phoneRelay, 'lina'); phoneRelay.approve(lina.ref, lina.code);
+  // As after a start: nothing in memory yet, and the file cannot be read.
+  const { list } = phoneRelay, { file } = list, call = () => fetch(`${base}/api/auth`, { headers: phone('lina') }); list.list = null; list.file = path.dirname(file);
+  for (const refused of [await call(), await post('/api/settings', phone('lina'), {})]) { assert.equal(refused.status, 503); assert.equal((await refused.json()).approve, undefined); }
+  list.file = file; assert.equal((await call()).status, 200, 'and it is in as soon as the file can be read');
+  assert.equal((await fetch(`${base}/api/auth`, { headers: phone('other') })).status, 403);
+});
+
 test('only the window on this computer can say yes: not the phone, not another phone, not another computer, not without its sign-in', async t => {
   const { app, phoneRelay, base, phone, post } = await desk(t, 'door-press');
   const lina = ask(phoneRelay, 'lina'); phoneRelay.pendingFor({ id: 'mine', name: 'Pixel', account: 'me' }); const mine = phoneRelay.pending().find(item => item.name === 'Pixel');

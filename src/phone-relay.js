@@ -57,7 +57,7 @@ export class PhoneRelay {
     if (known && signin && !known.signin) { this.list.note(known, { signin }); this.signOutSoon(); }
     // Told no, until it signs in anew: then it asks again.
     const told = Boolean(known) && (known.signin || '') === signin;
-    return { ok: false, out: told || (Boolean(known) && ending), ended: told && Boolean(known.ended), phone };
+    return { ok: false, held: this.list.held, out: told || (Boolean(known) && ending), ended: told && Boolean(known.ended), phone };
   }
   // Did this phone (the id the relay gives it) get its yes on this computer? One that came in by itself did not.
   approved(phoneId) { const id = cleanId(phoneId); return Boolean(id && this.account) && this.list.find(keyOf(id), this.account)?.how === 'yes'; }

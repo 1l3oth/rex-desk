@@ -64,9 +64,11 @@ export class PhoneList {
     if (yes) this.write(next);
     this.list = next; if (!yes) this.write(next);
   }
+  // Another program holds the file, so nobody can tell yet which phones are in.
+  get held() { this.read(); return !this.list; }
   get until() { return Math.min(this.read().until, Date.now() + OPEN_MS); }
   open() { return Date.now() < this.until; }
-  // The 14 days begin when the line to our server is up: with a wrong clock it does not come up, so their last day is a right one.
+  // The 14 days begin when the line to our server is up: with a clock that is years off it does not come up.
   begin() { if (this.read().until > Date.now() + OPEN_MS) this.keep({ until: Date.now() + OPEN_MS }); }
   phones() { return this.read().phones; }
   find(key, account) { return this.phones().find(item => item.key === key && item.account === account); }
