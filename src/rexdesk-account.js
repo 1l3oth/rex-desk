@@ -18,6 +18,8 @@ function logUnreached(method, pathname, reason) {
   logged.set(line, Date.now()); console.error(`${new Date().toISOString()} Account service not reached: ${line}`);
 }
 
+export const unreached = reason => Object.assign(new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'), { reason });
+
 export async function callAccountApi(fetcher, base, method, pathname, { token, body, headers = {}, timeoutMs = 20000 } = {}) {
   let response;
   try {
@@ -25,7 +27,7 @@ export async function callAccountApi(fetcher, base, method, pathname, { token, b
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(timeoutMs) }));
   } catch (error) {
     const reason = failReason(error); logUnreached(method, pathname, reason);
-    throw Object.assign(new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'), { reason });
+    throw unreached(reason);
   }
   const data = await response.json().catch(() => ({}));
   if (response.ok) return data;
