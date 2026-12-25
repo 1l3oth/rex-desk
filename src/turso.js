@@ -229,6 +229,7 @@ export class TursoSync {
   // The lock of the recovery key stands in the entry that says the copy is locked, with a number. The highest one a computer has seen counts:
   // an older one is put right, and so is the line of the desk, where a new computer looks for it.
   async keepRecovery({ v, value }, { quiet = false } = {}) {
+    if (value.at && this.lockHere?.since !== value.at) this.noteLock({ since: value.at });
     const known = this.lockHere?.recovery, there = isRecovery(value.recovery) ? value.recovery : null, place = [this.workspace, LOCK_KIND, this.nameUpThere(LOCK_KIND, LOCK_ID)]; let right = there, at = v;
     if (known && !(there?.n >= known.n)) {
       right = known; at = this.store.stamp();
@@ -381,10 +382,12 @@ export class TursoSync {
   }
   status() {
     return { configured: this.enabled, url: this.connection?.url || '', state: this.state, error: this.error,
-      pending: this.enabled ? this.queue.count(this.connection.url) : 0, stuck: this.enabled ? this.queue.stuck(this.connection.url) : 0, still: this.still(), ...(this.switcher.state ? { locking: this.switcher.state } : {}), ...(this.lock ? { unopened: this.unopened?.size || 0 } : {}),
+      pending: this.enabled ? this.queue.count(this.connection.url) : 0, stuck: this.enabled ? this.queue.stuck(this.connection.url) : 0, still: this.still(), ...(this.switcher.state ? { locking: this.switcher.state } : {}), ...(this.lock ? { unopened: this.unopened?.size || 0 } : {}), ...this.lockShown(),
       account: this.account.summary(), accountNote: this.account.ended || '',
       lastSyncedAt: this.lastSyncedAt || '', workspace: this.workspace, parts: this.parts(), files: { error: this.files.error || '', restored: this.files.lastRestored || 0, full: Boolean(this.files.full) }, space: this.space || null };
   }
+  // For the page in Settings: is the lock offered, is it on, and since when. Nothing at all while it is neither.
+  lockShown() { const on = Boolean(this.lock); return on || this.offersLock?.() ? { lock: { on, offered: this.switcher.offered && this.account.signedIn && this.account.saved?.url === this.connection?.url, since: on ? this.lockHere?.since || '' : '' } } : {}; }
   // Whole minutes since a waiting change last went up; 0 while nothing waits or it has only been a moment.
   still() { const ms = this.enabled && !this.shut && !this.halted && this.queue.since ? Date.now() - this.queue.since : 0; return ms >= STILL_MS ? Math.floor(ms / 60000) : 0; }
   // Uploads that do not move are told in the chat, at most once a day. Being without internet is not worth a message.

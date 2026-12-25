@@ -103,13 +103,24 @@ export class CloudSwitch {
     for (const table of Object.keys(TABLES)) for (const row of await this.rows(client, `SELECT workspace FROM ${table} WHERE workspace<>? LIMIT 1`, [mine])) if (!desks.has(String(row.workspace))) desks.set(String(row.workspace), '');
     const { files, tables } = await this.unknown(client);
     const computers = [...keys].flatMap(([, list]) => list).map(({ good, proof, ...one }) => ({ ...one, name: names.get(String(one.node)) || one.name || '', mine: String(one.node) === this.me }));
-    const others = [...desks].map(([workspace, name]) => ({ workspace, name })), ready = !twice.length && !stray.length && !old.length && !others.length && !tables.length;
+    const theirs = desks.size ? await this.rows(client, 'SELECT workspace,name FROM rex_presence WHERE workspace IS NOT NULL AND workspace<>?', [mine]) : [];
+    const others = [...desks].map(([workspace, name]) => ({ workspace, name, computers: theirs.filter(row => String(row.workspace) === workspace).map(row => String(row.name || '')).filter(Boolean) })), ready = !twice.length && !stray.length && !old.length && !others.length && !tables.length;
     return { ready, why: ready ? '' : tables.length ? 'table' : others.length ? 'desk' : twice.length || stray.length ? 'sign_in' : 'old', computers, old, twice, stray, desks: others, files, tables };
   }
   // What would be lost with the open copy: files that still lie in it, and tables this version does not know.
   async unknown(client) {
     const tables = (await this.rows(client, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'libsql_%' AND name NOT LIKE '_litestream%'")).map(row => String(row.name)).filter(name => !KNOWN.has(name));
     return { files: Number((await this.rows(client, 'SELECT count(*) AS n FROM rex_files'))[0].n), tables };
+  }
+
+  // The line of one computer goes, or everything of another desk. Only in an open copy, and never what is of this computer.
+  async dropComputer(node) { if (this.sync.lock || node === this.me) return; await this.batch(this.sync.client, [{ sql: 'DELETE FROM rex_presence WHERE node=? AND (workspace=? OR workspace IS NULL)', args: [node, this.desk] }]); }
+  async dropDesk(workspace) { if (this.sync.lock || !workspace || workspace === this.desk) return; await this.batch(this.sync.client, [...KNOWN].map(table => ({ sql: `DELETE FROM ${table} WHERE workspace=?`, args: [workspace] }))); }
+  // Who can open the locked copy: the computers that have a line in it and are signed in. at: when it was there last.
+  async openers() {
+    const signed = (await this.account.computers()).filter(one => one.key && isHandProof(this.store.key, this.desk, one.node, one.key, one.proof)), lines = new Map((await this.sync.readPresence() || []).map(row => [String(row.node), row]));
+    const handed = new Set((await this.rows(this.sync.client, 'SELECT node FROM rex_keys WHERE workspace=?', [this.desk]).catch(error => { if (MISSING.test(String(error?.message))) return []; throw error; })).map(row => String(row.node)));
+    return [...Map.groupBy(signed, one => String(one.node))].filter(([node]) => node === this.me || lines.has(node) || handed.has(node)).map(([node, list]) => ({ node, name: lines.get(node)?.name || list[0].name || '', this: node === this.me, at: new Date(Math.max(Number(lines.get(node)?.at) || 0, ...list.map(one => Date.parse(one.at) || Number(one.at) || 0))).toISOString() })).sort((a, b) => Number(b.this) - Number(a.this) || b.at.localeCompare(a.at));
   }
 
   // The set-up. The key is only in memory, and it opens nothing before its last 4 signs were typed.
@@ -379,7 +390,7 @@ export class CloudSwitch {
     }
     if (copyKey && await this.moveIn(at, copyKey)) { this.say(null); return true; }
     // The account says it is locked, and that counts for good: nothing goes anywhere until this computer has the key.
-    this.missing = true; sync.rememberLock(LOCK_METHOD); this.say({ is: 'closed' }); await sync.shutOut(); return false;
+    this.missing = true; sync.rememberLock(LOCK_METHOD); this.say({ is: 'closed', ...(place.locking?.again ? { by: place.locking.by?.name || '' } : {}) }); await sync.shutOut(); return false;
   }
   async moveIn(place, copyKey, { recovery = null, seed = true } = {}) {
     const { sync } = this, at = place.authToken ? place : await this.account.key(); this.stopped(); const client = sync.clientFor(at), keys = { entry: cloudKey(copyKey), id: idKey(copyKey) };
