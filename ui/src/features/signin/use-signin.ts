@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
+import { KEY_SIGNS, signs } from '../../lib/lock';
 import { post, waitForBrowser, type No } from './calls';
 import { useRoom } from './room';
 import type { Does, Kind, Shown } from './screens';
@@ -205,7 +206,7 @@ export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: 
     same: yes => { void run(async () => heard(await post('join/same', { yes }))); },
     mailAgain: () => { const { prove } = live.current; if (prove) void run(async () => ({ ...await ask(prove, true), note: t('A new code is on its way.') })); },
     askAgain: () => { void run(async () => heard(await post('join/again'))); },
-    myKey: key => { void run(async () => { const answer = await post<Join & { why?: string }>('join/key', { key }); return answer.why ? { bad: answer.why === 'typing' ? t('This key has a typing mistake. Check it again.') : t('This key does not open your desk. A newer one may have replaced it.') } : heard(answer); }); },
+    myKey: key => { void run(async () => { if (signs(key).length < KEY_SIGNS) return { bad: t('This key is too short. It has 32 letters and numbers.') }; const answer = await post<Join & { why?: string }>('join/key', { key }); return answer.why ? { bad: answer.why === 'typing' ? t('This key has a typing mistake. Check it again.') : t('This key does not open your desk. A newer one may have replaced it.') } : heard(answer); }); },
     erase: () => { void run(erase); },
     prove: (way, typed) => {
       if (way !== 'passkey') return void run(async () => { await post('join/confirm', { [way === 'email' ? 'mail' : way]: typed }); return erase(); });

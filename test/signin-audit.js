@@ -18,9 +18,10 @@ export const audit = lang => {
   return out;
 };
 
-// Every button and field by Tab alone, each with a ring that shows where you are.
+// Every button and field by Tab alone, each with a ring that shows where you are. Afterwards the page stands as before.
 export const byTab = async page => {
-  const all = '#signin :is(button:not(:disabled),input:not([type=hidden]),select)', count = await page.locator(all).count(), seen = new Set(), out = []; await page.evaluate(() => document.activeElement?.blur());
+  const all = '#signin :is(button:not(:disabled),input:not([type=hidden]),select)', count = await page.locator(all).count(), seen = new Set(), out = [], start = await page.evaluateHandle(() => document.activeElement); await page.evaluate(() => document.activeElement?.blur());
   for (let i = 0; i < count + 2; i++) { await page.keyboard.press('Tab'); const [at, ring] = await page.evaluate(all => { const node = document.activeElement, look = getComputedStyle(node); return [[...document.querySelectorAll(all)].indexOf(node), look.outlineStyle !== 'none' || node.name === 'code']; }, all); if (at >= 0) seen.add(at); if (at >= 0 && !ring) out.push(`no ring on ${at}`); }
+  await start.evaluate(node => node.focus());
   return seen.size < count ? [...out, `Tab reaches ${seen.size} of ${count}`] : out;
 };

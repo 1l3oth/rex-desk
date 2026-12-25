@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../lib/i18n';
-import { inFours } from '../../lib/lock';
+import { inFours, KEY_SIGNS } from '../../lib/lock';
 import { useRoom } from './room';
 
 // What the sign-in screens are made of: buttons, links, fields, the six boxes of a code, and rows to choose from.
@@ -39,13 +39,14 @@ export function Field({ label, name, type = 'text', value, complete, bad = '', f
   );
 }
 // The recovery key, in fours on two lines as it stands on the paper. Enter sends it.
+const SHAPE = inFours('X'.repeat(KEY_SIGNS));
 export function KeyField({ bad = '', busy }: { bad?: string; busy: boolean }) {
   const [typed, setTyped] = useState(''), id = useId(), field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (bad) field.current?.focus(); }, [bad]);
   return (
     <div className={`signin-field${bad ? ' bad' : ''}`}>
       <label htmlFor={id}>{t('Recovery key')}</label>
-      <textarea ref={field} id={id} name="key" rows={2} value={typed} readOnly={busy} required autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={bad ? true : undefined} aria-describedby={bad ? `${id}-bad` : undefined}
+      <textarea ref={field} id={id} name="key" rows={2} placeholder={SHAPE} value={typed} readOnly={busy} required autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={bad ? true : undefined} aria-describedby={bad ? `${id}-bad` : undefined}
         onChange={event => { const { value, selectionStart } = event.target; setTyped(selectionStart === value.length ? inFours(value) : value); }}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
       {bad ? <em id={`${id}-bad`} role="alert">{bad}</em> : null}
