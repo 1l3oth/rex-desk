@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { deskAt, fill, lockIt, pretendAccount } from './fake-account.js';
 import { sealRecord } from './locked-cloud.js';
 import { titles } from './locked-desk.js';
@@ -228,4 +229,34 @@ test('another computer that has waited for 10 minutes can cancel the lock, and a
   const { account, list } = await desk(t), [a, b] = list, stop = hold(a, page('rex_events')), started = await lockIt(a); await stop.there; await b.tick(); assert.deepEqual(await b.switcher.undo(), { ok: false });
   assert.equal(await b.cloud.claimNumber('task', 'local:9', 9), null); task(b.store, 9, 'Meanwhile'); for (let n = 0; n < 6; n++) { account.later(2 * MINUTES); account.copy.exec(`UPDATE rex_workspaces SET lock_at=${n}`); await b.tick(); }
   assert.deepEqual(b.cloud.status().locking, { is: 'other', by: 'Home PC', long: true }); assert.deepEqual(await b.switcher.undo(), { ok: true }); stop.go(); await started.done; await whole(account, list, false); assert.ok(titles(a.store).includes('Meanwhile')); assert.ok(a.said.some(text => text.includes(AWAY)));
+});
+test('three computers, one of them off with changes that wait: all have the same desk, and each waiting change is there once', async t => {
+  const { account, list } = await desk(t, ['Home PC', 'Laptop', 'Mac']), [a, b, c] = list; c.who.down = true; task(c.store, 6, 'Waited on the Mac'); c.store.delete('task', 'local:3'); c.store.event('run-1', 'human-message', { text: 'Said on the Mac' }, true); await c.cloud.flush().catch(() => {}); await c.die();
+  const from = account.sent.length; await (await lockIt(a)).done; task(b.store, 5, 'From the laptop'); const back = await c.again(); assert.ok(titles(back.store).includes('Waited on the Mac')); await whole(account, [a, b, back], true);
+  assert.deepEqual(titles(a.store).slice().sort(), titles(back.store).slice().sort()); assert.ok(['Waited on the Mac', 'From the laptop'].every(title => titles(a.store).includes(title))); assert.ok(!a.store.get('task', 'local:3'));
+  assert.equal(account.copy.prepare('SELECT count(*) AS n FROM rex_events').get().n, 3); const sent = account.sent.slice(from).filter(one => one.who === 'Mac' && one.url === account.row.url && /^INSERT INTO rex_(shared|events|chat)/.test(one.sql)); assert.ok(sent.length < 8, `${sent.length} statements`);
+});
+test('a new cloud copy with new keys, for a computer without the copy key: the others open it with the key in their own line', async t => {
+  const { account, list } = await desk(t, ['Home PC', 'Laptop', 'Mac']), [a, b, c] = list; b.who.down = true; const first = await lockIt(a); await first.done; const { workspace } = a.cloud;
+  account.copy.prepare('DELETE FROM rex_keys WHERE node=?').run(b.store.nodeId); task(b.store, 5, 'Only on the laptop'); b.who.down = false; await settle([a, b, c]); assert.equal(b.cloud.copyKey, null); assert.deepEqual(await b.switcher.startAgain(), { ok: false, why: 'key' });
+  c.who.down = true; const look = await b.switcher.prepare({ again: true }); assert.equal(look.ready, true); assert.deepEqual(await b.switcher.confirm(look.key.slice(-4)), { ok: true }); await b.switcher.going; assert.equal(account.row.no, 2, b.lines.join('\n')); c.who.down = false;
+  await whole(account, [b, a, c], true); assert.ok(titles(a.store).includes('Only on the laptop')); for (const one of [a, c]) assert.ok(one.cloud.copyKey.equals(b.cloud.copyKey), one.name);
+  const [lock] = account.row.recovery; assert.equal(lock.n, 2); assert.ok(openWithRecovery(look.key, workspace, lock)); assert.equal(openWithRecovery(first.key, workspace, lock), null);
+});
+test('the account has a new desk: a computer with the old one sends nothing, loses nothing and says so', async t => {
+  const { account, list } = await desk(t), [a, b] = list; await (await lockIt(a)).done; await whole(account, list, true); b.who.down = true; task(b.store, 5, 'Old desk'); const before = titles(b.store), old = account.row.url;
+  const other = await desk(t, ['New PC']); await (await lockIt(other.list[0])).done; const now = other.account.row; account.dbs.delete(old); account.dbs.set(now.url, other.account.dbs.get(now.url)); Object.assign(account.row, { url: now.url, print: now.print, recovery: now.recovery, no: 1 }); const held = data(account.copy);
+  b.who.down = false; await settle([b], 3); assert.equal(data(account.copy), held); assert.deepEqual(titles(b.store), before); assert.ok(b.cloud.status().pending > 0); assert.deepEqual(b.cloud.status().locking, { is: 'closed' });
+});
+test('an older, open state of the copy is put back, with and without the marks of standing still: nobody sends open text', async t => {
+  for (const frozen of [false, true]) {
+    const { account, list } = await desk(t), [a, b] = list, file = path.join(a.directory, 'older.sqlite'), take = () => account.copy.exec(`VACUUM INTO '${file.replaceAll("'", "''")}'`);
+    if (!frozen) take(); else { const stop = hold(a, page('rex_events')), started = await lockIt(a); await stop.there; take(); stop.go(); await started.done; } if (!frozen) await (await lockIt(a)).done; await whole(account, list, true);
+    const remote = new DatabaseSync(file); t.after(() => remote.close()); account.dbs.get(account.row.url).remote = remote; const from = account.sent.length, tasks = titles(a.store), sent = () => account.sent.slice(from).some(one => JSON.stringify(one.args).includes('Never in the open'));
+    // Put there under a computer that is connected: what it still sends is locked. From the next connection on nothing goes in at all.
+    task(a.store, 7, 'Never in the open 7'); await settle(list); assert.ok(!sent()); for (const one of list) one.cloud.ready = false; await settle(list); const held = data(remote);
+    task(a.store, 8, 'Never in the open 8'); task(b.store, 9, 'Never in the open 9'); await settle(list, 3); assert.equal(data(remote), held); assert.ok(!sent());
+    for (const one of list) { assert.match(one.cloud.error, frozen ? /now says something else/ : /does not show its lock/); assert.equal(one.cloud.state, 'error'); assert.ok(one.cloud.status().pending > 0); assert.ok(tasks.every(title => titles(one.store).includes(title))); }
+    assert.deepEqual(await a.switcher.startAgain(), { ok: true }); await a.switcher.going; assert.equal(account.row.no, 2, a.lines.join('\n')); await whole(account, list, true); assert.ok([7, 8, 9].every(n => titles(b.store).includes(`Never in the open ${n}`)));
+  }
 });

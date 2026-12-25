@@ -331,7 +331,11 @@ export class TursoSync {
         if (!this.shut) { if (this.placeHere()?.resend) { await this.sendAgain(); if (this.closed) return true; } this.ready = true; this.error = this.lockedLine(); await this.flush(); if (!this.closed && !back) void this.files.run(); return true; }
       }
       this.ready = !found.stop; this.state = 'error'; this.error = found.stop || this.lockedLine(); this.notify();
-    } catch (problem) { if (!this.closed) { this.ready = false; this.fail(problem); } }
+    } catch (problem) {
+      if (this.closed) return true; this.ready = false; this.fail(problem);
+      // A copy from before the lock does not even have the places a locked one is read from.
+      if (this.shut && /no such (column|table)/i.test(String(problem?.message))) { this.state = 'error'; this.error = this.lockedLine(); this.notify(); }
+    }
     return true;
   }
   // What was removed here many at once and still waits, by name, with the version it takes away. Those share one line, so the lines are read once for all of them.
