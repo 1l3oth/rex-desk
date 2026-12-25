@@ -39,6 +39,8 @@ export function clean(input, { max = LIMITS.message } = {}) {
   let run = 0, blank = 0, marks = 0, line = 0;
   for (let i = 0; i < cps.length; i++) {
     const cp = cps[i], ch = String.fromCodePoint(cp);
+    // Plain letters need no look at their neighbours, and most text is made of them.
+    if (cp === 10 || (cp >= 0x20 && cp < 0x7f)) { if (cp === 10) line++; run = blank = marks = 0; out.push(ch); continue; }
     const prev = i ? String.fromCodePoint(cps[i - 1]) : '', next = i + 1 < cps.length ? String.fromCodePoint(cps[i + 1]) : '';
     const nextHidden = next && invisible(cps[i + 1], next), prevHidden = prev && invisible(cps[i - 1], prev) && !isSelector(cps[i - 1]);
     if (cp === 10) line++;
@@ -86,7 +88,7 @@ const LOOKALIKE = Object.fromEntries([...'авеіјкмнорсѕтухԁԛԝ']
 const unmasked = word => [...word].map(c => LOOKALIKE[c] || c).join('');
 
 // For word checks only: the text that is delivered is never changed by this.
-export const folded = input => clean(input, { max: 1e6 }).text.normalize('NFKC').toLowerCase()
+export const folded = input => clean(String(input ?? '').slice(0, LIMITS.answer), { max: LIMITS.answer }).text.normalize('NFKC').toLowerCase()
   .replace(/\p{L}+/gu, word => (/\p{sc=Latin}/u.test(word) && /[\p{sc=Cyrillic}\p{sc=Greek}]/u.test(word) ? unmasked(word) : word));
 
 const SCRIPTS = ['Latin', 'Han', 'Hiragana', 'Katakana', 'Hangul', 'Bopomofo', 'Khmer', 'Thai', 'Arabic', 'Hebrew', 'Cyrillic', 'Greek', 'Devanagari'];
@@ -104,7 +106,8 @@ export function cleanName(input, taken = []) {
   const used = SCRIPTS.filter(script => new RegExp(`\\p{sc=${script}}`, 'u').test(value));
   if (used.length > 1 && !MIXES.some(mix => used.every(script => mix.includes(script)))) return '';
   const starts = openings(value);
-  return RESERVED.some(name => starts.includes(skeleton(name))) || taken.some(other => skeleton(other) === skeleton(value)) ? '' : value;
+  // Ours written as one word, with more behind it.
+  return ['rexdesk', 'rexagent'].some(name => skeleton(value).startsWith(skeleton(name))) || RESERVED.some(name => starts.includes(skeleton(name))) || taken.some(other => skeleton(other) === skeleton(value)) ? '' : value;
 }
 
 const DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)/i;
@@ -122,33 +125,41 @@ const KEY_SHAPES = [
   /:\/\/[^\s:/@"'<>${}]{0,100}:[^\s/@"'<>${}]{3,200}@/, /aws_secret_access_key["']?\s*[:=]\s*["']?[A-Za-z0-9/+]{40}/i,
 ];
 // A written-out line break or %0A in front of a key is a letter or digit glued to it.
-export const holdsKey = text => [text, text.replace(/\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[ntrfvb])|%[0-9a-fA-F]{2}/g, ' ')].some(form => KEY_SHAPES.some(shape => shape.test(form)));
+export const holdsKey = text => [...new Set([text, text.replace(/\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[ntrfvb])|%[0-9a-fA-F]{2}/g, ' ')])].some(form => KEY_SHAPES.some(shape => shape.test(form)));
 
 const percentDecoded = value => value.replace(/(?:%[0-9a-fA-F]{2})+/g, run => { try { return decodeURIComponent(run); } catch { return run.replace(/%(..)/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))); } });
 const ENTITIES = { colon: ':', sol: '/', bsol: '\\', period: '.' };
 const entitiesDecoded = value => value.replace(/&(?:#x([0-9a-f]{1,6})|#([0-9]{1,7})|(colon|sol|bsol|period));?/gi,
   (all, hex, number, name) => (name ? ENTITIES[name.toLowerCase()] : String.fromCodePoint(Math.min(parseInt(hex || number, hex ? 16 : 10), 0x10ffff))));
-const forms = secret => [secret, encodeURIComponent(secret), Buffer.from(secret).toString('base64').replace(/=+$/, ''), Buffer.from(secret).toString('hex'), [...secret].reverse().join('')];
+const forms = secret => [secret, encodeURIComponent(secret), Buffer.from(secret).toString('base64').replace(/(?<!=)=+$/, ''), Buffer.from(secret).toString('hex'), [...secret].reverse().join('')];
 const squeezed = value => value.replace(/\s+/g, '').toLowerCase();
 
 const HOME_PATHS = [
   /[a-z]:[\\/]+users[\\/]+[^\\/\s"'`]/i,
   /[\\/][a-z][\\/]+users[\\/]+[^\\/\s"'`]/i,
-  /(?<![\w.~-])[\\/]+(home|Users)[\\/]+[^\\/\s"'`<>{}:*]/,
+  /(?<![\\/])(?:(?<![\w.~-])[\\/]+|[\\/]{2,})(home|Users)[\\/]+[^\\/\s"'`<>{}:*]/,
   /(?<![\w.~-])\/root\//,
 ];
-const EMBED = /!\[|<(img|iframe|frame|script|link|meta|base|form|object|embed|applet|video|audio|source|style|svg|math|portal)\b|<[a-z][^<]{0,2000}?[\s/"'](src|srcset|href|xlink:href|background|action|formaction|poster|data|style)\s*=|\bdata:[\w/+.-]+[;,]/i;
-const ADDRESSES = /\b(?:[a-z][a-z0-9+.-]{0,30}:\/\/|https?:[\\/]|mailto:|www\.)[^\s<>"')\]]*/gi;
+const EMBED = /!\[|<(img|iframe|frame|script|link|meta|base|form|object|embed|applet|video|audio|source|style|svg|math|portal)\b|\bdata:[\w/+.-]+[;,]/i;
+// Asked apart: a quoted value may hold < or >, so a tag cannot be read as one run.
+const TAG = /<[a-z][^\s/<>]*[\s/<]/i, LOADS = /[\s/"'](src|srcset|href|xlink:href|background|action|formaction|poster|data|style)\s*=/i;
+const ADDRESSES = /(?<![a-z0-9])(?:[a-z][a-z0-9+.-]{0,30}:\/\/|https?:[\\/]|mailto:|www\.)[^\s<>"')\]]*/gi;
 const AUTOLINKS = /<([a-z][a-z0-9+.-]{1,31}:[^\s<>]*)>/gi;
-const TARGETS = [/\]\(\s*(<[^<>\n]*>|[^\s)]*)/g, /^[ \t>*+\-0-9.)]*\[[^\]]{0,999}\]:\s*(<[^<>\n]*>|\S+)/gm];
+// Every "]:" counts, whatever stands before it, and a quote mark may start the next line.
+const TARGETS = [/\]\([\s>]*(<[^<>\n]*>|[^\s)]*)/g, /\]:(?:[^\S\n]|>)*(?:\n(?:[^\S\n]|>)*)?(<[^<>\n]*>|\S+)/g];
 
 // A link target passes only when it cannot leave the page it is shown on: no scheme, no leading slash, nothing an entity or escape could turn into one.
 function strays(target) {
-  const bare = target.replace(/^<|>$/g, '').trim().replace(/(:\d+(-\d+)?|#[\w-]*)+$/, '');
-  return /^[\\/]|[:&\\]/.test(bare);
+  const bare = target.replace(/^<|>$/g, '').trim();
+  // A browser reads the number in https:123 as an address, not as a line.
+  if (/^(https?|ftps?|wss?|tel|sms|mailto|javascript|vbscript|data|file|blob):/i.test(bare)) return true;
+  // One cut and at most one line number: a repeated group here can take minutes.
+  return /^[\\/]|[:&\\]/.test(bare.split('#', 1)[0].replace(/:\d+(-\d+)?$/, ''));
 }
+// Counted from the end, because a pattern for this takes seconds on a long row of dots.
+const unpunctuated = link => { let end = link.length; while (end && '.,;:!?'.includes(link[end - 1])) end--; return link.slice(0, end); };
 function unknownLink(text, links) {
-  const known = link => links.includes(link) || links.includes(link.replace(/[.,;:!?]+$/, ''));
+  const known = link => links.includes(link) || links.includes(unpunctuated(link));
   const found = [...(text.match(ADDRESSES) || []), ...[...text.matchAll(AUTOLINKS)].map(match => match[1])];
   const targets = TARGETS.flatMap(pattern => [...text.matchAll(pattern)].map(match => match[1])).filter(strays);
   return [...found, ...targets.map(target => target.replace(/^<|>$/g, ''))].some(link => !known(link));
@@ -156,8 +167,11 @@ function unknownLink(text, links) {
 
 // Anything found holds the whole answer for the person: nothing is cut out and sent unseen.
 export function checkOut(input, { secrets = [], links = [] } = {}) {
+  // The length limit comes first: no check reads more than can go out, plus room for what lies across the cut.
   // U+2060 is our own, put there by outsideText: an agent may copy it back.
-  const source = lineBreaks(input).replaceAll('\u2060', '');
+  const raw = String(input ?? '');
+  const letters = [...lineBreaks(raw.slice(0, LIMITS.answer * 5)).replaceAll('\u2060', '')];
+  const source = letters.slice(0, LIMITS.answer + 4000).join('');
   const done = clean(source, { max: Infinity });
   const found = new Set();
   if (done.text !== source) found.add('hidden');
@@ -166,10 +180,9 @@ export function checkOut(input, { secrets = [], links = [] } = {}) {
   if (secrets.map(secret => String(secret ?? '')).filter(secret => squeezed(secret).length >= 6).some(secret => forms(secret).some(form => tight.some(text => text.includes(squeezed(form)))))) found.add('secret');
   if (seen.some(holdsKey)) found.add('key');
   if (seen.some(text => HOME_PATHS.some(shape => shape.test(text)))) found.add('path');
-  if (EMBED.test(source)) found.add('embed');
+  if (EMBED.test(source) || (TAG.test(source) && LOADS.test(source))) found.add('embed');
   if (unknownLink(source, links) || unknownLink(entitiesDecoded(source), links)) found.add('link');
-  const letters = [...source];
-  const text = letters.length > LIMITS.answer ? `${letters.slice(0, LIMITS.answer).join('')}\nIt is longer. Ask for a part.` : source;
+  const text = raw.length > LIMITS.answer * 5 || letters.length > LIMITS.answer ? `${letters.slice(0, LIMITS.answer).join('')}\nIt is longer. Ask for a part.` : source;
   return { ok: !found.size, text: found.size ? '' : text, found: [...found].map(what => ({ what })) };
 }
 
@@ -177,9 +190,10 @@ const real = file => realpathSync.native(file);
 const within = (root, file) => { const to = path.relative(root, file); return to !== '..' && !to.startsWith(`..${path.sep}`) && !path.isAbsolute(to); };
 const isThere = file => { try { return lstatSync(file); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; throw error; } };
 
+// Every missing part of a path is looked up on disk, so a very long one takes seconds.
 // The AI's own file tools get the text as written, so whatever they might read differently (spaces around it, ~, "..") is refused, not tidied.
 export function insidePath(root, wanted) {
-  if (typeof wanted !== 'string' || !wanted || wanted !== wanted.trim() || /[\p{Cc}*?"<>|]/u.test(wanted)) return '';
+  if (typeof wanted !== 'string' || !wanted || wanted.length > 1024 || wanted !== wanted.trim() || /[\p{Cc}*?"<>|]/u.test(wanted)) return '';
   if (/^[\\/]{2}/.test(wanted) || wanted.startsWith('~')) return '';
   // On Mac and Linux a backslash is a letter of a name, so what is checked and what is opened could be two files.
   if (path.sep === '/' && wanted.includes('\\')) return '';
@@ -201,9 +215,10 @@ export function insidePath(root, wanted) {
 }
 
 export function insidePattern(root, pattern) {
-  if (typeof pattern !== 'string' || !pattern || pattern !== pattern.trim() || /[\p{Cc}~{}:]/u.test(pattern)) return false;
+  if (typeof pattern !== 'string' || !pattern || pattern.length > 1000 || pattern.includes('[]') || pattern !== pattern.trim() || /[\p{Cc}~{}:]/u.test(pattern)) return false;
   if (path.sep === '/' && pattern.includes('\\')) return false;
-  if ([...pattern.matchAll(/\[([^\]]*)\]/g)].some(([, inside]) => /^[!^]|\./.test(inside) || [...inside.matchAll(/(?=(.)-(.))/g)].some(([, from, to]) => from <= '.' && to >= '.'))) return false;
+  const sets = pattern.split(']').slice(0, -1).filter(part => part.includes('[')).map(part => part.slice(part.indexOf('[') + 1));
+  if (sets.some(inside => /^[!^]|\./.test(inside) || [...inside.matchAll(/(?=(.)-(.))/g)].some(([, from, to]) => from <= '.' && to >= '.'))) return false;
   // A backslash separates folders on Windows and escapes a letter in a pattern: both readings must be harmless.
   for (const form of [pattern.replaceAll('\\', '/'), pattern.replaceAll('\\', '')]) {
     if (form.startsWith('/') || form.includes('..') || /[?*+@!]\(/.test(form)) return false;
@@ -211,6 +226,6 @@ export function insidePattern(root, pattern) {
   const parts = pattern.split(/[\\/]/);
   if (parts.slice(0, -1).some(part => /^\.[?*]+$/.test(part))) return false;
   const wild = parts.findIndex(part => /[*?[]/.test(part));
-  const fixed = parts.slice(0, wild < 0 ? parts.length : wild).join('/').replace(/\/+$/, '');
+  const fixed = parts.slice(0, wild < 0 ? parts.length : wild).join('/').replace(/(?<!\/)\/+$/, '');
   return !fixed || insidePath(root, fixed) !== '';
 }
