@@ -18,13 +18,13 @@ function SignIn() {
   const [auth, setAuth] = useState<(Auth & { current?: unknown }) | null>(null), [down, setDown] = useState(''), [note] = useState(lastNote);
   useEffect(() => {
     void fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).then(async found => {
-      if (found.current) return location.replace('/');
+      if (found.current && !found.join) return location.replace('/');
       void forgetDesk();
       // A second step or the 3 days that were waiting when the app closed.
       let unreached = ''; const door = found.half && !found.account ? await post<Door>('door/state').catch(error => { unreached = navigator.onLine ? (error as No).reason : ''; return null; }) : null;
       setAuth({ ...found, unreached, ...(door?.state === 'in' ? { account: door } : { door }) });
     }).catch(error => setDown((error as Error).message));
   }, []);
-  return <><WinBar bare /><Room>{auth ? auth.requireAccount ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</Room></>;
+  return <><WinBar bare /><Room>{auth ? auth.requireAccount || auth.waiting ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</Room></>;
 }
 function AccountSignIn({ auth, note }: { auth: Auth; note: string }) { return <SignInScreen {...useSignIn(auth, note)} />; }

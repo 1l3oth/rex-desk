@@ -1,0 +1,325 @@
+{
+ "about": "What the released 0.0.221 (9fe4ae2) left waiting for the cloud, with the records it had then. Made by its own code.",
+ "nodeId": "05793c67-0d77-4ec4-accc-f8db17c3e322",
+ "records": [
+  {
+   "kind": "config",
+   "id": "main",
+   "value": "{\"name\":\"Rex\",\"notify\":true,\"provider\":\"claude\",\"concurrency\":2,\"branchPrefix\":\"rex-desk\",\"syncMinutes\":5,\"reportToOrbit\":false,\"autoPrLowRisk\":false,\"sources\":[],\"repositories\":[],\"models\":{\"claude\":\"\",\"codex\":\"\",\"gemini\":\"\",\"openrouter\":\"\"},\"agentProfiles\":{\"claude\":null,\"codex\":null,\"gemini\":null},\"tourDismissed\":false,\"execution\":\"headless\",\"defaultMode\":\"auto\",\"handoffTokens\":120000,\"clonesPerAgent\":3,\"clonesOnComputer\":5,\"schedule\":{\"enabled\":false,\"time\":\"09:00\",\"days\":[1,2,3,4,5],\"fix\":true,\"maxRuns\":6},\"testAccounts\":[],\"control\":{\"enabled\":true,\"confirm\":true,\"agents\":false,\"language\":\"en\",\"allow\":[\"quit_app\"]},\"autonomy\":true,\"saver\":true,\"showChanges\":true,\"showTaskProgress\":true,\"autoFree\":true,\"keepHistory\":30,\"agentBrowser\":\"obscura\",\"agentBrowserAt\":\"\",\"agentReach\":{\"youtube\":true,\"github\":true,\"reddit\":true,\"web\":true},\"agentReachAt\":\"\",\"autoHandoff\":0.85,\"autoCompact\":true,\"handoffTokensV2\":true,\"autoContinue\":true}"
+  },
+  {
+   "kind": "task",
+   "id": "local:1",
+   "value": "{\"id\":\"local:1\",\"title\":\"Zebra, by 0.0.221\",\"status\":\"todo\",\"node\":\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"_v\":\"0my2zn28p.0008.05793c67-0d77-4ec4-accc-f8db17c3e322\"}"
+  },
+  {
+   "kind": "task",
+   "id": "local:3",
+   "value": "{\"id\":\"local:3\",\"title\":\"Task 3\",\"status\":\"todo\",\"node\":\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"_v\":\"0my2zn25c.0004.05793c67-0d77-4ec4-accc-f8db17c3e322\"}"
+  },
+  {
+   "kind": "pin",
+   "id": "pin-1",
+   "value": "{\"id\":\"pin-1\",\"agentId\":\"app-agent\",\"text\":\"Keep the header\",\"node\":\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"_v\":\"0my2zn25c.0005.05793c67-0d77-4ec4-accc-f8db17c3e322\"}"
+  },
+  {
+   "kind": "config",
+   "id": "zebra",
+   "value": "{\"word\":\"Zebra setting\"}"
+  },
+  {
+   "kind": "room",
+   "id": "zebra-room",
+   "value": "{\"id\":\"zebra-room\",\"name\":\"Zebra room\",\"node\":\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"_v\":\"0my2zn28v.000b.05793c67-0d77-4ec4-accc-f8db17c3e322\"}"
+  },
+  {
+   "kind": "babysit",
+   "id": "sit",
+   "value": "{\"id\":\"sit\",\"name\":\"Zebra sitter\",\"open\":[{\"id\":\"e\",\"agent\":\"app-agent\",\"text\":\"Zebra words\"}]}"
+  }
+ ],
+ "events": [
+  {
+   "run_id": "run-1",
+   "kind": "human-message",
+   "visible": 1,
+   "value": "{\"text\":\"Build the page\"}",
+   "created_at": "2026-12-25T12:50:04.324Z",
+   "uid": "05793c67-0d77-4ec4-accc-f8db17c3e322.1.4664c43b"
+  },
+  {
+   "run_id": "run-1",
+   "kind": "human-message",
+   "visible": 1,
+   "value": "{\"text\":\"Zebra, said to 0.0.221\"}",
+   "created_at": "2026-12-25T12:50:04.451Z",
+   "uid": "05793c67-0d77-4ec4-accc-f8db17c3e322.2.8f9afac0"
+  }
+ ],
+ "lines": [
+  {
+   "sequence": 20,
+   "sql": "INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v",
+   "args": "[\"task\",\"local:1\",\"{\\\"id\\\":\\\"local:1\\\",\\\"title\\\":\\\"Zebra, by 0.0.221\\\",\\\"status\\\":\\\"todo\\\",\\\"node\\\":\\\"05793c67-0d77-4ec4-accc-f8db17c3e322\\\",\\\"_v\\\":\\\"0my2zn28p.0008.05793c67-0d77-4ec4-accc-f8db17c3e322\\\"}\",0,\"0my2zn28p.0008.05793c67-0d77-4ec4-accc-f8db17c3e322\",\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"6f1f5b9e-0000-4000-8000-000000000001\"]",
+   "lane": "shared",
+   "kind": "row",
+   "run": null,
+   "size": 340,
+   "mark": "[\"shared\",\"task\",\"local:1\"]",
+   "v": "0my2zn28p.0008.05793c67-0d77-4ec4-accc-f8db17c3e322"
+  },
+  {
+   "sequence": 21,
+   "sql": "INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value WHERE CASE WHEN json_valid(excluded.value) THEN json_extract(excluded.value,'$._v') END IS NULL OR CASE WHEN json_valid(rex_records.value) THEN json_extract(rex_records.value,'$._v') END IS NULL OR CASE WHEN json_valid(excluded.value) THEN json_extract(excluded.value,'$._v') END>=CASE WHEN json_valid(rex_records.value) THEN json_extract(rex_records.value,'$._v') END",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"task\",\"local:1\",\"{\\\"id\\\":\\\"local:1\\\",\\\"title\\\":\\\"Zebra, by 0.0.221\\\",\\\"status\\\":\\\"todo\\\",\\\"node\\\":\\\"05793c67-0d77-4ec4-accc-f8db17c3e322\\\",\\\"_v\\\":\\\"0my2zn28p.0008.05793c67-0d77-4ec4-accc-f8db17c3e322\\\"}\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 245,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"task\",\"local:1\"]",
+   "v": ""
+  },
+  {
+   "sequence": 22,
+   "sql": "INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v",
+   "args": "[\"task\",\"local:2\",\"\",1,\"0my2zn28r.0009.05793c67-0d77-4ec4-accc-f8db17c3e322\",\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"6f1f5b9e-0000-4000-8000-000000000001\"]",
+   "lane": "shared",
+   "kind": "row",
+   "run": null,
+   "size": 155,
+   "mark": "[\"shared\",\"task\",\"local:2\"]",
+   "v": "0my2zn28r.0009.05793c67-0d77-4ec4-accc-f8db17c3e322"
+  },
+  {
+   "sequence": 23,
+   "sql": "DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"task\",\"local:2\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 57,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"task\",\"local:2\"]",
+   "v": ""
+  },
+  {
+   "sequence": 24,
+   "sql": "INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v",
+   "args": "[\"memnote\",\"user::likes\",\"\",1,\"0my2zn28t.000a.05793c67-0d77-4ec4-accc-f8db17c3e322\",\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"6f1f5b9e-0000-4000-8000-000000000001\"]",
+   "lane": "shared",
+   "kind": "row",
+   "run": null,
+   "size": 162,
+   "mark": "[\"shared\",\"memnote\",\"user::likes\"]",
+   "v": "0my2zn28t.000a.05793c67-0d77-4ec4-accc-f8db17c3e322"
+  },
+  {
+   "sequence": 25,
+   "sql": "DELETE FROM rex_records WHERE workspace=? AND kind=? AND id IN (?)",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"memnote\",\"user::likes\"]",
+   "lane": "records",
+   "kind": "delete",
+   "run": null,
+   "size": 64,
+   "mark": null,
+   "v": ""
+  },
+  {
+   "sequence": 26,
+   "sql": "INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"config\",\"zebra\",\"{\\\"word\\\":\\\"Zebra setting\\\"}\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 88,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"config\",\"zebra\"]",
+   "v": ""
+  },
+  {
+   "sequence": 27,
+   "sql": "DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"notice\",\"n-1\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 55,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"notice\",\"n-1\"]",
+   "v": ""
+  },
+  {
+   "sequence": 28,
+   "sql": "INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v",
+   "args": "[\"room\",\"zebra-room\",\"{\\\"id\\\":\\\"zebra-room\\\",\\\"name\\\":\\\"Zebra room\\\",\\\"node\\\":\\\"05793c67-0d77-4ec4-accc-f8db17c3e322\\\",\\\"_v\\\":\\\"0my2zn28v.000b.05793c67-0d77-4ec4-accc-f8db17c3e322\\\"}\",0,\"0my2zn28v.000b.05793c67-0d77-4ec4-accc-f8db17c3e322\",\"05793c67-0d77-4ec4-accc-f8db17c3e322\",\"6f1f5b9e-0000-4000-8000-000000000001\"]",
+   "lane": "shared",
+   "kind": "row",
+   "run": null,
+   "size": 318,
+   "mark": "[\"shared\",\"room\",\"zebra-room\"]",
+   "v": "0my2zn28v.000b.05793c67-0d77-4ec4-accc-f8db17c3e322"
+  },
+  {
+   "sequence": 29,
+   "sql": "INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value WHERE CASE WHEN json_valid(excluded.value) THEN json_extract(excluded.value,'$._v') END IS NULL OR CASE WHEN json_valid(rex_records.value) THEN json_extract(rex_records.value,'$._v') END IS NULL OR CASE WHEN json_valid(excluded.value) THEN json_extract(excluded.value,'$._v') END>=CASE WHEN json_valid(rex_records.value) THEN json_extract(rex_records.value,'$._v') END",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"room\",\"zebra-room\",\"{\\\"id\\\":\\\"zebra-room\\\",\\\"name\\\":\\\"Zebra room\\\",\\\"node\\\":\\\"05793c67-0d77-4ec4-accc-f8db17c3e322\\\",\\\"_v\\\":\\\"0my2zn28v.000b.05793c67-0d77-4ec4-accc-f8db17c3e322\\\"}\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 223,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"room\",\"zebra-room\"]",
+   "v": ""
+  },
+  {
+   "sequence": 30,
+   "sql": "INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"babysit\",\"sit\",\"{\\\"id\\\":\\\"sit\\\",\\\"name\\\":\\\"Zebra sitter\\\",\\\"open\\\":[{\\\"id\\\":\\\"e\\\",\\\"agent\\\":\\\"app-agent\\\",\\\"text\\\":\\\"Zebra words\\\"}]}\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 176,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"babysit\",\"sit\"]",
+   "v": ""
+  },
+  {
+   "sequence": 31,
+   "sql": "INSERT INTO rex_events(workspace,sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,sequence) DO UPDATE SET run_id=excluded.run_id,kind=excluded.kind,visible=excluded.visible,value=excluded.value,created_at=excluded.created_at",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",2,\"run-1\",\"human-message\",1,\"{\\\"text\\\":\\\"Zebra, said to 0.0.221\\\"}\",\"2026-12-25T12:50:04.451Z\"]",
+   "lane": "events",
+   "kind": "row",
+   "run": "run-1",
+   "size": 135,
+   "mark": "[\"events\",\"6f1f5b9e-0000-4000-8000-000000000001\",2]",
+   "v": ""
+  },
+  {
+   "sequence": 32,
+   "sql": "INSERT INTO rex_chat(workspace,uid,run_id,kind,visible,value,created_at,v,node,deleted) VALUES(?,?,?,?,?,?,?,?,?,0) ON CONFLICT(workspace,uid) DO UPDATE SET run_id=excluded.run_id,kind=excluded.kind,visible=excluded.visible,value=excluded.value,created_at=excluded.created_at,v=excluded.v,node=excluded.node,deleted=0",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"05793c67-0d77-4ec4-accc-f8db17c3e322.2.8f9afac0\",\"run-1\",\"human-message\",1,\"{\\\"text\\\":\\\"Zebra, said to 0.0.221\\\"}\",\"2026-12-25T12:50:04.451Z\",\"0my2zn290.000c.05793c67-0d77-4ec4-accc-f8db17c3e322\",\"05793c67-0d77-4ec4-accc-f8db17c3e322\"]",
+   "lane": "chat",
+   "kind": "row",
+   "run": "run-1",
+   "size": 276,
+   "mark": "[\"chat\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"05793c67-0d77-4ec4-accc-f8db17c3e322.2.8f9afac0\"]",
+   "v": ""
+  },
+  {
+   "sequence": 35,
+   "sql": "DELETE FROM rex_events WHERE workspace=? AND sequence=?",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",3]",
+   "lane": "events",
+   "kind": "row",
+   "run": null,
+   "size": 42,
+   "mark": "[\"events\",\"6f1f5b9e-0000-4000-8000-000000000001\",3]",
+   "v": ""
+  },
+  {
+   "sequence": 36,
+   "sql": "INSERT INTO rex_chat(workspace,uid,run_id,v,node,deleted) VALUES(?,?,?,?,?,1) ON CONFLICT(workspace,uid) DO UPDATE SET deleted=1,v=excluded.v,value=NULL",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"05793c67-0d77-4ec4-accc-f8db17c3e322.3.b642454a\",\"run-1\",\"0my2zn296.000e.05793c67-0d77-4ec4-accc-f8db17c3e322\",\"05793c67-0d77-4ec4-accc-f8db17c3e322\"]",
+   "lane": "chat",
+   "kind": "row",
+   "run": "run-1",
+   "size": 191,
+   "mark": "[\"chat\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"05793c67-0d77-4ec4-accc-f8db17c3e322.3.b642454a\"]",
+   "v": ""
+  },
+  {
+   "sequence": 37,
+   "sql": "DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=? AND COALESCE(CASE WHEN json_valid(value) THEN json_extract(value,'$._v') END,'')<=?",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"pin\",\"pin-1\",\"zz\"]",
+   "lane": "records",
+   "kind": "delete",
+   "run": null,
+   "size": 59,
+   "mark": null,
+   "v": ""
+  },
+  {
+   "sequence": 38,
+   "sql": "DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=? AND id=? AND deleted=0 AND v<=?",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"pin\",\"pin-1\",\"zz\"]",
+   "lane": "shared",
+   "kind": "delete",
+   "run": null,
+   "size": 59,
+   "mark": null,
+   "v": ""
+  },
+  {
+   "sequence": 39,
+   "sql": "UPDATE rex_records SET value=json_set(value,'$.open',json((SELECT json_group_array(json(e.value)) FROM json_each(rex_records.value,'$.open') e WHERE json_extract(e.value,'$.agent') IS NOT ?))) WHERE workspace=? AND kind='babysit' AND json_array_length(value,'$.open')>0",
+   "args": "[\"nobody\",\"6f1f5b9e-0000-4000-8000-000000000001\"]",
+   "lane": "records",
+   "kind": "delete",
+   "run": null,
+   "size": 49,
+   "mark": null,
+   "v": ""
+  },
+  {
+   "sequence": 41,
+   "sql": "DELETE FROM rex_records WHERE workspace=? AND kind=?",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"roommsg\"]",
+   "lane": "records",
+   "kind": "wide",
+   "run": null,
+   "size": 50,
+   "mark": null,
+   "v": ""
+  },
+  {
+   "sequence": 42,
+   "sql": "DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=?",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"roommsg\"]",
+   "lane": "shared",
+   "kind": "wide",
+   "run": null,
+   "size": 50,
+   "mark": null,
+   "v": ""
+  },
+  {
+   "sequence": 43,
+   "sql": "INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"backup\",\"parts\",\"{\\\"chats\\\":true,\\\"rooms\\\":true,\\\"tasks\\\":true,\\\"files\\\":true}\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 121,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"backup\",\"parts\"]",
+   "v": ""
+  },
+  {
+   "sequence": 44,
+   "sql": "INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"config\",\"main\",\"{\\\"name\\\":\\\"Rex\\\",\\\"notify\\\":true,\\\"provider\\\":\\\"claude\\\",\\\"concurrency\\\":2,\\\"branchPrefix\\\":\\\"rex-desk\\\",\\\"syncMinutes\\\":5,\\\"reportToOrbit\\\":false,\\\"autoPrLowRisk\\\":false,\\\"sources\\\":[],\\\"repositories\\\":[],\\\"models\\\":{\\\"claude\\\":\\\"\\\",\\\"codex\\\":\\\"\\\",\\\"gemini\\\":\\\"\\\",\\\"openrouter\\\":\\\"\\\"},\\\"agentProfiles\\\":{\\\"claude\\\":null,\\\"codex\\\":null,\\\"gemini\\\":null},\\\"tourDismissed\\\":false,\\\"execution\\\":\\\"headless\\\",\\\"defaultMode\\\":\\\"auto\\\",\\\"handoffTokens\\\":120000,\\\"clonesPerAgent\\\":3,\\\"clonesOnComputer\\\":5,\\\"schedule\\\":{\\\"enabled\\\":false,\\\"time\\\":\\\"09:00\\\",\\\"days\\\":[1,2,3,4,5],\\\"fix\\\":true,\\\"maxRuns\\\":6},\\\"testAccounts\\\":[],\\\"control\\\":{\\\"enabled\\\":true,\\\"confirm\\\":true,\\\"agents\\\":false,\\\"language\\\":\\\"en\\\",\\\"allow\\\":[\\\"quit_app\\\"]},\\\"autonomy\\\":true,\\\"saver\\\":true,\\\"showChanges\\\":true,\\\"showTaskProgress\\\":true,\\\"autoFree\\\":true,\\\"keepHistory\\\":30,\\\"agentBrowser\\\":\\\"obscura\\\",\\\"agentBrowserAt\\\":\\\"\\\",\\\"agentReach\\\":{\\\"youtube\\\":true,\\\"github\\\":true,\\\"reddit\\\":true,\\\"web\\\":true},\\\"agentReachAt\\\":\\\"\\\",\\\"autoHandoff\\\":0.85,\\\"autoCompact\\\":true,\\\"handoffTokensV2\\\":true,\\\"autoContinue\\\":true}\"]",
+   "lane": "records",
+   "kind": "row",
+   "run": null,
+   "size": 1148,
+   "mark": "[\"records\",\"6f1f5b9e-0000-4000-8000-000000000001\",\"config\",\"main\"]",
+   "v": ""
+  },
+  {
+   "sequence": 45,
+   "sql": "DELETE FROM rex_events WHERE workspace=? AND created_at < ? AND kind IN (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"2026-11-25T12:50:04.476Z\",\"human-message\",\"message\",\"app-message\",\"turn-start\",\"agent-text\",\"agent-text-partial\",\"agent-tool\",\"agent-tool-result\",\"agent-result\",\"agent-operation\",\"agent-file\",\"subagent-text\",\"subagent-done\"]",
+   "lane": "events",
+   "kind": "cut",
+   "run": null,
+   "size": 265,
+   "mark": "[\"events\",\"cut\",\"DELETE FROM rex_events WHERE workspace=? AND created_at < ? AND kind IN (?,?,?,?,?,?,?,?,?,?,?,?,?)\",\"6f1f5b9e-0000-4000-8000-000000000001\"]",
+   "v": ""
+  },
+  {
+   "sequence": 46,
+   "sql": "DELETE FROM rex_chat WHERE workspace=? AND created_at < ? AND kind IN (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+   "args": "[\"6f1f5b9e-0000-4000-8000-000000000001\",\"2026-11-25T12:50:04.476Z\",\"human-message\",\"message\",\"app-message\",\"turn-start\",\"agent-text\",\"agent-text-partial\",\"agent-tool\",\"agent-tool-result\",\"agent-result\",\"agent-operation\",\"agent-file\",\"subagent-text\",\"subagent-done\"]",
+   "lane": "chat",
+   "kind": "cut",
+   "run": null,
+   "size": 265,
+   "mark": "[\"chat\",\"cut\",\"DELETE FROM rex_chat WHERE workspace=? AND created_at < ? AND kind IN (?,?,?,?,?,?,?,?,?,?,?,?,?)\",\"6f1f5b9e-0000-4000-8000-000000000001\"]",
+   "v": ""
+  }
+ ]
+}

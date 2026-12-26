@@ -98,6 +98,10 @@ const cloneLimit = (value, fallback, most) => { const number = value === null ||
 export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 120000)));
 const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, (saved || {})[id] !== false]));
 
+export function sealText(key, text) {
+  const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce), sealed = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+  return [nonce, cipher.getAuthTag(), sealed].map(item => item.toString('base64')).join('.');
+}
 export function openText(key, text) {
   const [nonce, tag, data] = text.split('.').map(item => Buffer.from(item, 'base64'));
   const cipher = createDecipheriv('aes-256-gcm', key, nonce);
@@ -477,12 +481,7 @@ export class Store extends EventEmitter {
   unsentEvents(runId, limit = 2000) {
     return this.db.prepare("SELECT * FROM events INDEXED BY event_unsent WHERE run_id=? AND visible=1 AND pushed IS NULL AND uid LIKE ? || '.%' ORDER BY sequence LIMIT ?").all(runId, this.nodeId, limit);
   }
-  encrypt(text) {
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', this.key, nonce);
-    const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
-    return [nonce, cipher.getAuthTag(), encrypted].map(item => item.toString('base64')).join('.');
-  }
+  encrypt(text) { return sealText(this.key, text); }
   decrypt(text) { return openText(this.key, text); }
   encryptBytes(bytes) {
     const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', this.key, nonce);

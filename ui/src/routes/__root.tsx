@@ -1,6 +1,6 @@
 import { ProfilePopHost } from '../features/agents/pop-host';
 import { cardState, updateDeferred, updateShow, watchCard } from '../lib/update';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { useIsRestoring } from '@tanstack/react-query';
@@ -60,6 +60,7 @@ function Shell({ children }: { children?: React.ReactNode }) {
   return <FirstDesk><SignedIn path={path}>{children}</SignedIn></FirstDesk>;
 }
 
+const LockFirst = lazy(() => import('../features/settings/lock-first'));
 // Until the desk answers once (a slow start after an update can take a while), the start screen stays: never an empty desk or an error.
 function FirstDesk({ children }: { children: React.ReactNode }) {
   const { data, isError, refetch } = useSnapshot();
@@ -104,6 +105,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       </div>
       <ProfilePopHost />
       <Offline />
+      {snap?.lockFirst ? <Suspense fallback={null}><LockFirst /></Suspense> : null}
       <TourGate />
       {document.documentElement.classList.contains('embed') ? null : <StarCard />}
       <OverlayHost />

@@ -33,7 +33,7 @@ export async function callAccountApi(fetcher, base, method, pathname, { token, b
   if (response.ok) return data;
   // Sign-in calls answer in the sign-in library's shape, with nothing around the code.
   const told = data?.error && typeof data.error === 'object' ? data.error : data || {};
-  throw Object.assign(new Error(told.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: told.code || '', left: told.left, retryAfter: told.retryAfter, by: told.by });
+  throw Object.assign(new Error(told.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: told.code || '', left: told.left, retryAfter: told.retryAfter, by: told.by, why: told.why });
 }
 
 // Opens a page of ours in the browser and waits for the one-time code it hands back, to a port and with a mark only this app knows.
@@ -65,7 +65,8 @@ export async function accountSignIn({ timeoutMs, base = ACCOUNT_API, fetcher = f
   return { url, provider, session: result, cancel };
 }
 
-export const accountDatabase = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sync/database', { token });
+// lock: this app can read and write a locked cloud copy. Without it the account gives no key for one.
+export const accountDatabase = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sync/database', { token, body: { lock: 1 } });
 export const billingCheckout = (token, offer, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/checkout', { token, body: { offer } });
 export const billingOffer = (token, lang, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/offer', { token, body: { lang } });
 export const billingOfferClose = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/offer/close', { token, body: {} });
@@ -93,11 +94,31 @@ export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } 
 
 export function keptToken(directory, open) { try { return JSON.parse(open(readFileSync(path.join(directory, 'rexdesk.account'), 'utf8'))).token || ''; } catch { return ''; } }
 
-const SOON = 7 * 86400000, WAIT = 10 * 60000;
+const SOON = 7 * 86400000, WAIT = 10 * 60000, ENDED = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.';
+// The account looks into both cloud copies before it answers these.
+const LONG_MS = 90000;
 
-export class AccountLink {
+// What a sign-in may ask of the account about the locked cloud copy, before a desk is here (a new computer) and with one.
+class CopyCalls {
+  place() { return this.ask('GET', '/v1/sync/place'); }
+  key() { return this.ask('POST', '/v1/sync/database', { lock: 1 }); }
+  // Every sign-in of the account with what our server knows of it. what: its browser or app, never a name it chose.
+  async computers() {
+    const { devices = [] } = await this.ask('GET', '/v1/signing');
+    return devices.map(({ id, name, desk, node, key, proof, kind, what, place, since, usedAt, this: mine }) => ({ id, name, desk, node, key, proof, kind, what, place, since: Date.parse(since), at: Date.parse(usedAt), this: mine }));
+  }
+  async signOutDevice(id) { await this.ask('DELETE', `/v1/signing/devices/${encodeURIComponent(id)}`); }
+  // The copy online and its files, for good. Our server asks "Is it you?" first when it is locked.
+  async removeCopy() { await this.ask('DELETE', '/v1/sync/database'); }
+}
+export class DoorCalls extends CopyCalls {
+  constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}) { super(); Object.assign(this, { token, fetcher, base }); }
+  ask(method, pathname, body, options = {}) { return callAccountApi(this.fetcher, this.base, method, pathname, { token: this.token, body, ...options }); }
+}
+
+export class AccountLink extends CopyCalls {
   constructor(store, { fetcher = fetch, base = ACCOUNT_API } = {}) {
-    this.store = store; this.fetcher = fetcher; this.base = base; this.lastTry = 0;
+    super(); this.store = store; this.fetcher = fetcher; this.base = base; this.lastTry = 0;
     this.file = path.join(store.directory, 'rexdesk.account');
     this.avatarFile = path.join(store.directory, 'account-avatar');
     this.avatar = '';
@@ -139,7 +160,7 @@ export class AccountLink {
     catch { throw new Error('Rex Desk could not reach its account service to back up files.'); }
     if (response.ok) return response;
     const data = await response.json().catch(() => ({}));
-    if (response.status === 401 && this.saved === asked) { this.clear(); this.ended = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.'; }
+    if (response.status === 401 && this.saved === asked) this.over();
     throw Object.assign(new Error(data.error?.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: data.error?.code || '' });
   }
   static filePath = key => `/${key.split('/').map(encodeURIComponent).join('/')}`;
@@ -151,6 +172,21 @@ export class AccountLink {
     do { const page = await (await this.fileCall('GET', cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')).json(); files.push(...page.files); cursor = page.cursor || ''; } while (cursor);
     return files;
   }
+  over() { this.clear(); this.ended = ENDED; }
+  async ask(method, pathname, body, options = {}) {
+    const asked = this.saved; if (!asked?.token) throw Object.assign(new Error('Sign in with your Rex Desk account first.'), { status: 401, code: 'signed_out' });
+    try { return await callAccountApi(this.fetcher, this.base, method, pathname, { token: asked.token, body, ...options }); }
+    catch (error) { if (error.status === 401 && this.saved === asked) this.over(); throw error; }
+  }
+  // The locked cloud copy (src/cloud-switch.js). An error carries the account's own word in code: by says which computer is faster, why what is missing, ways how to show who it is.
+  async lockStart({ id, print, recovery, computers, again }) {
+    try { return await this.ask('POST', '/v1/sync/lock', { id, print, recovery, computers, again }, { timeoutMs: LONG_MS }); }
+    catch (error) { if (error.code === 'confirm_needed') { error.ways = error.by; delete error.by; } throw error; }
+  }
+  lockUndo(id) { return this.ask('DELETE', '/v1/sync/lock', { id }, { timeoutMs: LONG_MS }); }
+  lockDone({ id, word }) { return this.ask('POST', '/v1/sync/locked', { id, word }, { timeoutMs: LONG_MS }); }
+  async keepRecovery({ n, lock, word, only = false }) { await this.ask('PUT', '/v1/sync/recovery', { n, lock, word, only }); }
+  async tellHandKey({ desk, node, key, proof }) { await this.ask('PUT', '/v1/signing/hand-key', { desk, node, key, proof }); }
   async signOut() {
     const token = this.saved?.token; this.clear();
     if (token) await accountSignOut(token, this).catch(() => {});
@@ -181,7 +217,9 @@ export class AccountLink {
       writeFileSync(this.file, this.store.encrypt(JSON.stringify(this.saved)), { mode: 0o600 });
       return database.authToken;
     } catch (error) {
-      if (error.status === 401 && this.saved === asked) { this.clear(); this.ended = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.'; }
+      if (error.status === 401 && this.saved === asked) this.over();
+      // Many computers ask at once when their keys were ended: a short pause then, not the long one.
+      if (error.status === 429) this.lastTry = now - WAIT + Math.min(WAIT, Math.max(5, Number(error.retryAfter) || 10) * 1000);
       return null;
     }
   }

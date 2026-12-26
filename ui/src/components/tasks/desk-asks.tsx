@@ -11,7 +11,7 @@ import { spokenText, type MemoryCheckItem } from '../../lib/chat';
 import type { Interaction, Snapshot } from '../../lib/task-types';
 import { Composer, leftIn, putBack, seedFiles, type BoxHandle } from '../chat/composer';
 import { DecisionCard } from '../chat/decision';
-import { answerPhone, digits, phoneLine } from '../../lib/phones';
+import { answerComputer, answerPhone, digits, phoneLine } from '../../lib/phones';
 import { useDesk } from './bits';
 import { PicturesPaper } from './desk-pictures';
 import { CommandPaper, NoteEditor, Sheet, useDeskLine, type SheetProps, type Tile } from './desk-sheet';
@@ -248,6 +248,12 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
     return <Sheet {...sheet} text={t('Let this phone in?')} more={<>{phoneLine(phone)}<br />{t('Is it in your hand and shows this same number?')}</>} paper={<div className="yd-paper yd-code">{digits(phone.code)}</div>}
       tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
         { key: 'no', label: t('Not my phone'), note: t('It is signed out'), press: from => desk.answer({ from, said: t('Not my phone'), now: true, send: send(false) }) }]} />;
+  }
+  if (entry.computer) {
+    const { computer } = entry, send = (yes: boolean) => async () => { try { await answerComputer(computer, yes); await refresh(); return true; } catch (error) { say((error as Error).message, true); void refresh(); return false; } };
+    return <Sheet {...sheet} text={t('Let this computer in?')} more={<>{phoneLine({ ...computer, createdAt: computer.at })}<br />{t('Is it in front of you and shows this same number?')}</>} paper={<div className="yd-paper yd-code">{digits(computer.number)}</div>}
+      tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
+        { key: 'no', label: t('Not my computer'), note: t('It is signed out'), press: from => desk.answer({ from, said: t('Not my computer'), now: true, send: send(false) }) }]} />;
   }
   if (entry.tg) {
     const tg = entry.tg, read = () => markRead(tg.id).then(() => refresh()).then(() => true);

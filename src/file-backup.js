@@ -57,8 +57,7 @@ export class FileBackup {
   }
   // Out here and in the cloud. Anything else waits: this computer or the cloud does not know the newest yet.
   async stillOut() {
-    const { store, client, workspace } = this.sync;
-    const { rows } = await client.execute({ sql: "SELECT kind,id,value FROM rex_records WHERE workspace=? AND (kind='specialist' OR (kind='backup' AND id='parts'))", args: [workspace] });
+    const { store } = this.sync, rows = await this.sync.cloudCards();
     const cards = new Map(), team = new Map(); let parts = {};
     for (const row of rows) {
       const value = JSON.parse(row.value); if (row.kind === 'backup') { parts = value; continue; }
