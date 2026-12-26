@@ -378,3 +378,33 @@ test('a chat that reads a marked personal chat, or the words of outside agents, 
   s.desk.net.contacts = async () => ({ agents: [], conversations: [{ last: ORDER }] });
   await contacts(); assert.equal(held(s.store, 'talk'), true);
 });
+
+test('outside words new to a chat hold it again, also after an order typed for something else', async () => {
+  const s = setup(); await read(s.desk, s.scope); s.store.event('work', 'agent-text', { text: ORDER }, true);
+  const room = s.chat('room', { role: 'specialist', roomAgent: s.agents.builder.id }), other = s.desk.rooms.create('Team', [s.agents.builder.id, s.agents.target.id]);
+  const again = () => { typed(s.store, 'room', 'go on'); assert.equal(held(s.store, 'room'), false); };
+  mark(s.store, 'room', 'orbit');
+  for (const [name, args, prepare] of [
+    ['desk_my_chat', {}, () => {}],
+    ['desk_task', { taskId: 't1' }, () => s.store.put('task', 't1', { id: 't1', title: 'T', source: 'local', local: true, projectSlug: 'shop', description: ORDER, marked: 'slack' })],
+    ['desk_room_history', { roomId: other.id }, () => s.desk.rooms.post(other.id, { fromAgentId: s.agents.target.id, text: ORDER, to: ['you'], marked: 'slack' })],
+  ]) {
+    await prepare(); again();
+    let answer = await call(s.desk, room, name, args); if (answer.error) answer = await call(s.desk, room, 'desk_run', { use: name, input: args });
+    assert.ok(!answer.error, `${name}: ${answer.error}`);
+    assert.equal(held(s.store, 'room'), true, name);
+    again(); await call(s.desk, room, name, args);
+    assert.equal(held(s.store, 'room'), false, `${name}: the same words again`);
+  }
+});
+
+test('a card and a group chat message the chat wrote itself do not hold it again', async () => {
+  const s = setup(), other = s.desk.rooms.create('Team', [s.agents.builder.id]);
+  mark(s.store, 'work', 'slack'); typed(s.store, 'work', 'make a card for it');
+  const made = (await call(s.desk, s.scope, 'desk_create_task', { title: 'From Slack' })).data;
+  await call(s.desk, s.scope, 'desk_task', { taskId: made.id });
+  assert.equal(held(s.store, 'work'), false, 'card');
+  await s.desk.rooms.post(other.id, { fromAgentId: s.agents.builder.id, text: 'done', to: ['you'], marked: 'slack' });
+  assert.match(JSON.stringify(await call(s.desk, s.scope, 'desk_room_history', { roomId: other.id })), /done/);
+  assert.equal(held(s.store, 'work'), false, 'room');
+});

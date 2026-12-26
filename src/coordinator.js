@@ -28,7 +28,7 @@ import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { chatCaller } from './agent-control.js';
 import { forPrompt, outsideText, saidBy, titleForPrompt } from './outside.js';
-import { AWAY, carry, heard, held, mark, markCard, markOf } from './outside/mark.js';
+import { AWAY, carry, heard, held, mark, markCard, markOf, readMarked } from './outside/mark.js';
 import { answerHeldA2a, beginA2aTurn, endA2aTurn, deferA2a, deliverWaitingA2a, promptFor } from './a2a.js';
 import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
@@ -772,7 +772,7 @@ export class Desk {
   async dispatch(parentRunId, input) {
     const task = this.task(input.taskId);
     // Each way from here goes on with the task, so the task carries the mark of the chat that gave it.
-    markCard(this.store, task.id, markOf(this.store, parentRunId));
+    markCard(this.store, task.id, markOf(this.store, parentRunId), parentRunId);
     const owner = this.store.list('run').filter(item => item.specialistId && item.taskId === task.id && !['stopped', 'failed', 'cancelled'].includes(item.state)).sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
     const caller = this.store.get('run', parentRunId);
     const callerAgent = caller?.roomAgent || caller?.specialistId || '';
@@ -2363,10 +2363,11 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false, wait = false }) {
     const agent = this.specialists.get(specialistId);
     if (wait && this.peers.isRemote(agent)) throw new Error(this.team.remoteWait(agent));
-    const marked = markOf(this.store, giverRunId || callerRunId) || this.store.get('task', taskId)?.marked || '';
+    const mine = markOf(this.store, giverRunId || callerRunId), marked = mine || this.store.get('task', taskId)?.marked || '';
     if (marked && this.peers.isRemote(agent)) throw new Error(AWAY);
-    markCard(this.store, taskId, marked);
-    if (!markOf(this.store, callerRunId)) carry(this.store, callerRunId, this.store.get('task', taskId)?.marked);
+    markCard(this.store, taskId, marked, mine && (giverRunId || callerRunId));
+    const card = this.store.get('task', taskId)?.marked;
+    readMarked(this.store, callerRunId, `task:${taskId}`, card, card);
     const twin = giverRunId && !roomId && !pick ? this.team.twin(this.team.agentOf(giverRunId), agent.id, { deskTaskId: taskId }) : null;
     if (twin) this.team.alsoTell(twin, this.team.agentOf(giverRunId), giverRunId);
     if (twin) return { inChat: true, agentId: agent.id, runId: twin.runId || '', taskId, state: twin.state, duplicate: true, note: `${agent.name} already has this task open (${twin.state}); nothing new was given. End your reply; the result reaches you by itself.` };
