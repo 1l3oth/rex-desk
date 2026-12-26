@@ -17,7 +17,7 @@ test.after(async () => { await chrome?.close(); });
 // Lina's window at this desk. database: what the page is told instead of how the cloud copy really stands.
 async function window_(t, made, { lang = 'en', viewport = { width: 1440, height: 900 }, at = '/#/settings?tab=backup', tour = false } = {}) {
   made.store.saveConfig({ ...made.store.config(), tourDismissed: !tour });
-  const { app } = made, context = await chrome.newContext({ viewport, deviceScaleFactor: shots ? 1.5 : 1, colorScheme: 'dark' }), headers = { 'x-rex-desk': '1' }, errors = [], told = { database: null }; t.after(() => context.close());
+  const { app } = made, context = await chrome.newContext({ viewport, deviceScaleFactor: shots ? 1.5 : 1, colorScheme: 'dark', timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone }), headers = { 'x-rex-desk': '1' }, errors = [], told = { database: null }; t.after(() => context.close());
   await context.addInitScript(code => { localStorage.setItem('rex-lang', code); localStorage.setItem('rex-install-guide-seen', '1'); window.print = () => { window.printed = document.querySelector('.lk-paper')?.innerText; }; }, lang);
   const post = async (route, data) => { const answer = await context.request.post(app.address + route, { headers, data }); assert.equal(answer.status(), 200, `${route}: ${await answer.text()}`); };
   await post('/api/auth/door/code', { email: LINA, otp: MAIL_CODE }); await post('/api/auth/login', { email: LINA, passphrase: PASSPHRASE });
@@ -177,8 +177,10 @@ test('no word is cut off on the smallest window, in English, Khmer and Korean', 
     await win.tell(null); await press('lock'); await box.or(page.locator('[data-do=remove]')).first().waitFor(); if (await box.count()) { assert.deepEqual(await win.cut(), [], `${lang} password`); await box.locator('input').fill(PASSPHRASE); await page.keyboard.press('Enter'); }
     await page.locator('[data-do=remove]').waitFor(); await win.snap(`narrow-old-${lang}`); await press('remove'); await box.waitFor(); await win.snap(`narrow-remove-${lang}`); await page.keyboard.press('Escape');
   }
-  await made.lock('password', { passphrase: PASSPHRASE }); await made.lock('remove', { node: made.others[0].store.nodeId });
+  // The window signed in last is the one that counts, so the test signs in again after each of them.
+  const signIn = () => made.post('/api/auth/login', { email: LINA, passphrase: PASSPHRASE });
+  await signIn(); await made.lock('password', { passphrase: PASSPHRASE }); assert.deepEqual((await made.lock('remove', { node: made.others[0].store.nodeId })).body, { ok: true });
   for (const lang of ['en', 'km', 'ko']) { const win = await window_(t, made, { lang, viewport: { width: 320, height: 640 } }); await win.press('lock'); await win.box.or(win.page.locator('.lk-key')).first().waitFor(); if (await win.box.count()) { await win.box.locator('input').fill(PASSPHRASE); await win.page.keyboard.press('Enter'); } await win.press('show'); await win.page.locator('[data-do=saved]').waitFor(); await win.snap(`narrow-key-${lang}`); await win.press('saved'); await win.box.waitFor(); await win.snap(`narrow-check-${lang}`); }
-  const { body } = await made.lock('setup'); await made.lock('confirm', { typed: body.key.slice(-4) }); await made.switcher.going; await locked(made);
+  await signIn(); await made.lock('password', { passphrase: PASSPHRASE }); const { body } = await made.lock('setup'); await made.lock('confirm', { typed: body.key.slice(-4) }); await made.switcher.going; await locked(made);
   for (const lang of ['en', 'km', 'ko']) { const win = await window_(t, made, { lang, viewport: { width: 320, height: 640 } }); await win.press('lock'); await win.page.locator('[data-do=check-key]').waitFor(); await win.snap(`narrow-manage-${lang}`); await win.press('check-key'); await win.box.waitFor(); await win.snap(`narrow-mykey-${lang}`); }
 });

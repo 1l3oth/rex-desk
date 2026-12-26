@@ -11,7 +11,7 @@ async function desk(t, names = ['Home PC', 'Laptop'], events = 0) {
 }
 const starts = account => account.log.filter(name => name === 'start').length;
 const open = async (account, list) => {
-  for (const one of list) await one.tick(); assert.deepEqual([account.row.locked, account.row.next, account.dbs.size], [false, null, 1]); assert.equal(account.copy.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='trigger'").get().n, 0);
+  for (const one of list) { await one.tick(); await one.cloud.flush(); } assert.deepEqual([account.row.locked, account.row.next, account.dbs.size], [false, null, 1]); assert.equal(account.copy.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='trigger'").get().n, 0);
   for (const one of list) { assert.equal(one.cloud.state, 'connected', `${one.name}: ${one.cloud.error}`); assert.equal(one.switcher.job, null); assert.deepEqual(titles(one.store), titles(list[0].store)); }
 };
 const page = (when, sqls) => when === 'after' && sqls.length === 2 && sqls[1].startsWith('INSERT INTO rex_events(');

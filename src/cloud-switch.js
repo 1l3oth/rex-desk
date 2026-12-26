@@ -194,8 +194,8 @@ export class CloudSwitch {
   async moveFiles() { await this.sync.files.running?.catch(() => {}); await this.sync.files.moveToFolder(this.sync.files.index() || { files: {} }); }
   reason(error) { const text = String(error?.message || error); return FULL.test(text) ? 'full' : 'offline'; }
 
-  // One look at everything that has to do with the lock: goes on with a try of this computer, or watches one of another. The desk asks for it at every connect.
-  turn() { return this.going ||= this.look().catch(error => { if (!(error instanceof Stop) && !this.sync.closed) this.sync.queue.log(`${new Date().toISOString()} Cloud copy: the lock waits (${this.sync.redact(String(error.message || error))})`); }).finally(() => { this.going = null; }); }
+  // One look at everything that has to do with the lock: goes on with a try of this computer, or watches one of another. The desk asks for it at every connect. Signed out there is nobody to ask, and Settings says so.
+  turn() { return this.going ||= this.look().catch(error => { if (!(error instanceof Stop) && error.code !== 'signed_out' && !this.sync.closed) this.sync.queue.log(`${new Date().toISOString()} Cloud copy: the lock waits (${this.sync.redact(String(error.message || error))})`); }).finally(() => { this.going = null; }); }
   async look() {
     if (this.sync.closed || !this.sync.enabled || typeof this.account?.place !== 'function') return; if (this.sync.state === 'connected') this.missing = false;
     if (this.job?.restart) return this.startOver();
