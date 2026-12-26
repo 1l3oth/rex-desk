@@ -6,7 +6,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, sy
 import { ClaudeRunner, lockedDenial } from '../src/runners.js';
 import { lockedTurn } from '../src/outside/talk.js';
 import { Outside } from '../src/outside/connections.js';
-import { TASK_LIMITS, Tasks } from '../src/outside/task.js';
+import { TASK_LIMITS, Tasks, canRun } from '../src/outside/task.js';
+import { openrouterPrice } from '../src/openrouter.js';
 import { outsideDesk, until } from './pretend-line.js';
 import { pretendQuestion } from './pretend-question.js';
 import { temporary } from './helpers.js';
@@ -245,6 +246,142 @@ test('what waits for a look is still there after a restart', async t => {
   assert.deepEqual(await question.yes('task.take-in'), { ok: true });
   assert.equal(read(project, 'src/page.js'), 'dark\n');
   assert.equal(outside.calls.item(one.cn, one.number).look.got.take, true);
+});
+
+// Runs `then` in the middle of the next comparing of a copy with its project.
+function whileCompared(tasks, then, { before = false } = {}) {
+  const real = tasks.changes.bind(tasks);
+  tasks.changes = async item => {
+    tasks.changes = real;
+    if (before) await then(item);
+    const got = await real(item);
+    if (!before) await then(item);
+    return got;
+  };
+}
+
+test('Off or Stop while the finished work is compared ends the task for good', async t => {
+  const d = taskDesk(t), { question, tasks, outside, server } = d;
+  d.does = folder => write(folder, 'src/page.js', 'dark\n');
+  outside.set({ limits: { usd: 10, questions: 60, tasks: 20 } });
+  const ends = [['Off', one => outside.off(one.cn)], ['Stop', one => server.call(one.cn, 'stop_task', { number: one.number })]];
+  // Before the reading the copy is already gone when it starts; after it, the reading has succeeded.
+  for (const [how, end] of ends) for (const before of [false, true]) {
+    const one = await d.handIn(`${how} ${before}`), asked = question.asked.length;
+    whileCompared(tasks, () => end(one), { before });
+    await d.startAndWait(one);
+    assert.deepEqual([one.item().state, question.asked.length, existsSync(tasks.folderOf(one.item()))], ['stopped', asked, false], `${how}, before ${before}`);
+  }
+
+  const copying = await d.handIn('Off while its copy is made.'), copy = tasks.copy;
+  tasks.copy = async () => { await null; outside.off(copying.cn); throw new Error('the folder is gone'); };
+  await d.startAndWait(copying);
+  assert.equal(copying.item().state, 'stopped');
+  tasks.copy = copy;
+
+  const late = await d.handIn('Off between the two questions.');
+  const ask = tasks.askTakeIn.bind(tasks);
+  tasks.askTakeIn = async (item, changes) => { await ask(item, changes); outside.off(late.cn); };
+  await d.startAndWait(late);
+  assert.equal(late.item().state, 'stopped');
+  assert.equal(question.asked.filter(each => each.action === 'answer.send').length, 0, 'no second question for an AI that is off');
+});
+
+test('a task that waits in line asks again before it starts', async t => {
+  const d = taskDesk(t), { question, tasks, outside } = d;
+  const taken = [['right taken back', connection => ({ rights: { ...connection.rights, task: false } })], ['paused', () => ({ state: 'paused' })]];
+  for (const [how, patch] of taken) {
+    let release, ran = 0;
+    d.does = () => (++ran === 1 ? new Promise(resolve => { release = resolve; }) : undefined);
+    const first = await d.handIn(`First, ${how}.`);
+    await question.yes('task.start');
+    await until(() => release, 'the first run', WAIT);
+    const second = await d.handIn(`Second, ${how}.`);
+    await question.yes('task.start');
+    outside.save(outside.get(second.cn), patch(outside.get(second.cn)));
+    release();
+    await tasks.queue;
+    assert.deepEqual([ran, second.item().state], [1, 'stopped'], how);
+    assert.equal(first.item().state, 'waiting_yes');
+    outside.off(first.cn);
+  }
+});
+
+test('a press that comes while another is at work is not lost, and Off in that time wins', async t => {
+  const d = taskDesk(t), { question, tasks, outside, project } = d, before = all(project);
+  // A removed file needs nothing from the copy, which Off deletes: only looking at the item again holds it back.
+  d.does = folder => rmSync(path.join(folder, 'src/old.js'));
+  const off = await d.startAndWait(await d.handIn('One.'));
+  whileCompared(tasks, () => outside.off(off.cn));
+  assert.deepEqual(await question.yes('task.take-in'), { why: 'failed' });
+  assert.deepEqual([all(project), off.item().state], [before, 'stopped']);
+
+  d.does = folder => write(folder, 'src/page.js', 'dark\n');
+  const both = await d.startAndWait(await d.handIn('Two.'));
+  whileCompared(tasks, async () => assert.deepEqual(await question.yes('answer.send'), { ok: true }));
+  assert.deepEqual(await question.yes('task.take-in'), { ok: true });
+  const done = await both.result();
+  assert.deepEqual([done.state, done.answer, read(project, 'src/page.js')], ['done', 'Done.', 'dark\n']);
+  assert.equal(existsSync(tasks.folderOf(both.item())), false);
+});
+
+test('a write that breaks off halfway is put back too', async t => {
+  const d = taskDesk(t), { project, question, tasks } = d, before = all(project);
+  d.does = folder => { write(folder, 'src/page.js', 'dark\n'); write(folder, 'docs/new.md', 'new\n'); };
+  const one = await d.startAndWait(await d.handIn());
+  const real = tasks.write;
+  for (const name of ['page.js', 'new.md']) {
+    // As a full disk does it: part of the file is there, then the error.
+    tasks.write = (target, bytes, options) => {
+      if (!target.endsWith(name)) return real(target, bytes, options);
+      real(target, bytes.subarray(0, 2), options);
+      throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+    };
+    assert.deepEqual(await question.yes('task.take-in'), { why: 'failed' }, name);
+    assert.deepEqual(all(project), before, name);
+  }
+  tasks.write = real;
+  assert.deepEqual(await question.yes('task.take-in'), { ok: true });
+  assert.equal(one.item().look.got.take, true);
+});
+
+test('files that run or give orders are marked', () => {
+  for (const name of ['.gitlab-ci.yml', '.circleci/config.yml', 'Jenkinsfile', 'azure-pipelines.yml', '.pre-commit-config.yaml', 'lefthook.yml', '.devcontainer/devcontainer.json', 'compose.yaml', 'docker-compose.yml',
+    'tests/conftest.py', '.pnpmfile.cjs', 'vite.config.mts', '.eslintrc.js', 'justfile', 'Rakefile', 'opencode.json', '.roo/rules.md', '.kiro/a.md', '.junie/a.md', '.idea/a.xml', '.aider.conf.yml', '.lfsconfig',
+    '.github/workflows/ci.yml', 'AGENTS.md', 'CLAUDE.local.md', 'package.json', 'run.ps1', 'skills/a.md']) assert.equal(canRun(name), true, name);
+  for (const name of ['src/page.js', 'README.md', 'docs/compose.md', 'src/config.js', 'notes/agents.txt', 'src/roo.js']) assert.equal(canRun(name), false, name);
+});
+
+test('with OpenRouter a task is counted at the price of its own model, and a high one when none is known', async () => {
+  const store = { directory: temporary('task-store'), get: () => ({ name: 'App Agent', provider: 'openrouter' }), config: () => ({}) };
+  let made, rate = { in: 5, stored: 0.5, out: 25 };
+  const asked = [];
+  const desk = { store, agents: { environment: () => ({ ANTHROPIC_MODEL: '~anthropic/claude-opus-latest', GIT_CONFIG_COUNT: '1' }) }, openrouterPrice: async model => { asked.push(model); return rate; },
+    runnerFactory: given => { made = given; return { start: () => { given.event('spent', { in: 700_000, stored: 0, out: 0 }); return new Promise(() => {}); }, close() {} }; } };
+  const run = () => lockedTurn(desk, { agentId: 'app', text: 'x', folder: temporary('task-copy'), task: true, limit: { ...TASK_LIMITS, seconds: 5 } });
+  assert.deepEqual([(await run()).used.usd, asked[0]], [3.5, '~anthropic/claude-opus-latest']);
+  rate = null;
+  assert.equal((await run()).used.usd, 21);
+
+  // Git takes no repository it was not pointed at, after whatever settings the environment already had.
+  const env = made.agentEnv;
+  assert.deepEqual([env.GIT_CONFIG_COUNT, env.GIT_CONFIG_KEY_1, env.GIT_CONFIG_VALUE_1], ['2', 'safe.bareRepository', 'explicit']);
+  const bare = temporary('task-bare');
+  git(bare, 'init', '-q', '--bare');
+  assert.throws(() => execFileSync('git', ['-C', bare, 'rev-parse', '--git-dir'], { windowsHide: true, stdio: 'pipe', env: { ...process.env, ...env, GIT_CONFIG_KEY_0: 'core.quotepath', GIT_CONFIG_VALUE_0: 'true' } }), /bare/i);
+});
+
+test('the price of a model is the dearest OpenRouter lists for it, by its rolling name too', async () => {
+  let calls = 0;
+  const data = [{ id: '~anthropic/claude-sonnet-latest', pricing: { prompt: '0.000002', completion: '0.00001', input_cache_read: '0.0000002', input_cache_write: '0.0000025', overrides: [{ min_prompt_tokens: 1, prompt: '0.000004', completion: '0.00002' }] } },
+    { id: 'some/router', pricing: { prompt: '-1', completion: '-1' } }];
+  const fetcher = async () => { calls += 1; return { ok: true, json: async () => ({ data }) }; };
+  const price = await openrouterPrice('~anthropic/claude-sonnet-latest', { fetcher });
+  assert.deepEqual(Object.values(price).map(each => +each.toFixed(6)), [4, 0.2, 20]);
+  assert.equal(await openrouterPrice('some/router', { fetcher }), null);
+  assert.equal(await openrouterPrice('not/listed', { fetcher }), null);
+  assert.equal(calls, 1, 'the list is asked for once');
+  assert.equal(await openrouterPrice('x', { fetcher: async () => { throw new Error('offline'); } }), null);
 });
 
 test('a question of the task is for the person alone, and an agent without a project takes no task', async t => {

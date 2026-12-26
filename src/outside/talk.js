@@ -6,6 +6,7 @@ import { lstat, readdir, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { ClaudeRunner, endProcessTree } from '../runners.js';
 import { CodexRunner } from '../codex.js';
+import { openrouterPrice } from '../openrouter.js';
 import { modelName } from '../store.js';
 import { outsideText } from '../outside.js';
 import { cleanCopy } from './copy.js';
@@ -15,6 +16,8 @@ import { shortName, wrap } from './text.js';
 export const TALK_LIMITS = { seconds: 180, steps: 12, tokens: 60000 };
 // Dollars for a million tokens, to count what a plan does not bill.
 const PRICE = { in: 2, stored: 0.2, out: 10 };
+// An OpenRouter model whose price is not known is counted high: there it is real money.
+const DEAR = { in: 30, stored: 30, out: 180 };
 const DAY = 24 * 3600 * 1000, ASKS = /^\s*ASK:\s*/;
 
 // Codex signs in here once, so a question never touches the person's own settings, servers or notes.
@@ -64,6 +67,12 @@ function jobWords({ name, purpose, talk, text }) {
     wrap(text, { from: talk.from, what: 'task' })].filter(Boolean).join('\n\n');
 }
 
+// A copy can be made to look like a repository of its own, whose settings name programs: Git takes none it was not pointed at.
+function heldGit(env) {
+  const at = Number(env.GIT_CONFIG_COUNT) || 0;
+  return { ...env, GIT_CONFIG_COUNT: String(at + 1), [`GIT_CONFIG_KEY_${at}`]: 'safe.bareRepository', [`GIT_CONFIG_VALUE_${at}`]: 'explicit' };
+}
+
 function runnerFor(desk, provider, options, env) {
   const config = desk.store.config();
   if (provider === 'codex') {
@@ -72,7 +81,7 @@ function runnerFor(desk, provider, options, env) {
     const made = { ...options, agentEnv: { ...process.env, CODEX_HOME: home }, model: config.models?.codex || undefined };
     return desk.runnerFactory ? desk.runnerFactory(made) : new CodexRunner(made);
   }
-  const made = { ...options, agentEnv: env || desk.agents.environment(provider), model: provider === 'claude' ? 'sonnet' : modelName(provider, config.models?.[provider]) || undefined };
+  const made = { ...options, agentEnv: heldGit(env || desk.agents.environment(provider)), model: provider === 'claude' ? 'sonnet' : modelName(provider, config.models?.[provider]) || undefined };
   // A model of another maker may not think, and Claude Code would ask it to.
   if (provider === 'openrouter') made.run = { ...made.run, effort: undefined };
   return desk.runnerFactory ? desk.runnerFactory(made) : new ClaudeRunner(made);
@@ -86,8 +95,9 @@ export async function lockedTurn(desk, { agentId, ai = '', talk = {}, text, fold
   const agent = agentId === 'main' ? null : desk.store.get('specialist', agentId);
   const provider = ai || agent?.provider || desk.store.config().provider || 'claude';
   const used = { steps: 0, seconds: 0, in: 0, stored: 0, out: 0, usd: 0 };
-  const price = () => (used.in * PRICE.in + used.stored * PRICE.stored + used.out * PRICE.out) / 1e6;
-  const done = (end, extra = {}) => ({ end, text: '', ...extra, used: { ...used, seconds: Math.round((Date.now() - started) / 100) / 10, usd: used.usd || price() } });
+  let rate = PRICE;
+  const price = () => (used.in * rate.in + used.stored * rate.stored + used.out * rate.out) / 1e6;
+  const done = (end, extra = {}) => ({ end, text: '', ...extra, used: { ...used, seconds: Math.round((Date.now() - started) / 100) / 10, usd: provider === 'openrouter' ? price() || used.usd : used.usd || price() } });
   if (!['claude', 'openrouter', ...(task ? [] : ['codex'])].includes(provider)) return done('needs', { needs: 'other-ai' });
   if (signal?.aborted) return done('stopped');
 
@@ -120,6 +130,11 @@ export async function lockedTurn(desk, { agentId, ai = '', talk = {}, text, fold
     const link = await Promise.race([linkIn(folder, { stopped: () => why }), halted]);
     if (why) return done(why);
     if (link) return done('failed', { link });
+    if (provider === 'openrouter') {
+      const model = modelName(provider, desk.store.config().models?.openrouter) || desk.agents.environment(provider).ANTHROPIC_MODEL;
+      rate = await Promise.race([(desk.openrouterPrice || openrouterPrice)(model), halted]) || DEAR;
+      if (why) return done(why);
+    }
     if (provider === 'claude') hidden = await withoutAddress(desk.agents.environment(provider));
     const run = { ...(task ? { permissionMode: 'default', effort: 'medium', task: true } : { permissionMode: 'plan', effort: 'low' }), locked: true, sealed: true, maxSteps: steps };
     runner = runnerFor(desk, provider, { run, cwd: folder, token: '', mcpUrl: '', guard: {},
