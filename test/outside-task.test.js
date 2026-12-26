@@ -87,7 +87,7 @@ test('a task works on a copy, and nothing reaches the project or the other AI be
 
   const { look } = await d.page('look', { id: one.cn, number: one.number });
   const page = look.files.find(file => file.name === 'src/page.js');
-  assert.deepEqual([page.before, page.after], ['one\r\ntwo\r\nthree\r\n', 'one\ndark\nthree\n']);
+  assert.deepEqual([page.before, page.after, page.moved], ['one\r\ntwo\r\nthree\r\n', 'one\ndark\nthree\n', undefined]);
   assert.match((await d.page('look', { id: one.cn, number: one.number }, null)).refused, /Answer this/);
 
   assert.deepEqual(await question.yes('task.take-in'), { ok: true });
@@ -133,6 +133,8 @@ test('one file changed meanwhile, or a link on the way, and nothing goes in', as
   assert.deepEqual(await question.yes('task.take-in'), { why: 'changed', files: ['docs/new.md', 'src/page.js'] });
   assert.deepEqual([read(project, 'src/page.js'), readdirSync(away)], ['someone else\n', []]);
   assert.equal(question.asked.filter(each => each.action === 'task.take-in').length, 2, 'asked again, so it is not lost');
+  const { look } = await d.page('look', { id: one.cn, number: one.number });
+  assert.deepEqual(look.files.map(file => [file.name, file.moved, file.before]), [['docs/new.md', true, null], ['src/page.js', true, null]], 'the page can say which');
   rmSync(path.join(project, 'docs'));
   write(project, 'src/page.js', PROJECT['src/page.js']);
   assert.deepEqual(await question.yes('task.take-in'), { ok: true });

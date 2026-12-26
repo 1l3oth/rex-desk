@@ -4,6 +4,8 @@ import { appName, askWords } from '../../lib/outside-words';
 import { outsideEntries } from '../../lib/inbox';
 import { useTaskUi } from '../../lib/task-store';
 import type { Outside, OutsideAi, OutsideAsk } from '../../lib/outside';
+import type { Snapshot } from '../../lib/task-types';
+import { useSnapshot } from '../../lib/query';
 import { ICONS } from '../../components/controls';
 import { nav } from '../../classic/open';
 import { AiTile, change, limitOut, Note, openAi, percent, SIGNS, useMinutes } from './ai-bits';
@@ -68,12 +70,14 @@ function DoorNote({ data }: { data: Outside }) {
   return <Note title={title} text={left === 1 ? t('It closes by itself in 1 minute.') : t`It closes by itself in ${left} minutes.`}><button type="button" className="ctl" disabled={busy} onClick={() => void once(() => change('off', { id: door.id }))}>{t('Stop')}</button><button type="button" className="ctl main" onClick={openJoin}>{t('Go on')}</button></Note>;
 }
 
-export function Notes({ data, net }: { data?: Outside; net: Net }) {
+/** The person's other computers where a question waits: this one cannot take its answer. */
+export const useElsewhere = () => ((useSnapshot().data as Snapshot | undefined)?.devices?.peers || []).filter(peer => peer.online && peer.outsideWaiting).map(peer => peer.name);
+export function Notes({ data, net, elsewhere }: { data?: Outside; net: Net; elsewhere: string[] }) {
   const { busy, once } = useOnce();
   if (!net.signedIn) return <Note title={t('Sign in to bring them back')} text={t('Other AIs and other people reach your agents through your Rex Desk account. Sign in once on this computer.')}><button type="button" className="ctl main" disabled={busy} onClick={() => void once(signIn)}>{t('Sign in')}</button></Note>;
   if (!data) return null;
   return <>
-    {data.outsideWaiting && !data.home.here ? <Note title={t`Something waits for you on ${data.home.name}`} text={t('Answer it there, or on your phone. For your safety it cannot be answered from this computer.')} /> : null}
+    {elsewhere.map(name => <Note key={name} title={t`Something waits for you on ${name}`} text={t('Answer it there, or on your phone. For your safety it cannot be answered from this computer.')} />)}
     {data.locked ? <Note title={t`Answers and codes show only on ${data.home.name}`} text={t('Open Rex Desk there, or let this phone in on that computer.')} /> : null}
     {data.door && data.door.state !== 'off' ? <DoorNote data={data} /> : null}
     {!data.on ? <Note title={t('Everything is off')} text={t('No other AI can come in. What came in and went out before is still here.')} />

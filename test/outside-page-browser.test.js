@@ -4,7 +4,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
-import { chatgpt, claude, fakeOutside, other, question, taskAsk } from './fake-outside.js';
+import { chatgpt, claude, fakeOutside, other, question, takeAsk, taskAsk, work } from './fake-outside.js';
 
 // OUTSIDE_SHOTS: a folder that gets a picture of every screen.
 const SHOTS = process.env.OUTSIDE_SHOTS || '', zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -44,6 +44,7 @@ async function browser(t, desk, options = {}) {
     const laid = await page.evaluate(() => {
       const wrap = document.querySelector('.page.oai'); if (!wrap) return []; const edge = wrap.getBoundingClientRect(), wrong = [];
       for (const node of wrap.querySelectorAll('.oai-top, .oai-part, .oai-note, .oai-cols, .oai-foot')) { const box = node.getBoundingClientRect(); if (box.left < edge.left + 12 || box.right > edge.right - 12) wrong.push(`${node.className} at the edge`); }
+      for (const box of wrap.querySelectorAll('.oai-box')) { const frame = box.getBoundingClientRect(); for (const part of box.querySelectorAll('.oai-tile, .tsk-face, .ctl')) { const at = part.getBoundingClientRect(); if (at.width && (at.left < frame.left + 10 || at.right > frame.right - 10)) wrong.push(`${part.className} touches the frame`); } }
       for (const row of wrap.querySelectorAll('.bby-row')) { const boxes = [...row.children].map(node => [node.className.baseVal ?? node.className, node.getBoundingClientRect()]).filter(([, box]) => box.width); for (const [one, a] of boxes) for (const [two, b] of boxes) if (a !== b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) wrong.push(`${one} lies over ${two}`); }
       return wrong;
     });
@@ -62,7 +63,7 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
     await go(); await page.getByText('Let your other AIs talk to your agents').waitFor(); await seen('page-empty');
     await button('Connect an AI').click(); await title('Which app do you use?'); await seen('pick');
     await box.locator('[data-app=chatgpt]').click(); await title('What may ChatGPT do?');
-    await box.getByLabel('App Agent').check(); await box.getByText('Also hand in tasks').click(); await seen('rights');
+    await box.getByLabel('App Agent').check(); await box.getByRole('radio', { name: /^Also hand in tasks/ }).check(); await box.getByText('Only questions for Rex Agent.').waitFor(); await seen('rights');
     await box.getByText('2 more agents cannot answer yet').click(); await seen('rights-not-ready');
     await button('Next', box).click(); await title('Open the door for ChatGPT?'); await box.getByText('ChatGPT may talk to Rex Agent, App Agent.').waitFor(); await seen('door-yes');
     assert.equal(did('press').length, 0); assert.deepEqual(did('open')[0], { app: 'chatgpt', agents: ['main', 'a1'], rights: { ask: true, task: true, project: null } });
@@ -108,7 +109,7 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
     await button('Turn on again').click(); await title('Turn them all on again?'); assert.equal(side.told.on, false); await button('Turn on again', box).click(); await until(() => side.told.on, 'on again');
     side.set({ limit: { ...side.told.limit, share: 1 } }); await go(); await page.getByText("Today's limit is reached").waitFor(); await seen('page-limit'); side.set({ limit: { ...side.told.limit, share: .31 } });
     desk.state.token = ''; await go(); await page.getByText('Sign in to bring them back').waitFor(); await seen('page-signedout'); desk.state.token = 'made-up';
-    side.set({ home: { ...side.told.home, here: false }, outsideWaiting: 1 }); await go(); await page.getByText('Something waits for you on Home PC').waitFor(); await seen('page-away'); side.set({ home: { ...side.told.home, here: true }, outsideWaiting: 0 });
+    const { peers } = desk.app.desk; peers.hear('laptop'); peers.cloudSeen = new Map([['laptop', { node: 'laptop', name: 'Laptop', at: Date.now(), agents: { outsideWaiting: 1 } }]]); await go(); await page.getByText('Something waits for you on Laptop').waitFor(); await seen('page-away'); peers.cloudSeen = new Map();
     side.set({ locked: true, mine: [chatgpt({ log: chatgpt().log.map(({ in: _, out, ...line }) => line) })] }); await go('net?id=cn_0123456789abcdef01234567'); await page.getByText('The texts show only on Home PC.').waitFor(); await seen('conn-locked'); delete side.told.locked;
     side.broken = true; await go(); await page.getByText('Your other AIs did not load').waitFor({ timeout: 15_000 }); await page.getByText("Other people's agents").waitFor(); await seen('page-broken'); side.broken = false;
     side.set({ mine: [] }); for (const agent of desk.app.store.list('net-agent')) desk.app.store.delete('net-agent', agent.agentId); for (const item of desk.app.store.list('net-thread')) desk.app.store.delete('net-thread', item.id);
@@ -129,17 +130,42 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
     for (const [name, ask] of Object.entries(asks)) { side.set({ waiting: [ask] }); await go('inbox'); await page.locator('.oai-paper').waitFor(); await seen(name); }
     const { once, facts, details, choices, from, ...bare } = taskAsk(); side.set({ waiting: [bare] }); await go('inbox'); await page.getByText('Something waits for you on Home PC').first().waitFor(); assert.equal(await page.locator('.yd-tile').count(), 0); await seen('question-elsewhere');
   });
+  await t.test('a task that is done: its changes are read before the yes, a file changed meanwhile stops it, and the answer is looked at again', async () => {
+    const tile = words => page.locator('.yd-tile', { hasText: words }), before = did('press').length; side.look = null; side.set({ mine: [chatgpt()], waiting: [takeAsk()] }); await go('inbox');
+    await page.getByText('Take in what App Agent did for ChatGPT?').first().waitFor(); await page.getByText('The changes did not load.').waitFor({ timeout: 10_000 }); assert.deepEqual([await tile('Take it in').count(), await tile('Throw it away').count()], [0, 1], 'no yes to what was not shown'); await seen('take-in-not-loaded');
+    side.look = work(); await button('Try again').click(); await tile('Take it in').waitFor(); await page.locator('.oai-file .add', { hasText: '"check:speed": "node scripts/speed.js",' }).waitFor(); await seen('take-in');
+    assert.deepEqual(await page.locator('.oai-file > summary').evaluateAll(rows => rows.map(row => [...row.children].map(part => part.textContent).filter(Boolean))), [['package.json', 'Can run', '+1 −0'], ['scripts/speed.js', 'Can run', 'new, +24'], ['src/settings.js', '+1 −0'], ['src/old-settings.js', 'deleted']]);
+    await page.locator('.oai-file', { hasText: 'src/old-settings.js' }).locator('summary').click(); await page.locator('.oai-file .del', { hasText: 'one' }).waitFor(); await page.getByText('Left out, not touched: .env, keys.json').waitFor();
+    side.no = { why: 'changed', files: ['src/settings.js'] }; side.look = work({ files: work().files.map(file => (file.name === 'src/settings.js' ? { ...file, moved: true, before: null } : file)) }); await tile('Take it in').click();
+    await page.getByText('Nothing went in, because these changed in your project meanwhile: src/settings.js.').waitFor(); await page.getByText('These files changed meanwhile, so it cannot go in').first().waitFor(); assert.equal(await tile('Take it in').count(), 0); await page.getByText('Changed by both').scrollIntoViewIfNeeded(); assert.equal(await page.locator('.oai-file > summary > span').first().innerText(), 'src/settings.js', 'what keeps it out comes first');
+      assert.match(await page.locator('.yd-undo').innerText(), /Take it in$/, 'an answer that stays here was sent to nobody'); await seen('take-in-moved');
+      await page.mouse.move(5, 5); await page.locator('#toast.on').waitFor({ state: 'detached', timeout: 20_000 }); await tile('Look again').waitFor(); await seen('take-in-moved-calm');
+    side.look = work(); await tile('Look again').click(); await tile('Take it in').click(); await until(() => !side.told.waiting.length, 'taken in'); assert.deepEqual(did('press').slice(before).map(input => input.choice), ['yes', 'yes']);
+    side.set({ waiting: [takeAsk({ facts: ['App Agent asks you about the task of ChatGPT.', 'Which of the two dark colours do you want?', 'Nothing was changed.'], details: [] })] }); await go('inbox'); await page.getByText('App Agent has a question about the task of ChatGPT').first().waitFor(); assert.equal(await page.locator('.yd-tile').count(), 1); await tile('I have seen it').waitFor(); assert.equal(await page.locator('.oai-until').count(), 0); await seen('take-in-asks');
+    side.set({ waiting: [question('answer.send', { cn: chatgpt().id, name: 'ChatGPT' }, ['Send this answer of App Agent to ChatGPT?', 'The settings page now opens in 0.4 seconds. More: https://example.test/notes', 'It is sent only if you say so.'], { number: 'T482915', details: ['Look again: it may hold a link.', 'https://example.test/notes'] })] }); await go('inbox');
+    await page.getByText('Look at it again before you send it.').waitFor(); await page.getByText('The words in quotes are from App Agent.').waitFor(); await page.getByText(/^No answer until \w{3} \d+, \d\d:\d\d [AP]M counts as No\.$/).waitFor(); await page.locator('.oai-warn', { hasText: 'A link' }).waitFor(); await page.locator('.oai-soft b', { hasText: 'https://example.test/notes' }).waitFor(); await seen('ask-answer-task');
+    side.set({ waiting: [takeAsk()] }); await go('net?id=cn_0123456789abcdef01234567'); await button('Off').click(); await title('Turn ChatGPT off for good?'); await box.getByText('Work of a task that you have not taken in yet is thrown away.').waitFor(); await seen('off-ask-work'); await button('Pause', box).click();
+  });
   assert.deepEqual(errors, []);
 });
 
-test('Outside AIs in a small window, in light and on a phone', { timeout: 300_000 }, async t => {
+test('Outside AIs in a small window, in the dark, on a phone and in three languages', { timeout: 900_000 }, async t => {
   const desk = await open(t, 'outside-small'), { side } = desk;
   const all = async (view, prefix) => {
     side.set({ mine: [], waiting: [], door: null, on: true }); await view.go(); await view.page.getByText('Connect an AI').first().waitFor(); await view.seen(`${prefix}-empty`); await view.button('Connect an AI').first().click(); await view.seen(`${prefix}-pick`); await view.box.locator('[data-app=chatgpt]').click(); await view.seen(`${prefix}-rights`);
     side.set({ mine: [chatgpt(), claude(), other()], waiting: [taskAsk()] }); await view.go(); await view.page.locator('[data-ai]').first().waitFor(); await view.seen(`${prefix}-page`);
-    await view.go('net?id=cn_0123456789abcdef01234567'); await view.page.getByText('What it may do').waitFor(); await view.seen(`${prefix}-conn`); await view.go('inbox'); await view.page.locator('.oai-paper').waitFor(); await view.seen(`${prefix}-question`);
+    await view.go('net?id=cn_0123456789abcdef01234567'); await view.page.getByRole('heading', { name: 'What it may do' }).waitFor(); await view.seen(`${prefix}-conn`); await view.go('inbox'); await view.page.locator('.oai-paper').waitFor(); await view.seen(`${prefix}-question`);
+    side.set({ waiting: [takeAsk()] }); await view.go('inbox'); await view.page.locator('.oai-file').first().waitFor(); await view.seen(`${prefix}-take-in`);
   };
   await t.test('half a screen', async t => { const view = await browser(t, desk, { viewport: { width: 760 + 180, height: 720 } }); await all(view, 'half'); assert.deepEqual(view.errors, []); });
-  await t.test('light', async t => { const view = await browser(t, desk, { colorScheme: 'light' }); await view.page.addInitScript(() => localStorage.setItem('rex-desk-theme', 'light')); await all(view, 'light'); });
+  // Every other picture here is a light one.
+  for (const [name, options] of [['dark', {}], ['dark-phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]]) await t.test(name, async t => { const view = await browser(t, desk, { colorScheme: 'dark', ...options }); await all(view, name); assert.equal(await view.page.evaluate(() => document.documentElement.dataset.theme), 'dark'); assert.deepEqual(view.errors, []); });
+  for (const lang of ['km', 'ko']) for (const [size, options] of [['wide', {}], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]]) await t.test(`${lang}, ${size}`, async t => {
+    const view = await browser(t, desk, options), { page, go, seen, box } = view, name = `${lang}-${size}`; await page.addInitScript(code => { if (location.protocol !== 'about:') localStorage.setItem('rex-lang', code); }, lang);
+    side.set({ mine: [], waiting: [], door: null, on: true }); await go(); await page.locator('.oai-empty').waitFor(); await seen(`${name}-empty`); await page.locator('.oai-empty .ctl.main').click(); await box.locator('[data-app=chatgpt]').click(); await box.locator('.oai-may label').last().click(); await seen(`${name}-rights`);
+    side.set({ mine: [chatgpt(), claude(), other()], waiting: [taskAsk()] }); await go(); await page.locator('[data-ai]').first().waitFor(); await seen(`${name}-page`); await go('net?id=cn_0123456789abcdef01234567'); await page.locator('.oai-cols').waitFor(); await seen(`${name}-conn`);
+    for (const [what, ask] of [['question', taskAsk()], ['take-in', takeAsk()]]) { side.set({ waiting: [ask] }); await go('inbox'); await page.locator(what === 'question' ? '.oai-paper blockquote' : '.oai-file').first().waitFor(); await seen(`${name}-${what}`); }
+    assert.deepEqual(view.errors, []);
+  });
   await t.test('a phone', async t => { const view = await browser(t, desk, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await all(view, 'phone'); assert.deepEqual(view.errors, []); });
 });

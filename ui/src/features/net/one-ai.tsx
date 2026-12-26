@@ -3,7 +3,7 @@ import { dateText, t } from '../../lib/i18n';
 import { useOutside, type LogLine, type Outside, type OutsideAi } from '../../lib/outside';
 import { Stage } from '../../classic/stage';
 import { ICONS, MenuButton, usePhone } from '../../components/controls';
-import { AiTile, change, clock, May, money, Note, OffBox, percent, Rights, SIGNS, Warn, type Choice } from './ai-bits';
+import { AiTile, change, clock, May, money, Note, NoTasks, OffBox, percent, Rights, SIGNS, Warn, type Choice } from './ai-bits';
 import { Box, Own, showBox, Switch } from './bits';
 import { goHome, useOnce } from './data';
 import { openLimits } from './limits';
@@ -32,7 +32,7 @@ function Reads({ data, ai }: { data: Outside; ai: OutsideAi }) {
   );
 }
 
-const STATE: Record<string, () => string> = { waiting_yes: () => t('Waits for your yes.'), working: () => t('Your agent is on it.'), received: () => t('Your agent is on it.'), stopped: () => t('It was stopped.'), failed: () => t('It did not work.'), needs_answer: () => t('Your agent asked back.') };
+const STATE: Record<string, () => string> = { waiting_yes: () => t('Waits for your yes.'), working: () => t('Your agent is on it.'), received: () => t('Your agent is on it.'), stopped: () => t('It was stopped.'), failed: () => t('It did not work.'), done: () => t('It is done.'), needs_answer: () => t('Your agent asked back.') };
 const FEW = 5;
 function Log({ lines, locked, home }: { lines: LogLine[]; locked: boolean; home: string }) {
   const [all, setAll] = useState(false), today = new Date().toDateString();
@@ -65,6 +65,7 @@ function Page({ data, ai, acts }: { data: Outside; ai: OutsideAi; acts: ReactNod
       <Part title={t('What it may do')}>
         <div className="oai-set"><div><b>{t('Who it can ask')}</b>{ai.agents.length ? <div className="oai-faces">{ai.agents.map(agent => <span key={agent.id}><Own id={agent.id} name={agent.name} />{agent.name}</span>)}</div> : <small>{t('Nobody now. Pick an agent.')}</small>}</div><button type="button" className="ctl" onClick={() => showBox(close => <RightsBox data={data} ai={ai} close={close} />)}>{t('Change')}</button></div>
         <May task={ai.rights.task} label={t`What ${ai.name} can do`} busy={busy} onChange={task => void once(() => change('more', { id: ai.id, agents: ai.agents.map(agent => agent.id), rights: { ...ai.rights, task } }, <AiTile app={ai.app} name={ai.name} size={48} />))} />
+        <NoTasks data={data} ids={ai.agents.map(agent => agent.id)} task={ai.rights.task} />
         <Reads data={data} ai={ai} />
       </Part>
       {limit ? <Part title={t('Limits for all your AIs together')}><div className="oai-set"><div>{t('Money')}</div><span>{t`$${money(limit.used)} of $${money(limit.usd)} today`}</span></div><div className="oai-set"><div>{t('Questions')}</div><span>{t`${limit.questions[0]} of ${limit.questions[1]} today`}</span></div><div className="oai-set"><div>{t('Tasks')}</div><span>{t`${limit.tasks[0]} of ${limit.tasks[1]} today`}</span></div><button type="button" className="ctl" onClick={() => openLimits(data)}>{t('Change limits')}</button></Part> : null}
@@ -79,7 +80,7 @@ export function OneAi({ id }: { id: string }) {
   const act = (what: 'pause' | 'go-on') => () => void once(() => change(what, { id }, <AiTile app={ai!.app} name={ai!.name} size={48} />));
   const actions = ai && data ? <span className={phone ? 'oai-acts' : 'md-in onl-head'}>
     {!data.on ? null : ai.state === 'live' ? <button type="button" className="ctl w" disabled={busy} onClick={act('pause')}>{SIGNS.pause}<span>{t('Pause')}</span></button> : <button type="button" className="ctl main w" disabled={busy} onClick={act('go-on')}>{SIGNS.go}<span>{t('Go on')}</span></button>}
-    <button type="button" className="ctl w" disabled={busy} onClick={() => showBox(close => <OffBox ai={ai} home={data.home.name} close={close} />)}>{SIGNS.off}<span>{t('Off')}</span></button></span> : null;
+    <button type="button" className="ctl w" disabled={busy} onClick={() => showBox(close => <OffBox ai={ai} home={data.home.name} finished={data.waiting.some(ask => ask.action === 'task.take-in' && ask.from?.cn === ai.id)} close={close} />)}>{SIGNS.off}<span>{t('Off')}</span></button></span> : null;
   return (
     <div className="md-in"><Stage title={ai?.name || t('Outside AIs')} up={goHome} actions={phone ? null : actions} top><div data-feature="net-ai" className="page bby onl oai"><div className="bby-in">
       {ai && data ? <Page data={data} ai={ai} acts={phone ? actions : null} />

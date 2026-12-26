@@ -163,7 +163,10 @@ export class Tasks {
     const read = (root, name) => { try { const bytes = readFileSync(path.join(root, name)); return bytes.includes(0) || bytes.length > SHOWN ? null : bytes.toString('utf8'); } catch { return null; } };
     return {
       number, agent: item.agent, task: item.text, answer: item.held ?? item.out ?? '', asks: item.look.asks, limit: item.look.limit, notTaken, leftOut,
-      files: files.map(file => ({ ...file, before: file.what !== 'added' && asCopied(project, file.name, base.get(file.name)) ? read(project, file.name) : null, after: file.what === 'deleted' ? null : read(folder, file.name) })),
+      files: files.map(file => {
+        const same = asCopied(project, file.name, base.get(file.name));
+        return { ...file, ...(same ? {} : { moved: true }), before: same && file.what !== 'added' ? read(project, file.name) : null, after: file.what === 'deleted' ? null : read(folder, file.name) };
+      }),
     };
   }
 

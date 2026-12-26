@@ -89,7 +89,8 @@ test('every action: eight who are not the person are refused, the window and an 
 
 test('it lives through a restart: the code is new, what the yes does is not', async t => {
   const first = yesDesk(t), shown = await first.ask('task.start', { hours: 24, then: { do: 'task.start', cn: 'cn_1', number: 'q-7' } });
-  const old = first.question.hand(shown.id, WINDOW).once;
+  const { once: old, number, at } = first.question.hand(shown.id, WINDOW);
+  assert.deepEqual([number, at], ['q-7', first.store.get('interaction', shown.id).createdAt], 'the page finds what was done, and when it was asked');
   first.store.close();
   const second = yesDesk(t, { dir: first.dir });
   assert.equal(second.state(shown.id), 'pending');
@@ -187,6 +188,8 @@ test('its texts and its code leave this computer\'s screen nowhere', async t => 
   assert.equal(store.isPrivate('interaction', store.get('interaction', shown.id)), true, 'never in the cloud copy');
   // Another computer learns only that something waits.
   assert.equal(desk.peers.mineStatus().outsideWaiting, 1);
+  desk.peers.hear('laptop'); desk.peers.cloudSeen = new Map([['laptop', { node: 'laptop', name: 'Laptop', at: Date.now(), agents: desk.peers.mineStatus() }]]);
+  assert.equal(desk.peers.status().peers[0].outsideWaiting, true, 'the other computer says it on its page');
   assert.equal(desk.peers.liveNow().agents.outsideWaiting, 1);
   assert.deepEqual(desk.peers.liveNow().interactions, []);
   question.close();

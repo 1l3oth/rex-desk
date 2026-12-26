@@ -5,18 +5,22 @@ import type { Snapshot } from './task-types';
 
 // The person's other AIs (ChatGPT, Claude, Codex) that may talk with the agents here. The rules live in src/outside; this only asks and shows.
 export type Rights = { ask: boolean; task: boolean; project: string | null };
-export type OutsideAsk = { id: string; action: string; from?: { cn: string; name: string }; facts?: string[]; details?: string[]; choices?: { id: string; label: string }[]; once?: string; until: string; home: string; long?: boolean; at?: string };
+export type OutsideAsk = { id: string; action: string; number?: string; from?: { cn: string; name: string }; facts?: string[]; details?: string[]; choices?: { id: string; label: string }[]; once?: string; until: string; home: string; long?: boolean; at?: string };
 export type LogLine = { at: string; number: string; kind: 'question' | 'task'; agent: string; state: string; in?: string; out?: string };
 export type OutsideAi = { id: string; app: string; name: string; back: string; known: boolean; state: 'live' | 'paused'; why?: string; agents: { id: string; name: string }[]; rights: Rights; today: { questions: number; tasks: number; share: number }; lastAt: string; log: LogLine[] };
 export type Door = { id: string; app: string; state: 'door' | 'asks' | 'code' | 'off'; until?: string; address?: string; back?: string; known?: boolean; code?: string; wrong?: number; why?: string };
-export type OutsideAgent = { id: string; name: string; ready: boolean; why?: string; answers: string };
+/** tasks: whether it can also take a task (a project here, and an AI that can be held to one folder). */
+export type OutsideAgent = { id: string; name: string; ready: boolean; why?: string; tasks?: boolean; answers: string };
+/** What an agent did for another AI, on its own version of the project. moved: the project's own file changed since. */
+export type LookFile = { name: string; what: 'added' | 'changed' | 'deleted'; runs: boolean; moved?: boolean; before: string | null; after: string | null };
+export type Look = { number: string; agent: string; task: string; answer: string; asks: string; limit: boolean; files: LookFile[]; notTaken: string[]; leftOut: string[] };
 export type Outside = {
-  on: boolean; home: { id: string; name: string; here: boolean }; locked?: boolean; outsideWaiting?: number;
+  on: boolean; home: { id: string; name: string; here: boolean }; locked?: boolean;
   waiting: OutsideAsk[]; mine: OutsideAi[]; door: Door | null;
   limit: { usd: number; used: number; questions: [number, number]; tasks: [number, number]; share: number } | null;
   agents: OutsideAgent[]; projects: { id: string; name: string }[];
 };
-export type Answer = { ok?: boolean; ask?: OutsideAsk; refused?: string; why?: string; by?: string[]; cn?: string; app?: string; computer?: string };
+export type Answer = { ok?: boolean; ask?: OutsideAsk; look?: Look; files?: string[]; refused?: string; why?: string; by?: string[]; cn?: string; app?: string; computer?: string };
 
 // Another computer's page and a phone without a yes get fewer fields.
 const whole = (told: Partial<Outside>): Outside => ({ waiting: [], mine: [], door: null, limit: null, agents: [], projects: [], ...told } as Outside);

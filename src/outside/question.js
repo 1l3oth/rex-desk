@@ -45,8 +45,8 @@ export class Question {
   end(item) { this.codes.delete(item.id); this.desk.store.put('interaction', item.id, { ...item, state: 'expired' }); }
 
   shown(item, whole = false) {
-    const { id, action, from, facts, details, choices, until, home } = item;
-    return { id, action, from, facts: whole ? facts : facts.map(cut), details: whole ? details : details.map(cut), choices, until, home, ...(isLong(item) ? { long: true } : {}) };
+    const { id, action, from, facts, details, choices, until, home, createdAt: at, then } = item;
+    return { id, action, ...(then?.number ? { number: then.number } : {}), at, from, facts: whole ? facts : facts.map(cut), details: whole ? details : details.map(cut), choices, until, home, ...(isLong(item) ? { long: true } : {}) };
   }
   // The question with its code, for the person's own screen only.
   hand(id, by) {

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { queryClient } from '../../lib/query';
-import { dateText, t } from '../../lib/i18n';
+import { dateText, nameList, t } from '../../lib/i18n';
 import { aiName, askWords, noWords } from '../../lib/outside-words';
 import { outside, type Answer, type Outside, type OutsideAgent, type OutsideAi, type OutsideAsk } from '../../lib/outside';
 import { proven } from '../../components/prove';
@@ -40,6 +40,8 @@ export const Note = ({ title, text, warn = false, alert = false, children = null
 );
 
 export const clock = (at: string) => dateText(new Date(at), { hour: '2-digit', minute: '2-digit' });
+/** The time alone would read as today. */
+export const dayClock = (at: string) => new Date(at).toDateString() === new Date().toDateString() ? clock(at) : dateText(new Date(at), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 export const money = (usd: number) => Number.isInteger(usd) ? String(usd) : usd.toFixed(2);
 export const percent = (share: number) => Math.round(share * 100);
 export const limitOut = (data: Outside) => Boolean(data.limit && data.limit.share >= 1);
@@ -74,12 +76,12 @@ export async function change(what: string, data: unknown, face: ReactNode = null
   const ok = tell(answer); await again(); return ok;
 }
 
-export function OffBox({ ai, home, close }: { ai: OutsideAi; home: string; close: () => void }) {
+export function OffBox({ ai, home, finished, close }: { ai: OutsideAi; home: string; finished: boolean; close: () => void }) {
   const { busy, once } = useOnce(), act = (what: 'off' | 'pause') => () => void once(async () => { if (await change(what, { id: ai.id }) && what === 'off') nav.open?.('net'); close(); });
   return (
     <Box title={t`Turn ${ai.name} off for good?`} sub={t('To come back, it has to be connected again.')} face={<AiTile app={ai.app} name={ai.name} size={48} />} close={close} className="oai"
       foot={<><span>{ai.state === 'live' ? t('Only a break? Take Pause.') : ''}</span>{ai.state === 'live' ? <button type="button" className="ctl" disabled={busy} onClick={act('pause')}>{t('Pause')}</button> : null}<button type="button" className="ctl main danger" disabled={busy} onClick={act('off')}>{t('Turn off')}</button></>}>
-      <Facts rows={[[t('Right away'), t`It can no longer come in to ${home}.`], [t('What runs'), t('Its open questions and tasks stop, also a task you said yes to.')], [t('What stays'), t('The list of what came in and went out.')]]} />
+      <Facts rows={[[t('Right away'), t`It can no longer come in to ${home}.`], [t('What runs'), t('Its open questions and tasks stop, also a task you said yes to.')], ...(finished ? [[t('What is done'), t('Work of a task that you have not taken in yet is thrown away.')] as [string, ReactNode]] : []), [t('What stays'), t('The list of what came in and went out.')]]} />
     </Box>
   );
 }
@@ -101,6 +103,12 @@ export function May({ task, label, busy = false, onChange }: { task: boolean; la
   return <div className="oai-may" role="radiogroup" aria-label={label}>{may.map(([on, title, text]) => <label key={title}><input type="radio" name={name} checked={task === on} disabled={busy} onChange={() => onChange(on)} /><i /><span><b>{title}</b><small>{text}</small></span></label>)}</div>;
 }
 
+/** Said where a task is allowed: not every agent that can answer can also take one. */
+export function NoTasks({ data, ids, task }: { data: Outside; ids: string[]; task: boolean }) {
+  const names = task ? data.agents.filter(agent => agent.tasks === false && ids.includes(agent.id)).map(agent => agent.name) : [];
+  return names.length ? <p className="oai-foot">{t`Only questions for ${nameList(names)}. A task needs an agent with a project here, run by Claude or OpenRouter.`}</p> : null;
+}
+
 export type Choice = { agents: string[]; task: boolean };
 export function Rights({ data, app, value, onChange, face }: { data: Outside; app: string; value: Choice; onChange: (value: Choice) => void; face: (id: string, name: string) => ReactNode }) {
   const ready = data.agents.filter(agent => agent.ready), not = data.agents.filter(agent => !agent.ready), who = useId();
@@ -110,7 +118,7 @@ export function Rights({ data, app, value, onChange, face }: { data: Outside; ap
     <div className="oai-who" role="group" aria-labelledby={who}>{ready.map(agent => <label key={agent.id}><input type="checkbox" checked={value.agents.includes(agent.id)} onChange={() => pick(agent.id)} />{face(agent.id, agent.name)}<span>{agent.name}</span><i>{ICONS.tick}</i></label>)}</div>
     {not.length ? <details className="oai-more"><summary>{not.length === 1 ? t('1 more agent cannot answer yet') : t`${not.length} more agents cannot answer yet`}{ICONS.down}</summary>{not.map(agent => <NotReady key={agent.id} agent={agent} />)}</details> : null}
     <h3>{t`What ${app} can do`}</h3>
-    <May task={value.task} label={t`What ${app} can do`} onChange={task => onChange({ ...value, task })} />
+    <May task={value.task} label={t`What ${app} can do`} onChange={task => onChange({ ...value, task })} /><NoTasks data={data} ids={value.agents} task={value.task} />
   </>;
 }
 

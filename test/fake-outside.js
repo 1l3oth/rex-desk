@@ -18,10 +18,24 @@ export const claude = (more = {}) => ({ id: CLAUDE, app: 'claude', name: 'Claude
 export const other = (more = {}) => ({ id: 'cn_bbbbbbbbbbbbbbbbbbbbbbbb', app: 'other', name: 'Mistral', back: 'https://chat.mistral.ai/connect', known: false, state: 'paused', why: 'unused', agents: agents.slice(0, 1), rights: { ask: true, task: false, project: null }, today: { questions: 0, tasks: 0, share: 0 }, lastAt: ago(50_000), log: [], ...more });
 export const taskAsk = (text = 'Make the settings page open faster. It takes about 2 seconds now.', more = {}) => question('task.start', { cn: GPT, name: 'ChatGPT' }, ['ChatGPT asks App Agent to do something.', text, 'App Agent works on its own version. Nothing changes in your project until you take it in.'], { yes: 'Yes, start', details: ['Left out of its version: .env'], ...more });
 
+// The task is done: what App Agent changed on its own version, as POST /api/outside/look answers it.
+const FAST = ["import { read } from './read.js';", '', 'export function open() {', "  const page = read('settings.html');", '  show(page);', '}'];
+export const work = (more = {}) => ({
+  number: 'T482915', agent: 'App Agent', task: 'Make the settings page open faster. It takes about 2 seconds now.', answer: '', asks: '', limit: false, notTaken: [], leftOut: ['.env', 'keys.json'],
+  files: [
+    { name: 'package.json', what: 'changed', runs: true, before: '{\n  "scripts": {\n    "start": "vite"\n  }\n}\n', after: '{\n  "scripts": {\n    "check:speed": "node scripts/speed.js",\n    "start": "vite"\n  }\n}\n' },
+    { name: 'scripts/speed.js', what: 'added', runs: true, before: null, after: `${Array.from({ length: 24 }, (_, at) => `console.log('step ${at + 1}');`).join('\n')}\n` },
+    { name: 'src/settings.js', what: 'changed', runs: false, before: `${FAST.join('\n')}\n`, after: `${FAST.with(4, '  show(page);\n  pictures(page);').join('\n')}\n` },
+    { name: 'src/old-settings.js', what: 'deleted', runs: false, before: 'one\ntwo\n', after: null },
+  ], ...more,
+});
+export const takeAsk = (more = {}) => question('task.take-in', { cn: GPT, name: 'ChatGPT' }, ['Take in what App Agent did for ChatGPT?', '4 files change. Can run or give orders: package.json, scripts/speed.js.', 'Taking it in means you trust this code. It runs the next time you or an agent starts the project.'],
+  { number: 'T482915', yes: 'Take it in', no: 'Throw it away', details: ['changed: package.json (can run or give orders)', 'added: scripts/speed.js (can run or give orders)', 'deleted: src/old-settings.js', 'changed: src/settings.js', 'Left out of its version: .env, keys.json'], ...more });
+
 export function fakeOutside() {
   const calls = [], side = {
     calls, told: { on: true, home: { id: HOME, name: 'Home PC', here: true }, waiting: [], mine: [], door: null, limit: { usd: 10, used: 3.1, questions: [7, 60], tasks: [1, 5], share: .31 },
-      agents: [{ id: 'main', name: 'Rex Agent', ready: true, answers: '' }, { id: 'a1', name: 'App Agent', ready: true, answers: '' }, { id: 'a2', name: 'Code Reviewer', ready: false, why: 'codex-sign-in', answers: '' }, { id: 'a3', name: 'Release Agent', ready: false, why: 'gemini', answers: '' }],
+      agents: [{ id: 'main', name: 'Rex Agent', ready: true, tasks: false, answers: '' }, { id: 'a1', name: 'App Agent', ready: true, tasks: true, answers: '' }, { id: 'a2', name: 'Code Reviewer', ready: false, why: 'codex-sign-in', answers: '' }, { id: 'a3', name: 'Release Agent', ready: false, why: 'gemini', answers: '' }],
       projects: [{ id: 'p1', name: 'Rex Notes' }], plan: { most: null } },
     // no: what the next "yes" answers instead of doing it.
     no: null, own: null, whole: new Map(),
@@ -31,7 +45,10 @@ export function fakeOutside() {
   };
   const ai = id => side.told.mine.find(item => item.id === id);
   const ask = (action, facts, then, name = 'ChatGPT') => { side.own = { ask: question(action, { cn: '', name }, facts), then }; return { ask: side.own.ask }; };
+  // What an agent did for another AI. side.look: what the page gets to see of it.
+  side.look = work();
   const act = {
+    'look': ({ number }) => (side.look?.number === number ? { look: side.look } : { why: 'failed' }),
     'pause': ({ id }) => { ai(id).state = 'paused'; ai(id).why = 'person'; },
     'off': ({ id }) => { side.told.mine = side.told.mine.filter(item => item.id !== id); if (side.told.door?.id === id) side.told.door = null; },
     'all-off': () => { side.told.on = false; },
@@ -47,7 +64,7 @@ export function fakeOutside() {
     'press': ({ id, once, choice }) => {
       const own = side.own?.ask.id === id ? side.own : null, item = own?.ask || side.told.waiting.find(each => each.id === id);
       if (!item || item.once !== once) return { refused: 'Answer this in Rex Desk on Home PC' };
-      if (choice === 'yes' && side.no) { const no = side.no; side.no = null; return no; }
+      if (choice === 'yes' && side.no) { const no = side.no; side.no = null; if (no.why === 'changed') side.told.waiting = side.told.waiting.map(each => (each === item ? { ...item, id: `${id.slice(0, -1)}x`, once: `${once}-again` } : each)); return no; }
       if (own) { side.own = null; if (choice === 'yes') own.then(); return; }
       side.told.waiting = side.told.waiting.filter(each => each.id !== id);
       if (item.action === 'connection.let-in') side.told.door = choice === 'yes' ? { ...side.told.door, state: 'code', code: '482 915', wrong: 0 } : null;
