@@ -190,7 +190,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/rexdesk-account.js`: Rex Desk account: sign-in, cloud key, billing
 - `src/feature-flags.js`: features the account server allows, kept for offline
-- `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds the half sign-in
+- `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds a sign-in, half or whole, also one from the browser, until a desk is open
 - `src/signing.js`: the account's own settings for signing in and the question "Is it you?" (`/api/signing/<name>`), for the page in the app window only
 - `src/accounts.js`: desks on this computer and their passwords, wrong tries, a new password, what is kept locked for the sign-in page
 - `src/mcp-signin.js`: OAuth sign-in to MCP servers

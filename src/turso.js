@@ -669,7 +669,7 @@ export async function findCloudWorkspace({ url, authToken, name }, clientFactory
     const result = await client.execute({ sql: 'SELECT workspace,name,kdf,sealed_key FROM rex_workspaces WHERE lower(name)=lower(?)', args: [String(name || '').trim()] })
       .catch(error => { if (/no such table/i.test(error.message)) return { rows: [] }; throw new Error(hide(error.message)); });
     const row = result.rows[0];
-    if (!row) throw new Error('No desk with that name is in this backup. On your first computer, sign in and turn on Cloud backup.');
+    if (!row) throw Object.assign(new Error('No desk with that name is in this backup. On your first computer, sign in and turn on Cloud backup.'), { code: 'no_desk' });
     return { id: row.workspace, name: row.name, sealed: { kdf: JSON.parse(row.kdf), sealedKey: row.sealed_key } };
   } finally { client.close(); }
 }
