@@ -128,7 +128,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { DoorCalls, accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { DoorCalls, accountSignIn, accountDatabase, unreached, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { AccountDoor, DOOR_CALLS, refusal, strange } from './account-door.js';
 import { READING, saidNo, Signing, SIGNING_CALLS } from './signing.js';
 import { DOOR_PROOF, JOIN_CALLS, JoinCalls } from './join-calls.js';
@@ -386,13 +386,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.onSigning = () => void signing.lookNow();
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
     if (store.cloud) joins.attach(store.cloud);
-    session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
+    const opened = session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
     if (accounts) {
       accounts.touch(entry.id); accounts.know(entry.id, { name: store.cloud.account?.saved?.user?.name });
-      if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { session.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
+      if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { opened.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
+      if (session !== opened) return opened;
       // Runs after the workspace opens so Rex Desk shows at once and the window's watchdog does not restart a server that is only syncing.
-      const opened = session, sync = async () => {
-        const status = await store.cloud.open();
+      const sync = async () => {
+        const status = await store.cloud.open(); if (session !== opened) return;
         if (status.state === 'connected' && !store.fresh) opened.cloud = await store.cloud.pullLatest({ live: new Set(desk.live?.keys?.() || []) }).catch(error => ({ pulled: false, reason: error.message }));
         else if (store.cloud.enabled) opened.cloud = { pulled: false, reason: status.error || 'Cloud backup is offline; working from this computer’s copy.' };
         else opened.cloud = { pulled: false, reason: 'No cloud backup.' };
@@ -402,7 +403,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (store.fresh && !store.cloud.waiting) { if (bootStage) bootStage = 'Bringing your desk back from your cloud backup'; await sync(); }
       else { opened.cloud = { pulled: false, syncing: true }; void sync().catch(error => { opened.cloud = { pulled: false, reason: error.message }; }); }
     } else void store.cloud.open();
-    surveyCheck(); return session;
+    surveyCheck(); return opened;
   }
   let listenPort = 0, remoteAt = '', remoteOpen = () => {}; const remoteServers = [];
   function startDesk(desk, store) {
@@ -483,19 +484,21 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // The key opens only that run's shared files, nothing else.
   const artifactKey = runId => createHmac('sha256', windowKey()).update(`artifacts:${runId}`).digest('base64url').slice(0, 32);
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
+  // A cloud copy that cannot be asked is no reason to offer a new desk.
   async function workspaceFor(email, database) {
     if (!accounts || !email) return 'new';
     if (accounts.byEmail(email.toLowerCase())) return 'here';
     // What the account says counts, also when the copy looks open: somebody may have put an old one there.
     if (database?.locked) return 'locked';
-    if (database) { try { await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: email }, cloudClientFactory); return 'backup'; } catch {} }
+    if (database) { try { await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: email }, cloudClientFactory); return 'backup'; } catch (error) { if (error.code !== 'no_desk') throw unreached('CLOUD_COPY'); } }
     return accounts.workspaces.some(item => !item.email) ? 'claim' : 'new';
   }
   // Signing in must not make a cloud database by itself: ask only when the account already has one.
   async function foundAccount(signedIn) {
-    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status >= 500) throw strange(); return null; }) : null;
+    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status !== 401) throw strange(); return null; }) : null;
     if (me && !me.user) throw strange();
-    const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
+    // The service gives one key every few seconds: asked too soon is no wrong try of the person.
+    const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions).catch(error => { throw error.status === 429 ? unreached('SLOW_DOWN') : error; }) : null;
     return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
   const accountView = ({ session: { user }, workspace, database } = accountFound) => ({ email: user?.email || '', name: user?.name || '', image: user?.image || '', workspace, copy: Boolean(database) });
@@ -577,11 +580,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const input = await body(request);
     const describe = () => ({ id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud });
     const activate = async ({ entry, vaultKey }) => {
-      if (session?.id === entry.id) {
-        session.cookie = randomBytes(32).toString('base64url');
-        if (input.staySignedIn && !session.staySignedIn) session.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
-      } else { await closeSession(); await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
+      if (session?.id !== entry.id) { await closeSession(); return openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
+      const here = session; here.cookie = randomBytes(32).toString('base64url');
+      if (input.staySignedIn && !here.staySignedIn) here.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
+      return here;
     };
+    // Opening can take minutes on a slow line. A desk that another window opened meanwhile is left alone, and this window is not let into it.
+    const replaced = here => session?.id !== here.id && (json(response, 409, { error: 'Another desk was opened in the meantime. Sign in again.', code: 'signed_out' }), true);
     const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); const waits = waiting(); return json(response, 200, waits ? { current: null, waiting: waits, who: whose() } : { current: describe() }); };
     const slow = async error => { await new Promise(resolve => setTimeout(resolve, 700)); throw error; };
     // Only when the account service cannot be reached does an existing workspace open with its passphrase alone.
@@ -624,12 +629,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (gated && accountFound) input.email = accountFound.session.user?.email || '';
     const known = gated && !accountFound && url.pathname === '/api/auth/login' && accounts.byEmail(typed);
     if (gated && !accountFound && !known) throw new Error('Sign in with Rex Desk first.');
+    // Whose sign-in the desk gets is settled here: another one may be found while the password is checked.
+    const mine = accountFound;
     const refused = error => { if (!error.code) throw error; return json(response, error.status || 400, { error: error.message, code: error.code, ...(error.left === undefined ? {} : { left: error.left }), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) }); };
     // Kept on disk, locked with the workspace, so an update restart does not lose it.
     const linked = () => {
       accountPending?.cancel(); accountPending = null;
       const cleared = error => console.error(`The finished sign-in could not be cleared: ${error.message}`);
       if (!requireAccount) return;
+      accountFound = mine;
       if (!accountFound) { void accountDoor.aside().catch(cleared); return; }
       const { session: account } = accountFound; session.account = account; accountFound = null;
       accounts.know(session.id, { name: account.user?.name, way: account.way });
@@ -638,19 +646,23 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       void accountDoor.opened().catch(cleared);
       surveyCheck();
     };
-    if (url.pathname === '/api/auth/create') { const { lockFirst = false, aside = false } = accountFound || {}; await activate(accounts.create(input.email, input.passphrase, { aside: aside || input.aside === true })); if (lockFirst) { session.store.put('meta', 'lock-first', { at: new Date().toISOString() }); lockCalls.knows(session.id); } linked(); joinAccount(); return respond(); }
+    if (url.pathname === '/api/auth/create') {
+      const { lockFirst = false, aside = false } = mine || {}, here = await activate(accounts.create(input.email, input.passphrase, { aside: aside || input.aside === true })); if (replaced(here)) return;
+      if (lockFirst) { here.store.put('meta', 'lock-first', { at: new Date().toISOString() }); lockCalls.knows(here.id); }
+      linked(); joinAccount(); return respond();
+    }
     if (joinCall) {
-      const { got } = joins; if (!got) return json(response, 409, { error: 'Your sign-in ended. Sign in again.', code: 'signed_out' });
-      const { session: account } = accountFound, { desk: id, deskKey, copyKey, recovery, url: place, authToken, expiresAt, no } = got;
-      await activate(accounts.create(account.user?.email, input.passphrase, { id, key: deskKey, first: directory => arriveLocked(directory, { workspace: id, deskKey, url: place, authToken, copyKey, recovery }) }));
-      const { cloud: copy } = session.store; copy.notePlace({ url: place, authToken, expiresAt, from: place, no, key: copyKey.toString('base64url'), recovery, resend: false }); copy.account.save(account, { url: place, expiresAt });
+      const { got } = joins; if (!got || !mine) return json(response, 409, { error: 'Your sign-in ended. Sign in again.', code: 'signed_out' });
+      const { session: account } = mine, { desk: id, deskKey, copyKey, recovery, url: place, authToken, expiresAt, no } = got;
+      const here = await activate(accounts.create(account.user?.email, input.passphrase, { id, key: deskKey, first: directory => arriveLocked(directory, { workspace: id, deskKey, url: place, authToken, copyKey, recovery }) })); if (replaced(here)) return;
+      const { cloud: copy } = here.store; copy.notePlace({ url: place, authToken, expiresAt, from: place, no, key: copyKey.toString('base64url'), recovery, resend: false }); copy.account.save(account, { url: place, expiresAt });
       joins.drop(); linked(); return respond();
     }
     if (url.pathname === '/api/auth/login') {
       let opened; try { opened = await accounts.signIn(input.email, input.passphrase, { claimId: input.claimId }).catch(slow); } catch (error) { return refused(error); }
       // The password alone opens a desk whose own account sign-in still stands: one ended from another device keeps it closed.
       if (known && !await stillSignedIn(keptToken(accounts.directory(opened.entry), text => openText(opened.vaultKey, text)), accountOptions)) return refused(Object.assign(new Error('Your sign-in ended. Sign in again.'), { status: 401, code: 'signed_out' }));
-      await activate(opened); linked(); joinAccount(); return respond();
+      if (replaced(await activate(opened))) return; linked(); joinAccount(); return respond();
     }
     if (url.pathname === '/api/auth/passphrase') {
       if (!signedIn(request)) return json(response, 401, { error: 'Not signed in.' });
@@ -695,7 +707,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (!input.keepHalf || (brought && accountDoor.whole?.token === brought)) await accountDoor.leave();
       return json(response, 200, { ok: true });
     }
-    if (url.pathname === '/api/auth/cloud' && input.account) { if (!accountFound?.database) throw new Error('Sign in with Rex Desk first.'); input.url = accountFound.database.url; input.authToken = accountFound.database.authToken; }
+    if (url.pathname === '/api/auth/cloud' && input.account) { if (!mine?.database) throw new Error('Sign in with Rex Desk first.'); input.url = mine.database.url; input.authToken = mine.database.authToken; }
     if (url.pathname === '/api/auth/cloud' && !input.account) ownDatabaseOnly();
     if (url.pathname === '/api/auth/cloud' && input.turso) { if (!tursoFound) throw new Error('Sign in with Turso first.'); input.url = tursoFound.url; input.authToken = tursoFound.authToken; }
     if (url.pathname === '/api/auth/cloud') {
@@ -706,12 +718,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         else opened = accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed, first: bringLater });
       }
       catch (error) { return await slow(error).catch(refused); }
-      await activate(opened);
+      const here = await activate(opened); if (replaced(here)) return;
       // Kept before connecting, so the restore knows the files are in the account's private folder.
-      if (input.account && !session.store.cloud.enabled) session.store.cloud.account.save(accountFound.session, accountFound.database);
-      if (!session.store.cloud.enabled) { await session.store.cloud.connect({ url: input.url, authToken: input.authToken }); session.cloud = { pulled: !session.store.fresh, restored: true }; }
+      if (input.account && !here.store.cloud.enabled) here.store.cloud.account.save(mine.session, mine.database);
+      if (!here.store.cloud.enabled) {
+        await here.store.cloud.connect({ url: input.url, authToken: input.authToken }).catch(error => { if (session?.id === here.id) throw error; }); if (replaced(here)) return;
+        here.cloud = { pulled: !here.store.fresh, restored: true };
+      }
       if (input.turso) tursoFound = null;
-      if (input.account) { session.store.cloud.account.save(accountFound.session, accountFound.database); if (!requireAccount) accountFound = null; }
+      if (input.account) { session.store.cloud.account.save(mine.session, mine.database); if (!requireAccount) accountFound = null; }
       linked();
       return respond();
     }
