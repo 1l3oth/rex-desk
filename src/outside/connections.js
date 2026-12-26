@@ -157,6 +157,8 @@ export class Outside {
     if (!connection || connection.state === 'off') return fail('failed');
     try { await this.server('/v1/ai/more', { cn: connection.id, agents: agents.map(id => this.agentName(id)).filter(Boolean), rights: { ask: rights.ask !== false, task: rights.task === true } }); }
     catch (error) { return this.refused(error, pressed); }
+    // Off while the server was asked: nothing more is kept or copied for it.
+    if (this.get(connection.id).state === 'off') return fail('failed');
     this.save(connection, { agents, rights: { ask: rights.ask !== false, task: rights.task === true, project: rights.project || null } });
     if (rights.project) this.readProject(rights.project);
     return { ok: true };

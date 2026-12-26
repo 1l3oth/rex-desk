@@ -266,3 +266,18 @@ test('a waiting question, which belongs to no chat, holds back no finished work'
   await ask();
   assert.equal(desk.reports.outcome(task, desk.reports.asksByRun()), 'done');
 });
+
+test('Off while more rights are being given: nothing more is kept or copied', async t => {
+  const question = new Question(null), d = outsideDesk(t, { question }); question.desk = d.desk; const { page, server, store, outside } = d;
+  const { ask } = await page('open', { app: 'claude', agents: ['app'], rights: { ask: true } }), cn = ask.from.cn;
+  await page('press', { id: ask.id, once: ask.once, choice: 'yes' }); await server.signIn(cn);
+  const letIn = await until(() => question.waiting(WINDOW).find(item => item.action === 'connection.let-in'));
+  await page('press', { id: letIn.id, once: letIn.once, choice: 'yes' }); await server.call(cn, 'finish_connecting', { code: outside.showCode(cn) });
+  const more = (await page('more', { id: cn, agents: ['app', 'rel'], rights: { ask: true, task: true } })).ask, copied = [];
+  outside.readProject = id => copied.push(id);
+  const fetch = server.fetch;
+  d.desk.net.fetcher = async (url, options) => { const reply = await fetch(url, options); if (String(url).endsWith('/v1/ai/more')) await page('off', { id: cn }); return reply; };
+  await page('press', { id: more.id, once: more.once, choice: 'yes' });
+  assert.equal(outside.get(cn).state, 'off'); assert.equal(outside.get(cn).rights.task, false); assert.deepEqual(copied, []);
+  assert.ok(store.get('interaction', more.id).state !== 'pending');
+});
