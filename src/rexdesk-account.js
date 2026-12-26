@@ -112,7 +112,9 @@ class CopyCalls {
   async removeCopy() { await this.ask('DELETE', '/v1/sync/database'); }
 }
 export class DoorCalls extends CopyCalls {
-  constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}) { super(); Object.assign(this, { token, fetcher, base }); }
+  // found: the key that came with the sign-in, and when. For some seconds after it the account gives no other one.
+  constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}, found = null) { super(); Object.assign(this, { token, fetcher, base, found }); }
+  async key() { return this.found && Date.now() - this.found.at < PAUSE ? this.found : super.key(); }
   ask(method, pathname, body, options = {}) { return callAccountApi(this.fetcher, this.base, method, pathname, { token: this.token, body, ...options }); }
 }
 

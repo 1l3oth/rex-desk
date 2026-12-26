@@ -24,7 +24,7 @@ export async function newComputer(t, { locked = true, name = 'Laptop', after = c
     if (/\/v1\/(sync|signing)/.test(route) && !there()) return reply(401, { error: { code: 'signed_out', message: 'signed out' } });
     const fresh = () => server.sessions.get((options.headers?.authorization || '').replace(/^Bearer /, '')), no = (status, code, more = {}) => reply(status, { error: { code, message: `server says ${code}`, ...more } });
     const lock = async work => { mine.fresh = Boolean(fresh()?.fresh); try { return answer(await work() || { ok: true }); } catch (error) { return no(error.status || 409, error.code, { ...error, ...(error.ways ? { by: ['email'] } : {}) }); } };
-    if (route === 'DELETE /v1/sync/database') { const first = account.row.locked ? askFirst(person, fresh(), no) : null; if (first) return first; account.remove(); return answer({ deleted: true }); }
+    if (route === 'DELETE /v1/sync/database') { const first = account.row.locked ? askFirst(person, fresh(), no) : null; if (first) return first; account.remove(); await account.points.removed?.(); return answer({ deleted: true }); }
     if (route === 'POST /v1/sync/lock') return lock(() => calls.lockStart(body)); if (route === 'POST /v1/sync/locked') return lock(() => calls.lockDone(body)); if (route === 'DELETE /v1/sync/lock') return lock(() => calls.lockUndo(body.id));
     if (route === 'POST /v1/sync/database') return answer({ ...await calls.key(), expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), database: 'x', created: false });
     if (route === 'GET /v1/sync/place') return answer(await calls.place());

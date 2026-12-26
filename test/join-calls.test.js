@@ -25,6 +25,12 @@ test('with a yes at home: the number on both, a password for this computer, and 
   assert.deepEqual(at.account.copy.prepare("SELECT count(*) AS n FROM rex_records WHERE typeof(value)<>'blob'").all()[0].n, 0, 'nothing open goes up'); assert.equal((await at.page('/api/state')).status, 200);
 });
 
+test('the key that came with the sign-in is used for the first look, and later ones are asked for', async t => {
+  const at = await newComputer(t), asked = () => at.said.filter(route => route === 'POST /v1/sync/database').length; await at.signIn(); assert.equal(asked(), 1);
+  const look = await at.join('look'); assert.deepEqual([look.step, look.offline, asked()], ['ask', undefined, 1]); await at.join('leave');
+  const { now } = Date; Date.now = () => now() + 6000; t.after(() => { Date.now = now; }); assert.equal((await at.join('look')).step, 'ask'); assert.equal(asked(), 2);
+});
+
 test('with the recovery key: a mistake while typing, another key, the right one', async t => {
   const at = await newComputer(t); await at.signIn(); assert.deepEqual(await at.join('key', { key: 'RX7K' }), { why: 'typing' });
   const other = await newComputer(t); assert.deepEqual(await at.join('key', { key: other.key }), { why: 'wrong' }); assert.deepEqual(await at.join('key', { key: at.key }), { step: 'in' });
@@ -70,6 +76,31 @@ test('no computer and no key: the locked copy goes only after "Is it you?", and 
   assert.equal((await at.page('/api/state')).body.lockFirst, undefined); await until(() => store.cloud.lock === 1 && !store.cloud.shut, 'the new copy is locked'); assert.equal(account.row.locked, true);
   // Home PC still has the old desk, and nothing of it goes up or away.
   account.later(200000); await at.home.tick(); assert.equal(at.home.store.get('task', 'local:1').title, `Task 1 ${MARKER}`); assert.equal(account.copy.prepare('SELECT count(*) AS n FROM rex_records WHERE workspace=?').get(WORKSPACE).n, 0);
+});
+
+test('somebody else signs in while the locked copy is being deleted: that sign-in is left alone, whenever it comes', async t => {
+  for (const point of ['place', 'removed', 'closed', 'opened']) {
+    const at = await newComputer(t), { account } = at, old = account.row.url, stranger = client(at.app); at.server.person('tom@example.com'); await at.signIn();
+    const other = async () => {
+      delete account.points.place; delete account.points.removed; assert.equal((await stranger('/api/auth/door/code', { method: 'POST', data: { email: 'tom@example.com', otp: MAIL_CODE } })).body.email, 'tom@example.com');
+      if (point === 'opened') assert.ok((await stranger('/api/auth/create', { method: 'POST', data: { email: 'tom@example.com', passphrase: OWN } })).body.current);
+    };
+    if (['closed', 'opened'].includes(point)) {
+      // The desk came with the recovery key, and then its copy got another key: it never arrived.
+      await at.join('key', { key: at.key }); at.who.hook = (when, [sql]) => { if (/FROM rex_(events|chat)/.test(sql)) throw new Error('fetch failed'); }; await at.join('open', { passphrase: OWN }); const { cloud } = at.app.store, { close } = cloud;
+      Object.defineProperty(cloud, 'waiting', { value: { is: 'key', line: 'x', why: 'x' } }); if (point === 'closed') cloud.close = async () => { await other(); return close.call(cloud); }; else account.points.place = other;
+    } else account.points[point] = other;
+    const refused = await at.post('join/empty'); assert.deepEqual([refused.status, refused.body.code], [409, 'signed_out'], point); const { account: found, current } = (await stranger('/api/auth')).body; assert.deepEqual([found?.email, found?.workspace, current?.email], point === 'opened' ? [undefined, undefined, 'tom@example.com'] : ['tom@example.com', 'new', undefined], point);
+    assert.equal(account.dbs.has(old), ['place', 'opened'].includes(point), 'before it is deleted, nothing goes');
+  }
+});
+
+test('a cloud copy that cannot be asked may hold another desk: this one does not go up into it', async t => {
+  const at = await newComputer(t, { locked: false }), { account, who, server } = at, tom = server.person('tom@example.com'); tom.sync = false; account.copy.prepare('UPDATE rex_workspaces SET name=?').run('tom@example.com');
+  await at.post('door/code', { email: 'tom@example.com', otp: MAIL_CODE }); who.hook = (when, [sql]) => { if (/FROM rex_workspaces WHERE lower/.test(sql)) throw new Error('SERVER_ERROR: Server returned HTTP status 500'); };
+  assert.ok((await at.post('create', { email: 'tom@example.com', passphrase: OWN })).body.current); const { store } = at.app, note = () => store.get('meta', 'account-join'); await until(note, 'it has looked'); assert.equal(note().state, 'failed'); assert.doesNotMatch(note().error, /SERVER_ERROR/); assert.equal(store.cloud.enabled, false);
+  assert.equal(account.copy.prepare('SELECT count(*) AS n FROM rex_records WHERE workspace=?').get(store.cloud.workspace).n, 0);
+  who.hook = null; at.app.lockCalls.reconnect(); await until(() => note().state !== 'failed', 'it has looked again'); assert.equal(note().state, 'other-desk'); assert.equal(store.cloud.enabled, false);
 });
 
 test('the new desk was made while the cloud was away: the set-up finds its copy later, and the lock still comes first', async t => {

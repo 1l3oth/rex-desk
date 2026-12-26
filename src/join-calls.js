@@ -13,7 +13,7 @@ export class JoinCalls {
   // Who comes in: a new computer, or one of this desk that only lacks the key of its cloud copy.
   get comer() {
     const found = this.foundOf(), cloud = this.sessionOf()?.store.cloud;
-    if (found) return { id: `new ${found.session.token}`, make: () => new JoinAsk({ account: new DoorCalls(found.session.token, this.options), clientFor: ({ url, authToken }) => this.clientFactory({ url, authToken }), tries: this.tries }) };
+    if (found) return { id: `new ${found.session.token}`, make: () => new JoinAsk({ account: new DoorCalls(found.session.token, this.options, found.database), clientFor: ({ url, authToken }) => this.clientFactory({ url, authToken }), tries: this.tries }) };
     return cloud?.keyless ? { id: `desk ${cloud.workspace}`, cloud, make: () => new JoinAsk({ account: cloud.account, clientFor: at => cloud.clientFor(at), desk: cloud.workspace, deskKey: cloud.store.key, tries: this.tries }) } : null;
   }
   drop() { const { join } = this; this.join = null; this.who = ''; void join?.stop(); }

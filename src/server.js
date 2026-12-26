@@ -499,11 +499,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status !== 401) throw strange(); return null; }) : null;
     if (me && !me.user) throw strange();
     // The service gives one key every few seconds: asked too soon is no wrong try of the person.
-    const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions).catch(error => { throw error.status === 429 ? unreached('SLOW_DOWN') : error; }) : null;
+    const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions).then(made => ({ ...made, at: Date.now() }), error => { throw error.status === 429 ? unreached('SLOW_DOWN') : error; }) : null;
     return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
   const accountView = ({ session: { user }, workspace, database } = accountFound) => ({ email: user?.email || '', name: user?.name || '', image: user?.image || '', workspace, copy: Boolean(database) });
-  // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
+  // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices. One that cannot be asked may hold one.
   let joiningFor = null;
   const joinAccount = () => {
     const opened = session, store = opened?.store, signedIn = opened?.account || store?.cloud?.account?.saved;
@@ -515,7 +515,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       try {
         const database = await accountDatabase(signedIn.token, accountOptions);
         if (session !== opened) return;
-        const found = await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: signedIn.user?.email || opened.email || '' }, cloudClientFactory).catch(() => null);
+        const found = await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: signedIn.user?.email || opened.email || '' }, cloudClientFactory).catch(error => { if (error.code === 'no_desk') return null; throw unreached('CLOUD_COPY'); });
         if (session !== opened) return;
         if ((found || database.locked) && found?.id !== store.cloud.workspace) { note({ state: 'other-desk', at: new Date().toISOString() }); return; }
         if (store.cloud.enabled) return;
@@ -611,13 +611,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (accountFound?.workspace !== 'locked' && !signedIn(request)) return json(response, 401, { error: 'Your sign-in ended. Sign in again.', code: 'signed_out' });
       if (erases) {
         try {
-          const account = starter(); if (!account?.token) throw Object.assign(new Error('Your sign-in ended. Sign in again.'), { code: 'signed_out', status: 409 });
+          const account = starter(), ended = () => Object.assign(new Error('Your sign-in ended. Sign in again.'), { code: 'signed_out', status: 409 }); if (!account?.token) throw ended();
           if (joinCall !== 'empty') return json(response, 200, await doorSigning.run(joinCall, input));
+          // Another window may sign somebody else in while this one waits: that sign-in and its desk are left alone.
+          const door = accountFound?.session.token, open = session, mine = () => { if (accountFound?.session.token !== door || session !== open) throw ended(); };
           // A copy that is not locked any more can be opened, so it stays.
-          const calls = new DoorCalls(account.token, accountOptions), there = await calls.place(); if (there.url && !there.locked) return json(response, 200, { step: 'open' });
-          await calls.removeCopy(); joins.drop();
+          const calls = new DoorCalls(account.token, accountOptions), there = await calls.place(); mine(); if (there.url && !there.locked) return json(response, 200, { step: 'open' });
+          await calls.removeCopy(); mine(); joins.drop();
           // A desk that never arrived opens no more. It is put aside, so the new one takes its place.
-          const aside = !accountFound; if (aside) await closeSession({ forget: true });
+          const aside = !door; if (aside) { await closeSession({ forget: true }); if (accountFound || session) throw ended(); }
           accountFound = { session: account, database: null, workspace: 'new', lockFirst: true, aside }; return json(response, 200, accountView());
         } catch (error) { const told = saidNo(error); return json(response, told.status, told.body); }
       }
