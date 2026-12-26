@@ -97,6 +97,8 @@ export type Snapshot = Omit<BaseSnapshot, 'tasks' | 'interactions' | 'specialist
   netWaiting?: NetWaiting[];
   /** What the person's other AIs, or a chat that read outside words, wait for (lib/outside.ts adds it). */
   outside?: OutsideAsk[];
+  /** The person's other computers. outsideWaiting: a question waits there that only that computer can take an answer for. */
+  devices?: { peers?: { id: string; name: string; online?: boolean; outsideWaiting?: boolean }[] };
   /** Our agents that other people can reach now. */
   netOnline?: string[];
 };

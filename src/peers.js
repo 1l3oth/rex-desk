@@ -107,8 +107,8 @@ export class Peers {
   status(port) {
     const settings = this.settings();
     return { self: { ...this.self, named: Boolean(settings.name), addresses: port ? this.addresses(port) : [] }, remote: Boolean(settings.remote), https: this.https.view(), key: this.key(), tailscale: tailscaleAddresses().length > 0,
-      peers: [...settings.peers.map(peer => ({ id: peer.id, name: peer.name, url: peer.url, online: this.online(peer.id), via: this.direct(peer.id) ? 'tailscale' : this.seen(peer.id) ? 'turso' : '', lastSeen: this.live.get(peer.id)?.at ? new Date(this.live.get(peer.id).at).toISOString() : peer.lastSeen || '', error: peer.error || '' })),
-        ...[...(this.cloudSeen || new Map()).values()].filter(row => !settings.peers.some(peer => peer.id === row.node)).map(row => ({ id: row.node, name: row.name, url: 'through Turso', online: this.seen(row.node), via: 'turso', lastSeen: new Date(this.lastHeard(row.node) || row.at).toISOString(), error: '' }))],
+      peers: [...settings.peers.map(peer => ({ id: peer.id, name: peer.name, url: peer.url, online: this.online(peer.id), via: this.direct(peer.id) ? 'tailscale' : this.seen(peer.id) ? 'turso' : '', lastSeen: this.live.get(peer.id)?.at ? new Date(this.live.get(peer.id).at).toISOString() : peer.lastSeen || '', error: peer.error || '', ...this.waitsAt(peer.id) })),
+        ...[...(this.cloudSeen || new Map()).values()].filter(row => !settings.peers.some(peer => peer.id === row.node)).map(row => ({ id: row.node, name: row.name, url: 'through Turso', online: this.seen(row.node), via: 'turso', lastSeen: new Date(this.lastHeard(row.node) || row.at).toISOString(), error: '', ...this.waitsAt(row.node) }))],
       join: this.store.get('meta', 'account-join') || null };
   }
 
@@ -538,6 +538,7 @@ export class Peers {
   }
   // All another computer learns of a question here: that one waits.
   waitingMark() { return this.desk.question?.someoneWaits() ? { outsideWaiting: 1 } : {}; }
+  waitsAt(nodeId) { const row = this.direct(nodeId) ? this.live.get(nodeId) : this.seen(nodeId) ? this.cloudSeen?.get(nodeId) : null; return row?.agents?.outsideWaiting ? { outsideWaiting: true } : {}; }
   async presence({ write = true, read = true } = {}) {
     if (!this.store.cloud?.ready) return;
     try {

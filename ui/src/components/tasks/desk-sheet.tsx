@@ -7,7 +7,7 @@ import { phone } from '../../lib/keyboard';
 import { openProfile } from '../../features/agents/store';
 
 // What the page gives the question in front: how to send its answer, how to let it wait, and how many wait.
-export type Send = { from?: HTMLElement | null; send: () => Promise<boolean>; restore?: () => void; now?: boolean; next?: string; /** The question it answers, when that is more than the one in front. */ about?: string; /** The answer in a few words. */ said?: string };
+export type Send = { from?: HTMLElement | null; send: () => Promise<boolean>; restore?: () => void; now?: boolean; next?: string; /** The question it answers, when that is more than the one in front. */ about?: string; /** The answer in a few words. */ said?: string; /** It is told to nobody: the line with Undo does not say "sent to". */ kept?: boolean };
 // A way out right under a warning.
 export type Way = { label: string; go: () => void };
 // warn: a line right above the answers, never on top of them. With a way out it stays until the question or what is in the box changes.

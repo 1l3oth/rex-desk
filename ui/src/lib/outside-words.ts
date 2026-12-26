@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { nameList, t } from './i18n';
 import type { Answer, OutsideAsk } from './outside';
 
 // The server's own lines are English. Each is found by its shape and said in the chosen language; what no shape fits stays as it came.
@@ -25,6 +25,13 @@ const LINES: [RegExp, (...parts: string[]) => string][] = [
   [/^Let it in only if you just signed in there yourself\.$/, () => t('Let it in only if you just signed in there yourself.')],
   [/^(.+) works on its own version\. Nothing changes in your project until you take it in\.$/, agent => t`${agent} works on its own version. Nothing changes in your project until you take it in.`],
   [/^Rex Desk held it: it may hold a secret, a key, a path on this computer or a link\.$/, () => t('Rex Desk held it: it may hold a secret, a key, a path on this computer or a link.')],
+  [/^It is sent only if you say so\.$/, () => t('It is sent only if you say so.')],
+  [/^Taking it in means you trust this code\. It runs the next time you or an agent starts the project\.$/, () => t('Taking it in means you trust this code. It runs the next time you or an agent starts the project.')],
+  [/^Nothing was changed\.$/, () => t('Nothing was changed.')],
+  [/^It stopped at its limit: the work may be half done\.$/, () => t('It stopped at its limit: the work may be half done.')],
+  [/^Never taken in: (.+)$/, names => t`Never taken in: ${names}`],
+  [/^Left out of its version: (.+)$/, names => t`Left out, not touched: ${names}`],
+  [/^It is too long to show all of it: the middle is left out\.$/, () => t('It is too long to show all of it: the middle is left out.')],
   [/^Its chat has read words from (.+)\.$/, who => t`Its chat has read words from ${who}.`],
   [/^Say yes only if this is what you want\.$/, () => t('Say yes only if this is what you want.')],
   [/^It is off until you allow it\.$/, () => t('It is off until you allow it.')],
@@ -43,8 +50,11 @@ const MARKED: Record<string, () => string> = {
 };
 const FOUND: Record<string, () => string> = { hidden: () => t('Hidden characters'), secret: () => t('A secret of yours'), key: () => t('Something like a key'), path: () => t('A path on this computer'), embed: () => t('A picture or page from the web'), link: () => t('A link') };
 
-/** One question in words. said: the words of somebody else, always shown in quotes and never changed. */
-export type AskWords = { title: string; said: string; lines: string[]; details: string[]; yes: string; no: string; yesNote: string; noNote: string };
+// What to look at again: just the kind, or in a sentence of its own.
+const foundIn = (line: string) => FOUND[/^Look again: it may hold an? (\w+)\.$/.exec(line)?.[1] || line]?.();
+
+/** One question in words. said: the words of somebody else, always shown in quotes and never changed. again: what to look at before a yes. work: the agent changed files. by: whose words they are, when they are not the other AI's. */
+export type AskWords = { title: string; said: string; lines: string[]; details: string[]; yes: string; no: string; yesNote: string; noNote: string; again?: string[]; links?: string[]; work?: boolean; by?: string };
 export function askWords(ask: OutsideAsk): AskWords {
   const facts = ask.facts || [], who = ask.from?.name || t('Another AI'), rest = ask.details || [];
   // By its place in the question, never by what it says: somebody else's words must not pass for ours.
@@ -55,7 +65,13 @@ export function askWords(ask: OutsideAsk): AskWords {
     const agent = / asks (.+) to do something\.$/.exec(facts[0])?.[1] || t('Your agent');
     return { ...plain, title: t`${who} has a task for ${agent}`, said: facts[1] || '', lines: own(2), yes: t('Yes, start'), yesNote: t('You look at the result before it goes in'), noNote: t`Nothing starts. ${who} is told.` };
   }
-  if (ask.action === 'answer.send') return { ...plain, title: t`Send this answer to ${who}?`, said: facts[1] || '', lines: own(2), details: rest.map(what => FOUND[what]?.() || what), yes: t('Yes, send it'), yesNote: t('All of it leaves this computer'), noNote: t('Nothing is sent') };
+  if (ask.action === 'task.take-in') {
+    const did = /^Take in what (.+) did for .+\?$/.exec(facts[0])?.[1], count = /^(\d+) files? changes?\./.exec(facts[1] || '')?.[1];
+    if (did) return { ...plain, title: t`Take in what ${did} did for ${who}?`, lines: [...(count ? [count === '1' ? t('1 file changes.') : t`${count} files change.`] : []), ...own(2)], details: rest.map(lineWords), yes: t('Take it in'), no: t('Throw it away'), yesNote: t('It goes into your project'), noNote: t('Your project stays as it is'), work: true };
+    const agent = /^(.+) asks you about the task of .+\.$/.exec(facts[0])?.[1] || t('Your agent');
+    return { ...plain, title: t`${agent} has a question about the task of ${who}`, said: facts[1] || '', lines: [...own(2), t`To go on, let ${who} hand in the task again with your answer in it.`], details: rest.map(lineWords), yes: t('I have seen it'), yesNote: t('The task ends here') };
+  }
+  if (ask.action === 'answer.send') return { ...plain, title: t`Send this answer to ${who}?`, said: facts[1] || '', by: /^Send this answer of (.+) to .+\?$/.exec(facts[0])?.[1] || t('Your agent'), lines: own(2), details: [], again: rest.map(foundIn).filter(Boolean) as string[], links: rest.filter(line => /^https?:/i.test(line)), yes: t('Yes, send it'), yesNote: t('All of it leaves this computer'), noNote: t('Nothing is sent') };
   if (ask.action === 'connection.let-in') return { ...plain, title: t`${who} wants to come in`, lines: own(1), yes: t('Let it in'), yesNote: t('Then you get a code to type there'), noNote: t('Nobody comes in') };
   if (ask.action === 'tool.allow') return { ...plain, title: t`${who} changed something`, lines: own(1), yes: t('Allow it'), no: t('Keep it off'), yesNote: t('Your agents can use it again'), noNote: t('Your agents go on without it') };
   if (ask.action === 'tool.skip') return { ...plain, title: t`Other people can write in ${who}. Skip the question anyway?`, lines: own(2), yes: t`Skip for ${who}`, no: t('Keep asking'), yesNote: t('They no longer ask after reading there'), noNote: t('They ask before they send or change something') };
@@ -75,6 +91,7 @@ export function noWords(answer: Answer) {
     const at = /^(Answer this in Rex Desk|Sign in) on (.+)$/.exec(answer.refused);
     return !at ? (answer.refused === 'Open the whole text first' ? t('Open the whole text first') : answer.refused) : at[1] === 'Sign in' ? t`Sign in on ${at[2]}` : t`Answer this in Rex Desk on ${at[2]}`;
   }
+  if (answer.why === 'changed') { const files = answer.files || []; return t`Nothing went in, because these changed in your project meanwhile: ${files.length > 3 ? t`${files.slice(0, 3).join(', ')} and ${files.length - 3} more` : nameList(files)}.`; }
   if (answer.why === 'no_line') return t('Rex Desk could not reach our server, so nothing was opened. Try again in a moment.');
   return answer.why ? t('That did not work. Nothing changed. Try again.') : '';
 }

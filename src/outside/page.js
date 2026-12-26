@@ -14,7 +14,7 @@ function agents(outside) {
   return [{ id: 'main', ...store.get('specialist', 'main') }, ...store.list('specialist').filter(agent => agent.id !== 'main' && agent.kind !== 'main' && !peers?.isRemote(agent))].map(agent => {
     const ai = answers[agent.id] || agent.provider || store.config().provider || 'claude';
     const why = ai === 'codex' ? (existsSync(path.join(talkHome(store.directory), 'auth.json')) ? '' : 'codex-sign-in') : ['claude', 'openrouter'].includes(ai) ? '' : ai;
-    return { id: agent.id, name: outside.agentName(agent.id), ready: !why, ...(why ? { why } : {}), answers: answers[agent.id] || '' };
+    return { id: agent.id, name: outside.agentName(agent.id), ready: !why, ...(why ? { why } : {}), tasks: Boolean(outside.tasks?.ready(agent.id)), answers: answers[agent.id] || '' };
   });
 }
 
