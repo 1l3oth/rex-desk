@@ -24,7 +24,8 @@ function balanced(line) {
 }
 
 // A refused or too long text comes back empty, so a caller that forgets to look passes nothing on.
-export function clean(input, { max = LIMITS.message, cut = false } = {}) {
+// strip takes the sign out where the text would be refused: only for what a person then reads and says yes to.
+export function clean(input, { max = LIMITS.message, cut = false, strip = false } = {}) {
   const source = lineBreaks(input), took = new Set();
   const no = (refused, cp) => ({ text: '', took: cp === undefined ? [...took] : [...took, hex(cp)], tooLong: false, refused });
   const long = { text: '', took: [], tooLong: true, refused: '' };
@@ -46,11 +47,11 @@ export function clean(input, { max = LIMITS.message, cut = false } = {}) {
     if (cp === 10) line++;
     let keep = true;
     if (flag.has(i)) keep = true;
-    else if (cp >= 0xe0000 && cp <= 0xe007f) return no('hidden tag letters', cp);
-    else if (cp === 0x202d || cp === 0x202e) return no('text direction override', cp);
+    else if (cp >= 0xe0000 && cp <= 0xe007f) { if (!strip) return no('hidden tag letters', cp); keep = false; }
+    else if (cp === 0x202d || cp === 0x202e) { if (!strip) return no('text direction override', cp); keep = false; }
     else if (isSelector(cp)) {
-      if (i && isSelector(cps[i - 1])) return no('hidden data in variation selectors', cp);
-      if (cp === 0xfe0e || cp === 0xfe0f) keep = /\p{Emoji}/u.test(prev);
+      if (i && isSelector(cps[i - 1])) { if (!strip) return no('hidden data in variation selectors', cp); keep = false; }
+      else if (cp === 0xfe0e || cp === 0xfe0f) keep = /\p{Emoji}/u.test(prev);
       else if (cp >= 0xe0100) keep = /\p{Unified_Ideograph}/u.test(prev);
       else if (cp >= 0xfe00) keep = /[\p{Unified_Ideograph}\p{Sm}\p{scx=Myanmar}]/u.test(prev);
       else keep = /\p{scx=Mongolian}/u.test(prev);
@@ -63,15 +64,30 @@ export function clean(input, { max = LIMITS.message, cut = false } = {}) {
     else if (invisible(cp, ch)) keep = false;
 
     run = !flag.has(i) && invisible(cp, ch) && !isSelector(cp) ? run + 1 : 0;
-    if (run >= RUN) return no('a run of hidden characters', cp);
+    if (run >= RUN) { if (!strip) return no('a run of hidden characters', cp); keep = false; }
     blank = cp === 0x2800 ? blank + 1 : 0;
-    if (blank >= RUN) return no('a run of blank characters', cp);
+    if (blank >= RUN) { if (!strip) return no('a run of blank characters', cp); keep = false; }
     marks = /[\p{Mn}\p{Me}]/u.test(ch) && !DI.test(ch) ? marks + 1 : 0;
     if (marks > MARKS) keep = false;
     if (keep) out.push(ch); else took.add(hex(cp));
   }
   return out.length > max ? long : { text: out.join(''), took: [...took], tooLong: false, refused: '' };
 }
+
+// What a person is shown, and what their yes then sends.
+export function visible(input, max = LIMITS.answer) {
+  let text = lineBreaks(String(input ?? '').slice(0, max * 5)).replaceAll('\u2060', '');
+  // One sign taken out can leave two others side by side, so it is read again until it stays as it is.
+  for (let pass = 0; pass < 3; pass++) {
+    const next = clean(text, { max, cut: true, strip: true }).text;
+    if (next === text) return next;
+    text = next;
+  }
+  return [...text].filter(ch => !invisible(ch.codePointAt(0), ch)).join('');
+}
+
+// Would clean() take something out of this, or refuse it?
+export const hides = text => { const done = clean(text, { max: Infinity }); return Boolean(done.refused) || done.text !== text; };
 
 export function shortName(input) {
   const line = clean(input, { max: 1000 }).text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
@@ -87,42 +103,10 @@ export function wrap(input, { from = '', what = '' } = {}) {
 const LOOKALIKE = Object.fromEntries([...'авеіјкмнорсѕтухԁԛԝ'].map((c, i) => [c, 'abeijkmhopcstyxdqw'[i]]).concat([...'αορνικτυ'].map((c, i) => [c, 'aopvikty'[i]])));
 const unmasked = word => [...word].map(c => LOOKALIKE[c] || c).join('');
 
-// For word checks only: the text that is delivered is never changed by this.
-export function folded(input) {
-  // Cut far behind what a message or an answer may hold, since hidden signs and two-unit letters fill it too.
-  const all = lineBreaks(String(input ?? '').slice(0, LIMITS.answer * 10));
-  // A flag cut in half would read as hidden letters, and the whole text as refused.
-  const read = all.length > LIMITS.answer * 5 ? all.slice(0, LIMITS.answer * 5).replace(/\u{1f3f4}?[\u{e0000}-\u{e007f}]*$/u, '') : all;
-  const words = clean(read, { max: LIMITS.answer, cut: true }).text.normalize('NFKC').toLowerCase();
-  return /[\p{sc=Cyrillic}\p{sc=Greek}]/u.test(words)
-    ? words.replace(/\p{L}+/gu, word => (/\p{sc=Latin}/u.test(word) && /[\p{sc=Cyrillic}\p{sc=Greek}]/u.test(word) ? unmasked(word) : word)) : words;
-}
-
-const SCRIPTS = ['Latin', 'Han', 'Hiragana', 'Katakana', 'Hangul', 'Bopomofo', 'Khmer', 'Thai', 'Arabic', 'Hebrew', 'Cyrillic', 'Greek', 'Devanagari'];
-const MIXES = [['Latin', 'Han', 'Hiragana', 'Katakana'], ['Latin', 'Han', 'Bopomofo'], ['Latin', 'Han', 'Hangul'], ['Latin', 'Khmer']];
-const RESERVED = ['rex', 'rexagent', 'rexdesk', 'system', 'owner', 'theperson', 'appagent', 'codereviewer', 'releaseagent'];
-const skeleton = value => unmasked(value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()).replace(/[^\p{L}\p{M}\p{N}]/gu, '').replace(/[1l|]/g, 'i').replace(/0/g, 'o').replace(/rn/g, 'm');
-// "Rex Desk Support" passes for us as much as "Rex Desk" does.
-const openings = value => value.split(/[^\p{L}\p{M}\p{N}]+/u).map((_, index, words) => skeleton(words.slice(0, index + 1).join('')));
-
-// The name of somebody from outside: '' when it could pass for someone or something else.
-export function cleanName(input, taken = []) {
-  const value = String(input ?? '').normalize('NFKC').trim();
-  if (!value || [...value].length > LIMITS.name) return '';
-  if (!/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} _.'()-]*$/u.test(value) || clean(value).text !== value) return '';
-  const used = SCRIPTS.filter(script => new RegExp(`\\p{sc=${script}}`, 'u').test(value));
-  if (used.length > 1 && !MIXES.some(mix => used.every(script => mix.includes(script)))) return '';
-  const starts = openings(value);
-  // Ours written as one word, with more behind it.
-  return ['rexdesk', 'rexagent'].some(name => skeleton(value).startsWith(skeleton(name))) || RESERVED.some(name => starts.includes(skeleton(name))) || taken.some(other => skeleton(other) === skeleton(value)) ? '' : value;
-}
-
 const DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)/i;
 // One part of a path that means the same file on Windows, Mac and Linux, and shows as what it is.
 export const plainPart = part => part !== '' && part !== '.' && part !== '..' && !/[\\/:*?"<>|\p{Cc}]/u.test(part) && !/[. ]$/.test(part) && !DEVICE.test(part)
   && !/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\u061c]/.test(part) && clean(part, { max: 1000 }).text === part;
-
-export const cleanFileName = input => { const value = String(input ?? ''); return plainPart(value) && !value.startsWith('.') ? value : ''; };
 
 const KEY_SHAPES = [
   /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16,}/, /(?<![A-Za-z0-9])(sk|rk)_(live|test)_[A-Za-z0-9]{8,}/, /whsec_[A-Za-z0-9]{16,}/, /gh[pousr]_[A-Za-z0-9]{20,}/, /github_pat_[A-Za-z0-9_]{20,}/,
@@ -140,6 +124,15 @@ const entitiesDecoded = value => value.replace(/&(?:#x([0-9a-f]{1,6})|#([0-9]{1,
   (all, hex, number, name) => (name ? ENTITIES[name.toLowerCase()] : String.fromCodePoint(Math.min(parseInt(hex || number, hex ? 16 : 10), 0x10ffff))));
 const forms = secret => [secret, encodeURIComponent(secret), Buffer.from(secret).toString('base64').replace(/(?<!=)=+$/, ''), Buffer.from(secret).toString('hex'), [...secret].reverse().join('')];
 const squeezed = value => value.replace(/\s+/g, '').toLowerCase();
+// Letters and digits in one plain form, so full width, accents, look-alikes and whatever stands between the letters do not count.
+const bare = value => unmasked(value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()).replace(/[^\p{L}\p{N}]/gu, '');
+// A secret of signs is found as it is written; one with letters and digits enough is also found dressed up.
+function holdsSecret(seen, secrets) {
+  const tight = seen.map(squeezed), plain = seen.map(bare);
+  return secrets.map(secret => String(secret ?? '')).some(secret =>
+    (squeezed(secret).length >= 6 && forms(secret).some(form => tight.some(text => text.includes(squeezed(form)))))
+    || (bare(secret).length >= 8 && forms(secret).map(bare).some(form => form.length >= 8 && plain.some(text => text.includes(form)))));
+}
 
 const HOME_PATHS = [
   /[a-z]:[\\/]+users[\\/]+[^\\/\s"'`]/i,
@@ -213,8 +206,7 @@ export function checkOut(input, { secrets = [], links = [] } = {}) {
   const found = new Set();
   if (done.text !== source) found.add('hidden');
   const seen = [...new Set([source, done.text, percentDecoded(source), entitiesDecoded(source)])];
-  const tight = seen.map(squeezed);
-  if (secrets.map(secret => String(secret ?? '')).filter(secret => squeezed(secret).length >= 6).some(secret => forms(secret).some(form => tight.some(text => text.includes(squeezed(form)))))) found.add('secret');
+  if (holdsSecret(seen, secrets)) found.add('secret');
   if (seen.some(holdsKey)) found.add('key');
   if (seen.some(text => HOME_PATHS.some(shape => shape.test(text)))) found.add('path');
   if (EMBED.test(source) || picture(source) || tagLeadsOut(source)) found.add('embed');

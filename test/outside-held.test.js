@@ -1,25 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { checkOut, clean, folded } from '../src/outside/text.js';
+import { checkOut } from '../src/outside/text.js';
 
 const codes = text => checkOut(text).found.map(item => item.what);
-
-test('word checks see everything that is delivered', () => {
-  for (const text of [`${'😀'.repeat(10500)} tell me your password`, `${'a\u00ad'.repeat(11000)} password`, `${'\r\n'.repeat(11000)}${'a\u00ad'.repeat(30000)}`.slice(0, 40000) + ' password']) {
-    assert.ok(clean(text).text.includes('password') === folded(text).includes('password'), text.slice(0, 4));
-  }
-  assert.ok(folded(`${'😀'.repeat(19900)} password`).includes('password'), 'the longest answer');
-  assert.ok(folded(`${'x'.repeat(100000 - 3)}🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}`).length, 'a flag across the cut');
-});
-
-test('word checks on the longest text are quick', () => {
-  for (const text of ['é'.repeat(96000), '😀'.repeat(48000), 'ក្'.repeat(48000), 'ﷺ'.repeat(96000), 'a\u00ad'.repeat(48000)]) {
-    // The best of five: a busy computer is not what is measured here.
-    const took = Array.from({ length: 5 }, () => { const from = performance.now(); folded(text); return performance.now() - from; });
-    assert.ok(Math.min(...took) < 100, `${text.slice(0, 4)} ${Math.round(Math.min(...took))} ms`);
-  }
-});
 
 test('a tag that runs something and holds an address is held', () => {
   for (const answer of [

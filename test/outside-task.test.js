@@ -461,3 +461,43 @@ test('a question of the task is for the person alone, and an agent without a pro
   }
   assert.equal(question.asked.length, before, 'nobody is asked for what cannot run');
 });
+
+test('the answer of a task with hidden signs is asked about without them, and signs alone are no answer', async t => {
+  const d = taskDesk(t), { question } = d;
+  d.says = { end: 'done', text: 'The wo\u200brd is \u{e0041}\u{e0042}fine.' };
+  const one = await d.startAndWait(await d.handIn());
+  const send = question.of('answer.send');
+  assert.equal(send.facts[1], 'The word is fine.');
+  assert.deepEqual(send.details, ['Look again: it may hold a hidden.']);
+  assert.deepEqual(await question.yes('answer.send'), { ok: true });
+  assert.deepEqual([(await one.result()).state, (await one.result()).answer], ['done', 'The word is fine.']);
+
+  d.says = { end: 'done', text: '\u{e0041}\u{e0042}\u200b' };
+  const two = await d.startAndWait(await d.handIn('Say nothing anyone can see.'));
+  assert.equal((await two.result()).state, 'failed');
+});
+
+test('a file the agent put hidden signs into comes first, and its name is in what the yes covers', async t => {
+  const d = taskDesk(t), { project, question } = d;
+  write(project, 'src/words.js', 'const turn = "\u202e";\n');
+  git(project, 'add', '-A');
+  git(project, 'commit', '-q', '-m', 'words');
+  d.does = folder => {
+    write(folder, 'src/a.js', 'const b = "\u202e";\n');
+    write(folder, 'src/page.js', 'one\ntw\u200bo\nthree\n');
+    write(folder, 'notes.txt', Buffer.from('ab\u0000\u{e0041}cd\n'));
+    write(folder, 'run.sh', 'echo\n');
+    write(folder, 'src/bom.js', '\ufeffexport {};\n');
+    write(folder, 'km.md', '\u1781\u17d2\u1789\u17bb\u17c6\u200b\u1785\u1784\u17cb \u{1f468}\u200d\u{1f469}\u200d\u{1f467} 1\ufe0f\u20e3\n');
+    write(folder, 'src/words.js', 'const turn = "\u202e";\nconst more = 1;\n');
+    write(folder, 'logo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0xff, 0xfe]));
+  };
+  const one = await d.startAndWait(await d.handIn());
+  const takeIn = question.of('task.take-in');
+  assert.match(takeIn.facts[1], /Can run or give orders: run\.sh\. Hidden characters in: notes\.txt, src\/a\.js, src\/page\.js\./);
+  const { look } = await d.page('look', { id: one.cn, number: one.number });
+  assert.deepEqual(look.files.filter(file => file.hidden).map(file => file.name), ['notes.txt', 'src/a.js', 'src/page.js']);
+  assert.deepEqual(look.files.slice(0, 4).map(file => file.name), ['notes.txt', 'src/a.js', 'src/page.js', 'run.sh']);
+  assert.deepEqual(await question.yes('task.take-in'), { ok: true });
+  assert.equal(read(project, 'src/a.js'), 'const b = "\u202e";\n');
+});

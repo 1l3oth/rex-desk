@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { cleanCopy, keyName } from './copy.js';
-import { LIMITS as TEXT, checkOut, clean, plainPart } from './text.js';
+import { checkOut, hides, plainPart, visible } from './text.js';
 
 export const TASK_LIMITS = { seconds: 1800, steps: 200, tokens: Infinity, usd: 3 };
 const SHOWN = 20_000, NAMED = 5, LISTED = 200, DAY = 24 * 3600_000;
@@ -25,6 +25,11 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 // latin1 keeps every byte as it is, so only the line endings change.
 const lf = bytes => (bytes.includes(0) ? bytes : Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1'));
 const crlf = bytes => Buffer.from(bytes.toString('latin1').replace(/\r?\n/g, '\r\n'), 'latin1');
+// A file with a zero byte that is not valid UTF-8 either is no text: a picture, a program.
+const readable = bytes => { try { return new TextDecoder('utf-8', { fatal: bytes.includes(0) }).decode(bytes); } catch { return ''; } };
+const hidingLines = bytes => readable(bytes).replaceAll('\r\n', '\n').split('\n').filter(line => !/^[\t\x20-\x7e]*$/.test(line) && hides(line));
+// Did the agent write a line with a hiding sign that was not there before?
+const putHidden = (before, after) => { const had = new Set(hidingLines(before)); return hidingLines(after).some(line => !had.has(line)); };
 const many = names => `${names.slice(0, NAMED).join(', ')}${names.length > NAMED ? ` and ${names.length - NAMED} more` : ''}`;
 
 // It waits between files, so a big project never stops the app.
@@ -125,15 +130,16 @@ export class Tasks {
 
   // What the person is asked about: the changes, and the report for the other AI. A question of the agent is for the person alone.
   async finish(item, { end, text }, signal) {
-    const said = end === 'done' || end === 'asks' ? clean(text, { max: TEXT.answer, cut: true }).text.trim() : '';
+    const said = end === 'done' || end === 'asks' ? visible(text).trim() : '';
     const answer = end === 'done' ? said : '', asks = end === 'asks' ? said : '';
+    const hidden = Boolean(answer) && checkOut(text).found.some(each => each.what === 'hidden');
     const changes = await this.changes(item);
     // Off or Stop may have come while the copy was read, or the app is ending.
     if (this.item(item.cn, item.number)?.state !== 'working') return this.drop(item);
     if (signal.aborted) return;
     if (!changes.files.length && !answer && !asks) { this.drop(item); return void this.save(item, { state: 'failed' }); }
     const need = [...(changes.files.length || asks ? ['take'] : []), ...(answer ? ['send'] : [])];
-    item = this.save(item, { state: 'waiting_yes', lookAt: this.outside.now(), look: { need, got: {}, asks, limit: end === 'limit', sum: changes.sum }, ...(answer ? { held: answer } : {}) });
+    item = this.save(item, { state: 'waiting_yes', lookAt: this.outside.now(), look: { need, got: {}, asks, limit: end === 'limit', sum: changes.sum }, ...(answer ? { held: answer, hidden } : {}) });
     if (need.includes('take')) await this.askTakeIn(item, changes);
     if (need.includes('send') && this.item(item.cn, item.number)?.state === 'waiting_yes') await this.askSend(item);
   }
@@ -149,11 +155,17 @@ export class Tasks {
       if (before?.raw === after?.raw) continue;
       // A name that was left out of the copy is a file of the project: it is never written over.
       if (!takeable(name.split('/')) || (!before && ours.has(name.toLowerCase()))) notTaken.push(name);
-      else changed.push({ name, what: !before ? 'added' : !after ? 'deleted' : 'changed', runs: canRun(name) });
+      else {
+        const old = before && after ? await readFile(path.join(project, name)).catch(() => Buffer.alloc(0)) : Buffer.alloc(0);
+        const hidden = Boolean(after) && putHidden(old, await readFile(path.join(folder, name)));
+        changed.push({ name, what: !before ? 'added' : !after ? 'deleted' : 'changed', runs: canRun(name), hidden });
+      }
     }
     changed.sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name));
     // What the person is asked about, to the letter: a yes counts for nothing else.
     const sum = hash(JSON.stringify(changed.map(file => [file.name, file.what, now.get(file.name)?.raw])));
+    // Sorted again only after the sum: what counts as hidden hangs on the project's file, which may change while the question waits.
+    changed.sort((a, b) => b.hidden - a.hidden);
     return { project, folder, base, leftOut, files: changed, notTaken, sum };
   }
 
@@ -177,7 +189,7 @@ export class Tasks {
   }
 
   askTakeIn(item, { files, notTaken, leftOut }) {
-    const { name } = this.outside.get(item.cn), runs = files.filter(file => file.runs).map(file => file.name);
+    const { name } = this.outside.get(item.cn), runs = files.filter(file => file.runs).map(file => file.name), hidden = files.filter(file => file.hidden).map(file => file.name);
     const details = [
       ...(item.look.limit ? ['It stopped at its limit: the work may be half done.'] : []),
       ...files.slice(0, LISTED).map(file => `${file.what}: ${file.name}${file.runs ? ' (can run or give orders)' : ''}`),
@@ -186,7 +198,7 @@ export class Tasks {
       ...(leftOut.length ? [`Left out of its version: ${many(leftOut)}`] : []),
     ];
     const facts = files.length
-      ? [`Take in what ${item.agent} did for ${name}?`, `${files.length} ${files.length === 1 ? 'file changes' : 'files change'}.${runs.length ? ` Can run or give orders: ${many(runs)}.` : ''}${item.look.asks ? ` The agent asks you: ${item.look.asks}` : ''}`,
+      ? [`Take in what ${item.agent} did for ${name}?`, `${files.length} ${files.length === 1 ? 'file changes' : 'files change'}.${runs.length ? ` Can run or give orders: ${many(runs)}.` : ''}${hidden.length ? ` Hidden characters in: ${many(hidden)}.` : ''}${item.look.asks ? ` The agent asks you: ${item.look.asks}` : ''}`,
         'Taking it in means you trust this code. It runs the next time you or an agent starts the project.']
       : [`${item.agent} asks you about the task of ${name}.`, item.look.asks, 'Nothing was changed.'];
     return this.ask('task.take-in', item, { yes: files.length ? 'Take it in' : 'I have seen it', no: 'Throw it away', facts, details });
@@ -197,7 +209,8 @@ export class Tasks {
   // Always a press, also when nothing in the answer looks wrong.
   askSend(item) {
     if (this.outside.settings().off) return null;
-    const { name } = this.outside.get(item.cn), found = checkOut(item.held, { secrets: this.outside.calls.secrets() }).found.map(each => `Look again: it may hold ${each.what === 'link' || each.what === 'embed' ? 'a link' : `a ${each.what}`}.`);
+    const { name } = this.outside.get(item.cn), held = checkOut(item.held, { secrets: this.outside.calls.secrets() }).found.map(each => each.what);
+    const found = [...new Set([...(item.hidden ? ['hidden'] : []), ...held])].map(what => `Look again: it may hold ${what === 'link' || what === 'embed' ? 'a link' : `a ${what}`}.`);
     const addresses = [...new Set(item.held.match(/\bhttps?:\/\/[^\s<>"')\]]+/gi) || [])];
     return this.ask('answer.send', item, { yes: 'Yes, send it', no: 'No', facts: [`Send this answer of ${item.agent} to ${name}?`, item.held, 'It is sent only if you say so.'], details: [...found, ...addresses] });
   }
