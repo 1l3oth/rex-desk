@@ -771,6 +771,8 @@ export class Desk {
   }
   async dispatch(parentRunId, input) {
     const task = this.task(input.taskId);
+    // Each way from here goes on with the task, so the task carries the mark of the chat that gave it.
+    markCard(this.store, task.id, markOf(this.store, parentRunId));
     const owner = this.store.list('run').filter(item => item.specialistId && item.taskId === task.id && !['stopped', 'failed', 'cancelled'].includes(item.state)).sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
     const caller = this.store.get('run', parentRunId);
     const callerAgent = caller?.roomAgent || caller?.specialistId || '';
@@ -802,10 +804,10 @@ export class Desk {
       } catch {}
     }
   }
-  async startMain({ prompt = '', telegram, a2a = '', ...picked } = {}) {
+  async startMain({ prompt = '', telegram, a2a = '', marked = '', ...picked } = {}) {
     if (this.store.list('run').some(run => run.role === 'coordinator' && (!run.main || run.computer === thisComputer()) && !terminalStates.has(run.state))) throw new Error('The main agent is already running. Talk to it in its chat.');
     const run = { id: id(), role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: aiProvider(picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), taskIds: [], prompt: String(prompt).trim().slice(0, 4000), execution: 'headless', ...(a2a ? { a2aNext: a2a } : {}), ...(picked.outside ? { outsidePrompt: true } : {}), ...(telegram ? { replyTo: telegram } : {}), ...runOptions({ ...picked, provider: picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider }, this.store) };
-    this.store.put('run', run.id, run);
+    this.store.put('run', run.id, run); carry(this.store, run.id, marked);
     if (run.prompt) this.store.event(run.id, 'human-message', { text: hideTelegramTag(run.prompt), via: 'rex', ...saidBy(picked) }, true);
     void this.drain(); return this.run(run.id);
   }
@@ -900,7 +902,7 @@ export class Desk {
       targetBranch: targetBranch || parent.targetBranch || repository?.targetBranch || '', parentRunId, execution: 'headless',
       ...(repository?.flowRuntime ? { runtimeProfile: runtimeProfile(repository, profileId || undefined).id } : {}) };
     aiProvider(run.provider);
-    this.store.put('run', run.id, run);
+    this.store.put('run', run.id, run); carry(this.store, run.id, this.store.get('task', taskId)?.marked);
     this.store.put('task', taskId, { ...task, category: category || task.category, runId: run.id });
     void this.drain(); return run;
   }
@@ -1960,7 +1962,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.projectRules.guard(agent);
     if (!roomId && agent.kind === 'main') {
       const main = latestLocalMain(this.store.list('run'));
-      if (!main) { const made = await this.startMain({ prompt, telegram, a2a, ...who }); carry(this.store, made?.id, marked); return made; }
+      if (!main) return this.startMain({ prompt, telegram, a2a, marked, ...who });
       carry(this.store, main.id, marked);
       if (this.live.has(main.id)) { await this.say(main.id, prompt, who, { raw: true }); return main; }
       await this.resume(main.id, { prompt, silent: true, telegram, again, a2a, ...who }); return this.run(main.id);

@@ -42,7 +42,7 @@ export const held = (store, runId) => { const run = runId && store.get('run', ru
 const LOOKS = new Set(['git status', 'git diff', 'git log', 'ls', 'dir', 'pwd']);
 export const commandLooks = command => LOOKS.has(String(command ?? '').trim());
 
-const ORDERS = /^(\.git|\.claude|\.codex|\.gemini|\.vscode|\.cursor|\.husky|\.githooks|hooks|skills|\.mcp\.json|\.cursorrules|agents\.md|claude\.md|claude\.local\.md|gemini\.md)$/i;
+const ORDERS = /^(\.git|\.github|\.claude|\.codex|\.gemini|\.agents?|\.vscode|\.cursor|\.windsurf|\.husky|\.githooks|hooks|skills|\.mcp\.json|\.cursorrules|\.windsurfrules|\.clinerules|\.envrc|\.npmrc|agents\.md|agents\.override\.md|claude\.md|claude\.local\.md|gemini\.md)$/i;
 const real = file => {
   const rest = [];
   for (let at = file; ; at = path.dirname(at)) {
@@ -73,8 +73,8 @@ export function addressFree(store, runId, url) {
 const GROUPS = {
   send: ['desk_net_send', 'desk_telegram', 'desk_text_person', 'desk_report_to_orbit', 'desk_triage'],
   publish: ['desk_publish', 'desk_deploy', 'desk_status'],
-  delete: ['desk_remove_agent', 'desk_room_delete', 'desk_room_manage', 'desk_clone_kill', 'desk_end_process', 'desk_free_memory'],
-  settings: ['desk_setting', 'desk_update_agent', 'desk_create_specialist', 'desk_add_project', 'desk_set_task_sources', 'desk_set_profile_photo', 'desk_second_brain', 'desk_babysit', 'desk_getting_better'],
+  delete: ['desk_remove_agent', 'desk_room_delete', 'desk_room_manage', 'desk_clone_kill', 'desk_end_process', 'desk_free_memory', 'desk_stop_run', 'desk_close_run', 'desk_team_cancel'],
+  settings: ['desk_setting', 'desk_update_agent', 'desk_create_specialist', 'desk_add_project', 'desk_set_task_sources', 'desk_set_profile_photo', 'desk_second_brain', 'desk_babysit', 'desk_getting_better', 'desk_tracker_follow'],
   memory: ['desk_memory_note', 'desk_memory_write', 'desk_soul_memory', 'desk_learn', 'desk_learn_person', 'desk_learn_workflow', 'desk_confirm_workflow', 'desk_set_playbook'],
   schedule: ['desk_schedule'],
   command: ['desk_job', 'desk_verify', 'desk_run_for_me', 'desk_sign_in', 'desk_computer'],
@@ -83,17 +83,32 @@ const GROUPS = {
 const WHAT = new Map(Object.entries(GROUPS).flatMap(([what, names]) => names.map(name => [name, what])));
 const READS = { desk_soul_memory: 'read', desk_schedule: 'list' };
 
+// In a browser a click, typing or a script of the page can send data away, so only what just looks is free.
+const PAGE_LOOKS = new Set(['assertText', 'assertVisible', 'screenshot', 'close']);
+const OBSCURA_LOOKS = new Set(['snapshot', 'screenshot', 'markdown', 'links', 'interactive_elements', 'wait_for', 'wait_for_text', 'count', 'search', 'console_messages', 'network_requests', 'tab_list', 'close']
+  .map(each => `obscura/browser_${each}`));
+const OPENS = new Set(['open', 'navigate', 'obscura/browser_navigate', 'obscura/browser_tab_new']);
+const stays = (store, runId, step, url) => OPENS.has(step) && (url === undefined || addressFree(store, runId, url));
+
 // What this call of one of our tools has to ask for, or ''.
 export function toolAsks(store, runId, name, input = {}) {
   const what = WHAT.get(name);
   if (!what || (READS[name] && (input.action ?? READS[name]) === READS[name])) return '';
+  if (name === 'desk_browser') return PAGE_LOOKS.has(input.action) || stays(store, runId, input.action, input.url) ? '' : what;
   if (what === 'web') return input.url === undefined || addressFree(store, runId, input.url) ? '' : what;
   return what;
 }
 
+// The same for the browser and the page readers that Rex Desk runs for desk_run.
+export function readerAsks(store, runId, use, input = {}) {
+  if (use.startsWith('obscura/')) return OBSCURA_LOOKS.has(use) || stays(store, runId, use, input.url) ? '' : 'web';
+  const url = input.url ?? input.target;
+  return url === undefined || addressFree(store, runId, url) ? '' : 'web';
+}
+
 // ---------- an AI's own tools ----------
 
-const STEPS = { Bash: 'command', PowerShell: 'command', Monitor: 'command', Edit: 'file', Write: 'file', NotebookEdit: 'file', WebFetch: 'web' };
+const STEPS = { Bash: 'command', PowerShell: 'command', Monitor: 'command', Edit: 'file', Write: 'file', MultiEdit: 'file', NotebookEdit: 'file', WebFetch: 'web', Artifact: 'publish', SendMessage: 'send' };
 // Our own server is not a connected one: its tools are looked at where they run.
 export const connectedServer = name => /^mcp__(?!rex_desk__)(.+?)__/.exec(String(name ?? ''))?.[1] || '';
 export const gatedStep = name => Boolean(STEPS[name] || connectedServer(name));
@@ -113,29 +128,50 @@ export async function stepGate(desk, runId, folder, name, input = {}) {
   const what = STEPS[name] || (connectedServer(name) ? 'tool' : '');
   if (!what || !held(desk.store, runId)) return '';
   if (what === 'command' && commandLooks(input.command)) return '';
-  if (what === 'file' && fileFree(folder, input.file_path || input.notebook_path)) return '';
+  if (what === 'file' && workFile(desk.store.get('run', runId), folder, input.file_path || input.notebook_path)) return '';
   if (what === 'web' && addressFree(desk.store, runId, input.url)) return '';
-  return gate(desk, runId, what, `${name} ${JSON.stringify(input)}`);
+  // Words that only describe the step are not part of it: a yes holds when the same step comes with other ones.
+  const step = what === 'command' ? { ...input, description: undefined } : what === 'web' ? { ...input, prompt: undefined } : input;
+  return gate(desk, runId, what, `${name} ${JSON.stringify(input)}`, `${name} ${JSON.stringify(step)}`);
+}
+
+// A chat of an agent runs in the agent's home folder and works in its project, so both are its own.
+function workFile(run, folder, file) {
+  const base = folder || run?.cwd;
+  if (!base || typeof file !== 'string' || !file) return false;
+  const at = path.resolve(base, file);
+  return [folder, run?.worktree, run?.projectPath, run?.cwd].some(root => fileFree(root, at));
 }
 
 // ---------- the question ----------
 
+const SHOWN = 20000, END = 2000;
+export const tooLong = text => [...text].length > SHOWN;
+// The person is told what is left out, and sees how it ends.
+export const startAndEnd = text => {
+  const letters = [...text];
+  return letters.length <= SHOWN ? text : `${letters.slice(0, SHOWN - END).join('')}\n… ${letters.length - SHOWN} letters are not shown here …\n${letters.slice(-END).join('')}`;
+};
+export const NOT_ALL = 'It is too long to show all of it: the middle is left out.';
+
 // '' when it may go on. Else the words the agent gets: the person has been asked, or has to type the order.
-export async function gate(desk, runId, what, detail = '') {
+export async function gate(desk, runId, what, detail = '', same = detail) {
   const store = desk.store;
   if (!held(store, runId)) return '';
-  const run = store.get('run', runId), text = String(detail).slice(0, 4000);
-  const key = createHash('sha256').update(`${what}\n${detail}`).digest('hex');
+  const run = store.get('run', runId), text = String(detail);
+  const key = createHash('sha256').update(`${what}\n${same}`).digest('hex');
   if (run.allowed?.includes(key)) { store.put('run', runId, { ...run, allowed: run.allowed.filter(each => each !== key) }); return ''; }
   const from = run.marked.from;
+  // A yes would cover all of a command, so one that cannot be shown whole is not asked for.
+  if (what === 'command' && tooLong(text)) return `This chat has read words from ${from}, and this command is too long to show the person. Make it much shorter.`;
   if (!desk.question) return `This chat has read words from ${from}, so you cannot ${WORDS[what]} on your own. Tell the person in one line what you want to do and ask them to type the order. Do not try another way.`;
   // Asked again only once the question for it is gone (it ran out, or was closed).
   const open = run.asking?.find(each => each.key === key);
   if (!open || !desk.question.waiting().some(question => question.id === open.id)) {
     const asked = await desk.question.askPerson({
       action: `marked.${what}`, from: { cn: '', name: from }, hours: 24,
-      facts: [`Your agent wants to ${WORDS[what]}.`, `Its chat has read words from ${from}.`, 'Say yes only if this is what you want.'],
-      details: [text], choices: [{ id: 'yes', label: 'Yes, do it' }, { id: 'no', label: 'No' }],
+      facts: [`Your agent wants to ${WORDS[what]}.`, `Its chat has read words from ${from}.`, 'Say yes only if this is what you want.', ...(tooLong(text) ? [NOT_ALL] : [])],
+      details: [startAndEnd(text)], choices: [{ id: 'yes', label: 'Yes, do it' }, { id: 'no', label: 'No' }],
       then: { do: `marked.${what}`, cn: '', runId, key },
     });
     const now = store.get('run', runId);

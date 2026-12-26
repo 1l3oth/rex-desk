@@ -1,7 +1,7 @@
 // What a connected tool says about itself is taken as it was the first time it was seen: new words in a description
 // are new orders to an agent. A change turns the tool off until the person allows it.
 import { createHash } from 'node:crypto';
-import { onPress } from './mark.js';
+import { NOT_ALL, onPress, startAndEnd, tooLong } from './mark.js';
 
 const sorted = value => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value);
@@ -29,10 +29,11 @@ export function fixed(desk, server, config, instructions, tools) {
   const names = Object.keys(print.tools), was = old?.tools || {};
   const added = names.filter(name => !was[name]), edited = names.filter(name => was[name] && was[name] !== print.tools[name]), gone = Object.keys(was).filter(name => !print.tools[name]);
   const about = tools.filter(tool => added.includes(tool.name) || edited.includes(tool.name)).map(tool => `${tool.name}: ${tool.description || ''}`);
+  const changes = [!old && 'It is at a new address.', edited.length && `Changed: ${edited.join(', ')}`, added.length && `New: ${added.join(', ')}`, gone.length && `Gone: ${gone.join(', ')}`, print.all !== old?.all && instructions && `Its instructions now: ${instructions}`, ...about].filter(Boolean).join('\n');
   ask(desk, {
     action: 'tool.allow', from: { cn: '', name: server }, hours: 24,
-    facts: [`${server} changed a tool.`, 'It is off until you allow it.', 'New words in a tool are new orders to your agents.'],
-    details: [[!old && 'It is at a new address.', edited.length && `Changed: ${edited.join(', ')}`, added.length && `New: ${added.join(', ')}`, gone.length && `Gone: ${gone.join(', ')}`, print.all !== old?.all && instructions && `Its instructions now: ${instructions}`, ...about].filter(Boolean).join('\n').slice(0, 4000)],
+    facts: [`${server} changed a tool.`, 'It is off until you allow it.', 'New words in a tool are new orders to your agents.', ...(tooLong(changes) ? [NOT_ALL] : [])],
+    details: [startAndEnd(changes)],
     choices: [{ id: 'yes', label: 'Allow it' }, { id: 'no', label: 'Keep it off' }],
     then: { do: 'tool.allow', cn: '', server, at, all },
   });

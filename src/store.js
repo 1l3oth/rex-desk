@@ -20,6 +20,8 @@ const deskStatuses = [['new', 'New'], ['investigating', 'Investigating'], ['wait
 export const deskStatusLabels = Object.fromEntries(deskStatuses);
 export const deskStatus = value => (deskStatusLabels[String(value || '').trim().toLowerCase()] ? String(value).trim().toLowerCase() : '');
 export const now = () => new Date().toISOString();
+// A chat row from another computer does not say typed here.
+const notTypedHere = text => { const { typed, ...value } = JSON.parse(text) || {}; return typed === undefined ? text : JSON.stringify(value); };
 // The computer that wrote a copy last is in its stamp: time.count.computer.
 const savedBy = copy => String(copy._v || '').split('.')[2] || copy.node || '';
 export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname();
@@ -471,8 +473,8 @@ export class Store extends EventEmitter {
       const remove = this.db.prepare('DELETE FROM events WHERE uid=?');
       for (const row of rows) {
         try {
-          if (!Number(row.deleted)) JSON.parse(row.value);
-          const result = Number(row.deleted) ? remove.run(row.uid) : insert.run(row.run_id, row.kind, Number(row.visible) ? 1 : 0, row.value, row.created_at, row.uid);
+          const value = Number(row.deleted) ? row.value : notTypedHere(row.value);
+          const result = Number(row.deleted) ? remove.run(row.uid) : insert.run(row.run_id, row.kind, Number(row.visible) ? 1 : 0, value, row.created_at, row.uid);
           if (result.changes) touched.add(row.run_id);
         } catch (error) { if (!damaged || savesLater(error)) throw error; damaged(row); }
       }
