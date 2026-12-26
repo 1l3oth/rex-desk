@@ -32,7 +32,7 @@ function home({ fake, saveUrl = '', rows = [], off = false }) {
   const account = new AccountLink(store, { fetcher: fake.fetcher, base: API });
   account.save({ token: 'session', expiresAt: new Date(Date.now() + 86400000).toISOString(), user: { id: 'u1' } }, { url: saveUrl });
   const client = { execute: async () => ({ rows }) };
-  const sync = { store, client, workspace: 'w1', account, ready: true, connection: { url: URL_DB } };
+  const sync = { store, client, workspace: 'w1', account, ready: true, connection: { url: URL_DB }, cloudCards: async () => (await sync.client.execute()).rows };
   sync.files = new FileBackup(sync);
   return { store, account, files: sync.files, sync };
 }

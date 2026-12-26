@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { proven } from '../../components/prove';
 import { nameList, t } from '../../lib/i18n';
-import { lock, lockNo, machineLine, nameOf, type Done, type Look, type Machine } from '../../lib/lock';
+import { lock, lockNo, machineLine, nameOf, refusedText, type Done, type Look, type Machine } from '../../lib/lock';
 import { signing } from '../../lib/signing';
 import { Group } from './bits';
 import { refresh, toast, useSt } from './ctx';
@@ -50,7 +50,7 @@ function InTheWay({ look, busy, run, again }: Act & { look: Look }) {
 
 /** Who can open it afterwards, the key, and the check that it was saved. again: a new cloud copy instead of the lock. first: a new desk that opens only once this is done. */
 export function LockSetup({ again = false, first = false }: { again?: boolean; first?: boolean }) {
-  const { busy, run } = useRun(), [look, setLook] = useState<Look | null>(null), [bad, setBad] = useState(''), [note, setNote] = useState(''), [stale, setStale] = useState(false), [seen, setSeen] = useState(false);
+  const { go } = useSt(), { busy, run } = useRun(), [look, setLook] = useState<Look | null>(null), [bad, setBad] = useState(''), [note, setNote] = useState(''), [stale, setStale] = useState(false), [refused, setRefused] = useState(''), [seen, setSeen] = useState(false);
   const box = useRef<HTMLDivElement>(null), begun = useRef(false), here = useRef(true), done = useRef(false), key = look?.ready ? look.key : undefined;
   const take = useCallback((next: Look) => { if (!here.current) return; setBad(''); setStale(false); setLook(next); }, []);
   // Who it is comes first, so nothing is in the way at the last press.
@@ -80,7 +80,7 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
   }, [key]);
 
   const show = () => box.current?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  const names = nameList([...new Set((look?.computers || []).map(one => one.name).filter(Boolean)), ...(first ? [t('this key')] : [])]);
+  const names = nameList([...new Set((look?.computers || []).map(one => one.name).filter(Boolean)), t('this key')]);
   const saved = run(async () => {
     setNote('');
     const answer = await lastFour({ title: t('Do you have your key?'), more: t('Look at your paper or file and type its last 4 letters and numbers.'), stay: again ? t('After this, your old key stops working. Throw it away.') : first ? t`After this, only ${names} can open your desk.` : `${t`After this, only ${names} can open it.`} ${stays()}`, yes: again ? t('Make a new copy') : first ? t('Open my desk') : t('Lock my copy'), no: first ? t('Go back') : undefined,
@@ -89,7 +89,9 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
     if (answer.ok) done.current = true;
     if (answer.ok || answer.why === 'left') { leave(); await refresh(); return; }
     if (answer.why === 'changed' || answer.why === 'gone') { setLook(null); setNote(answer.why === 'gone' ? t('That key was on the screen for too long. Here is a new one. Throw the first one away.') : t('Your computers changed meanwhile. Look at them once more. Throw the key you saved away: it does not work.')); await load(); return; }
-    toast(answer.why === 'faster' ? t`${nameOf(answer.by)} is locking your cloud copy` : answer.why === 'already_locked' ? t('Your cloud copy is locked already. Throw the key you just saved away.') : t('It could not start. Throw the key you just saved away and try again.'), true);
+    const no = refusedText(answer.why, answer.retryAfter);
+    if (no && !(first && answer.why !== 'wait')) { setLook(null); setRefused(answer.why || ''); setNote(`${no} ${t('Your key was not used, so throw it away.')}`); return; }
+    toast(no || (answer.why === 'faster' ? t`${nameOf(answer.by)} is locking your cloud copy` : answer.why === 'already_locked' ? t('Your cloud copy is locked already. Throw the key you just saved away.') : t('It could not start. Throw the key you just saved away and try again.')), true);
     if (first) await load(); else leave();
     await refresh();
   });
@@ -105,11 +107,12 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
       {bad ? <p className="lk-ink" role="alert">{bad}</p> : null}
       {coming ? <p role="status">{t('Making your new cloud copy…')}</p> : null}
       {look && !look.ready && !coming ? <InTheWay look={look} {...act} /> : null}
-      {!look && !bad ? <p role="status">{t('Looking at your computers…')}</p> : null}
+      {!look && !bad && !refused ? <p role="status">{t('Looking at your computers…')}</p> : null}
       {who}
       {key ? <><h3>{t('Your recovery key')}</h3><p className="lk-ink">{t('Lose all your computers and this key, and the copy is gone for good. Keep it on paper or on another device, not just here.')}</p><KeyBox value={key} at={box} />
         {first ? <details className="lk-more"><summary>{t('What does the lock cover?')}</summary><Covers /></details> : null}
         <Foot>{again || first ? null : <p className="lk-last">{stays()}</p>}<button type="button" className="btn primary" data-do={seen ? 'saved' : 'show'} aria-disabled={busy || undefined} onClick={seen ? saved : show}>{seen ? t('I saved my key') : t('Show my key')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</Foot></>
+        : refused ? <div className="lk-end">{refused === 'needs_plan' ? <button type="button" className="btn primary" data-do="plan" onClick={() => go('plan')}>{t('See plans')}</button> : null}{first ? <button type="button" className="btn primary" data-do="go-on" aria-disabled={busy || undefined} onClick={run(async () => { setNote(''); setRefused(''); await load(); })}>{t('Try again')}</button> : <button type="button" className={`btn${refused === 'needs_plan' ? '' : ' primary'}`} data-do="not-now" onClick={leave}>{refused === 'needs_plan' ? t('Not now') : t('OK')}</button>}</div>
         : <div className="lk-end"><button type="button" className="btn primary" data-do="go-on" aria-disabled={!(bad || stale) || busy || undefined} onClick={() => { if (bad || stale) run(load)(); }}>{bad ? t('Try again') : t('Continue')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</div>}
     </Inner>
   );

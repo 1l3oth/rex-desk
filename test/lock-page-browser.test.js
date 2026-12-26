@@ -86,7 +86,7 @@ test('the page behind Manage, with one computer and with two, in three languages
   win = await window_(t, made); const { page, press, says, title, box } = win, field = box.getByLabel('Recovery key'); await press('lock'); await title('Computers that can open it'); await win.snap('manage');
   await press('check-key'); await box.waitFor(); await win.snap('mykey'); await field.fill(`${key.slice(0, -1)}${key.endsWith('A') ? 'B' : 'A'}`); await page.keyboard.press('Enter'); await says('This key has a typing mistake.'); await win.snap('mykey-wrong'); await field.fill(key); await page.keyboard.press('Enter'); await says('It works.'); await win.snap('mykey-ok'); await win.answer('Done');
   await press('new-key'); await win.password(); await title('Your new recovery key'); await win.snap('newkey'); await press('saved'); await box.waitFor(); await win.snap('newkey-check');
-  for (const lang of ['km', 'ko']) { win = await window_(t, made, { lang }); await win.press('lock'); await win.page.locator('[data-do=check-key]').waitFor(); await win.snap(`manage-${lang}`); }
+  for (const lang of ['km', 'ko']) { win = await window_(t, made, { lang }); await win.press('lock'); await win.page.locator('[data-do=check-key]').waitFor(); await win.snap(`manage-${lang}`); await win.tell({ lock: { on: false, offered: true, since: '', stopped: { id: 's-9', name: 'Laptop', at: Date.now(), mine: false } } }); await win.page.locator('[data-do=end]').waitFor(); await win.snap(`row-who-${lang}`); }
 });
 
 test('what is in the way goes one by one: an older computer, a sign-in that opened nothing, and then the key is there', { timeout: 600000 }, async t => {
@@ -130,17 +130,37 @@ test('the old computer is asked about a new one, with the number of both', { tim
   await page.waitForTimeout(700); await page.getByRole('button', { name: /^Let it in/ }).click(); await page.locator('.yd-code').waitFor({ state: 'detached' }); assert.deepEqual(said, [{ id: 'q1', number: '418205', yes: true }]);
 });
 
-const SINCE = '2026-12-25T09:00:00.000Z', off = { on: false, offered: true, since: '' }, on = { on: true, offered: true, since: SINCE }, by = { name: 'Laptop' };
+test('the account says no: the page says why, and the key is not needed', { timeout: 600000 }, async t => {
+  const made = await lockDesk(t), { state } = made.account, win = await window_(t, made), { page, press, says, row, answer } = win;
+  const NO = { 'no-big': [() => { state.big = true; }, 'too big to be locked right now'], 'no-wait': [() => { state.big = false; state.wait = 1200; }, 'You can start again to'], 'no-offer': [() => { state.wait = 0; state.offered = false; }, 'not open for your account yet'], 'no-plan': [() => { state.offered = true; state.paid = false; }, 'Cloud backup needs a plan'] };
+  for (const [name, [says_, words]] of Object.entries(NO)) {
+    says_(); const key = name === 'no-big' ? await toKey(win) : (await press('lock'), await page.locator('.lk-key code').innerText()).trim(); await press('saved'); await page.keyboard.type(key.slice(-4)); await answer('Lock my copy');
+    await says(words); await says('Your key was not used, so throw it away.'); assert.equal(await page.locator('.lk-key').count(), 0); assert.equal(made.switcher.job, null); await win.snap(name); assert.equal(await page.locator('[data-do=plan]').count(), name === 'no-plan' ? 1 : 0);
+    await press('not-now'); await row.getByText('Your chats, tasks and notes are not.').waitFor();
+  }
+});
+
+test('somebody else stopped the lock: the row says who, and signs that one out', { timeout: 600000 }, async t => {
+  const made = await lockDesk(t), { account } = made, stranger = account.signIn('Unknown PC'); account.state.stopped = { id: stranger.id, name: stranger.name, at: account.now }; await made.switcher.place();
+  const win = await window_(t, made), { page, row, press, says } = win; await row.getByText(/^Stopped on Unknown PC, (today|yesterday) \d\d:\d\d\. Not you\?/).waitFor(); await press('end'); await says('Unknown PC is signed out.');
+  await page.locator('[data-do=end]').waitFor({ state: 'detached' }); await row.getByText(/^Stopped on Unknown PC/).waitFor(); assert.equal(account.sessions.some(one => one.id === stranger.id), false);
+});
+
+const SINCE = '2026-12-25T09:00:00.000Z', NOW = new Date().setHours(14, 5, 0, 0), who = { id: 's-9', name: 'Laptop', at: NOW, mine: false }, off = { on: false, offered: true, since: '' }, on = { on: true, offered: true, since: SINCE }, by = { name: 'Laptop' };
 // How the row can stand, and the words and buttons that must be there.
 const ROWS = {
   'row-off': [{ lock: off }, 'Lock your cloud copy', 1], 'row-on': [{ lock: on }, 'On since December 25, 2026.', 1],
   'row-locking': [{ lock: off, locking: { is: 'locking', percent: 38, maker: true } }, '38%. Go on working.', 0], 'row-stopped': [{ lock: off, locking: { is: 'stopped', percent: 38, why: 'full', maker: true } }, 'Get more space', 2],
   'row-other': [{ lock: off, locking: { is: 'other', by } }, 'Your changes wait here until it is done.', 0], 'row-other-long': [{ lock: off, locking: { is: 'other', by, long: true } }, 'Keep Laptop on and online.', 1],
   'row-faster': [{ lock: off, locking: { is: 'faster', by } }, 'Use the key Laptop made.', 0], 'row-again': [{ lock: on, locking: { is: 'locking', again: true, maker: true } }, 'Making a new cloud copy', 0],
+  'row-wait': [{ lock: off, locking: { is: 'stopped', percent: 38, why: 'wait', until: NOW, maker: true } }, 'There were too many tries. It goes on by itself today 14:05.', 1],
+  'row-who': [{ lock: { ...off, stopped: who } }, 'Stopped on Laptop, today 14:05. Not you? Sign that computer out.', 2], 'row-who-on': [{ lock: { ...on, stopped: who } }, 'Stopped on Laptop, today 14:05.', 2],
+  'row-who-here': [{ lock: { ...off, stopped: { ...who, id: '', mine: true } } }, 'Stopped on this computer, today 14:05.', 1],
 };
 const PHONE = {
   'phone-off': [{ lock: { ...off, from: 'Home PC' } }, 'the key is never shown on a phone', 0], 'phone-locking': [{ lock: { ...off, from: 'Home PC' }, locking: { is: 'locking', percent: 38 } }, 'Home PC is at 38%. Go on working, here too.', 0],
   'phone-on': [{ lock: { ...on, from: 'Home PC' } }, 'Manage it on your computer.', 0], 'phone-closed': [{ lock: { ...on, from: 'Home PC' }, locking: { is: 'closed' } }, 'Go on at that computer.', 0],
+  'phone-who': [{ lock: { ...off, from: 'Home PC', stopped: { ...who, id: '' } } }, 'Stopped on Laptop, today 14:05.', 0],
 };
 test('how it stands is said in one row, and a phone has no button there', { timeout: 600000 }, async t => {
   const made = await lockDesk(t); let win = await window_(t, made);

@@ -25,11 +25,14 @@ export function pretendAccount() {
   const alarms = [], over = id => gone.find(one => one.id === id);
   // Right before every deletion: does any line still have that name?
   const sweep = () => { for (const one of gone) if (!one.goneAt && !state.stuck) { if (one.url === row.url || one.url === row.next) { alarms.push(one.url); continue; } dbs.delete(one.url); one.goneAt = clock; } };
-  const state = { stuck: false };
+  // What the account says no to: no plan, not open for it, too many entries, and the tries left (a number of seconds in wait: none).
+  const state = { stuck: false, paid: true, offered: true, big: false, wait: 0, stopped: null };
+  const counted = () => { if (state.wait) throw refuse('wait', 429, { retryAfter: state.wait }); };
+  const stopped = () => state.stopped && clock - state.stopped.at < 86400000 ? { ...state.stopped, id: sessions.some(one => one.id === state.stopped.id) ? state.stopped.id : '' } : null;
   // The one rule. False: somebody was faster, and nothing was changed.
   const change = (read, next, out, was) => { if (row.id !== read.id || row.next !== read.next) return false; Object.assign(row, next); if (out) gone.push({ url: out, id: read.id, was, goneAt: null }); return true; };
   const open = { next: null, nextPrint: '', nextRecovery: '', nextAgain: false, nextFor: [] };
-  const place = () => ({ locked: row.locked, url: row.url, no: row.no, print: row.print, recovery: [...row.recovery], goneBy: row.goneBy, locking: row.next ? { id: row.id, print: row.nextPrint, at: row.nextAt, by: row.by, again: row.nextAgain } : null });
+  const place = () => ({ locked: row.locked, url: row.url, no: row.no, print: row.print, recovery: [...row.recovery], goneBy: row.goneBy, stopped: stopped(), locking: row.next ? { id: row.id, print: row.nextPrint, at: row.nextAt, by: row.by, again: row.nextAgain } : null });
   const where = () => { row.url ||= make(); const authToken = key(row.url); return { ...place(), authToken }; };
 
   function look(url, old, again) {
@@ -53,19 +56,19 @@ export function pretendAccount() {
     async tellHandKey({ desk, node, key: half, proof }) { session.hand = { desk, node, key: half, proof }; },
     async lockStart({ id, print, recovery, again = false, computers = [] }) {
       await at('start');
-      if (id === row.id && row.next) { if (row.by.id !== session.id && !row.nextFor.includes(session.id)) throw refuse('not_on_the_page', 403); row.nextAt = clock; return { url: row.next, authToken: key(row.next) }; }
+      if (id === row.id && row.next) { if (row.by.id !== session.id && !row.nextFor.includes(session.id)) throw refuse('not_on_the_page', 403); if (!state.paid) throw refuse('needs_plan', 402); counted(); row.nextAt = clock; return { url: row.next, authToken: key(row.next) }; }
       if (over(id)) throw refuse(over(id).was === 'turned' ? 'already_locked' : 'taken_back'); if (!print) throw refuse('taken_back');
-      if (!row.locked && again) throw refuse('not_locked');
-      if (row.locked && !again) throw refuse('already_locked'); if (!session.fresh) throw refuse('confirm_needed', 403, { ways: ['code'] });
+      if (!row.url) throw refuse('no_copy'); if (!row.locked && again) throw refuse('not_locked');
+      if (row.locked && !again) throw refuse('already_locked'); if (!state.offered) throw refuse('not_offered', 403); if (!state.paid) throw refuse('needs_plan', 402); if (!session.fresh) throw refuse('confirm_needed', 403, { ways: ['code'] });
       const read = { ...row };
       if (read.next) { let held = null; try { held = all(row.url, 'SELECT lock,lock_id FROM rex_workspaces').find(one => Number(one.lock) === 99 && one.lock_id === read.id); } catch { /* No such column: nothing stands still. */ } if (held || clock - read.nextAt < (read.nextAgain ? 300000 : 120000)) throw refuse('already_locking', 409, { by: read.by }); }
-      const url = make(); if (!change(read, { id, by: { id: session.id, name: session.name }, next: url, nextAt: clock, nextPrint: print, nextRecovery: recovery, nextAgain: again, nextFor: computers }, read.next, 'taken_back')) { dbs.delete(url); throw refuse('already_locking', 409, { by: row.by }); }
+      if (state.big && !again) throw refuse('too_big'); counted(); const url = make(); if (!change(read, { id, by: { id: session.id, name: session.name }, next: url, nextAt: clock, nextPrint: print, nextRecovery: recovery, nextAgain: again, nextFor: computers }, read.next, 'taken_back')) { dbs.delete(url); throw refuse('already_locking', 409, { by: row.by }); }
       await at('started'); if (row.next !== url) { if (row.url === url) throw refuse('already_locked'); throw refuse('taken_back'); } return { url, authToken: key(url) };
     },
     async lockUndo(id) {
       const read = { ...row }; await at('undo:read');
       if (id !== read.id || !read.next) { if (over(id)?.was === 'turned') throw refuse('already_locked'); return where(); }
-      if (!change(read, open, read.next, 'taken_back')) return this.lockUndo(id);
+      if (!change(read, open, read.next, 'taken_back')) return this.lockUndo(id); state.stopped = { id: session.id, name: session.name, kind: 'app', place: 'Phnom Penh', at: clock, since: new Date(session.since).toISOString() };
       await at('undo:changed'); sweep(); await at('undo:done'); return where();
     },
     async lockDone({ id, word }) {
@@ -73,7 +76,7 @@ export function pretendAccount() {
       if (id !== read.id || !read.next) { if (over(id)?.was === 'turned' && row.locked) return answer(); throw refuse('taken_back'); }
       if (!printOf(word) || printOf(word) !== read.nextPrint) throw refuse('not_locked', 409, { why: 'desk' });
       const why = look(read.next, read.url, read.nextAgain); await at('done:looked'); if (why) throw refuse('not_locked', 409, { why });
-      if (!change(read, { ...open, url: read.next, locked: true, print: read.nextPrint, recovery: [read.nextRecovery], no: read.no + 1, goneBy: '2027-01-06' }, read.url, 'turned')) return this.lockDone({ id, word });
+      if (!change(read, { ...open, url: read.next, locked: true, print: read.nextPrint, recovery: [read.nextRecovery], no: read.no + 1, goneBy: '2027-01-06' }, read.url, 'turned')) return this.lockDone({ id, word }); state.stopped = null;
       await at('done:changed'); dbs.get(read.url)?.keys.clear(); await at('done:keys'); sweep(); await at('done:gone'); mails.push(`locked by ${session.name}`); return answer();
     },
     async keepRecovery({ n, lock, word, only = false }) {

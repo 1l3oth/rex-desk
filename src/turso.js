@@ -410,7 +410,7 @@ export class TursoSync {
       lastSyncedAt: this.lastSyncedAt || '', workspace: this.workspace, parts: this.parts(), files: { error: this.files.error || '', restored: this.files.lastRestored || 0, full: Boolean(this.files.full) }, space: this.space || null };
   }
   // For the page in Settings: is the lock offered, is it on, and since when. Nothing at all while it is neither.
-  lockShown() { const on = Boolean(this.lock); return on || this.offersLock?.() ? { lock: { on, offered: this.switcher.offered && this.account.signedIn && this.account.saved?.url === this.connection?.url, since: on ? this.lockHere?.since || '' : '' } } : {}; }
+  lockShown() { const on = Boolean(this.lock); return on || this.offersLock?.() ? { lock: { on, offered: this.switcher.offered && this.account.signedIn && this.account.saved?.url === this.connection?.url, since: on ? this.lockHere?.since || '' : '', ...(this.switcher.stoppedBy ? { stopped: this.switcher.stoppedBy } : {}) } } : {}; }
   // Whole minutes since a waiting change last went up; 0 while nothing waits or it has only been a moment.
   still() { const ms = this.enabled && !this.shut && !this.halted && this.queue.since ? Date.now() - this.queue.since : 0; return ms >= STILL_MS ? Math.floor(ms / 60000) : 0; }
   // Uploads that do not move are told in the chat, at most once a day. Being without internet is not worth a message.
