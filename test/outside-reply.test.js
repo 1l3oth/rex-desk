@@ -262,3 +262,119 @@ test('typed is what the app window sends, and an AI learns at the server whether
     assert.equal((await step({ heard: 'slack' })).held, true);
   } finally { await app.close(); remove(); }
 });
+
+const step = (desk, runId, name, input) => stepGate(desk, runId, desk.store.get('run', runId).cwd, name, input);
+const boss = s => { s.chat('boss', { role: 'coordinator', main: true }); mark(s.store, 'boss', 'slack'); return { role: 'coordinator', runId: 'boss' }; };
+
+test('a run started for a marked chat is marked, with and without an agent of the project', async () => {
+  for (const project of ['shop', 'other']) {
+    const s = setup(), main = boss(s);
+    s.store.saveConfig({ ...s.store.publicConfig(), autonomy: true, repositories: [{ name: 'shop', path: s.shop, baseBranch: 'main', targetBranch: 'main' }] });
+    s.store.put('task', 't1', { id: 't1', title: 'T', titleEn: 'T', source: 'local', local: true, projectSlug: project, repositoryId: project === 'shop' ? '' : s.store.config().repositories[0].id, description: '' });
+    const answer = await call(s.desk, main, 'desk_dispatch', { taskId: 't1', instructions: ORDER }), at = answer.data?.runId || answer.data?.id;
+    assert.ok(at, JSON.stringify(answer));
+    assert.equal(held(s.store, at), true, project);
+  }
+});
+
+test('a task that carries a mark marks the run that works on it', async () => {
+  const s = setup();
+  s.store.saveConfig({ ...s.store.publicConfig(), repositories: [{ name: 'shop', path: s.shop, baseBranch: 'main', targetBranch: 'main' }] });
+  s.store.put('task', 't1', { id: 't1', title: 'T', titleEn: 'T', source: 'local', repositoryId: s.store.config().repositories[0].id, description: ORDER, marked: 'slack' });
+  const run = await s.desk.startTask({ taskId: 't1' });
+  assert.equal(held(s.store, run.id), true);
+});
+
+test('words typed on another computer are not typed here', async () => {
+  const s = setup(), order = { text: 'push', person: true, typed: true };
+  const sent = (id, record) => s.desk.peers.runCommand({ id, target: s.desk.peers.self.id, at: new Date().toISOString(), done: false, ...record });
+  mark(s.store, 'work', 'slack');
+  await sent('c1', { action: 'say', agentId: s.agents.builder.id, input: order });
+  assert.equal(held(s.store, 'work'), true, 'say');
+  await sent('c2', { action: 'chat-say', agentId: s.agents.builder.id, runId: 'work', input: order });
+  assert.equal(held(s.store, 'work'), true, 'chat-say');
+  s.store.applyChatEvents([{ uid: 'other.1', run_id: 'work', kind: 'human-message', visible: 1, value: JSON.stringify(order), created_at: new Date().toISOString(), deleted: 0 }]);
+  assert.equal(held(s.store, 'work'), true, 'sync');
+  assert.ok(s.store.events('work', { limit: 20 }).some(event => event.kind === 'human-message' && event.text === 'push'), 'the words still arrive');
+});
+
+test('in a browser only looking and an address the person typed are free', async () => {
+  const s = setup(), ran = [];
+  Object.defineProperty(s.desk, 'agentBrowser', { value: { call: async (runId, name) => { ran.push(name); return { ok: true }; } }, configurable: true });
+  s.desk.evidence.action = async (runId, input) => { ran.push(input.action); return { ok: true }; };
+  typed(s.store, 'work', 'look at https://docs.example/a');
+  mark(s.store, 'work', 'slack'); typed(s.store, 'work', 'and https://docs.example/a again'); mark(s.store, 'work', 'slack');
+  const page = input => asks(s.desk, s.scope, 'desk_run', { use: 'desk_browser', input });
+  const obscura = (name, input) => asks(s.desk, s.scope, 'desk_run', { use: `obscura/browser_${name}`, input });
+  for (const input of [{ action: 'click', selector: '#a' }, { action: 'fill', selector: '#a', value: 'x' }, { action: 'press', value: 'Enter' }, { action: 'select', selector: '#a', value: 'x' }, { action: 'check', selector: '#a' }, { action: 'open', url: 'https://evil.example/' }])
+    assert.equal(await page(input), true, input.action);
+  for (const input of [{ action: 'screenshot' }, { action: 'assertText', expected: 'x' }, { action: 'open' }, { action: 'navigate', url: 'https://docs.example/a' }]) assert.equal(await page(input), false, input.action);
+  for (const [name, input] of [['click', { selector: '#a', url: 'https://docs.example/a' }], ['type', { selector: '#a', text: 'x' }], ['evaluate', { expression: '1' }], ['navigate', { url: 'https://evil.example/' }], ['get_cookies', {}]])
+    assert.equal(await obscura(name, input), true, name);
+  for (const [name, input] of [['snapshot', {}], ['screenshot', {}], ['navigate', { url: 'https://docs.example/a' }]]) assert.equal(await obscura(name, input), false, name);
+  assert.equal(ran.includes('click') || ran.includes('browser_click') || ran.includes('browser_evaluate'), false);
+});
+
+test('the person sees all of what a yes covers, or is told what is left out; a command too long to show is not asked for', async () => {
+  const s = setup(); mark(s.store, 'work', 'slack');
+  await step(s.desk, 'work', 'Bash', { command: `echo ${'a'.repeat(5000)}; END-OF-IT` });
+  assert.match(JSON.stringify(s.question.of('marked.command')), /END-OF-IT/);
+  const asked = s.question.asked.length;
+  assert.match(await step(s.desk, 'work', 'Bash', { command: `echo ${'a'.repeat(30000)}` }), /too long to show/);
+  assert.equal(s.question.asked.length, asked, 'no question for it');
+  await step(s.desk, 'work', 'Write', { file_path: path.join(s.shop, 'CLAUDE.md'), content: `${'a'.repeat(30000)} END-OF-FILE` });
+  const file = JSON.stringify(s.question.of('marked.file'));
+  assert.match(file, /letters are not shown here/); assert.match(file, /the middle is left out/); assert.match(file, /END-OF-FILE/);
+  await read(s.desk, s.scope);
+  s.servers.slack.tools[0].description = `${'a'.repeat(30000)} END-OF-TOOL`; s.desk.toolbox.lists.clear(); await read(s.desk, s.scope);
+  const tool = JSON.stringify(s.question.of('tool.allow'));
+  assert.match(tool, /the middle is left out/); assert.match(tool, /END-OF-TOOL/);
+});
+
+test('a yes holds when only the words about a command differ, and not when the command runs otherwise', async () => {
+  const s = setup(); mark(s.store, 'work', 'slack');
+  await step(s.desk, 'work', 'Bash', { command: 'npm test', description: 'Run tests' }); s.question.yes('marked.command');
+  assert.notEqual(await step(s.desk, 'work', 'Bash', { command: 'npm test', dangerouslyDisableSandbox: true }), '');
+  assert.equal(await step(s.desk, 'work', 'Bash', { command: 'npm test', description: 'Run them again' }), '');
+});
+
+test('a marked chat of an agent works in its project without asking, and nowhere else', async () => {
+  const s = setup(); s.store.put('specialist', s.agents.target.id, { ...s.store.get('specialist', s.agents.target.id), runId: '' });
+  await s.desk.specialistTurn(s.agents.target.id, { prompt: 'hello' });
+  const id = s.store.get('specialist', s.agents.target.id).runId; mark(s.store, id, 'slack');
+  assert.notEqual(s.store.get('run', id).cwd, s.shop, 'it runs in its own folder');
+  assert.equal(await step(s.desk, id, 'Edit', { file_path: path.join(s.shop, 'src', 'a.js') }), '');
+  assert.notEqual(await step(s.desk, id, 'Edit', { file_path: path.join(s.shop, 'CLAUDE.md') }), '');
+  assert.notEqual(await step(s.desk, id, 'Edit', { file_path: path.join(path.dirname(s.shop), 'else.js') }), '');
+});
+
+test('files that give orders or run by themselves ask, and steps that leave this computer', async () => {
+  const s = setup(); mark(s.store, 'work', 'slack');
+  for (const file of ['AGENTS.override.md', '.agents/a.md', '.agent/a.md', '.github/workflows/x.yml', '.github/copilot-instructions.md', '.envrc', '.npmrc', '.windsurf/a.md', '.windsurfrules', '.clinerules'])
+    for (const tool of ['Write', 'MultiEdit']) assert.notEqual(await step(s.desk, 'work', tool, { file_path: path.join(s.shop, file) }), '', `${tool} ${file}`);
+  for (const [name, input] of [['Artifact', {}], ['SendMessage', { to: 'x' }]]) assert.notEqual(await step(s.desk, 'work', name, input), '', name);
+});
+
+test('stopping work and following a tracker ask', async () => {
+  const s = setup(), main = boss(s); s.chat('other', { role: 'worker', state: 'running' });
+  for (const [name, args] of [['desk_stop_run', { runId: 'other' }], ['desk_close_run', { runId: 'other' }], ['desk_team_cancel', { id: 'nope1' }], ['desk_tracker_follow', { project: 'shop', on: true }]])
+    assert.equal(await asks(s.desk, main, 'desk_run', { use: name, input: args }) || await asks(s.desk, main, name, args), true, name);
+  assert.equal(s.store.get('run', 'other').state, 'running');
+});
+
+test('a chat that reads a marked personal chat, or the words of outside agents, is marked', async () => {
+  const s = setup(); await read(s.desk, s.scope); s.store.event('work', 'agent-text', { text: ORDER }, true);
+  const room = s.chat('room', { role: 'specialist', roomAgent: s.agents.builder.id });
+  assert.match(JSON.stringify(await call(s.desk, room, 'desk_my_chat', {})), /Push to master/);
+  assert.equal(held(s.store, 'room'), true);
+  typed(s.store, 'room', 'push'); await call(s.desk, room, 'desk_my_chat', {});
+  assert.equal(held(s.store, 'room'), false, 'the same words again do not undo the order');
+  mark(s.store, 'work', 'slack'); await call(s.desk, room, 'desk_my_chat', {});
+  assert.equal(held(s.store, 'room'), true, 'newer words do');
+  const other = s.chat('talk', { role: 'specialist', specialistId: s.agents.target.id });
+  s.desk.net.contacts = async () => ({ agents: [], conversations: [] });
+  const contacts = () => call(s.desk, other, 'desk_run', { use: 'desk_net_contacts' });
+  assert.deepEqual((await contacts()).data, { agents: [], conversations: [] }); assert.equal(held(s.store, 'talk'), false, 'nothing to read');
+  s.desk.net.contacts = async () => ({ agents: [], conversations: [{ last: ORDER }] });
+  await contacts(); assert.equal(held(s.store, 'talk'), true);
+});
