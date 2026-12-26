@@ -332,7 +332,7 @@ export function createMcp(desk, scope) {
   tool('desk_browser', 'Use this browser to reproduce an issue in the run own isolated preview. CSS selectors identify controls; open returns page text and controls.',
     { runId, action: z.enum(['open', 'navigate', 'click', 'fill', 'press', 'select', 'check', 'assertText', 'assertVisible', 'screenshot', 'close']),
       selector: z.string().optional(), value: z.string().optional(), url: z.string().optional(), expected: z.string().optional() },
-    input => desk.evidence.action(resolveRun(input.runId), input));
+    input => { computerGuard(desk); return desk.evidence.action(resolveRun(input.runId), input); });
   tool('desk_branch', 'Name this worker branch in English once you understand the issue: 2 to 8 words that summarize the change, and its type. Only the local, unpushed branch is renamed; keep working in the same folder.',
     { runId, title: z.string().min(3).max(120), type: z.enum(['fix', 'feature', 'refactor', 'chore', 'docs']).default('fix') }, input => desk.renameBranch(resolveRun(input.runId), input));
   tool('desk_verify', 'Run the repository’s test command and save actual exit status and output. Uses the Settings command, else the one detected from the repository files. If neither exists, pass command: the human approves it once and it is saved. Commit the fix before this step; later changes invalidate proof.', { runId, command: z.string().max(2000).optional() }, input => desk.verify(resolveRun(input.runId), { command: input.command || '' }));
