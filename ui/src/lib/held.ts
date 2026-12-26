@@ -6,13 +6,14 @@ export const UNDO_MS = 6000;
 type Job = { id: string; send: () => Promise<boolean>; restore?: () => void; failed?: () => void };
 
 export const useHeld = create<{ who: string; about: string; said: string; kept: boolean; canUndo: boolean; hidden: string[] }>(() => ({ who: '', about: '', said: '', kept: false, canUndo: false, hidden: [] }));
-let job: Job | null = null, timer = 0;
+// told: the one the line with Undo is about.
+let job: Job | null = null, told: Job | null = null, timer = 0;
 
 const show = (id: string) => useHeld.setState(state => ({ hidden: state.hidden.filter(other => other !== id) }));
 const hide = (id: string) => useHeld.setState(state => ({ hidden: [...state.hidden.filter(other => other !== id), id] }));
-const quiet = () => { clearTimeout(timer); timer = 0; useHeld.setState({ who: '', about: '', said: '', kept: false, canUndo: false }); };
+const quiet = () => { clearTimeout(timer); timer = 0; told = null; useHeld.setState({ who: '', about: '', said: '', kept: false, canUndo: false }); };
 function deliver(one: Job) {
-  void one.send().catch(() => false).then(sent => { if (!sent) { one.restore?.(); one.failed?.(); } show(one.id); });
+  void one.send().catch(() => false).then(sent => { if (!sent) { if (told === one) quiet(); one.restore?.(); one.failed?.(); } show(one.id); });
 }
 
 export function flushHeld() {
@@ -28,7 +29,7 @@ export function hold(who: string, one: Job, { now = false, about = '', said = ''
     if (job !== one) return;
     hide(one.id);
     if (now) { job = null; deliver(one); }
-    useHeld.setState({ who, about, said, kept, canUndo: !now });
+    useHeld.setState({ who, about, said, kept, canUndo: !now }); told = one;
     timer = window.setTimeout(flushHeld, UNDO_MS);
   };
 }

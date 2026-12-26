@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lineDiff } from '../ui/src/lib/line-diff.ts';
+import { lineDiff, signs } from '../ui/src/lib/line-diff.ts';
 
 test('a change shows with the lines around it, and only its own lines count', () => {
   const before = 'a\nb\nc\nd\ne\nf\ng\n';
@@ -16,6 +16,24 @@ test('a new file is all new, a deleted one all gone, and other line ends are no 
 
 test('signs that would make code read as something else are shown by name', () => {
   assert.deepEqual(lineDiff('ok\n', 'ok\nif (admin\u202e) {\n').lines, [' ok', '+if (admin‹U+202E›) {']);
+});
+
+test('a sign that ends a line only for JavaScript is shown, so no code hides behind a comment', () => {
+  for (const [sign, name] of [['\u2028', '2028'], ['\u2029', '2029']]) {
+    globalThis.ran = false; new Function(`// only a note${sign}globalThis.ran = true;`)();
+    assert.equal(globalThis.ran, true, 'JavaScript runs what stands after it');
+    assert.deepEqual(lineDiff(null, `// only a note${sign}globalThis.ran = true;\n`).lines, [`+// only a note‹U+${name}›globalThis.ran = true;`]);
+  }
+  delete globalThis.ran;
+});
+
+test('signs nobody can see are shown by name, in code and in the name of a file; words, tabs and Khmer stay', () => {
+  for (const code of [0x85, 0xad, 0x61c, 0x200b, 0x200c, 0x200d, 0x2060, 0x3164, 0xfe0f, 0xfeff, 0xe0041, 0xe007f]) {
+    const named = `‹U+${code.toString(16).toUpperCase().padStart(4, '0')}›`;
+    assert.equal(signs(`a${String.fromCodePoint(code)}b`), `a${named}b`);
+    assert.deepEqual(lineDiff(null, `a${String.fromCodePoint(code)}b\n`).lines, [`+a${named}b`]);
+  }
+  for (const text of ['\tconst a = 1;', 'ការជជែក ខ្មែរ', '한국어', 'Größe 🙂']) assert.equal(signs(text), text);
 });
 
 test('two very long texts with nothing in common still answer at once', () => {

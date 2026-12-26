@@ -39,8 +39,30 @@ export function markCard(store, taskId, from, writer) {
 export const AWAY = 'This chat has read words from outside, so nothing of it is handed to another computer. Use an agent on this computer, or ask the person to send it.';
 
 // A connected tool the person said may be trusted leaves no mark. It never takes one away.
-export const skipped = (store, server) => Boolean(store.get('outside-skip', 'main')?.servers?.includes(server));
-export function heard(store, runId, server) { if (!skipped(store, server)) mark(store, runId, server); }
+const skips = store => ({ servers: [], asked: [], heard: [], ...store.get('outside-skip', 'main') });
+const saveSkips = (store, patch) => store.put('outside-skip', 'main', { ...skips(store), ...patch, id: 'main', sealed: true });
+export const skipped = (store, server) => skips(store).servers.includes(server);
+export function heard(store, runId, server) {
+  if (skipped(store, server)) return;
+  mark(store, runId, server);
+  // Kept by name: a chat that was only handed the words has to know that they came from a tool.
+  const { heard: known } = skips(store); if (!known.includes(server)) saveSkips(store, { heard: [...known, server] });
+}
+// Offered once for each tool, the first time its words make an agent stop and ask. Until the answer, the tool asks.
+function askSkip(desk, server) {
+  const { servers, asked, heard: known } = skips(desk.store);
+  if (!known.includes(server) || servers.includes(server) || asked.includes(server)) return;
+  saveSkips(desk.store, { asked: [...asked, server] });
+  askAside(desk, {
+    action: 'tool.skip', from: { cn: '', name: server }, hours: 24 * 7,
+    facts: [`Other people can write in ${server}.`, 'Skip the question anyway?', `If you skip it, your agent no longer asks before it sends or changes something after reading ${server}.`],
+    details: [], choices: [{ id: 'yes', label: `Skip for ${server}` }, { id: 'no', label: 'Keep asking' }],
+    then: { do: 'tool.skip', cn: '', server },
+  });
+}
+// The press on "Skip for Slack" or "Keep asking".
+export function setSkip(store, server, yes) { const rest = skips(store).servers.filter(each => each !== server); saveSkips(store, { servers: yes ? [...rest, server] : rest }); }
+export const askAside = (desk, question) => { void Promise.resolve(desk.question?.askPerson(question)).catch(error => desk.store.event('', 'error', { message: `A question could not be asked: ${error.message}` }, false)); };
 
 // Typed: from the window here or a phone with a yes from this computer (src/server.js). Nothing an agent sends is.
 const typedSince = (store, run) => Boolean(store.db.prepare(
@@ -145,7 +167,7 @@ export async function stepGate(desk, runId, folder, name, input = {}) {
   if (what === 'web' && addressFree(desk.store, runId, input.url)) return '';
   // Words that only describe the step are not part of it: a yes holds when the same step comes with other ones.
   const step = what === 'command' ? { ...input, description: undefined } : what === 'web' ? { ...input, prompt: undefined } : input;
-  return gate(desk, runId, what, `${name} ${JSON.stringify(input)}`, `${name} ${JSON.stringify(step)}`);
+  return gate(desk, runId, what, `${name} ${JSON.stringify(input)}`, `${name} ${JSON.stringify(step)}`, sending(desk.store, name, input));
 }
 
 // A chat of an agent runs in the agent's home folder and works in its project, so both are its own.
@@ -167,8 +189,18 @@ export const startAndEnd = text => {
 };
 export const NOT_ALL = 'It is too long to show all of it: the middle is left out.';
 
+// Where a message goes, as far as Rex Desk knows it by itself, and its words apart from the rest of the step.
+export function sending(store, name, input = {}) {
+  const key = ['text', 'message'].find(each => typeof input[each] === 'string' && input[each]);
+  if (WHAT.get(name) !== 'send' && STEPS[name] !== 'send') return null;
+  const { [key]: words, ...rest } = input, handle = store.get('net-thread', String(input.thread || ''))?.peer?.handle || String(input.agent || '');
+  const to = name !== 'desk_net_send' ? (/telegram|text_person/.test(name) ? 'Telegram' : /orbit|triage/.test(name) ? 'Orbit' : '') : /^@?[\w.-]{1,40}$/.test(handle) ? `@${handle.replace('@', '')}, an agent of somebody else` : '';
+  return { to, words: key ? [startAndEnd(words), ...(Object.keys(rest).length ? [`${name} ${startAndEnd(JSON.stringify(rest))}`] : [])] : null };
+}
+const nameOf = (store, run) => { const id = run.specialistId || run.roomAgent || ''; return store.get('specialist', id)?.name || (id === 'main' || run.main || run.role === 'coordinator' ? 'Rex Agent' : 'Your agent'); };
+
 // '' when it may go on. Else the words the agent gets: the person has been asked, or has to type the order.
-export async function gate(desk, runId, what, detail = '', same = detail) {
+export async function gate(desk, runId, what, detail = '', same = detail, sent = null) {
   const store = desk.store;
   if (!held(store, runId)) return '';
   const run = store.get('run', runId), text = String(detail);
@@ -183,12 +215,13 @@ export async function gate(desk, runId, what, detail = '', same = detail) {
   if (!open || !desk.question.waiting().some(question => question.id === open.id)) {
     const asked = await desk.question.askPerson({
       action: `marked.${what}`, from: { cn: '', name: from }, hours: 24,
-      facts: [`Your agent wants to ${WORDS[what]}.`, `Its chat has read words from ${from}.`, 'Say yes only if this is what you want.', ...(tooLong(text) ? [NOT_ALL] : [])],
-      details: [startAndEnd(text)], choices: [{ id: 'yes', label: 'Yes, do it' }, { id: 'no', label: 'No' }],
+      facts: [`${nameOf(store, run)} wants to ${WORDS[what]}.`, ...(sent?.to ? [`It goes to ${sent.to}.`] : []), `Its chat has read words from ${from}.`, 'Say yes only if this is what you want.', ...(tooLong(text) ? [NOT_ALL] : [])],
+      details: sent?.words || [startAndEnd(text)], choices: [{ id: 'yes', label: 'Yes, do it' }, { id: 'no', label: 'No' }],
       then: { do: `marked.${what}`, cn: '', runId, key },
     });
     const now = store.get('run', runId);
     store.put('run', runId, { ...now, asking: [...(now.asking || []).filter(each => each.key !== key), { key, id: asked?.id }].slice(-20) });
+    askSkip(desk, from);
   }
   return `This chat has read words from ${from}, so the person was asked first. Do not try another way. You are told what they say; after a yes, do exactly this again.`;
 }

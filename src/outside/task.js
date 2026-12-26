@@ -7,7 +7,7 @@ import { cleanCopy, keyName } from './copy.js';
 import { LIMITS as TEXT, checkOut, clean, plainPart } from './text.js';
 
 export const TASK_LIMITS = { seconds: 1800, steps: 200, tokens: Infinity, usd: 3 };
-const SHOWN = 20_000, NAMED = 5, LISTED = 200;
+const SHOWN = 20_000, NAMED = 5, LISTED = 200, DAY = 24 * 3600_000;
 // What can run, or tell an agent what to do, once it is in the project.
 const RUNS = new RegExp(`^(${[
   String.raw`\.(github|claude|codex|gemini|agents?|vscode|cursor|windsurf|husky|githooks|circleci|devcontainer|roo|kiro|junie|idea)`, 'hooks|skills|scripts',
@@ -120,16 +120,17 @@ export class Tasks {
     this.outside.spend(item.cn, result.used);
     if (signal.aborted) return this.drop(item);
     if (result.end === 'needs') { this.drop(item); return void this.save(item, { state: 'failed', why: result.needs }); }
-    await this.finish(item, result);
+    await this.finish(item, result, signal);
   }
 
   // What the person is asked about: the changes, and the report for the other AI. A question of the agent is for the person alone.
-  async finish(item, { end, text }) {
+  async finish(item, { end, text }, signal) {
     const said = end === 'done' || end === 'asks' ? clean(text, { max: TEXT.answer, cut: true }).text.trim() : '';
     const answer = end === 'done' ? said : '', asks = end === 'asks' ? said : '';
     const changes = await this.changes(item);
-    // Off or Stop may have come while the copy was read.
+    // Off or Stop may have come while the copy was read, or the app is ending.
     if (this.item(item.cn, item.number)?.state !== 'working') return this.drop(item);
+    if (signal.aborted) return;
     if (!changes.files.length && !answer && !asks) { this.drop(item); return void this.save(item, { state: 'failed' }); }
     const need = [...(changes.files.length || asks ? ['take'] : []), ...(answer ? ['send'] : [])];
     item = this.save(item, { state: 'waiting_yes', lookAt: this.outside.now(), look: { need, got: {}, asks, limit: end === 'limit', sum: changes.sum }, ...(answer ? { held: answer } : {}) });
@@ -172,7 +173,7 @@ export class Tasks {
 
   ask(action, item, { yes, no, facts, details }) {
     const connection = this.outside.get(item.cn);
-    return this.outside.question.askPerson({ action, from: { cn: item.cn, name: connection.name }, facts, details, choices: [{ id: 'yes', label: yes }, { id: 'no', label: no }], hours: 24, then: { do: action, cn: item.cn, number: item.number } });
+    return this.outside.question.askPerson({ action, from: { cn: item.cn, name: connection.name }, facts, details, choices: [{ id: 'yes', label: yes }, { id: 'no', label: no }], hours: (item.lookAt + DAY - this.outside.now()) / 3600_000, then: { do: action, cn: item.cn, number: item.number } });
   }
 
   askTakeIn(item, { files, notTaken, leftOut }) {
@@ -191,8 +192,11 @@ export class Tasks {
     return this.ask('task.take-in', item, { yes: files.length ? 'Take it in' : 'I have seen it', no: 'Throw it away', facts, details });
   }
 
+  // All off closed the questions about what goes out, and none is asked while it holds.
+  askAgain() { for (const item of this.outside.calls.items()) if (item.state === 'waiting_yes' && item.look?.need.includes('send') && item.look.got.send === undefined && this.outside.calls.recent(item)) void this.askSend(item); }
   // Always a press, also when nothing in the answer looks wrong.
   askSend(item) {
+    if (this.outside.settings().off) return null;
     const { name } = this.outside.get(item.cn), found = checkOut(item.held, { secrets: this.outside.calls.secrets() }).found.map(each => `Look again: it may hold ${each.what === 'link' || each.what === 'embed' ? 'a link' : `a ${each.what}`}.`);
     const addresses = [...new Set(item.held.match(/\bhttps?:\/\/[^\s<>"')\]]+/gi) || [])];
     return this.ask('answer.send', item, { yes: 'Yes, send it', no: 'No', facts: [`Send this answer of ${item.agent} to ${name}?`, item.held, 'It is sent only if you say so.'], details: [...found, ...addresses] });

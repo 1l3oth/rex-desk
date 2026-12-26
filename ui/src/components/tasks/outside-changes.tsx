@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
-import { lineDiff } from '../../lib/line-diff';
+import { lineDiff, signs } from '../../lib/line-diff';
 import { outside, type Look, type LookFile, type OutsideAsk } from '../../lib/outside';
 import { ICONS } from '../controls';
 import { Warn } from '../../features/net/ai-bits';
@@ -13,7 +13,7 @@ export const useLook = (ask: OutsideAsk, on: boolean) => useQuery({
 });
 
 const FEW = 5, KIND: Record<string, string> = { '+': 'add', '-': 'del', '…': 'gap' };
-const some = (names: string[]) => names.length > FEW ? t`${names.slice(0, FEW).join(', ')} and ${names.length - FEW} more` : names.join(', ');
+const some = (names: string[]) => { const shown = signs(names.slice(0, FEW).join(', ')); return names.length > FEW ? t`${shown} and ${names.length - FEW} more` : shown; };
 
 function File({ file, open }: { file: LookFile; open: boolean }) {
   const { added, removed, lines } = useMemo(() => lineDiff(file.before, file.after), [file.before, file.after]);

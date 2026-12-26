@@ -7,6 +7,7 @@ import { ClaudeRunner, lockedDenial } from '../src/runners.js';
 import { lockedTurn } from '../src/outside/talk.js';
 import { Outside } from '../src/outside/connections.js';
 import { TASK_LIMITS, Tasks, canRun } from '../src/outside/task.js';
+import { Question } from '../src/outside/question.js';
 import { openrouterPrice } from '../src/openrouter.js';
 import { outsideDesk, until } from './pretend-line.js';
 import { pretendQuestion } from './pretend-question.js';
@@ -233,6 +234,59 @@ test('stop, Off and a day without an answer end a task and its copy', async t =>
   outside.calls.tidy();
   assert.deepEqual([late.item().state, existsSync(tasks.folderOf(late.item()))], ['stopped', false]);
   assert.deepEqual(all(project), before);
+});
+
+// The real one place that takes a yes, pressed as the window presses it.
+function realQuestion() {
+  const question = new Question(null), by = { window: true };
+  question.open = () => question.pending().map(each => each.action);
+  question.of = action => question.waiting(by).find(each => each.action === action);
+  question.yes = async (action, choice = 'yes') => { const { id, once, long } = question.of(action); if (long) question.read(id, by); return question.press({ id, once, choice, by }); };
+  return question;
+}
+
+test('All off keeps finished work: after Turn on again it is taken in, and nothing goes out meanwhile', async t => {
+  const question = realQuestion(), d = taskDesk(t, { question }), { project, tasks, page } = d; question.desk = d.desk;
+  d.does = folder => write(folder, 'src/page.js', 'dark\n'); d.says = { end: 'done', text: 'Done. It is dark now.' };
+  const one = await d.startAndWait(await d.handIn());
+  await d.handIn('Another one.');
+  assert.deepEqual(question.open().sort(), ['answer.send', 'task.start', 'task.take-in']);
+
+  assert.deepEqual(await page('all-off'), { ok: true });
+  assert.deepEqual(question.open(), ['task.take-in'], 'only what stays on this computer can still be answered');
+  assert.deepEqual([one.item().state, existsSync(tasks.folderOf(one.item()))], ['waiting_yes', true]);
+  assert.equal((await page('look', { id: one.cn, number: one.number })).look.files[0].name, 'src/page.js');
+  assert.equal((await one.result()).refuse, 'paused');
+  assert.equal(read(project, 'src/page.js'), PROJECT['src/page.js']);
+
+  await page('all-on'); assert.deepEqual(await question.yes('all.on'), { ok: true });
+  assert.deepEqual(question.open().sort(), ['answer.send', 'task.take-in'], 'the question about the answer is back');
+  assert.deepEqual([(await one.result()).state, (await one.result()).answer], ['waiting_yes', undefined]);
+  assert.deepEqual(await question.yes('task.take-in'), { ok: true });
+  assert.equal(read(project, 'src/page.js'), 'dark\n');
+  assert.deepEqual(await question.yes('answer.send'), { ok: true });
+  assert.deepEqual([(await one.result()).answer, existsSync(tasks.folderOf(one.item()))], ['Done. It is dark now.', false]);
+  assert.deepEqual(question.open(), [], 'what had not started stays ended');
+});
+
+test('while all is off, finished work can be taken in or thrown away; its answer waits until Turn on again', async t => {
+  let clock = Date.now();
+  const question = realQuestion(), d = taskDesk(t, { question, now: () => clock }), { project, outside, page } = d; question.desk = d.desk;
+  d.does = folder => write(folder, 'src/page.js', 'dark\n');
+  const one = await d.startAndWait(await d.handIn());
+  await page('all-off'); write(project, 'src/page.js', 'someone else\n');
+  assert.equal((await question.yes('task.take-in')).why, 'changed'); assert.deepEqual(question.open(), ['task.take-in'], 'asked again, and still no answer to send');
+  write(project, 'src/page.js', PROJECT['src/page.js']); assert.deepEqual(await question.yes('task.take-in'), { ok: true });
+  assert.deepEqual([read(project, 'src/page.js'), question.open(), one.item().out], ['dark\n', [], undefined]);
+  clock += 5 * 3600_000; await page('all-on'); await question.yes('all.on');
+  assert.deepEqual(question.open(), ['answer.send']);
+  assert.ok(Math.abs(Date.parse(question.of('answer.send').until) - Date.now() - 19 * 3600_000) < 60_000, 'asked for what is left of its day');
+  await question.yes('answer.send', 'no'); assert.deepEqual([one.item().state, (await one.result()).answer], ['done', undefined]);
+
+  // Off for this one AI is for good: its work goes too, as the page says.
+  clock = Date.now();
+  const two = await d.startAndWait(await d.handIn('Second.'));
+  await page('all-off'); assert.equal(two.item().state, 'waiting_yes'); outside.off(two.cn); assert.deepEqual([two.item().state, question.open()], ['stopped', []]);
 });
 
 test('what waits for a look is still there after a restart', async t => {

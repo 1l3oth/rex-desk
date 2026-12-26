@@ -36,6 +36,7 @@ html[data-theme=dark] .oai-tile.dark { color: var(--ink); }
 .oai-box .onl-row > :is(.tsk-face, .oai-tile) { align-self: center; }
 .oai-row { position: relative; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 200px) 20px; align-items: center; }
 .oai-row .bby-what > span, .onl-row .bby-what > span:has(> q) { color: var(--soft); font-size: 14.5px; }
+.onl-row .bby-what > span > q { display: block; overflow: hidden; text-overflow: ellipsis; }
 .oai-row > svg { color: var(--muted); pointer-events: none; }
 .oai-st { text-align: right; line-height: 1.4; pointer-events: none; }
 .oai .oai-row > .oai-st { color: var(--soft); }
@@ -214,6 +215,21 @@ li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
 .oai-file .del { background: color-mix(in srgb, var(--bad) 18%, transparent); }
 .oai-file .gap { color: var(--muted); }
 .oai-until { align-self: center; color: var(--muted); font-size: 14px; }
+/* Code the person is asked to take in needs the room: on a small screen the top is as tall as its words, nobody stands in it, and the answers lie under the code. */
+@container yd (max-width: 799.98px) and (min-height: 460.02px) {
+  .yd-in:has(.oai-paper.work) { grid-template-rows: auto 40px minmax(0, 1fr); grid-template-columns: 0 minmax(0, 1fr); }
+  /* Not taken away: an answer still flies to where the agent stands. */
+  .yd-in:has(.oai-paper.work) > .yd-crowd { visibility: hidden; }
+  .yd-in:has(.oai-paper.work) > .yd-say { align-self: start; max-height: 34cqh; margin: 0; padding: 16px 64px 4px; }
+  .yd-main:has(.oai-paper.work) { flex-direction: column; max-height: none; }
+  .yd-main:has(.oai-paper.work) > .yd-paper { flex: 1 1 120px; min-height: 120px; }
+  .yd-main:has(.oai-paper.work) > .yd-tiles { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(58px, auto); }
+  .oai-paper.work .oai-file > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .oai-paper.work .oai-file pre > span { width: auto; }
+}
+@container yd (max-width: 639.98px) and (min-height: 460.02px) {
+  .yd-in:has(.oai-paper.work) > .yd-say { padding-inline: 20px; }
+}
 
 @media (max-width: 1060px) {
   .oai-cols { grid-template-columns: minmax(0, 1fr); }

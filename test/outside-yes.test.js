@@ -148,8 +148,10 @@ test('it runs out, and closing one connection leaves the others', async t => {
   assert.deepEqual([state(one.id), state(two.id)], ['expired', 'pending']);
   question.close('cn_1');
   assert.deepEqual([state(two.id), state(theirs.id), state(tool.id)], ['expired', 'pending', 'pending']);
+  const work = await ask('task.take-in', { then: { do: 'task.take-in', cn: 'cn_1', number: 'q-3' }, hours: 24 });
   question.close();
-  assert.deepEqual([state(theirs.id), state(tool.id)], ['expired', 'pending'], 'what a tool asks stays');
+  assert.deepEqual([state(theirs.id), state(tool.id), state(work.id)], ['expired', 'pending', 'pending'], 'what a tool asks stays, and finished work');
+  question.close('cn_1'); assert.equal(state(work.id), 'expired');
 });
 
 test('"Show once more that it is you" leaves the press to be sent again', async t => {

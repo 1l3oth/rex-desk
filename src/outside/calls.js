@@ -228,8 +228,9 @@ export class Calls {
     this.outside.question?.close?.(item.cn, item.number);
     return this.save(item, { state: 'stopped', held: undefined });
   }
-  // Off: everything of this connection ends now.
-  stop(cn) { for (const item of this.items(cn)) if (OPEN.includes(item.state)) this.halt(item); }
+  // Off: everything of this connection ends now. All off (no cn) leaves what a task has finished: it is on this computer
+  // and waits for the person, nobody else.
+  stop(cn) { for (const item of this.items(cn)) if (OPEN.includes(item.state) && (cn || !item.look)) this.halt(item); }
   // One question at a time for each AI, two for the person.
   busy(cn) {
     const working = [...this.running.values()];

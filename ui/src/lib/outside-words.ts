@@ -1,4 +1,5 @@
 import { nameList, t } from './i18n';
+import { signs } from './line-diff';
 import type { Answer, OutsideAsk } from './outside';
 
 // The server's own lines are English. Each is found by its shape and said in the chosen language; what no shape fits stays as it came.
@@ -29,9 +30,11 @@ const LINES: [RegExp, (...parts: string[]) => string][] = [
   [/^Taking it in means you trust this code\. It runs the next time you or an agent starts the project\.$/, () => t('Taking it in means you trust this code. It runs the next time you or an agent starts the project.')],
   [/^Nothing was changed\.$/, () => t('Nothing was changed.')],
   [/^It stopped at its limit: the work may be half done\.$/, () => t('It stopped at its limit: the work may be half done.')],
-  [/^Never taken in: (.+)$/, names => t`Never taken in: ${names}`],
-  [/^Left out of its version: (.+)$/, names => t`Left out, not touched: ${names}`],
+  [/^Never taken in: (.+)$/s, names => t`Never taken in: ${signs(names)}`],
+  [/^Left out of its version: (.+)$/s, names => t`Left out, not touched: ${signs(names)}`],
   [/^It is too long to show all of it: the middle is left out\.$/, () => t('It is too long to show all of it: the middle is left out.')],
+  [/^It goes to (Telegram|Orbit)\.$/, where => t`It goes to ${where}.`],
+  [/^It goes to (@[\w.-]+), an agent of somebody else\.$/, who => t`It goes to ${who}, an agent of somebody else.`],
   [/^Its chat has read words from (.+)\.$/, who => t`Its chat has read words from ${who}.`],
   [/^Say yes only if this is what you want\.$/, () => t('Say yes only if this is what you want.')],
   [/^It is off until you allow it\.$/, () => t('It is off until you allow it.')],
@@ -43,18 +46,18 @@ export function lineWords(line: string) {
   return line;
 }
 
-const MARKED: Record<string, () => string> = {
-  send: () => t('May your agent send something out?'), publish: () => t('May your agent publish or push?'), delete: () => t('May your agent stop or delete something?'),
-  settings: () => t('May your agent change a setting?'), memory: () => t('May your agent write to its memory or rules?'), schedule: () => t('May your agent set something for later?'),
-  web: () => t('May your agent open a web address?'), command: () => t('May your agent run a command?'), file: () => t('May your agent change a file that gives orders or runs by itself?'), tool: () => t('May your agent use a connected app?'),
+const MARKED: Record<string, (agent: string) => string> = {
+  send: agent => t`May ${agent} send something out?`, publish: agent => t`May ${agent} publish or push?`, delete: agent => t`May ${agent} stop or delete something?`,
+  settings: agent => t`May ${agent} change a setting?`, memory: agent => t`May ${agent} write to its memory or rules?`, schedule: agent => t`May ${agent} set something for later?`,
+  web: agent => t`May ${agent} open a web address?`, command: agent => t`May ${agent} run a command?`, file: agent => t`May ${agent} change a file that gives orders or runs by itself?`, tool: agent => t`May ${agent} use a connected app?`,
 };
 const FOUND: Record<string, () => string> = { hidden: () => t('Hidden characters'), secret: () => t('A secret of yours'), key: () => t('Something like a key'), path: () => t('A path on this computer'), embed: () => t('A picture or page from the web'), link: () => t('A link') };
 
 // What to look at again: just the kind, or in a sentence of its own.
 const foundIn = (line: string) => FOUND[/^Look again: it may hold an? (\w+)\.$/.exec(line)?.[1] || line]?.();
 
-/** One question in words. said: the words of somebody else, always shown in quotes and never changed. again: what to look at before a yes. work: the agent changed files. by: whose words they are, when they are not the other AI's. */
-export type AskWords = { title: string; said: string; lines: string[]; details: string[]; yes: string; no: string; yesNote: string; noNote: string; again?: string[]; links?: string[]; work?: boolean; by?: string };
+/** One question in words. said: the words of somebody else, always shown in quotes and never changed. again: what to look at before a yes. work: the agent changed files. by: whose words they are, when they are not the other AI's. safe: a no is the careful answer, so it is the one that stands out. */
+export type AskWords = { title: string; said: string; lines: string[]; details: string[]; yes: string; no: string; yesNote: string; noNote: string; again?: string[]; links?: string[]; work?: boolean; by?: string; safe?: boolean };
 export function askWords(ask: OutsideAsk): AskWords {
   const facts = ask.facts || [], who = ask.from?.name || t('Another AI'), rest = ask.details || [];
   // By its place in the question, never by what it says: somebody else's words must not pass for ours.
@@ -73,9 +76,12 @@ export function askWords(ask: OutsideAsk): AskWords {
   }
   if (ask.action === 'answer.send') return { ...plain, title: t`Send this answer to ${who}?`, said: facts[1] || '', by: /^Send this answer of (.+) to .+\?$/.exec(facts[0])?.[1] || t('Your agent'), lines: own(2), details: [], again: rest.map(foundIn).filter(Boolean) as string[], links: rest.filter(line => /^https?:/i.test(line)), yes: t('Yes, send it'), yesNote: t('All of it leaves this computer'), noNote: t('Nothing is sent') };
   if (ask.action === 'connection.let-in') return { ...plain, title: t`${who} wants to come in`, lines: own(1), yes: t('Let it in'), yesNote: t('Then you get a code to type there'), noNote: t('Nobody comes in') };
-  if (ask.action === 'tool.allow') return { ...plain, title: t`${who} changed something`, lines: own(1), yes: t('Allow it'), no: t('Keep it off'), yesNote: t('Your agents can use it again'), noNote: t('Your agents go on without it') };
-  if (ask.action === 'tool.skip') return { ...plain, title: t`Other people can write in ${who}. Skip the question anyway?`, lines: own(2), yes: t`Skip for ${who}`, no: t('Keep asking'), yesNote: t('They no longer ask after reading there'), noNote: t('They ask before they send or change something') };
-  if (ask.action.startsWith('marked.')) return { ...plain, title: MARKED[ask.action.slice(7)]?.() || t('May your agent do this?'), lines: own(1), yes: t('Yes, do it'), yesNote: t('Only this once'), noNote: t('It is not done') };
+  if (ask.action === 'tool.allow') return { ...plain, title: t`${who} changed something`, lines: own(1), yes: t('Allow it'), no: t('Keep it off'), yesNote: t`Your agents can use ${who} again`, noNote: t('Your agents go on without it'), safe: true };
+  if (ask.action === 'tool.skip') return { ...plain, title: t`Other people can write in ${who}. Skip the question anyway?`, lines: own(2), yes: t`Skip for ${who}`, no: t('Keep asking'), yesNote: t('They no longer ask after reading there'), noNote: t('They ask before they send or change something'), safe: true };
+  if (ask.action.startsWith('marked.')) {
+    const called = /^(.+) wants to /.exec(facts[0])?.[1], agent = !called || called === 'Your agent' ? t('Your agent') : called, send = ask.action === 'marked.send';
+    return { ...plain, title: MARKED[ask.action.slice(7)]?.(agent) || t`May ${agent} do this?`, said: send ? rest[0] || '' : '', details: send ? rest.slice(1) : rest, lines: own(1), yes: t('Yes, do it'), yesNote: t('Only this once'), noNote: t('It is not done') };
+  }
   if (ask.action === 'door.open') return { ...plain, title: t`Open the door for ${who}?`, yes: t('Yes, open') };
   if (ask.action === 'door.longer') return { ...plain, title: t`10 more minutes for ${who}?`, yes: t('Yes, 10 more minutes') };
   if (ask.action === 'connection.more') return { ...plain, title: t`Let ${who} do this?`, yes: t('Yes, allow') };

@@ -188,7 +188,7 @@ export class Outside {
     return this.opening('', async still => {
       try { await this.server('/v1/ai/all', { on: true }); } catch (error) { return this.refused(error, pressed); }
       if (!still()) { void this.server('/v1/ai/all', { on: false }).catch(() => {}); return fail('failed'); }
-      this.set({ off: false }); this.changed();
+      this.set({ off: false }); this.changed(); this.tasks?.askAgain();
       return { ok: true };
     });
   }
