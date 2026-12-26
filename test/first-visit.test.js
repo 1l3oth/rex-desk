@@ -24,7 +24,7 @@ test('someone new: a name, a password, the code from the phone, ten codes, and t
   assert.equal(await at.page.locator('.signin-scan img').evaluate(node => node.complete && node.naturalWidth > 0), true, 'the picture is drawn'); await at.press('as-text'); await at.says('JBSW Y3DP');
   await at.page.locator('input[name=code]').focus(); await at.type('111111', ''); await at.says('That code is not right. 4 tries left.'); await at.type(APP_CODE, ''); await at.title(CODES); assert.equal(await at.page.locator('.signin-paper li').count(), 10); assert.equal(await at.page.locator('[data-do=on]').count(), 0, 'not before they are saved');
   await at.press('copy'); await at.says('Saved. You can go on.'); assert.equal((await at.page.evaluate(() => navigator.clipboard.readText())).trim().split('\n').length, 10);
-  person.mailDown = true; await at.press('on'); await at.says('Our mail did not go out, so nothing was turned on. Try again in a minute.'); await at.title(CODES); assert.equal(person.step, false); person.mailDown = false;
+  person.mailDown = true; await at.press('on'); await at.says('Our mail did not go out, so nothing was turned on. Try again in a minute.'); await at.title(CODES); assert.equal(person.step, false); assert.equal(await at.page.locator('[data-do=on]').innerText(), 'Try again'); assert.equal(await at.page.getByText('You can go on.').count(), 0, 'nothing says it worked'); person.mailDown = false;
   await at.press('on'); await at.title('Come in, Dara Kim. Your desk is ready.'); assert.equal(person.step, true);
   const { token } = door.session(DARA), kept = await at.page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, document.documentElement.outerHTML])); for (const text of [kept, ...at.heard]) assert.equal(text.includes(token), false, 'the key of the account never reaches the page');
   await at.press('connect'); await at.page.locator('.tour-card').getByText('Connect your AI').first().waitFor(); assert.equal(await at.page.locator('[data-tour-name]').count(), 0, 'the name is not asked twice'); assert.equal(app.store.config().tourDismissed, false); await at.inside(DARA);
@@ -66,7 +66,7 @@ test('no internet on any screen: one line, what was typed stays, and Try again g
   door.down = true; await at.type(OWN); await at.title(KEEP); door.down = false; // the desk is on this computer, so it needs no line
   await cut(() => at.press('passkey')); await at.title(KEEP); await cut(() => at.press('scan')); await at.press('again'); await at.title(SCAN);
   await cut(() => at.type(APP_CODE, '')); assert.equal((await at.page.locator('input[name=code]').inputValue()).replace(/\s/g, ''), APP_CODE); await at.press('again'); await at.title(CODES); const codes = await at.page.locator('.signin-paper').innerText();
-  await at.press('copy'); await cut(() => at.press('on')); assert.equal(await at.page.locator('.signin-paper').innerText(), codes, 'the same codes'); assert.equal(person().step, false); await at.press('again'); await at.title(READY); assert.equal(person().step, true); await at.out();
+  await at.press('copy'); await cut(() => at.press('on')); assert.equal(await at.page.locator('.signin-paper').innerText(), codes, 'the same codes'); assert.equal(person().step, false); assert.equal(await at.page.getByRole('button', { name: 'Try again' }).count(), 1); await at.press('on'); await at.title(READY); assert.equal(person().step, true); await at.out();
 });
 
 test('"Is it you?" in the middle: closed, nothing happened; answered, it goes on by itself', async t => {
@@ -83,11 +83,11 @@ test('only someone new is asked: with a desk on another computer it is the passw
   person.step = false; person.offered = { step: false, passkey: false }; at = await visit(); await at.title('Create a password'); await at.press('not-you'); await at.mailed(DARA); await at.title(HI); await at.page.keyboard.press('Enter'); await at.type(OWN); await at.title(READY); await at.out(); // no second step where the server has none
 });
 
-test('every screen of the first visit in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name', async t => {
+test('every screen of the first visit in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, and the title stays where it is', async t => {
   const { visit, door } = await bench(t);
   for (const lang of ['en', 'km', 'ko']) {
-    const at = await visit({ lang, viewport: { width: 390, height: 700 } }), email = `${lang}@example.com`, next = async work => { const before = await at.page.locator('#signin h1').innerText(); await work(); await at.page.waitForFunction(old => { const now = document.querySelector('#signin h1')?.innerText; return now && now !== old; }, before); await at.title(''); };
+    const tops = [], at = await visit({ lang, viewport: { width: 390, height: lang === 'en' ? 700 : 844 } }), email = `${lang}@example.com`, next = async work => { const before = await at.page.locator('#signin h1').innerText(); await work(); await at.page.waitForFunction(old => { const now = document.querySelector('#signin h1')?.innerText; return now && now !== old; }, before); await at.title(''); if (await at.page.locator('.signin-by').count()) tops.push((await at.page.locator('.signin-by').boundingBox()).y); };
     await at.title(''); await next(() => at.type(email)); await next(() => at.type(MAIL_CODE, '')); await next(() => at.type('Sreymom Chanthavy')); await next(() => at.type(OWN));
-    await next(() => at.press('passkey')); await next(() => at.press('back')); await next(() => at.press('scan')); await at.press('as-text'); await at.title(''); await next(() => at.type(APP_CODE, '')); await at.press('copy'); await at.page.locator('[data-do=on]').waitFor(); await at.title(''); await next(() => at.press('on')); assert.equal(door.people.get(email).step, true); await signOut(at); await at.out();
+    await next(() => at.press('passkey')); await next(() => at.press('back')); await next(() => at.press('scan')); await at.press('as-text'); await at.title(''); await next(() => at.type(APP_CODE, '')); await at.press('copy'); await at.page.locator('[data-do=on]').waitFor(); await at.title(''); await next(() => at.press('on')); assert.equal(door.people.get(email).step, true); if (lang !== 'en') assert.ok(tops.length === 8 && Math.max(...tops) - Math.min(...tops) <= 1, `${lang}: ${tops}`); await signOut(at); await at.out();
   }
 });

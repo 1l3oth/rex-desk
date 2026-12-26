@@ -10,7 +10,7 @@ import type { Account } from './steps';
 import { leaveWord } from './walk-in';
 
 export type At = 'name' | 'pw' | 'keep' | 'browser' | 'scan' | 'codes' | 'ready';
-interface State { at: At; name: string; busy: boolean; bad: string; note: string; again: boolean; asText: boolean; secret: string; picture: string; codes: string[]; saved: '' | 'chosen' | 'downloads' }
+interface State { at: At; name: string; busy: boolean; bad: string; note: string; again: boolean; asText: boolean; secret: string; picture: string; codes: string[]; saved: '' | 'chosen' | 'downloads'; notOn: boolean }
 // Coming back from the browser without a passkey, the choice stands there again after this long. The watch goes on all the same.
 const BACK_MS = 6000;
 const why = () => t('This changes how you sign in, so we check it is really you.');
@@ -20,12 +20,14 @@ const asked = <Answer,>(name: string, data: unknown = {}) => proven(() => signin
 /** The first visit: name, password, the second step when it is offered, and in. The desk is made with the password: whoever closes the window after that is never asked again.
  * leave: this is not the right account, or its sign-in ended. */
 export function useVisit(account: Account, leave: (note?: string) => void) {
-  const { walkIn } = useRoom(), [s, setS] = useState<State>({ at: 'name', name: account.name || '', busy: false, bad: '', note: '', again: false, asText: false, secret: '', picture: '', codes: [], saved: '' });
+  const { walkIn } = useRoom(), [s, setS] = useState<State>({ at: 'name', name: account.name || '', busy: false, bad: '', note: '', again: false, asText: false, secret: '', picture: '', codes: [], saved: '', notOn: false });
   const live = useRef(s), last = useRef<() => Promise<Partial<State> | void>>(async () => {}), known = useRef(account.name || ''), right = useRef(false), had = useRef<string[] | null>(null); live.current = s;
   const set = (patch: Partial<State>) => setS(now => ({ ...now, ...patch }));
 
   const refused = (error: unknown): Partial<State> => {
     const told = error instanceof ApiError ? error.told : error as No, { at } = live.current, off = !navigator.onLine || told.code === 'unreached' || Boolean((error as No).reason) || error instanceof TypeError;
+    // The codes are saved, only the last press did not get through: that one button says so.
+    if (at === 'codes') set({ notOn: true });
     if (off) return { note: t('No internet right now. What you did so far stays.'), again: true };
     if (told.code === 'signed_out' && (at === 'name' || at === 'pw')) { leave(t('Your sign-in ended. Sign in again.')); return {}; }
     const text = error instanceof ApiError ? inWords(error, { mail_failed: t('Our mail did not go out, so nothing was turned on. Try again in a minute.') }) : (error as Error).message;
@@ -37,7 +39,7 @@ export function useVisit(account: Account, leave: (note?: string) => void) {
     void (async () => { let next: Partial<State> = {}; try { next = await work() || {}; } catch (error) { next = refused(error); } set({ ...next, busy: false }); })();
   };
 
-  const codes = async (): Promise<Partial<State>> => { const made = await asked<{ codes: string[] }>('backup'); return made ? { at: 'codes', codes: made.codes, saved: '' } : {}; };
+  const codes = async (): Promise<Partial<State>> => { const made = await asked<{ codes: string[] }>('backup'); return made ? { at: 'codes', codes: made.codes, saved: '', notOn: false } : {}; };
   const passkey = useNewPasskey(() => run(codes)), { url } = passkey;
   useEffect(() => { if (s.at === 'browser' && !url && !s.busy && !s.again) set({ at: 'keep' }); }, [s.at, s.busy, s.again, url]);
   useEffect(() => {

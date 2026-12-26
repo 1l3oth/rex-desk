@@ -37,8 +37,8 @@ const SCREENS: Record<At, (visit: Visiting, account: Account) => Made> = {
   codes: ({ s, does }) => ({
     title: t('Keep these 10 codes somewhere safe.'), text: t('If your phone is gone, each one lets you in once.'),
     body: <><ul className="signin-paper" aria-label={t('Backup codes')}>{s.codes.map(code => <li key={code}>{code}</li>)}</ul>
-      {s.saved ? <Act><Button id="on" onClick={does.on} disabled={s.busy}>{t('Continue')}</Button></Act> : <div className="signin-two"><Button id="file" onClick={() => void does.file()}>{t('Save as a file')}</Button><Button id="copy" main={false} onClick={() => void does.copy()}>{t('Copy')}</Button></div>}
-      <p className="signin-small" role="status">{s.saved === 'downloads' ? t('It is in your Downloads folder. You can go on.') : s.saved ? t('Saved. You can go on.') : t('Save or copy them, then you go on.')}</p><Links><Link id="later" onClick={does.later} disabled={s.busy}>{t('Not now')}</Link></Links></>,
+      {s.saved ? <Act><Button id="on" onClick={does.on} disabled={s.busy}>{s.notOn ? t('Try again') : t('Continue')}</Button></Act> : <div className="signin-two"><Button id="file" onClick={() => void does.file()}>{t('Save as a file')}</Button><Button id="copy" main={false} onClick={() => void does.copy()}>{t('Copy')}</Button></div>}
+      <p className="signin-small" role="status">{s.notOn ? '' : s.saved === 'downloads' ? t('It is in your Downloads folder. You can go on.') : s.saved ? t('Saved. You can go on.') : t('This turns on only after you save or copy them.')}</p><Links><Link id="later" onClick={does.later} disabled={s.busy}>{t('Not now')}</Link></Links></>,
   }),
   ready: ({ s, does }) => ({
     title: t`Come in, ${s.name}. Your desk is ready.`, text: t('Next, connect the AI you already use. It takes a minute.'),
@@ -51,5 +51,5 @@ export function Visit({ account, note, leave }: { account: Account; note: string
   const visit = useVisit(account, leave), { s, does } = visit, { title, text, body } = SCREENS[s.at](visit, account), before = useRef(s.at);
   useEffect(() => { if (before.current === s.at) return; before.current = s.at; if (!document.querySelector('#signin :focus')) document.querySelector<HTMLElement>('#signin h1')?.focus(); }, [s.at]);
   const said = s.note || (s.at === 'name' || s.at === 'pw' ? note : '');
-  return <Frame key={s.at} feature="visit" open={[OPEN[s.at], 1]} letter={firstLetter(s.name)} by={<><RexCore size="sm" />Rex Agent</>} title={title} text={text} note={s.again ? <>{said} <button type="button" className="signin-link" data-do="again" onClick={does.again}>{t('Try again')}</button></> : said}>{body}</Frame>;
+  return <Frame key={s.at} feature="visit" open={[OPEN[s.at], 1]} letter={firstLetter(s.name)} by={<><RexCore size="sm" />Rex Agent</>} title={title} text={text} note={s.again && s.at !== 'codes' ? <>{said} <button type="button" className="signin-link" data-do="again" onClick={does.again}>{t('Try again')}</button></> : said}>{body}</Frame>;
 }
