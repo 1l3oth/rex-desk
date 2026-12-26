@@ -26,7 +26,8 @@ export class Outside {
   // question is the one place that takes a yes: askPerson, isPressed, signUp. Without it nothing can be widened.
   constructor(desk, { question = desk.question, now = Date.now, waitMs = 10_000, tidy = !process.env.NODE_TEST_CONTEXT } = {}) {
     // widening: what we are just opening again, a connection or '' for all.
-    Object.assign(this, { desk, question, now, waitMs, used: new WeakSet(), widening: new Set() });
+    // narrowed: how often each connection, or '' for all, was paused or switched off since the start.
+    Object.assign(this, { desk, question, now, waitMs, used: new WeakSet(), widening: new Set(), narrowed: new Map() });
     this.line = new OutsideLine(this); this.calls = new Calls(this);
     for (const [action, handler] of Object.entries(this.presses())) question?.signUp(action, handler);
     if (tidy) { this.tidier = setInterval(() => void this.tidy(), HOUR); this.tidier.unref?.(); }
@@ -43,6 +44,7 @@ export class Outside {
   save(connection, patch) {
     const next = { ...(this.get(connection.id) || connection), ...patch, sealed: true };
     this.store.put('outside-connection', next.id, next);
+    this.calls?.trim(next);
     this.changed();
     return next;
   }
@@ -50,7 +52,8 @@ export class Outside {
   changed() { this.desk.store.emit?.('change', { kind: 'outside', id: '' }); }
   secretOf(connection) { return connection?.secret ? Buffer.from(this.store.decrypt(connection.secret), 'hex') : null; }
   // A line to our server is kept while there is a connection that is not off.
-  wanted() { return this.list().some(connection => connection.state !== 'off'); }
+  // Also while the server does not yet know that one was narrowed.
+  wanted() { return this.list().some(connection => connection.state !== 'off' || connection.untold); }
   tell(title, body) { this.desk.notifier?.notify({ kind: 'important', title, body, target: { type: 'net', id: '' } }); }
 
   // ---------- our server ----------
@@ -63,7 +66,14 @@ export class Outside {
   // The server must never be wider than this computer. What did not reach it is said again at the next AI_STATE.
   say(connection, state = connection.state) {
     const why = state === 'paused' && connection.why === 'three_no' || state === 'off' && connection.why === 'five_wrong' ? connection.why : undefined;
-    return this.server('/v1/ai/connection', { cn: connection.id, state, ...(why ? { why } : {}) }, { home: true }).then(() => true, () => false);
+    return this.server('/v1/ai/connection', { cn: connection.id, state, ...(why ? { why } : {}) }, { home: true }).then(() => true, () => false)
+      .then(told => { if (state !== 'live') this.untold(connection.id, !told); return told; });
+  }
+  untold(cn, is) {
+    const connection = !this.calls.over && this.get(cn);
+    if (!connection || Boolean(connection.untold) === is) return;
+    this.save(connection, { untold: is });
+    if (is) this.desk.phoneRelay?.ensure?.();
   }
   homeKey() {
     let saved = this.settings().homeKey;
@@ -153,24 +163,29 @@ export class Outside {
   }
   // The server hears it first, or its next AI_STATE would pause the connection again. Its news of this very change comes
   // before its answer: that is not a server that is wider than we are.
+  // What was paused or switched off while we waited for the server stays so.
   async opening(what, run) {
+    const count = () => this.narrowed.get(what) + (what && this.narrowed.get('') || 0) || 0, was = count();
     this.widening.add(what);
-    try { return await run(); } finally { this.widening.delete(what); }
+    try { return await run(() => count() === was); } finally { this.widening.delete(what); }
   }
+  narrow(what) { this.narrowed.set(what, (this.narrowed.get(what) || 0) + 1); }
   async goOn(pressed) {
     this.take1(pressed, 'connection.go-on');
     const connection = this.get(pressed.cn);
     if (connection?.state !== 'paused') return fail('failed');
-    return this.opening(connection.id, async () => {
+    return this.opening(connection.id, async still => {
       if (!await this.say(connection, 'live')) { this.used.delete(pressed); return fail('failed'); }
+      if (!still()) { void this.say(this.get(connection.id)); return fail('failed'); }
       if (this.get(connection.id).state === 'paused') this.save(connection, { state: 'live', why: '', noes: 0 });
       return { ok: true };
     });
   }
   async allOn(pressed) {
     this.take1(pressed, 'all.on', '');
-    return this.opening('', async () => {
+    return this.opening('', async still => {
       try { await this.server('/v1/ai/all', { on: true }); } catch (error) { return this.refused(error, pressed); }
+      if (!still()) { void this.server('/v1/ai/all', { on: false }).catch(() => {}); return fail('failed'); }
       this.set({ off: false }); this.changed();
       return { ok: true };
     });
@@ -197,6 +212,7 @@ export class Outside {
   // ---------- what narrows: at once ----------
 
   pause(cn, why = 'person', { tellServer = true } = {}) {
+    this.narrow(String(cn || ''));
     const connection = this.get(cn);
     if (connection?.state !== 'live') return false;
     const paused = this.save(connection, { state: 'paused', why, noes: 0 });
@@ -204,6 +220,7 @@ export class Outside {
     return true;
   }
   off(cn, why = 'person', { tellServer = true } = {}) {
+    this.narrow(String(cn || ''));
     const connection = this.get(cn);
     if (!connection || connection.state === 'off') return false;
     const gone = this.save(connection, { state: 'off', why, secret: '', code: '', askId: '' });
@@ -213,6 +230,7 @@ export class Outside {
     return true;
   }
   async allOff({ tellServer = true } = {}) {
+    this.narrow('');
     if (this.settings().off) return;
     this.set({ off: true }); this.calls.stop(); this.question?.close?.(); this.changed();
     if (tellServer) await this.server('/v1/ai/all', { on: false }).catch(() => {});
@@ -280,11 +298,13 @@ export class Outside {
   stated({ on, list } = {}) {
     if (on === false && !this.settings().off) void this.allOff({ tellServer: false }).then(() => this.tell('Outside AIs are off', 'All connections were switched off on another device.'));
     else if (on === true && this.settings().off && !this.widening.has('')) void this.server('/v1/ai/all', { on: false }).catch(() => {});
+    // One the server no longer lists has nothing left to be told.
+    if (Array.isArray(list)) for (const mine of this.list()) if (mine.untold && !list.some(each => each?.cn === mine.id)) this.untold(mine.id, false);
     for (const told of Array.isArray(list) ? list : []) {
       const mine = this.get(told?.cn); if (!mine) continue;
       const theirs = RANK[told.state] || 0, ours = RANK[mine.state] || 0;
       if (theirs < ours) { if (!this.widening.has(mine.id)) void this.say(mine); continue; }
-      if (theirs === ours) continue;
+      if (theirs === ours) { this.untold(mine.id, false); continue; }
       const why = WHY[told.why] ? told.why : 'person';
       const closed = told.state === 'off' ? this.off(mine.id, why, { tellServer: false }) : this.pause(mine.id, why, { tellServer: false });
       if (closed) this.tell(`${mine.name} is ${told.state === 'off' ? 'off' : 'paused'}`, `It was ${told.state === 'off' ? 'closed' : 'paused'} because ${WHY[why]}.`);
@@ -301,7 +321,8 @@ export class Outside {
     const connection = this.get(head.cn);
     if (!connection || connection.state === 'off' || head.home !== this.home || head.account !== connection.account || head.account !== this.account) return { head, no: 'unknown' };
     const now = this.line.time();
-    if (!Number.isFinite(head.at) || Math.abs(now - head.at) > CLOCK) return { head, no: 'time' };
+    // Without the server's time the difference is not a number, and that is a no.
+    if (!(Math.abs(now - head.at) <= CLOCK)) return { head, no: 'time' };
     const secret = this.secretOf(connection), opened = await open(secret, 'down', bytes);
     if (!opened) return { head, no: 'box' };
     return { head, body: opened.body, connection, secret };
@@ -356,7 +377,8 @@ export class Outside {
   async tidy() {
     for (const connection of this.list()) {
       this.expired(connection);
-      if (connection.state === 'off' && !(Date.parse(connection.lastAt || connection.createdAt) > this.now() - KEEP)) this.store.delete('outside-connection', connection.id);
+      if (connection.untold) void this.say(connection);
+      else if (connection.state === 'off' && !(Date.parse(connection.lastAt || connection.createdAt) > this.now() - KEEP)) this.store.delete('outside-connection', connection.id);
     }
     this.calls.tidy();
     for (const line of this.store.list('outside-log')) if (!(line.at > this.now() - KEEP)) this.store.delete('outside-log', line.id);

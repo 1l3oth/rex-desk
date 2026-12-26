@@ -152,3 +152,77 @@ test('Go on and Turn on again hold, though the server tells of them before it an
   await new Promise(resolve => setTimeout(resolve, 100));
   assert.deepEqual([outside.settings().off, server.on], [false, true]);
 });
+
+// The server's answer to a call that opens something, held back until let go.
+function heldAnswer(d, word) {
+  const real = d.desk.net.fetcher; let go; const gate = new Promise(resolve => { go = resolve; });
+  d.desk.net.fetcher = async (url, options) => { const reply = await real(url, options); if (String(options?.body).includes(word)) await gate; return reply; };
+  return go;
+}
+
+test('Pause or All off pressed while we wait for the server to open wins', async t => {
+  const d = outsideDesk(t), cn = await d.connect();
+  await d.page('pause', { id: cn }); await later(30);
+  let go = heldAnswer(d, '"live"');
+  await d.page('go-on', { id: cn }); let yes = d.question.yes('connection.go-on'); await later(30);
+  await d.page('pause', { id: cn }); go(); await yes; await later(60);
+  assert.equal(d.outside.get(cn).state, 'paused');
+  assert.equal(d.server.connections.get(cn).state, 'paused');
+  await d.page('all-off'); await later(30);
+  go = heldAnswer(d, '"on":true');
+  await d.page('all-on'); yes = d.question.yes('all.on'); await later(30);
+  await d.page('all-off'); go(); await yes; await later(60);
+  assert.equal(d.outside.settings().off, true);
+  assert.equal(d.server.on, false);
+});
+
+test('a project or an agent taken back while it answers: the talk stops and nothing of it leaves', async t => {
+  const d = outsideDesk(t);
+  d.store.put('config', 'main', { ...d.store.config(), repositories: [{ id: 'shop', name: 'Site', path: 'D:/nowhere' }] });
+  const cn = await d.connect({ rights: { ask: true, task: true, project: 'shop' } });
+  d.desk.net.copies = { take: () => d.desk.net.folder('app'), make: async () => d.desk.net.folder('app'), drop: async () => {}, tidy: async () => {} };
+  let talk; d.desk.turn = ({ signal }) => new Promise(resolve => { talk = { signal, end: () => resolve({ end: 'done', text: 'text out of the project', used: {} }) }; });
+  const asked = d.server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'what is in the config' });
+  await until(() => talk);
+  await d.page('more', { id: cn, agents: ['app'], rights: { ask: true, task: true, project: null } });
+  assert.equal(talk.signal.aborted, true);
+  talk.end();
+  const reply = await asked;
+  assert.equal(reply.refuse, 'not_allowed');
+  assert.doesNotMatch(JSON.stringify(reply), /out of the project/);
+});
+
+test('a secret saved as JSON is known value by value', async t => {
+  const d = outsideDesk(t), cn = await d.connect(), token = 'Quiet7Harbour2Lantern9Meadow';
+  d.store.put('secret', 'connector:x', d.store.encrypt(JSON.stringify({ deep: { botToken: token } })));
+  d.desk.turn = async () => ({ end: 'done', text: `It is ${token} I think.`, used: {} });
+  const reply = await d.server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'which token' });
+  assert.equal(reply.state, 'waiting_yes');
+});
+
+test('an Off the server did not hear keeps the line wanted until it has', async t => {
+  const d = outsideDesk(t), cn = await d.connect();
+  d.server.refuse['/v1/ai/connection'] = { status: 503, body: {} };
+  await d.page('off', { id: cn }); await later(50);
+  assert.equal(d.relay.wanted(), true);
+  delete d.server.refuse['/v1/ai/connection'];
+  await d.outside.tidy(); await later(50);
+  assert.equal(d.server.connections.get(cn).state, 'off');
+  assert.equal(d.relay.wanted(), false);
+});
+
+test('without the time of the server no call is fresh', async t => {
+  const d = outsideDesk(t), cn = await d.connect();
+  const old = await d.server.box(cn, 'list_agents', {}, { at: Date.now() - 3 * 86400000 });
+  d.outside.line.ai = null;
+  assert.equal((await d.outside.take(old.bytes)).no, 'time');
+});
+
+test('a line that was open before outside AIs were switched on is dialled again for the door', async t => {
+  const d = outsideDesk(t);
+  d.store.put('phone-relay', 'main', { enabled: true, devices: [], pending: [] });
+  d.server.flag = false; d.relay.start(); await until(() => d.relay.state === 'online');
+  d.server.flag = true;
+  await d.page('open', { app: 'claude', agents: ['app'] });
+  assert.equal((await d.question.yes('door.open')).ok, true);
+});

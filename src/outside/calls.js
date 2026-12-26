@@ -11,6 +11,13 @@ const textOf = input => {
   return cleaned.tooLong ? refuse('too_long') : cleaned.refused || !cleaned.text.trim() ? refuse('bad_text') : { text: cleaned.text };
 };
 
+// A secret saved as JSON ({"botToken": "..."}) is also looked for value by value.
+const values = saved => {
+  const found = [saved], walk = each => { if (typeof each === 'string') { if (each.length >= 12) found.push(each); } else if (each && typeof each === 'object') Object.values(each).forEach(walk); };
+  try { walk(JSON.parse(saved)); } catch { /* saved plain */ }
+  return found;
+};
+
 export class Calls {
   constructor(outside) {
     this.outside = outside; this.running = new Map(); this.seen = new Map();
@@ -112,7 +119,7 @@ export class Calls {
   }
   async work(item, signal) {
     const { desk } = this.outside, connection = this.outside.get(item.cn);
-    item = this.save(item, { state: 'working', startedAt: this.outside.now() });
+    item = this.save(item, { state: 'working', startedAt: this.outside.now(), project: connection.rights.project || '' });
     const project = this.outside.projectPath(connection.rights.project);
     let folder;
     try { folder = project ? desk.net.copies.take(project) || await desk.net.copies.make(project) : desk.net.folder(item.agentId); }
@@ -129,7 +136,7 @@ export class Calls {
   }
   secrets() {
     const open = value => { try { return this.store.decrypt(value); } catch { return ''; } };
-    return [...this.store.list('secret'), ...this.outside.list().map(connection => connection.secret)].filter(value => typeof value === 'string' && value).map(open).filter(Boolean);
+    return [...this.store.list('secret'), ...this.outside.list().map(connection => connection.secret)].filter(value => typeof value === 'string' && value).map(open).filter(Boolean).flatMap(values);
   }
   openAsks(cn) { return this.items(cn).filter(item => item.state === 'waiting_yes').length; }
   tooManyAsks(cn) { return this.openAsks(cn) >= ASKS_EACH || this.openAsks() >= ASKS_ALL; }
@@ -188,7 +195,18 @@ export class Calls {
     }
     // What the person took back since it started is not told either.
     const now = this.store.get('outside-item', item.id) || item, connection = this.outside.get(now.cn);
-    return (now.kind === 'question' && !connection?.rights.ask) || !connection?.agents.includes(now.agentId) ? refuse('not_allowed') : this.view(now);
+    return this.allowed(now, connection) ? this.view(now) : refuse('not_allowed');
+  }
+  allowed(item, connection) {
+    return Boolean(connection?.agents.includes(item.agentId)) && (item.kind !== 'question' || connection.rights.ask) && (!item.project || item.project === connection.rights.project);
+  }
+  // Work on a right that was taken back stops, not only its answer.
+  trim(connection) {
+    if (connection.state === 'off') return;
+    for (const [id, each] of this.running) {
+      const item = each.cn === connection.id && this.store.get('outside-item', id);
+      if (item && !this.allowed(item, connection)) this.halt(item);
+    }
   }
   view({ state, number, out, ask, why, startedAt }) {
     if (state === 'failed' && why) return refuse('not_ready');

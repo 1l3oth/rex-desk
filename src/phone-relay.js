@@ -166,7 +166,8 @@ export class PhoneRelay {
   wanted() { return this.phonesOn() || this.syncWanted() || this.outsideWanted(); }
   // A free account has no phone relay but may keep a line for one outside AI: it says so when it dials.
   freeForAi() { return this.state === 'not-paid' && !this.dialedAi && this.outsideWanted(); }
-  dialForAi() { if (this.socket) return; clearTimeout(this.timer); this.timer = null; this.state = 'off'; this.start(); }
+  // A line that was open before outside AIs were switched on has no door on it: it is dialled again.
+  dialForAi() { if (this.socket) { if (this.state === 'online' && !this.desk.outside?.line.ai) this.redial(); return; } clearTimeout(this.timer); this.timer = null; this.state = 'off'; this.start(); }
   redial() { this.stop(); if (this.wanted()) this.start(); }
   ensure() {
     if (this.socket || this.timer || this.desk.closed || !this.wanted() || (['not-paid', 'replaced'].includes(this.state) && !this.freeForAi())) return;
