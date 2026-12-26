@@ -184,6 +184,22 @@ test('the database key is renewed before it runs out, and a sign-in that ended s
   } finally { await store.cloud.close(); store.close(); }
 });
 
+test('two devices are signed out shortly after each other: the copy is open again seconds after each', async t => {
+  const service = fakeAccounts(); let ended = -1;
+  const turso = fakeCloud(({ authToken }) => { if (Number(authToken.split('-').at(-1)) <= ended) throw new Error('SERVER_ERROR: Server returned HTTP status 401'); });
+  const store = new Store(temporary('account-ended')), later = new Date(Date.now() + 25 * 86400000).toISOString(); t.after(async () => { await store.cloud.close(); store.close(); });
+  store.cloud = new TursoSync(store, { clientFactory: turso.clientFactory, retryMs: 3600000, accountFetcher: service.fetcher, accountApi: API }); const { cloud } = store;
+  service.sessions.add('session-kept'); cloud.account.save({ token: 'session-kept', expiresAt: later, user: { email: 'person@example.com' } }, { url: service.url, expiresAt: later });
+  await cloud.connect({ url: service.url, authToken: 'database-key-0' }); assert.equal(cloud.state, 'connected');
+  for (const round of [1, 2, 3]) {
+    ended = service.keys; store.put('task', `t-${round}`, { id: `t-${round}`, title: 'Written while the key ends' }); await cloud.flush(); assert.equal(cloud.state, 'offline', `the key of round ${round} is refused`);
+    cloud.account.lastTry -= 6000; await cloud.retry(); assert.deepEqual([service.keys, cloud.state], [round, 'connected']);
+  }
+  // A new key that never works is not asked for again and again.
+  ended = Infinity; store.put('task', 't-4', { id: 't-4', title: 'x' }); await cloud.flush(); cloud.account.lastTry -= 6000; await cloud.retry(); assert.deepEqual([service.keys, cloud.state], [4, 'offline']);
+  cloud.account.lastTry -= 60000; await cloud.retry(); assert.equal(service.keys, 4); cloud.account.lastTry -= 600000; await cloud.retry(); assert.equal(service.keys, 5);
+});
+
 async function frontDoor(visitor, service) {
   const started = await visitor('/api/auth/account-start', { method: 'POST', data: {} });
   const [found] = await Promise.all([visitor('/api/auth/account-finish', { method: 'POST', data: {} }), service.browser(started.body.url)]);

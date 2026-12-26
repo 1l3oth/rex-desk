@@ -94,7 +94,7 @@ export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } 
 
 export function keptToken(directory, open) { try { return JSON.parse(open(readFileSync(path.join(directory, 'rexdesk.account'), 'utf8'))).token || ''; } catch { return ''; } }
 
-const SOON = 7 * 86400000, WAIT = 10 * 60000, ENDED = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.';
+const SOON = 7 * 86400000, WAIT = 10 * 60000, PAUSE = 5000, ENDED = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.';
 // The account looks into both cloud copies before it answers these.
 const LONG_MS = 90000;
 
@@ -194,8 +194,9 @@ export class AccountLink extends CopyCalls {
     const token = this.saved?.token; this.clear();
     if (token) await accountSignOut(token, this).catch(() => {});
   }
+  // worked: the cloud took the key since it was fetched. Refused after that, it was ended, so the next one is fetched after seconds. A key that never worked waits the long time.
   due(connection, { failing = false, now = Date.now() } = {}) {
-    if (!this.signedIn || !connection || connection.url !== this.saved.url || now - this.lastTry < WAIT) return false;
+    if (!this.signedIn || !connection || connection.url !== this.saved.url || now - this.lastTry < (failing && this.worked ? PAUSE : WAIT)) return false;
     return failing || !this.saved.keyExpiresAt || new Date(this.saved.keyExpiresAt).getTime() - now < SOON;
   }
   async adoptDatabase(connection, now = Date.now()) {
@@ -211,7 +212,7 @@ export class AccountLink extends CopyCalls {
     } catch { return false; }
   }
   async freshKey(now = Date.now()) {
-    this.lastTry = now;
+    this.lastTry = now; this.worked = false;
     const asked = this.saved;
     try {
       const database = await accountDatabase(asked.token, this);

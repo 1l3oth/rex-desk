@@ -54,3 +54,12 @@ test('a key that is refused because many ask at once is asked for again soon, an
   assert.equal(await account.freshKey(now), null); assert.deepEqual(again(now), [9, 11, 599, 601]); await account.freshKey(now); assert.deepEqual(again(now), [11, 599, 601]);
   await account.freshKey(now); assert.deepEqual(again(now), [601]); await account.freshKey(now); assert.deepEqual(again(now), [601]);
 });
+
+test('a key that worked and is refused is asked for again after seconds, one that never worked after ten minutes', async t => {
+  const now = Date.now(), { account } = linked(t, () => ({ data: { url: PLACE.url, authToken: 'key-2', expiresAt: new Date(now + 30 * 86400000).toISOString() } }));
+  const again = failing => [4, 6, 599, 601].filter(seconds => account.due({ url: PLACE.url }, { failing, now: now + seconds * 1000 }));
+  assert.equal(await account.freshKey(now), 'key-2'); assert.deepEqual(again(true), [601]);
+  account.worked = true; assert.deepEqual(again(true), [6, 599, 601]); assert.deepEqual(again(false), [], 'nothing is asked while it works');
+  account.saved.keyExpiresAt = new Date(now + 86400000).toISOString(); assert.deepEqual(again(false), [601], 'one that ends soon is changed without hurry');
+  await account.freshKey(now); assert.deepEqual(again(true), [601], 'the new one has to work first');
+});
