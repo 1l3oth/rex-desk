@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { accountApp, browser, fakeTurso } from './fake-cloud.js';
 import { API, APP_CODE, BACKUP, fakeDoor, fakeLock, MAIL_CODE, OWN_CODE, SECRET } from './fake-door.js';
-import { saidNo, SIGNING_CALLS } from '../src/signing.js';
+import { saidNo, Signing, SIGNING_CALLS } from '../src/signing.js';
 import { temporary } from './helpers.js';
 
 const LINA = 'lina@example.com', passphrase = 'correct horse battery';
@@ -160,4 +160,19 @@ test('someone who asks to come in waits in this window only, and is gone when th
   assert.equal(JSON.stringify(app.desk.snapshot()).includes('418 205'), false, 'agents read this one'); assert.equal(JSON.stringify(app.store.list('approval')).includes('418 205'), false);
   await ask('answer', { id: 'q1', yes: false }); person.asks = []; assert.deepEqual((await waiting()).asks, [], 'answered: gone at once');
   person.asks = [{ id: 'q2', number: '111 222', name: 'x', place: '', at: '', until: new Date(Date.now() + 700).toISOString() }]; await ask('look'); assert.equal((await waiting()).asks.length, 1); await new Promise(resolve => setTimeout(resolve, 800)); assert.equal((await waiting()).asks.length, 0);
+});
+
+test('a question that ran out tells the page by itself, one after the other', async () => {
+  const in_ = ms => new Date(Date.now() + ms).toISOString(), left = []; let desk = null;
+  desk = new Signing({ accountOf: () => ({ token: 'key' }), onWaiting: () => { left.push(desk.waiting()?.asks.length); } });
+  desk.keep('key', { asks: [{ id: 'a', until: in_(150) }, { id: 'b', until: in_(500) }] }); await new Promise(resolve => setTimeout(resolve, 1200));
+  assert.deepEqual(left, [2, 1, 0]);
+});
+
+test('"That is me" quiets the 3 days in this window, and they go on', async t => {
+  const { page, ask, person, server } = await desk(t, { step: true }), waits = async () => (await page('/api/state')).body.signing.waits;
+  person.waits = [{ id: 'w1', name: 'Safari, iPhone', place: '', since: '', until: new Date(Date.now() + 86400000).toISOString(), this: false }];
+  assert.equal((await ask('look')).body.waits[0].mine, false); assert.equal((await waits()).length, 1); const before = server.seen.length;
+  assert.deepEqual((await ask('mine', { id: 'w1' })).body, { ok: true }); assert.equal((await waits()).length, 0); assert.equal(server.seen.length, before, 'nothing goes to the account server');
+  assert.equal((await ask('look')).body.waits[0].mine, true); assert.equal((await waits()).length, 0);
 });

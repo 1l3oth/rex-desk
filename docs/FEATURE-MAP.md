@@ -349,6 +349,14 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `src/signing.js`, `/api/signing`.
 - **Tests:** `test/signing.test.js`, `test/prove-browser.test.js`.
 
+### Signing in, the page (`signing`)
+- **Words on screen:** "Signing in", "Second step", "Code from your phone", "Backup codes", "Passkeys", "Password of your account", "Signed in now", "It was not me", "Are these yours?", "Get a code from your phone", "Keep these 10 codes somewhere safe".
+- **Where:** Settings, Account and backup, the row "Signing in"; `#/settings?tab=signing`.
+- **UI:** `ui/src/features/settings/signing.tsx` (the page), `ui/src/features/settings/signing-row.tsx` (the row that leads there), `ui/src/features/settings/signing-keys.tsx` (`signing-scan`, `signing-codes`, `signing-on`, `signing-passkeys`), `ui/src/features/settings/signing-left.tsx` (`signing-left`, after "It was not me"), `ui/src/features/settings/signing-do.tsx` (every change, `signing-box`), `ui/src/features/settings/inner.tsx` and `ui/src/styles/settings-inner.css` (the frame of any page inside a tab), `ui/src/lib/signing.ts`.
+- **In Needs you:** "Someone wants to come in" and "Someone says your phone is lost", `ui/src/components/tasks/desk-asks.tsx`.
+- **Server:** `src/signing.js`, `/api/signing`.
+- **Tests:** `test/signing.test.js`, `test/signing-page-browser.test.js`.
+
 ### First run (`first-run`)
 - **Words on screen:** "Connect your AI", "Pick your AI", "I use ChatGPT", "I use Claude", "Paste the code here", "Open Rex Agent".
 - **UI:** `ui/src/classic/firstrun.tsx`, `ui/src/components/accounts.tsx` (AI accounts list).

@@ -10,6 +10,11 @@ export function dateText(date: Date, options: Intl.DateTimeFormatOptions) {
   const time = options.hour ? date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
   return [day, options.day ? date.getDate() : '', options.month ? KM_MONTHS[date.getMonth()] : '', options.year ? date.getFullYear() : '', time].filter(Boolean).join(' ');
 }
+// "3 December" or "3 December 2026".
+export const longDay = (value: string | number, year = true) => {
+  const day = new Date(value), form: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) };
+  return language() === 'en' ? day.toLocaleDateString('en-GB', form) : dateText(day, form);
+};
 // The same for a list of names: without Khmer, Intl.ListFormat would put an English "and" between them.
 export const nameList = (list: string[]) => language() !== 'km' ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(list) : list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} និង ${list.at(-1)}`;
 // An agent's status comes from the server in English (src/specialists.js); this shows it in the chosen language.

@@ -32,11 +32,13 @@ const TABS: Record<string, ComponentType> = {
   connectors: lazy(() => import('./tab-connectors')), backup: lazy(() => import('./tab-backup')), storage: lazy(() => import('./tab-storage')),
   about: lazy(() => import('./tab-about')),
 };
+// Pages inside a tab. The tab's own row opens one with put({ page }), and "back" there closes it.
+const PAGES: Record<string, ComponentType> = { 'backup/signing': lazy(() => import('./signing')) };
 
 export function SettingsDialog({ section: asked, onClose, open }: { section: string; onClose: () => void; open: (type: string, id?: string) => void }) {
   const { data: snap } = useSnapshot();
   const backRef = useRef<HTMLDivElement>(null);
-  const { section, list, drawn, set } = useSettings();
+  const { section, list, drawn, set } = useSettings(), page = useSettings(state => PAGES[`${state.section}/${state.extra.page}`] ? String(state.extra.page) : '');
   const local = useRef<Record<string, any>>({}).current;
   const hooks = useRef<St['hooks']>({}).current;
   const timers = useRef({ auto: 0, pending: false, chain: Promise.resolve() as Promise<unknown> });
@@ -46,7 +48,7 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
     const phone = window.matchMedia('(max-width:760px)').matches;
     const id = ALIAS[asked] || asked;
     const first = PARTS[id] ? id : 'general';
-    set({ section: first, list: phone && first === 'general', extra: {}, drawn: 0 }); setReady(true);
+    set({ section: first, list: phone && first === 'general', extra: { page: asked }, drawn: 0 }); setReady(true);
   }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const st: St = useMemo(() => {
@@ -95,7 +97,7 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
     const flush = () => { const tm = timers.current; if (!tm.pending) return; clearTimeout(tm.auto); tm.pending = false; save(true).catch(error => toast(error.message, true)); };
     const go = (requested: string) => {
       const id = ALIAS[requested] || requested; if (!PARTS[id]) return;
-      flush(); set({ section: id, list: false }); useSettings.getState().draw();
+      flush(); set({ section: id, list: false }); useSettings.getState().put({ page: requested }); useSettings.getState().draw();
       requestAnimationFrame(() => back()?.querySelector('[data-st-panel]')?.scrollTo({ top: 0 }));
       if (['signins', 'schedule', 'localai', 'devices', 'folders'].includes(requested)) {
         let tries = 0; const look = () => { const mark = back()?.querySelector(`[data-st-part-${requested}]`); if (mark) mark.scrollIntoView({ block: 'start' }); else if (++tries < 40) setTimeout(look, 60); };
@@ -150,10 +152,10 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
   useLayoutEffect(() => {
     const back = backRef.current, panel = back?.querySelector('.st-panel'), nav = back?.querySelector('.st-nav');
     if (!back) return;
-    if (scroll.current.section === section && panel && scroll.current.panel) panel.scrollTop = scroll.current.panel;
+    if (scroll.current.section === `${section}/${page}` && panel && scroll.current.panel) panel.scrollTop = scroll.current.panel;
     if (nav && scroll.current.nav) nav.scrollTop = scroll.current.nav;
     back.dataset.section = section;
-    return () => { scroll.current = { section, panel: panel?.scrollTop || 0, nav: nav?.scrollTop || 0 }; };
+    return () => { scroll.current = { section: `${section}/${page}`, panel: panel?.scrollTop || 0, nav: nav?.scrollTop || 0 }; };
   });
   useEffect(() => { backRef.current?.querySelector<HTMLElement>('.st-nav button.on')?.focus(); }, [ready]);
   // Closing Settings gives the keyboard back to where it was, or to the account button that opens Settings, never to the bare page.
@@ -164,7 +166,7 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
 
   if (!snap || !ready) return null;
   const title = SECTIONS.find(([id]) => id === section)?.[1]() || '';
-  const Tab = TABS[section] || TABS.general;
+  const Tab = PAGES[`${section}/${page}`] || TABS[section] || TABS.general;
   const showTour = (options: { section?: string; all?: boolean }) => runSettingsTour(async (id: string) => { st.go(id); await new Promise(resolve => setTimeout(resolve, 250)); }, options);
   const onClick = (event: React.MouseEvent) => {
     const target = event.target as HTMLElement;
@@ -192,7 +194,7 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
           </nav>
           <div className="st-body">
             <div className="st-mhead"><button type="button" className="st-back" data-st-back aria-label={t('Back to Settings')}><Svg size={24} width={2.4} inner={'<path d="M15 5l-7 7 7 7"/>'} /><span>{t('Settings')}</span></button><b>{title}</b></div>
-            <div className="st-panel" data-st-panel key={`${section}:${drawn}`}><Suspense fallback={null}><Tab /></Suspense></div>
+            <div className="st-panel" data-st-panel key={`${section}/${page}:${drawn}`}><Suspense fallback={null}><Tab /></Suspense></div>
           </div>
           <button type="button" className="st-x" data-st-close aria-label={t('Close settings')}>×</button>
         </form>

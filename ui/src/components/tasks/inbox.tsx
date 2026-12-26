@@ -3,6 +3,7 @@ import { t } from '../../lib/i18n';
 import { inboxEntries, settledEntry, type Entry } from '../../lib/inbox';
 import { FACE, IN_VIEW, behindFirst, isNarrow, lineUp, shortAsk, standAt, toBack, toFront } from '../../lib/desk-line';
 import { flushHeld, hold, undoHeld, useHeld } from '../../lib/held';
+import { isPhone } from '../../lib/signing';
 import { useTaskUi } from '../../lib/task-store';
 import type { Snapshot } from '../../lib/task-types';
 import { Av, RexCore } from '../../classic/av';
@@ -14,6 +15,7 @@ import '../../styles/your-desk.css';
 
 const TG_ICON = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>;
 const PHONE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></svg>;
+const COMPUTER_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>;
 const CHECK = <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 // Longer than a double click, so its second half never answers the next question.
 const PAUSE = 500;
@@ -22,7 +24,8 @@ const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-red
 
 function Face({ snap, entry, size = '' }: { snap: Snapshot; entry: Entry; size?: string }) {
   if (entry.tg) return <span className={`av ${size} icon`} aria-hidden="true">{TG_ICON}</span>;
-  if (entry.phone) return <span className={`av ${size} ny-device`} aria-hidden="true">{PHONE_ICON}</span>;
+  if (entry.phone || (entry.lost || entry.signin) && isPhone((entry.lost || entry.signin)!.name)) return <span className={`av ${size} ny-device`} aria-hidden="true">{PHONE_ICON}</span>;
+  if (entry.lost || entry.signin) return <span className={`av ${size} ny-device`} aria-hidden="true">{COMPUTER_ICON}</span>;
   const agent = entry.who.agent;
   if (agent?.kind === 'main' || (!agent && entry.who.name === 'Rex Agent')) return <RexCore size={size} agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} />;
   return <Av name={entry.who.name} agent={agent || (snap.specialists || []).find(item => item.name === entry.who.name) || null} size={size} />;

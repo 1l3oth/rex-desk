@@ -1,7 +1,8 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { api } from '../../lib/api';
-import { dateText, language, t } from '../../lib/i18n';
+import { language, longDay, t } from '../../lib/i18n';
+export { longDay };
 import { queryClient } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 import { nav } from '../../classic/open';
@@ -15,10 +16,6 @@ export type Billing = { signedIn: boolean; space?: { paid?: boolean; offer?: { l
 export const money = (value: number) => `$${value.toFixed(2).replace(/\.00$/, '')}`;
 // The day of a bill is the day Stripe counts, the same one its page and the reminder name, wherever the person is.
 export const billDay = (value: string | number, year = true) => { const at = new Date(value); return longDay(new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()).getTime(), year); };
-export const longDay = (value: string | number, year = true) => {
-  const day = new Date(value), form: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) };
-  return language() === 'en' ? day.toLocaleDateString('en-GB', form) : dateText(day, form);
-};
 // The two halves of the line about the next month: its day, and its price.
 export const nextMonths = (offer: Pick<Priced, 'nextBill' | 'month'>) => t`From ${billDay(offer.nextBill)}${'\u0000'}${money(offer.month)} a month`.split('\u0000');
 export const priced = (offer?: Offer | null): Priced | null => offer && 'code' in offer ? offer : null;

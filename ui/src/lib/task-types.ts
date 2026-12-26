@@ -1,4 +1,5 @@
 import type { MemoryCheckItem } from './chat';
+import type { LostWait, SignInAsk } from './signing';
 import type { Agent as BaseAgent, Run as BaseRun, Snapshot as BaseSnapshot } from './types';
 
 // The /api/state fields the Tasks and Needs you pages read, kept here so the shared types stay small.
@@ -86,6 +87,7 @@ export type Snapshot = Omit<BaseSnapshot, 'tasks' | 'interactions' | 'specialist
   sync?: { sourceId: string; at?: string; error?: string }[];
   wakes?: Wake[];
   phones?: { pending?: PhoneAsk[] } | null;
+  signing?: { asks: SignInAsk[]; waits: LostWait[] } | null;
   telegramInbox?: TelegramRow[];
   mcpExpired?: Expired[];
   netWaiting?: NetWaiting[];

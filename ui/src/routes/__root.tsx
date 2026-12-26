@@ -9,6 +9,7 @@ import { ErrorView, NotFound, PageSkeleton } from '../components/views';
 import { t } from '../lib/i18n';
 import { workingCount } from '../lib/clones';
 import { useSnapshot } from '../lib/query';
+import { lookWhenFront } from '../lib/signing';
 import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
 import { useTaskUi } from '../lib/task-store';
@@ -84,6 +85,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
   const { data: snap } = useSnapshot();
   const detached = useDetached(), chat = chatKey(path, mainRunOf(snap));
   useKeyboard(path, chat);
+  useEffect(lookWhenFront, []);
   const [listFirst] = useState(startsOnList);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector('.chat-shell')?.classList.remove('show-rail'); }, [path]);

@@ -38,13 +38,13 @@ const AGAIN_MS = 15000;
 
 // The account's own settings for signing in, for the page in the app window. The key of the sign-in stays in here.
 export class Signing {
-  constructor({ accountOf, base = ACCOUNT_API, fetcher = fetch, waitMs = 20000, onWaiting = () => {}, offered = () => true }) { Object.assign(this, { accountOf, base, fetcher, waitMs, onWaiting, offered, asked: null, door: null, on: false, lookedAt: 0 }); }
+  constructor({ accountOf, base = ACCOUNT_API, fetcher = fetch, waitMs = 20000, onWaiting = () => {}, offered = () => true }) { Object.assign(this, { accountOf, base, fetcher, waitMs, onWaiting, offered, asked: null, door: null, own: new Set(), on: false, lookedAt: 0 }); }
   account() { const account = this.accountOf(); if (!account?.token) throw no('signed_out', 'Sign in with your Rex Desk account first.', 401); return account; }
   async call(method, pathname, body, { token } = this.account()) { return callAccountApi(this.fetcher, this.base, method, `/v1/signing${pathname}`, { token, body }); }
   async run(name, input) {
     if (!PLAIN[name]) return this[name](input);
     const { token } = this.account(), [method, pathname, data] = PLAIN[name](input), answer = await this.call(method, pathname, data, { token });
-    if (name === 'look') { this.on = answer.on; this.keep(token, answer); }
+    if (name === 'look') { this.on = answer.on; this.keep(token, answer); return { ...answer, waits: answer.waits.map(wait => ({ ...wait, mine: this.own.has(wait.id) })), email: this.accountOf()?.user?.email || '' }; }
     if (name === 'answer') this.keep(token, { ...this.door, asks: this.door?.asks.filter(ask => ask.id !== input.id) });
     if (name === 'stopWait') this.keep(token, { asks: this.door?.asks });
     if (name === 'notMe') this.keep(token, {});
@@ -52,11 +52,21 @@ export class Signing {
   }
 
   // Who asks to come in, and who said the phone is lost. In memory only, for the window on this computer: agents never see it.
-  keep(token, { asks = [], waits = [] }) { const before = JSON.stringify(this.door); this.door = { token, asks, waits: waits.filter(wait => !wait.this) }; if (JSON.stringify(this.door) !== before) this.onWaiting(); }
+  keep(token, { asks = [], waits = [] }) {
+    const before = JSON.stringify(this.door); this.door = { token, asks, waits: waits.filter(wait => !wait.this) };
+    this.untilOver(); if (JSON.stringify(this.door) !== before) this.onWaiting();
+  }
+  // A question that ran out leaves the page by itself.
+  untilOver() {
+    clearTimeout(this.over); const left = this.door.asks.map(ask => Date.parse(ask.until) - Date.now()).filter(ms => ms > 0); if (!left.length) return;
+    this.over = setTimeout(() => { this.onWaiting(); this.untilOver(); }, Math.min(...left) + 50); this.over.unref?.();
+  }
   waiting(now = Date.now()) {
     if (!this.door || this.door.token !== this.accountOf()?.token) return null;
-    const open = item => Date.parse(item.until) > now; return { asks: this.door.asks.filter(open), waits: this.door.waits };
+    const open = item => Date.parse(item.until) > now; return { asks: this.door.asks.filter(open), waits: this.door.waits.filter(wait => !this.own.has(wait.id)) };
   }
+  // "That is me" said to the 3 days: not asked again until the app starts anew.
+  mine({ id }) { this.own.add(String(id)); this.onWaiting(); return { ok: true }; }
   // A window that comes to the front asks for it. Without the second step nobody can be waiting.
   async news() { if ((this.on || this.offered()) && this.accountOf()?.token && Date.now() - this.lookedAt >= AGAIN_MS) { this.lookedAt = Date.now(); await this.run('look', {}); } return { ok: true }; }
   lookNow() { return this.run('look', {}).then(() => {}, () => {}); }
@@ -90,4 +100,4 @@ export class Signing {
 }
 // What a phone may do from afar: read.
 export const READING = new Set(['look']);
-export const SIGNING_CALLS = new Set([...Object.keys(PLAIN), 'news', 'codeStart', 'who', 'confirm', 'confirmMail', 'confirmBrowser', 'confirmWait', 'confirmStop']);
+export const SIGNING_CALLS = new Set([...Object.keys(PLAIN), 'news', 'mine', 'codeStart', 'who', 'confirm', 'confirmMail', 'confirmBrowser', 'confirmWait', 'confirmStop']);

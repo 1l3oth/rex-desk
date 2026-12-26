@@ -913,7 +913,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const name = url.pathname.slice(13); if (request.method !== 'POST' || !SIGNING_CALLS.has(name)) return json(response, 404, { error: 'API route not found.' });
         if (response.rexRemote && !READING.has(name)) return json(response, 403, HERE_ONLY);
         // Who asks to come in, and the number, is for the window on this computer only.
-        try { const answer = await signing.run(name, await body(request)); return json(response, 200, response.rexRemote ? { ...answer, asks: [] } : answer); } catch (error) { return accountNo(response, error); }
+        try { const answer = await signing.run(name, await body(request)); return json(response, 200, response.rexRemote ? { ...answer, asks: [], readOnly: true } : answer); } catch (error) { return accountNo(response, error); }
       }
       // Sign out everywhere ends every sign-in of the account and its cloud keys; chats and files here are untouched, and the next sign-in gets a fresh backup key.
       if (url.pathname === '/api/account/sign-out-everywhere' && request.method === 'POST') {

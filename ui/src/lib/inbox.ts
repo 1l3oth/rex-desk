@@ -1,11 +1,12 @@
 import { t } from './i18n';
 import { netWords } from './net-words';
+import type { LostWait, SignInAsk } from './signing';
 import type { Agent, Expired, Interaction, NetWaiting, PhoneAsk, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
 
 export type Who = { name: string; project: string; agent: Agent | null };
 export type Entry = {
   id: string;
-  kind: 'ask' | 'wake' | 'phone' | 'mcp' | 'telegram' | 'net';
+  kind: 'ask' | 'wake' | 'phone' | 'signin' | 'lost' | 'mcp' | 'telegram' | 'net';
   who: Who;
   at: string;
   text: string;
@@ -13,6 +14,8 @@ export type Entry = {
   item?: Interaction;
   wake?: Wake;
   phone?: PhoneAsk;
+  signin?: SignInAsk;
+  lost?: LostWait;
   mcp?: Expired;
   tg?: TelegramRow;
   net?: NetWaiting;
@@ -49,6 +52,8 @@ export function inboxEntries(snap: Snapshot): Entry[] {
       return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || t('a room')}` };
     }),
     ...(snap.phones?.pending || []).map(phone => ({ id: `phone:${phone.id}`, kind: 'phone' as const, phone, who: desk, at: phone.createdAt || '', text: t`${phone.name} wants to open your desk`, sub: t('Phone') })),
+    ...(snap.signing?.asks || []).map(signin => ({ id: `signin:${signin.id}`, kind: 'signin' as const, signin, who: desk, at: signin.at, text: t('Someone wants to come in'), sub: t('Signing in') })),
+    ...(snap.signing?.waits || []).map(lost => ({ id: `lost:${lost.id}`, kind: 'lost' as const, lost, who: desk, at: lost.since, text: t('Someone says your phone is lost'), sub: t('Signing in') })),
     ...(snap.mcpExpired || []).map(row => ({ id: `mcp:${row.id}`, kind: 'mcp' as const, mcp: row, who: desk, at: row.at || '', text: t`${row.label || row.name} sign-in expired`, sub: t('Sign-in') })),
     ...(snap.telegramInbox || []).filter(row => !row.read).map(row => ({ id: `tg:${row.id}`, kind: 'telegram' as const, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram') })),
     ...netEntries(snap),

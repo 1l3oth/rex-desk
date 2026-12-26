@@ -35,6 +35,30 @@ export function missingText(answer: Missing, status: number) {
 
 class Missed extends Error { retry: boolean; constructor(message: string, retry: boolean) { super(message); this.retry = retry; } }
 
+// Into the person's Downloads folder, and says so, with the way there.
+async function toDownloads(name: string, content: Blob) {
+  const say = useUi.getState().say;
+  const saved = await fetch(`/api/downloads/save?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'x-rex-desk': '1', 'Content-Type': 'application/octet-stream' }, credentials: 'same-origin', body: content });
+  const answer = await saved.json().catch(() => ({})) as { path?: string; name?: string; error?: string };
+  if (!saved.ok || !answer.path) throw new Error(answer.error || t`Saving failed (${saved.status}).`);
+  say(t`Saved to Downloads: ${answer.name || name}`, false, { label: t('Show in folder'), run: () => { void api('/downloads/show', { method: 'POST', data: { path: answer.path } }).catch((error: Error) => say(error.message, true)); } });
+}
+
+type Picker = (options: unknown) => Promise<{ createWritable: () => Promise<{ write: (text: string) => Promise<void>; close: () => Promise<void> }> }>;
+/** Saves a text where the person chooses. A window that cannot ask (the Mac app) puts it into Downloads. Empty when they changed their mind. */
+export async function saveText(name: string, text: string): Promise<'' | 'chosen' | 'downloads'> {
+  const pick = (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker;
+  if (pick) {
+    try { const out = await (await pick.call(window, { suggestedName: name, types: [{ accept: { 'text/plain': ['.txt'] } }] })).createWritable(); await out.write(text); await out.close(); return 'chosen'; }
+    catch (error) { if ((error as Error).name === 'AbortError') return ''; }
+  }
+  const content = new Blob([text], { type: 'text/plain' });
+  if (shell()) { await toDownloads(name, content); return 'downloads'; }
+  const link = document.createElement('a'); link.href = URL.createObjectURL(content); link.download = name;
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+  return 'chosen';
+}
+
 export async function download(href: string) {
   const say = useUi.getState().say;
   // A file from another computer can take a few seconds: say so, instead of a click that seems to do nothing.
@@ -46,11 +70,7 @@ export async function download(href: string) {
       const answer = /json/i.test(got.headers.get('content-type') || '') ? await got.json().catch(() => ({})) as Missing : {};
       throw new Missed(missingText(answer, got.status), Boolean(answer.retry));
     }
-    const name = fileNameOf(got.headers.get('content-disposition'), href);
-    const saved = await fetch(`/api/downloads/save?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'x-rex-desk': '1', 'Content-Type': 'application/octet-stream' }, credentials: 'same-origin', body: await got.blob() });
-    const answer = await saved.json().catch(() => ({})) as { path?: string; name?: string; error?: string };
-    if (!saved.ok || !answer.path) throw new Error(answer.error || t`Saving failed (${saved.status}).`);
-    say(t`Saved to Downloads: ${answer.name || name}`, false, { label: t('Show in folder'), run: () => { void api('/downloads/show', { method: 'POST', data: { path: answer.path } }).catch((error: Error) => say(error.message, true)); } });
+    await toDownloads(fileNameOf(got.headers.get('content-disposition'), href), await got.blob());
   } catch (error) {
     if (error instanceof Missed) say(error.message, true, error.retry ? { label: t('Try again'), run: () => void download(href) } : undefined);
     else say(t`Download failed: ${(error as Error).message || t('unknown error')}`, true);

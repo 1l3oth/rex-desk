@@ -5,7 +5,7 @@ import type { PhoneAsk } from './task-types';
 // A new phone at the door: the same words and the same answer in the window that opens by itself, in Needs you and in Devices.
 export const digits = (code = '') => `${code.slice(0, 3)} ${code.slice(3)}`;
 // The server says "Phnom Penh, KH": the city, or the country when that is all it knows.
-function placeName(place = '') {
+export function placeName(place = '') {
   const parts = place.split(', '), country = /^[A-Z]{2}$/.test(parts.at(-1) || '') ? parts.pop() : '';
   if (parts.length) return parts.join(', ');
   try { return (country && new Intl.DisplayNames([locale()], { type: 'region' }).of(country)) || ''; } catch { return ''; }
