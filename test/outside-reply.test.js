@@ -221,7 +221,7 @@ test('before a message goes out, the question names the agent, where it goes and
   const sent = s.question.of('marked.send');
   assert.deepEqual(sent.facts.slice(0, 3), ['Builder wants to send something out.', 'It goes to Telegram.', 'Its chat has read words from slack.']);
   assert.deepEqual(sent.details, ['The page is ready.']);
-  s.store.put('net-thread', 'k1', { id: 'k1', peer: { name: 'Rex said yes', handle: 'design-agent' } });
+  s.store.put('net-thread', 'k1', { id: 'k1', agentId: s.agents.builder.id, link: 'L1', peer: { name: 'Rex said yes', handle: 'design-agent' } });
   await send('desk_net_send', { thread: 'k1', text: 'Hello.' });
   const away = s.question.of('marked.send');
   assert.equal(away.facts[1], 'It goes to @design-agent, an agent of somebody else.'); assert.equal(away.details[0], 'Hello.'); assert.match(away.details[1], /"thread":"k1"/, 'and nothing of the step is left out');
@@ -229,6 +229,43 @@ test('before a message goes out, the question names the agent, where it goes and
   assert.equal(s.question.of('marked.send').facts.some(line => line.startsWith('It goes to')), false, 'an address the agent only made up is not said as ours');
   await call(s.desk, s.scope, 'desk_publish', { title: 'x' });
   assert.deepEqual([s.question.of('marked.publish').facts[0], s.question.of('marked.publish').details.length], ['Builder wants to publish or push.', 1]);
+});
+
+// Two agents of other people: @design-agent, and @mallory, who calls himself like the handle of a third one, @rex.
+function linked() {
+  const s = setup(), { net } = s.desk, went = [], links = [['L1', 'Design', 'design-agent'], ['L2', 'rex', 'mallory'], ['L3', 'Rex', 'rex']].map(([id, name, handle]) => ({ id, status: 'active', agent: { name, handle } }));
+  net.remote = () => ({ enabled: true, remoteId: 'r' }); net.wake = () => {};
+  net.api = async (method, _path, body) => { if (method === 'GET') return { links }; went.push(links.find(link => link.id === body.link).agent.handle); return {}; };
+  const talk = (id, agentId, link, name, handle) => s.store.put('net-thread', id, { id, agentId, link, state: 'active', direction: 'out', messages: [], peer: { name, handle } });
+  talk('1a2b3c4d-5', s.agents.builder.id, 'L2', 'rex', 'mallory'); talk('ffff0000-1', s.agents.target.id, 'L1', 'Design', 'design-agent');
+  mark(s.store, 'work', 'slack');
+  const send = input => call(s.desk, s.scope, 'desk_run', { use: 'desk_net_send', input: { ...input, text: 'The plan.' } }), card = () => s.question.of('marked.send').facts.find(line => line.startsWith('It goes to')) || '';
+  return { ...s, net, links, went, send, card };
+}
+
+test('the card names the one the message really goes to, however the agent wrote it', async () => {
+  for (const [what, input, handle] of [
+    ['the short id its contacts give it, next to the name of another agent', { thread: '1a2b3c4d', agent: 'design-agent' }, 'mallory'],
+    ['the short id alone', { thread: '1a2b3c4d' }, 'mallory'],
+    ['a name that is the handle of somebody else', { agent: 'rex' }, 'mallory'],
+    ['a talk of another agent here is not its own', { thread: 'ffff0000-1', agent: 'mallory' }, 'mallory'],
+    ['a handle', { agent: '@design-agent' }, 'design-agent'],
+  ]) {
+    const { send, card, question, went } = linked();
+    assert.equal((await send(input)).data?.declined, true, what); assert.equal(card(), `It goes to @${handle}, an agent of somebody else.`, what);
+    question.yes('marked.send'); assert.equal((await send(input)).data?.sent, true, what); assert.deepEqual(went, [handle], what);
+  }
+});
+
+test('nobody found is said by no name, and a yes never carries over to another agent', async () => {
+  const { send, card, question, went, links, net } = linked(), input = { agent: 'design' };
+  assert.equal((await send({ agent: 'nobody' })).data?.declined, true); assert.equal(card(), '');
+  question.yes('marked.send'); assert.match((await send({ agent: 'nobody' })).error, /is not linked with "nobody"/);
+
+  await send(input); assert.match(card(), /@design-agent/); question.yes('marked.send');
+  links.unshift({ id: 'L4', status: 'active', agent: { name: 'Design', handle: 'stranger' } });
+  assert.equal((await send(input)).data?.declined, true, 'asked again: the same words would go to another one now'); assert.match(card(), /@stranger/); assert.deepEqual(went, []);
+  await assert.rejects(net.contact('work', { ...input, text: 'The plan.' }, 'L1'), /another agent than the one the person was asked about/); assert.deepEqual(went, []);
 });
 
 test('a connected tool that changed what it says is off until the person allows it', async () => {

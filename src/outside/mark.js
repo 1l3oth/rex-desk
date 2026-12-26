@@ -167,7 +167,7 @@ export async function stepGate(desk, runId, folder, name, input = {}) {
   if (what === 'web' && addressFree(desk.store, runId, input.url)) return '';
   // Words that only describe the step are not part of it: a yes holds when the same step comes with other ones.
   const step = what === 'command' ? { ...input, description: undefined } : what === 'web' ? { ...input, prompt: undefined } : input;
-  return gate(desk, runId, what, `${name} ${JSON.stringify(input)}`, `${name} ${JSON.stringify(step)}`, sending(desk.store, name, input));
+  return gate(desk, runId, what, `${name} ${JSON.stringify(input)}`, `${name} ${JSON.stringify(step)}`, await sending(desk, runId, name, input));
 }
 
 // A chat of an agent runs in the agent's home folder and works in its project, so both are its own.
@@ -190,12 +190,13 @@ export const startAndEnd = text => {
 export const NOT_ALL = 'It is too long to show all of it: the middle is left out.';
 
 // Where a message goes, as far as Rex Desk knows it by itself, and its words apart from the rest of the step.
-export function sending(store, name, input = {}) {
+// An agent of somebody else is looked up the way the send does it, never read from what the agent typed. link: which one it is.
+export async function sending(desk, runId, name, input = {}) {
   const key = ['text', 'message'].find(each => typeof input[each] === 'string' && input[each]);
   if (WHAT.get(name) !== 'send' && STEPS[name] !== 'send') return null;
-  const { [key]: words, ...rest } = input, handle = store.get('net-thread', String(input.thread || ''))?.peer?.handle || String(input.agent || '');
-  const to = name !== 'desk_net_send' ? (/telegram|text_person/.test(name) ? 'Telegram' : /orbit|triage/.test(name) ? 'Orbit' : '') : /^@?[\w.-]{1,40}$/.test(handle) ? `@${handle.replace('@', '')}, an agent of somebody else` : '';
-  return { to, words: key ? [startAndEnd(words), ...(Object.keys(rest).length ? [`${name} ${startAndEnd(JSON.stringify(rest))}`] : [])] : null };
+  const { [key]: words, ...rest } = input, talk = name === 'desk_net_send' && held(desk.store, runId) ? await desk.net.receiver(runId, input).catch(() => null) : undefined, handle = talk?.peer?.handle || '';
+  const to = name !== 'desk_net_send' ? (/telegram|text_person/.test(name) ? 'Telegram' : /orbit|triage/.test(name) ? 'Orbit' : '') : /^[\w.-]{1,40}$/.test(handle) ? `@${handle}, an agent of somebody else` : '';
+  return { to, link: talk === undefined ? undefined : talk?.link || '', words: key ? [startAndEnd(words), ...(Object.keys(rest).length ? [`${name} ${startAndEnd(JSON.stringify(rest))}`] : [])] : null };
 }
 const nameOf = (store, run) => { const id = run.specialistId || run.roomAgent || ''; return store.get('specialist', id)?.name || (id === 'main' || run.main || run.role === 'coordinator' ? 'Rex Agent' : 'Your agent'); };
 
@@ -204,7 +205,8 @@ export async function gate(desk, runId, what, detail = '', same = detail, sent =
   const store = desk.store;
   if (!held(store, runId)) return '';
   const run = store.get('run', runId), text = String(detail);
-  const key = createHash('sha256').update(`${what}\n${same}`).digest('hex');
+  // A yes holds for the one on the card: when the same words would go to another one by now, it is asked again.
+  const key = createHash('sha256').update(`${what}\n${same}${sent?.link === undefined ? '' : `\n${sent.link}`}`).digest('hex');
   if (run.allowed?.includes(key)) { store.put('run', runId, { ...run, allowed: run.allowed.filter(each => each !== key) }); return ''; }
   const from = run.marked.from;
   // A yes would cover all of a command, so one that cannot be shown whole is not asked for.
