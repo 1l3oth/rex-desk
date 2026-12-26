@@ -44,12 +44,14 @@ export function Room({ children }: { children: ReactNode }) {
   );
 }
 
-export function Frame({ open = SHUT, letter = '', title, text, note, children }: { open?: Open; letter?: string; title: string; text?: ReactNode; note?: string; children?: ReactNode }) {
+// by: who asks, over the question.
+export function Frame({ feature, open = SHUT, letter = '', by, title, text, note, children }: { feature?: string; open?: Open; letter?: string; by?: ReactNode; title: string; text?: ReactNode; note?: ReactNode; children?: ReactNode }) {
   const { screen } = useRoom(), [angle, light] = open;
-  useLayoutEffect(() => { scrollTo(0, 0); }, [note]); // the title and the message are read first, also after someone scrolled down to a button
+  useLayoutEffect(() => { scrollTo(0, 0); }, [typeof note === 'string' ? note : Boolean(note)]); // the title and the message are read first, also after someone scrolled down to a button
   useLayoutEffect(() => { screen([angle, light], letter); }, [screen, angle, light, letter]);
   return (
-    <div className="signin-now">
+    <div className="signin-now" data-feature={feature}>
+      {by ? <div className="signin-by">{by}</div> : null}
       <h1 tabIndex={-1}>{title}</h1>
       {text ? <p className="signin-text">{whole(text)}</p> : null}
       {note ? <p className="signin-note" role="status">{note}</p> : null}

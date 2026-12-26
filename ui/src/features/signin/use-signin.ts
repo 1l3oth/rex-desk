@@ -93,7 +93,7 @@ export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: 
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, [every]);
 
-  const leave = () => { kept.current = null; looking.current = null; void post('account-forget').catch(() => {}); set({ picked: '', view: desks.length > 1 ? 'who' : 'first', account: null, door: OUT, browser: false, ended: false, empty: '', pause: null, unreached: '', email: '', bad: '', note: '', way: '' }); };
+  const leave = (note = '') => { kept.current = null; looking.current = null; void post('account-forget').catch(() => {}); set({ picked: '', view: desks.length > 1 ? 'who' : 'first', account: null, door: OUT, browser: false, ended: false, empty: '', pause: null, unreached: '', email: '', bad: '', note, way: '' }); };
   // The way back from the browser is the screen they came from, so a second step that is half done stays.
   const cancel = () => { void post('account-forget', { keepHalf: true }).catch(() => {}); set({ browser: false, bad: '', note: '' }); };
   const does: Does = {

@@ -2,6 +2,7 @@ import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import { dateText, t } from '../../lib/i18n';
 import { Frame } from './frame';
 import { Act, Bad, brandOf, BRANDS, Button, Check, Code, Field, Line, Link, Links, NewPassword, Rows, Small, Stay } from './parts';
+import { Visit } from './visit';
 import { letterOf, openOf, waitDone, waitLeft, type Account, type Desk, type Door, type Screen, type View } from './steps';
 
 export interface Shown {
@@ -11,7 +12,7 @@ export interface Shown {
 }
 export interface Does {
   go: (view: View) => void; pick: (email: string) => void; stranger: () => void; mail: (email: string) => void; code: (code: string) => void;
-  browser: (provider: string) => void; reopen: () => void; cancel: () => void; leave: () => void; again: () => void;
+  browser: (provider: string) => void; reopen: () => void; cancel: () => void; leave: (note?: string) => void; again: () => void;
   step: (way: 'code' | 'backup', code: string) => void; trust: (on: boolean) => void; ask: () => void; lost: () => void; stop: () => void; disown: () => void;
   open: (kind: 'login' | 'create' | 'cloud', form: HTMLFormElement) => void; startEmpty: () => void;
 }
@@ -23,7 +24,7 @@ const form = (does: Does, kind: 'login' | 'create' | 'cloud', mode: string, chil
 const typed = (event: FormEvent<HTMLFormElement>, name: string) => { event.preventDefault(); return String(new FormData(event.currentTarget).get(name) || '').trim(); };
 
 // Every screen of signing in, one function each. steps.ts picks which one is shown; use-signin.ts does the work.
-const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
+const SCREENS: Record<Exclude<Screen, 'visit'>, (shown: Shown, does: Does) => Made> = {
   first: ({ email, ways, bad, busy }, does) => ({
     title: t('Sign in to Rex Desk'), text: t('New here? The same steps make your account.'),
     body: <><div className="signin-ways" role="group" aria-label={t('Ways to sign in')}>{(['google', 'github'] as const).map(way => ways[way] === false ? null : <Button key={way} main={false} provider={way} disabled={busy} mark={BRANDS[way].mark} onClick={() => does.browser(way)}>{BRANDS[way].name}</Button>)}{ways.passkey === false ? null : <Button main={false} provider="passkey" disabled={busy} mark={<Line name="key" size={20} />} onClick={() => does.browser('passkey')}>{t('Passkey')}</Button>}</div>
@@ -57,7 +58,7 @@ const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
   backup: ({ door, trust, bad, busy }, does) => ({ title: t('Enter a backup code'), text: t('Each one works once.'), body: <><form onSubmit={event => does.step('backup', typed(event, 'backup'))}><Field label={t('Backup code')} name="backup" complete="off" focus bad={bad} /><Trust door={door} on={trust} does={does} /><Act><Button disabled={busy}>{t('Continue')}</Button></Act></form><Links><Link id="back" onClick={() => does.go('lost')}>{t('Back')}</Link></Links></> }),
   lost: ({ door, busy }, does) => ({
     title: t('Get back in without your phone'), text: t('We never do this by chat or email. If someone offers to help you in, it is not us.'),
-    body: <><Rows disabled={busy} rows={[...(door.ways?.backup ? [{ id: 'backup', lead: true, line: 'list' as const, title: t('Use a backup code'), text: t('One of the 10 you saved'), onClick: () => does.go('backup') }] : []), ...(door.ways?.computer ? [{ id: 'ask', lead: !door.ways.backup, line: 'computer' as const, title: t('Ask your other computer'), text: t('Say yes there'), onClick: does.ask }] : []), { id: 'none', line: 'clock', title: t('I have none of these'), text: t('Takes 3 days, to keep thieves out'), onClick: does.lost }, ...(door.notMine ? [{ id: 'not-mine', line: 'mail' as const, title: t('I did not turn this on'), text: t('We mail you a link that turns it off'), onClick: does.disown }] : [])]} /><Links><Link id="back" onClick={() => does.go('')}>{t('Back')}</Link><Link id="not-you" onClick={does.leave}>{t('Use another account')}</Link></Links></>,
+    body: <><Rows disabled={busy} rows={[...(door.ways?.backup ? [{ id: 'backup', lead: true, line: 'list' as const, title: t('Use a backup code'), text: t('One of the 10 you saved'), onClick: () => does.go('backup') }] : []), ...(door.ways?.computer ? [{ id: 'ask', lead: !door.ways.backup, line: 'computer' as const, title: t('Ask your other computer'), text: t('Say yes there'), onClick: does.ask }] : []), { id: 'none', line: 'clock', title: t('I have none of these'), text: t('Takes 3 days, to keep thieves out'), onClick: does.lost }, ...(door.notMine ? [{ id: 'not-mine', line: 'mail' as const, title: t('I did not turn this on'), text: t('We mail you a link that turns it off'), onClick: does.disown }] : [])]} /><Links><Link id="back" onClick={() => does.go('')}>{t('Back')}</Link><Link id="not-you" onClick={() => does.leave()}>{t('Use another account')}</Link></Links></>,
   }),
   sent: (_shown, does) => ({ title: t('Look in your mail'), text: t('The link in it turns the second step off and signs every device out.'), body: <Links><Link id="back" onClick={() => does.go('lost')}>{t('Back')}</Link></Links> }),
   ask: ({ door }, does) => ({ title: t('Now say yes on your other computer'), text: t('It shows this same number. Press “Let it in” there.'), body: <><div className="signin-num">{door.ask?.number}</div><div className="signin-live" role="status"><i aria-hidden="true" />{t('Waiting for your other computer')}</div><Small>{t('Is it off? Turn it on, Rex Desk waits here.')}</Small><Links><Link id="stop" onClick={() => does.go('lost')}>{t('Another way')}</Link></Links></> }),
@@ -72,14 +73,14 @@ const SCREENS: Record<Screen, (shown: Shown, does: Does) => Made> = {
       title: t('Too many tries'), text: t('To keep others out, passwords and codes wait a little.'),
       body: <><div className="signin-wait"><Line name="clock" size={20} /><b role="timer">{minutes ? t`Try again in ${minutes} min` : t`Try again in ${seconds} s`}</b></div>
         {step && door.ways?.passkey ? <><Small>{t('Your passkey still works.')}</Small><Act><Button id="passkey" mark={<Line name="key" />} onClick={() => does.browser('passkey')}>{t('Use a passkey')}</Button></Act></> : null}
-        <Links>{here ? <><Link id="forgot" onClick={() => does.go('forgot')}>{t('Forgot it')}</Link><Link id="not-you" onClick={does.leave}>{t('Use another account')}</Link></> : <Link id="other" onClick={() => step ? does.go('lost') : email ? does.stranger() : does.go('first')}>{t('Another way')}</Link>}</Links></>,
+        <Links>{here ? <><Link id="forgot" onClick={() => does.go('forgot')}>{t('Forgot it')}</Link><Link id="not-you" onClick={() => does.leave()}>{t('Use another account')}</Link></> : <Link id="other" onClick={() => step ? does.go('lost') : email ? does.stranger() : does.go('first')}>{t('Another way')}</Link>}</Links></>,
     };
   },
   forgot: ({ busy }, does) => ({ title: t('Forgot this computer’s password?'), text: t('We do not have it, so we cannot send it. You can start with an empty desk. The old one stays on this computer, and its password still opens it.'), body: <><Act><Button id="empty" onClick={does.startEmpty} disabled={busy}>{t('Start with an empty desk')}</Button></Act><Links><Link id="back" onClick={() => does.go('')}>{t('Back')}</Link></Links></> }),
-  new: ({ empty, desks, bad, busy }, does) => ({ title: t('Create a password'), text: empty ? t('This password opens the empty desk. The old desk keeps its own.') : t`This password opens Rex Desk on this computer and keeps your agents' keys safe. If you forget it, Rex Desk cannot get it back.${desks.length ? ' Your desk stays apart from the other accounts on this computer.' : ''}`, body: <>{form(does, 'create', 'create', <><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Set up my desk')}</Button></Act></>)}<Links><Link id="not-you" onClick={does.leave}>{t('Use another account')}</Link></Links></> }),
-  claim: ({ unclaimed, bad, busy }, does) => ({ title: t('Make this computer’s desk yours'), text: t('This computer already has a desk, made before you had an account. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.'), body: <>{form(does, 'login', 'claim', <><input type="hidden" name="claimId" value={unclaimed} /><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Claim and open')}</Button></Act></>)}<Links><Link id="not-you" onClick={does.leave}>{t('Use another account')}</Link></Links></> }),
+  new: ({ empty, desks, bad, busy }, does) => ({ title: t('Create a password'), text: empty ? t('This password opens the empty desk. The old desk keeps its own.') : t`This password opens Rex Desk on this computer and keeps your agents' keys safe. If you forget it, Rex Desk cannot get it back.${desks.length ? ' Your desk stays apart from the other accounts on this computer.' : ''}`, body: <>{form(does, 'create', 'create', <><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Set up my desk')}</Button></Act></>)}<Links><Link id="not-you" onClick={() => does.leave()}>{t('Use another account')}</Link></Links></> }),
+  claim: ({ unclaimed, bad, busy }, does) => ({ title: t('Make this computer’s desk yours'), text: t('This computer already has a desk, made before you had an account. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.'), body: <>{form(does, 'login', 'claim', <><input type="hidden" name="claimId" value={unclaimed} /><NewPassword focus /><Bad text={bad} /><Stay /><Act><Button disabled={busy}>{t('Claim and open')}</Button></Act></>)}<Links><Link id="not-you" onClick={() => does.leave()}>{t('Use another account')}</Link></Links></> }),
   cloud: ({ account, bad, busy, restoring }, does) => restoring ? { title: t('Bringing your desk here'), body: <><p className="signin-who">{account?.email}</p><progress className="signin-line" aria-label={t('Restoring your account…')} /></> }
-    : { title: t('Your backup is here'), text: t('Rex Desk found your cloud backup. Enter its password and your agents, chats, pictures and settings come back.'), body: <>{form(does, 'cloud', 'cloud', <><input type="hidden" name="account" value="1" /><Field label={t('Password')} name="passphrase" type="password" complete="current-password" focus bad={bad} /><Stay /><Act><Button disabled={busy}>{t('Bring back my desk')}</Button></Act></>)}<Links><Link id="not-you" onClick={does.leave}>{t('Use another account')}</Link></Links></> },
+    : { title: t('Your backup is here'), text: t('Rex Desk found your cloud backup. Enter its password and your agents, chats, pictures and settings come back.'), body: <>{form(does, 'cloud', 'cloud', <><input type="hidden" name="account" value="1" /><Field label={t('Password')} name="passphrase" type="password" complete="current-password" focus bad={bad} /><Stay /><Act><Button disabled={busy}>{t('Bring back my desk')}</Button></Act></>)}<Links><Link id="not-you" onClick={() => does.leave()}>{t('Use another account')}</Link></Links></> },
 };
 
 const Trust = ({ door, on, does }: { door: Door; on: boolean; does: Does }) => door.canTrust ? <Check name="trust" checked={on} onChange={does.trust}>{t('Trust this computer for 30 days')}</Check> : null;
@@ -90,8 +91,9 @@ function openDesk({ account, desk, bad, busy, desks }: Shown, does: Does, { titl
   return { title, text: text || account?.email || desk?.email, body: <>{text ? <p className="signin-who">{account?.email || desk?.email}</p> : null}{form(does, 'login', 'signin', <><Field label={t('Password for this computer')} name="passphrase" type="password" complete="current-password" focus bad={bad} /><Stay /><Act><Button disabled={busy}>{t('Open')}</Button></Act></>)}<Links><Link id="forgot" onClick={() => does.go('forgot')}>{t('Forgot it')}</Link><Link id="not-you" onClick={() => !account && desks.length > 1 ? does.go('who') : does.leave()}>{t('Use another account')}</Link></Links></> };
 }
 
-export function SignInScreen({ shown, does }: { shown: Shown; does: Does }) {
-  const { title, text, body } = SCREENS[shown.screen](shown, does), before = useRef(shown.screen);
+export const SignInScreen = ({ shown, does }: { shown: Shown; does: Does }) => shown.screen === 'visit' ? <Visit account={shown.account!} note={shown.note} leave={does.leave} /> : <Told shown={shown} screen={shown.screen} does={does} />;
+function Told({ shown, screen, does }: { shown: Shown; screen: Exclude<Screen, 'visit'>; does: Does }) {
+  const { title, text, body } = SCREENS[screen](shown, does), before = useRef(shown.screen);
   // Where a new screen has no field of its own to start in, a screen reader starts at its title.
   useEffect(() => { if (before.current === shown.screen) return; before.current = shown.screen; if (!document.querySelector('#signin :focus')) document.querySelector<HTMLElement>('#signin h1')?.focus(); }, [shown.screen]);
   return <Frame key={shown.screen} open={openOf(shown.screen, shown)} letter={letterOf(shown.screen, shown)} title={title} text={text} note={shown.note}>{body}</Frame>;

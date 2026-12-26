@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
+import { OverlayHost } from '../components/overlay';
 import { Frame, Room } from '../features/signin/frame';
 import { LocalSignIn } from '../features/signin/local';
 import { SignInScreen } from '../features/signin/screens';
@@ -25,6 +26,6 @@ function SignIn() {
       setAuth({ ...found, unreached, ...(door?.state === 'in' ? { account: door } : { door }) });
     }).catch(error => setDown((error as Error).message));
   }, []);
-  return <><WinBar bare /><Room>{auth ? auth.requireAccount ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</Room></>;
+  return <><WinBar bare /><Room>{auth ? auth.requireAccount ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</Room><OverlayHost /></>;
 }
 function AccountSignIn({ auth, note }: { auth: Auth; note: string }) { return <SignInScreen {...useSignIn(auth, note)} />; }

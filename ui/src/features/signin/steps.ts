@@ -1,11 +1,12 @@
 // Which sign-in screen is shown. Nothing here touches the page or the network, so test/signin-steps.test.js covers every screen.
 export interface Desk { id: string; email: string; name?: string; way?: string; aside?: boolean; claimed?: boolean }
-export interface Account { workspace: string; email?: string; name?: string; image?: string }
+// first: nobody has a desk with this account yet. offered: which second steps the account server offers.
+export interface Account { workspace: string; email?: string; name?: string; image?: string; first?: boolean; offered?: { step?: boolean; passkey?: boolean } }
 export interface Ask { number: string; until: string; answer: 'waiting' | 'no' }
 export interface Wait { since: string; until: string }
 export interface Door { state: 'out' | 'step' | 'in'; user?: { email?: string; name?: string }; ways?: { passkey?: boolean; code?: boolean; backup?: boolean; computer?: boolean }; ask?: Ask | null; wait?: Wait | null; retryAfter?: number; retryAt?: number; canTrust?: boolean; notMine?: boolean }
 export type View = '' | 'first' | 'who' | 'mail' | 'forgot' | 'code' | 'backup' | 'lost' | 'ask' | 'sent';
-export type Screen = 'first' | 'who' | 'back' | 'again' | 'mail' | 'browser' | 'unreached' | 'offline' | 'nonet' | 'code' | 'backup' | 'key' | 'ask' | 'denied' | 'lost' | 'sent' | 'wait3' | 'many' | 'forgot' | 'new' | 'claim' | 'cloud';
+export type Screen = 'first' | 'who' | 'back' | 'again' | 'mail' | 'browser' | 'unreached' | 'offline' | 'nonet' | 'code' | 'backup' | 'key' | 'ask' | 'denied' | 'lost' | 'sent' | 'wait3' | 'many' | 'forgot' | 'new' | 'claim' | 'cloud' | 'visit';
 export interface Facts {
   desks: Desk[]; picked: string; ended: boolean; empty: boolean;
   account: Account | null; door: Door; view: View;
@@ -27,7 +28,7 @@ function plainScreen(facts: Facts): Screen {
   if (facts.browser) return 'browser';
   if (facts.unreached) return 'unreached';
   if (!account && door.state === 'step') return stepScreen(facts);
-  if (account && (facts.empty || account.workspace !== 'here')) return account.workspace === 'claim' ? 'claim' : account.workspace === 'backup' && !facts.empty ? 'cloud' : 'new';
+  if (account && (facts.empty || account.workspace !== 'here')) return account.workspace === 'claim' ? 'claim' : account.workspace === 'backup' && !facts.empty ? 'cloud' : account.first && !facts.empty ? 'visit' : 'new';
   if (view === 'forgot') return 'forgot';
   if (account) return 'back';
   if (view === 'mail') return view;
@@ -47,10 +48,11 @@ export const doorOf = (answer: Door, now: number): Door => ({ ...answer, retryAt
 // The desk the page starts with: the one that is open in another window, else the one opened last.
 export const firstDesk = (desks: Desk[], occupied = '') => (desks.find(item => item.email === occupied && !item.aside) || desks.find(item => !item.aside))?.email || '';
 // The letter on the logo's fourth square: of the person who is in, or who has a desk on this computer. A half sign-in gives none, since that would tell that the account exists.
+export const firstLetter = (name = '') => [...name.trim()][0]?.toUpperCase() || '';
 const STRANGER = new Set<Screen>(['first', 'who', 'mail', 'browser', 'nonet', 'unreached']);
 export function letterOf(screen: Screen, { account, desk, door }: { account?: Account | null; desk?: Desk | null; door?: Door }) {
   const who = STRANGER.has(screen) ? null : account || (door?.state === 'step' && door.user?.email !== desk?.email ? null : desk);
-  return [...(who?.name || who?.email || '').trim()][0]?.toUpperCase() || '';
+  return firstLetter(who?.name || who?.email);
 }
 // Rounded up, so the last try is never offered too early.
 export const waitLeft = (until: number, now: number) => { const seconds = Math.max(1, Math.ceil((until - now) / 1000)); return seconds > 90 ? { minutes: Math.ceil(seconds / 60) } : { seconds }; };

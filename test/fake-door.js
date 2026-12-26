@@ -80,6 +80,7 @@ export function fakeDoor() {
     if (route === 'POST /signin/step/lost') { session.wait ||= { since: door.now(), until: door.now() + 3 * DAY }; return reply(200, { wait: state(session).wait }); }
     if (route === 'POST /signin/step/lost/stop') { session.wait = null; return reply(200, { stopped: true }); }
     if (!session.whole) return no(401, 'step_needed');
+    if (route === 'POST /api/auth/update-user') { person.name = body.name; return reply(200, { status: true }); }
     if (route === 'GET /v1/me') return reply(200, { user: { id: person.id, email: person.email }, plan: 'free', sync: { on: Boolean(person.sync) }, signing: person.counts || { on: person.step, asks: 0, waits: 0, atStep: 0 } });
     if (/^\w+ \/v1\/signing(\/|$)/.test(route)) return settingsCall({ person, session, sessions, handed, route, body, reply, no });
     if (route === 'POST /v1/sessions/revoke-all') {

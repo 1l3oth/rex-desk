@@ -16,7 +16,7 @@ From a screenshot to the feature and its code, without searching.
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | Agent page, Market, Knowledge (about you), Agents online |
 | Computer | Devices, A new phone asks to come in, Monitor, Experimental, Files window |
-| Start | Sign-in, Is it you?, First run |
+| Start | Sign-in, First visit, Is it you?, First run |
 | Settings | Settings window and its tabs |
 
 ## Chat
@@ -348,6 +348,13 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/components/prove.tsx` (one box for the whole app: `proven(call, why)` makes the call again after the yes), `ui/src/components/ask-box.tsx` (the small box itself, also for one line to type), `ui/src/components/six.tsx` (one field over six boxes), `ui/src/styles/prove.css`, `ui/src/lib/signing.ts`.
 - **Server:** `src/signing.js`, `/api/signing`.
 - **Tests:** `test/signing.test.js`, `test/prove-browser.test.js`.
+
+### First visit (`visit`)
+- **Words on screen:** "Hi, I’m Rex Agent. What should I call you?", "Now pick a password.", "How do I know it is really you?", "Scan this with your phone.", "Your desk is ready.", "Connect my AI", "Look around first".
+- **When:** the account has no second step, no cloud copy and no other computer yet (`firstVisit` in `src/account-door.js`). Everyone else gets "Create a password" of the sign-in.
+- **UI:** `ui/src/features/signin/visit.tsx` (the questions), `ui/src/features/signin/use-visit.ts` (what each answer does), `ui/src/styles/signin.css`. What comes after it is chosen in `ui/src/classic/tour.tsx` (`TourGate`).
+- **Server:** `/api/auth/door/called` (the name), `/api/auth/create` (the desk), `/api/signing` (the second step).
+- **Tests:** `test/first-visit.test.js`, `test/account-door.test.js`, `test/signin-steps.test.js`.
 
 ### Signing in, the page (`signing`)
 - **Words on screen:** "Signing in", "Second step", "Code from your phone", "Backup codes", "Passkeys", "Password of your account", "Signed in now", "It was not me", "Are these yours?", "Get a code from your phone", "Keep these 10 codes somewhere safe".

@@ -127,8 +127,8 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, unreached, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
-import { AccountDoor, DOOR_CALLS, refusal, strange } from './account-door.js';
+import { accountSignIn, accountDatabase, unreached, accountFlags, publicFlags, accountMe, accountSigning, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { AccountDoor, DOOR_CALLS, firstVisit, refusal, strange } from './account-door.js';
 import { READING, saidNo, Signing, SIGNING_CALLS } from './signing.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
@@ -486,9 +486,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (me && !me.user) throw strange();
     // The service gives one key every few seconds: asked too soon is no wrong try of the person.
     const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions).catch(error => { throw error.status === 429 ? unreached('SLOW_DOWN') : error; }) : null;
-    return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
+    const workspace = await workspaceFor(signedIn.user?.email || '', database);
+    // Without an answer about the devices the plain page for a new desk is right as well.
+    const first = workspace === 'new' && me && !me.sync?.on ? await accountSigning(signedIn.token, accountOptions).then(firstVisit, error => { if (error.reason) throw error; return null; }) : null;
+    return { session: signedIn, database, workspace, ...first };
   }
-  const accountView = ({ session: { user }, workspace } = accountFound) => ({ email: user?.email || '', name: user?.name || '', image: user?.image || '', workspace });
+  const accountView = ({ session: { user }, workspace, first, offered } = accountFound) => ({ email: user?.email || '', name: user?.name || '', image: user?.image || '', workspace, ...(first ? { first, offered } : {}) });
   // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
   const joinAccount = () => {
     const opened = session, store = opened?.store, signedIn = opened?.account || store?.cloud?.account?.saved;

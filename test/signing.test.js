@@ -28,6 +28,7 @@ async function desk(t, { step = false, passkeys = [] } = {}) {
     const relay = app.desk.phoneRelay; relay.save({ enabled: true }); relay.account = 'user-1';
     await phone('/api/phone-door', { data: { action: 'again' } }); const [{ id, code }] = relay.pending(); relay.approve(id, code);
   };
+  server.seen.length = 0; // signing in asks a few things of its own
   return { root, server, person, session, app, page, post, ask, said, phone, letPhoneIn };
 }
 

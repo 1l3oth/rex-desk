@@ -8,6 +8,8 @@ const LINES = {
   mail: 'M5 5.500h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7.500l8 5.500 8-5.500',
   list: 'M5 6h14M5 12h14M5 18h9',
   computer: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4',
+  face: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 10v1M15 10v1M12 9.500V13h-1M9 15.600c1.800 1.400 4.200 1.400 6 0',
+  phone: 'M9.500 3h5A2.500 2.500 0 0 1 17 5.500v13a2.500 2.500 0 0 1-2.500 2.500h-5A2.500 2.500 0 0 1 7 18.500v-13A2.500 2.500 0 0 1 9.500 3zM11 18h2',
   clock: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM12 7.500V12l3 2',
   globe: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM3.500 12h17M12 3.500c2.600 2.500 3.800 5.300 3.800 8.500s-1.200 6-3.800 8.500c-2.600-2.500-3.800-5.300-3.800-8.500s1.200-6 3.800-8.500z',
 };
@@ -24,12 +26,14 @@ export const Link = ({ id, onClick, children, disabled }: { id: string; onClick:
 export const Button = ({ id, onClick, children, main = true, mark, disabled, provider }: { id?: string; onClick?: () => void; children: ReactNode; main?: boolean; mark?: ReactNode; disabled?: boolean; provider?: string }) =>
   <button type={onClick ? 'button' : 'submit'} className={`btn signin-btn${main ? ' primary' : ''}`} data-do={id} data-provider={provider} onClick={onClick} disabled={disabled}>{mark}{children}</button>;
 
-export function Field({ label, name, type = 'text', value, complete, bad = '', focus = false, minLength }: { label: string; name: string; type?: string; value?: string; complete: string; bad?: string; focus?: boolean; minLength?: number }) {
-  const id = useId();
+// canShow: a password that is typed only once can be looked at.
+export function Field({ label, name, type = 'text', value, complete, bad = '', focus = false, minLength, maxLength, canShow = false, onTyped }: { label: string; name: string; type?: string; value?: string; complete: string; bad?: string; focus?: boolean; minLength?: number; maxLength?: number; canShow?: boolean; onTyped?: (typed: string) => void }) {
+  const id = useId(), [shown, setShown] = useState(false);
   return (
     <div className={`signin-field${bad ? ' bad' : ''}`}>
       <label htmlFor={id}>{label}</label>
-      <input id={id} name={name} type={type} defaultValue={value} autoComplete={complete} minLength={minLength} required autoFocus={focus} spellCheck={false} aria-invalid={bad ? true : undefined} aria-describedby={bad ? `${id}-bad` : undefined} />
+      <span className={canShow ? 'signin-shows' : undefined}><input id={id} name={name} type={shown ? 'text' : type} defaultValue={value} onChange={onTyped && (event => onTyped(event.target.value))} autoComplete={complete} minLength={minLength} maxLength={maxLength} required autoFocus={focus} spellCheck={false} aria-invalid={bad ? true : undefined} aria-describedby={bad ? `${id}-bad` : undefined} />
+        {canShow ? <button type="button" className="signin-link" aria-pressed={shown} aria-controls={id} onClick={() => setShown(!shown)}>{shown ? t('Hide') : t('Show')}</button> : null}</span>
       {bad ? <em id={`${id}-bad`} role="alert">{bad}</em> : null}
     </div>
   );
@@ -41,10 +45,12 @@ export const Check = ({ name, children, checked, onChange }: { name: string; chi
 export const Stay = () => <Check name="staySignedIn" checked>{t('Stay signed in on this computer')}</Check>;
 
 // One real field over six boxes, so pasting a code works and a screen reader meets one field.
-export function Code({ label, bad = '', busy, onDone }: { label: string; bad?: string; busy: boolean; onDone: (code: string) => void }) {
+// stays: the answer never came, so what was typed is still there for the next try.
+export function Code({ label, bad = '', busy, stays = false, onDone }: { label: string; bad?: string; busy: boolean; stays?: boolean; onDone: (code: string) => void }) {
   const [typed, setTyped] = useState(''), [on, setOn] = useState(false), [slow, setSlow] = useState(false), room = useRoom(), field = useRef<HTMLInputElement>(null), id = useId();
   // Empty again once an answer came, so the next try starts at the first box.
-  useEffect(() => { if (!busy) return setTyped(''); const timer = setTimeout(() => setSlow(true), 2000); return () => { clearTimeout(timer); setSlow(false); }; }, [busy]);
+  const kept = useRef(stays); kept.current = stays;
+  useEffect(() => { if (!busy) return kept.current ? undefined : setTyped(''); const timer = setTimeout(() => setSlow(true), 2000); return () => { clearTimeout(timer); setSlow(false); }; }, [busy]);
   useEffect(() => { room.typed(typed.length); }, [room, typed]);
   const toEnd = () => { setOn(true); field.current?.setSelectionRange(6, 6); };
   const change = (value: string) => { const code = value.replace(/\D/g, '').slice(0, 6); setTyped(code); if (code.length === 6 && code !== typed) onDone(code); };

@@ -4,6 +4,11 @@ import { ACCOUNT_API, callAccountApi, unreached } from './rexdesk-account.js';
 const NAMES = { INVALID_OTP: 'wrong', OTP_EXPIRED: 'old', TOO_MANY_ATTEMPTS: 'spent', INVALID_EMAIL_OR_PASSWORD: 'wrong', WAIT: 'wait', EMAIL_NOT_VERIFIED: 'unconfirmed', MAIL_FAILED: 'no_mail' };
 const PLAIN = new Set(['wrong', 'wait', 'signed_out', 'not_now']);
 const digits = text => String(text ?? '').replace(/\D/g, '');
+// What the account server calls a browser that has no name of its own.
+const BROWSER = /^(Chrome|Edge|Firefox|Safari)(,|$)/;
+
+// Someone's very first desk: no second step yet, and no other computer runs Rex Desk with this account. A browser that is signed in is no desk.
+export const firstVisit = ({ on, offered, devices = [] }) => on || devices.some(item => !item.this && item.kind === 'computer' && !BROWSER.test(item.name)) ? null : { first: true, offered: { step: offered?.step === true, passkey: offered?.passkey === true } };
 
 // A no of the server in the few words the sign-in page knows.
 export function refusal(error) {
@@ -75,6 +80,11 @@ export class AccountDoor {
   async ask() { this.open(); await this.call('POST', '/signin/step/ask', {}); return this.state(); }
   async lost() { const now = this.open(); await this.call('POST', '/signin/step/lost', {}); await this.keep.keepWaiting(now); return this.state(); }
   async stop() { await this.held(); this.open(); await this.call('POST', '/signin/step/lost/stop', {}); return this.state(); }
+  // What the person wants to be called. The account keeps it, so it is the same on every device.
+  async called({ name: given }) {
+    await this.held(); if (!this.whole) throw no('signed_out', 'Your sign-in ended. Sign in again.', 401); const name = String(given || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (!name) throw no('failed', 'Type a name first.');
+    await this.call('POST', '/api/auth/update-user', { name }); return this.state();
+  }
   // The person says the second step is not theirs: the mail with the link that turns it off goes out once more.
   async disown() { this.open(); await this.call('POST', '/signin/step/not-you', {}); return { sent: true }; }
   // The desk is open and has the key now: nothing of it stays here.
@@ -85,4 +95,4 @@ export class AccountDoor {
   async drop() { await this.held(); const token = this.now?.token; this.now = null; await this.keep.keepWaiting(null); if (token) await this.signOut(token); }
   async leave() { this.turn++; await this.drop(); return { state: 'out' }; }
 }
-export const DOOR_CALLS = new Set(['ways', 'mail', 'code', 'password', 'state', 'step', 'ask', 'lost', 'stop', 'disown', 'leave']);
+export const DOOR_CALLS = new Set(['ways', 'mail', 'code', 'password', 'state', 'step', 'ask', 'lost', 'stop', 'disown', 'leave', 'called']);

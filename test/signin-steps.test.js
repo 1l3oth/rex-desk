@@ -53,6 +53,8 @@ test('after the account: open this computer, bring the cloud copy, or start new'
   assert.equal(shown(account('here')), 'back'); assert.equal(shown({ ...account('here'), view: 'forgot' }), 'forgot');
   assert.equal(shown(account('claim')), 'claim'); assert.equal(shown(account('backup')), 'cloud'); assert.equal(shown(account('new')), 'new');
   assert.equal(shown({ ...account('here'), empty: true }), 'new', 'an empty desk beside the old one');
+  const first = workspace => ({ account: { workspace, email: LINA, first: true } }); assert.equal(shown(first('new')), 'visit', 'nobody has a desk with this account yet');
+  assert.equal(shown({ ...first('new'), empty: true }), 'new'); assert.equal(shown(first('claim')), 'claim'); assert.equal(shown(first('here')), 'back');
   assert.equal(shown({ ...account('here'), pause: { on: 'back', until: NOW + 5000 } }), 'many');
 });
 

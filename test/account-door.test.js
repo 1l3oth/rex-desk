@@ -305,6 +305,31 @@ test('a cloud copy that cannot be asked, or a server that is busy, offers no new
   } finally { await app.close(); }
 });
 
+test('someone who never had a desk is told apart: no second step, and no other computer with this account', async () => {
+  const server = fakeDoor(), { app, page, door } = await desk(server), person = server.person(LINA, { name: '' }), other = (name, kind = 'computer') => ({ id: name, name, kind }), met = async () => { await door('leave'); return (await door('code', { email: LINA, otp: MAIL_CODE })).body; };
+  try {
+    let found = await met(); assert.equal(found.first, true); assert.deepEqual(found.offered, { step: true, passkey: true }); assert.equal((await page('/api/auth')).body.account.first, true, 'a reload stays there');
+    person.devices = [other('iPhone', 'phone'), other('Chrome, Windows'), other('Safari')]; assert.equal((await met()).first, true, 'a phone or a browser is no desk');
+    person.devices = [other('Chromebook')]; found = await met(); assert.equal(found.first, undefined); assert.equal(found.offered, undefined); assert.equal(found.workspace, 'new');
+    person.devices = []; person.sync = true; assert.equal((await met()).first, undefined, 'a cloud copy is a desk'); person.sync = false;
+    person.step = true; await door('leave'); await door('code', { email: LINA, otp: MAIL_CODE }); assert.equal((await door('step', { way: 'code', code: APP_CODE })).body.first, undefined);
+  } finally { await app.close(); }
+});
+
+test('the name of someone new is kept with the account, and only while they are signed in there', async () => {
+  const server = fakeDoor(), { app, page, door } = await desk(server), sent = () => server.seen.filter(call => call.route === 'POST /api/auth/update-user').map(call => call.body);
+  try {
+    assert.equal((await door('called', { name: 'Dara' })).status >= 400, true, 'nobody is signed in');
+    server.person(LINA, { step: true }); await door('code', { email: LINA, otp: MAIL_CODE }); assert.equal((await door('called', { name: 'Dara' })).status >= 400, true, 'half signed in is not enough'); assert.deepEqual(sent(), []); await door('leave');
+    const person = server.person(LINA, { name: '' }); await door('code', { email: LINA, otp: MAIL_CODE });
+    assert.equal((await door('called', { name: '   ' })).status, 400); assert.deepEqual(sent(), []);
+    assert.equal((await door('called', { name: `  Dara \n Kim ${'x'.repeat(80)}` })).status, 200); assert.equal(sent()[0].name.length, 60); assert.match(sent()[0].name, /^Dara Kim x/); assert.equal(person.name, sent()[0].name);
+    await door('called', { name: 'Dara', email: 'someone@else.com', image: 'https://x.test' }); assert.deepEqual(sent()[1], { name: 'Dara' }, 'only the name goes'); assert.equal((await page('/api/auth')).body.account.name, 'Dara');
+    server.down = true; assert.equal((await door('called', { name: 'Lina' })).body.code, 'unreached'); server.down = false; assert.equal((await page('/api/auth')).body.account.name, 'Dara');
+    assert.equal((await page('/api/auth/create', { method: 'POST', data: { passphrase } })).status, 200); assert.equal(app.accounts.byEmail(LINA).name, 'Dara');
+  } finally { await app.close(); }
+});
+
 for (const way of ['a code by mail', 'a browser sign-in started before']) test(`a desk that comes from the cloud keeps the sign-in it was asked with, while somebody else signs in with ${way}`, async () => {
   const server = fakeDoor(), cloud = fakeTurso(), TOM = 'tom@example.com', sent = []; server.person(TOM, { name: 'Tom' }).sync = true; server.person(LINA).sync = true; let hold = null;
   const who = options => server.sessions.get((options?.headers?.authorization || '').slice(7))?.email, json = data => ({ ok: true, status: 200, json: async () => data });

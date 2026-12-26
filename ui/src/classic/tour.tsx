@@ -9,11 +9,12 @@ import { askConfirm } from '../../../public/confirm.js';
 import { SOCIAL } from '../../../public/social-icons.js';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
+import { takeWord } from '../features/signin/walk-in';
 import { FirstRun, firstRunResume } from './firstrun';
 import { TourAi, loadTourAi, putConfig, seedTourAi, snapConfig, type TourCtx } from './tour-ai';
 
 // The classic setup tour, survey and folders list (public/chat-tour.js), same markup and classes.
-type Open = '' | 'first' | 'tour';
+type Open = '' | 'first' | 'connect' | 'tour';
 const useTour = create<{ open: Open; finished: boolean; set: (open: Open, finished?: boolean) => void }>(set => ({
   open: '', finished: false, set: (open, finished) => set(state => ({ open, finished: finished ?? state.finished })),
 }));
@@ -34,7 +35,7 @@ const FOLDER = svg(<><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a
 const PathText = ({ value }: { value: string }) => <>{String(value || '').split(/(?<=[\\/])/).map((part, index) => <span key={index}>{part}<wbr /></span>)}</>;
 
 const STEPS_TOUR = ['welcome', 'about', 'ai', 'folders', 'project', 'done'];
-const STEPS_FIRST = ['welcome', 'about', 'connect'];
+const STEPS_FIRST = ['welcome', 'about', 'connect'], STEPS_CONNECT = ['connect'];
 const AGES = [['Under 18', t('Under 18')], ['18 to 24', t('18 to 24')], ['25 to 34', t('25 to 34')], ['35 to 44', t('35 to 44')], ['45 to 54', t('45 to 54')], ['55 or older', t('55 or older')], ['Prefer not to say', t('Prefer not to say')]];
 const HEARD = ['tiktok', 'youtube', 'facebook', 'instagram', 'x', 'linkedin', 'reddit', 'github', 'telegram', 'discord', 'threads', 'friend', 'search', 'other'];
 const OTHER_ICON: Record<string, React.ReactNode> = {
@@ -100,15 +101,15 @@ function Folders({ c }: { c: TourCtx }) {
     </div>))}</div>;
 }
 
-function Tour({ firstRun }: { firstRun: boolean }) {
-  const STEPS = firstRun ? STEPS_FIRST : STEPS_TOUR;
+function Tour({ open }: { open: Exclude<Open, ''> }) {
+  const firstRun = open !== 'tour', STEPS = open === 'connect' ? STEPS_CONNECT : firstRun ? STEPS_FIRST : STEPS_TOUR;
   const say = useUi(state => state.say);
   const go = useNavigate();
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const live = useRef(true);
   const s = useRef<any>({ step: 0, survey: { age: '', heard: [], other: '' } }).current;
   const nameBox = useRef<HTMLInputElement>(null), repoBox = useRef<HTMLInputElement>(null), nextButton = useRef<HTMLButtonElement>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false), named = Boolean(useSnapshot().data?.person);
   const step = STEPS[s.step];
   const finish = async () => {
     live.current = false; useTour.getState().set('', true);
@@ -124,6 +125,7 @@ function Tour({ firstRun }: { firstRun: boolean }) {
     live.current = true;
     void api('/folders').catch(error => ({ error: (error as Error).message })).then(folders => { s.folders = folders; c.draw(); });
     nextButton.current?.focus();
+    if (open === 'connect') { seedTourAi(s); c.draw(); void loadTourAi(s).then(c.draw, () => {}); }
     if (firstRun) void firstRunResume(c, () => { s.step = STEPS.indexOf('connect'); }).catch(() => {});
     return () => { live.current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,7 +161,7 @@ function Tour({ firstRun }: { firstRun: boolean }) {
     welcome: () => <>
       <h2>{t`Welcome to Rex Desk`}</h2><p>{t`An agent is an AI teammate you hand a project to: it reads your code, does the work, and you chat with it like a colleague. A few short steps get you ready.`}</p>
       <div className="tour-lang"><LanguagePick label={t('Language')} /></div>
-      <label className="st-field"><span>{t`What should agents call you?`}</span><input ref={nameBox} data-tour-name defaultValue="" placeholder={snapConfig().name || t('Your name')} maxLength={60} /></label>
+      {named ? null : <label className="st-field"><span>{t`What should agents call you?`}</span><input ref={nameBox} data-tour-name defaultValue="" placeholder={snapConfig().name || t('Your name')} maxLength={60} /></label>}
     </>,
     about: () => <About survey={s.survey} change={next => { s.survey = next; c.draw(); }} />,
     ai: () => <TourAi c={c} />,
@@ -213,21 +215,24 @@ export function TourGate() {
   const snap = data as any;
   const { open, finished, set } = useTour();
   const [survey, setSurvey] = useState<number | null>(null);
-  const asked = useRef<unknown>(null);
+  const asked = useRef<unknown>(null), looks = useRef(false);
   const embed = document.documentElement.classList.contains('embed');
   const config = snap?.config;
   useEffect(() => {
     if (!config || snap.devSkipSetup || open || finished || config.tourDismissed || (config.repositories || []).length) return;
-    set('first');
+    // Someone who comes from the first visit gave their name there and said what comes next.
+    const word = takeWord(); if (word !== 'look') return set(word === 'connect' ? 'connect' : 'first');
+    looks.current = true; set('', true); void putConfig({ ...config, tourDismissed: true }).catch(() => {});
   }, [config, snap?.devSkipSetup, open, finished, set]);
   useEffect(() => {
     const stamp = snap?.surveyStamp;
-    if (stamp === undefined || stamp === asked.current || snap.devSkipSetup || open || embed) return;
+    // Someone who wants to look around first is asked at the next start.
+    if (stamp === undefined || stamp === asked.current || snap.devSkipSetup || open || embed || looks.current) return;
     asked.current = stamp;
     void api<any>('/survey/status').catch(() => null).then(found => { if (found?.needed && !useTour.getState().open) setSurvey(found.round); });
   }, [snap?.surveyStamp, snap?.devSkipSetup, open, embed]);
   if (snap?.devSkipSetup) return <div className="dev-skip-note">{t('Setup skipped (dev)')}</div>;
-  if (open) return <Tour key={open} firstRun={open === 'first'} />;
+  if (open) return <Tour key={open} open={open} />;
   if (survey !== null) return <SurveyPopup round={survey} close={() => setSurvey(null)} />;
   return null;
 }

@@ -83,6 +83,7 @@ export const accountFlags = (token, { base = ACCOUNT_API, fetcher = fetch } = {}
 export const publicFlags = ({ base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/flags');
 export const orbitAssertion = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/orbit/assertion', { token, body: {} });
 export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });
+export const accountSigning = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/signing', { token });
 // Is the account sign-in kept inside a desk still good? false only when the server says it ended; without an answer nobody is kept out.
 export async function stillSignedIn(token, { base = ACCOUNT_API, fetcher = fetch } = {}) {
   try { await callAccountApi(fetcher, base, 'GET', token ? '/v1/me' : '/health', { token, timeoutMs: 8000 }); return Boolean(token); }
