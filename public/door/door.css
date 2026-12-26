@@ -4,6 +4,8 @@
 .door-room:has(+[data-look=above]){position:absolute}
 /* The margin that pushes the words under the door stays inside the wall, or the page gets that much longer than it is. */
 .door-room+[data-look=above]{display:flow-root}
+/* Nothing scrolls in the wall: door.js reads from here how high the window is with the browser's bars. */
+.door-room+*{scroll-padding-bottom:100svh}
 .door-plate{position:absolute;left:0;top:0;transform-origin:0 0;opacity:0}
 .door-room[data-door=there] .door-plate{opacity:1;transition:opacity .25s}
 .door-room[data-door=there] .door-plate[data-look=above]{transition:opacity .25s,transform .5s cubic-bezier(.3,0,.1,1)}

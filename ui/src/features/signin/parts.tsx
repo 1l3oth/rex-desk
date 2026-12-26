@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../lib/i18n';
 import { inFours, KEY_SIGNS } from '../../lib/lock';
 import { useRoom } from './room';
@@ -71,9 +71,10 @@ export const toField = () => document.querySelector<HTMLInputElement>('#signin .
 // stays: the answer never came, so what was typed is still there for the next try.
 export function Code({ label, bad = '', busy, stays = false, onDone }: { label: string; bad?: string; busy: boolean; stays?: boolean; onDone: (code: string) => void }) {
   const [typed, setTyped] = useState(''), [on, setOn] = useState(false), [slow, setSlow] = useState(false), room = useRoom(), field = useRef<HTMLInputElement>(null), id = useId();
-  // Empty again once an answer came, so the next try starts at the first box.
+  // Empty again once an answer came, so the next try starts at the first box. Before the paint: a digit typed right after it has to stay.
   const kept = useRef(stays); kept.current = stays;
-  useEffect(() => { if (!busy) return kept.current ? undefined : setTyped(''); const timer = setTimeout(() => setSlow(true), 2000); return () => { clearTimeout(timer); setSlow(false); }; }, [busy]);
+  useLayoutEffect(() => { if (busy) return () => { if (!kept.current) setTyped(''); }; }, [busy]);
+  useEffect(() => { if (!busy) return; const timer = setTimeout(() => setSlow(true), 2000); return () => { clearTimeout(timer); setSlow(false); }; }, [busy]);
   useEffect(() => { room.typed(typed.length); }, [room, typed]);
   const toEnd = () => { setOn(true); field.current?.setSelectionRange(6, 6); };
   const change = (value: string) => { const code = value.replace(/\D/g, '').slice(0, 6); setTyped(code); if (code.length === 6 && code !== typed) onDone(code); };

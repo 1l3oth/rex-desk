@@ -12,6 +12,8 @@ import { leaveOpen, PICTURES } from './walk-in';
 // The frame of every screen on the way in. With styles/signin.css this is the one place to change it.
 // <Room> stands once around all of them: the dark room with the door, the wall for the words, the language. <Frame> is one screen on that wall and says how its door stands.
 const SHUT: Open = [0, 0];
+// Under the door every screen gets this much height, enough for the longest one of the first visit.
+const STEADY = 556;
 // Safari's engine leaves an opening quote mark alone at the end of a line, so a quoted name stays in one piece, with the short Korean ending behind it.
 const whole = (text: ReactNode) => typeof text === 'string' ? text.split(/([“«][^”»]{1,20}[”»][가-힣]{0,3}[.,]?)/).map((part, at) => at % 2 ? <span key={at} className="signin-whole">{part}</span> : part) : text;
 
@@ -24,7 +26,7 @@ export function Room({ children }: { children: ReactNode }) {
     walkIn: () => { void door.current?.to(84, 1); leaveOpen(() => ({ angle: door.current?.angle || 0, where: page.current!.where()! })); },
   }), []);
   useLayoutEffect(() => {
-    const hung = mountDoor(picture.current!, { base: PICTURES }), fitted = keepFit(hung, { wall: wall.current!, words: words.current!, under: under.current!, steady: 380 }), { open, letter } = wanted.current;
+    const hung = mountDoor(picture.current!, { base: PICTURES }), fitted = keepFit(hung, { wall: wall.current!, words: words.current!, under: under.current!, steady: STEADY }), { open, letter } = wanted.current;
     door.current = hung; page.current = fitted; hung.letter(letter); void hung.to(...open); hung.warm(84);
     return () => { fitted.stop(); hung.end(); door.current = page.current = null; };
   }, []);
@@ -45,7 +47,7 @@ export function Room({ children }: { children: ReactNode }) {
 }
 
 // by: who asks, over the question.
-export function Frame({ feature, open = SHUT, letter = '', by, title, text, note, children }: { feature?: string; open?: Open; letter?: string; by?: ReactNode; title: string; text?: ReactNode; note?: ReactNode; children?: ReactNode }) {
+export function Frame({ feature, open = SHUT, letter = '', by, title, text, note, children }: { feature?: string; open?: Open; letter?: string; by?: ReactNode; title?: string; text?: ReactNode; note?: ReactNode; children?: ReactNode }) {
   const { screen } = useRoom(), [angle, light] = open;
   const said = typeof note === 'string' ? note : Boolean(note);
   useLayoutEffect(() => { scrollTo(0, 0); }, [said]); // the title and the message are read first, also after someone scrolled down to a button
@@ -54,7 +56,7 @@ export function Frame({ feature, open = SHUT, letter = '', by, title, text, note
   return (
     <div className="signin-now" data-feature={feature}>
       {by ? <div className="signin-by">{by}</div> : null}
-      <h1 tabIndex={-1}>{whole(title)}</h1>
+      {title ? <h1 tabIndex={-1}>{whole(title)}</h1> : null}
       {text ? <p className="signin-text">{whole(text)}</p> : null}
       {note ? <p className="signin-note" role="status">{note}</p> : null}
       {children ? <div className="signin-box">{children}</div> : null}

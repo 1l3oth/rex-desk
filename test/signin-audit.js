@@ -19,6 +19,18 @@ export const audit = lang => {
   return out;
 };
 
+// Where the door and the title stand. In one window it is the same on every screen, however long the words are.
+export const stands = () => { const wall = document.querySelector('#signin'), title = wall.querySelector('.signin-by,h1').getBoundingClientRect(); return `${wall.dataset.look} ${wall.style.getPropertyValue('--top')} ${document.querySelector('.door-plate').style.transform} ${Math.round(title.top + scrollY)}`; };
+
+// Runs in the page. first: [part of a title or a mistake, what is typed]. It is typed in the very moment those words appear, sooner than any person can.
+export const atOnce = first => {
+  let before = '';
+  new MutationObserver(() => {
+    const said = `${document.querySelector('#signin h1')?.textContent} ${document.querySelector('#signin [role=alert]')?.textContent || ''}`; if (said === before) return; before = said;
+    const at = first.findIndex(([part]) => said.includes(part)); if (at >= 0) document.execCommand('insertText', false, first.splice(at, 1)[0][1]);
+  }).observe(document, { childList: true, subtree: true, characterData: true });
+};
+
 // Every button and field by Tab alone, each with a ring that shows where you are. Afterwards the page stands as before.
 export const byTab = async page => {
   const all = '#signin :is(button:not(:disabled),input:not([type=hidden]),select)', count = await page.locator(all).count(), seen = new Set(), out = [], start = await page.evaluateHandle(() => document.activeElement); await page.evaluate(() => document.activeElement?.blur());

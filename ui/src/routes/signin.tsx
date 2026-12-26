@@ -26,6 +26,6 @@ function SignIn() {
       setAuth({ ...found, unreached, ...(door?.state === 'in' ? { account: door } : { door }) });
     }).catch(error => setDown((error as Error).message));
   }, []);
-  return <><WinBar bare /><Room>{auth ? auth.requireAccount || auth.waiting ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : <Frame title={down ? t('Rex Desk is not answering') : t('Loading…')} text={down} />}</Room><OverlayHost /></>;
+  return <><WinBar bare /><Room>{auth ? auth.requireAccount || auth.waiting ? <AccountSignIn auth={auth} note={note} /> : <LocalSignIn auth={auth} note={note} /> : down ? <Frame title={t('Rex Desk is not answering')} text={down} /> : <Frame text={t('Loading…')} />}</Room><OverlayHost /></>;
 }
 function AccountSignIn({ auth, note }: { auth: Auth; note: string }) { return <SignInScreen {...useSignIn(auth, note)} />; }

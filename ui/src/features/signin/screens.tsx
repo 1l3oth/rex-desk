@@ -139,7 +139,7 @@ function openDesk({ account, desk, bad, busy, desks }: Shown, does: Does, { titl
   return { title, text: text || account?.email || desk?.email, body: <>{text ? <p className="signin-who">{account?.email || desk?.email}</p> : null}{form(does, 'login', 'signin', <><Field label={t('Password for this computer')} name="passphrase" type="password" complete="current-password" focus bad={bad} /><Stay /><Act><Button disabled={busy}>{t('Open')}</Button></Act></>)}<Links><Link id="forgot" onClick={() => does.go('forgot')}>{t('Forgot it')}</Link><Link id="not-you" onClick={() => !account && desks.length > 1 ? does.go('who') : does.leave()}>{t('Use another account')}</Link></Links></> };
 }
 
-export const SignInScreen = ({ shown, does }: { shown: Shown; does: Does }) => shown.screen === 'visit' ? <Visit account={shown.account!} note={shown.note} leave={does.leave} /> : <Told shown={shown} screen={shown.screen} does={does} />;
+export const SignInScreen = ({ shown, does }: { shown: Shown; does: Does }) => shown.screen === 'visit' ? <Visit account={shown.account!} shared={shown.desks.length > 0} note={shown.note} leave={does.leave} /> : <Told shown={shown} screen={shown.screen} does={does} />;
 function Told({ shown, screen, does }: { shown: Shown; screen: Exclude<Screen, 'visit'>; does: Does }) {
   const { title, text, body } = SCREENS[screen](shown, does), before = useRef(shown.screen);
   // Where a new screen has no field of its own to start in, a screen reader starts at its title.
