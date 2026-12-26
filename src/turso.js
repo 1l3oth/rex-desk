@@ -16,7 +16,7 @@ import { BEING_LOCKED, LOCK_ID, LOCK_KIND, LOCK_METHOD, UPDATE_FIRST, cloudId, c
 import { isCopyKey, copyPrint, recoveryAsLine } from './cloud-key.js';
 import { CloudSwitch, KNOWS_LOCK } from './cloud-switch.js';
 export { FULL };
-const CLOSE_MS = 5000, SPACE_MS = 30 * 60000, MARK_MS = 10 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000;
+const CLOSE_MS = 5000, SPACE_MS = 30 * 60000, MARK_MS = 10 * 60000, STILL_MS = 5 * 60000, TELL_MS = 10 * 60000, SHORT_MS = 15000;
 import { development } from './folders.js';
 
 const DEV_CLOUD_OFF = 'This is a development copy of Rex Desk, so cloud backup is off. Start it with REX_DEV_CLOUD=1 to use a cloud database.';
@@ -709,6 +709,12 @@ export class TursoSync {
     this.ready = false; this.fail(error); void this.switcher.turn();
     if (!this.closed && !this.renewing && this.account.due?.(this.connection, { failing: true })) this.renewing = setTimeout(() => { this.renewing = null; void this.open(); }, 50);
     else if (!this.account.signedIn) { this.error = 'The cloud database no longer accepts its key. Your changes wait on this computer. Connect it again with a new key.'; this.notify(); }
+  }
+  // A sign-in was ended here, and the keys of the copy may have ended with it: the next one is there before anything else is asked. Asked too soon, it waits the seconds the account wants.
+  async renewKey() {
+    const { account } = this; if (this.closed || !this.enabled || this.connection.url !== account.saved?.url) return;
+    let key = await account.freshKey(); for (let tries = 0; !key && tries < 2 && account.rest <= SHORT_MS; tries++) { await new Promise(resolve => { setTimeout(resolve, account.rest); }); key = await account.freshKey(); }
+    if (!key || this.closed) return; this.keepKey(key); await this.opening; await this.open();
   }
   open() {
     if (this.closed) return Promise.resolve(null);

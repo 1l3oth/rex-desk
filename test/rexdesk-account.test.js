@@ -173,7 +173,7 @@ test('the database key is renewed before it runs out, and a sign-in that ended s
     assert.ok(new Date(store.cloud.status().account.keyExpiresAt).getTime() > Date.now() + 20 * 86400000);
     await store.cloud.connect({ url: 'libsql://someone-elses.example.invalid', authToken: 'their-own-key' });
     store.cloud.account.saved.keyExpiresAt = soon; store.cloud.account.lastTry = 0;
-    await store.cloud.open();
+    await store.cloud.open(); await store.cloud.renewKey();
     assert.equal(service.keys, 1); assert.equal(store.cloud.connection.authToken, 'their-own-key');
 
     await store.cloud.connect({ url: service.url, authToken: 'database-key-1' });
@@ -182,6 +182,14 @@ test('the database key is renewed before it runs out, and a sign-in that ended s
     assert.equal(store.cloud.status().account, null);
     assert.match(store.cloud.status().accountNote, /sign-in ended/);
   } finally { await store.cloud.close(); store.close(); }
+});
+
+test('a key that is asked for anew is in use afterwards, also when somebody opens the copy meanwhile', async t => {
+  const service = fakeAccounts(), turso = fakeTurso(), store = new Store(temporary('account-anew')), later = new Date(Date.now() + 25 * 86400000).toISOString(); let slow = null; t.after(async () => { await store.cloud.close(); store.close(); });
+  store.cloud = new TursoSync(store, { clientFactory: connection => { const client = turso.clientFactory(connection), { batch } = client; return { ...client, async batch(...given) { await slow; return batch(...given); } }; }, retryMs: 3600000, accountFetcher: service.fetcher, accountApi: API }); const { cloud } = store;
+  service.sessions.add('session-kept'); cloud.account.save({ token: 'session-kept', expiresAt: later, user: { email: 'person@example.com' } }, { url: service.url, expiresAt: later }); await cloud.connect({ url: service.url, authToken: 'old-key' });
+  cloud.account.fetcher = async (url, options) => { if (url.endsWith('/v1/sync/database')) { slow = new Promise(resolve => { setTimeout(resolve, 300); }); void cloud.open(); } return service.fetcher(url, options); };
+  await cloud.renewKey(); turso.seen.length = 0; store.put('task', 't-1', { id: 't-1', title: 'x' }); await cloud.flush(); assert.deepEqual([service.keys, [...new Set(turso.seen)]], [1, ['database-key-1']]);
 });
 
 test('two devices are signed out shortly after each other: the copy is open again seconds after each', async t => {

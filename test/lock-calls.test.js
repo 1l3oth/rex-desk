@@ -57,17 +57,37 @@ test('an older computer stands in the way until it is removed, and its sign-in e
   assert.deepEqual((await lock('remove', { node: b.store.nodeId })).body, { ok: true }); assert.equal(there(), 0); assert.deepEqual(account.sessions.map(one => one.name), ['Home PC']); assert.match((await lock('setup')).body.key, KEY);
 });
 
+const lineOf = (account, one) => account.copy.prepare('SELECT count(*) AS n FROM rex_presence WHERE node=?').get(one.store.nodeId).n;
+test('the keys of the copy end with a computer that is removed: the next key is there before its line goes, also for two shortly after each other', async t => {
+  const { lock, account, cloud, keys, others: [b, c] } = await lockDesk(t, { others: [{ name: 'Laptop', offers: false }, { name: 'Tablet', offers: false }] }), before = cloud.connection.authToken;
+  await lock('password', { passphrase: PASSPHRASE }); assert.deepEqual((await lock('setup')).body.old.map(one => one.name).sort(), ['Laptop', 'Tablet']);
+  assert.deepEqual((await lock('remove', { node: b.store.nodeId })).body, { ok: true }); assert.deepEqual([lineOf(account, b), lineOf(account, c), keys.given], [0, 1, 1]); assert.equal(account.dbs.get(account.row.url).keys.has(before), false, 'the key from before has ended');
+  assert.deepEqual((await lock('setup')).body.old.map(one => one.name), ['Tablet'], 'the page goes on at once');
+  keys.early = 1; const at = Date.now(); assert.deepEqual((await lock('remove', { node: c.store.nodeId })).body, { ok: true }); assert.ok(Date.now() - at > 4500, 'it waited the seconds the account wanted'); assert.deepEqual([lineOf(account, c), keys.given], [0, 2]);
+  assert.match((await lock('setup')).body.key, KEY); assert.deepEqual(account.sessions.map(one => one.name), ['Home PC']);
+});
+
+test('a line stays when no key comes after the sign-out, and goes later although its sign-in is gone', async t => {
+  const other = '7a1f5b9e-0000-4000-8000-000000000002', { lock, account, cloud, keys, others: [b, c, d] } = await lockDesk(t, { others: [{ name: 'Laptop', offers: false }, { name: 'Tablet', offers: false }, { name: 'Studio PC', offers: false, workspace: other, key: Buffer.alloc(32, 9) }] }), press = () => lock('remove', { node: b.store.nodeId });
+  account.signIn('Safari, iPhone').kind = 'phone'; account.signIn('Chrome, Windows').what = 'Chrome, Windows'; const names = () => account.sessions.map(one => one.name);
+  keys.none = true; assert.equal((await press()).body.code, 'unreached'); assert.deepEqual([lineOf(account, b), names()], [1, ['Home PC', 'Tablet', 'Studio PC', 'Safari, iPhone', 'Chrome, Windows']]);
+  keys.none = false; cloud.account.lastTry = 0; await cloud.retry(); assert.equal(cloud.ready, true, cloud.error);
+  const silent = account.signIn('Rex Desk app'); assert.deepEqual([(await press()).body.code, lineOf(account, b)], ['which', 1], 'that one could be it'); account.signOut(silent.id);
+  assert.deepEqual((await press()).body, { ok: true }); assert.deepEqual([lineOf(account, b), lineOf(account, c), names().length], [0, 1, 5]);
+  account.signOut(d.session.id); await cloud.renewKey(); assert.deepEqual((await lock('takeOut', { workspace: other })).body, { ok: true }, 'a whole desk as well'); assert.deepEqual([lineOf(account, d), lineOf(account, c), names()], [0, 1, ['Home PC', 'Tablet', 'Safari, iPhone', 'Chrome, Windows']]);
+});
+
 test('a second desk is taken out whole, and only that one', async t => {
-  const other = '7a1f5b9e-0000-4000-8000-000000000002', { lock, account, others: [b], store } = await lockDesk(t, { others: [{ name: 'Laptop', workspace: other, key: Buffer.alloc(32, 9) }] }); fill(b.store); await b.cloud.flush();
+  const other = '7a1f5b9e-0000-4000-8000-000000000002', { lock, account, keys, others: [b], store } = await lockDesk(t, { others: [{ name: 'Laptop', workspace: other, key: Buffer.alloc(32, 9) }] }); fill(b.store); await b.cloud.flush();
   const count = (table, desk) => account.copy.prepare(`SELECT count(*) AS n FROM ${table} WHERE workspace=?`).get(desk).n, mine = store.cloud.workspace, before = count('rex_records', mine); assert.ok(count('rex_records', other) > 0);
   await lock('password', { passphrase: PASSPHRASE }); const { body: page } = await lock('setup'); assert.deepEqual([page.why, page.key], ['desk', undefined]); assert.deepEqual(page.desks.map(one => [one.workspace, one.computers]), [[other, ['Laptop']]]);
   assert.deepEqual((await lock('takeOut', { workspace: mine })).body.why, 'desk', 'never the desk of this computer');
-  assert.deepEqual((await lock('takeOut', { workspace: other })).body, { ok: true }); for (const table of ['rex_records', 'rex_shared', 'rex_chat', 'rex_events', 'rex_presence', 'rex_workspaces']) assert.equal(count(table, other), 0, table);
+  assert.deepEqual((await lock('takeOut', { workspace: other })).body, { ok: true }); assert.equal(keys.given, 1); for (const table of ['rex_records', 'rex_shared', 'rex_chat', 'rex_events', 'rex_presence', 'rex_workspaces']) assert.equal(count(table, other), 0, table);
   assert.equal(count('rex_records', mine), before); assert.deepEqual(account.sessions.map(one => one.name), ['Home PC']); assert.ok(b.store.list('task').length, 'on it everything stays'); assert.match((await lock('setup')).body.key, KEY);
 });
 
 test('two sign-ins under one name: one is signed out, and the way to stop a stranger goes by the account', async t => {
-  const { lock, account, person, others: [b] } = await lockDesk(t, { others: ['Laptop'] }), { newHandPair, handProof } = await import('../src/cloud-key.js'), pair = newHandPair(), desk = b.cloud.workspace, second = account.signIn('Laptop'); second.since += 5000;
+  const { lock, account, person, others: [b] } = await lockDesk(t, { others: ['Laptop'] }), { newHandPair, handProof } = await import('../src/cloud-key.js'), pair = newHandPair(), desk = b.cloud.workspace, second = account.signIn('Laptop'); second.since += 5000; second.had = true;
   second.hand = { desk, node: b.store.nodeId, key: pair.public, proof: handProof(b.store.key, desk, b.store.nodeId, pair.public) };
   await lock('password', { passphrase: PASSPHRASE }); const { body: page } = await lock('setup'); assert.deepEqual([page.why, page.key, page.then], ['sign_in', undefined, 'step']); assert.deepEqual(page.twice.map(one => [one.name, one.signIns.map(each => each.id)]), [['Laptop', [b.session.id, second.id]]]);
   person.accounts = [{ id: 'a-pw', provider: 'password' }]; assert.equal((await lock('setup')).body.then, 'password'); person.accounts = []; person.step = true; assert.equal((await lock('setup')).body.then, '');

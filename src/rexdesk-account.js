@@ -199,6 +199,8 @@ export class AccountLink extends CopyCalls {
     if (!this.signedIn || !connection || connection.url !== this.saved.url || now - this.lastTry < (failing && this.worked ? PAUSE : WAIT)) return false;
     return failing || !this.saved.keyExpiresAt || new Date(this.saved.keyExpiresAt).getTime() - now < SOON;
   }
+  // How long until the account may be asked for a key again.
+  get rest() { return Math.max(0, this.lastTry + WAIT - Date.now()); }
   async adoptDatabase(connection, now = Date.now()) {
     if (!this.signedIn || this.saved.url || !connection?.url || now - (this.lastAdopt || 0) < WAIT) return false;
     this.lastAdopt = now;

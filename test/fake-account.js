@@ -16,7 +16,7 @@ const HELD = ['rex_records', 'rex_shared', 'rex_chat', 'rex_events', 'rex_number
 const FROZEN = [...HELD.flatMap(table => ['insert', 'update', 'delete'].map(when => `${table}_frozen_${when}`)), 'rex_presence_frozen_insert', 'rex_presence_frozen_update', 'rex_workspaces_frozen_insert'].sort();
 
 export function pretendAccount() {
-  const dbs = new Map(), sent = [], gone = [], mails = [], sessions = [], points = {}, log = []; let made = 0, clock = Date.now();
+  const dbs = new Map(), sent = [], gone = [], mails = [], sessions = [], points = {}, log = []; let made = 0, signIns = 0, clock = Date.now();
   const make = () => { const url = `libsql://copy-${++made}-${randomBytes(3).toString('hex')}.example.invalid`; dbs.set(url, { remote: new DatabaseSync(':memory:'), keys: new Set() }); return url; };
   const row = { url: make(), locked: false, print: '', recovery: [], no: 0, id: '', by: null, next: null, nextAt: 0, nextPrint: '', nextRecovery: '', nextAgain: false, nextFor: [], goneBy: '' };
   const key = url => { const token = `key-${randomBytes(6).toString('hex')}`; dbs.get(url)?.keys.add(token); return token; };
@@ -52,8 +52,8 @@ export function pretendAccount() {
   // What one signed-in computer can ask. fresh: it has just shown who it is.
   const calls = session => ({
     async place() { await at('place'); return place(); },
-    async key() { await at('key'); return where(); },
-    async computers() { return sessions.map(({ id, name, hand, since }) => ({ id, name, kind: 'app', place: 'Phnom Penh', since, at: clock, this: id === session.id, ...(hand || { node: '', key: '', proof: '' }) })); },
+    async key() { await at('key'); session.had = true; return where(); },
+    async computers() { return sessions.map(({ id, name, hand, since, kind = 'computer', what = 'Rex Desk app' }) => ({ id, name, kind, what, place: 'Phnom Penh', since, at: clock, this: id === session.id, ...(hand || { node: '', key: '', proof: '' }) })); },
     async tellHandKey({ desk, node, key: half, proof }) { session.hand = { desk, node, key: half, proof }; },
     async lockStart({ id, print, recovery, again = false, computers = [] }) {
       await at('start');
@@ -114,10 +114,12 @@ export function pretendAccount() {
       async execute({ sql, args }) { const remote = there(); sent.push({ who: who.name, url, sql, args }); await who.hook?.('before', [sql], url); if (!dbs.has(url)) throw new Error('SERVER_ERROR: Server returned HTTP status 404'); const rows = remote.prepare(sql).all(...args); await who.hook?.('after', [sql], url); return { rows }; },
     };
   };
-  const signIn = name => { const session = { id: `s-${sessions.length + 1}`, name, since: clock, fresh: true, hand: null }; sessions.push(session); return session; };
+  const signIn = name => { const session = { id: `s-${++signIns}`, name, since: clock, fresh: true, hand: null }; sessions.push(session); return session; };
+  // had: this sign-in was given a key of the copy once, so all keys end with it.
+  const signOut = id => { const one = sessions.findIndex(each => each.id === id); if (one >= 0 && sessions.splice(one, 1)[0].had) for (const { keys } of dbs.values()) keys.clear(); };
   // The person turned the cloud copy off: it and its keys go, and the next one starts from nothing.
   const remove = () => { dbs.delete(row.url); Object.assign(row, open, { url: '', locked: false, print: '', recovery: [], no: 0, id: '', by: null, goneBy: '' }); };
-  return { remove, dbs, row, sent, gone, alarms, mails, sessions, points, log, state, place, where, calls, clientFactory, signIn, sweep, all, make, key, folder, asked, lie,
+  return { remove, signOut, dbs, row, sent, gone, alarms, mails, sessions, points, log, state, place, where, calls, clientFactory, signIn, sweep, all, make, key, folder, asked, lie,
     // The regular job: what is left to delete, and a try nobody ended within 7 days.
     job() { if (row.next && clock - row.nextAt > 7 * 86400000) change({ ...row }, open, row.next, 'taken_back'); sweep(); },
     get now() { return clock; }, later(ms) { clock += ms; }, get copy() { return dbs.get(row.url)?.remote; } };
@@ -132,7 +134,7 @@ export async function deskAt(t, account, name, { directory = temporary('switch')
   cloud.account.due = () => false; cloud.offersLock = () => offers; cloud.onLock = text => said.push(text);
   const peers = new Peers({ store, rooms: { tasksIn: () => [], async deliver() {} }, vaultCopies: null });
   if (open) {
-    if (!cloud.enabled) { const place = account.where(); cloud.account.save({ token: `token-${session.id}`, user: { id: 'u-1' } }, { url: place.url }); await cloud.connect({ url: place.url, authToken: place.authToken }); } else await cloud.open();
+    session.had = true; if (!cloud.enabled) { const place = account.where(); cloud.account.save({ token: `token-${session.id}`, user: { id: 'u-1' } }, { url: place.url }); await cloud.connect({ url: place.url, authToken: place.authToken }); } else await cloud.open();
     await cloud.switcher.going;
   }
   let shut = false; const close = async () => { if (shut) return; shut = true; await cloud.close(); store.close(); }; after(close);
