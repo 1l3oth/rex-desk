@@ -192,6 +192,29 @@ test('a project or an agent taken back while it answers: the talk stops and noth
   assert.doesNotMatch(JSON.stringify(reply), /out of the project/);
 });
 
+test('All off during Go on wins for a connection paused before this start', async t => {
+  const d = outsideDesk(t), cn = await d.connect();
+  await d.page('pause', { id: cn }); await later(30);
+  d.outside.narrowed.clear();
+  const go = heldAnswer(d, '"live"');
+  await d.page('go-on', { id: cn }); const yes = d.question.yes('connection.go-on'); await later(30);
+  await d.page('all-off'); go(); await yes; await later(60);
+  assert.equal(d.outside.get(cn).state, 'paused');
+});
+
+test('the answer to what was asked back is refused once the project is taken away', async t => {
+  const d = outsideDesk(t);
+  d.store.put('config', 'main', { ...d.store.config(), repositories: [{ id: 'shop', name: 'Site', path: 'D:/nowhere' }] });
+  const cn = await d.connect({ rights: { ask: true, task: true, project: 'shop' } });
+  d.desk.net.copies = { take: () => d.desk.net.folder('app'), make: async () => d.desk.net.folder('app'), drop: async () => {}, tidy: async () => {} };
+  let turns = 0; d.desk.turn = async () => { turns += 1; return { end: 'asks', text: 'which of the two files', used: {} }; };
+  const first = await d.server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'what is in the config' });
+  await d.page('more', { id: cn, agents: ['app'], rights: { ask: true, task: true, project: null } });
+  const reply = await d.server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'the first', number: first.number });
+  assert.equal(reply.refuse, 'not_allowed');
+  assert.equal(turns, 1);
+});
+
 test('a secret saved as JSON is known value by value', async t => {
   const d = outsideDesk(t), cn = await d.connect(), token = 'Quiet7Harbour2Lantern9Meadow';
   d.store.put('secret', 'connector:x', d.store.encrypt(JSON.stringify({ deep: { botToken: token } })));

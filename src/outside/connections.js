@@ -165,7 +165,7 @@ export class Outside {
   // before its answer: that is not a server that is wider than we are.
   // What was paused or switched off while we waited for the server stays so.
   async opening(what, run) {
-    const count = () => this.narrowed.get(what) + (what && this.narrowed.get('') || 0) || 0, was = count();
+    const count = () => (this.narrowed.get(what) || 0) + (what && this.narrowed.get('') || 0), was = count();
     this.widening.add(what);
     try { return await run(() => count() === was); } finally { this.widening.delete(what); }
   }

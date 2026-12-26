@@ -95,6 +95,7 @@ export class Calls {
     if (!connection.rights.ask) return refuse('not_allowed');
     let item = number ? this.item(cn, number) : null;
     if (number && item?.kind !== 'question') return refuse('unknown');
+    if (item && !this.allowed(item, connection)) return refuse('not_allowed');
     // With a number the text is the answer to what the agent asked back.
     if (item && item.state !== 'needs_answer') return this.answer(item, until);
     const agentId = item ? item.agentId : this.agentBy(connection, agent);
