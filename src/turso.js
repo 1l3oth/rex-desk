@@ -716,6 +716,13 @@ export class TursoSync {
     let key = await account.freshKey(); for (let tries = 0; !key && tries < 2 && account.rest <= SHORT_MS; tries++) { await new Promise(resolve => { setTimeout(resolve, account.rest); }); key = await account.freshKey(); }
     if (!key || this.closed) return; this.keepKey(key); await this.opening; await this.open();
   }
+  // Somebody signed in while this desk is open: what waits goes up at once. found: what the account said of the copy with that sign-in, with a key.
+  async goOn(found = null) {
+    const { account } = this; if (found) account.found = found;
+    await this.opening?.catch(() => {}); if (this.closed || !this.enabled) return;
+    if (!account.saved?.url) await account.adoptDatabase(this.connection); if (this.ready || this.closed) return;
+    this.switcher.asked = -Infinity; await this.open();
+  }
   open() {
     if (this.closed) return Promise.resolve(null);
     if (!this.enabled) return Promise.resolve(this.status());
@@ -1087,7 +1094,7 @@ export class TursoSync {
     this.client = null; this.connection = null; this.ready = false; this.state = 'local'; this.error = ''; this.space = null; this.halted = false; this.tookLocked = false; this.proven = false;
     rmSync(this.connectionFile, { force: true }); rmSync(this.marker, { force: true }); this.leavePlace(); this.beingLocked = null; this.switcher.state = null; this.arrived();
     if (old && kept) this.queue.move(old, AWAY); else if (old) this.queue.clear(old);
-    if (this.account.saved?.url) this.account.save({ token: this.account.saved.token, expiresAt: this.account.saved.expiresAt, user: this.account.saved.user }, {});
+    this.account.leaveCopy();
     this.notify();
     return this.status();
   }
