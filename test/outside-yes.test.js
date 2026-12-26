@@ -64,6 +64,7 @@ test('every action: eight who are not the person are refused, the window and an 
     await desk.say('chat', 'yes');
     // Nobody the server did not see as the window or an approved phone, whatever the message says.
     for (const by of [undefined, null, { computer: 'other' }, { phone: 'known-only' }, { window: 'true' }]) assert.match((await question.press({ id, once, choice: 'yes', by })).refused, refusal, action);
+    assert.match((await question.press({ id, once, choice: 'not offered', by: WINDOW })).refused, refusal, `${action}: a choice the question does not have`);
     // 7 a code used before, 8 a code for another text
     const changed = await ask(action), code = question.hand(changed.id, WINDOW).once;
     store.put('interaction', changed.id, { ...store.get('interaction', changed.id), facts: ['ChatGPT wants everything.'] });
@@ -177,6 +178,7 @@ test('its texts and its code leave this computer\'s screen nowhere', async t => 
   telegram.call = async (token, method, body) => { told.push(body.text); return { message_id: 7 }; };
   const shown = await ask('door.open', { facts: ['SECRET-FACT'], details: ['SECRET-DETAIL'] }), { once } = question.hand(shown.id, WINDOW);
   await until(() => told.length && notices.length);
+  assert.deepEqual(notices.map(({ title, body }) => [title, body]), [['Needs your OK', `${store.get('interaction', shown.id).title} in Rex Desk.`]]);
   const elsewhere = JSON.stringify([told, notices, desk.snapshot().interactions, desk.peers.liveNow()]);
   assert.doesNotMatch(elsewhere, /SECRET/);
   assert.equal(`${elsewhere}${JSON.stringify(store.get('interaction', shown.id))}`.includes(once), false, 'the code is not even stored');
