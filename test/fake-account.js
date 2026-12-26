@@ -108,7 +108,7 @@ export function pretendAccount() {
       url, close() {},
       async batch(statements) {
         const remote = there(); sent.push(...statements.map(one => ({ who: who.name, url, sql: one.sql || one, args: one.args || [] }))); await who.hook?.('before', texts(statements), url); if (!dbs.has(url)) throw new Error('SERVER_ERROR: Server returned HTTP status 404'); remote.exec('BEGIN');
-        try { for (const one of statements) typeof one === 'string' ? remote.exec(one) : remote.prepare(one.sql).all(...one.args); remote.exec('COMMIT'); } catch (error) { remote.exec('ROLLBACK'); throw error; }
+        try { for (const one of statements) typeof one === 'string' ? remote.exec(one) : remote.prepare(one.sql)[/^\s*select/i.test(one.sql) ? 'all' : 'run'](...one.args); remote.exec('COMMIT'); } catch (error) { remote.exec('ROLLBACK'); throw error; }
         await who.hook?.('after', texts(statements), url);
       },
       async execute({ sql, args }) { const remote = there(); sent.push({ who: who.name, url, sql, args }); await who.hook?.('before', [sql], url); if (!dbs.has(url)) throw new Error('SERVER_ERROR: Server returned HTTP status 404'); const rows = remote.prepare(sql).all(...args); await who.hook?.('after', [sql], url); return { rows }; },

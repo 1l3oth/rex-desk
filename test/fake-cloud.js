@@ -8,7 +8,7 @@ export function fakeTurso(check = () => {}) {
   const clientFactory = connection => ({
     async batch(statements) {
       check(connection); remote.exec('BEGIN');
-      try { for (const statement of statements) typeof statement === 'string' ? remote.exec(statement) : remote.prepare(statement.sql).all(...statement.args); remote.exec('COMMIT'); }
+      try { for (const statement of statements) typeof statement === 'string' ? remote.exec(statement) : remote.prepare(statement.sql)[/^\s*select/i.test(statement.sql) ? 'all' : 'run'](...statement.args); remote.exec('COMMIT'); }
       catch (error) { remote.exec('ROLLBACK'); throw error; }
     },
     async execute({ sql, args }) { check(connection, sql); return { rows: remote.prepare(sql).all(...args) }; },
