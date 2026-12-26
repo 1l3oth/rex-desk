@@ -7,6 +7,8 @@ import os from 'node:os';
 import { resolveCommand } from './processes.js';
 import { carrySession } from './agents.js';
 import { guardTool } from './app-guard.js';
+import { outsideDoor } from './outside.js';
+import { insidePath, insidePattern } from './outside/text.js';
 export const tokensOf = usage => usage ? { input: usage.input_tokens || 0, output: usage.output_tokens || 0, cacheRead: usage.cache_read_input_tokens || 0, cacheWrite: usage.cache_creation_input_tokens || 0,
   cacheTtl: usage.cache_creation?.ephemeral_1h_input_tokens > 0 ? 3600 : (usage.cache_read_input_tokens || usage.cache_creation_input_tokens) ? 300 : 0 } : null;
 
@@ -26,7 +28,7 @@ export function existingMcpConnections(sourcePath, configDirectory = process.env
   }
   const project = sourcePath ? readJson(path.join(sourcePath, '.mcp.json')) : null;
   if (project) connections = { ...connections, ...project.mcpServers };
-  return connections;
+  return Object.fromEntries(Object.entries(connections).filter(([, config]) => !outsideDoor(config)));
 }
 
 const quietRexTool = name => name.startsWith('mcp__rex_desk__desk_');
@@ -117,9 +119,10 @@ export function trimTestCommand(name, input = {}) {
 }
 export function lockedDenial(name, input = {}, cwd = '') {
   if (!LOCKED_READS.has(name)) return `This agent is answering an outside agent and cannot use ${name}. It can only read the files in its public folder.`;
-  const root = path.resolve(cwd), wanted = [input.file_path, input.path].filter(value => value !== undefined && value !== '');
-  const inside = target => { const full = path.resolve(root, String(target)); return full === root || full.startsWith(root + path.sep); };
-  if (!cwd || wanted.some(target => !inside(target)) || (name === 'Glob' && (String(input.pattern || '').split(/[\\/]/).includes('..') || path.isAbsolute(String(input.pattern || ''))))) return 'This agent is answering an outside agent and can only read files inside its public folder.';
+  const given = value => value !== undefined && value !== '';
+  // Grep's own pattern is words to look for, not a place.
+  const patterns = [name === 'Glob' && input.pattern, name === 'Grep' && input.glob].filter(Boolean);
+  if (!cwd || [input.file_path, input.path].filter(given).some(wanted => !insidePath(cwd, wanted)) || patterns.some(pattern => !insidePattern(cwd, pattern))) return 'This agent is answering an outside agent and can only read files inside its public folder.';
   return '';
 }
 
@@ -179,7 +182,8 @@ export class ClaudeRunner {
     const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
     const env = { ...subscriptionEnv(this.agentEnv || process.env), REX_AGENT_TOKEN: this.token, REX_DESK_TOKEN: this.token, REX_DESK_URL: this.mcpUrl, MCP_TOOL_TIMEOUT: '86400000' };
     if (!env.ENABLE_TOOL_SEARCH) env.ENABLE_TOOL_SEARCH = 'true';
-    if (this.run?.locked) env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+    // With tool search on, Claude Code puts one tool more beside the three. The last two keep the folder's full path and the Git user's name out.
+    if (this.run?.locked) Object.assign(env, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false', CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO: '1', CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1' });
     // A helper model already chosen (by the person, or the one model of a local AI) holds for every helper.
     const helpers = this.run?.locked || env.CLAUDE_CODE_SUBAGENT_MODEL !== undefined ? null : CHEAP_HELPERS;
     for (const [key, value] of Object.entries(COST_ENV)) if (env[key] === undefined) env[key] = value;
@@ -203,6 +207,10 @@ export class ClaudeRunner {
       additionalDirectories: this.run?.locked ? [] : [this.artifactDirectory, this.uploadsDirectory, this.projectDirectory].filter(Boolean),
       settingSources: this.run?.locked ? [] : ['user', 'project', 'local'],
       settings: this.teamHooks && !this.run?.locked ? { ...COST_SETTINGS, hooks: this.teamHooks } : COST_SETTINGS,
+      // A locked talk has these three tools and no other is even listed. A sealed one leaves no conversation on disk.
+      ...(this.run?.locked ? { tools: [...LOCKED_READS] } : {}),
+      ...(this.run?.sealed ? { persistSession: false } : {}),
+      ...(this.run?.maxSteps ? { maxTurns: this.run.maxSteps } : {}),
       ...(helpers ? { agents: helpers } : {}),
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {
@@ -227,10 +235,13 @@ export class ClaudeRunner {
       strictMcpConfig: true,
       mcpServers: this.run?.locked ? {} : { ...(this.gateway ? {} : withoutOff(connections, this.mcpOff)), ...withoutOff(this.extraMcp || {}, this.mcpOff), rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } },
       onElicitation: this.held(async request => {
+        if (this.run?.locked) return { action: 'decline' };
         const answer = await this.ask({ kind: 'question', title: request.message, request, method: 'elicitation' });
         return { action: answer.action, ...(answer.action === 'accept' ? { content: answer.content || {} } : {}) };
       }),
       canUseTool: this.held(async (name, input, context) => {
+        // A locked talk never asks the person: what is not on its list is refused here.
+        if (this.run?.locked) { const reason = lockedDenial(name, input, this.cwd); return reason ? { behavior: 'deny', message: reason } : { behavior: 'allow', updatedInput: input }; }
         if (quietRexTool(name) || allowedTools.has(name) || mainLooks(this.run, name)) return { behavior: 'allow', updatedInput: input };
         const answer = await this.ask({ kind: 'approval', title: `Approve ${name}`, request: { tool: name, input, suggestions: context.suggestions, allowAlways: true }, method: 'claude-permission' });
         if (answer.action === 'accept' && answer.content?.always) allowedTools.add(name);
@@ -253,6 +264,11 @@ export class ClaudeRunner {
       if (message.type === 'stream_event') {
         const part = message.event || {};
         if (!message.parent_tool_use_id) {
+          // What a reply costs is known when it ends: at its start it has written nothing yet.
+          if (this.run?.sealed) {
+            if (part.type === 'message_start') this.asked = part.message?.usage || {};
+            if (part.type === 'message_delta' && part.usage) { const used = { ...this.asked, ...part.usage }; this.event('spent', { in: (used.input_tokens || 0) + (used.cache_creation_input_tokens || 0), stored: used.cache_read_input_tokens || 0, out: used.output_tokens || 0 }); }
+          }
           if (part.type === 'content_block_start') {
             this.partial = '';
             const block = part.content_block || {};
@@ -322,6 +338,8 @@ export class ClaudeRunner {
         if (windows.length) { this.contextWindow = Math.max(...windows); if (this.contextUsed) this.event('context', { used: this.contextUsed, window: this.contextWindow }); }
         // The CLI reports a signed-out profile as an ordinary result: marked error from the start so it never reaches Telegram as the agent's words.
         const signedOut = /not logged in|please run \/login/i.test(String(message.result || ''));
+        const total = message.usage;
+        if (this.run?.sealed && (total?.input_tokens || total?.output_tokens)) this.event('spent', { total: true, final: true, in: (total.input_tokens || 0) + (total.cache_creation_input_tokens || 0), stored: total.cache_read_input_tokens || 0, out: total.output_tokens || 0 });
         this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
         if (signedOut) throw new Error(`Claude Code profile ${env.CLAUDE_CONFIG_DIR || '~/.claude'} is not signed in. Open Setup, choose a signed-in Claude Code profile, then continue this run.`);
         if (message.is_error && !remote) throw new Error(message.errors?.join('\n') || message.result || `Claude ended with ${message.subtype}.`);
