@@ -134,7 +134,7 @@ export class TursoSync {
   // Makes everything that goes to a locked copy. Null for an open one.
   get writer() {
     if (!this.lock) return null;
-    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`) || this.ahead?.get(`${table} ${kind} ${id}`), sitters: agent => this.sittersWith(agent), made: (kind, id) => this.madeHere(kind, id) });
+    if (this.sealer?.keys !== this.lockKeys || this.sealer.workspace !== this.workspace) this.sealer = new LockedWriter({ store: this.store, workspace: this.workspace, keys: this.lockKeys, here: (...record) => this.textHere(...record), unread: (table, kind, id) => this.unopened?.get(`${table} ${kind} ${id}`) || this.ahead?.get(`${table} ${kind} ${id}`), sitters: agent => this.sittersWith(agent), made: (kind, id) => this.madeHere(kind, id), gone: (kind, id, v) => this.noteGone(kind, [id], v) });
     return this.sealer;
   }
   // The settings of a babysitter up there can be newer than the ones here, so only the words of this agent go.
