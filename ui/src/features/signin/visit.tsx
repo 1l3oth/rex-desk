@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { RexCore } from '../../classic/av';
 import { t } from '../../lib/i18n';
 import { Frame } from './frame';
-import { Act, Button, Code, Field, Link, Links, Rows, Small } from './parts';
+import { Act, Button, Code, Field, Link, Links, Rows, Small, toField } from './parts';
 import { firstLetter, type Account } from './steps';
 import { useVisit, type At, type Visiting } from './use-visit';
 
@@ -32,7 +32,7 @@ const SCREENS: Record<At, (visit: Visiting, account: Account) => Made> = {
   scan: ({ s, does }) => ({
     title: t('Scan this with your phone.'), text: t('Then type the 6 digits it shows. Any authenticator app works.'),
     body: <><div className="signin-scan"><img src={s.picture} alt={t('The picture for your authenticator app')} width="164" height="164" />{s.asText ? <p>{t('Or type this key there:')} <code>{s.secret.match(/.{1,4}/g)?.join(' ')}</code></p> : <p>{t('Google Authenticator, 1Password or any other.')}</p>}</div>
-      <Code label={t('6-digit code')} bad={s.bad} busy={s.busy} stays={s.again} onDone={does.digits} /><Links><Link id="back" onClick={does.back} disabled={s.busy}>{t('Back')}</Link>{s.asText ? null : <Link id="as-text" onClick={does.asText}>{t('No camera?')}</Link>}</Links></>,
+      <Code label={t('6-digit code')} bad={s.bad} busy={s.busy} stays={s.again} onDone={does.digits} /><Links><Link id="back" onClick={does.back} disabled={s.busy}>{t('Back')}</Link>{s.asText ? null : <Link id="as-text" onClick={() => { does.asText(); toField(); }}>{t('No camera?')}</Link>}</Links></>,
   }),
   codes: ({ s, does }) => ({
     title: t('Keep these 10 codes somewhere safe.'), text: t('If your phone is gone, each one lets you in once.'),

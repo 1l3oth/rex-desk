@@ -4,7 +4,7 @@ import '../../../../public/door/door.css';
 import { LanguagePick } from '../../components/language-pick';
 import { t } from '../../lib/i18n';
 import '../../styles/signin.css';
-import { Line } from './parts';
+import { Line, toField } from './parts';
 import { RoomContext, useRoom, type Inside, type Open } from './room';
 import { lightOf } from './steps';
 import { leaveOpen, PICTURES } from './walk-in';
@@ -47,7 +47,9 @@ export function Room({ children }: { children: ReactNode }) {
 // by: who asks, over the question.
 export function Frame({ feature, open = SHUT, letter = '', by, title, text, note, children }: { feature?: string; open?: Open; letter?: string; by?: ReactNode; title: string; text?: ReactNode; note?: ReactNode; children?: ReactNode }) {
   const { screen } = useRoom(), [angle, light] = open;
-  useLayoutEffect(() => { scrollTo(0, 0); }, [typeof note === 'string' ? note : Boolean(note)]); // the title and the message are read first, also after someone scrolled down to a button
+  const said = typeof note === 'string' ? note : Boolean(note);
+  useLayoutEffect(() => { scrollTo(0, 0); }, [said]); // the title and the message are read first, also after someone scrolled down to a button
+  useEffect(() => { if (said && !document.activeElement?.closest('#signin form, #signin .signin-code')) toField(); }, [said]);
   useLayoutEffect(() => { screen([angle, light], letter); }, [screen, angle, light, letter]);
   return (
     <div className="signin-now" data-feature={feature}>

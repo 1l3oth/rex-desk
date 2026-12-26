@@ -19,6 +19,8 @@ const mine = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-run-'));
 for (const name of ['TMPDIR', 'TMP', 'TEMP']) process.env[name] = mine;
 // 'Start at sign-in' is a file under APPDATA: tests must never touch the person's own.
 process.env.APPDATA = mine;
+// A desk without a memory folder of its own keeps its notes in the person's .rexdesk: a test desk wrote its copy over the real one.
+process.env.REX_DESK_MEMORY = path.join(mine, 'memory');
 // Heavy-job turns are shared by every Rex Desk on this computer: a test file keeps its own, so tests never wait on (or hold up) a real job.
 process.env.REXDESK_JOB_SLOTS_DIR = path.join(mine, 'job-slots');
 process.on('exit', () => { try { rmSync(mine, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* a file still in use: the next run's cleanup takes it */ } });
