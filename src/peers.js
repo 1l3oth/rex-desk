@@ -29,7 +29,7 @@ const SAFETY_MS = 5 * 60000, SAVE_WAIT_MS = 60000, SETTLE_MS = 60000, MORE_MS = 
 const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
-const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
+const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || item || '', item?.label || '', item?.runId || '', item?.taskId || '']));
 const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024, MOVE_BYTES = 1024 * 1024, TURN_MS = 25;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -140,7 +140,7 @@ export class Peers {
     const runs = this.store.list('run').filter(run => ids.has(run.specialistId) || ids.has(run.roomAgent)).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))).slice(0, 60);
     const runIds = new Set(runs.map(run => run.id));
     // schedIds: a new schedule keeps the id the asking computer gave it.
-    return { schedIds: true, agents: Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), runs,
+    return { schedIds: true, agents: { ...Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), ...this.waitingMark() }, runs,
       interactions: this.store.list('interaction').filter(item => item.state === 'pending' && runIds.has(item.runId)) };
   }
   sharedFiles() {
@@ -532,8 +532,10 @@ export class Peers {
   }
   mineStatus() {
     const mine = this.store.list('specialist').filter(agent => agent.kind !== 'main' && !this.isRemote(agent));
-    return Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)]));
+    return { ...Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), ...this.waitingMark() };
   }
+  // All another computer learns of a question here: that one waits.
+  waitingMark() { return this.desk.question?.someoneWaits() ? { outsideWaiting: 1 } : {}; }
   async presence({ write = true, read = true } = {}) {
     if (!this.store.cloud?.ready) return;
     try {

@@ -45,6 +45,7 @@ import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
 import { PhoneRelay, phoneOffPage } from './phone-relay.js';
 import { Outside } from './outside/connections.js';
 import { act as outsideAct, view as outsideView } from './outside/page.js';
+import { Question } from './outside/question.js';
 import { PhoneList } from './phone-list.js';
 import { doorPage, DOOR_FILES } from './phone-door.js';
 import { PeerFiles, RETRY_REASONS, dataKey, servableFile, openedInside } from './peer-files.js';
@@ -418,6 +419,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.net.token = () => session?.account?.token || store.cloud?.account?.saved?.token || ''; if (accountOptions.base) desk.net.base = accountOptions.base; if (accountOptions.fetcher) desk.net.fetcher = accountOptions.fetcher;
     desk.net.start();
     desk.a2aRelay = new A2aRelay(desk); desk.a2aRelay.start();
+    desk.question = new Question(desk);
     desk.outside = new Outside(desk); signMarked(desk); signFixed(desk);
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
@@ -1477,6 +1479,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/interactions/ok-all' && request.method === 'POST') {
         // OK all (L745): this computer's questions in one go, so the agent hears once; a question from another computer goes to that computer.
         const { ids = [] } = await body(request), list = Array.isArray(ids) ? ids.map(String).slice(0, 100) : [], ok = { action: 'accept', content: {} };
+        if (list.some(entry => store.get('interaction', entry)?.kind === 'outside')) return json(response, 200, { refused: desk.question.words() });
         const local = list.filter(entry => store.get('interaction', entry)); let answered = 0;
         for (const entry of list.filter(other => !store.get('interaction', other))) {
           const copy = desk.peers.askCopy(entry), owner = !copy && desk.peers.interactionOwner(entry);
@@ -1526,7 +1529,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return serveFile(request, response, image, { cache: 'private, max-age=604800' });
       }
       if (interactionMatch && request.method === 'POST' && desk.peers.askCopy(interactionMatch[1])) return json(response, 200, desk.peers.answerAsk(desk.peers.askCopy(interactionMatch[1]), interactionMatch[1], await body(request)));
-      if (interactionMatch && request.method === 'POST') { const owner = !store.get('interaction', interactionMatch[1]) && desk.peers.interactionOwner(interactionMatch[1]); return json(response, 200, owner ? await desk.peers.forward(owner, 'POST', url.pathname, await body(request)) : desk.answer(interactionMatch[1], await body(request))); }
+      if (interactionMatch && request.method === 'POST') { if (store.get('interaction', interactionMatch[1])?.kind === 'outside') return json(response, 200, { refused: desk.question.words() }); const owner = !store.get('interaction', interactionMatch[1]) && desk.peers.interactionOwner(interactionMatch[1]); return json(response, 200, owner ? await desk.peers.forward(owner, 'POST', url.pathname, await body(request)) : desk.answer(interactionMatch[1], await body(request))); }
       const unsendMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/messages\/(\d+)$/);
       if (unsendMatch && request.method === 'DELETE') return json(response, 200, desk.unsend(unsendMatch[1], unsendMatch[2]));
       const runMatch = url.pathname.match(/^\/api\/runs\/([^/]+)(?:\/(messages|links|stop|resume|verify|publish|say|fresh|handoff-hint|app|voice|continue))?$/);

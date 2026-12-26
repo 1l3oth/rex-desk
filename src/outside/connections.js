@@ -134,7 +134,7 @@ export class Outside {
   refused(error, pressed) {
     const body = error.body || {};
     // Not used up: after the second step the same press is sent again.
-    if (error.code === 'step_needed') { this.used.delete(pressed); return fail('step_needed'); }
+    if (error.code === 'confirm_needed') { this.used.delete(pressed); return { why: 'confirm_needed', by: error.by }; }
     if (body.error === 'door_open' || body.error === 'one_on_free') return { why: body.error, cn: body.cn, app: body.app, computer: body.computer };
     return fail('failed');
   }

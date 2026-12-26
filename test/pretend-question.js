@@ -16,6 +16,7 @@ export function pretendQuestion() {
     press: async ({ id, choice }) => { const item = question.asked.find(each => each.id === id); return item ? question.yes(item.action, choice) : { why: 'failed' }; },
     close: (cn, number) => { question.closed.push([cn, number]); },
     waiting: () => question.asked,
+    hand: id => question.asked.find(each => each.id === id),
   });
   return question;
 }

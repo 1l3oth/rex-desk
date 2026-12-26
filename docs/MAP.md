@@ -150,6 +150,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/outside/line.js`: those calls on the live line to our server (`src/phone-relay.js`): locked boxes down, answers up
 - `src/outside/box.js`: the locked call and answer, the same bytes as the server writes
 - `src/outside/page.js`: what the "Outside AIs" page reads and sends (`/api/outside`)
+- `src/outside/question.js`: the one place that takes a yes: a question is shown with a one-use code to the window here or an approved phone, and only that press runs what was signed up for it. Lives through a restart; nothing else can answer it
 - `src/outside/talk.js`: `lockedTurn`, one question from another AI answered by an AI that can only read one folder (Claude, OpenRouter or Codex, nothing saved), and `Copies`, the clean project copies kept ready for it
 - `src/outside/no-address.js`: `withoutAddress`, the local step a locked Claude talk reaches its model through, so the signed-in person's email address never leaves this computer
 - `src/outside/read-tools.js`: the only tools Codex has in that talk: read, list and search inside its folder

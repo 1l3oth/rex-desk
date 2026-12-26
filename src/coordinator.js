@@ -405,7 +405,7 @@ export class Desk {
     return { computer: thisComputer(), person: this.personName(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
       runs: [...this.withWaits(this.store.list('run').filter(run => !this.peers.copyWins(this.store.peek('chatcopy', run.id))).map(run => this.withActivity(run))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
-      interactions: [...this.store.list('interaction'), ...this.peers.remoteInteractions(), ...this.peers.cloudInteractions()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
+      interactions: [...this.store.list('interaction').filter(item => item.kind !== 'outside'), ...this.peers.remoteInteractions(), ...this.peers.cloudInteractions()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       devices: this.peers.status(this.port), phones: this.phoneRelay?.view() || null, telegramInbox: this.telegram?.inboxView() || [], netOnline: this.net.onlineIds(), netWaiting: this.net.waiting().map(({ pending, ...item }) => ({ ...item, text: item.text.slice(0, 300) })), mcpExpired: this.mcpSignIn.expired().map(item => ({ ...item, label: catalogItem(item.name)?.name || item.name })), chatSplits: this.chatSplits.open().map(split => ({ ...split, sides: split.sides.map(side => ({ ...side, name: this.peers.deviceName(side.node), here: side.node === this.peers.self.id })) })),
       work: this.reports.list(),
       teamTasks: this.store.list('team-task').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 200).map(task => ({ id: task.id, managerId: task.managerId, managerName: task.managerName || '', workerId: task.workerId, workerName: task.workerName, deskTaskId: task.deskTaskId || '', title: task.title, state: task.state, startedAt: task.startedAt || '', limitAt: task.limitAt || '', limitResumeAt: task.limitResumeAt || '', question: task.question || '', answer: String(task.answer || '').slice(0, 1500), remote: Boolean(task.remote), createdAt: task.createdAt, endedAt: task.endedAt || '' })),
@@ -1444,6 +1444,8 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   }
   answer(interactionId, answer, { quiet = false, by = '' } = {}) {
     const interaction = this.store.get('interaction', interactionId);
+    // A yes that widens something is only taken with its own one-use code (src/outside/question.js).
+    if (interaction?.kind === 'outside') throw new Error(this.question.words());
     if (!interaction || interaction.state !== 'pending') throw new Error('This question is no longer waiting for an answer.');
     const waiter = this.waiters.get(interactionId);
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');

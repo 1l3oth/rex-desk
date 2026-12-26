@@ -167,6 +167,13 @@ export class TelegramBridge {
     catch (error) { this.store.event?.('', 'telegram-error', { message: `reply: ${error.message}` }, true); }
   }
 
+  // A yes to an outside AI cannot be given from Telegram, and the question's texts never go there.
+  async onOutside(interaction) {
+    const found = telegramLink(this.store);
+    if (!found?.values?.chatId) return;
+    await this.call(found.values.botToken, 'sendMessage', { chat_id: found.values.chatId, text: `${interaction.title} on ${this.desk.peers?.self?.name || 'your computer'}. Answer it in Rex Desk.` });
+  }
+
   async onAsk(interaction) {
     try {
       const found = telegramLink(this.store);

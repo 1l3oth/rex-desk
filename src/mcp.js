@@ -66,7 +66,8 @@ export const ROLE_DEFERRED = {
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
 // A yes to a new phone is a press in this computer's window: while one asks, no agent moves the mouse or types.
 export function computerGuard(desk, entry) {
-  if (entry.group === 'Mouse & keyboard' && !entry.read && desk.phoneRelay?.pending().length) throw new Error('A new phone is asking to come in, and only the person may answer that on this screen. The mouse and keyboard work again once they did.');
+  if (desk.question?.onScreen()) throw new Error('A question only the person may answer is on this screen. Computer control and the browser work again once they did.');
+  if (entry?.group === 'Mouse & keyboard' && !entry.read && desk.phoneRelay?.pending().length) throw new Error('A new phone is asking to come in, and only the person may answer that on this screen. The mouse and keyboard work again once they did.');
 }
 export function createMcp(desk, scope) {
   const server = new McpServer({ name: 'rex-desk', version: '0.1.0' });
@@ -316,7 +317,7 @@ export function createMcp(desk, scope) {
     });
   tool('desk_question', 'Read where one of your desk_ask questions stands. Not needed to get the answer: it comes to your chat by itself.', { questionId: z.string() }, ({ questionId }) => {
     const interaction = desk.store.get('interaction', questionId);
-    if (!interaction) throw new Error('Question not found.'); desk.authorize(scope, interaction.runId);
+    if (!interaction || interaction.kind === 'outside') throw new Error('Question not found.'); desk.authorize(scope, interaction.runId);
     return { state: interaction.state, answer: interaction.answer };
   }, true);
   tool('desk_elicit', 'Ask the person one question. Inside Rex Desk it goes to Needs you and returns at once, like desk_ask: keep working, the answer comes to your chat later. Outside Rex Desk it uses native MCP form elicitation when the client supports it.',
@@ -384,7 +385,8 @@ export function createMcp(desk, scope) {
   server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
     inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }, async () => {
     try {
-      const shot = await computerAllowed().screenshot();
+      const computer = computerAllowed(); computerGuard(desk);
+      const shot = await computer.screenshot();
       return { content: [{ type: 'image', data: readFileSync(shot.path).toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: JSON.stringify({ width: shot.width, height: shot.height, note: 'Positions in this picture go to desk_computer with fromScreenshot: true.' }) }] };
     } catch (error) { return { ...reply({ error: error.message }), isError: true }; }
   });

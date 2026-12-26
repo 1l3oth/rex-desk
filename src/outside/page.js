@@ -27,7 +27,7 @@ export function view(outside, by) {
     .map(item => ({ at: item.createdAt, number: item.number, kind: item.kind, agent: item.agent, state: item.state, ...(secret ? { in: item.text, out: item.out || item.ask || '' } : {}) }));
   const door = opening && { id: opening.id, app: opening.app, state: opening.state, until: new Date(opening.until).toISOString(),
     ...(!secret ? {} : opening.state === 'door' ? { address: opening.address } : { back: opening.back, known: opening.app !== 'other', ...(opening.state === 'code' ? { code: outside.showCode(opening.id), wrong: opening.wrong } : {}) }) };
-  const waiting = outside.question?.waiting?.() || [];
+  const waiting = outside.question?.waiting?.(by) || [];
   return {
     on: !off, home: { id: outside.home, name: outside.desk.peers?.self?.name || 'This computer', here: true }, ...(secret ? {} : { locked: true }),
     waiting: secret ? waiting : waiting.map(({ id, action, home, until }) => ({ id, action, home, until })),
@@ -57,7 +57,7 @@ export async function act(outside, what, input = {}, by = null) {
   const connection = outside.get(input.id);
   const question = async (action, more) => {
     const ask = await outside.ask(action, more);
-    return ask ? { ask } : { why: 'failed' };
+    return ask ? { ask: outside.question.hand(ask.id, by) } : { why: 'failed' };
   };
   const about = { cn: connection?.id, name: connection?.name };
   switch (what) {
@@ -73,6 +73,10 @@ export async function act(outside, what, input = {}, by = null) {
       mkdirSync(home, { recursive: true });
       agents.login('codex', agents.use('codex'), { home });
       return { ok: true };
+    }
+    case 'read': {
+      const ask = outside.question?.read(input.id, by);
+      return ask ? { ask } : { why: 'failed' };
     }
     case 'press': {
       if (!outside.question) return { why: 'failed' };

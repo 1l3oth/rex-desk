@@ -127,8 +127,8 @@ test('nothing widens without its own press, and a press counts once', async t =>
   // After the second step the same press is sent again.
   await page('more', { id: cn, agents: ['app', 'rel'], rights: { ask: true, task: false } });
   const stepped = question.pressed('connection.more');
-  server.refuse['/v1/ai/more'] = { status: 403, body: { error: { code: 'step_needed' } } };
-  assert.deepEqual(await outside.change(stepped), { why: 'step_needed' });
+  server.refuse['/v1/ai/more'] = { status: 403, body: { error: { code: 'confirm_needed', by: ['code'] } } };
+  assert.deepEqual(await outside.change(stepped), { why: 'confirm_needed', by: ['code'] });
   delete server.refuse['/v1/ai/more'];
   assert.deepEqual(await outside.change(stepped), { ok: true });
   // A page nobody can vouch for can neither do anything nor see a code.
