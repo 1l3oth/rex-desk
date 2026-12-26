@@ -9,6 +9,7 @@ import { carrySession } from './agents.js';
 import { guardTool } from './app-guard.js';
 import { outsideDoor } from './outside.js';
 import { insidePath, insidePattern } from './outside/text.js';
+import { connectedServer, gatedStep } from './outside/mark.js';
 export const tokensOf = usage => usage ? { input: usage.input_tokens || 0, output: usage.output_tokens || 0, cacheRead: usage.cache_read_input_tokens || 0, cacheWrite: usage.cache_creation_input_tokens || 0,
   cacheTtl: usage.cache_creation?.ephemeral_1h_input_tokens > 0 ? 3600 : (usage.cache_read_input_tokens || usage.cache_creation_input_tokens) ? 300 : 0 } : null;
 
@@ -215,7 +216,8 @@ export class ClaudeRunner {
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {
         PreToolUse: [{ hooks: [this.held(async input => {
-          const reason = (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {});
+          const reason = (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {})
+            || (!this.run?.locked && gatedStep(input?.tool_name) ? await this.askDesk({ step: input.tool_name, input: input.tool_input, folder: this.cwd }) : '');
           if (!reason) {
             const note = this.takeCancelNote(), trimmed = mode === 'bypassPermissions' ? trimTestCommand(input?.tool_name, input?.tool_input) : null;
             if (trimmed) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: trimmed, ...(note ? { additionalContext: note } : {}) } };
@@ -224,7 +226,9 @@ export class ClaudeRunner {
           this.event('agent-tool', { tool: 'Blocked by Rex Desk', failed: true, text: reason });
           return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
         })] }],
-        PostToolUse: [{ hooks: [this.held(async () => {
+        PostToolUseFailure: [{ hooks: [this.held(async input => { await this.cameBack(input?.tool_name); return {}; })] }],
+        PostToolUse: [{ hooks: [this.held(async input => {
+        await this.cameBack(input?.tool_name);
         const news = this.inbox?.() || '', note = this.takeCancelNote();
         if (news) this.acceptedSaid = false;
         const text = [note, news ? `New messages arrived while you were working. Read them now; they may change what you are doing. Answer them in your reply.\n\n${news}` : ''].filter(Boolean).join('\n\n');
@@ -385,6 +389,21 @@ export class ClaudeRunner {
     this.inputTimer = setTimeout(() => { if (this.resting) this.query?.close?.(); }, this.inputEndMs ?? INPUT_END_MS); this.inputTimer.unref?.();
   }
   // A question to Rex Desk that is still open keeps the input open: its answer goes back through it.
+  // What a connected tool said is in this chat now.
+  async cameBack(name) { const server = connectedServer(name); if (server && !this.run?.locked) { this.marked = true; await this.askDesk({ heard: server }); } }
+  // A marked chat asks Rex Desk before a step of the AI's own tools (src/outside/mark.js). Rex Desk may be restarting
+  // while this run goes on: then a chat that was marked takes no such step, and any other goes on.
+  async askDesk(body) {
+    try {
+      const reply = await fetch(new URL('/mcp-step', this.mcpUrl), { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${this.token}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+      const said = await reply.json();
+      if (!reply.ok) throw new Error(said.error);
+      this.marked = said.held;
+      return said.reason || '';
+    } catch {
+      return (this.marked ?? Boolean(this.run?.marked)) && body.step ? 'Rex Desk cannot be reached to ask the person. Try again in a moment.' : '';
+    }
+  }
   held(answer) { return async (...input) => { this.asking += 1; try { return await answer(...input); } finally { this.asking -= 1; } }; }
   async *untilHelpersQuiet(stream) {
     const iterator = stream[Symbol.asyncIterator]();

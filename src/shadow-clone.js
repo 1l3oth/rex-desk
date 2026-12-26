@@ -7,6 +7,7 @@ import { git, createWorktree, slug as slugOf } from './processes.js';
 import { workFolder } from './work-folder.js';
 import { rank } from './toolbox.js';
 import { forPrompt, titleForPrompt } from './outside.js';
+import { carry } from './outside/mark.js';
 
 
 export const PER_AGENT = 3, ON_COMPUTER = 5, LOW_MEMORY = 1024 ** 3;
@@ -216,7 +217,7 @@ export class ShadowClones {
     return { agent: parent.name, clones, limits: this.limits() };
   }
   // A manager (or the agent itself) passes the person's info to a clone: a working clone gets it at its next turn, a finished one is reopened with it.
-  async tell(cloneId, text, { by = 'you', caller = null } = {}) {
+  async tell(cloneId, text, { by = 'you', caller = null, marked = '' } = {}) {
     const clone = this.store.get('specialist', cloneId);
     if (!clone?.shadowOf) throw new Error('That is not a clone.');
     const parent = this.store.get('specialist', clone.shadowOf);
@@ -227,6 +228,7 @@ export class ShadowClones {
     if (!run) return { delivered: false, task, why: 'The clone has no chat yet.' };
     const message = `Message from ${by}: ${String(text || '').trim()}`;
     const working = this.desk.live?.has?.(run.id) || ACTIVE.includes(run.state);
+    carry(this.store, run.id, marked);
     await this.desk.say(run.id, message, {});
     return { delivered: true, task, clone: clone.id, when: working ? 'at its next turn, without a restart' : 'now: its chat was reopened with it' };
   }
@@ -255,7 +257,7 @@ export class ShadowClones {
       const prompt = [`Your clone on #${fresh.taskNumber} ${titleForPrompt(fresh, fresh.title)} was stopped by ${by}. You take this task over now, from ${step ? `the ${step} step` : 'where it was'}: do not start again.`,
         folder ? `Its work is in ${folder} (its own git worktree and branch). Work there: read git status and git log first to see what it did, then carry on.` : 'Read the task and its history first to see what was done, then carry on.',
         `Follow the ${fresh.playbook === 'bug' ? 'bug fix' : fresh.playbook === 'feature' ? 'plan or feature' : 'everyday'} playbook from that step and move the task on with desk_step.`].join('\n');
-      await this.desk.specialistTurn(parent.id, { prompt, shown: `Take over #${fresh.taskNumber} from the clone${step ? `, at ${step}` : ''}.` });
+      await this.desk.specialistTurn(parent.id, { prompt, marked: fresh.marked || '', shown: `Take over #${fresh.taskNumber} from the clone${step ? `, at ${step}` : ''}.` });
     } else if (task && parent?.runId && this.store.get('run', parent.runId)) {
       this.store.event(parent.runId, 'message', { message: `Your clone on #${task.taskNumber} was stopped by ${by}. The task is back with you${step ? ` at ${step}` : ''}${folder ? `; its work is kept in ${folder}` : ''}.` }, true);
     }
@@ -319,7 +321,7 @@ export class ShadowClones {
     this.store.put('task', task.id, { ...this.desk.localTasks.get(task.id), playbook: picked, ...where, updatedAt: now() });
     if (!onPlaybook) this.desk.localTasks.moveStep(task.id, steps[0]?.id || '', { by: `clone of ${parent.name}`, steps });
     this.give(task.id, id, by);
-    await this.desk.specialistTurn(id, { prompt: this.prompt(clone, this.desk.localTasks.get(task.id), steps), shown: this.shownLine(task, steps) });
+    await this.desk.specialistTurn(id, { marked: task.marked || '', prompt: this.prompt(clone, this.desk.localTasks.get(task.id), steps), shown: this.shownLine(task, steps) });
     return { clone: id, agent: parent.name, task: task.taskNumber, kind: picked, step: this.desk.localTasks.get(task.id).step, folder };
   }
 
@@ -354,7 +356,7 @@ export class ShadowClones {
     if (target.shadowOf) this.store.put('specialist', target.id, { ...target, shadowTask: task.id, ...(folder ? { shadowFolder: folder, projectPath: folder, shadowBase: task.cloneBase || '', shadowHome: task.cloneHome || '' } : {}), updatedAt: now() });
     if (target.shadowOf && folder) for (const run of this.store.list('run').filter(item => item.specialistId === target.id && !item.roomOf)) this.desk.patchRun(run.id, { cwd: folder, projectPath: folder });
     this.give(task.id, target.id, by);
-    await this.desk.specialistTurn(target.id, { prompt: this.prompt(target, this.desk.localTasks.get(task.id), steps, true), shown: this.shownLine(task, steps, true) });
+    await this.desk.specialistTurn(target.id, { marked: task.marked || '', prompt: this.prompt(target, this.desk.localTasks.get(task.id), steps, true), shown: this.shownLine(task, steps, true) });
     return { task: task.taskNumber, to: target.id, step: this.desk.localTasks.get(task.id).step };
   }
 

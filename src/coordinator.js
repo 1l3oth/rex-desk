@@ -28,6 +28,7 @@ import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { chatCaller } from './agent-control.js';
 import { forPrompt, outsideText, saidBy, titleForPrompt } from './outside.js';
+import { AWAY, carry, heard, held, mark, markCard, markOf } from './outside/mark.js';
 import { answerHeldA2a, beginA2aTurn, endA2aTurn, deferA2a, deliverWaitingA2a } from './a2a.js';
 import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
@@ -658,7 +659,7 @@ export class Desk {
     const run = { id: id(), role: 'helper', parentRunId, helperFor, title: `Job · ${name.length > 60 ? `${name.slice(0, 60)}…` : name}`, provider: 'claude', model: model === 'sonnet' ? 'sonnet' : 'haiku', effort: model === 'sonnet' ? 'medium' : 'low',
       permissionMode: 'bypassPermissions', state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless',
       cwd: parent.worktree || parent.projectPath || parent.cwd || path.join(this.store.directory, 'coordinator'), projectPath: parent.projectPath || '', instructions: text };
-    this.store.put('run', run.id, run);
+    this.store.put('run', run.id, run); carry(this.store, run.id, markOf(this.store, parentRunId));
     void this.drain();
     return { started: true, jobId: run.id, note: 'It runs on its own. Tell the person you are on it and end your reply; its result reaches them, and you, when it is done.' };
   }
@@ -668,6 +669,7 @@ export class Desk {
     const report = failure ? `That job did not work: ${failure}` : said.trim().slice(0, 8000) || 'That job is done.';
     const name = run.title.replace(/^Job · /, '');
     this.store.event(parent.id, 'message', { text: `**Background job: ${name}**\n\n${report}`, job: name }, true);
+    carry(this.store, parent.id, markOf(this.store, runId));
     const prompt = `Your background job "${name}" has finished. Its report (the person can read it in the chat):\n${report}\n\nTell the person the outcome now in one or two short spoken sentences, as yourself: no lists, paths, code or markdown, and do not mention the job.`;
     this.wake(parent.id, prompt);
   }
@@ -701,7 +703,7 @@ export class Desk {
     if (spoken) {
       if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...saidBy(picked) }, true); return { queued: true }; }
       if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', ...saidBy(picked) }, true);
-      await this.resume(runId, { provider: picked.provider || run.provider, prompt: spoken, silent: true, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId });
+      await this.resume(runId, { provider: picked.provider || run.provider, prompt: spoken, silent: true, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId, ...saidBy(picked) });
       return { sent: true };
     }
     if (busy) {
@@ -709,7 +711,7 @@ export class Desk {
       if (!picked.echoed) this.store.event(runId, 'human-message', { text: hideTelegramTag(line), via: 'rex', queued: true, ...saidBy(picked) }, true);
       return { queued: true };
     }
-    await this.resume(runId, { provider: picked.provider || run.provider, prompt: text, silent: Boolean(picked.echoed), model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId });
+    await this.resume(runId, { provider: picked.provider || run.provider, prompt: text, silent: Boolean(picked.echoed), model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId, ...saidBy(picked) });
     return { sent: true };
   }
   reattachHosts() {
@@ -1021,7 +1023,9 @@ export class Desk {
       }
       const remoteOn = Boolean(this.store.get('run', runId)?.inApp?.on) && (run.provider || 'claude') === 'claude';
       const ownEffort = !run.effort && this.store.get('specialist', run.roomAgent || run.specialistId || '')?.effort, ran = ownEffort && effortsFor(run.provider || 'claude').includes(ownEffort) ? { ...run, effort: ownEffort } : run;
-      const options = { run: ran.permissionMode ? ran : { ...ran, permissionMode: defaultModeFor(run.provider || 'claude', this.store.config().defaultMode) }, cwd,
+      // Codex and Gemini have no check before each step: a marked chat asks first there, whatever mode was picked.
+      const careful = ['codex', 'gemini'].includes(run.provider) && held(this.store, runId) ? { permissionMode: 'default' } : {};
+      const options = { run: { ...(ran.permissionMode ? ran : { ...ran, permissionMode: defaultModeFor(run.provider || 'claude', this.store.config().defaultMode) }), ...careful }, cwd,
         ...(remoteOn ? { remote: this.remoteName(runId) } : {}),
         guard: { data: process.env.REX_DATA_DIR || this.store.directory, install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : '', serverPid: process.pid }, projectDirectory: run.projectPath && existsSync(run.projectPath) ? run.projectPath : projectHere, token,
         sourcePath: this.store.config().repositories.find(item => item.id === run.repositoryId)?.path,
@@ -1049,6 +1053,7 @@ export class Desk {
           const hushed = Boolean(this.store.get('run', runId)?.memoryNudge);
           if (hushed && ['agent-text-partial', 'agent-text', 'agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'app-message'].includes(kind)) { this.store.event(runId, kind, data, false); return; }
           if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking'); } return; }
+          if (kind === 'agent-heard') { heard(this.store, runId, String(data.server)); return; }
           if (kind === 'agent-step') { this.setActivity(runId, data.tool ? activityVerb(data.tool) : 'Thinking', toolName(data.tool)); return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
@@ -1111,7 +1116,7 @@ export class Desk {
       this.patchRun(runId, { state: 'running', linkLost: undefined, startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, activity: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount });
       this.store.event(runId, 'turn-start', { provider: run.provider, resumed: Boolean(run.startedAt) });
       const a2a = this.store.get('run', runId).a2aNext;
-      if (a2a) { beginA2aTurn(this, a2a, runId); this.patchRun(runId, { a2aNext: undefined, a2aTurn: a2a }); }
+      if (a2a) { mark(this.store, runId, 'an agent of somebody else'); beginA2aTurn(this, a2a, runId); this.patchRun(runId, { a2aNext: undefined, a2aTurn: a2a }); }
       const reopened = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || '')) && run.followUp;
       if (run.followUp) this.patchRun(runId, { followUp: '' });
       const chat = run.role === 'specialist' || (run.role === 'coordinator' && (run.main || run.roomAgent)) || this.personalRun(run);
@@ -1545,7 +1550,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const run = this.run(runId), personal = run.teamOf ? (run.teamOf === 'main' ? latestLocalMain(this.store.list('run')) : this.store.get('run', this.store.get('specialist', run.teamOf)?.runId || '')) : null;
     const eventId = this.store.event(personal?.id || runId, 'message', { text: String(text).slice(0, 50000) }, true);
     if (run.voice) this.store.emit('partial', { runId, text: String(text).slice(0, 4000), done: true, eventId, voiceOnly: true });
-    if (run.role === 'worker' && run.roomId && run.specialistId) void this.rooms.post(run.roomId, { fromAgentId: run.specialistId, text: String(text).slice(0, 8000) }).catch(() => {});
+    if (run.role === 'worker' && run.roomId && run.specialistId) void this.rooms.post(run.roomId, { fromAgentId: run.specialistId, text: String(text).slice(0, 8000), marked: markOf(this.store, runId) }).catch(() => {});
     return { delivered: true };
   }
   handoffLimit(run, config = this.store.config()) {
@@ -1846,7 +1851,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   sayInChat(runId, text, task = null) {
     const run = this.run(runId), agentId = run.roomAgent || run.specialistId || '', roomId = this.chatRoom(runId, task);
-    if (roomId) { void this.rooms.post(roomId, { fromAgentId: agentId, text }).catch(() => {}); return 'room'; }
+    if (roomId) { void this.rooms.post(roomId, { fromAgentId: agentId, text, marked: markOf(this.store, runId) }).catch(() => {}); return 'room'; }
     this.message(runId, text); return 'chat';
   }
   chatRoom(runId, task = null) {
@@ -1950,28 +1955,30 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { for (const task of this.store.listBy('task', 'active', 1).filter(item => !item.demo && !item.titleEn).slice(0, limit)) await this.englishName(task.id).catch(() => {}); }
     finally { this.namingBusy = false; }
   }
-  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, again = false, greeting = false, telegram, outside = false, person = false, shown = '', a2a = '' }) {
-    const agent = this.specialists.get(agentId), turn = roomId ? { roomId, messageId } : null, who = saidBy({ outside, person });
+  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, again = false, greeting = false, telegram, outside = false, person = false, typed = false, shown = '', a2a = '', marked = '' }) {
+    const agent = this.specialists.get(agentId), turn = roomId ? { roomId, messageId } : null, who = saidBy({ outside, person, typed });
     this.projectRules.guard(agent);
     if (!roomId && agent.kind === 'main') {
       const main = latestLocalMain(this.store.list('run'));
-      if (!main) return this.startMain({ prompt, telegram, a2a, ...who });
+      if (!main) { const made = await this.startMain({ prompt, telegram, a2a, ...who }); carry(this.store, made?.id, marked); return made; }
+      carry(this.store, main.id, marked);
       if (this.live.has(main.id)) { await this.say(main.id, prompt, who, { raw: true }); return main; }
       await this.resume(main.id, { prompt, silent: true, telegram, again, a2a, ...who }); return this.run(main.id);
     }
     const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = (runId ? this.store.get('run', runId) : null) || (!roomId && agent.kind !== 'main' ? this.peers?.chatOf?.(agent.id) : null);
     // An agent on another computer has its chat there: making one here would point it at a chat its own computer never gets.
-    if (!run && !roomId && agent.kind !== 'main' && this.peers?.isRemote?.(agent)) return this.peers.command(agent, 'say', { text: prompt, ...who });
+    if (!run && !roomId && agent.kind !== 'main' && this.peers?.isRemote?.(agent)) { if (marked) throw new Error(AWAY); return this.peers.command(agent, 'say', { text: prompt, ...who }); }
     if (!run) {
       const home = agent.kind === 'main' ? path.join(this.store.directory, 'coordinator') : this.specialists.homeDirectory(agent); mkdirSync(home, { recursive: true });
       const model = this.specialists.cleanModel(agent.model, { provider: agent.provider });
       const created = { id: id(), role: agent.kind === 'main' ? 'coordinator' : 'specialist', ...(agent.kind === 'main' ? {} : { specialistId: agent.id }), ...(roomId ? { roomAgent: agent.id, roomOf: roomId } : {}),
         title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
         projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}), ...(a2a ? { a2aNext: a2a } : {}) };
-      this.store.put('run', created.id, created); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
+      this.store.put('run', created.id, created); carry(this.store, created.id, marked); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
       if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...who }, true);
       void this.drain(); return created;
     }
+    carry(this.store, run.id, marked);
     if (this.live.has(run.id)) {
       if (turn) { const current = this.store.get('run', run.id); this.store.put('run', run.id, { ...current, queuedRooms: [...(current.queuedRooms || []), { entry: String(prompt).trim(), ...turn }] }); }
       if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex', queued: true, ...who }, true); await this.say(run.id, prompt, { echoed: true, ...who }, { raw: true }); return run; }
@@ -2002,7 +2009,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const run = this.store.get('run', runId), turn = run?.roomTurn, agentId = run?.roomAgent || run?.specialistId || '';
     if (!turn?.roomId || !agentId || !String(text || '').trim()) return;
     this.store.put('run', runId, { ...run, roomPosted: true });
-    void this.rooms.post(turn.roomId, { fromAgentId: agentId, text: String(text).trim(), replyTo: turn.messageId }).catch(() => {});
+    void this.rooms.post(turn.roomId, { fromAgentId: agentId, text: String(text).trim(), replyTo: turn.messageId, marked: markOf(this.store, runId) }).catch(() => {});
   }
   sessionDigest(run) {
     const agentId = run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
@@ -2011,14 +2018,15 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const agent = this.store.get('specialist', agentId); if (!agent) return '';
     const clip = text => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > 300 ? `${value.slice(0, 299)}…` : value; };
     if (run.roomAgent) {
-      const mark = run.teamOf ? 'seenPersonalTeamAt' : 'seenPersonalAt', since = agent[mark] || '', news = this.personalChat(agentId, 40).filter(item => item.at > since).slice(-10);
-      if (news.length) this.store.put('specialist', agentId, { ...this.store.get('specialist', agentId), [mark]: news.at(-1).at });
+      const seenAt = run.teamOf ? 'seenPersonalTeamAt' : 'seenPersonalAt', since = agent[seenAt] || '', news = this.personalChat(agentId, 40).filter(item => item.at > since).slice(-10);
+      if (news.length) { this.store.put('specialist', agentId, { ...this.store.get('specialist', agentId), [seenAt]: news.at(-1).at }); carry(this.store, run.id, markOf(this.store, agent.runId)); }
       return news.length ? `Meanwhile in your personal chat with the person:\n${news.map(item => `- ${item.from}: ${clip(item.text)}`).join('\n')}` : '';
     }
     const missed = this.missedElsewhere(run, clip);
     const seen = { ...(agent.personalRoomSeen || {}) }, lines = [];
     for (const room of this.rooms.roomsOf(agentId)) {
       const news = this.rooms.messages(room.id, { after: seen[room.id] || 0 }).filter(item => item.from.type !== 'system').slice(-6);
+      carry(this.store, run.id, news.find(item => item.marked)?.marked);
       if (news.length) { seen[room.id] = news.at(-1).seq; lines.push(`[${room.name}]`, ...news.map(item => `- ${item.from.type === 'human' ? 'The person' : item.from.label}: ${clip(item.text)}`)); }
     }
     if (lines.length) this.store.put('specialist', agentId, { ...this.store.get('specialist', agentId), personalRoomSeen: seen });
@@ -2345,6 +2353,10 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false, wait = false }) {
     const agent = this.specialists.get(specialistId);
     if (wait && this.peers.isRemote(agent)) throw new Error(this.team.remoteWait(agent));
+    const marked = markOf(this.store, giverRunId || callerRunId) || this.store.get('task', taskId)?.marked || '';
+    if (marked && this.peers.isRemote(agent)) throw new Error(AWAY);
+    markCard(this.store, taskId, marked);
+    if (!markOf(this.store, callerRunId)) carry(this.store, callerRunId, this.store.get('task', taskId)?.marked);
     const twin = giverRunId && !roomId && !pick ? this.team.twin(this.team.agentOf(giverRunId), agent.id, { deskTaskId: taskId }) : null;
     if (twin) this.team.alsoTell(twin, this.team.agentOf(giverRunId), giverRunId);
     if (twin) return { inChat: true, agentId: agent.id, runId: twin.runId || '', taskId, state: twin.state, duplicate: true, note: `${agent.name} already has this task open (${twin.state}); nothing new was given. End your reply; the result reaches you by itself.` };
@@ -2372,7 +2384,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       if (tracked.runId) this.store.event(tracked.runId, 'loop-check', { text: `Task given: #${number} ${name}` }, true);
       return { inChat: true, agentId: agent.id, runId: tracked.runId || '', taskId, state: tracked.state, note: `${agent.name} ${tracked.state === 'working' ? 'is on it' : 'is busy; it starts when free'}. End your reply; the result, or a stall, reaches you by itself.` };
     }
-    const run = await this.specialistTurn(agent.id, { prompt: brief, quiet: true });
+    const run = await this.specialistTurn(agent.id, { prompt: brief, quiet: true, marked });
     this.store.event(run.id, 'loop-check', { text: `Task given: #${number} ${name}` }, true);
     return { inChat: true, agentId: agent.id, runId: run.id, taskId, state: run.state };
   }
@@ -2412,7 +2424,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.worktrees.briefFor(taskId) || WORKTREE_RULE,
       'Post a short note in the room when you start, when something important happens, and when you are done (what changed and how you tested it). Share test results with desk_share_evidence so they show in the room and on the task. When it works, commit, and send it out the way the person wants (desk_publish with worktree set to the folder you worked in and taskId: a draft pull request, or a direct push when they say no PR); post the link here. Their message is the yes: never ask again or tell them to start a run.',
       this.linkedOn() ? '' : this.memory.workflowText(agent.projectSlug)].filter(Boolean).join('\n\n');
-    await this.rooms.post(roomId, { system: true, text: others.length ? `${agent.name} joins ${others.join(', ')} on #${number} ${title} here in the room.` : `${agent.name} is now working on #${number} ${title} here in the room.`, instruction: brief, to: [agent.slug] });
+    await this.rooms.post(roomId, { system: true, text: others.length ? `${agent.name} joins ${others.join(', ')} on #${number} ${title} here in the room.` : `${agent.name} is now working on #${number} ${title} here in the room.`, instruction: brief, to: [agent.slug], marked: task.marked || '' });
     return { inRoom: true, agentId: agent.id, roomId, taskId };
   }
   remoteName(runId) {

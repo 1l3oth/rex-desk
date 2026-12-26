@@ -13,8 +13,10 @@ export const outsideDoor = config => [config?.url, config?.command, ...(Array.is
 export const outsideName = (value, max = 80) => outsideText(String(value ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, max));
 
 // Who wrote a message is saved with it.
-export const saidBy = input => (input?.outside ? { outside: true } : input?.person ? { person: true } : {});
-export const fromRequest = (request, input) => ({ ...input, person: request.headers['x-rex-peer-key'] ? input?.person === true : true });
+// typed is narrower than person: the window of this computer or a phone with a yes from it. Only src/server.js says so;
+// what a message says of itself is dropped.
+export const saidBy = input => (input?.outside ? { outside: true } : input?.person ? { person: true, ...(input.typed === true ? { typed: true } : {}) } : {});
+export const fromRequest = (request, { typed, ...input } = {}, here = false) => ({ ...input, person: request.headers['x-rex-peer-key'] ? input.person === true : true, ...(here ? { typed: true } : {}) });
 
 // A tracker task is saved as it came; this is the form of it that goes to an AI.
 export const forPrompt = task => (!task || task.source === 'local' ? task : outsideTask(task));

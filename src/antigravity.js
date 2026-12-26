@@ -130,6 +130,8 @@ export class AntigravityRunner {
     if (update.sessionUpdate === 'tool_call') {
       this.flush();
       this.event('agent-tool', { id: update.toolCallId, ...antigravityTool(update.name || update.kind || 'tool', update.rawInput || update.args || {}) });
+      const server = update.name === 'call_mcp_tool' && (update.rawInput || update.args)?.ServerName;
+      if (server && server !== 'rex_desk') this.event('agent-heard', { server });
     }
     if (update.sessionUpdate === 'tool_call_update' && ['completed', 'failed'].includes(update.status)) {
       this.event('agent-tool-result', { id: update.toolCallId, text: String(resultText(update.rawOutput) || contentText(update.content)).slice(-6000), failed: update.status === 'failed' || Boolean(update.rawOutput?.exit_code) });
