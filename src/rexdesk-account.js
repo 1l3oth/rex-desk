@@ -132,8 +132,8 @@ export class AccountLink extends CopyCalls {
   }
   get signedIn() { return Boolean(this.saved?.token); }
   summary() { return this.signedIn ? { email: this.saved.user?.email || '', name: this.saved.user?.name || '', image: this.avatar || '', url: this.saved.url || '', keyExpiresAt: this.saved.keyExpiresAt || '' } : null; }
-  // The copy of this desk belongs to one person. Somebody else who signs in here has nothing to do with it.
-  takes(user) { const kept = this.saved || this.was; return !kept || kept.user?.id === user?.id; }
+  // The copy of this desk belongs to one person. Somebody else who signs in here has nothing to do with it. A sign-in without a copy owns nothing.
+  takes(user) { const kept = this.saved || this.was; return !kept?.url || kept.user?.id === user?.id; }
   keep(what) { writeFileSync(this.file, this.store.encrypt(JSON.stringify(what)), { mode: 0o600 }); }
   save(session, database) {
     const switched = (this.saved?.user?.id || '') !== (session.user?.id || ''), url = database.url || (this.takes(session.user) && this.was?.url) || database.url;
