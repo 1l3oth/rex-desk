@@ -20,7 +20,7 @@ import { AI_PROVIDERS } from './codex.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 import { findView, runsView } from './tool-views.js';
-import { carry, gate, heard, markCard, markOf, readerAsks, toolAsks } from './outside/mark.js';
+import { carry, gate, heard, markCard, markOf, readMarked, readerAsks, toolAsks } from './outside/mark.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -174,7 +174,8 @@ export function createMcp(desk, scope) {
   }, true);
   tool('desk_task', 'Get complete issue details and source project status definitions.', { taskId: z.string() }, async ({ taskId }) => {
     const task = await desk.sources.taskDetail(taskId);
-    if (!markOf(desk.store, scope.runId)) carry(desk.store, scope.runId, desk.store.get('task', task.id)?.marked);
+    const card = desk.store.get('task', task.id)?.marked;
+    readMarked(desk.store, scope.runId, `task:${task.id}`, card, card);
     const needsYou = desk.store.list('interaction').filter(item => item.taskId && item.taskId === task.id && item.state === 'pending').map(item => ({ id: item.id, kind: item.kind, title: item.title, askedAt: item.createdAt || '' }));
     return { task, statuses: desk.store.get('statuses', `${task.sourceId}:${task.projectId}`), needsYou };
   }, true);
@@ -464,7 +465,7 @@ export function createMcp(desk, scope) {
       const { me, manager, plan } = planFor({ local: true, id: '', taskNumber: '', status: input.status || 'todo', priority: input.priority || 'normal', blockedBy: [] }, { assignee: owner || undefined, via: 'create' });
       let task = await desk.localTasks.create({ ...input, project: input.project || agentOf()?.projectSlug || '', assignee: input.assignTo }, { by: author() });
       task = applyPlan(task, plan, me);
-      markCard(desk.store, task.id, markOf(desk.store, scope.runId));
+      markCard(desk.store, task.id, markOf(desk.store, scope.runId), scope.runId);
       if (input.playbook) task = desk.localTasks.moveStep(task.id, desk.memory.playbook(task.projectSlug, input.playbook).steps[0]?.id || '', { by: author(), steps: desk.memory.playbook(task.projectSlug, input.playbook).steps });
       const giverId = scope.runId ? desk.team.agentOf(scope.runId) : '', worker = task.assignee ? desk.store.get('specialist', task.assignee) : null;
       if (!giverId || !worker || giverId === worker.id || ['backlog', 'done'].includes(task.status)) return task;
@@ -477,7 +478,7 @@ export function createMcp(desk, scope) {
     input => { const { taskId, assignTo, force, ...rest } = input; const change = { ...rest, ...(assignTo !== undefined ? { assignee: assignTo } : {}) };
       const before = desk.localTasks.get(taskId), { me, plan } = planFor(before, change);
       let updated = desk.localTasks.update(taskId, change, { by: author(), force });
-      markCard(desk.store, updated.id, markOf(desk.store, scope.runId));
+      markCard(desk.store, updated.id, markOf(desk.store, scope.runId), scope.runId);
       if (input.playbook && input.playbook !== (before.playbook || 'task')) { const steps = desk.memory.playbook(updated.projectSlug, updated.playbook).steps; updated = desk.localTasks.moveStep(updated.id, steps[0]?.id || '', { by: author(), steps }); }
       const done = applyPlan(updated, plan, me);
       return done; });
@@ -869,8 +870,7 @@ export function createMcp(desk, scope) {
   tool('desk_move_to_chat', "Main agent only: make a run an agent did (a task run, or another agent's chat on the same project) that agent's personal chat, so the person sees the work when they click the agent and keeps talking there. Its old personal chat stays under Earlier chats. Pass agent to give the run to another agent on the same project; it defaults to the agent that did the run.", { runId: z.string().min(1), agent: z.string().optional().describe('Agent name, handle or id. Defaults to the agent that did the run.') }, async input => { desk.authorize(scope, null, { coordinator: true }); const run = desk.run(input.runId), agent = desk.specialists.moveToChat(run.id, input.agent ? findAgent(input.agent).id : ''); return { moved: true, runId: run.id, agent: agent.name, earlierChats: (agent.earlierRuns || []).length }; });
   tool('desk_my_chat', 'Read your personal chat with the person (a separate conversation from your group chats), most recent last.', { limit: z.number().int().min(1).max(100).default(30) }, input => {
       const agent = myAgent(), theirs = agent.kind === 'main' ? latestLocalMain(desk.store.list('run')) : desk.store.get('run', agent.runId || '');
-      // Marked anew only for outside words that came after this chat's own mark, so an order typed here still counts.
-      if (theirs?.marked && !(desk.store.get('run', scope.runId)?.marked?.seq >= theirs.marked.seq)) carry(desk.store, scope.runId, theirs.marked.from);
+      if (theirs && theirs.id !== scope.runId) readMarked(desk.store, scope.runId, theirs.id, theirs.marked?.seq, theirs.marked?.from);
       return { messages: desk.personalChat(agent.id, input.limit) };
     }, true);
   tool('desk_text_person', 'Text someone through your own Telegram bot (set up in your Connectors tab): your owner by default, or one group the person allowed. Use it only when the person asked you to message them there or something needs their attention away from the app.',
@@ -881,7 +881,9 @@ export function createMcp(desk, scope) {
     const room = own ? rooms[0] : input.roomId ? rooms.find(item => item.id === input.roomId) : rooms.length === 1 ? rooms[0] : null;
     if (!room) throw new Error(rooms.length ? 'You are in several rooms. Pass roomId (see desk_rooms).' : 'You are not in any room.');
     const read = desk.rooms.history(room.id, input.limit);
-    if (!markOf(desk.store, scope.runId)) carry(desk.store, scope.runId, read.find(item => item.marked)?.marked);
+    // What this agent wrote itself is not new to it.
+    const news = read.findLast(item => item.marked && item.from.id !== myAgent().id);
+    readMarked(desk.store, scope.runId, `room:${room.id}`, news?.id, news?.marked);
     return { room: room.name, messages: read.map(item => ({ from: item.from.type === 'human' ? desk.personName() || item.from.label : item.from.label, at: item.at, text: item.text, tasks: item.tasks.map(taskId => desk.rooms.taskLine(taskId)) })) };
   }, true);
   return server;

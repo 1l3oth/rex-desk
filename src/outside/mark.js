@@ -21,7 +21,20 @@ export function mark(store, runId, from) {
 // The mark a chat hands on with whatever it gives away, or ''.
 export const markOf = (store, runId) => (runId && store.get('run', runId)?.marked?.from) || '';
 export const carry = (store, runId, from) => { if (from) mark(store, runId, from); };
-export function markCard(store, taskId, from) { const task = from && store.get('task', taskId); if (task) store.put('task', taskId, { ...task, marked: from }); }
+const noteRead = (store, runId, source, version) => { const run = runId && store.get('run', runId); if (run) store.put('run', runId, { ...run, readMarks: { ...run.readMarks, [source]: version } }); };
+// Words of another chat, card or group chat: a chat is held for those it has not read yet, also after an order typed
+// for something else, and not again for the same ones.
+export function readMarked(store, runId, source, version, from) {
+  if (!from || !runId || store.get('run', runId)?.readMarks?.[source] === version) return;
+  mark(store, runId, from); noteRead(store, runId, source, version);
+}
+export function markCard(store, taskId, from, writer) {
+  const task = from && store.get('task', taskId);
+  if (!task) return;
+  store.put('task', taskId, { ...task, marked: from });
+  // The chat the words come from has them already.
+  noteRead(store, writer, `task:${taskId}`, from);
+}
 // An app without this check would take the words as the person's, so nothing marked goes to another computer.
 export const AWAY = 'This chat has read words from outside, so nothing of it is handed to another computer. Use an agent on this computer, or ask the person to send it.';
 
