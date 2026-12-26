@@ -109,7 +109,7 @@ test('while one is on this screen, no agent controls the computer or the browser
   desk.store.put('run', 'work', { id: 'work', role: 'worker', state: 'running', createdAt: new Date().toISOString(), taskIds: [] });
   await createMcp(desk, { role: 'worker', runId: 'work' }).connect(serverSide);
   const agent = new Client({ name: 'outside-yes-test', version: '1' }); await agent.connect(clientSide);
-  const browse = async () => (await agent.callTool({ name: 'desk_browser', arguments: { action: 'screenshot' } })).content[0].text;
+  const browse = async () => (await agent.callTool({ name: 'desk_run', arguments: { use: 'desk_browser', input: { action: 'screenshot' } } })).content[0].text;
   assert.match(await browse(), /only the person may answer/); assert.equal(drove, 0);
   await question.press({ id: shown.id, once, choice: 'no', by: WINDOW });
   computerGuard(desk, sound);
