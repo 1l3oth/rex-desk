@@ -320,7 +320,7 @@ export class Store extends EventEmitter {
   privateRun(runId) {
     if (!runId) return false;
     const run = this.get('run', runId);
-    return (run ? this.agentsOf('run', run) : this.deletedRun(runId)).some(id => this.privateAgent(id));
+    return Boolean(run?.sealed) || (run ? this.agentsOf('run', run) : this.deletedRun(runId)).some(id => this.privateAgent(id));
   }
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   // The agents a record belongs to. Their cloud setting is the setting of the record.
@@ -339,6 +339,8 @@ export class Store extends EventEmitter {
   // gone: false leaves out agents that were removed: what is left of them is cleared as for any other agent.
   isPrivate(kind, value, { gone = true } = {}) {
     if (!value) return false;
+    // Sealed: the talk with an AI from outside, and the connections to them.
+    if (value.sealed) return true;
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // unwritten names the chat files that are not on the disk of this computer yet.
     // schedwait names the schedules that were edited here while the computer of their agent was not linked.
@@ -382,8 +384,8 @@ export class Store extends EventEmitter {
   delete(kind, key, version = '') {
     if (kind === 'specialist') this.keepOut(key); else if (kind === 'run') for (const id of this.agentsOf(kind, this.get(kind, key) || {})) this.keepOut(id, key);
     if (kind === 'specialist' || kind === 'cloudkept') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key);
-    const kept = kind === 'artifact' && this.agentsOf(kind, this.get(kind, key) || {}).some(id => this.privateAgent(id));
-    this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key, version); if (kept) this.cloud?.noteRemoval?.(kind, key, version); this.cacheDrop(kind, key); });
+    const kept = kind === 'artifact' && this.agentsOf(kind, this.get(kind, key) || {}).some(id => this.privateAgent(id)), sealed = Boolean(this.get(kind, key)?.sealed);
+    this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); if (!sealed) this.cloud?.remove(kind, key, version); if (kept) this.cloud?.noteRemoval?.(kind, key, version); this.cacheDrop(kind, key); });
     this.cloud?.schedule(); this.emit('change', { kind, id: key });
   }
   // Many records in one go, one transaction and one change notice: used for thousands of memory notes, where one by one would flood the app and the cloud.

@@ -316,9 +316,10 @@ export class AgentProfiles {
     throw new Error(fresh.error && !fresh.installed ? fresh.error
       : `${name} profile ${fresh.label} is not signed in. Open Setup and choose a signed-in ${name} profile, then continue this run. No agent turn was started.`);
   }
-  login(provider, profile, { background = false } = {}) {
+  // home: a sign-in of its own in this folder, beside the person's (Codex answering an AI from outside).
+  login(provider, profile, { background = false, home = '' } = {}) {
     if (provider === 'openrouter') throw new Error('OpenRouter has no sign-in: add your OpenRouter key instead.');
-    const executable = cli(provider), env = profileEnvironment(provider, profile), found = cliFound(executable), name = providerTitle(provider);
+    const executable = cli(provider), env = { ...profileEnvironment(provider, profile), ...(home ? { [profileKey(provider)]: home } : {}) }, found = cliFound(executable), name = providerTitle(provider);
     const install = (installCommands[process.platform === 'win32' ? 'win32' : 'other'] || {})[provider] || '';
     if (!found && !install) throw new Error(`${name} is not installed on this computer, and Rex Desk cannot install it here. Install it, then press Sign in again.`);
     // Codex keeps the saved account when it is asked to log in again, so a person who changed plan or account must be signed out first.

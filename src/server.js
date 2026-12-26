@@ -43,6 +43,8 @@ import { setupPrompt } from './setup-prompt.js';
 import { fromRequest, saidBy } from './outside.js';
 import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
 import { PhoneRelay, phoneOffPage } from './phone-relay.js';
+import { Outside } from './outside/connections.js';
+import { act as outsideAct, view as outsideView } from './outside/page.js';
 import { PhoneList } from './phone-list.js';
 import { doorPage, DOOR_FILES } from './phone-door.js';
 import { PeerFiles, RETRY_REASONS, dataKey, servableFile, openedInside } from './peer-files.js';
@@ -411,6 +413,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.net.token = () => session?.account?.token || store.cloud?.account?.saved?.token || ''; if (accountOptions.base) desk.net.base = accountOptions.base; if (accountOptions.fetcher) desk.net.fetcher = accountOptions.fetcher;
     desk.net.start();
     desk.a2aRelay = new A2aRelay(desk); desk.a2aRelay.start();
+    desk.outside = new Outside(desk);
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
     // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.
@@ -456,7 +459,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const { desk, store, id } = session; session = null; joins.detach(); void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
-    desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
+    desk.peers?.goodbye?.(); desk.outside?.stop(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
   }
   const speakerOf = () => (session.speaker ||= new Speaker(session.store));
   // Which account's desk this is: a window shows the last desk it kept only for the same one (ui/src/lib/last-desk.ts).
@@ -1254,6 +1257,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!task || task.foreign) return json(response, 404, { error: 'That task is not on this computer.' });
         const managerRun = task.managerRunId;
         return json(response, 200, input.action === 'cancel' ? await desk.team.cancel(managerRun, { id: task.id }) : await desk.team.answer(managerRun, { id: task.id, text: String(input.text || '') }));
+      }
+      if (url.pathname === '/api/outside' || url.pathname.startsWith('/api/outside/')) {
+        // Who is asking, as this request came in, never as the message says: the window here, or a phone with a yes from this computer.
+        const phone = desk.phoneRelay.isRelayed(request) ? desk.phoneRelay.device(request).id : '';
+        const by = !response.rexRemote ? { window: true } : phone && desk.phoneRelay.approved(phone) ? { phone } : null;
+        if (url.pathname === '/api/outside' && request.method === 'GET') return json(response, 200, outsideView(desk.outside, by));
+        if (request.method === 'POST') return json(response, 200, await outsideAct(desk.outside, url.pathname.slice('/api/outside/'.length), await body(request), by));
       }
       if (url.pathname === '/api/net' && request.method === 'GET') return json(response, 200, desk.net.overview());
       if (url.pathname === '/api/net/directory' && request.method === 'GET') return json(response, 200, { agents: await desk.net.directory(url.searchParams.get('q') || '') });

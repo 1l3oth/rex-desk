@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { relayFrame, readRelayFrame, RELAY_OP } from './phone-relay-frame.js';
 import { PhoneList } from './phone-list.js';
+import { AI } from './outside/line.js';
 
 const RELAY_URL = 'wss://api.rexdesk.dev/v1/relay/desk';
 const PENDING_MS = 10 * 60000, MAX_PENDING = 5, SAY_AGAIN_MS = 60 * 60000, MAX_PHONES_SAID = 50, MAX_BODY = 50 * 1024 * 1024, CHUNK = 64 * 1024;
@@ -146,7 +147,8 @@ export class PhoneRelay {
   dropQuestions(signin) { const asked = this.waiting.size; for (const [ref, item] of this.waiting) if (item.signin === signin) this.waiting.delete(ref); if (this.waiting.size !== asked) this.changed(); }
   view() {
     const settings = this.settings();
-    return { enabled: Boolean(settings.enabled), until: this.list.open() ? this.list.until : 0, state: this.state, problem: this.state === 'online' ? null : this.problem, url: this.publicUrl,
+    const free = this.aiOnly && this.state === 'online';
+    return { enabled: Boolean(settings.enabled), until: this.list.open() ? this.list.until : 0, state: free ? 'not-paid' : this.state, problem: free ? { reason: 'not-paid', detail: '' } : this.state === 'online' ? null : this.problem, url: this.publicUrl,
       devices: this.list.phones().filter(item => item.how !== 'out').map(({ ref, name, at, how }) => ({ id: ref, name, at, how })), pending: this.pending() };
   }
 
@@ -160,13 +162,18 @@ export class PhoneRelay {
     if (phones === true && this.untouched()) { this.setEnabled(true); this.store.event('', 'phone-relay-on', {}, true); }
   }
   syncWanted() { return Boolean(this.desk.store?.cloud?.ready); }
-  wanted() { return this.phonesOn() || this.syncWanted(); }
+  outsideWanted() { const outside = this.desk.outside; return Boolean(outside && (outside.line.opening || outside.wanted())); }
+  wanted() { return this.phonesOn() || this.syncWanted() || this.outsideWanted(); }
+  // A free account has no phone relay but may keep a line for one outside AI: it says so when it dials.
+  freeForAi() { return this.state === 'not-paid' && !this.dialedAi && this.outsideWanted(); }
+  dialForAi() { if (this.socket) return; clearTimeout(this.timer); this.timer = null; this.state = 'off'; this.start(); }
+  redial() { this.stop(); if (this.wanted()) this.start(); }
   ensure() {
-    if (this.socket || this.timer || this.desk.closed || !this.wanted() || ['not-paid', 'replaced'].includes(this.state)) return;
+    if (this.socket || this.timer || this.desk.closed || !this.wanted() || (['not-paid', 'replaced'].includes(this.state) && !this.freeForAi())) return;
     if (this.state === 'signed-out' && !this.desk.net?.token?.()) return;
     this.start();
   }
-  get online() { return this.state === 'online' && this.socket?.readyState === 1; }
+  get online() { return this.state === 'online' && !this.aiOnly && this.socket?.readyState === 1; }
   sync(payload) { if (!this.online) return false; this.send(RELAY_OP.SYNC, 0, Buffer.from(String(payload))); return true; }
   start() {
     if (this.socket || !this.wanted() || this.desk.closed) return;
@@ -188,8 +195,9 @@ export class PhoneRelay {
   closed(socket, what) {
     this.release(socket); if (this.socket !== socket) return;
     const held = this.state === 'online' && Date.now() - this.onlineAt >= STABLE_MS;
-    this.socket = null; this.account = ''; this.dropStreams(); this.failed(what);
-    const stay = STOP_CODES[what.code]; this.state = stay || 'offline';
+    this.socket = null; this.account = ''; this.aiOnly = false; this.desk.outside?.line.lost(); this.dropStreams(); this.failed(what);
+    // Not paid, but we did not say the line is for an outside AI: once more, saying so.
+    const stay = what.code === 4002 && !this.dialedAi && this.outsideWanted() ? '' : STOP_CODES[what.code]; this.state = stay || 'offline';
     // The relay's edge cuts a working line every hour or two: dial back at once so phones barely notice. Only a line that held,
     // so a relay that drops each desk right after letting it in is not dialled every half second by all of them.
     if (!stay) this.retry(held ? QUICK_MS : 0); else if (what.code === 4001) this.retryReplaced();
@@ -220,7 +228,7 @@ export class PhoneRelay {
     this.store.event('', 'phone-relay-error', { message }); console.warn(`Phone relay: ${message}`);
   }
   stop() {
-    clearTimeout(this.timer); clearTimeout(this.signer); this.timer = null; const socket = this.socket; this.release(socket); this.socket = null; this.account = ''; this.dropStreams();
+    clearTimeout(this.timer); clearTimeout(this.signer); this.timer = null; const socket = this.socket; this.release(socket); this.socket = null; this.account = ''; this.aiOnly = false; this.desk.outside?.line.lost(); this.dropStreams();
     try { socket?.close(); } catch {} this.state = 'off';
   }
   retryReplaced() {
@@ -239,9 +247,10 @@ export class PhoneRelay {
   dropStreams() { for (const stream of this.streams.values()) stream.request?.destroy(); this.streams.clear(); }
 
   onFrame({ op, streamId, payload }) {
-    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.(); this.list.begin(); this.signOutSoon();
+    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; let ai; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; ai = hello.ai; } catch {} this.aiOnly = ai?.only === true; this.desk.outside?.line.welcome(ai); if (!this.aiOnly) this.desk.peers?.relayUp?.(); this.list.begin(); this.signOutSoon();
       if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
       return; }
+    if (op === AI.CALL || op === AI.SECRET || op === AI.STATE) return this.desk.outside?.line.frame(op, payload);
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
     if (op === RELAY_OP.COMPUTER) return this.told(JSON.parse(payload.toString('utf8')));
     if (op === RELAY_OP.PING) return this.send(RELAY_OP.PONG, streamId, payload);
@@ -252,6 +261,7 @@ export class PhoneRelay {
   }
   dialUrl() {
     const target = new URL(this.url); target.searchParams.set('device', this.store.nodeId || ''); target.searchParams.set('name', this.desk.peers?.self?.name || '');
+    this.dialedAi = this.outsideWanted(); if (this.dialedAi) target.searchParams.set('ai', '1');
     return target.toString();
   }
   openStream(streamId, meta) {
