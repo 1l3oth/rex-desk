@@ -31,6 +31,19 @@ test('flags: the last answer is kept in a file, a failed ask keeps it, and a fea
   assert.deepEqual(new FeatureFlags({ file, fetchFlags: never }).values(), { voice: true, phone: false }, 'the next start reads the file');
 });
 
+test('flags: a feature counts as confirmed only when the service named it since the start, for the account that is signed in now', async () => {
+  const file = path.join(temporary('flags-confirmed'), 'feature-flags.json'); writeFileSync(file, JSON.stringify({ flags: { counts: true }, plan: null, at: '' }));
+  let token = 'key-1', answer = new Error('offline'), slow; const flags = new FeatureFlags({ file, tokenOf: () => token, fetchFlags: async () => { await slow; if (answer instanceof Error) throw answer; return { flags: answer }; } });
+  assert.equal(flags.values().counts, true); assert.equal(flags.confirmed('counts'), false, 'kept from last time');
+  await flags.refresh(); assert.equal(flags.confirmed('counts'), false, 'not reached');
+  answer = { counts: true }; await flags.refresh(); assert.equal(flags.confirmed('counts'), true); assert.equal(flags.confirmed('voice'), false, 'never named');
+  answer = new Error('offline'); await flags.refresh(); assert.equal(flags.confirmed('counts'), true, 'away for a moment: what it said still holds');
+  token = 'key-2'; assert.equal(flags.confirmed('counts'), false, 'somebody else is signed in');
+  let go; slow = new Promise(resolve => { go = resolve; }); answer = { counts: true }; const asked = flags.refresh(); token = 'key-3'; go(); await asked; assert.equal(flags.confirmed('counts'), false, 'the answer was for the one before');
+  token = ''; await flags.refresh(); assert.equal(flags.confirmed('counts'), true, 'signed out is an answer of its own');
+  answer = { counts: false }; await flags.refresh(); assert.equal(flags.confirmed('counts'), false);
+});
+
 test('flags: a slow account service never holds up the desk, and signed out asks for the default plan\'s flags', async () => {
   const dir = temporary('flags-app'), calls = [];
   writeFileSync(path.join(dir, 'feature-flags.json'), JSON.stringify({ flags: { voice: false }, plan: null, at: '' }));
