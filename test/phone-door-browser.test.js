@@ -50,6 +50,7 @@ test('a new iPhone shows a number and waits; the window on the computer shows th
   line.off = true; await phone.getByText('No answer from Home PC. Trying again.').waitFor();
   line.off = false; await phone.getByText('Waiting for Home PC').waitFor(); assert.equal(await number(phone), shown, 'the same number still');
 
+  const [yes, no] = await ask.locator('.pd-acts button').evaluateAll(nodes => nodes.map(node => { const { backgroundColor, color, boxShadow, fontWeight } = getComputedStyle(node); return [backgroundColor, color, boxShadow, fontWeight].join(' '); })); assert.equal(yes, no, 'both answers weigh the same');
   await pc.waitForTimeout(700); await ask.getByRole('button', { name: 'Not my phone' }).click(); await ask.waitFor({ state: 'detached' });
   await phone.getByRole('heading', { name: 'Your computer said no' }).waitFor();
   await snap('phone-no.png');

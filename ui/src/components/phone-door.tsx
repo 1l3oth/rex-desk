@@ -38,7 +38,7 @@ function Ask({ guest, onLater }: { guest: Guest; onLater: () => void }) {
         <p id="pd-from">{guest.from}</p>
         <p className="pd-number">{guest.number}</p>
         <p id="pd-same">{guest.same}</p>
-        <div className="pd-acts"><button type="button" className="ctl main" aria-disabled={busy} onClick={() => void press(true)}>{t('Let it in')}</button><button type="button" className="ctl" aria-disabled={busy} onClick={() => void press(false)}>{guest.no}</button></div>
+        <div className="pd-acts"><button type="button" className="ctl" aria-disabled={busy} onClick={() => void press(true)}>{t('Let it in')}</button><button type="button" className="ctl" aria-disabled={busy} onClick={() => void press(false)}>{guest.no}</button></div>
         {wrong ? <p className="pd-wrong" role="alert">{wrong}</p> : <p className="pd-foot">{guest.foot}</p>}
       </div>
     </div>
