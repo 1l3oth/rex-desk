@@ -37,7 +37,8 @@ export class LockCalls {
   async drop() { this.switcher.forget(); return { ok: true }; }
   async confirm({ typed }) {
     const { ok, look, ...answer } = proved(await this.switcher.confirm(typed));
-    if (ok) this.sessionOf()?.store.delete('meta', 'lock-first');
+    // A new desk waits for its lock. Where the account gives none, it opens without.
+    if (ok || ['needs_plan', 'not_offered'].includes(answer.why)) this.sessionOf()?.store.delete('meta', 'lock-first');
     return { ok, ...answer, ...(look ? { look: await this.shown(look) } : {}) };
   }
   async shown({ ready, why, computers = [], old = [], twice = [], stray = [], desks = [], tables = [], key }) {
@@ -70,7 +71,7 @@ export class LockCalls {
     await this.signOut(...this.signInOf(each => each.desk === workspace, one.computers, await switcher.account.computers(), look));
     await switcher.dropDesk(workspace); return { ok: true };
   }
-  async end({ id }) { const one = (await this.switcher.account.computers()).find(each => each.id === id); if (one?.this) throw no('here', 'That is this computer.'); if (one) await this.signOut(id); return { ok: true }; }
+  async end({ id }) { const one = (await this.switcher.account.computers()).find(each => each.id === id); if (one?.this) throw no('here', 'That is this computer.'); if (one) await this.signOut(id); if (this.switcher.stoppedBy?.id === id) await this.switcher.place().catch(() => {}); return { ok: true }; }
 
   // While it goes on.
   async turn() { void this.switcher.turn(); return { ok: true }; }

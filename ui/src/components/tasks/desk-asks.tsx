@@ -245,13 +245,13 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
   const call = (method: string, path: string, data?: unknown) => async () => { try { await api(path, { method, data }); await refresh(); return true; } catch (error) { say((error as Error).message, true); return false; } };
   if (entry.phone) {
     const { phone } = entry, send = (yes: boolean) => async () => { try { await answerPhone(phone, yes); await refresh(); return true; } catch (error) { say((error as Error).message, true); void refresh(); return false; } };
-    return <Sheet {...sheet} text={t('Let this phone in?')} more={<>{phoneLine(phone)}<br />{t('Is it in your hand and shows this same number?')}</>} paper={<div className="yd-paper yd-code">{digits(phone.code)}</div>}
+    return <Sheet {...sheet} text={t('Let this phone in?')} more={<><p className="yd-code">{digits(phone.code)}</p>{t('Is it in your hand and shows this same number?')}<br />{phoneLine(phone)}</>}
       tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
         { key: 'no', label: t('Not my phone'), note: t('It is signed out'), press: from => desk.answer({ from, said: t('Not my phone'), now: true, send: send(false) }) }]} />;
   }
   if (entry.computer) {
     const { computer } = entry, send = (yes: boolean) => async () => { try { await answerComputer(computer, yes); await refresh(); return true; } catch (error) { say((error as Error).message, true); void refresh(); return false; } };
-    return <Sheet {...sheet} text={t('Let this computer in?')} more={<>{phoneLine({ ...computer, createdAt: computer.at })}<br />{t('Is it in front of you and shows this same number?')}</>} paper={<div className="yd-paper yd-code">{digits(computer.number)}</div>}
+    return <Sheet {...sheet} text={t('Let this computer in?')} more={<><p className="yd-code">{digits(computer.number)}</p>{t('Is it in front of you and shows this same number?')}<br />{phoneLine({ ...computer, createdAt: computer.at })}</>}
       tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
         { key: 'no', label: t('Not my computer'), note: t('It is signed out'), press: from => desk.answer({ from, said: t('Not my computer'), now: true, send: send(false) }) }]} />;
   }

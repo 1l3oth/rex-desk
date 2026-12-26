@@ -62,7 +62,7 @@ export function Sheet({ entry, profile = '', text, more = null, step = '', paper
   return (
     <>
       <div className="yd-say" aria-live="polite">
-        <p className="yd-who">{profile ? <button type="button" className="head-name" onClick={() => openProfile(profile)} title={t`Open ${entry.who.name}'s profile`}>{entry.who.name}</button> : <b>{entry.who.name}</b>}{entry.sub ? `, ${entry.sub}` : ''}{facts.map(fact => <Fragment key={fact}>, <span>{fact}</span></Fragment>)}</p>
+        {entry.phone || entry.computer ? null : <p className="yd-who">{profile ? <button type="button" className="head-name" onClick={() => openProfile(profile)} title={t`Open ${entry.who.name}'s profile`}>{entry.who.name}</button> : <b>{entry.who.name}</b>}{entry.sub ? `, ${entry.sub}` : ''}{facts.map(fact => <Fragment key={fact}>, <span>{fact}</span></Fragment>)}</p>}
         {head ? <h2 className={head.length > 70 ? 'mid' : ''}>{head}</h2> : null}
         {rest ? <div className={`yd-rest md${head ? '' : ' alone'}`} dangerouslySetInnerHTML={{ __html: markdown(rest) }} /> : null}
         {more ? <div className="yd-rest">{more}</div> : null}

@@ -8,11 +8,14 @@ import { BEING_LOCKED, LOCK_ID, LOCK_KIND, LOCK_METHOD, UPDATE_FIRST, cloudId, c
 import { copyPrint, copyWord, endsWithTyped, handProof, isCopyKey, isHandProof, lockWithRecovery, newCopyKey, newHandPair, newRecoveryKey, openCopyKey, openSmall, recoveryAsLine, sealCopyKey, sealSmall } from './cloud-key.js';
 import { FILE_KIND, entryBefore } from './file-names.js';
 import { FULL, withLimit } from './upload-queue.js';
+import { HELP_MAIL } from '../public/help-mail.js';
 
 const REQUEST_MS = 60000, PAGE = { rows: 200, bytes: 1024 * 1024 }, PAGES = 3, SLICE_MS = 12, PENDING_MS = 30 * 60000;
 export const THROW_AWAY = 'The lock was not finished. Your cloud copy is as it was before, and nothing is lost. Throw that key away.';
 const NOT_TAKEN = 'The new recovery key was not used. Your old key still works. Throw the new one away.';
 const NOT_REPLACED = 'The new cloud copy was not finished. The one up there is as before.', FASTER = 'Another computer was faster. Throw the key you just saved away.';
+// What the account says when it does not let a lock start. Nothing tries again by itself then.
+const REFUSED = ['too_big', 'wait', 'needs_plan', 'not_offered', 'no_copy'], TOLD_MS = 24 * 3600000, ASK_STOPPED_MS = 30 * 60000;
 // What a computer that can use a locked copy puts in front of its line about who is there: two spaces and a tab. An older version writes its line without it.
 export const KNOWS_LOCK = '  \t';
 
@@ -76,6 +79,18 @@ export class CloudSwitch {
   // The key that was shown here is worth nothing: that is said for as long as the other computer is at it.
   wasFaster({ by }) { this.beaten = true; this.say({ is: 'faster', by: by || null }); }
   tell(text) { this.sync.onLock?.(text); }
+  // Where the copy is, as the account says. The answer also says who took the last try back.
+  async place() { return this.heard(await this.account.place()); }
+  async heard(place) {
+    if (place?.stopped === undefined) return place; const { stopped } = place, kept = this.sync.lockHere?.stopped;
+    if (!stopped) { if (kept) { this.sync.noteLock({ stopped: null }); this.sync.notify(); } return place; }
+    if (kept?.at === stopped.at && kept.id === stopped.id) return place;
+    // Without knowing whether it was this computer nothing is said yet: the next answer says it again.
+    const mine = kept?.at === stopped.at ? kept.mine : stopped.id ? await this.account.computers().then(list => list.some(one => one.this && one.id === stopped.id), () => null) : false; if (mine === null || this.sync.closed) return place;
+    this.sync.noteLock({ stopped: { id: stopped.id, name: stopped.name, at: Number(stopped.at), mine, ended: stopped.ended === true } }); this.sync.notify(); return place;
+  }
+  // Who took the last try back, for a day. id: its sign-in, empty when that is gone or nobody has to be asked about. ended: the account had no plan then, so the app did it by itself.
+  get stoppedBy() { const kept = this.sync.lockHere?.stopped; return kept && this.now() - kept.at < TOLD_MS ? { id: kept.mine || kept.ended ? '' : kept.id, name: kept.name, at: kept.at, mine: kept.mine, ended: Boolean(kept.ended) } : null; }
   save(job) { this.job = job; if (!job) { rmSync(this.file, { force: true }); return; } writeFileSync(`${this.file}.tmp`, JSON.stringify(job), { mode: 0o600 }); renameSync(`${this.file}.tmp`, this.file); }
   copyKeyOf(job) { try { return Buffer.from(this.store.decrypt(job.key), 'base64url'); } catch { return null; } }
   stopped() { if (this.sync.closed || this.sync.closing) throw new Stop('The desk closes.'); }
@@ -144,7 +159,7 @@ export class CloudSwitch {
       const look = await this.check(), list = one => one.computers.map(({ id, node, key }) => `${id} ${node} ${key}`).sort().join('\n'); if (!look.ready || list(look) !== list(pending)) { this.pending = null; return { ok: false, why: 'changed', look }; }
       if (look.files) await this.moveFiles();
     }
-    const n = pending.again ? Math.max(0, this.sync.lockHere?.recovery?.n || 0, ...this.kept(await this.account.place()).map(one => one.n)) + 1 : 1;
+    const n = pending.again ? Math.max(0, this.sync.lockHere?.recovery?.n || 0, ...this.kept(await this.place()).map(one => one.n)) + 1 : 1;
     const recovery = { ...lockWithRecovery(pending.key, { desk: this.desk, n, deskKey: this.store.key, copyKey: pending.copyKey }), at: new Date(this.now()).toISOString() };
     return this.begin({ copyKey: pending.copyKey, recovery, computers: pending.computers, again: pending.again });
   }
@@ -157,12 +172,18 @@ export class CloudSwitch {
   }
   async begin({ copyKey, recovery, computers, signIns = null, again = false, tries = 0, maker = true }) {
     const free = () => !this.job || this.job.stuck || (this.job.restart && this.job.undo !== 'person'); if (!free()) return { ok: false, why: 'going' }; if (this.going) await this.going; if (!free()) return { ok: false, why: 'going' };
-    const no = again ? Number((await this.account.place()).no || 0) : 0;
+    const no = again ? Number((await this.place()).no || 0) : 0;
     const job = { id: randomBytes(16).toString('base64url'), by: this.me, key: this.store.encrypt(copyKey.toString('base64url')), recovery, computers: [...new Map(computers.map(({ node, key }) => [node, { node, key }])).values()], signIns: signIns || computers.map(one => one.id), again, no, tries, maker };
     this.save(job);
     const undone = () => this.job?.id !== job.id;
     try { await this.startThere(job); } catch (error) {
       if (undone()) return { ok: false, why: 'undone' };
+      if (REFUSED.includes(error.code)) {
+        // It may have begun there all the same, and nobody goes on with it.
+        if (['wait', 'needs_plan'].includes(error.code)) await this.account.lockUndo(job.id).catch(() => {});
+        this.pending = null; if (this.job?.id === job.id) this.save(null); if (['locking', 'stopped'].includes(this.state?.is)) this.say(null);
+        return { ok: false, why: error.code, ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) };
+      }
       if (!['confirm_needed', 'already_locking', 'already_locked', 'taken_back', 'not_locked'].includes(error.code)) { this.pending = null; this.say({ is: 'stopped', why: this.reason(error) }); return { ok: true }; }
       this.save(null); if (error.code !== 'confirm_needed') this.pending = null; if (error.code === 'already_locking') this.wasFaster(error);
       return { ok: false, why: error.code === 'already_locking' ? 'faster' : error.code, ...(error.ways ? { ways: error.ways } : {}), ...(error.by ? { by: error.by } : {}) };
@@ -177,17 +198,20 @@ export class CloudSwitch {
   async moveFiles() { await this.sync.files.running?.catch(() => {}); await this.sync.files.moveToFolder(this.sync.files.index() || { files: {} }); }
   reason(error) { const text = String(error?.message || error); return FULL.test(text) ? 'full' : 'offline'; }
 
-  // One look at everything that has to do with the lock: goes on with a try of this computer, or watches one of another. The desk asks for it at every connect.
-  turn() { return this.going ||= this.look().catch(error => { if (!(error instanceof Stop) && !this.sync.closed) this.sync.queue.log(`${new Date().toISOString()} Cloud copy: the lock waits (${this.sync.redact(String(error.message || error))})`); }).finally(() => { this.going = null; }); }
+  // One look at everything that has to do with the lock: goes on with a try of this computer, or watches one of another. The desk asks for it at every connect. Signed out there is nobody to ask, and Settings says so.
+  turn() { return this.going ||= this.look().catch(error => { if (!(error instanceof Stop) && error.code !== 'signed_out' && !this.sync.closed) this.sync.queue.log(`${new Date().toISOString()} Cloud copy: the lock waits (${this.sync.redact(String(error.message || error))})`); }).finally(() => { this.going = null; }); }
   async look() {
     if (this.sync.closed || !this.sync.enabled || typeof this.account?.place !== 'function') return; if (this.sync.state === 'connected') this.missing = false;
     if (this.job?.restart) return this.startOver();
-    if (this.job && !this.job.given) return this.work();
+    if (this.job && !this.job.given) return !this.job.undo && this.now() < (this.notBefore || 0) ? undefined : this.work();
     if (this.sync.beingLocked) return this.watch(this.sync.beingLocked);
-    if (this.job) return this.settled(await this.account.place());
-    this.since = null; if (this.state && !['closed', 'faster'].includes(this.state.is)) this.say(null);
-    if (this.offered) await this.tellHand().catch(() => {});
-    if (this.missing && this.now() - this.asked >= this.askMs) { this.asked = this.now(); const place = await this.account.place(); this.stopped(); if (place.locked) await this.follow(place); }
+    if (this.job) return this.settled(await this.place());
+    const watched = Boolean(this.since); this.since = null; if (this.state && !['closed', 'faster'].includes(this.state.is)) this.say(null);
+    if (this.offered) {
+      await this.tellHand().catch(() => {});
+      if (watched || this.now() - (this.askedStopped ?? -Infinity) >= ASK_STOPPED_MS) { this.askedStopped = this.now(); await this.place().catch(() => {}); this.stopped(); }
+    }
+    if (this.missing && this.now() - this.asked >= this.askMs) { this.asked = this.now(); const place = await this.place(); this.stopped(); if (place.locked) await this.follow(place); }
     if (this.sync.lockHere?.nextRecovery) await this.finishRecovery();
     if (this.sync.ready && this.sync.lock && !this.sync.shut && !this.compared && this.account.signedIn) await this.compare();
   }
@@ -195,7 +219,7 @@ export class CloudSwitch {
   gone() { if (!this.missing) { this.missing = true; this.asked = -Infinity; } }
   // Once in every start: what the account knows of the recovery key is what the copy says.
   async compare() {
-    const place = await this.account.place(), { copyKey } = this.sync, known = this.sync.lockHere?.recovery; this.stopped(); if (!place.locked) { this.compared = true; return; }
+    const place = await this.place(), { copyKey } = this.sync, known = this.sync.lockHere?.recovery; this.stopped(); if (!place.locked) { this.compared = true; return; }
     if (place.url !== this.sync.connection.url || !isCopyKey(copyKey, place.print)) { await this.follow(place); return; }
     const kept = this.kept(place);
     if (known && !place.locking && (kept.length !== 1 || kept[0].lock !== known.lock)) await this.sayRecovery(known, copyKey, true).catch(error => { if (!['older', 'already_locking'].includes(error.code)) throw error; });
@@ -209,7 +233,7 @@ export class CloudSwitch {
   async confirmRecovery(typed) {
     const { pending } = this; if (!pending?.recovery || this.now() - pending.at > PENDING_MS) { this.pending = null; return { ok: false, why: 'gone' }; }
     if (!endsWithTyped(pending.key, typed)) return { ok: false, why: 'typed' };
-    const place = await this.account.place(); if (place.locking) return { ok: false, why: 'locking', by: place.locking.by }; const n = Math.max(this.sync.lockHere?.recovery?.n || 0, ...this.kept(place).map(one => one.n)) + 1;
+    const place = await this.place(); if (place.locking) return { ok: false, why: 'locking', by: place.locking.by }; const n = Math.max(this.sync.lockHere?.recovery?.n || 0, ...this.kept(place).map(one => one.n)) + 1;
     const nextRecovery = { ...lockWithRecovery(pending.key, { desk: this.desk, n, deskKey: this.store.key, copyKey: this.sync.copyKey }), at: new Date(this.now()).toISOString() }; this.pendingRecovery = nextRecovery.lock; this.sync.noteLock({ nextRecovery }); this.pending = null;
     const waits = () => { this.pendingRecovery = null; return { ok: true, waits: true }; };
     if (this.going) await this.going; if (!this.sync.lockHere?.nextRecovery) return this.sync.lockHere?.recovery?.lock === nextRecovery.lock ? { ok: true } : { ok: false, why: 'faster' };
@@ -229,25 +253,35 @@ export class CloudSwitch {
 
   // The try of this computer, from wherever it stands: that is asked, never remembered.
   async work() {
-    let job = this.job;
+    let job = this.job, begun = job.begun;
     try {
-      const place = await this.account.place(); this.stopped();
+      const place = await this.place(); this.stopped(); begun ||= place.locking?.id === job.id;
       if (place.locked && (!job.again || Number(place.no || 0) > job.no)) return await this.settled(place);
-      if (job.begun && place.locking?.id !== job.id) return await this.over(job);
+      if (job.begun && place.locking?.id !== job.id) return await this.over(job, job.undo);
       if (job.undo) return await this.takeBack(job.undo);
-      const started = await this.startThere(job); job = this.job; this.stopped(); this.renewed = job.again ? this.now() : -Infinity;
+      const started = await this.startThere(job); job = this.job; begun = true; this.stopped(); this.renewed = job.again ? this.now() : -Infinity;
       const next = this.sync.clientFor(started);
-      try { await this.build(next, job); if (!job.again) await this.freeze(job); await this.copy(next, job); await this.finish(next, job); await this.turnOver(job); } finally { next.close?.(); }
-    } catch (error) {
-      if (error instanceof Stop) throw error;
+      try { await this.build(next, job); if (!job.again) await this.freeze(job); await this.copy(next, job); await this.finish(next, job); if (!this.job.whole) this.save({ ...this.job, whole: true }); await this.turnOver(job); } finally { next.close?.(); }
+    } catch (reason) {
+      let error = reason; if (error instanceof Stop) throw error;
+      if (REFUSED.includes(error.code) && !begun) return this.over(job, error.code);
+      if (error.code === 'needs_plan') try { return await this.withoutPlan(job); } catch (next) { if (next instanceof Stop) throw next; error = next; }
+      // Signed out and in again since: the account lets only the sign-ins go on that were on the page.
+      if (error.code === 'not_on_the_page') try { return await (begun ? this.takeBack('signed') : this.over(job, 'signed')); } catch (next) { if (next instanceof Stop) throw next; error = next; }
       if (error instanceof Lost || error.code === 'taken_back') return this.lost(job);
-      if (error.code === 'already_locked') return this.settled(await this.account.place());
+      if (error.code === 'already_locked') return this.settled(await this.place());
       if (error.code === 'already_locking') { this.save(null); this.wasFaster(error); this.tell(FASTER); return undefined; }
       if ((error.code === 'confirm_needed' && !job.begun) || (error.code === 'not_locked' && job.again)) { this.save(null); this.say(null); this.tell(THROW_AWAY); return undefined; }
       if (error instanceof Twice) return this.takeBack(error.why);
+      if (error.code === 'wait') { this.notBefore = this.now() + (Number(error.retryAfter) || 60) * 1000; this.say({ is: 'stopped', why: 'wait', until: this.notBefore, percent: this.state?.percent || 0 }); return undefined; }
       this.say({ is: 'stopped', why: this.reason(error), percent: this.state?.percent || 0 }); throw error;
     }
     return undefined;
+  }
+  // The plan ended while it was at it. A new copy that is whole already still takes its place, anything less is taken back.
+  async withoutPlan(job) {
+    if (this.job.whole) try { return await this.settled(await this.heard(await this.account.lockDone({ id: job.id, word: copyWord(this.copyKeyOf(job)) }))); } catch (error) { if (error.code !== 'not_locked') throw error; }
+    return this.takeBack('needs_plan');
   }
   fence(job) { return only(`workspace=? AND lock=${BEING_LOCKED} AND lock_id=? AND lock_by=?`, [this.desk, job.id, this.me]); }
   async markOf(client) { return (await this.rows(client, 'SELECT lock,lock_id,lock_by,lock_done,lock_note FROM rex_workspaces WHERE workspace=?', [this.desk]).catch(error => { if (MISSING.test(String(error?.message))) return []; throw error; }))[0] || null; }
@@ -379,14 +413,14 @@ export class CloudSwitch {
   }
   // Everything is copied once more, and the second time it is taken back: nobody waits for something that does not come right.
   async oncemore(next, job, why) {
-    if (job.wrong) throw new Twice(why); this.save({ ...this.job, wrong: why });
+    if (job.wrong) throw new Twice(why); this.save({ ...this.job, wrong: why, whole: false });
     await this.batch(next, [only('workspace=? AND lock_id=? AND lock_by=?', [this.desk, job.id, this.me]), { sql: `UPDATE rex_workspaces SET lock=${BEING_LOCKED},lock_done=NULL WHERE workspace=?`, args: [this.desk] }]);
     await this.copy(next, this.job); await this.finish(next, this.job); return undefined;
   }
   async turnOver(job) {
     await this.renew(job, { force: true });
     const word = copyWord(this.copyKeyOf(job));
-    try { return await this.settled(await this.account.lockDone({ id: job.id, word })); } catch (error) {
+    try { return await this.settled(await this.heard(await this.account.lockDone({ id: job.id, word }))); } catch (error) {
       if (error.code !== 'not_locked') throw error; if (this.job.wrong) throw new Twice(error.why || 'not_locked');
       const next = this.sync.clientFor(await this.startThere(this.job)); try { await this.oncemore(next, this.job, error.why || 'not_locked'); } finally { next.close?.(); }
       return this.turnOver(this.job);
@@ -442,7 +476,7 @@ export class CloudSwitch {
   }
   async takeBack(why) {
     const { job } = this; if (!job.undo) this.save({ ...job, undo: why });
-    try { await this.endThere(job.id); } catch (error) { if (error.code === 'already_locked') return this.settled(await this.account.place()); this.say({ is: 'stopped', why: this.reason(error) }); throw error; }
+    try { await this.endThere(job.id); } catch (error) { if (error.code === 'already_locked') return this.settled(await this.place()); this.say({ is: 'stopped', why: this.reason(error) }); throw error; }
     if (this.job?.undo === 'person') return this.over(job, 'person');
     // A file came in between the look and the standing still: it is moved, and the same keys try once more, after this look.
     if (why === 'files' && job.tries < 2) {
@@ -453,10 +487,15 @@ export class CloudSwitch {
   // The same keys once more. It stands on the disk until the next try does, so a stop in between forgets nothing.
   async startOver() {
     const { job } = this; if (job.undo) return this.over(job, job.undo); try { await this.moveFiles(); } catch (error) { if (this.sync.closed || this.sync.closing) throw error; return this.over(job, 'files'); }
-    const failed = () => { if (this.job?.undo) return; if (this.job?.restart) { this.save(null); this.say(null); } this.tell(THROW_AWAY); };
-    void this.going?.then(() => this.begin({ copyKey: this.copyKeyOf(job), recovery: job.recovery, computers: job.computers, signIns: job.signIns, tries: job.tries + 1 })).then(done => { if (!done.ok && done.why !== 'undone') failed(); }, failed); return undefined;
+    const failed = ({ why } = {}) => { if (this.job?.undo) return; if (this.job?.restart) { this.save(null); this.say(null); } this.tell(`${THROW_AWAY}${WHY[why] ? ` ${WHY[why]}` : ''}`); };
+    void this.going?.then(() => this.begin({ copyKey: this.copyKeyOf(job), recovery: job.recovery, computers: job.computers, signIns: job.signIns, tries: job.tries + 1 })).then(done => { if (!done.ok && done.why !== 'undone') failed(done); }, () => failed()); return undefined;
   }
-  async endThere(id) { const back = await this.account.lockUndo(id); this.stopped(); if (back?.authToken && !back.locked && back.url === this.sync.connection?.url) this.sync.keepKey(back.authToken); if (!this.job?.again) await this.thaw(id); }
+  async endThere(id) {
+    let back = null;
+    // Told to wait, the account may have taken it back all the same: then it is over.
+    try { back = await this.heard(await this.account.lockUndo(id)); } catch (error) { if (error.code !== 'wait') throw error; const place = await this.place(); if (place.locking?.id === id || (place.locked && !this.job?.again)) throw error; }
+    this.stopped(); if (back?.authToken && !back.locked && back.url === this.sync.connection?.url) this.sync.keepKey(back.authToken); if (!this.job?.again) await this.thaw(id);
+  }
   // Only where the open copy still has the marks of this very try.
   async thaw(id) {
     const row = await this.oldRow(); if (Number(row?.lock) !== BEING_LOCKED || row.lock_id !== id) return;
@@ -472,14 +511,14 @@ export class CloudSwitch {
   async lost(job) {
     const row = job.again ? null : await this.oldRow().catch(error => { if (GONE.test(String(error?.message))) return null; throw error; });
     if (row && Number(row.lock) === BEING_LOCKED && row.lock_id === job.id) { if (row.lock_by !== this.me) { this.save({ ...this.job, given: true }); this.sync.beingLocked ||= row; } return undefined; }
-    const place = await this.account.place(); if (place.locked && (!job.again || Number(place.no || 0) > job.no)) return this.settled(place); return place.locking?.id === job.id ? this.takeBack('other') : this.over(job);
+    const place = await this.place(); if (place.locked && (!job.again || Number(place.no || 0) > job.no)) return this.settled(place); return place.locking?.id === job.id ? this.takeBack('other') : this.over(job, job.undo);
   }
 
   // Another computer is locking the copy: wait, and see whether it still lives.
   async watch(row) {
     const sign = `${row.lock_id} ${row.lock_by} ${row.lock_at}`, now = this.now(); if (this.since?.sign !== sign) { if (this.since?.sign.split(' ')[0] !== row.lock_id) this.asked = -Infinity; this.since = { sign, at: now, first: this.since?.sign.split(' ')[0] === row.lock_id ? this.since.first : now }; }
     this.say({ is: this.beaten && now - this.since.first < this.goneMs ? 'faster' : 'other', by: row.name || '', ...(now - this.since.first >= this.goneMs ? { long: true } : {}) }); const silent = now - this.since.at >= this.goneMs; if (!silent && now - this.asked < this.askMs) return undefined;
-    this.asked = now; const place = await this.account.place(); this.stopped();
+    this.asked = now; const place = await this.place(); this.stopped();
     if (place.locked) return this.settled(place);
     if (place.locking?.id !== row.lock_id) { if (this.job?.given) return this.over(this.job); await this.thaw(row.lock_id); this.say(null); await this.sync.open(); return undefined; }
     return silent ? this.takeOver(row, place.locking) : undefined;
@@ -487,7 +526,7 @@ export class CloudSwitch {
   // The computer that locked it is gone. Who was handed the right key goes on with the same try, anybody else takes it back.
   async takeOver(row, locking) {
     const { id } = locking; let started = null, copyKey = null, recovery = null;
-    try { started = await this.account.lockStart({ id }); } catch (error) { if (error.code === 'already_locked') return this.settled(await this.account.place()); if (!['taken_back', 'not_on_the_page'].includes(error.code)) throw error; }
+    try { started = await this.account.lockStart({ id }); } catch (error) { if (error.code === 'already_locked') return this.settled(await this.place()); if (!['taken_back', 'not_on_the_page', 'needs_plan'].includes(error.code)) throw error; }
     if (started) {
       const next = this.sync.clientFor(started);
       try {
@@ -502,8 +541,9 @@ export class CloudSwitch {
       } finally { next.close?.(); }
       if (recovery) return this.work();
     }
-    try { await this.endThere(id); } catch (error) { if (error.code === 'already_locked') return this.settled(await this.account.place()); throw error; }
+    try { await this.endThere(id); } catch (error) { if (error.code === 'already_locked') return this.settled(await this.place()); throw error; }
     if (this.job) return this.over(this.job); this.say(null); await this.sync.open(); return undefined;
   }
 }
-const WHY = { table: 'There is something in it that this version does not know.', files: 'New files kept coming in.', desk: 'There is a second desk in it.', page: 'What was written there did not come back the same.', full: 'There is not enough room.', other: 'What came out was not the same as before.' };
+const WHY = { table: 'There is something in it that this version does not know.', files: 'New files kept coming in.', desk: 'There is a second desk in it.', page: 'What was written there did not come back the same.', full: 'There is not enough room.', other: 'What came out was not the same as before.',
+  signed: 'This computer was signed out and in again meanwhile.', too_big: `It is too big to be locked right now. Write to [${HELP_MAIL}](mailto:${HELP_MAIL}), we help.`, wait: 'There were too many tries. Wait a little, then start again.', needs_plan: 'Cloud backup needs a plan, and yours has ended.', not_offered: 'The lock is not open for your account yet.', no_copy: 'There is no cloud copy to lock.' };

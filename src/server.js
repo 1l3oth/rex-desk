@@ -99,7 +99,7 @@ function missingPage(response, store, key, peerFiles = null, { download = false 
 // Over the phone relay the whole desk goes on every change: an agent's full instructions and a task's raw tracker copy are never shown
 // by the page, and together they were about a fifth of it (8.8 MB on a busy desk), enough to push a phone's read past its limit.
 // Which phone waits, and its number, is for the window on this computer only.
-const relaySlim = (snapshot, from = '') => ({ ...(snapshot.database?.lock ? { database: { ...snapshot.database, lock: { ...snapshot.database.lock, from } } } : {}), phones: snapshot.phones && { ...snapshot.phones, pending: [] }, runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
+const relaySlim = (snapshot, from = '') => ({ ...(snapshot.database?.lock ? { database: { ...snapshot.database, lock: { ...snapshot.database.lock, from, ...(snapshot.database.lock.stopped ? { stopped: { ...snapshot.database.lock.stopped, id: '' } } : {}) } } } : {}), phones: snapshot.phones && { ...snapshot.phones, pending: [] }, runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
 
 export const LOCAL_VOICE_WAIT_MS = 20000;
 // ffmpeg (REX_FFMPEG or PATH, not bundled) only turns Telegram voice notes (Ogg/Opus) into WAV; without it they are posted as audio.

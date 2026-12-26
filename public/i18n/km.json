@@ -4140,5 +4140,21 @@
  "The cloud does not answer yet. Rex Desk goes on by itself and tells you when your new key works. Keep both keys until then.": "ពពកមិនទាន់ឆ្លើយទេ។ Rex Desk បន្តដោយខ្លួនឯង ហើយប្រាប់អ្នកពេលសោថ្មីប្រើបាន។ រក្សាទុកសោទាំងពីររហូតដល់ពេលនោះ។",
  "It was done already, so your cloud copy stays locked. Keep the key you saved.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។ រក្សាទុកសោដែលអ្នកបានរក្សាទុក។",
  "It was done already, so your cloud copy stays locked.": "វារួចរាល់ហើយ ដូច្នេះច្បាប់ចម្លងលើពពករបស់អ្នកនៅចាក់សោ។",
- "Did you lock your cloud copy? Then stop here and open Rex Desk on your other computer first.": "តើអ្នកបានចាក់សោច្បាប់ចម្លងលើ cloud របស់អ្នកទេ? បើបានចាក់ សូមឈប់ត្រឹមនេះ ហើយបើក Rex Desk លើកុំព្យូទ័រផ្សេងរបស់អ្នកជាមុនសិន។"
+ "Did you lock your cloud copy? Then stop here and open Rex Desk on your other computer first.": "តើអ្នកបានចាក់សោច្បាប់ចម្លងលើ cloud របស់អ្នកទេ? បើបានចាក់ សូមឈប់ត្រឹមនេះ ហើយបើក Rex Desk លើកុំព្យូទ័រផ្សេងរបស់អ្នកជាមុនសិន។",
+ "today {0}": "ថ្ងៃនេះ ម៉ោង {0}",
+ "yesterday {0}": "ម្សិលមិញ ម៉ោង {0}",
+ "tomorrow {0}": "ថ្ងៃស្អែក ម៉ោង {0}",
+ "There were too many tries. You can start again {0}.": "បានព្យាយាមច្រើនដងពេក។ អ្នកអាចចាប់ផ្តើមម្តងទៀតបាន {0}។",
+ "There were too many tries. It goes on by itself {0}.": "បានព្យាយាមច្រើនដងពេក។ វានឹងបន្តដោយខ្លួនឯង {0}។",
+ "Nothing is lost, and nothing goes up unlocked.": "គ្មានអ្វីបាត់ទេ ហើយគ្មានអ្វីឡើងទៅដោយមិនចាក់សោឡើយ។",
+ "Your cloud copy is too big to be locked right now. Write to {0}, we help.": "ច្បាប់ចម្លងលើពពករបស់អ្នកធំពេក មិនអាចចាក់សោបានទេនៅពេលនេះ។ សរសេរមក {0} យើងនឹងជួយ។",
+ "Cloud backup needs a plan, and your account has none now. Get one, then lock your cloud copy.": "ការបម្រុងទុកលើពពកត្រូវការគម្រោង ហើយឥឡូវគណនីរបស់អ្នកគ្មានទេ។ យកគម្រោងមួយ រួចចាក់សោច្បាប់ចម្លងលើពពករបស់អ្នក។",
+ "The lock is not open for your account yet.": "ការចាក់សោមិនទាន់បើកសម្រាប់គណនីរបស់អ្នកទេ។",
+ "There is no cloud copy to lock yet.": "មិនទាន់មានច្បាប់ចម្លងលើពពកសម្រាប់ចាក់សោទេ។",
+ "Your key was not used, so throw it away.": "សោរបស់អ្នកមិនត្រូវបានប្រើទេ ដូច្នេះបោះវាចោល។",
+ "Stopped on this computer, {0}.": "បានឈប់នៅលើកុំព្យូទ័រនេះ {0}។",
+ "Stopped on {0}, {1}.": "បានឈប់នៅលើ {0} {1}។",
+ "Stopped on this computer, {0}, because your plan ended.": "បានឈប់នៅលើកុំព្យូទ័រនេះ {0} ព្រោះគម្រោងរបស់អ្នកបានផុតកំណត់។",
+ "Stopped on {0}, {1}, because your plan ended.": "បានឈប់នៅលើ {0} {1} ព្រោះគម្រោងរបស់អ្នកបានផុតកំណត់។",
+ "Not you? Sign that computer out.": "មិនមែនអ្នកទេ? ឱ្យកុំព្យូទ័រនោះចាកចេញ។"
 }
