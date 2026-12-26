@@ -21,6 +21,8 @@ html:has(>.signin-body),.signin-body{height:auto;overflow:visible}
 .signin-now h1{margin:0;font-size:35px;line-height:1.12;font-weight:620;letter-spacing:-.026em;text-wrap:balance;overflow-wrap:anywhere}.signin-now h1:focus-visible{outline:0}
 .signin-now p{margin:0;overflow-wrap:anywhere}.signin-now .signin-text{margin-top:12px;font-size:16px;line-height:1.5;color:var(--muted);text-wrap:pretty}.signin-text b{color:var(--ink);font-weight:600}.signin-whole{white-space:nowrap}
 .signin-now .signin-note{margin-top:16px;text-wrap:balance;font-size:15px;font-weight:550}
+/* The link in the message keeps its 44px to press without pushing the lines apart. */
+.signin-note .signin-link{margin-block:-12px}
 .signin-box{margin-top:28px}.signin-box,.signin-box :is(form,[data-form]){display:grid;gap:14px}
 .signin-small{font-size:14px;color:var(--muted)}.signin-small:empty{display:none}.signin-who{font-size:15px;font-weight:550}
 .signin-bad{color:var(--bad);font-size:14px;font-weight:500}
