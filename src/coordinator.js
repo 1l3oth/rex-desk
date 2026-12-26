@@ -29,7 +29,7 @@ import { Net } from './net.js';
 import { chatCaller } from './agent-control.js';
 import { forPrompt, outsideText, saidBy, titleForPrompt } from './outside.js';
 import { AWAY, carry, heard, held, mark, markCard, markOf } from './outside/mark.js';
-import { answerHeldA2a, beginA2aTurn, endA2aTurn, deferA2a, deliverWaitingA2a } from './a2a.js';
+import { answerHeldA2a, beginA2aTurn, endA2aTurn, deferA2a, deliverWaitingA2a, promptFor } from './a2a.js';
 import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
 import { AgentReach } from './agent-reach.js';
@@ -1253,9 +1253,15 @@ ${message}` : message;
   // Ends only the turn that answers this message: other work of the chat, and what it waits for, goes on.
   async stopA2a(runId, taskId) {
     const run = this.store.get('run', runId), active = this.live.get(runId);
-    if (run?.a2aNext === taskId && !active) return void this.patchRun(runId, { a2aNext: undefined, followUp: '', state: 'finished', endedAt: now() });
     if (run?.a2aTurn !== taskId && run?.a2aNext !== taskId) return;
+    // Also out of what a fresh session keeps to send again.
+    if (run.freshBatch) this.patchRun(runId, { freshBatch: run.freshBatch.map(entry => this.withoutA2a(entry, taskId)).filter(Boolean) });
+    if (run.a2aNext === taskId && !active) return void this.patchRun(runId, { a2aNext: undefined, followUp: '', state: 'finished', endedAt: now() });
     this.patchRun(runId, { a2aStopped: true }); active?.controller.abort(); await active?.runner?.interrupt();
+  }
+  withoutA2a(text, taskId) {
+    const task = this.store.get('a2a-task', taskId);
+    return task ? String(text).replace(promptFor(task), '').trim() : String(text);
   }
   scanRepositories() { return scanRepositories(this.store, scanRoots(this.store, this.root || process.cwd())); }
   async place(run) {
@@ -2507,7 +2513,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       (this.starting ||= new Set()).add(runId);
       if (!run.freshBatch && String(prompt).trim()) this.patchRun(runId, { freshBatch: [String(prompt).trim()], ...this.sentMark(runId, sendId) });
       void this.freshStart(runId, away)
-        .then(() => { this.starting.delete(runId); return this.resume(runId, { prompt, targetBranch, execution, silent: true, again, roomTurn, greeting, telegram, a2a, ...picked }); })
+        .then(() => {
+          this.starting.delete(runId);
+          // Stopped by its sender while the chat moved: it is not passed on. What else waited still goes.
+          const stopped = a2a && this.store.get('a2a-task', a2a)?.canceled, left = stopped ? this.withoutA2a(prompt, a2a) : prompt;
+          if (stopped) this.patchRun(runId, { freshBatch: undefined, a2aNext: undefined, a2aStopped: undefined });
+          if (stopped && !left) { const waiting = this.run(runId); if (waiting.queued?.length) this.resumeQueued(runId, waiting); return; }
+          return this.resume(runId, { prompt: left, targetBranch, execution, silent: true, again, roomTurn, greeting, telegram, a2a: stopped ? '' : a2a, ...picked });
+        })
         .catch(error => {
           this.starting.delete(runId);
           const current = this.store.get('run', runId); if (current) this.store.put('run', runId, { ...current, queued: [...(current.freshBatch || [String(prompt).trim()]), ...(current.queued || [])].filter(Boolean), freshBatch: undefined, freshRetry: true });
