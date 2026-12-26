@@ -334,8 +334,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const featureFlags = new FeatureFlags({ file: path.join(dataRoot, 'feature-flags.json'), tokenOf: flagToken, ...(flagsEveryMs ? { everyMs: flagsEveryMs, checkMs: Math.min(15000, flagsEveryMs) } : {}),
     fetchFlags: token => token ? accountFlags(token, accountOptions) : publicFlags(accountOptions) });
   featureFlags.onChange(() => notify());
-  // Exactly true: a service that does not name this feature gets nothing, not even a first try.
-  const pulse = new Pulse({ sessionOf: () => session, tokenOf: flagToken, wanted: () => featureFlags.values().usage_counts === true, options: accountOptions, ...(pulseEveryMs ? { everyMs: pulseEveryMs, checkMs: pulseEveryMs } : {}) });
+  // A service that has not named this feature since the start gets nothing, not even a first try.
+  const pulse = new Pulse({ sessionOf: () => session, tokenOf: flagToken, wanted: () => featureFlags.confirmed('usage_counts'), options: accountOptions, ...(pulseEveryMs ? { everyMs: pulseEveryMs, checkMs: pulseEveryMs } : {}) });
   const cloud = cloudClientFactory || accountFetcher || accountApi ? { ...(cloudClientFactory ? { clientFactory: cloudClientFactory, retryMs: 50 } : {}), ...(accountFetcher ? { accountFetcher } : {}), ...(accountApi ? { accountApi } : {}) } : undefined;
   // Watched from the start, not only once a session is open: after an update the server stopped answering for 75 s while it
   // opened the session, and nothing was logged because the watch began after that.

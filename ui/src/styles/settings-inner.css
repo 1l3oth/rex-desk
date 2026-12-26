@@ -50,4 +50,4 @@
   .settings-pop .st-panel > .in-foot { bottom: calc(-24px - env(safe-area-inset-bottom)); width: calc(100% + 32px); margin: 8px -16px calc(-24px - env(safe-area-inset-bottom)); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
   .settings-pop .st-box .in-row > .btn, .settings-pop .in-codes .btn, .in-foot .btn { min-height: 44px; }
 }
-:root:lang(ko) .settings-pop :is(.in-row, .in-lead, .in-scan, .in-title) { word-break: keep-all; }
+:root:lang(ko) .settings-pop :is(.in-row, .in-lead, .in-scan, .in-title, .st-check, .st-account, .st-cloud) { word-break: keep-all; }

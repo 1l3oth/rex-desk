@@ -14,11 +14,11 @@ const rest = (ms = EVERY * 12) => new Promise(resolve => { setTimeout(resolve, m
 const signIn = app => app.store.cloud.account.save({ token: 'token-1', expiresAt: '2027-12-01T00:00:00.000Z', user: { id: 'u1', name: SECRET, email: `${SECRET}@example.com` } }, { url: `libsql://${SECRET}.example`, expiresAt: '2027-12-01T00:00:00.000Z' });
 
 // The real app with a pretend account service. who.answer is what the service says to the counts, who.flags the features it names.
-async function desk(t, { dir = temporary('pulse'), every = EVERY, answer = () => ({ ok: true }), flags = { usage_counts: true } } = {}) {
-  const who = { dir, answer, flags, told: [], asked: 0 };
+async function desk(t, { dir = temporary('pulse'), every = EVERY, answer = () => ({ ok: true }), flags = { usage_counts: true }, slow = null } = {}) {
+  const who = { dir, answer, flags, told: [], asked: 0, slow };
   const accountFetcher = async (url, options = {}) => {
     const reply = (status, data) => ({ status, ok: status < 400, json: async () => data });
-    if (!String(url).endsWith('/v1/pulse')) { if (String(url).endsWith('/flags')) who.asked += 1; return reply(200, { flags: who.flags, plan: null }); }
+    if (!String(url).endsWith('/v1/pulse')) { if (String(url).endsWith('/flags')) { who.asked += 1; await who.slow; } return reply(200, { flags: who.flags, plan: null }); }
     who.told.push({ url: String(url), method: options.method, headers: options.headers, text: options.body, body: JSON.parse(options.body) });
     const said = await who.answer(); return said.status ? reply(said.status, said.data ?? {}) : reply(200, said);
   };
@@ -85,6 +85,14 @@ test('usage counts: nothing is sent before the service says it wants them, and n
   who.flags = { usage_counts: true }; await until(() => who.told.length > 1, 'counts once it wants them');
   who.flags = {}; await heard(); const before = who.told.length; await rest(); assert.equal(who.told.length, before);
   await who.close(); const again = await desk(t, { dir: who.dir, flags: {} }); await rest(); assert.deepEqual(again.told, [], 'after a restart too');
+});
+
+test('usage counts: what the service said before the app was closed does not count, only what it says now', async t => {
+  const who = await desk(t); signIn(who.app); await until(() => who.told.length > 1, 'counts while it wants them'); await who.close();
+  let say; const later = await desk(t, { dir: who.dir, flags: { usage_counts: false }, slow: new Promise(resolve => { say = resolve; }) }); await until(() => later.asked, 'the first question'); await rest();
+  assert.equal((await later.api('/api/state')).flags.usage_counts, true, 'the file still says yes'); assert.deepEqual(later.told, [], 'before the answer');
+  say(); await until(() => later.asked > 2, 'the answer'); await rest(); assert.deepEqual(later.told, [], 'and it is a no');
+  later.flags = { usage_counts: true }; await until(() => later.told.length, 'counts once it says yes');
 });
 
 test('usage counts: without an account nothing is sent, and signing in tells them at once', async t => {
