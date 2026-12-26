@@ -54,8 +54,8 @@ const GUARDS = [
 const FREEZE = [...[...Object.keys(TABLES), 'rex_files'].flatMap(table => ['INSERT', 'UPDATE', 'DELETE'].map(when => [table, when])), ['rex_presence', 'INSERT'], ['rex_presence', 'UPDATE'], ['rex_workspaces', 'INSERT']]
   .map(([table, when]) => { const name = `${table}_frozen_${when.toLowerCase()}`; return { name, sql: `CREATE TRIGGER IF NOT EXISTS ${name} BEFORE ${when} ON ${table} ${refuse}` }; });
 
-// Ends its batch as a whole, with an error, when the row of the desk does not say this any more.
-const only = (where, args) => ({ sql: `SELECT abs(-9223372036854775807-(NOT EXISTS (SELECT 1 FROM rex_workspaces WHERE ${where})))`, args });
+// Ends its batch as a whole, with an error, when the row of the desk does not say this any more. Else its answer is 1: the cloud's own client refuses a number as big as this one.
+const only = (where, args) => ({ sql: `SELECT abs(-9223372036854775807-(NOT EXISTS (SELECT 1 FROM rex_workspaces WHERE ${where})))>0`, args });
 const MISSING = /no such (column|table)/i, GONE = /HTTP status 40[14]\b/;
 const isLost = error => /integer overflow/i.test(String(error?.message || error));
 class Lost extends Error {} // The try is not in the hands of this computer any more.
