@@ -375,7 +375,9 @@ test('cloud backup that was stopped stays stopped, also after a restart, a new s
     await still('signing in with the desk of the copy'); assert.equal(app.store.cloud.account.saved.url || '', '');
 
     assert.equal((await post('/api/billing/checkout', { offer: 'month' })).status, 200);
-    await until(() => app.store.db.prepare("SELECT 1 FROM events WHERE kind='billing-paid'").get(), 'the payment was seen'); await still('a payment');
+    const paid = () => app.store.db.prepare("SELECT 1 FROM events WHERE kind='billing-paid'").get(); // looked for every 5 s
+    for (let tries = 0; !paid() && tries < 200; tries++) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok(paid(), 'the payment was seen'); await still('a payment');
 
     const { url } = (await post('/api/database/account-start')).body; if (url) await service.browser(url);
     const on = await post('/api/database/account-finish'); assert.equal(on.status, 200); assert.equal(on.body.state, 'connected'); assert.equal(existsSync(app.store.cloud.stopFile), false);
