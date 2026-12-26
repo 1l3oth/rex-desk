@@ -4058,7 +4058,7 @@
  "There is something in your cloud copy that this version does not know. Update Rex Desk, then try again.": "មានអ្វីមួយក្នុងច្បាប់ចម្លងលើពពកដែលកំណែនេះមិនស្គាល់។ ធ្វើបច្ចុប្បន្នភាព Rex Desk រួចព្យាយាមម្ដងទៀត។",
  "Do you have your key?": "តើអ្នកមានសោហើយឬនៅ?",
  "Look at your paper or file and type its last 4 letters and numbers.": "មើលក្រដាស ឬឯកសាររបស់អ្នក ហើយវាយអក្សរ និងលេខ 4 តួចុងក្រោយរបស់វា។",
- "Lock my copy": "ចាក់សោច្បាប់ចម្លងខ្ញុំ",
+ "Lock my copy": "ចាក់សោឥឡូវ",
  "That key was on the screen for too long. Here is a new one. Throw the first one away.": "សោនោះនៅលើអេក្រង់យូរពេក។ នេះជាសោថ្មី។ បោះសោទីមួយចោល។",
  "Your computers changed meanwhile. Look at them once more. Throw the key you saved away: it does not work.": "កុំព្យូទ័ររបស់អ្នកបានផ្លាស់ប្ដូរក្នុងពេលនេះ។ មើលពួកវាម្ដងទៀត។ បោះសោដែលអ្នករក្សាទុកចោល៖ វាមិនប្រើបានទេ។",
  "Your cloud copy is locked already. Throw the key you just saved away.": "ច្បាប់ចម្លងលើពពករបស់អ្នកបានចាក់សោរួចហើយ។ បោះសោដែលអ្នកទើបរក្សាទុកចោល។",
@@ -4156,5 +4156,7 @@
  "Stopped on {0}, {1}.": "បានឈប់នៅលើ {0} {1}។",
  "Stopped on this computer, {0}, because your plan ended.": "បានឈប់នៅលើកុំព្យូទ័រនេះ {0} ព្រោះគម្រោងរបស់អ្នកបានផុតកំណត់។",
  "Stopped on {0}, {1}, because your plan ended.": "បានឈប់នៅលើ {0} {1} ព្រោះគម្រោងរបស់អ្នកបានផុតកំណត់។",
- "Not you? Sign that computer out.": "មិនមែនអ្នកទេ? ឱ្យកុំព្យូទ័រនោះចាកចេញ។"
+ "Not you? {0}Sign that computer out{1}.": "មិនមែនអ្នកទេ? {0}ឱ្យកុំព្យូទ័រនោះចាកចេញ{1}។",
+ "Locking paused at {0}%": "ការចាក់សោបានផ្អាកនៅ {0}%",
+ "Locking paused": "ការចាក់សោបានផ្អាក"
 }

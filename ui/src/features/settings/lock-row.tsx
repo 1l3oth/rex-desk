@@ -3,6 +3,7 @@ import { proven } from '../../components/prove';
 import { t } from '../../lib/i18n';
 import { dayOf, lock, lockNo, momentOf, nameOf, refusedText, type Done, type LockState, type Locking, type Stopped } from '../../lib/lock';
 import { extra, put, refresh, toast, useSt } from './ctx';
+import { LINK, Linked } from './lock-bits';
 import { question, withPassword } from './lock-boxes';
 import '../../styles/lock.css';
 
@@ -15,11 +16,11 @@ function Shown({ title, say, small, acts, children }: { title: ReactNode; say?: 
 }
 
 /** Who took the last try back, and the way to sign that one out when it was a stranger. When the plan had ended the app did it by itself. */
-function StoppedBy({ by, from }: { by?: Stopped; from?: string }) {
+function StoppedBy({ by, from, busy, signOut }: { by?: Stopped; from?: string; busy: boolean; signOut: () => void }) {
   if (!by) return null;
   const at = momentOf(by.at), name = (by.mine && from) || nameOf(by.name), here = by.mine && from === undefined;
   if (by.ended) return <span className="lk-say">{here ? t`Stopped on this computer, ${at}, because your plan ended.` : t`Stopped on ${name}, ${at}, because your plan ended.`}</span>;
-  return <span className="lk-say">{here ? t`Stopped on this computer, ${at}.` : t`Stopped on ${name}, ${at}.`}{by.id ? ` ${t('Not you? Sign that computer out.')}` : ''}</span>;
+  return <span className="lk-say">{here ? t`Stopped on this computer, ${at}.` : t`Stopped on ${name}, ${at}.`}{by.id && from === undefined ? <>{' '}<Linked text={t`Not you? ${LINK}Sign that computer out${LINK}.`} to={{ name: 'end', busy, onClick: signOut }} /></> : null}</span>;
 }
 
 /** Stops a lock that is not finished, after the question. */
@@ -50,15 +51,14 @@ export function LockRow({ database }: { database: { configured?: boolean; lock?:
   const side = (row: ReactNode, acts: ReactNode) => <div className="st-account lk-row" data-feature="lock-row">{row}{from === undefined ? acts : null}</div>;
   const stop = now ? button('undo', t('Stop and undo'), () => stopLock(now)) : null;
 
-  const by = state?.stopped, stopped = <StoppedBy by={by} from={from} />;
-  const signOut = by?.id && !by.ended ? button('end', t('Sign out'), async () => { await lock('end', { id: by.id }); toast(t`${nameOf(by.name)} is signed out.`); }) : null;
+  const by = state?.stopped, stopped = <StoppedBy by={by} from={from} busy={Boolean(busy)} signOut={act('end', async () => { await lock('end', { id: by!.id }); toast(t`${nameOf(by!.name)} is signed out.`); })} />;
 
   if (now?.is === 'locking') return <Shown title={now.again ? t('Making a new cloud copy') : t('Locking your cloud copy')} small={from !== undefined ? now.again ? t`${from || t('Your computer')} is at it. Go on working, here too.` : t`${from || t('Your computer')} is at ${now.percent || 0}%. Go on working, here too.`
     : now.again ? t('Go on working. If this computer goes off, it carries on when Rex Desk is open again.') : t`${now.percent || 0}%. Go on working. If this computer goes off, it carries on when Rex Desk is open again.`}><Meter percent={now.again ? undefined : now.percent || 0} /></Shown>;
   if (now?.is === 'stopped') {
     const full = now.why === 'full', later = now.why === 'wait', away = !full && !later && !online && from === undefined;
     const reason = full ? t('Your cloud space is full. Nothing is lost, and nothing goes up unlocked.') : later ? `${t`There were too many tries. It goes on by itself ${momentOf(now.until || Date.now())}.`} ${t('Nothing is lost, and nothing goes up unlocked.')}` : `${away ? t('This computer is offline.') : t('The cloud does not answer.')} ${t('Nothing is lost, and nothing goes up unlocked. It goes on by itself.')}`;
-    return side(<span><b>{now.again ? t('The new cloud copy is not finished') : now.percent ? t`Locking stopped at ${now.percent}%` : t('Locking stopped')}</b>{now.again ? null : <Meter percent={now.percent || 0} />}<small role="status">{reason}</small></span>,
+    return side(<span><b>{now.again ? t('The new cloud copy is not finished') : later ? now.percent ? t`Locking paused at ${now.percent}%` : t('Locking paused') : now.percent ? t`Locking stopped at ${now.percent}%` : t('Locking stopped')}</b>{now.again ? null : <Meter percent={now.percent || 0} />}<small role="status">{reason}</small></span>,
       away ? null : <>{full ? button('space', t('Get more space'), async () => go('plan')) : later ? null : button('turn', t('Try now'), () => lock('turn'))}{stop}</>);
   }
   if (now?.is === 'other' || (now?.is === 'faster' && from !== undefined)) return side(<span><b>{t`${nameOf(now.by)} is locking your cloud copy`}</b><small role="status">{now.long ? `${t`This takes longer than usual. Keep ${nameOf(now.by)} on and online.`} ` : ''}{t('Your changes wait here until it is done.')}</small></span>, now.long ? stop : null);
@@ -70,9 +70,9 @@ export function LockRow({ database }: { database: { configured?: boolean; lock?:
       acts={<>{asked ? null : button('knock', t('Let this computer in'), async () => { const { at } = await lock<{ at?: string }>('knock'); if (at) location.hash = `#${at}`; else setAsked(true); }, true)}{button('again', t('Make a new cloud copy'), newCopy)}</>} />;
   }
   if (state?.on) return side(<span><b>{t('Your cloud copy is locked')}</b><small><span className="lk-good">{t('On')}</span>{' '}{state.since ? t`since ${dayOf(state.since)}.` : ''}{' '}{from === undefined ? t('Only your own computers can open it.') : t('What you do on the phone still passes through our server. Manage it on your computer.')}</small>{stopped}</span>,
-    <>{signOut}<button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Manage')}</button></>);
+    <button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Manage')}</button>);
   if (!database.configured) return <Shown title={t('Lock your cloud copy')} small={t('Comes with cloud backup.')} />;
   if (!state?.offered) return null;
   return side(<span><b>{t('Lock your cloud copy')}</b><small>{from === undefined ? t('Off. Your files, saved passwords and AI keys are locked already. Your chats, tasks and notes are not.') : t('Off. Set it up on your computer: the key is never shown on a phone.')}</small>{stopped}</span>,
-    <>{signOut}<button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Set up')}</button></>);
+    <button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Set up')}</button>);
 }

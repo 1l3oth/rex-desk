@@ -13,9 +13,9 @@ export const MachineRow = ({ name, text, children }: { name: string; text: React
 
 /** Stands around the words of a sentence that are a link: t`Sign it out in ${LINK}Devices${LINK} first.` */
 export const LINK = '\u0000';
-export function Linked({ text, to }: { text: string; to: { section?: string; onClick?: () => void } }) {
+export function Linked({ text, to }: { text: string; to: { section?: string; name?: string; busy?: boolean; onClick?: () => void } }) {
   const [before, link, after] = text.split(LINK);
-  return <>{before}<button type="button" className="linkish lk-link" data-st-go={to.section} onClick={to.onClick}>{link}</button>{after}</>;
+  return <>{before}<button type="button" className="linkish lk-link" data-st-go={to.section} data-do={to.name} aria-disabled={to.busy || undefined} onClick={to.onClick}>{link}</button>{after}</>;
 }
 /** A sentence in which our address can be pressed. */
 export function WithMail({ text }: { text: string }) {

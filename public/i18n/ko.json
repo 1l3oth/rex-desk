@@ -4156,5 +4156,7 @@
  "Stopped on {0}, {1}.": "{0}에서 중지했어요. {1}.",
  "Stopped on this computer, {0}, because your plan ended.": "요금제가 끝나서 이 컴퓨터에서 중지했어요. {0}.",
  "Stopped on {0}, {1}, because your plan ended.": "요금제가 끝나서 {0}에서 중지했어요. {1}.",
- "Not you? Sign that computer out.": "본인이 아닌가요? 그 컴퓨터를 로그아웃하세요."
+ "Not you? {0}Sign that computer out{1}.": "본인이 아닌가요? {0}그 컴퓨터를 로그아웃하세요{1}.",
+ "Locking paused at {0}%": "{0}%에서 잠그기가 잠시 멈췄어요",
+ "Locking paused": "잠그기가 잠시 멈췄어요"
 }
