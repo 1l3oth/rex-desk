@@ -468,9 +468,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   // Signing in must not make a cloud database by itself: ask only when the account already has one.
   async function foundAccount(signedIn) {
-    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status !== 401 && error.status !== 403) throw strange(); return null; }) : null;
+    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status !== 401) throw strange(); return null; }) : null;
     if (me && !me.user) throw strange();
-    const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
+    // The service gives one key every few seconds: asked too soon is no wrong try of the person.
+    const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions).catch(error => { throw error.status === 429 ? unreached('SLOW_DOWN') : error; }) : null;
     return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
   const accountView = ({ session: { user }, workspace } = accountFound) => ({ email: user?.email || '', name: user?.name || '', image: user?.image || '', workspace });
@@ -636,7 +637,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (!input.keepHalf || (brought && accountDoor.whole?.token === brought)) await accountDoor.leave();
       return json(response, 200, { ok: true });
     }
-    if (url.pathname === '/api/auth/cloud' && input.account) { if (!accountFound?.database) throw new Error('Sign in with Rex Desk first.'); input.url = accountFound.database.url; input.authToken = accountFound.database.authToken; }
+    if (url.pathname === '/api/auth/cloud' && input.account) { if (!mine?.database) throw new Error('Sign in with Rex Desk first.'); input.url = mine.database.url; input.authToken = mine.database.authToken; }
     if (url.pathname === '/api/auth/cloud' && !input.account) ownDatabaseOnly();
     if (url.pathname === '/api/auth/cloud' && input.turso) { if (!tursoFound) throw new Error('Sign in with Turso first.'); input.url = tursoFound.url; input.authToken = tursoFound.authToken; }
     if (url.pathname === '/api/auth/cloud') {
@@ -646,10 +647,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       catch (error) { return await slow(error).catch(refused); }
       await activate(opened);
       // Kept before connecting, so the restore knows the files are in the account's private folder.
-      if (input.account && !session.store.cloud.enabled) session.store.cloud.account.save(accountFound.session, accountFound.database);
+      if (input.account && !session.store.cloud.enabled) session.store.cloud.account.save(mine.session, mine.database);
       if (!session.store.cloud.enabled) { await session.store.cloud.connect({ url: input.url, authToken: input.authToken }); session.cloud = { pulled: !session.store.fresh, restored: true }; }
       if (input.turso) tursoFound = null;
-      if (input.account) { session.store.cloud.account.save(accountFound.session, accountFound.database); if (!requireAccount) accountFound = null; }
+      if (input.account) { session.store.cloud.account.save(mine.session, mine.database); if (!requireAccount) accountFound = null; }
       linked();
       return respond();
     }
