@@ -86,6 +86,24 @@ test('somebody else is signed in when a desk whose copy moved before starts agai
   await at.page('/api/database/account-signout', { method: 'POST' }); await settings(at); await goesOn(at); assert.equal(status(at).url, url);
 });
 
+// Somebody else signs in here while the desk is on its way to the new place of its copy. seen: what his sign-in holds right after the move.
+function swapped(cloud) {
+  const { account } = cloud, moveTo = cloud.moveTo.bind(cloud), swap = () => { if (account.saved.token !== 'token-of-tom') account.save({ token: 'token-of-tom', expiresAt: account.saved.expiresAt, user: { id: 'tom', email: 'tom@example.com', name: 'Tom' } }, {}); }, noted = { swap, before: () => {} };
+  cloud.moveTo = async (...given) => { noted.before(); await moveTo(...given); noted.seen = { who: account.saved?.user.email, url: account.saved?.url || '', foreign: cloud.switcher.foreign }; }; return noted;
+}
+const HIS = { who: 'tom@example.com', url: '', foreign: true };
+
+test('somebody else signs in at the moment the desk moves to its new copy: he does not get its address', async t => {
+  const at = await laptop(t, { locked: true }), before = at.account.row.url; await ended(at); assert.equal((await at.home.switcher.startAgain()).ok, true); await until(() => !at.home.switcher.job, 'Home PC is done'); assert.notEqual(at.account.row.url, before);
+  const noted = swapped(cloudOf(at)); noted.before = noted.swap; await settings(at); await until(() => noted.seen, 'it has moved'); assert.deepEqual(noted.seen, HIS);
+});
+
+test('somebody else signs in while the account answers this computer that its new copy counts: he does not get its address', async t => {
+  const at = await laptop(t, { locked: true }), cloud = cloudOf(at), { account } = cloud, noted = swapped(cloud), lockDone = account.lockDone.bind(account), url = at.account.row.url;
+  account.lockDone = async given => { const place = await lockDone(given); noted.swap(); return place; };
+  assert.equal((await cloud.switcher.startAgain()).ok, true); await until(() => noted.seen, 'it has moved'); assert.notEqual(at.account.row.url, url); assert.deepEqual(noted.seen, HIS);
+});
+
 for (const forgot of [false, true]) test(`somebody else signs in at the open desk${forgot ? ' that forgot whose copy it has with an older version' : ''}: nothing of the two accounts is mixed`, async t => {
   const at = await laptop(t), url = at.account.row.url, theirs = 'libsql://copy-of-tom.example.invalid', asked = [], place = { url: theirs, locked: true, no: 1, print: 'print-of-tom', recovery: [], goneBy: '', locking: null };
   at.strangers.set('tom@example.com', (route, answer) => { asked.push(route); return answer(/sync\/database/.test(route) ? { ...place, authToken: 'key-of-tom' } : /sync\/place/.test(route) ? place : { on: false, devices: [{ id: 'd1', desk: 'x', node: 'his-pc', key: 'his-key', proof: 'not-of-this-desk' }], files: [] }); });

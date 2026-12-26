@@ -143,6 +143,16 @@ test('the same with the recovery key, also when the cloud goes away in between',
   at.close(); await assert.rejects(calls.run('look'), { code: 'signed_out' });
 });
 
+test('the sign-in that came in with the key is noted with the place of the copy, and nobody else who signs in meanwhile', async t => {
+  for (const swap of [false, true]) {
+    const at = await shutOut(t), { office, calls } = at, { cloud } = office, { account } = cloud; let left = swap;
+    account.was = null; account.saved = null; account.save({ token: 'hers', user: { id: 'lina', email: office.store.auth?.name } }, {}); assert.equal(account.saved.url, undefined);
+    office.who.hook = (when, [sql]) => { if (left && /FROM rex_records/.test(sql?.sql || sql)) { left = false; account.save({ token: 'his', user: { id: 'tom', email: 'tom@example.com' } }, {}); void office.switcher.turn(); } };
+    assert.equal((await calls.run('key', { key: at.key })).step, 'done'); assert.equal(left, false); assert.equal(cloud.connection.url, at.account.row.url);
+    assert.deepEqual([account.saved.token, account.saved.url], swap ? ['his', undefined] : ['hers', at.account.row.url]);
+  }
+});
+
 test('back to the desk without the key: nothing changed, and the line is gone', async t => {
   const at = await shutOut(t), { calls, office } = at; await calls.knock(); await calls.run('look'); const { join } = calls; assert.deepEqual(await calls.run('leave'), { step: 'done' }); await join.looking; await until(() => !at.account.copy.prepare('SELECT 1 FROM rex_join').get(), 'its line is gone'); assert.equal(calls.knocked, false); assert.equal(office.cloud.keyless, true);
 });

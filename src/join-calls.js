@@ -24,17 +24,17 @@ export class JoinCalls {
     const { comer } = this; if (this.who !== (comer?.id || '')) this.drop();
     if (!comer) { this.knocked = false; if (this.sessionOf()) return { step: 'done' }; throw no('signed_out', 'Your sign-in ended. Sign in again.', 401); }
     if (name === 'leave') { this.drop(); this.knocked = false; return { step: 'done' }; }
-    this.who = comer.id; const join = this.join ||= comer.make();
+    this.who = comer.id; const join = this.join ||= comer.make(), token = comer.cloud?.account.saved?.token;
     let state; try { state = await { look: () => join.look(), again: () => join.again(), same: () => join.same(input.yes === true), key: () => join.withKey(String(input.key ?? '').slice(0, 400)) }[name](); }
     // What the cloud database says goes no further than here.
     catch (error) { throw error.code && error.status ? error : no('unreached', AWAY, 503); }
     if (this.join !== join) return { step: 'done' };
-    return { ...(comer.cloud && join.got ? await this.moveIn(comer.cloud, join) : state), ...(comer.cloud ? { desk: true } : {}) };
+    return { ...(comer.cloud && join.got ? await this.moveIn(comer.cloud, join, token) : state), ...(comer.cloud ? { desk: true } : {}) };
   }
   // It keeps its desk and what waits in its line, and takes only the key of the copy.
-  async moveIn(cloud, join) {
+  async moveIn(cloud, join, token) {
     const { url, authToken, no: number, expiresAt, copyKey, recovery } = join.got, { switcher } = cloud; switcher.say(null);
-    let there; try { there = await switcher.moveIn({ url, authToken, no: number, expiresAt }, copyKey, { recovery }); } catch { switcher.say({ is: 'closed' }); throw no('unreached', AWAY, 503); }
+    let there; try { there = await switcher.moveIn({ url, authToken, no: number, expiresAt }, copyKey, { recovery, token }); } catch { switcher.say({ is: 'closed' }); throw no('unreached', AWAY, 503); }
     this.drop(); if (there) { this.knocked = false; return { step: 'done' }; } switcher.say({ is: 'closed' }); return { step: 'ask', number: '', others: [], said: 'broken' };
   }
   // "Let this computer in" in Settings: the pages of the door, over the desk that is open.

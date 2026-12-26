@@ -173,11 +173,12 @@ export class TursoSync {
   }
   keepKey(authToken, url = this.connection.url) { this.connection = { ...this.connection, url, authToken }; writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 }); }
   // Goes over to a locked copy this computer has the key of. Nothing is sent up as a whole for that, except into one that was made anew.
-  async moveTo({ url, authToken, no, expiresAt }, copyKey, { recovery = null, seed = true } = {}) {
+  // token: the sign-in that asked where the copy is. Only that one is noted with the new place, not somebody who signed in meanwhile.
+  async moveTo({ url, authToken, no, expiresAt }, copyKey, { recovery = null, seed = true, token = '' } = {}) {
     this.ready = false; await this.opening?.catch(() => {}); await this.flushing; this.ready = false; if (this.closed) return;
     const from = this.connection.url, before = this.placeHere(), known = Number(before?.no || 0), place = { url, authToken, expiresAt, from, no, key: copyKey.toString('base64url'), recovery, resend: Boolean(before?.resend) || (seed && no > 1 && no > known) };
     this.store.transaction(() => { this.notePlace(place); if (from !== url) this.queue.move(from, url); });
-    this.putPlace(place, this.account.saved?.url || from); this.pulled = null; this.unopened = null; this.ahead = null; this.sealer = null; this.halted = false; this.proven = false; this.tookLocked = false; this.beingLocked = null; this.away = false;
+    const { saved } = this.account; this.putPlace(place, saved?.url || (token && saved?.token === token ? from : '')); this.pulled = null; this.unopened = null; this.ahead = null; this.sealer = null; this.halted = false; this.proven = false; this.tookLocked = false; this.beingLocked = null; this.away = false;
   }
   // The copy was made anew from another computer: the whole desk goes there once more, entries and removals. The newest of each stays, so nothing old comes back. It stops in between: all of it again at the next start.
   async sendAgain() {
