@@ -9,7 +9,7 @@ import { roomFor } from '../public/door/door.js';
 
 const file = path => fileURLToPath(new URL(`../public${path}`, import.meta.url)), TYPES = { js: 'text/javascript', css: 'text/css', webp: 'image/webp' };
 const PAGE = `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/door/door.css"><style>
-body{margin:0;font:16px/1.5 sans-serif}main{position:relative;z-index:1;min-height:100vh}main[data-look=beside]{display:grid;align-content:center}main[data-look=beside] .door-words{width:384px;margin-left:var(--left);zoom:var(--zoom)}main[data-look=above] .door-words{width:min(440px,100% - 40px);margin:var(--top) auto 0}input,button{display:block;width:100%;height:54px;margin-top:12px}h1{margin:0;font-size:29px}p{margin:8px 0 0}</style>
+body{margin:0;font:16px/1.5 sans-serif}main{position:relative;z-index:1;min-height:100vh}main[data-look=beside]{display:grid;align-content:center}main[data-look=beside] .door-words{width:384px;margin-left:var(--left);zoom:var(--zoom)}main[data-look=above]{display:flex;flex-direction:column}main[data-look=above] .under{margin-top:auto}main[data-look=above] .door-words{width:min(440px,100% - 40px);margin:var(--top) auto 0}input,button{display:block;width:100%;height:54px;margin-top:12px}h1{margin:0;font-size:29px}p{margin:8px 0 0}</style>
 <div class="door-room"></div><main><div class="door-words"><h1>Enter the code we sent</h1><p>It went to lina@example.com and works for 10 minutes.</p><form><input name="code" aria-label="Code"><button>Continue</button></form><p>Send a new code</p><p>Change email</p></div><div class="under">English</div></main>
 <script type="module">import { keepFit, mountDoor } from '/door/door.js';
 window.door = mountDoor(document.querySelector('.door-room'), { base: '/door/v1/' }); window.page = keepFit(door, { wall: document.querySelector('main'), words: document.querySelector('.door-words'), under: document.querySelector('.under') }); void door.to(0, 0); window.started = true;</script>`;
@@ -42,6 +42,11 @@ test('the words stand beside the door in a wide window and under it in a narrow 
   }
 });
 
+test('when the words miss the window by a few points, the strip of wall over the door goes, not the end of the page', () => {
+  const at = under => roomFor({ width: 390, height: 664, form: 480, under }), fits = at(50), tight = at(70), long = at(90);
+  assert.equal(fits.y, 0); assert.equal(tight.top + 480 + 70, 664, 'nothing to scroll'); assert.ok(tight.y < 0 && tight.y >= -70 * tight.scale, `the picture goes up by ${-tight.y}`);
+  assert.ok(tight.y + 378 * tight.scale <= tight.top, 'the door ends above the words'); assert.equal(long.y, 0, 'a really long page scrolls, with the whole door');
+});
 test('while a phone\'s keyboard is open the door slides up only as far as the field needs it', () => {
   for (const [width, height, form] of [[390, 364, 230], [390, 364, 330], [375, 300, 270], [375, 300, 420]]) {
     const at = roomFor({ width, height, form, typing: true }), without = roomFor({ width, height, form });
@@ -101,4 +106,14 @@ test('a page that was scrolled when the keyboard opens shows the title and the d
   const at = await open({ width: 390, height: 664, before }); await at.page.evaluate(() => { const more = document.createElement('div'); more.style.height = '500px'; document.querySelector('.under').append(more); }); await at.page.locator('input').focus();
   assert.equal(await at.page.evaluate(() => { scrollTo(0, 260); return scrollY; }), 260); await at.page.evaluate(() => window.keyboard(364));
   const [top, bottom, y] = await at.page.evaluate(() => [document.querySelector('h1').getBoundingClientRect().top, document.querySelector('button').getBoundingClientRect().bottom, scrollY]); assert.equal(y, 0); assert.ok(top > 60 && bottom <= 364, `title at ${top}, button to ${bottom}`); await at.end();
+});
+
+test('from one question to the next the title stays where it is, and a screen without a field gets the bigger door', async t => {
+  const open = await bench(t), { page, end } = await open({ width: 390, height: 664 });
+  const top = () => page.evaluate(() => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(() => done([Math.round(document.querySelector('h1').getBoundingClientRect().top), document.documentElement.scrollHeight]))); }));
+  await page.evaluate(async () => { const { keepFit } = await import('/door/door.js'); window.page.stop(); window.page = keepFit(window.door, { wall: document.querySelector('main'), words: document.querySelector('.door-words'), under: document.querySelector('.under'), steady: 380 }); });
+  const [first] = await top(); await page.evaluate(() => { document.querySelector('form').insertAdjacentHTML('afterend', '<p id="bad">That code is not right. 4 tries left.</p>'); }); assert.equal((await top())[0], first, 'a mistake on the screen');
+  await page.evaluate(() => { document.querySelector('h1').textContent = 'Code'; document.querySelector('p').remove(); }); assert.equal((await top())[0], first, 'a shorter question');
+  await page.evaluate(() => { document.querySelector('#bad').innerHTML = 'long '.repeat(180); }); const [long] = await top(); assert.ok(long < first, 'a long one gets more room');
+  await page.evaluate(() => { document.querySelector('#bad').remove(); document.querySelector('form').remove(); }); const [short, high] = await top(); assert.ok(short > first, 'nothing to fill in'); assert.equal(high, 664); await end();
 });

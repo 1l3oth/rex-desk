@@ -136,7 +136,7 @@ test('a sign-in the server called whole is kept until the desk is open: a restar
   } finally { await here.app.close(); }
 });
 
-test('two looks at once get the same yes, and "Not you?" while the account is looked up leaves nobody signed in', async () => {
+test('two looks at once get the same yes, and "Use another account" while the account is looked up leaves nobody signed in', async () => {
   const server = fakeDoor(), real = server.fetcher; let gate = null; server.fetcher = async (url, options) => { if (gate && String(url).endsWith('/v1/me')) await gate; return real(url, options); };
   const { app, page, door } = await desk(server); server.person(LINA, { step: true, computer: true });
   const held = () => { let open; gate = new Promise(resolve => { open = resolve; }); return () => { gate = null; open(); }; }, asked = async count => { for (let i = 0; i < 500 && server.seen.filter(call => call.route === 'GET /signin/state').length < count; i++) await new Promise(resolve => setTimeout(resolve, 10)); };
@@ -217,7 +217,7 @@ test('the line drops right after the browser sign-in: "Try again" goes on with i
   } finally { await app.close(); }
 });
 
-test('"Not you?" while an older sign-in is still being given back signs nobody in', async () => {
+test('"Use another account" while an older sign-in is still being given back signs nobody in', async () => {
   const server = fakeDoor(); server.person(LINA); server.person('sok@example.com', { name: 'Sok' }); let slow = false; between(server, async url => { if (slow && url.endsWith('/sign-out')) await nap(400); });
   const { app, page, door } = await desk(server);
   try {

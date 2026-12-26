@@ -22,6 +22,7 @@ const audit = lang => {
   const field = document.querySelector('#signin input:not([type=hidden],[type=checkbox])'); if (field && !document.activeElement?.closest('form, .signin-code')) out.push('the field has no focus');
   if (document.activeElement?.matches('h1') && getComputedStyle(document.activeElement).outlineStyle !== 'none') out.push('a box around the title');
   if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the window');
+  for (const node of all('#signin p')) for (const quote of node.textContent.match(/[“«][^”»]{1,20}[”»]/g) || []) if (![...node.querySelectorAll('*')].some(part => part.textContent.includes(quote) && getComputedStyle(part).whiteSpace === 'nowrap')) out.push(`can break inside ${quote}`);
   const plate = document.querySelector('.door-plate'), door = plate.getBoundingClientRect(); if (plate.dataset.look === 'above' && door.top + 375 * (door.width / 1240) > document.querySelector('#signin h1').getBoundingClientRect().top + 1) out.push('the door stands behind the title');
   if (document.documentElement.scrollHeight > Math.max(innerHeight, scrollY + document.querySelector('#signin .signin-lang').getBoundingClientRect().bottom) + 1) out.push('empty space under the page');
   return out;
@@ -142,7 +143,7 @@ test('a forgotten password: an empty desk beside the old one, and each keeps its
   await at.type('a brand new one', 'Tab'); await at.type('a brand new one'); await at.inside(LINA); assert.notEqual(app.accounts.byEmail(LINA).id, old); assert.equal(app.accounts.workspaces.length, 2);
 });
 
-test('two people on one computer: the last one is asked, "Not you?" lists both, and someone else starts from the beginning', async t => {
+test('two people on one computer: the last one is asked, "Use another account" lists both, and someone else starts from the beginning', async t => {
   const { visit, door, desk } = await bench(t); door.person(LINA); door.person(TOM, { name: 'Tom' }); await desk(TOM); await desk(LINA);
   const at = await visit(); await at.title('Welcome back, Lina'); await at.press('not-you'); await at.title('Who is it?'); await at.press(`desk-${TOM}`); await at.title('Welcome back, Tom');
   await at.press('not-you'); await at.press('stranger'); await at.title('Sign in to Rex Desk'); await at.type(TOM); await at.title('Welcome back, Tom'); await at.type(OWN); await at.inside(TOM);
