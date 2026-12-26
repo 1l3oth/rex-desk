@@ -525,7 +525,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let joiningFor = null;
   const joinAccount = () => {
     const opened = session, store = opened?.store, signedIn = opened?.account || store?.cloud?.account?.saved;
-    if (!requireAccount || !store || store.cloud.enabled || !signedIn?.token || joiningFor === opened) return;
+    if (!requireAccount || !store || store.cloud.enabled || store.cloud.stopped || !signedIn?.token || joiningFor === opened) return;
     joiningFor = opened;
     // Written only while the same desk is still open: a sign-out or a closed workspace ends it quietly.
     const note = value => { try { if (session === opened) store.put('meta', 'account-join', value); } catch { /* the desk closed meanwhile */ } };
@@ -536,7 +536,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const found = await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: signedIn.user?.email || opened.email || '' }, cloudClientFactory).catch(error => { if (error.code === 'no_desk') return null; throw unreached('CLOUD_COPY'); });
         if (session !== opened) return;
         if ((found || database.locked) && found?.id !== store.cloud.workspace) { note({ state: 'other-desk', at: new Date().toISOString() }); return; }
-        if (store.cloud.enabled) return;
+        if (store.cloud.enabled || store.cloud.stopped) return;
         store.cloud.account.save({ token: signedIn.token, expiresAt: signedIn.expiresAt, user: signedIn.user }, database);
         await store.cloud.connect({ url: database.url, authToken: database.authToken });
         note({ state: 'joined', at: new Date().toISOString() });
@@ -572,7 +572,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let planChecking = null;
   const checkPlan = (known = null) => planChecking ||= (async () => {
     const opened = session, store = opened?.store;
-    if (!requireAccount || !store || store.cloud.enabled || billingWatch) return false;
+    if (!requireAccount || !store || store.cloud.enabled || store.cloud.stopped || billingWatch) return false;
     if (store.get('meta', 'account-join')?.state === 'other-desk') return false;
     const token = opened.account?.token || store.cloud.account?.saved?.token; if (!token) return false;
     const me = known || await accountMe(token, accountOptions).catch(() => null);
@@ -580,7 +580,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     store.event('', 'billing-paid', { plan: me.plan, granted: true }); joinAccount(); void featureFlags.refresh(); notify(); return true;
   })().finally(() => { planChecking = null; });
   // After "Start with an empty desk" in front of a locked copy the new one gets its lock before anything else.
-  const lockFirst = () => Boolean(session?.store.get('meta', 'lock-first')) && !session.store.cloud?.lock && !['no-plan', 'other-desk'].includes(session.store.get('meta', 'account-join')?.state) && featureFlags.values().copy_lock !== false;
+  const lockFirst = () => Boolean(session?.store.get('meta', 'lock-first')) && !session.store.cloud?.lock && !session.store.cloud?.stopped && !['no-plan', 'other-desk'].includes(session.store.get('meta', 'account-join')?.state) && featureFlags.values().copy_lock !== false;
   // A desk that is still on its way from the cloud is not open yet, whoever is signed in.
   const waiting = () => session?.store.cloud?.waiting || null, whose = () => { const { name = '', email = session.email } = accounts?.find(session.id) || {}; return { name, email }; };
   async function handleAuth(request, response, url, peerSignedIn = false) {
@@ -744,13 +744,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       catch (error) { return await slow(error).catch(refused); }
       const here = await activate(opened); if (replaced(here)) return;
       // Kept before connecting, so the restore knows the files are in the account's private folder.
-      if (input.account && !here.store.cloud.enabled) here.store.cloud.account.save(mine.session, mine.database);
-      if (!here.store.cloud.enabled) {
+      const stays = input.account && here.store.cloud.stopped;
+      if (input.account && !here.store.cloud.enabled) here.store.cloud.account.save(mine.session, stays ? {} : mine.database);
+      if (!here.store.cloud.enabled && !stays) {
         await here.store.cloud.connect({ url: input.url, authToken: input.authToken }).catch(error => { if (session?.id === here.id) throw error; }); if (replaced(here)) return;
         here.cloud = { pulled: !here.store.fresh, restored: true };
       }
       if (input.turso) tursoFound = null;
-      if (input.account) { session.store.cloud.account.save(mine.session, mine.database); if (!requireAccount) accountFound = null; }
+      if (input.account) { session.store.cloud.account.save(mine.session, stays ? {} : mine.database); if (!requireAccount) accountFound = null; }
       linked();
       return respond();
     }

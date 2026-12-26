@@ -89,6 +89,7 @@ export class TursoSync {
     this.account = new AccountLink(store, { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) });
     this.connectionFile = path.join(store.directory, CONNECTION_FILE);
     this.marker = path.join(store.directory, 'turso.migrated');
+    this.stopFile = path.join(store.directory, 'cloud.stopped');
     this.lockFile = path.join(store.directory, LOCK_FILE);
     this.pendingRestore = path.join(store.directory, RESTORE_FILE);
     this.brings = existsSync(this.pendingRestore) && !existsSync(this.marker) && readFileSync(this.pendingRestore, 'utf8') === BRING;
@@ -108,6 +109,8 @@ export class TursoSync {
     }
   }
   get enabled() { return Boolean(this.connection); }
+  // The person stopped cloud backup on this computer: nothing but their own turning it on connects it again.
+  get stopped() { return !this.enabled && existsSync(this.stopFile); }
   // The copy is locked, and this computer does not have its key.
   get keyless() { return this.enabled && this.error === KEY_LINE; }
   // While the desk is on its way: { line, why, is, by }. What somebody wrote here before it arrives would be gone then.
@@ -1031,7 +1034,7 @@ export class TursoSync {
     await safetyCopy(this.store.db, path.join(backups, `before-turso-${Date.now()}.sqlite`));
     const before = this.connection?.url || AWAY; this.connection = { url, authToken: token }; this.ready = false; this.proven = false; this.leavePlace(url); this.switcher.state = null;
     if (this.lock && before !== url) this.queue.move(before, url);
-    writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 });
+    writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 }); rmSync(this.stopFile, { force: true });
     // Written now, so it still brings its desk when there is no internet before the next start.
     if (this.store.fresh && !existsSync(this.marker) && !existsSync(this.pendingRestore)) writeFileSync(this.pendingRestore, new Date().toISOString(), { mode: 0o600 });
     // What a desk with a locked copy has to send waits in its queue already.
@@ -1093,6 +1096,7 @@ export class TursoSync {
   }
   async disconnect() {
     if (this.opening) await this.opening.catch(() => {});
+    writeFileSync(this.stopFile, new Date().toISOString(), { mode: 0o600 });
     clearTimeout(this.timer); clearInterval(this.retryTimer); clearInterval(this.spaceTimer); clearInterval(this.filesTimer); clearTimeout(this.files.soonTimer);
     this.timer = null; this.retryTimer = null; this.spaceTimer = null; this.filesTimer = null;
     const old = this.connection?.url || '', kept = Boolean(this.lock);

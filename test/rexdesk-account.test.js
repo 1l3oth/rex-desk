@@ -350,6 +350,40 @@ test('a plan the owner grants in the admin is noticed by a signed-in desk, which
   } finally { await app.close(); }
 });
 
+test('cloud backup that was stopped stays stopped, also after a restart, a new sign-in and a payment, until the person turns it on', async () => {
+  const service = fakeAccounts(), turso = fakeTurso(), root = temporary('stays-stopped'), connects = []; service.needsPlan = false;
+  const accountFetcher = async (url, options = {}) => (String(url).endsWith('/v1/billing/checkout') ? { status: 200, ok: true, json: async () => ({ url: 'https://pay.test/' }) } : service.fetcher(url, options));
+  const cloudClientFactory = connection => { connects.push(connection.authToken); return turso.clientFactory(connection); };
+  const start = () => accountApp(root, { cloudClientFactory, accountFetcher, accountApi: API, requireAccount: true });
+  let app = await start(), person = browser(app), quiet;
+  const post = (address, data = {}) => person(address, { method: 'POST', data });
+  const still = async why => { await new Promise(resolve => setTimeout(resolve, 400)); assert.equal(app.store.cloud.enabled, false, why); assert.equal(app.store.cloud.status().pending, 0, why); assert.equal(service.keys, quiet.keys, why); assert.equal(connects.length, quiet.connects, why); };
+  try {
+    await frontDoor(person, service); assert.equal((await post('/api/auth/create', { passphrase })).status, 200);
+    await until(() => app.store.get('meta', 'account-join')?.state === 'joined', 'the new desk is in the cloud');
+    assert.equal((await post('/api/database/disconnect')).status, 200); quiet = { keys: service.keys, connects: connects.length };
+    assert.equal(await app.checkPlan(), false); await still('the hourly look at the plan');
+    await post('/api/lock/password', { passphrase }); await post('/api/lock/setup'); await still('the page of the lock');
+
+    await app.close(); app = await start(); person = browser(app);
+    await frontDoor(person, service); quiet.keys = service.keys; quiet.connects = connects.length;
+    assert.equal((await post('/api/auth/login', { passphrase })).status, 200); await still('a restart and a sign-in');
+    assert.equal(await app.checkPlan(), false); await still('the hourly look after a restart');
+
+    await post('/api/auth/logout'); await frontDoor(person, service); quiet.keys = service.keys;
+    assert.equal((await post('/api/auth/cloud', { account: '1', passphrase })).status, 200); quiet.connects += 1; // the look for the desk in the copy
+    await still('signing in with the desk of the copy'); assert.equal(app.store.cloud.account.saved.url || '', '');
+
+    assert.equal((await post('/api/billing/checkout', { offer: 'month' })).status, 200);
+    await until(() => app.store.db.prepare("SELECT 1 FROM events WHERE kind='billing-paid'").get(), 'the payment was seen'); await still('a payment');
+
+    const { url } = (await post('/api/database/account-start')).body; if (url) await service.browser(url);
+    const on = await post('/api/database/account-finish'); assert.equal(on.status, 200); assert.equal(on.body.state, 'connected'); assert.equal(existsSync(app.store.cloud.stopFile), false);
+    await app.close(); app = await start(); person = browser(app);
+    await post('/api/auth/login', { email: 'person@example.com', passphrase }); assert.equal(app.store.cloud.enabled, true, 'turned on again, it stays on');
+  } finally { await app.close(); }
+});
+
 test('a picture and a 10 MB recording an agent shared on one computer open on the other, both running at once; a missing one says so plainly (L44)', async () => {
   const service = fakeAccounts(), turso = fakeTurso();
   const options = { cloudClientFactory: turso.clientFactory, accountFetcher: service.fetcher, accountApi: API };

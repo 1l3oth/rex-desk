@@ -21,7 +21,7 @@ export const APP_GUIDE = `How Rex Desk works, for helping the person (tell them 
 
 const KILL = String.raw`(?:\b(?:taskkill|stop-process|spps|kill|pkill|killall|tskill)\b|\bwmic\b[^|&;\n]*\b(?:delete|terminate)\b)`;
 const REMOVE = String.raw`(?:remove-item|\brm\b|\brmdir\b|\brd\b|\bdel\b|\berase\b|move-item|\bmv\b|\bmove\b|rename-item|\bren\b|clear-content|set-content|out-file)`;
-const DATA_FILES = new Set(['desk.sqlite', 'desk.sqlite-wal', 'desk.sqlite-shm', 'runtime.lock', 'accounts.json', 'vault.key', 'turso.connection', 'node.id', 'workspace.id', 'server.version']);
+const DATA_FILES = new Set(['desk.sqlite', 'desk.sqlite-wal', 'desk.sqlite-shm', 'runtime.lock', 'accounts.json', 'vault.key', 'turso.connection', 'cloud.stopped', 'node.id', 'workspace.id', 'server.version']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
