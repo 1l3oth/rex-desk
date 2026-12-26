@@ -15,7 +15,7 @@ function unbacked(name) {
   while ((found = COPY_END.exec(name.slice(Math.max(0, end - 7), end)))) end -= found[0].length;
   return name.slice(0, end);
 }
-const keyName = parts => parts.some(part => FOLDERS.test(part)) || /(^|\/)\.config\/gcloud\//i.test(parts.join('/')) || KEY_FILES.test(unbacked(parts.at(-1)));
+export const keyName = parts => parts.some(part => FOLDERS.test(part)) || /(^|\/)\.config\/gcloud\//i.test(parts.join('/')) || KEY_FILES.test(unbacked(parts.at(-1)));
 
 const noGit = () => Object.assign(new Error('This project has no saved Git commit yet, so there is no clean copy of it.'), { code: 'no_git' });
 

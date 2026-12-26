@@ -46,6 +46,7 @@ import { PhoneRelay, phoneOffPage } from './phone-relay.js';
 import { Outside } from './outside/connections.js';
 import { act as outsideAct, view as outsideView } from './outside/page.js';
 import { Question } from './outside/question.js';
+import { Tasks } from './outside/task.js';
 import { PhoneList } from './phone-list.js';
 import { doorPage, DOOR_FILES } from './phone-door.js';
 import { PeerFiles, RETRY_REASONS, dataKey, servableFile, openedInside } from './peer-files.js';
@@ -423,7 +424,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.net.start();
     desk.a2aRelay = new A2aRelay(desk); desk.a2aRelay.start();
     desk.question = new Question(desk);
-    desk.outside = new Outside(desk); signMarked(desk); signFixed(desk);
+    desk.outside = new Outside(desk); new Tasks(desk.outside); signMarked(desk); signFixed(desk);
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
     // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.

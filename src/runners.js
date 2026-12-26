@@ -9,6 +9,7 @@ import { carrySession } from './agents.js';
 import { guardTool } from './app-guard.js';
 import { outsideDoor } from './outside.js';
 import { insidePath, insidePattern } from './outside/text.js';
+import { keyName } from './outside/copy.js';
 import { connectedServer, gatedStep } from './outside/mark.js';
 export const tokensOf = usage => usage ? { input: usage.input_tokens || 0, output: usage.output_tokens || 0, cacheRead: usage.cache_read_input_tokens || 0, cacheWrite: usage.cache_creation_input_tokens || 0,
   cacheTtl: usage.cache_creation?.ephemeral_1h_input_tokens > 0 ? 3600 : (usage.cache_read_input_tokens || usage.cache_creation_input_tokens) ? 300 : 0 } : null;
@@ -100,6 +101,8 @@ export function withImages(prompt) {
 }
 
 const LOCKED_READS = new Set(['Read', 'Glob', 'Grep']);
+// A task another AI handed in also edits, inside its own copy of the project.
+const LOCKED_TASK = new Set([...LOCKED_READS, 'Edit', 'Write']);
 export const COST_SETTINGS = { promptSuggestionEnabled: false, idleCompaction: false, awaySummaryEnabled: false, crossSessionInbound: 'hold' };
 export const COST_ENV = { CLAUDE_CODE_GOAL_CHECKIN_MINUTES: '0', CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false', CLAUDE_CODE_ENABLE_AWAY_SUMMARY: '0', CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet', CLAUDE_CODE_SUBAGENT_EFFORT: 'medium' };
 // Searches and simple checks run on Haiku (L488): a helper's own model beats CLAUDE_CODE_SUBAGENT_MODEL, and the built-in Explore has none, so it
@@ -118,12 +121,14 @@ export function trimTestCommand(name, input = {}) {
   if (name !== 'Bash' || !TEST_COMMAND.test(command) || /[|>]|&&|;|\n/.test(command)) return null;
   return { ...input, command: `set -o pipefail; ${command} 2>&1 | tail -n 100` };
 }
-export function lockedDenial(name, input = {}, cwd = '') {
-  if (!LOCKED_READS.has(name)) return `This agent is answering an outside agent and cannot use ${name}. It can only read the files in its public folder.`;
+export function lockedDenial(name, input = {}, cwd = '', task = false) {
+  if (!(task ? LOCKED_TASK : LOCKED_READS).has(name)) return `This agent is answering an outside agent and cannot use ${name}. It can only ${task ? 'read and edit the files of its own copy' : 'read the files in its public folder'}.`;
   const given = value => value !== undefined && value !== '';
   // Grep's own pattern is words to look for, not a place.
   const patterns = [name === 'Glob' && input.pattern, name === 'Grep' && input.glob].filter(Boolean);
-  if (!cwd || [input.file_path, input.path].filter(given).some(wanted => !insidePath(cwd, wanted)) || patterns.some(pattern => !insidePattern(cwd, pattern))) return 'This agent is answering an outside agent and can only read files inside its public folder.';
+  if (!cwd || [input.file_path, input.path].filter(given).some(wanted => !insidePath(cwd, wanted)) || patterns.some(pattern => !insidePattern(cwd, pattern))) return `This agent is answering an outside agent and can only ${task ? 'work on files inside its own copy' : 'read files inside its public folder'}.`;
+  const root = task && insidePath(cwd, '.');
+  if (task && [input.file_path, input.path].filter(given).some(wanted => keyName(path.relative(root, insidePath(cwd, wanted)).split(path.sep)))) return 'Key files and Git files are not part of this copy.';
   return '';
 }
 
@@ -204,19 +209,19 @@ export class ClaudeRunner {
       permissionMode: mode, ...(mode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       ...(this.run.effort ? { effort: this.run.effort } : {}),
       // Claude Code's own question prompt would not reach the dashboard; agents ask through desk_ask.
-      disallowedTools: [...(this.run?.locked ? ['AskUserQuestion', 'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill', 'Workflow'] : ['AskUserQuestion']), ...(this.mcpOff || []).filter(name => /^[\w-]+$/.test(name)).map(name => `mcp__${name}`)],
+      disallowedTools: [...(this.run?.locked ? ['AskUserQuestion', 'Bash', 'PowerShell', ...(this.run.task ? [] : ['Edit', 'Write']), 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill', 'Workflow'] : ['AskUserQuestion']), ...(this.mcpOff || []).filter(name => /^[\w-]+$/.test(name)).map(name => `mcp__${name}`)],
       additionalDirectories: this.run?.locked ? [] : [this.artifactDirectory, this.uploadsDirectory, this.projectDirectory].filter(Boolean),
       settingSources: this.run?.locked ? [] : ['user', 'project', 'local'],
       settings: this.teamHooks && !this.run?.locked ? { ...COST_SETTINGS, hooks: this.teamHooks } : COST_SETTINGS,
-      // A locked talk has these three tools and no other is even listed. A sealed one leaves no conversation on disk.
-      ...(this.run?.locked ? { tools: [...LOCKED_READS] } : {}),
+      // A locked talk has three tools, a task two more, and no other is even listed. A sealed one leaves no conversation on disk.
+      ...(this.run?.locked ? { tools: [...(this.run.task ? LOCKED_TASK : LOCKED_READS)] } : {}),
       ...(this.run?.sealed ? { persistSession: false } : {}),
       ...(this.run?.maxSteps ? { maxTurns: this.run.maxSteps } : {}),
       ...(helpers ? { agents: helpers } : {}),
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {
         PreToolUse: [{ hooks: [this.held(async input => {
-          const reason = (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {})
+          const reason = (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd, this.run.task) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {})
             || (!this.run?.locked && gatedStep(input?.tool_name) ? await this.askDesk({ step: input.tool_name, input: input.tool_input, folder: this.cwd }) : '');
           if (!reason) {
             const note = this.takeCancelNote(), trimmed = mode === 'bypassPermissions' ? trimTestCommand(input?.tool_name, input?.tool_input) : null;
@@ -245,7 +250,7 @@ export class ClaudeRunner {
       }),
       canUseTool: this.held(async (name, input, context) => {
         // A locked talk never asks the person: what is not on its list is refused here.
-        if (this.run?.locked) { const reason = lockedDenial(name, input, this.cwd); return reason ? { behavior: 'deny', message: reason } : { behavior: 'allow', updatedInput: input }; }
+        if (this.run?.locked) { const reason = lockedDenial(name, input, this.cwd, this.run.task); return reason ? { behavior: 'deny', message: reason } : { behavior: 'allow', updatedInput: input }; }
         if (quietRexTool(name) || allowedTools.has(name) || mainLooks(this.run, name)) return { behavior: 'allow', updatedInput: input };
         const answer = await this.ask({ kind: 'approval', title: `Approve ${name}`, request: { tool: name, input, suggestions: context.suggestions, allowAlways: true }, method: 'claude-permission' });
         if (answer.action === 'accept' && answer.content?.always) allowedTools.add(name);
