@@ -33,8 +33,8 @@ export class JoinCalls {
   }
   // It keeps its desk and what waits in its line, and takes only the key of the copy.
   async moveIn(cloud, join) {
-    const { url, authToken, no: number, expiresAt, copyKey, recovery } = join.got, { switcher } = cloud; switcher.say(null);
-    let there; try { there = await switcher.moveIn({ url, authToken, no: number, expiresAt }, copyKey, { recovery }); } catch { switcher.say({ is: 'closed' }); throw no('unreached', AWAY, 503); }
+    const { url, authToken, no: number, expiresAt, copyKey, recovery, token } = join.got, { switcher } = cloud; switcher.say(null);
+    let there; try { there = await switcher.moveIn({ url, authToken, no: number, expiresAt }, copyKey, { recovery, token }); } catch { switcher.say({ is: 'closed' }); throw no('unreached', AWAY, 503); }
     this.drop(); if (there) { this.knocked = false; return { step: 'done' }; } switcher.say({ is: 'closed' }); return { step: 'ask', number: '', others: [], said: 'broken' };
   }
   // "Let this computer in" in Settings: the pages of the door, over the desk that is open.

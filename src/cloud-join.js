@@ -90,19 +90,19 @@ export class JoinAsk {
   async leave() { const { line, client } = this; this.line = null; if (line && client) await ask(client, 'DELETE FROM rex_join WHERE id=? RETURNING id', [line.id]).catch(() => {}); }
   // Did the person press yes over there? Only then anything is opened.
   async same(yes) {
-    const { line } = this; if (this.state.step !== 'same' || !line?.sealed) return this.state;
+    const { line } = this, token = this.account.saved?.token; if (this.state.step !== 'same' || !line?.sealed) return this.state;
     if (!yes) { await this.leave(); return this.say({ step: 'ask', number: '', others: this.others, said: 'stopped' }); }
     const handed = takeOver(line.pair, line, line.host, line.sealed), got = handed && await this.fits(line.desk, handed); if (this.line !== line) return this.state;
     if (!got) { await this.leave(); return this.say({ step: 'ask', number: '', others: this.others, said: 'broken' }); }
-    return this.take(got);
+    return this.take(got, token);
   }
   // { why: typing } for a mistake while typing, { why: wrong } for a key that does not open this desk.
   async withKey(typed) {
-    if (!readRecoveryKey(typed)) return { why: 'typing' };
+    const token = this.account.saved?.token; if (!readRecoveryKey(typed)) return { why: 'typing' };
     if (!await this.connect()) return this.say({ step: 'open' });
     const { recovery = [] } = await this.account.place();
     for (const lock of [...recovery, ...this.locks]) for (const desk of this.desks) {
-      const both = openWithRecovery(typed, desk, lock), got = both && await this.fits(desk, { ...both, recovery: lock }); if (got) return this.take(got);
+      const both = openWithRecovery(typed, desk, lock), got = both && await this.fits(desk, { ...both, recovery: lock }); if (got) return this.take(got, token);
     }
     return { why: 'wrong' };
   }
@@ -114,7 +114,8 @@ export class JoinAsk {
     let said = null; try { said = JSON.parse(opened.value); } catch { return null; }
     return said?.method === LOCK_METHOD ? { desk, deskKey, copyKey, recovery: said.recovery || recovery || null, url: at.url, authToken: this.at.authToken, expiresAt: this.at.expiresAt, no: Number(at.no) || 1 } : null;
   }
-  async take(got) { this.got = got; await this.leave(); return this.say({ step: 'in' }); }
+  // token: the sign-in that asked for it. The key can stay here for a while, and somebody else may sign in before it is used.
+  async take(got, token = '') { this.got = { ...got, token }; await this.leave(); return this.say({ step: 'in' }); }
   // The account is asked once more: after a no the sign-in may have ended.
   async again() { await this.looking; await this.leave(); this.leaveClient(); this.say({ step: 'ask', number: '', others: this.list ? this.others : [] }); return this.look(); }
   async stop() { this.closed = true; await this.looking; await this.leave(); this.leaveClient(); this.got = null; }

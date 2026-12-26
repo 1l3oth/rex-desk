@@ -130,9 +130,9 @@ async function shutOut(t) {
   return { account, home, office, key, calls, host, close: () => { open = null; } };
 }
 test('a computer of the desk without the key keeps its desk, and what waited goes up once', async t => {
-  const at = await shutOut(t), { calls, host, office } = at; assert.equal((await calls.knock()).at, '/signin'); assert.equal(calls.knocked, true);
+  const at = await shutOut(t), { calls, host, office } = at, { account } = office.cloud; account.was = null; account.saved = null; account.save({ token: 'hers', user: { id: 'lina', email: office.store.auth?.name } }, {}); assert.equal((await calls.knock()).at, '/signin'); assert.equal(calls.knocked, true);
   assert.deepEqual(await calls.run('look'), { step: 'ask', number: '', others: ['Home PC'], desk: true }); await host.look(); await calls.run('look'); await host.look(); await host.answer({ id: host.question.id, yes: true, number: host.question.number }); assert.equal((await calls.run('look')).step, 'same');
-  assert.deepEqual(await calls.run('same', { yes: true }), { step: 'done', desk: true }); assert.equal(calls.knocked, false); assert.equal(office.cloud.keyless, false); assert.equal(office.cloud.shut, false); assert.equal(office.switcher.state, null);
+  assert.deepEqual(await calls.run('same', { yes: true }), { step: 'done', desk: true }); assert.equal(account.saved.url, at.account.row.url); assert.equal(calls.knocked, false); assert.equal(office.cloud.keyless, false); assert.equal(office.cloud.shut, false); assert.equal(office.switcher.state, null);
   await office.cloud.flush(); await at.home.pull(); assert.equal(at.home.store.get('task', 'local:7').title, 'Written while it was off'); assert.equal(office.store.get('task', 'local:1').title, `Task 1 ${MARKER}`); assert.equal(at.account.sent.filter(one => one.who === 'Office PC' && one.url === at.account.row.url && /INTO rex_records/.test(one.sql) && one.args.length).length < 12, true, 'the desk is not sent as a whole');
   assert.deepEqual(await calls.run('look'), { step: 'done' }, 'nothing to do any more');
 });
@@ -141,6 +141,26 @@ test('the same with the recovery key, also when the cloud goes away in between',
   const at = await shutOut(t), { calls, office } = at; let cut = true; office.who.hook = (when, [sql]) => { if (cut && calls.join?.got && /cloud|rex_records/.test(sql)) { cut = false; throw new Error('fetch failed'); } };
   const first = await calls.run('key', { key: at.key }).catch(error => error); if (first instanceof Error) { assert.equal(first.code, 'unreached'); assert.equal(office.cloud.keyless, true); } assert.deepEqual(await calls.run('look'), first instanceof Error ? { step: 'done', desk: true } : { step: 'done' }); assert.equal(office.cloud.keyless, false);
   at.close(); await assert.rejects(calls.run('look'), { code: 'signed_out' });
+});
+
+test('the sign-in that came in with the key is noted with the place of the copy, and nobody else who signs in meanwhile', async t => {
+  for (const swap of [false, true]) {
+    const at = await shutOut(t), { office, calls } = at, { cloud } = office, { account } = cloud; let left = swap;
+    account.was = null; account.saved = null; account.save({ token: 'hers', user: { id: 'lina', email: office.store.auth?.name } }, {}); assert.equal(account.saved.url, undefined);
+    office.who.hook = (when, [sql]) => { if (left && /FROM rex_records/.test(sql?.sql || sql)) { left = false; account.save({ token: 'his', user: { id: 'tom', email: 'tom@example.com' } }, {}); void office.switcher.turn(); } };
+    assert.equal((await calls.run('key', { key: at.key })).step, 'done'); assert.equal(left, false); assert.equal(cloud.connection.url, at.account.row.url);
+    assert.deepEqual([account.saved.token, account.saved.url], swap ? ['his', undefined] : ['hers', at.account.row.url]);
+  }
+});
+
+test('the key stays here when the cloud goes away before the move: the desk goes on later, and only who asked for the key is noted with its copy', async t => {
+  for (const [first, then] of [['hers', 'his'], ['', 'hers']]) {
+    const at = await shutOut(t), { office, calls } = at, { cloud } = office, { account } = cloud, moveIn = office.switcher.moveIn.bind(office.switcher), sign = token => { account.was = null; account.saved = null; if (token) account.save({ token, user: token === 'his' ? { id: 'tom', email: 'tom@example.com' } : { id: 'lina', email: office.store.auth?.name } }, {}); };
+    sign(first); await calls.run('look'); if (!first) sign(then);
+    office.switcher.moveIn = async () => { throw new Error('fetch failed'); }; await assert.rejects(calls.run('key', { key: at.key }), { code: 'unreached' }); assert.ok(calls.join.got); office.switcher.moveIn = moveIn; if (first) sign(then);
+    assert.equal((await calls.run('look')).step, 'done'); assert.equal(cloud.connection.url, at.account.row.url); assert.equal(cloud.keyless, false);
+    assert.deepEqual([account.saved.token, account.saved.url], [then, then === 'hers' ? at.account.row.url : undefined]);
+  }
 });
 
 test('back to the desk without the key: nothing changed, and the line is gone', async t => {

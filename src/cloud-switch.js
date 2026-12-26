@@ -74,6 +74,12 @@ export class CloudSwitch {
   get account() { return this.sync.account; }
   // Nothing says that the copy of this desk is this person's, not even the mail address: that account only knows where another copy is.
   get foreign() { const kept = this.account.saved; return Boolean(kept && !kept.url && String(kept.user?.email).toLowerCase() !== String(this.store.auth?.name).toLowerCase()); }
+  // Unless one of its computers has shown that it holds the key of this desk. Only asked: that account hears nothing of this desk.
+  async hers() {
+    const { token } = this.account.saved, known = this.herAsk; if (known?.token === token && this.now() - known.at < this.askMs) return known.yes;
+    const list = await this.account.computers().catch(() => null); this.stopped(); if (!list) return false;
+    const yes = list.some(one => one.key && isHandProof(this.store.key, this.desk, one.node, one.key, one.proof)); this.herAsk = { token, at: this.now(), yes }; return yes && this.account.saved?.token === token;
+  }
   get offered() { return typeof this.account?.lockStart === 'function' && Boolean(this.sync.offersLock?.()); }
   get me() { return this.store.nodeId; }
   get desk() { return this.sync.workspace; }
@@ -203,7 +209,8 @@ export class CloudSwitch {
   // One look at everything that has to do with the lock: goes on with a try of this computer, or watches one of another. The desk asks for it at every connect. Signed out there is nobody to ask, and Settings says so.
   turn() { return this.going ||= this.look().catch(error => { if (!(error instanceof Stop) && error.code !== 'signed_out' && !this.sync.closed) this.sync.queue.log(`${new Date().toISOString()} Cloud copy: the lock waits (${this.sync.redact(String(error.message || error))})`); }).finally(() => { this.going = null; }); }
   async look() {
-    if (this.sync.closed || !this.sync.enabled || typeof this.account?.place !== 'function' || this.foreign) return; if (this.sync.state === 'connected') this.missing = false;
+    this.asker = this.account?.saved?.token || ''; // Before the first wait: somebody else may sign in during any of them.
+    if (this.sync.closed || !this.sync.enabled || typeof this.account?.place !== 'function' || (this.foreign && !await this.hers())) return; if (this.sync.state === 'connected') this.missing = false;
     if (this.job?.restart) return this.startOver();
     if (this.job && !this.job.given) return !this.job.undo && this.now() < (this.notBefore || 0) ? undefined : this.work();
     if (this.sync.beingLocked) return this.watch(this.sync.beingLocked);
@@ -456,12 +463,12 @@ export class CloudSwitch {
     return this.outside(place);
   }
   async outside(place) { this.missing = true; this.sync.rememberLock(LOCK_METHOD); this.say({ is: 'closed', ...(place.locking?.again ? { by: place.locking.by?.name || '' } : {}) }); await this.sync.shutOut(); return false; }
-  async moveIn(place, copyKey, { recovery = null, seed = true } = {}) {
+  async moveIn(place, copyKey, { recovery = null, seed = true, token = this.asker } = {}) {
     const { sync } = this, at = place.authToken ? place : await this.account.key(); this.stopped(); const client = sync.clientFor(at), keys = { entry: cloudKey(copyKey), id: idKey(copyKey) };
     try {
       const [mark] = await this.rows(client, 'SELECT kind,id,v,value FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.desk, LOCK_KIND, cloudId(keys.id, LOCK_KIND, LOCK_ID)]), opened = mark && openRecord(keys, 'rex_records', this.desk, mark), said = opened && JSON.parse(opened.value);
       if (said?.method !== LOCK_METHOD) return false;
-      await sync.moveTo({ url: at.url, authToken: at.authToken, no: Number(at.no) || 1, expiresAt: at.expiresAt }, copyKey, { recovery: recovery || said.recovery || null, seed });
+      await sync.moveTo({ url: at.url, authToken: at.authToken, no: Number(at.no) || 1, expiresAt: at.expiresAt }, copyKey, { recovery: recovery || said.recovery || null, seed, token });
       await this.rows(client, "UPDATE rex_keys SET sealed='' WHERE workspace=? AND node=? RETURNING node", [this.desk, this.me]).catch(() => {});
     } finally { client.close?.(); }
     this.missing = false; await sync.open(); return true;
