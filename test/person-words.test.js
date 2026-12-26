@@ -34,8 +34,12 @@ test('"push to master" typed in an agent\'s chat, a group chat, the phone or ano
     await send(`/api/rooms/${room.id}/messages`, { text: `@${member.name} push to master` }); await settled();
     assert.equal(desk.personAskedDirect(roomRun()), true, 'a group chat');
 
-    const phone = agent(); desk.phoneRelay.save({ enabled: true }); desk.phoneRelay.account = 'user-1';
-    await send(`/api/specialists/${phone.id}/say`, { text: 'push to master' }, { Host: 'node-1.relay.rexdesk.dev', 'x-rex-relay': desk.phoneRelay.secret, 'x-rex-relay-device': 'phone-1', 'x-rex-relay-name': 'Pixel', 'x-rex-relay-account': 'user-1' });
+    const phone = agent(), relay = desk.phoneRelay, pixel = { Host: 'node-1.relay.rexdesk.dev', 'x-rex-relay': relay.secret, 'x-rex-relay-device': 'phone-1', 'x-rex-relay-name': 'Pixel', 'x-rex-relay-account': 'user-1' };
+    relay.save({ enabled: true }); relay.account = 'user-1';
+    // A new phone counts for nothing until the person said yes to it here.
+    await assert.rejects(send(`/api/specialists/${phone.id}/say`, { text: 'push to master' }, pixel), /403 .*Say yes to this phone/);
+    await send('/api/phone-door', { action: 'again' }, pixel); const [{ id, code }] = relay.pending(); relay.approve(id, code);
+    await send(`/api/specialists/${phone.id}/say`, { text: 'push to master' }, pixel);
     assert.equal(await yes(phone.id), true, 'the phone');
 
     const computer = { 'x-rex-peer-key': desk.peers.key() };

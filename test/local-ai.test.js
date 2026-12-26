@@ -107,7 +107,7 @@ test('Set up installs Ollama when it is missing, starts it, and downloads a star
   assert.ok(modelList(s, 'claude').some(item => item.id === 'local:ollama/newcoder:4b'));
 
   pulled = false;
-  const full = new LocalAi(s, { fetcher }).setup({ wait: 10, free: () => 1e9, find: () => 'ollama.exe', run: async () => true, start: () => {} });
+  const full = new LocalAi(s, { fetcher }).setup({ wait: 10, memory: 16 * 2 ** 30, free: () => 1e9, find: () => 'ollama.exe', run: async () => true, start: () => {} });
   for (let i = 0; i < 200 && full.state === 'downloading'; i++) await new Promise(resolve => setTimeout(resolve, 25));
   assert.equal(full.state, 'failed'); assert.match(full.error, /Not enough free space/);
   s.close();
