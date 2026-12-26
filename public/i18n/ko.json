@@ -4641,6 +4641,7 @@
  "Only the ends of its lines changed.": "줄 끝 표시만 바뀌었어요.",
  "It stopped at its limit: the work may be half done.": "한도에 닿아 멈췄어요. 일이 절반만 끝났을 수 있어요.",
  "Files that can run, or give orders to an agent, are on top.": "실행되거나 에이전트에게 지시할 수 있는 파일이 맨 위에 있어요.",
+ "There are hidden characters in these files. Take them in only if you know why.": "이 파일들에 숨은 문자가 있어요. 이유를 알 때만 받아들이세요.",
  "new, +{0}": "새 파일, +{0}",
  "What {0} changed": "{0}의 변경 내용",
  "Left out, not touched: {0}": "빼 두고 건드리지 않음: {0}",

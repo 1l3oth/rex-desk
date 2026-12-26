@@ -1,6 +1,6 @@
 // The six tools on this computer: what a call may start, what it gets back and when.
 import { randomInt } from 'node:crypto';
-import { LIMITS as TEXT, checkOut, clean } from './text.js';
+import { checkOut, clean, visible } from './text.js';
 
 const WAIT = 30_000, DAY = 86_400_000, KEEP = 30 * DAY, TURNS_MOST = 24_000, ASKS_EACH = 2, ASKS_ALL = 5, AT_ONCE = 2;
 const OPEN = ['received', 'waiting_yes', 'working', 'needs_answer'];
@@ -142,15 +142,19 @@ export class Calls {
   openAsks(cn) { return this.items(cn).filter(item => item.state === 'waiting_yes').length; }
   tooManyAsks(cn) { return this.openAsks(cn) >= ASKS_EACH || this.openAsks() >= ASKS_ALL; }
   async check(item, { end, text }) {
-    const checked = checkOut(text, { secrets: this.secrets() });
+    const secrets = this.secrets(), checked = checkOut(text, { secrets });
     if (checked.ok) return void this.save(item, end === 'asks' ? { state: 'needs_answer', ask: checked.text } : { state: 'done', out: checked.text });
-    // Held: the person reads all of it and decides.
+    // Held: the person reads all of it, the hiding signs taken out, and decides.
+    const shown = visible(text);
+    // Nothing but hiding signs is no answer.
+    if (!shown.trim()) return void this.save(item, { state: 'failed' });
     if (!this.outside.question || this.tooManyAsks(item.cn)) return void this.save(item, { state: 'stopped' });
     const connection = this.outside.get(item.cn);
-    const cut = clean(text, { max: TEXT.answer, cut: true }).text;
-    this.save(item, { state: 'waiting_yes', held: cut, asks: end === 'asks' });
+    // Looked at again as shown: a sign taken out can uncover what it split.
+    const found = new Set([...checked.found, ...checkOut(shown, { secrets }).found].map(each => each.what));
+    this.save(item, { state: 'waiting_yes', held: shown, asks: end === 'asks' });
     await this.outside.ask('answer.send', { cn: item.cn, name: connection.name, yes: 'Yes, send it', hours: 24, data: { number: item.number },
-      facts: [`Send this answer of ${item.agent} to ${connection.name}?`, cut, 'Rex Desk held it: it may hold a secret, a key, a path on this computer or a link.'], details: checked.found.map(each => each.what) });
+      facts: [`Send this answer of ${item.agent} to ${connection.name}?`, shown, 'Rex Desk held it: it may hold a secret, a key, a path on this computer or a link.'], details: [...found] });
   }
   // The press on "Send this answer?".
   send(pressed) {

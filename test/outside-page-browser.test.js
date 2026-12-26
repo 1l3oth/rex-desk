@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
@@ -173,4 +174,29 @@ test('Outside AIs in a small window, in the dark, on a phone and in three langua
     assert.deepEqual(view.errors, []);
   });
   await t.test('a phone', async t => { const view = await browser(t, desk, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await all(view, 'phone'); assert.deepEqual(view.errors, []); });
+});
+
+// SHOTS: the folder the run on GitHub keeps, for a look at this card.
+test('a file with hidden characters is marked, said in one line, and throwing it away stands out', { timeout: 420_000 }, async t => {
+  const desk = await open(t, 'outside-hidden'), { side } = desk, files = work().files;
+  const marked = { ...files[2], hidden: true, after: files[2].after.replace('pictures', 'pic\u200btures') };
+  side.look = work({ files: [marked, ...files.filter((_, at) => at !== 2)] });
+  const ask = takeAsk(), facts = [ask.facts[0], `${ask.facts[1]} Hidden characters in: ${marked.name}.`, ask.facts[2]];
+  const english = ['Hidden characters', 'There are hidden characters in these files. Take them in only if you know why.', 'Throw it away'];
+  const khmer = JSON.parse(readFileSync(new URL('../public/i18n/km.json', import.meta.url), 'utf8'));
+  const words = { en: english, km: english.map(text => khmer[text]) };
+  for (const [lang, [mark, line, no]] of Object.entries(words)) await t.test(lang, async t => {
+    const view = await browser(t, desk, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }), { page } = view;
+    await page.addInitScript(code => { if (location.protocol !== 'about:') localStorage.setItem('rex-lang', code); }, lang);
+    side.set({ mine: [chatgpt()], waiting: [{ ...ask, facts }] });
+    await view.go('inbox');
+    await page.locator('.oai-file em').first().waitFor();
+    assert.equal((await page.locator('.oai-file').first().locator('em').first().innerText()).trim(), mark);
+    assert.ok((await page.locator('.oai-warn').innerText()).includes(line));
+    assert.match(await page.locator('.oai-file').first().locator('pre').innerText(), /pic\u2039U\+200B\u203atures/);
+    assert.ok((await page.locator('.yd-tile.yes').innerText()).includes(no));
+    await view.seen(`hidden-${lang}`);
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `take-in-hidden-phone-${lang}.png`) });
+    assert.deepEqual(view.errors, []);
+  });
 });

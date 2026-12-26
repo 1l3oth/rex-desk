@@ -4695,5 +4695,6 @@
  "May {0} change a file that gives orders or runs by itself?": "ឱ្យ {0} ប្ដូរឯកសារដែលផ្ដល់បញ្ជា ឬដំណើរការដោយខ្លួនឯងឬ?",
  "May {0} use a connected app?": "ឱ្យ {0} ប្រើកម្មវិធីដែលបានភ្ជាប់ឬ?",
  "May {0} do this?": "ឱ្យ {0} ធ្វើរឿងនេះឬ?",
- "Your agents can use {0} again": "ភ្នាក់ងាររបស់អ្នកអាចប្រើ {0} ម្ដងទៀត"
+ "Your agents can use {0} again": "ភ្នាក់ងាររបស់អ្នកអាចប្រើ {0} ម្ដងទៀត",
+ "There are hidden characters in these files. Take them in only if you know why.": "ឯកសារទាំងនេះមានតួអក្សរលាក់។ យកវាចូល លុះត្រាតែអ្នកដឹងថាហេតុអ្វី។"
 }

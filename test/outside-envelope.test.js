@@ -420,3 +420,22 @@ test('the time of a call is measured by the clock of the server, not by this com
   assert.equal((await d.outside.take(local.bytes)).no, 'time');
   assert.equal((await d.outside.take(theirs.bytes)).no, undefined);
 });
+
+test('a held answer is shown without its hidden signs, a yes sends exactly that, and signs alone are no answer', async t => {
+  const { desk, store, outside, server, question, connect } = outsideDesk(t), cn = await connect();
+  store.put('secret', 'connector:made-up', store.encrypt('SECRET-VALUE-123456'));
+  const answering = async (text, words) => { desk.turn = async () => ({ end: 'done', text, used: {} }); return server.call(cn, 'ask_agent', { agent: 'App Agent', question: words }); };
+  const first = await answering('Hi \u{e0041}\u{e0042}there\u202e, SECRET-\u{e0061}VALUE-123456', 'one');
+  assert.equal(first.state, 'waiting_yes');
+  const asked = question.of('answer.send');
+  assert.equal(asked.facts[1], 'Hi there, SECRET-VALUE-123456');
+  assert.deepEqual(asked.details, ['hidden', 'secret']);
+  assert.deepEqual(await question.yes('answer.send'), { ok: true });
+  const sent = await server.call(cn, 'get_result', { number: first.number });
+  assert.deepEqual([sent.state, sent.answer], ['done', 'Hi there, SECRET-VALUE-123456']);
+
+  const before = outside.calls.items(cn).filter(item => item.state === 'waiting_yes').length;
+  const empty = await answering('\u{e0041}\u{e0042}\u200b\u202e', 'two');
+  assert.equal(empty.state, 'failed');
+  assert.equal(outside.calls.items(cn).filter(item => item.state === 'waiting_yes').length, before);
+});

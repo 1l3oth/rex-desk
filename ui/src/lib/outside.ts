@@ -12,7 +12,7 @@ export type Door = { id: string; app: string; state: 'door' | 'asks' | 'code' | 
 /** tasks: whether it can also take a task (a project here, and an AI that can be held to one folder). */
 export type OutsideAgent = { id: string; name: string; ready: boolean; why?: string; tasks?: boolean; answers: string };
 /** What an agent did for another AI, on its own version of the project. moved: the project's own file changed since. */
-export type LookFile = { name: string; what: 'added' | 'changed' | 'deleted'; runs: boolean; moved?: boolean; before: string | null; after: string | null };
+export type LookFile = { name: string; what: 'added' | 'changed' | 'deleted'; runs: boolean; hidden?: boolean; moved?: boolean; before: string | null; after: string | null };
 export type Look = { number: string; agent: string; task: string; answer: string; asks: string; limit: boolean; files: LookFile[]; notTaken: string[]; leftOut: string[] };
 export type Outside = {
   on: boolean; home: { id: string; name: string; here: boolean }; locked?: boolean;
