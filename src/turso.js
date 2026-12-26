@@ -79,6 +79,10 @@ export function arriveLocked(directory, { workspace, deskKey, url, authToken, co
   const keep = (name, text) => writeFileSync(path.join(directory, name), text, { mode: 0o600 });
   bringLater(directory); keep(LOCK_FILE, JSON.stringify([{ method: LOCK_METHOD, key: sealText(deskKey, copyKey.toString('base64url')), recovery, workspace }])); keep(CONNECTION_FILE, sealText(deskKey, JSON.stringify({ url, authToken })));
 }
+// Node's copy gives up with "not an error" (code 0) when the desk writes at the very moment it starts.
+async function safetyCopy(db, file, tries = 20) {
+  for (;;) try { return await backup(db, file); } catch (error) { if (error.errcode !== 0 || !--tries) throw error; await new Promise(resolve => { setTimeout(resolve, 50); }); }
+}
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue, locking } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
@@ -1022,7 +1026,7 @@ export class TursoSync {
     const token = String(authToken || (this.connection?.url === url ? this.connection.authToken : '') || '').trim();
     if (!token) throw new Error('Enter the Turso database key.');
     const backups = path.join(this.store.directory, 'backups'); mkdirSync(backups, { recursive: true, mode: 0o700 });
-    await backup(this.store.db, path.join(backups, `before-turso-${Date.now()}.sqlite`));
+    await safetyCopy(this.store.db, path.join(backups, `before-turso-${Date.now()}.sqlite`));
     const before = this.connection?.url || AWAY; this.connection = { url, authToken: token }; this.ready = false; this.proven = false; this.leavePlace(url); this.switcher.state = null;
     if (this.lock && before !== url) this.queue.move(before, url);
     writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 });
