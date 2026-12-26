@@ -4640,7 +4640,7 @@
  "Not shown: it is not text, or it is too long.": "មិនបានបង្ហាញទេ៖ វាមិនមែនជាអក្សរ ឬវាវែងពេក។",
  "Only the ends of its lines changed.": "មានតែសញ្ញាចុងបន្ទាត់ប៉ុណ្ណោះដែលបានផ្លាស់ប្ដូរ។",
  "It stopped at its limit: the work may be half done.": "វាបានឈប់ត្រឹមកម្រិតកំណត់របស់វា៖ ការងារអាចធ្វើបានតែពាក់កណ្ដាល។",
- "Files that can run, or give orders to an agent, are on top.": "ឯកសារដែលអាចដំណើរការ ឬបញ្ជាភ្នាក់ងារ នៅខាងលើគេ។",
+ "Files that can run, or give orders to an agent, are on top.": "ឯកសារដែលអាចដំណើរការ ឬបញ្ជាភ្នាក់ងារ នៅខាងលើ។",
  "new, +{0}": "ថ្មី, +{0}",
  "What {0} changed": "អ្វីដែល {0} បានកែ",
  "Left out, not touched: {0}": "ទុកចេញ មិនបានប៉ះទេ៖ {0}",

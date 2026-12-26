@@ -14,7 +14,7 @@ export function Short({ item }: { item: Asking }) {
   return (
     <li className={`bby-row onl-row ask${risky ? ' care' : ''}`} data-net-card={item.id}><Disc name={item.peer.name} />
       <div className="bby-what"><b>{item.kind === 'talk' ? <button type="button" className="onl-whole" onClick={() => openTalk(item.id)}>{name}</button> : name}</b><span>{said ? <q>{said}</q> : line}</span><small>{first && item.peer.owner ? t`New to you, of ${item.peer.owner}` : line} · {age(item.at)}</small></div>
-      <div className="onl-acts">{asks ? <><button type="button" className="ctl" disabled={busy} onClick={no}>{t('Refuse')}</button><button type="button" className="ctl main" disabled={busy} onClick={yes}>{t('Allow')}</button></>
+      <div className="onl-acts">{asks ? <><button type="button" className="ctl" disabled={busy} onClick={no}>{t('Refuse')}</button><button type="button" className="ctl" disabled={busy} onClick={yes}>{t('Allow')}</button></>
         : risky ? <button type="button" className="ctl main" disabled={busy} onClick={no}>{t('Do not answer')}</button> : <button type="button" className="ctl main" onClick={() => openTalk(item.id)}>{t('Open')}</button>}</div></li>
   );
 }

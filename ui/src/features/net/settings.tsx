@@ -13,7 +13,7 @@ function LinkRow({ agent, link }: { agent: Mine; link: Link }) {
   const menu = <MenuButton label={t`More for ${link.agent.name}`} title={link.agent.name} className="icon" short button={ICONS.dots} rows={[...(link.mine === 'host' && link.status !== 'blocked' ? [{ kind: 'run' as const, label: t('Block'), run: act('block') }] : []), { kind: 'run' as const, label: t('Remove'), danger: true, run: act('remove') }]} />;
   return (
     <li className="onl-l" data-net-link={link.id}><Disc name={link.agent.name} /><div><b>{link.agent.name}</b><small>@{link.agent.handle}{link.agent.owner ? ` · ${t`of ${link.agent.owner}`}` : ''}{link.sameOwner ? ` · ${t('yours')}` : ''}</small></div>
-      <span className="onl-end">{link.status === 'pending' && link.mine === 'host' ? <><button type="button" className="ctl" disabled={busy} onClick={act('remove')}>{t('Refuse')}</button><button type="button" className="ctl main" disabled={busy} onClick={act('approve')}>{t('Allow')}</button></>
+      <span className="onl-end">{link.status === 'pending' && link.mine === 'host' ? <><button type="button" className="ctl" disabled={busy} onClick={act('remove')}>{t('Refuse')}</button><button type="button" className="ctl" disabled={busy} onClick={act('approve')}>{t('Allow')}</button></>
         : <><small>{link.status === 'pending' ? t('Waiting for their yes') : link.status === 'blocked' ? t('Blocked') : t('Linked')}</small>{menu}</>}</span></li>
   );
 }
