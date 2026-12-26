@@ -27,18 +27,19 @@ export async function open({ app, env, work }) {
     await ui('click', String(at.x), String(at.y)); await sleep(400);
   };
   const holds = async (name, text) => Boolean((await pick(name, 'field'))?.names.some(shown => shown === text || shown === '•'.repeat(text.length)));
-  await until('Rex Desk in the window', async () => (await list()).some(item => item.kind === 'button' && item.names.includes('Continue with email')), 240);
+  await until('Rex Desk in the window', async () => (await list()).some(item => item.kind === 'button' && item.names.includes('Continue')), 240);
   return {
     front: () => ui('front', pid),
     read: file => read(file, tool),
     click: name => press(name, 'button'),
     clickInText: name => press(name, 'button', true),
-    // The browser opened for the sign-in can take the keyboard at any moment, so what was typed is read back (a password reads as dots).
-    type: async (name, text) => {
+    // Something else can take the keyboard at any moment, so what was typed is read back (a password reads as dots).
+    // goesOn: the box is gone once its last letter is right, as with a code.
+    type: async (name, text, { goesOn = false } = {}) => {
       for (let tries = 0; tries < 3; tries++) {
         await press(name, 'field'); await ui('clear');
         await ui('type', text); await sleep(300);
-        if (await holds(name, text)) return;
+        if (await holds(name, text) || (goesOn && !await pick(name, 'field'))) return;
       }
       throw new Error(`Typed in the box "${name}" three times, and the text did not land there.`);
     },

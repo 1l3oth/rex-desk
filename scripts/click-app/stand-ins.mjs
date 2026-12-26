@@ -1,14 +1,14 @@
 // The account service and the AI the click test talks to: both made up, both on this machine, no key anywhere.
 import http from 'node:http';
 
-const PERSON = { id: 'demo', email: 'demo@example.com', name: 'Demo Person', image: null };
+// The code of the sign-in mail, which nobody has to read here.
+export const EMAIL = 'demo@example.com', MAIL_CODE = '246810';
 const MODEL = 'demo-model';
 const read = async request => { let text = ''; for await (const part of request) text += part; try { return JSON.parse(text || '{}'); } catch { return {}; } };
 const serve = (port, answer) => new Promise((resolve, reject) => {
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1'), route = `${request.method} ${url.pathname}`;
     const result = await answer(route, url, await read(request));
-    if (result?.location) return response.writeHead(302, { location: result.location }).end();
     response.writeHead(result ? 200 : 404, { 'content-type': 'application/json' });
     response.end(result?.lines ? result.lines.map(line => `${JSON.stringify(line)}\n`).join('') : JSON.stringify(result || { error: { code: 'not_found', message: 'Not part of the test.' } }));
   });
@@ -16,11 +16,17 @@ const serve = (port, answer) => new Promise((resolve, reject) => {
 });
 
 export async function startStandIns({ reply, accountPort = 4390, aiPort = 11434, seen = () => {} }) {
-  const account = await serve(accountPort, (route, url) => {
+  // Someone new: no name yet, and no other computer with a desk.
+  const person = { id: 'demo', email: EMAIL, name: '', image: null };
+  const account = await serve(accountPort, (route, _url, input) => {
     seen('account', route);
-    if (route === 'GET /desktop/start') return { location: `http://127.0.0.1:${url.searchParams.get('port')}/?${new URLSearchParams({ code: 'demo-code', state: url.searchParams.get('state') })}` };
-    if (route === 'POST /desktop/exchange') return { token: 'demo-session', expiresAt: new Date(Date.now() + 86400000).toISOString(), user: PERSON };
-    if (route === 'GET /v1/me') return { user: PERSON, plan: 'free', sync: { on: false }, space: { paid: false } };
+    if (route === 'GET /signin/ways') return { google: true, github: true, email: true, password: true, passkey: false };
+    if (route === 'POST /api/auth/email-otp/send-verification-otp') return { success: true };
+    if (route === 'POST /api/auth/sign-in/email-otp') return input.email === EMAIL && input.otp === MAIL_CODE ? { token: 'demo-session', user: person } : null;
+    if (route === 'GET /signin/state') return { state: 'in', user: person };
+    if (route === 'POST /api/auth/update-user') { person.name = input.name; return { status: true }; }
+    if (route === 'GET /v1/signing') return { on: false, offered: { step: false, passkey: false }, devices: [] };
+    if (route === 'GET /v1/me') return { user: person, plan: 'free', sync: { on: false }, space: { paid: false } };
     if (route === 'GET /health') return { ok: true };
     if (route === 'GET /flags' || route === 'GET /v1/flags') return { flags: {} };
     return null;

@@ -18,7 +18,7 @@ export async function open({ app, env }) {
   const at = `/session/${session.sessionId}`, run = (script, args = []) => ask('POST', `${at}/execute/sync`, { script, args });
   await until('Rex Desk in the window', async () => (await ask('GET', `${at}/url`)).startsWith('http://127.0.0.1:4317'), 240);
   const get = async (name, kind) => (await run(`return (${find})(arguments[0], arguments[1])`, [name, kind]))?.[ELEMENT];
-  // The browser opened for the sign-in covers the window, and the pictures are of the whole screen.
+  // The pictures are of the whole screen, so nothing may stand in front of the window.
   const front = () => { execFileSync('xdotool', ['search', '--onlyvisible', '--class', 'rex-desk', 'windowactivate']); };
   const press = (name, kind) => until(`"${name}"`, async () => {
     front();
