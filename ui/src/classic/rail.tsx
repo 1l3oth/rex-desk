@@ -82,7 +82,7 @@ export function Rail() {
   const shownAs = (agent: any) => states.on && clonesShown(agent).length ? states.on : stateOf(agent);
   // At rest itself while a clone works: full colour, no moon, no gray dot.
   const awake = (agent: any) => !stopped(agent) && (agent.status?.state || 'idle') === 'idle' && clonesAtWork(snap, agent.id) > 0;
-  // At rest, but other people's agents can reach it: the same word and green dot as on Agents online.
+  // At rest, but other people's agents can reach it: the same word and green dot as on the Outside AIs page.
   const onNet = (id: string, status: any, off = false) => !off && (status?.state || 'idle') === 'idle' && ((snap as any).netOnline || []).includes(id);
   const isOnline = (agent: any) => onNet(agent.id, agent.status, stopped(agent));
   const dotOf = (agent: any) => isOnline(agent) ? 'good' : awake(agent) ? '' : agentTone(agent, stopped(agent));

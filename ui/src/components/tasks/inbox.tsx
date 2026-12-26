@@ -9,6 +9,7 @@ import { Av, RexCore } from '../../classic/av';
 import { Stage } from '../../classic/stage';
 import { useDesk } from './bits';
 import { FrontAsk } from './desk-asks';
+import { AiTile } from '../../features/net/ai-bits';
 import { DeskContext, type Desk, type Send, type Way } from './desk-sheet';
 import '../../styles/your-desk.css';
 
@@ -18,6 +19,8 @@ const COMPUTER_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none
 const CHECK = <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 // Longer than a double click, so its second half never answers the next question.
 const PAUSE = 500;
+// The names our server gives to the apps it knows.
+const APPS: Record<string, string> = { ChatGPT: 'chatgpt', Claude: 'claude', Codex: 'codex', 'Claude Code': 'claude-code' };
 const CALM = { id: '', text: '' };
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -25,6 +28,7 @@ function Face({ snap, entry, size = '' }: { snap: Snapshot; entry: Entry; size?:
   if (entry.tg) return <span className={`av ${size} icon`} aria-hidden="true">{TG_ICON}</span>;
   if (entry.phone) return <span className={`av ${size} ny-device`} aria-hidden="true">{PHONE_ICON}</span>;
   if (entry.computer) return <span className={`av ${size} ny-device`} aria-hidden="true">{COMPUTER_ICON}</span>;
+  if (entry.outside) return <span className={`av ${size} ny-ai`}><AiTile name={entry.outside.from?.name} app={entry.outside.from?.cn ? APPS[entry.outside.from.name] : ''} /></span>;
   const agent = entry.who.agent;
   if (agent?.kind === 'main' || (!agent && entry.who.name === 'Rex Agent')) return <RexCore size={size} agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} />;
   return <Av name={entry.who.name} agent={agent || (snap.specialists || []).find(item => item.name === entry.who.name) || null} size={size} />;

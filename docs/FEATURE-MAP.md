@@ -14,7 +14,7 @@ From a screenshot to the feature and its code, without searching.
 | Lists and shell | Sidebar, Chat list, Window bar and routes, Phone tab bar, More sheet, Files and Reconnecting in the bar, Phone offline bar, Island, Notifications, Command palette, Keyboard shortcuts, Update card, Support card, Guide, Errors and loading |
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
-| Agents and people | Agent page, Market, Knowledge (about you), Agents online |
+| Agents and people | Agent page, Market, Knowledge (about you), Outside AIs |
 | Computer | Devices, A new phone asks to come in, Monitor, Experimental, Files window |
 | Start | Sign-in, Is it you?, First run |
 | Settings | Settings window and its tabs |
@@ -281,15 +281,21 @@ From a screenshot to the feature and its code, without searching.
 - **Words on screen:** "How to explain things to me", "Likes", "Dislikes", "How you work", "Plain words, no jargon", "Long walls of text".
 - **UI:** `ui/src/features/pages/knowledge.tsx` (address `#/person`).
 - **Server:** `src/knowledge.js`, `/api/profile/photo`.
-### Agents online (`net`)
-- **Words on screen:** "Agents online", "3 want something from you.", "Nothing needs you.", "Be careful", "Do not answer", "Also waiting", "Talking now", "You are answering", "Your agents", "Put an agent online", "Asks before someone new", "Find agents", "Connect", "Another AI app".
-- **UI:** `ui/src/features/pages/net.tsx` the page, `ui/src/features/net/cards.tsx` who waits and the talks, `ui/src/features/net/mine.tsx` "Your agents", `ui/src/features/net/settings.tsx`, `ui/src/features/net/connect.tsx` Find agents and Connect, `ui/src/features/net/bits.tsx`, `ui/src/features/net/data.ts`; looks in `ui/src/styles/online.css`; words for the pill and Needs you in `ui/src/lib/net-words.ts`.
-- **Server:** `src/net.js`, `src/a2a.js`.
-- **Tests:** `test/net.test.js`, `test/net-page-browser.test.js`, `test/a2a.test.js`.
+### Outside AIs (`net`)
+- **Words on screen:** "Outside AIs", "Who can reach your desk", "Connect an AI", "All off", "Turn on again", "Waits for your yes", "My AIs", "Other people's agents", "Find agents", "Link by code", "Put an agent online", "Today's limit is reached", "Sign in to bring them back".
+- **UI:** `ui/src/features/pages/net.tsx` the page, `ui/src/features/net/ais.tsx` its parts, `ui/src/features/net/join.tsx` connecting an app in 3 steps and the old key, `ui/src/features/net/one-ai.tsx` one AI (address `#/net?id=cn_...`), `ui/src/features/net/limits.tsx` limits a day, `ui/src/features/net/ai-bits.tsx`, `ui/src/features/net/cards.tsx` other people's talks, `ui/src/features/net/mine.tsx` "Your agents", `ui/src/features/net/settings.tsx`, `ui/src/features/net/connect.tsx` Find agents and Link by code, `ui/src/features/net/bits.tsx`, `ui/src/features/net/data.ts`; its data and its words `ui/src/lib/outside.ts`, `ui/src/lib/outside-words.ts`; its questions in Needs you `ui/src/components/tasks/desk-outside.tsx`; looks in `ui/src/styles/outside.css` and `ui/src/styles/online.css`.
+- **Server:** `src/net.js`, `src/a2a.js`, `/api/outside`.
+- **Tests:** `test/outside-page-browser.test.js`, `test/net.test.js`, `test/net-page-browser.test.js`, `test/a2a.test.js`.
 - **Shots:** ![desktop](feature-map/net-desktop.png) ![phone](feature-map/net-phone.png)
 
-### Agents online, one conversation (`net-talk`)
-- **Words on screen:** "Clear it", "Only to Shop Agent", "To Bopha Bakery", "Answer them yourself", "Give it back", "Stop", "This conversation has ended."
+### Outside AIs, one AI (`net-ai`)
+- **Words on screen:** "Who it can ask", "What it may do", "Which project", "Limits for all your AIs together", "What came in and went out", "What this can and cannot protect", "Pause", "Turn off".
+- **UI:** `ui/src/features/net/one-ai.tsx` (address `#/net?id=cn_...`), `ui/src/features/net/limits.tsx`, looks in `ui/src/styles/outside.css`.
+- **Server:** `/api/outside`.
+- **Tests:** `test/outside-page-browser.test.js`.
+
+### Outside AIs, one conversation with another person's agent (`net-talk`)
+- **Words on screen:** "Clear it", "Only to App Agent", "To Bopha Docs", "Answer them yourself", "Give it back", "Stop", "This conversation has ended."
 - **UI:** `ui/src/features/net/talk.tsx` (address `#/net?id=`), looks in `ui/src/styles/online.css`.
 - **Server:** `src/net.js` (`act`).
 - **Tests:** `test/net.test.js`, `test/net-page-browser.test.js`.
@@ -342,7 +348,7 @@ From a screenshot to the feature and its code, without searching.
 
 ### Experimental (no own root)
 - **Words on screen:** "Experimental", "Connect another AI".
-- **UI:** `ui/src/features/pages/exp.tsx` (shows the Agents online page).
+- **UI:** `ui/src/features/pages/exp.tsx` (shows the Outside AIs page).
 - **Server:** `src/feature-flags.js`.
 - **Tests:** `test/feature-flags.test.js`.
 

@@ -7,6 +7,7 @@ import type { Snapshot } from './types';
 import { freshen } from './freshen';
 import { staleBuild } from './stale-build';
 import { sawDesk } from './last-desk';
+import { outsideQuery, watchOutside } from './outside';
 export { freshen };
 
 export const queryClient = new QueryClient({
@@ -26,7 +27,7 @@ const QUIET = { retry: 4, retryDelay: (tries: number) => Math.min(1000 * 2 ** tr
 // The whole desk in one answer (the same /api/state the classic page reads), with an ETag so an unchanged desk costs a 304.
 export const stateQuery = queryOptions({
   queryKey: ['state'],
-  queryFn: () => api<Snapshot>('/state', { etag: true, timeout: 20_000 }).then(async snap => { staleBuild(snap?.build); whole(snap, Array.isArray(snap?.runs)); await sawDesk(snap); return snap; }),
+  queryFn: () => api<Snapshot>('/state', { etag: true, timeout: 20_000 }).then(async snap => { staleBuild(snap?.build); whole(snap, Array.isArray(snap?.runs)); await sawDesk(snap); return { ...snap, outside: queryClient.getQueryData(outsideQuery.queryKey)?.waiting }; }),
   ...QUIET,
 });
 
@@ -91,6 +92,7 @@ export function listenForChanges(client: QueryClient) {
     last = performance.now();
     const only = chats; chats = null; pending = false;
     void freshen(client, ['state']);
+    if (!only) void freshen(client, ['outside']);
     if (only) for (const runId of only) void freshen(client, ['messages', runId]);
     else void freshen(client, ['messages']);
   };
@@ -119,8 +121,9 @@ export function listenForChanges(client: QueryClient) {
   };
   const reopen = () => { if (stopped) return; clearTimeout(retry); stream.close(); wait = 1000; open(); };
   let hiddenAt = 0;
+  const unwatch = watchOutside(client);
   const onVisible = () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (stream.readyState !== EventSource.OPEN || Date.now() - hiddenAt > 30_000) reopen(); };
   open();
   addEventListener('online', reopen); document.addEventListener('visibilitychange', onVisible);
-  return () => { stopped = true; clearTimeout(timer); clearTimeout(retry); stream.close(); removeEventListener('online', reopen); document.removeEventListener('visibilitychange', onVisible); };
+  return () => { stopped = true; unwatch(); clearTimeout(timer); clearTimeout(retry); stream.close(); removeEventListener('online', reopen); document.removeEventListener('visibilitychange', onVisible); };
 }

@@ -1,0 +1,107 @@
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { queryClient } from '../../lib/query';
+import { dateText, t } from '../../lib/i18n';
+import { aiName, askWords, noWords } from '../../lib/outside-words';
+import { outside, type Answer, type Outside, type OutsideAgent, type OutsideAi, type OutsideAsk } from '../../lib/outside';
+import { proven } from '../../components/prove';
+import { AiLogo } from '../../components/ai-logo';
+import { ICONS } from '../../components/controls';
+import { nav } from '../../classic/open';
+import { Box, showBox } from './bits';
+import { say, useOnce } from './data';
+import '../../styles/outside.css';
+
+const line = (body: ReactNode, width = 1.9) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{body}</svg>;
+export const SIGNS = {
+  off: line(<path d="M12 4v8M7 6.500a8 8 0 1 0 10 0" />), pause: line(<path d="M9 6v12M15 6v12" />, 2.4), go: line(<path d="M8 5.500v13l10.500-6.500z" />),
+  in: line(<path d="M17 7 7 17M7 9v8h8" />, 2.2), out: line(<path d="M7 17 17 7M9 7h8v8" />, 2.2),
+};
+
+// Another AI is a square tile, an agent of the person a round face, everywhere. The two programs for the terminal get a dark
+// tile with a prompt, so Codex is never taken for ChatGPT, or Claude Code for Claude.
+const LOGO: Record<string, string> = { chatgpt: 'codex', claude: 'claude' };
+export function AiTile({ app = '', name = '', size = 40 }: { app?: string; name?: string; size?: number }) {
+  const code = app === 'codex' || app === 'claude-code', style = { '--s': `${size}px` } as CSSProperties;
+  if (code) return <span className={`oai-tile dark ${app}`} style={style} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 8 4.500 4L6 16M13 16.500h5.500" /></svg></span>;
+  if (LOGO[app]) return <span className="oai-tile" style={style} aria-hidden="true"><AiLogo id={LOGO[app]} size={Math.round(size * .58)} /></span>;
+  return <span className="oai-tile no" style={style} aria-hidden="true"><b>{app === 'new' ? '+' : name ? [...name][0].toUpperCase() : '?'}</b></span>;
+}
+
+// The three parts of the way in, the same three the empty page lists.
+export const Steps = ({ at }: { at: 1 | 2 | 3 }) => <span className="oai-step" role="img" aria-label={t`Step ${at} of 3`}>{[1, 2, 3].map(part => <i key={part} className={part <= at ? 'on' : ''} />)}</span>;
+export const Warn = ({ children }: { children: ReactNode }) => <div className="oai-warn">{ICONS.warn}<span>{children}</span></div>;
+export const Facts = ({ rows }: { rows: [string, ReactNode][] }) => <dl className="oai-facts">{rows.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
+export const Note = ({ title, text, warn = false, alert = false, children = null }: { title: string; text?: ReactNode; warn?: boolean; alert?: boolean; children?: ReactNode }) => (
+  <div className={`oai-note${warn ? ' warn' : ''}`} role={alert ? 'alert' : undefined}>{warn ? ICONS.warn : null}<div><b>{title}</b>{text ? <small>{text}</small> : null}</div>{children}</div>
+);
+
+export const clock = (at: string) => dateText(new Date(at), { hour: '2-digit', minute: '2-digit' });
+export const percent = (share: number) => Math.round(share * 100);
+export const limitOut = (data: Outside) => Boolean(data.limit && data.limit.share >= 1);
+
+export function useMinutes(until = '') {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { if (!until) return; const tick = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(tick); }, [until]);
+  return Math.max(0, Math.ceil((Date.parse(until) - Math.max(now, Date.now())) / 60000)) || 0;
+}
+
+export const again = () => Promise.all([['outside'], ['state']].map(queryKey => queryClient.invalidateQueries({ queryKey })));
+export const openAi = (id: string) => nav.open?.('net', id);
+export const goSettings = (tab: string) => nav.open?.('settings', tab);
+/** A no of the server becomes the line at the top of the app. True when it went through. */
+export function tell(answer: Answer | null) { const no = answer ? noWords(answer) : ''; if (no) say(no, true); return Boolean(answer) && !no; }
+export const press = (ask: OutsideAsk, choice: string) => proven(() => outside('press', { id: ask.id, once: ask.once, choice }), askWords(ask).title);
+/** The person left without an answer: that is a no, so nothing of it stays open. */
+export const drop = (ask: OutsideAsk | null | undefined) => { if (ask?.once) void outside('press', { id: ask.id, once: ask.once, choice: 'no' }).catch(() => {}); };
+export const AskLines = ({ ask }: { ask: OutsideAsk }) => <ul className="oai-ticks">{askWords(ask).lines.map(text => <li key={text}>{ICONS.tick}<span>{text}</span></li>)}</ul>;
+
+function AskBox({ ask, face, close }: { ask: OutsideAsk; face: ReactNode; close: () => void }) {
+  const words = askWords(ask), { busy, once } = useOnce();
+  const no = () => { drop(ask); close(); };
+  const yes = () => void once(async () => { const answer = await press(ask, 'yes'); if (!answer) return; tell(answer); close(); await again(); });
+  return <Box title={words.title} face={face} close={no} className="oai" foot={<><button type="button" className="ctl" disabled={busy} onClick={no}>{t('No')}</button><button type="button" className="ctl main" disabled={busy} onClick={yes}>{words.yes}</button></>}><AskLines ask={ask} /></Box>;
+}
+
+/** Does it, or shows what it means first when it lets another AI do more. */
+export async function change(what: string, data: unknown, face: ReactNode = null) {
+  const answer = await proven(() => outside(what, data), t('This changes what other AIs may do.'));
+  if (answer?.ask) { const { ask } = answer; showBox(close => <AskBox ask={ask} face={face} close={close} />); return false; }
+  const ok = tell(answer); await again(); return ok;
+}
+
+export function OffBox({ ai, home, close }: { ai: OutsideAi; home: string; close: () => void }) {
+  const { busy, once } = useOnce(), act = (what: 'off' | 'pause') => () => void once(async () => { if (await change(what, { id: ai.id }) && what === 'off') nav.open?.('net'); close(); });
+  return (
+    <Box title={t`Turn ${ai.name} off for good?`} sub={t('To come back, it has to be connected again.')} face={<AiTile app={ai.app} name={ai.name} size={48} />} close={close} className="oai"
+      foot={<><span>{ai.state === 'live' ? t('Only a break? Take Pause.') : ''}</span>{ai.state === 'live' ? <button type="button" className="ctl" disabled={busy} onClick={act('pause')}>{t('Pause')}</button> : null}<button type="button" className="ctl main danger" disabled={busy} onClick={act('off')}>{t('Turn off')}</button></>}>
+      <Facts rows={[[t('Right away'), t`It can no longer come in to ${home}.`], [t('What runs'), t('Its open questions and tasks stop, also a task you said yes to.')], [t('What stays'), t('The list of what came in and went out.')]]} />
+    </Box>
+  );
+}
+
+// Which AI answers. A kind that cannot be locked for an outside talk yet needs another one to answer for it.
+const ANSWERS = ['claude', 'codex', 'openrouter'];
+function NotReady({ agent }: { agent: OutsideAgent }) {
+  const { busy, once } = useOnce(), id = useId(), codex = agent.why === 'codex-sign-in';
+  const send = (what: string, data: unknown, after = '') => () => void once(async () => { if (await change(what, data) && after) say(after); });
+  return (
+    <div className="oai-not"><p id={id}>{codex ? t`${agent.name} runs on Codex. Sign in to Codex once more, so questions from other AIs never touch your own settings.` : t`${agent.name} runs on ${aiName(agent.why)}, which cannot answer other AIs yet. Another AI of yours can answer for it:`}</p>
+      <div aria-describedby={id}>{codex ? <button type="button" className="ctl" disabled={busy} onClick={send('codex-sign-in', {}, t('Finish signing in in the browser, then come back.'))}>{t('Sign in to Codex')}</button>
+        : ANSWERS.map(ai => <button key={ai} type="button" className="ctl" disabled={busy} onClick={send('answers', { agent: agent.id, ai })}>{aiName(ai)}</button>)}</div></div>
+  );
+}
+
+export type Choice = { agents: string[]; task: boolean };
+export function Rights({ data, app, value, onChange, face }: { data: Outside; app: string; value: Choice; onChange: (value: Choice) => void; face: (id: string, name: string) => ReactNode }) {
+  const ready = data.agents.filter(agent => agent.ready), not = data.agents.filter(agent => !agent.ready), who = useId(), what = useId();
+  const pick = (id: string) => onChange({ ...value, agents: value.agents.includes(id) ? value.agents.filter(each => each !== id) : [...value.agents, id] });
+  const may: [boolean, string, string][] = [[false, t('Ask questions'), t('Your agents answer. Nothing on your desk changes.')], [true, t('Also hand in tasks'), t('You say yes to each one before it starts.')]];
+  return <>
+    <h3 id={who}>{t('Who it can ask')}</h3>
+    <div className="oai-who" role="group" aria-labelledby={who}>{ready.map(agent => <label key={agent.id}><input type="checkbox" checked={value.agents.includes(agent.id)} onChange={() => pick(agent.id)} />{face(agent.id, agent.name)}<span>{agent.name}</span><i>{ICONS.tick}</i></label>)}</div>
+    {not.length ? <details className="oai-more"><summary>{not.length === 1 ? t('1 more agent cannot answer yet') : t`${not.length} more agents cannot answer yet`}{ICONS.down}</summary>{not.map(agent => <NotReady key={agent.id} agent={agent} />)}</details> : null}
+    <h3 id={what}>{t`What ${app} can do`}</h3>
+    <div className="oai-may" role="radiogroup" aria-labelledby={what}>{may.map(([task, title, text]) => <label key={title}><input type="radio" name="oai-may" checked={value.task === task} onChange={() => onChange({ ...value, task })} /><i /><span><b>{title}</b><small>{text}</small></span></label>)}</div>
+  </>;
+}
+

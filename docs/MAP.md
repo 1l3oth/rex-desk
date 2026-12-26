@@ -149,7 +149,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/outside/no-address.js`: `withoutAddress`, the local step a locked Claude talk reaches its model through, so the signed-in person's email address never leaves this computer
 - `src/outside/read-tools.js`: the only tools Codex has in that talk: read, list and search inside its folder
 - `src/outside.js`: text from others is kept as plain text, and a tracker task is saved as it came; `saidBy` and `fromRequest` save who wrote a message
-- `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (cards, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
+- `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (talks, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; the same page shows the person's own other AIs (`ui/src/lib/outside.ts`, `ui/src/styles/outside.css`); what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push
 - `src/report.js`: weekly report
 - `src/risk.js`: risk score before an automatic pull request
