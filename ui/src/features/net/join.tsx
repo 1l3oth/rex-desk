@@ -73,7 +73,7 @@ function Open({ door, wait, onStop }: { door: Door; wait: string; onStop: () => 
 function Knock({ door, ask, data, close }: { door: Door; ask: OutsideAsk; data: Outside; close: () => void }) {
   const { busy, once } = useOnce(), name = ask.from?.name || appName(door.app), known = door.known !== false && door.app !== 'other', at = door.back || '';
   const answer = (choice: 'yes' | 'no') => () => void once(async () => { tell(await press(ask, choice)); await again(); if (choice === 'no') close(); });
-  const yes = <button type="button" className={`ctl${known ? ' main' : ''}`} disabled={busy} onClick={answer('yes')}>{t('Let it in')}</button>, no = <button type="button" className={`ctl${known ? '' : ' main'}`} disabled={busy} onClick={answer('no')}>{t('No')}</button>;
+  const yes = <button type="button" className="ctl" disabled={busy} onClick={answer('yes')}>{t('Let it in')}</button>, no = <button type="button" className={`ctl${known ? '' : ' main'}`} disabled={busy} onClick={answer('no')}>{t('No')}</button>;
   const facts = (ask.facts || []).slice(1, -1).map(lineWords);
   return (
     <Box title={known ? t`${name} wants to come in` : t('An unknown app is asking')} sub={known ? t('It signed in a moment ago.') : t('It wants to come in. We do not know it.')} face={known ? <AiTile app={door.app} name={name} size={48} /> : <AiTile size={48} />} end={<Steps at={3} />} close={close} className="oai" foot={<><span />{known ? <>{no}{yes}</> : <>{yes}{no}</>}</>}>

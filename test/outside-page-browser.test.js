@@ -73,7 +73,7 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
   });
 
   await t.test('it knocks, the code comes only after Let it in, and then it is connected', async () => {
-    side.knock(); await title('ChatGPT wants to come in'); await box.getByText('chatgpt.com, the real address of ChatGPT').waitFor(); assert.equal(await box.getByText('482 915').count(), 0); await seen('knock');
+    side.knock(); await title('ChatGPT wants to come in'); await box.getByText('chatgpt.com, the real address of ChatGPT').waitFor(); assert.equal(await box.getByText('482 915').count(), 0); assert.equal(await box.locator('.ctl.main').count(), 0, 'No and Let it in look the same'); await seen('knock');
     await button('Let it in', box).click(); await title('Type this in ChatGPT'); await box.getByText('482 915').waitFor(); await seen('code');
     side.told.door.wrong = 2; await box.getByText('That was not the code. 3 tries are left.').waitFor({ timeout: 8000 });
     side.join(); await title('ChatGPT is connected'); await seen('connected'); await button('Done', box).click(); await page.locator('[data-ai]').getByText('ChatGPT', { exact: true }).waitFor(); await seen('page-one');
