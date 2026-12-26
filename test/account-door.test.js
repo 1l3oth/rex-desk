@@ -175,3 +175,84 @@ test('every no of the server reaches the page as one short code with its numbers
     assert.equal((await door('nothing')).status, 404);
   } finally { await app.close(); }
 });
+
+const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
+// The account server with one line cut, slowed or answering nonsense: act(url) gives an answer, waits, throws, or leaves the call alone.
+const between = (server, act) => { const real = server.fetcher; server.fetcher = async (url, options) => await act(String(url)) || real(url, options); };
+const dropped = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }); };
+
+test('one browser sign-in asked about twice counts once, and a page that lost the answer gets it again', async () => {
+  const server = fakeDoor(); server.person(LINA); between(server, async url => { if (url.endsWith('/v1/me')) await nap(150); });
+  const { app, page } = await desk(server), finish = () => page('/api/auth/account-finish', { method: 'POST', data: {} });
+  try {
+    const { body: { url } } = await page('/api/auth/account-start', { method: 'POST', data: { provider: 'google' } }), cut = new AbortController();
+    const first = fetch(`${app.address}/api/auth/account-finish`, { method: 'POST', signal: cut.signal, headers: { 'x-rex-desk': '1', 'Content-Type': 'application/json' }, body: '{}' }).catch(error => error.name);
+    await nap(100); cut.abort(); assert.equal(await first, 'AbortError');
+    const second = finish(); await nap(50); await server.browser(url, LINA);
+    assert.equal((await second).body.email, LINA); await nap(300); assert.equal(server.sessions.size, 1, 'the sign-in still stands');
+    assert.equal((await page('/api/auth/door/state', { method: 'POST', data: {} })).body.state, 'in'); assert.equal((await finish()).body.email, LINA, 'asked once more, the same answer');
+    assert.equal((await page('/api/auth/create', { method: 'POST', data: { passphrase } })).status, 200); await nap(100);
+    assert.equal(server.sessions.has(app.store.cloud.account.saved.token), true, 'and the desk has it');
+    assert.equal((await finish()).status, 400, 'a sign-in that was used is over');
+  } finally { await app.close(); }
+});
+
+test('the line drops right after the browser sign-in: "Try again" goes on with it, and going back gives it back', async () => {
+  const server = fakeDoor(); server.person(LINA); let cut = true, gate = null; between(server, async url => { if (url.endsWith('/v1/me')) { if (cut) dropped(); await gate; } });
+  const { app, page, door } = await desk(server), post = (name, data = {}) => page(`/api/auth/${name}`, { method: 'POST', data });
+  const through = async () => { const { body: { url } } = await post('account-start', { provider: 'google' }), done = post('account-finish'); await nap(50); await server.browser(url, LINA); return done; };
+  try {
+    const lost = await through(); assert.deepEqual([lost.status, lost.body.reason], [503, 'ECONNRESET']);
+    cut = false; const again = await door('state'); assert.deepEqual([again.body.state, again.body.email, again.body.workspace], ['in', LINA, 'new']);
+    await post('account-forget'); assert.equal(server.sessions.size, 0);
+
+    let open; gate = new Promise(resolve => { open = resolve; }); const late = through(); while (!server.sessions.size) await nap(20); await nap(100);
+    await post('account-forget', { keepHalf: true }); open();
+    assert.equal((await late).body.waiting, true); assert.equal((await page('/api/auth')).body.account, null); assert.equal((await page('/api/auth')).body.half, false); assert.equal(server.sessions.size, 0, 'left in the last moment');
+
+    gate = null; await through(); await post('create', { passphrase }); await post('logout'); gate = new Promise(resolve => { open = resolve; });
+    const before = server.sessions.size, slow = through(); while (server.sessions.size === before) await nap(20); await nap(100); const { token } = server.session(LINA);
+    assert.equal((await post('login', { email: LINA, passphrase })).status, 200); open(); await slow; await nap(100);
+    assert.equal(app.store.cloud.account.saved.token, token); assert.equal(server.sessions.has(token), true, 'a desk that opened during the look keeps the sign-in');
+  } finally { await app.close(); }
+});
+
+test('"Not you?" while an older sign-in is still being given back signs nobody in', async () => {
+  const server = fakeDoor(); server.person(LINA); server.person('sok@example.com', { name: 'Sok' }); let slow = false; between(server, async url => { if (slow && url.endsWith('/sign-out')) await nap(400); });
+  const { app, page, door } = await desk(server);
+  try {
+    await door('code', { email: LINA, otp: MAIL_CODE }); slow = true; const late = door('code', { email: 'sok@example.com', otp: MAIL_CODE });
+    while (!server.session('sok@example.com')) await nap(10); await nap(50); await page('/api/auth/account-forget', { method: 'POST', data: {} });
+    assert.notEqual((await late).body.state, 'in'); const { account, half } = (await page('/api/auth')).body; assert.deepEqual([account, half], [null, false]);
+    await nap(500); assert.equal(server.sessions.size, 0);
+  } finally { await app.close(); }
+});
+
+test('a desk opened by its password alone takes the finished sign-in that waited for the line, and nobody else\'s stays after signing out', async () => {
+  const server = fakeDoor(), root = temporary('door-alone'); server.person(LINA, { step: true }); server.person('tom@example.com', { name: 'Tom' }); let cut = false; between(server, url => { if (cut && url.endsWith('/v1/me')) dropped(); });
+  let here = await desk(server, root); const post = (name, data = {}) => here.page(`/api/auth/${name}`, { method: 'POST', data }), rest = async () => { await nap(100); return (await here.page('/api/auth')).body.half; };
+  try {
+    await here.door('code', { email: 'tom@example.com', otp: MAIL_CODE }); await post('create', { passphrase }); await post('logout');
+    await here.door('code', { email: LINA, otp: MAIL_CODE }); await here.door('step', { way: 'code', code: APP_CODE }); await post('create', { passphrase }); await post('logout'); assert.equal(await rest(), false);
+
+    cut = true; await here.door('code', { email: LINA, otp: MAIL_CODE }); assert.equal((await here.door('step', { way: 'code', code: APP_CODE })).body.code, 'unreached'); const { token } = server.session(LINA);
+    assert.equal((await post('login', { email: LINA, passphrase })).status, 200); assert.equal(here.app.store.cloud.account.saved.token, token, 'the newest sign-in goes into her desk');
+    await post('logout'); assert.equal(await rest(), false); assert.equal((await here.door('state')).body.state, 'out');
+
+    await here.door('code', { email: LINA, otp: MAIL_CODE }); await here.door('step', { way: 'code', code: APP_CODE }); const hers = server.session(LINA).token;
+    assert.equal((await post('login', { email: 'tom@example.com', passphrase })).status, 200); assert.equal(await rest(), false); assert.equal(server.sessions.has(hers), false, 'given back when another desk opens'); await post('logout');
+
+    cut = false; await here.door('code', { email: LINA, otp: MAIL_CODE }); await here.door('lost');
+    assert.equal((await post('login', { email: 'tom@example.com', passphrase })).status, 200); await post('logout'); assert.equal(await rest(), true); assert.ok((await here.door('state')).body.wait, 'the 3 days go on beside another desk');
+  } finally { await here.app.close(); }
+});
+
+test('an account server that answers with an error says nothing about the desk, so none is offered as new', async () => {
+  const server = fakeDoor(); server.person(LINA).sync = true; let answer = { ok: false, status: 500, json: async () => ({}) }; between(server, url => url.endsWith('/v1/me') && answer);
+  const { app, page, door } = await desk(server);
+  try {
+    assert.deepEqual([(await door('code', { email: LINA, otp: MAIL_CODE })).body.code, (await page('/api/auth')).body.account], ['unreached', null]);
+    answer = { ok: true, status: 200, json: async () => JSON.parse('<html>') }; assert.equal((await door('state')).body.code, 'unreached');
+    server.people.get(LINA).sync = false; answer = null; assert.equal((await door('state')).body.workspace, 'new');
+  } finally { await app.close(); }
+});

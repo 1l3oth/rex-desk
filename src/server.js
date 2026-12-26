@@ -129,7 +129,7 @@ import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
 import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
-import { AccountDoor, DOOR_CALLS, refusal } from './account-door.js';
+import { AccountDoor, DOOR_CALLS, refusal, strange } from './account-door.js';
 import { READING, saidNo, Signing, SIGNING_CALLS } from './signing.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
@@ -481,11 +481,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   // Signing in must not make a cloud database by itself: ask only when the account already has one.
   async function foundAccount(signedIn) {
-    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; return null; }) : null;
+    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status >= 500) throw strange(); return null; }) : null;
+    if (me && !me.user) throw strange();
     const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
     return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
-  const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace });
+  const accountView = ({ session: { user }, workspace } = accountFound) => ({ email: user?.email || '', name: user?.name || '', image: user?.image || '', workspace });
   // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
   const joinAccount = () => {
     const opened = session, store = opened?.store, signedIn = opened?.account || store?.cloud?.account?.saved;
@@ -565,7 +566,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const doorCall = url.pathname.startsWith('/api/auth/door/') ? url.pathname.slice(15) : '';
     if (doorCall) {
       if (!accountDoor || !DOOR_CALLS.has(doorCall)) return json(response, 404, { error: 'Unknown sign-in action.' });
-      if (doorCall === 'leave' || doorCall === 'code' || doorCall === 'password') accountFound = null;
+      if (doorCall === 'leave' || doorCall === 'code' || doorCall === 'password') { accountFound = null; if (accountPending?.token) accountPending = null; }
       try {
         const answer = await accountDoor[doorCall](input); if (answer.state !== 'in') return json(response, 200, answer);
         // Two looks at once get the same yes. Someone who left while the account was looked up is not signed in after all.
@@ -575,18 +576,24 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       } catch (error) { const told = refusal(error); return json(response, told.status, told.body); }
     }
     const gated = requireAccount && ['/api/auth/create', '/api/auth/login', '/api/auth/cloud'].includes(url.pathname);
+    // The server said yes to this sign-in and only the look at the account failed: the desk of the same person takes it along.
+    const whole = accountDoor?.whole, typed = String(input.email || '').trim().toLowerCase();
+    if (gated && !accountFound && url.pathname === '/api/auth/login' && whole?.user?.email?.toLowerCase() === typed && accounts.byEmail(typed)) accountFound = { session: whole, database: null, workspace: 'here' };
     if (gated && accountFound) input.email = accountFound.session.user?.email || '';
-    const known = gated && !accountFound && url.pathname === '/api/auth/login' && accounts.byEmail(String(input.email || '').trim().toLowerCase());
+    const known = gated && !accountFound && url.pathname === '/api/auth/login' && accounts.byEmail(typed);
     if (gated && !accountFound && !known) throw new Error('Sign in with Rex Desk first.');
     const refused = error => { if (!error.code) throw error; return json(response, error.status || 400, { error: error.message, code: error.code, ...(error.left === undefined ? {} : { left: error.left }), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) }); };
     // Kept on disk, locked with the workspace, so an update restart does not lose it.
     const linked = () => {
-      if (!requireAccount || !accountFound) return;
+      accountPending?.cancel(); accountPending = null;
+      const cleared = error => console.error(`The finished sign-in could not be cleared: ${error.message}`);
+      if (!requireAccount) return;
+      if (!accountFound) { void accountDoor.aside().catch(cleared); return; }
       const { session: account } = accountFound; session.account = account; accountFound = null;
       accounts.know(session.id, { name: account.user?.name, way: account.way });
       const link = session.store?.cloud?.account, had = link?.saved;
       if (link && account.token && (!had || had.user?.id === account.user?.id)) { try { link.save(account, { url: had?.url, expiresAt: had?.keyExpiresAt }); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } }
-      void accountDoor.opened().catch(error => console.error(`The finished sign-in could not be cleared: ${error.message}`));
+      void accountDoor.opened().catch(cleared);
       surveyCheck();
     };
     if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase, { aside: input.aside === true })); linked(); joinAccount(); return respond(); }
@@ -613,19 +620,32 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (url.pathname === '/api/auth/account-finish') {
       if (!accountPending) throw new Error('Start the Rex Desk sign-in first.');
       const pending = accountPending;
-      let done = true;
+      // A page whose request was cut asks again: the sign-in is taken in once, and every ask gets the same answer until a desk opens.
+      pending.found ||= (async () => {
+        const signedIn = { ...await pending.session, way: pending.provider };
+        if (accountPending !== pending) { void accountDoor.signOut(signedIn.token); return null; }
+        pending.token = signedIn.token; if (requireAccount) await accountDoor.take(signedIn); else void accountDoor.name(signedIn.token);
+        let found;
+        try { found = await foundAccount(signedIn); }
+        finally {
+          // Left in the meantime: given back. A desk that opened with it has already taken it out of the door, and keeps it.
+          if (accountPending !== pending) { found = null; if (!requireAccount) void accountDoor.signOut(signedIn.token); else if (accountDoor.whole?.token === signedIn.token) await accountDoor.leave(); }
+        }
+        if (found) accountFound = found; return found;
+      })();
       try {
-        const signedIn = await settled(pending.session);
-        if (signedIn === WAITING) { done = false; return json(response, 200, { waiting: true }); }
-        const found = await foundAccount({ ...signedIn, way: pending.provider });
-        if (accountPending !== pending) { void accountDoor.signOut(signedIn.token); return json(response, 200, { waiting: true }); }
-        void accountDoor.leave(); void accountDoor.name(signedIn.token); accountFound = found;
-        return json(response, 200, requireAccount ? { found: Boolean(found.database), ...accountView() } : { found: true, email: signedIn.user?.email || '' });
+        const found = await settled(pending.found);
+        if (found === WAITING || !found) return json(response, 200, { waiting: true });
+        return json(response, 200, requireAccount ? { found: Boolean(found.database), ...accountView(found) } : { found: true, email: found.session.user?.email || '' });
       }
       catch (error) { if (!error.reason) throw error; return json(response, 503, { error: error.message, reason: error.reason }); }
-      finally { if (done && accountPending === pending) accountPending = null; }
     }
-    if (url.pathname === '/api/auth/account-forget') { accountPending?.cancel(); accountPending = null; accountFound = null; if (!input.keepHalf) await accountDoor.leave(); return json(response, 200, { ok: true }); }
+    if (url.pathname === '/api/auth/account-forget') {
+      // Going back from the browser keeps a half sign-in that was there before, never the one the browser just brought.
+      const brought = accountPending?.token; accountPending?.cancel(); accountPending = null; accountFound = null;
+      if (!input.keepHalf || (brought && accountDoor.whole?.token === brought)) await accountDoor.leave();
+      return json(response, 200, { ok: true });
+    }
     if (url.pathname === '/api/auth/cloud' && input.account) { if (!accountFound?.database) throw new Error('Sign in with Rex Desk first.'); input.url = accountFound.database.url; input.authToken = accountFound.database.authToken; }
     if (url.pathname === '/api/auth/cloud' && !input.account) ownDatabaseOnly();
     if (url.pathname === '/api/auth/cloud' && input.turso) { if (!tursoFound) throw new Error('Sign in with Turso first.'); input.url = tursoFound.url; input.authToken = tursoFound.authToken; }

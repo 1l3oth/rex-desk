@@ -104,6 +104,6 @@ test('the wait for the browser sign-in is asked short and repeated, never one re
     const [found] = await Promise.all([ask('/api/auth/account-finish'), service.browser(started.body.url)]);
     assert.equal(found.status, 200);
     assert.equal(found.body.email, 'person@example.com');
-    assert.equal((await ask('/api/auth/account-finish')).status, 400);
+    assert.equal((await ask('/api/auth/account-finish')).body.email, 'person@example.com', 'a page whose answer was cut off gets it again');
   } finally { await app.close(); delete process.env.REX_SIGNIN_POLL_MS; }
 });
