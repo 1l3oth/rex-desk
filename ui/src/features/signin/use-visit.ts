@@ -62,7 +62,7 @@ export function useVisit(account: Account, leave: (note?: string) => void) {
         run(async () => { if (name !== known.current) { await post('door/called', { name }); known.current = name; } return { at: 'pw', name }; });
       },
       desk: (passphrase: string, staySignedIn: boolean) => {
-        if (passphrase.length < 8) return set({ bad: t('Use 8 or more letters or numbers.') });
+        if (passphrase.length < 8) return set({ bad: t('Use 8 or more letters, numbers or signs.') });
         run(async () => { await post('create', { email: account.email, passphrase, staySignedIn }); return { at: account.offered?.step ? 'keep' : 'ready' }; });
       },
       // One is enough: whoever is back at the choice after making it goes on to the codes.

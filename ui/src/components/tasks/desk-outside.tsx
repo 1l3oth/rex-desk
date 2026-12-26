@@ -44,7 +44,7 @@ export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk 
   // Nothing is taken in unseen: no yes before the changes are on the screen, and none for a file that somebody else changed since.
   const careful = Boolean(words.safe && !cut), yes: Tile | null = cut ? { key: 'read', yes: true, label: reading ? t('Opening…') : t('Read all of it'), note: t('Then you can say yes'), press: () => void read() }
     : work && moved ? { key: 'look', yes: true, label: looked.isFetching ? t('Opening…') : t('Look again'), note: t('After you put your files back'), press: () => void looked.refetch() }
-    : work && !look ? null : { key: 'yes', yes: !careful, label: words.yes, note: words.yesNote, press: from => desk.answer({ from, now: true, kept: true, said: words.yes, about: words.title, send: send('yes') }) };
+    : work && !look ? null : { key: 'yes', ...(ask.action === 'connection.let-in' ? { hand: true } : { yes: !careful }), label: words.yes, note: words.yesNote, press: from => desk.answer({ from, now: true, kept: true, said: words.yes, about: words.title, send: send('yes') }) };
   // The agent only asked something: there is nothing to say no to.
   const no: Tile | null = ask.action === 'task.take-in' && !words.work ? null : { key: 'no', yes: careful, label: words.no, note: words.noNote, press: from => desk.answer({ from, now: true, kept: true, said: words.no, about: words.title, send: send('no') }) };
   const who = entry.who.name, about = !ask.from?.cn || ask.action === 'task.take-in' ? null : words.by ? t`The words in quotes are from ${words.by}.` : ai?.back ? t`The words in quotes are from ${who}. It came in from ${ai.back}, with your sign-in.` : t`The words in quotes are from ${who}.`;

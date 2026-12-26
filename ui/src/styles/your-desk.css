@@ -32,6 +32,10 @@ button.yd-agent:hover { filter: brightness(1.12); }
 .yd-say:has(h2) { max-width: 620px; }
 .yd-say h2 { margin: 0; font-size: 33px; font-weight: 650; letter-spacing: -.01em; line-height: 1.22; text-wrap: balance; overflow-wrap: anywhere; }
 .yd-say h2.mid { font-size: 24px; line-height: 1.3; }
+.yd-device { display: flex; align-items: center; gap: 14px; }
+.yd-device svg { flex: none; width: 1.2em; height: 1.2em; color: var(--muted); }
+/* No face at the desk: the words start where the answers do. */
+@container yd (min-width: 640px) and (min-height: 460.02px) { .yd-say:has(.yd-device) { grid-column: 1 / 3; margin-left: 64px; } }
 .yd-who span { white-space: nowrap; }
 .yd-who { margin: 0 0 8px; color: var(--muted); font-size: 14.5px; }
 .yd-who :is(b, .head-name) { color: var(--ink); font-weight: 650; font-size: inherit; }
@@ -246,7 +250,7 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-label { font-size: 16px; line-height: 1.2; }
   .yd-tiles:not(.many, .one):not(:has(.long)) { grid-auto-rows: minmax(44px, 1fr); }
   .yd-tile { padding-block: 6px; }
-  .yd-tiles:has(.yes) small { display: none; }
+  .yd-tiles:has(.yes, .hand) small { display: none; }
   .yd-big { min-height: 48px; }
   .yd-big .box2 { flex-wrap: nowrap; align-items: center; padding: 4px 8px; }
   .yd-big .composer .box2 textarea { order: 0; flex: 1 1 0; font-size: 16px; }
