@@ -7,6 +7,7 @@ import { TursoSync } from '../src/turso.js';
 import { accountSignIn, AccountLink } from '../src/rexdesk-account.js';
 import { existsSync } from 'node:fs';
 import { temporary } from './helpers.js';
+import { until } from './locked-desk.js';
 import { accountApp, browser, fakeTurso as fakeCloud } from './fake-cloud.js';
 
 const passphrase = 'correct horse battery';
@@ -200,11 +201,11 @@ test('two devices are signed out shortly after each other: the copy is open agai
   service.sessions.add('session-kept'); cloud.account.save({ token: 'session-kept', expiresAt: later, user: { email: 'person@example.com' } }, { url: service.url, expiresAt: later });
   await cloud.connect({ url: service.url, authToken: 'database-key-0' }); assert.equal(cloud.state, 'connected');
   for (const round of [1, 2, 3]) {
-    ended = service.keys; store.put('task', `t-${round}`, { id: `t-${round}`, title: 'Written while the key ends' }); await cloud.flush(); assert.equal(cloud.state, 'offline', `the key of round ${round} is refused`);
-    cloud.account.lastTry -= 6000; await cloud.retry(); assert.deepEqual([service.keys, cloud.state], [round, 'connected']);
+    ended = service.keys; cloud.account.lastTry -= 6000; store.put('task', `t-${round}`, { id: `t-${round}`, title: 'Written while the key ends' }); await cloud.flush();
+    await until(() => service.keys === round && cloud.state === 'connected', `a new key by itself in round ${round}`); assert.equal(cloud.status().pending, 0);
   }
   // A new key that never works is not asked for again and again.
-  ended = Infinity; store.put('task', 't-4', { id: 't-4', title: 'x' }); await cloud.flush(); cloud.account.lastTry -= 6000; await cloud.retry(); assert.deepEqual([service.keys, cloud.state], [4, 'offline']);
+  ended = Infinity; cloud.account.lastTry -= 6000; store.put('task', 't-4', { id: 't-4', title: 'x' }); await cloud.flush(); await until(() => service.keys === 4 && cloud.state === 'offline', 'the fourth key is refused too');
   cloud.account.lastTry -= 60000; await cloud.retry(); assert.equal(service.keys, 4); cloud.account.lastTry -= 600000; await cloud.retry(); assert.equal(service.keys, 5);
 });
 

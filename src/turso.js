@@ -792,7 +792,7 @@ export class TursoSync {
   askWhere(client) {
     for (const name of ['execute', 'batch']) {
       const call = client[name].bind(client);
-      client[name] = async (...given) => { try { const answer = await call(...given); if (client === this.client) this.account.worked = true; return answer; } catch (error) { if (this.ready && client === this.client && /HTTP status 40[14]\b/.test(String(error?.message || error))) { this.ready = false; this.fail(error); void this.switcher.turn(); } throw error; } };
+      client[name] = async (...given) => { try { const answer = await call(...given); if (client === this.client) this.account.worked = true; return answer; } catch (error) { if (this.ready && client === this.client) { const said = String(error?.message || error); if (/HTTP status 401\b/.test(said)) this.keyRefused(error); else if (/HTTP status 404\b/.test(said)) { this.ready = false; this.fail(error); void this.switcher.turn(); } } throw error; } };
     }
   }
   clientFor({ url, authToken }, watch = () => () => {}) {
