@@ -1,7 +1,7 @@
 import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/server.js';
@@ -29,12 +29,16 @@ function service() {
   return { fetcher, seen, state };
 }
 
+// Signed out, the desk still has its cloud copy: whose it is stays, or the next person to sign in here would get to it. Nothing that opens anything.
+const NOTE = { user: { id: 'person-1' }, url: 'libsql://person.test' };
+const left = ({ store }) => JSON.parse(store.decrypt(readFileSync(store.cloud.account.file, 'utf8')));
+
 async function signedInApp(svc) {
   const dir = mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'rex-everywhere-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, accountFetcher: svc.fetcher, accountApi: API, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
   if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-  app.store.cloud.account.save({ token: 'session-1', expiresAt: later, user: { email: 'person@example.com', name: 'Person' } }, { url: 'libsql://person.test', expiresAt: later });
+  app.store.cloud.account.save({ token: 'session-1', expiresAt: later, user: { id: 'person-1', email: 'person@example.com', name: 'Person' } }, { url: 'libsql://person.test', expiresAt: later });
   app.store.put('run', 'chat-1', { id: 'chat-1', title: 'My chat', state: 'idle', createdAt: new Date().toISOString() });
   const press = (headers = { 'x-rex-desk': '1' }) => fetch(`${app.address}/api/account/sign-out-everywhere`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' })
     .then(async response => ({ status: response.status, body: await response.json().catch(() => ({})) }));
@@ -58,11 +62,20 @@ test('done only when the service confirms: this computer is signed out, and chat
     assert.equal(result.status, 200); assert.deepEqual(result.body, { done: true });
     assert.deepEqual(svc.seen.find(call => call.pathname === '/v1/sessions/revoke-all'), { pathname: '/v1/sessions/revoke-all', method: 'POST', token: 'session-1' });
     assert.equal(app.store.cloud.account.signedIn, false, 'this computer moved to signed out');
-    assert.equal(existsSync(app.store.cloud.account.file), false, 'the saved sign-in is gone from this computer');
+    assert.deepEqual(left(app), NOTE, 'the saved sign-in is gone from this computer');
     assert.equal(app.store.get('run', 'chat-1')?.title, 'My chat', 'local chats are untouched');
     assert.equal((await press()).status, 400);
     app.store.cloud.account.save({ token: 'session-2', expiresAt: later, user: { email: 'person@example.com' } }, { url: 'libsql://person.test', expiresAt: later });
     assert.equal(app.store.cloud.account.signedIn, true);
+  } finally { await app.close(); }
+});
+
+test('signing out on this computer only leaves the same note, somebody else gets nothing from it, and it goes with the cloud copy', async () => {
+  const { app } = await signedInApp(service()), post = route => fetch(`${app.address}/api/database/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: '{}' }), { account } = app.store.cloud;
+  try {
+    assert.equal((await post('account-signout')).status, 200); assert.equal(account.signedIn, false); assert.deepEqual(left(app), NOTE);
+    assert.deepEqual([account.takes({ id: 'person-2' }), account.takes({ id: 'person-1' })], [false, true]);
+    assert.equal((await post('disconnect')).status, 200); assert.equal(existsSync(account.file), false, 'no copy, no note'); assert.equal(account.takes({ id: 'person-2' }), true);
   } finally { await app.close(); }
 });
 
