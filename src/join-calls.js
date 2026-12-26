@@ -1,6 +1,6 @@
 // A computer that comes into a locked desk, for the sign-in page (/api/auth/join/<name>), and what the window of a computer that is in it is asked.
 // The keys stay in here: the page gets the number, a name, and which step comes next.
-import { createClient } from '@libsql/client';
+import { createClient } from '@libsql/client/web';
 import { JoinAnswer, JoinAsk } from './cloud-join.js';
 import { DoorCalls } from './rexdesk-account.js';
 
