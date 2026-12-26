@@ -19,6 +19,8 @@ import { chatLinks } from './chat-links.js';
 const now = () => new Date().toISOString();
 // What starts or stops work on another computer. After a day it is not done any more; an answer or a result still arrives.
 const ORDERS = new Set(['say', 'assign', 'chat-say', 'chat-stop', 'shadow', 'team-start']);
+// Typed on another computer is not typed here: a marked chat waits for this computer's person.
+const fromAway = ({ typed, ...input } = {}) => input;
 const STALE_CHAT_MS = 24 * 3600000, SWEEP_MS = 5 * 60000, SWEEP_BACK_MS = 3 * 3600000;
 // Messages sent within one millisecond keep their send order through n, which only grows on the computer that sent them.
 let sent = 0;
@@ -29,7 +31,7 @@ const SAFETY_MS = 5 * 60000, SAVE_WAIT_MS = 60000, SETTLE_MS = 60000, MORE_MS = 
 const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
-const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
+const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || item || '', item?.label || '', item?.runId || '', item?.taskId || '']));
 const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024, MOVE_BYTES = 1024 * 1024, TURN_MS = 25;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -140,7 +142,7 @@ export class Peers {
     const runs = this.store.list('run').filter(run => ids.has(run.specialistId) || ids.has(run.roomAgent)).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))).slice(0, 60);
     const runIds = new Set(runs.map(run => run.id));
     // schedIds: a new schedule keeps the id the asking computer gave it.
-    return { schedIds: true, agents: Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), runs,
+    return { schedIds: true, agents: { ...Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), ...this.waitingMark() }, runs,
       interactions: this.store.list('interaction').filter(item => item.state === 'pending' && runIds.has(item.runId)) };
   }
   sharedFiles() {
@@ -383,7 +385,7 @@ export class Peers {
     try {
       late = ORDERS.has(command.action) && Date.now() - Date.parse(command.at || 0) > STALE_CHAT_MS;
       if (late) throw new Error('it waited more than a day while this computer was off, so it was not passed to the agent. Send it again if it still matters.');
-      if (command.action === 'say') result = await this.desk.specialistTurn(command.agentId, { prompt: (await this.unpackFiles(command.input)).slice(0, 8000), ...saidBy(command.input) });
+      if (command.action === 'say') result = await this.desk.specialistTurn(command.agentId, { prompt: (await this.unpackFiles(command.input)).slice(0, 8000), ...saidBy(fromAway(command.input)) });
       else if (command.action === 'assign') result = await this.desk.assignTask({ specialistId: command.agentId, ...this.localTask(command.input) });
       else if (command.action === 'chat-stop') { result = await this.desk.stop(command.runId); const agentId = this.store.get('run', command.runId)?.specialistId; if (agentId && !this.desk.shadow.isClone(agentId) && this.desk.shadow.clonesOf(agentId).length) await this.desk.shadow.stopAll({ agentId, by: 'you on another computer' }); }
       else if (command.action === 'shadow') result = await this.desk.shadow.fromPeer(command.input || {});
@@ -403,7 +405,7 @@ export class Peers {
         if (command.input?.echo?.uid) this.store.applyChatEvents([{ ...command.input.echo, run_id: run.id, deleted: 0 }]);
         if (run.sentIds?.includes(command.id)) result = run;
         else {
-          const picked = { ...this.pickedHere(run, command.input), ...saidBy(command.input) };
+          const picked = { ...this.pickedHere(run, command.input), ...saidBy(fromAway(command.input)) };
           result = await this.inOrder(run.id, () => {
             // A turn still live counts as busy even when its saved state already says it ended: resuming it would refuse the message.
             const busy = this.desk.live.has(run.id) || ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(this.store.get('run', run.id)?.state);
@@ -532,8 +534,10 @@ export class Peers {
   }
   mineStatus() {
     const mine = this.store.list('specialist').filter(agent => agent.kind !== 'main' && !this.isRemote(agent));
-    return Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)]));
+    return { ...Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)])), ...this.waitingMark() };
   }
+  // All another computer learns of a question here: that one waits.
+  waitingMark() { return this.desk.question?.someoneWaits() ? { outsideWaiting: 1 } : {}; }
   async presence({ write = true, read = true } = {}) {
     if (!this.store.cloud?.ready) return;
     try {

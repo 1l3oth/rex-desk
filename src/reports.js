@@ -45,7 +45,7 @@ export class Reports {
   remember(key, state, extra = {}) { this.store.put('report-state', key, { id: key, state, at: now(), ...extra }); }
 
   // Everyone waiting on the person, by chat: looked up once for a whole list instead of through every question for every chat.
-  asksByRun() { const asks = new Map(); for (const item of this.store.list('interaction')) if (item.state === 'pending') asks.set(item.runId, [...(asks.get(item.runId) || []), item]); return asks; }
+  asksByRun() { const asks = new Map(); for (const item of this.store.list('interaction')) if (item.state === 'pending' && item.runId) asks.set(item.runId, [...(asks.get(item.runId) || []), item]); return asks; }
   askOf(runId, since = '', asks = null) {
     if (asks) return (asks.get(runId) || []).find(item => String(item.createdAt || '') >= String(since || '')) || null; return runId ? this.store.list('interaction').find(item => item.runId === runId && item.state === 'pending' && String(item.createdAt || '') >= String(since || '')) || null : null; }
   outcome(task, asks = null) {

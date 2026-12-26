@@ -145,9 +145,17 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/a2a.js`: A2A server for outside agents; each message gets a turn of its own, and its caller reads that turn only
 - `src/outside/text.js`: rules for text from and to another AI: hidden characters, names, the words around it, the check of an answer, and whether a path or search pattern stays inside a folder
 - `src/outside/copy.js`: `cleanCopy`, the files of a project's last commit in a folder of their own, without git, links, ignored or key files, with the list of what was left out
+- `src/outside/connections.js`: the AIs from outside this computer lets in: the door, the code, what each may do, limits, Pause and Off, and the checks a call must pass. Its records are sealed: never in the cloud copy or on another computer
+- `src/outside/calls.js`: the six tools another AI can call (ask, hand in a task, get the result, stop), and what is held back for the person
+- `src/outside/line.js`: those calls on the live line to our server (`src/phone-relay.js`): locked boxes down, answers up
+- `src/outside/box.js`: the locked call and answer, the same bytes as the server writes
+- `src/outside/page.js`: what the "Outside AIs" page reads and sends (`/api/outside`)
+- `src/outside/question.js`: the one place that takes a yes: a question is shown with a one-use code to the window here or an approved phone, and only that press runs what was signed up for it. Lives through a restart; nothing else can answer it
 - `src/outside/talk.js`: `lockedTurn`, one question from another AI answered by an AI that can only read one folder (Claude, OpenRouter or Codex, nothing saved), and `Copies`, the clean project copies kept ready for it
 - `src/outside/no-address.js`: `withoutAddress`, the local step a locked Claude talk reaches its model through, so the signed-in person's email address never leaves this computer
 - `src/outside/read-tools.js`: the only tools Codex has in that talk: read, list and search inside its folder
+- `src/outside/mark.js`: marked chats. After words from an AI from outside or a connected tool, a chat asks before it sends, deletes, remembers, schedules, opens an untyped address or runs more than a look; what it hands on keeps the mark
+- `src/outside/fixed.js`: a connected tool is held to what it said about itself; a change turns it off until the person allows it. Also the "skip the question" switch per tool
 - `src/outside.js`: text from others is kept as plain text, and a tracker task is saved as it came; `saidBy` and `fromRequest` save who wrote a message
 - `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (cards, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push

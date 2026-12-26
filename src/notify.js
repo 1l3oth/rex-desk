@@ -114,6 +114,8 @@ export class Notifier {
       const item = this.store.get('interaction', id);
       if (!item || item.state !== 'pending' || this.seen.has(id)) return;
       this.seen.add(id);
+      // It has no run and its texts stay on this computer's screen.
+      if (item.kind === 'outside') return void this.notify({ kind: 'ask', title: 'Needs your OK', body: `${item.title} in Rex Desk.`, target: { type: 'inbox', id }, source: `ask:${id}` });
       if (this.held?.(item)) return;
       const about = this.reports?.taskTitle(item.runId);
       this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, agentId: this.agentOfRun(this.store.get('run', item.runId)), about: [item.babysit?.agent], source: `ask:${item.id}` });

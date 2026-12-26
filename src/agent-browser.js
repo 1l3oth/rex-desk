@@ -165,7 +165,9 @@ export class AgentBrowser {
     if (!OBSCURA_TOOLS.some(tool => tool.name === name)) throw new Error(`Obscura has no tool "${name}". Search with desk_find.`);
     const target = input?.url ? (() => { try { return new URL(String(input.url)); } catch { return null; } })() : null;
     const session = await this.session(runId); if (session.off) return { off: true, note: session.off };
-    if (target && privateHost(target.hostname) && !(session.allow && loopback(target.hostname) && (!session.port || Number(target.port) === session.port)))
+    // A page can move on by itself, onto the app's own page too, where this browser would be taken for the person's window.
+    if (session.allow && this.desk.question?.someoneWaits()) return { failed: true, result: 'A question only the person may answer is waiting. This browser may open pages on this computer, so it works again once it is answered.' };
+    if (target && privateHost(target.hostname) && !(session.allow && loopback(target.hostname) && Number(target.port) !== this.desk.port && (!session.port || Number(target.port) === session.port)))
       return { failed: true, result: session.allow ? `Only your own preview (http://127.0.0.1:${session.port || '<port>'}) can be opened on this computer's network.` : 'Pages on this computer or its local network are blocked for agents.' };
     const result = await session.client.callTool({ name, arguments: input && typeof input === 'object' ? input : {} }, undefined, { timeout: 5 * 60000 });
     const saved = [], texts = [];

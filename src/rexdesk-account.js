@@ -33,7 +33,7 @@ export async function callAccountApi(fetcher, base, method, pathname, { token, b
   if (response.ok) return data;
   // Sign-in calls answer in the sign-in library's shape, with nothing around the code.
   const told = data?.error && typeof data.error === 'object' ? data.error : data || {};
-  throw Object.assign(new Error(told.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: told.code || '', left: told.left, retryAfter: told.retryAfter, by: told.by, why: told.why });
+  throw Object.assign(new Error(told.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: told.code || '', left: told.left, retryAfter: told.retryAfter, by: told.by, why: told.why, body: data });
 }
 
 // Opens a page of ours in the browser and waits for the one-time code it hands back, to a port and with a mark only this app knows.
