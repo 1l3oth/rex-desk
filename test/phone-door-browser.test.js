@@ -29,7 +29,7 @@ test('a new iPhone shows a number and waits; the window on the computer shows th
   const pc = await (await pcBrowser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })).newPage();
   pc.setDefaultTimeout(SLOW); // a busy computer opens the page slowly
   // The very moment the question opens a press lands on it, as from a hand that was about to press something else.
-  await pc.addInitScript(() => { new MutationObserver((_list, seen) => { const yes = document.querySelector('.pd .main'); if (!yes) return; seen.disconnect(); yes.click(); window.pressedEarly = true; }).observe(document, { childList: true, subtree: true }); });
+  await pc.addInitScript(() => { new MutationObserver((_list, seen) => { const yes = document.querySelector('.pd-acts button'); if (!yes) return; seen.disconnect(); yes.click(); window.pressedEarly = true; }).observe(document, { childList: true, subtree: true }); });
   await pc.goto(app.address); await pc.locator('.chat-shell').waitFor();
   const phone = await (await phoneBrowser.newContext({ ...devices['iPhone 13'], locale: 'en-US', serviceWorkers: 'block' })).newPage(), errors = [];
   phone.setDefaultTimeout(SLOW);
