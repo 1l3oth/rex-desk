@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { shared as isShared } from './store.js';
 import { BEING_LOCKED, LOCK_ID, LOCK_KIND, LOCK_METHOD, UPDATE_FIRST, cloudId, cloudKey, idKey, isBytes, openEntry, openRecord, sealEntry, sealRecord } from './cloud-lock.js';
 import { copyPrint, copyWord, endsWithTyped, handProof, isCopyKey, isHandProof, lockWithRecovery, newCopyKey, newHandPair, newRecoveryKey, openCopyKey, openSmall, recoveryAsLine, sealCopyKey, sealSmall } from './cloud-key.js';
+import { FILE_KIND, entryBefore } from './file-names.js';
 import { FULL, withLimit } from './upload-queue.js';
 
 const REQUEST_MS = 60000, PAGE = { rows: 200, bytes: 1024 * 1024 }, PAGES = 3, SLICE_MS = 12, PENDING_MS = 30 * 60000;
@@ -118,7 +119,9 @@ export class CloudSwitch {
 
   // The line of one computer goes, or everything of another desk. Only in an open copy, and never what is of this computer.
   async dropComputer(node) { if (this.sync.lock || node === this.me) return; await this.batch(this.sync.client, [{ sql: 'DELETE FROM rex_presence WHERE node=? AND (workspace=? OR workspace IS NULL)', args: [node, this.desk] }]); }
-  async dropDesk(workspace) { if (this.sync.lock || !workspace || workspace === this.desk) return; await this.batch(this.sync.client, [...KNOWN].map(table => ({ sql: `DELETE FROM ${table} WHERE workspace=?`, args: [workspace] }))); }
+  async dropDesk(workspace) { if (this.sync.lock || !workspace || workspace === this.desk) return; await this.dropFiles(workspace); await this.batch(this.sync.client, [...KNOWN].map(table => ({ sql: `DELETE FROM ${table} WHERE workspace=?`, args: [workspace] }))); }
+  // Files first: while the rows are there, the desk is still in the list and can be taken out once more.
+  async dropFiles(workspace) { for (const { path: name } of await this.account.listFiles()) if (name.startsWith(`${workspace}/`)) { this.stopped(); await this.account.deleteFile(name); } }
   // Who can open the locked copy: the computers that have a line in it and are signed in. at: when it was there last.
   async openers() {
     const signed = (await this.account.computers()).filter(one => one.key && isHandProof(this.store.key, this.desk, one.node, one.key, one.proof)), lines = new Map((await this.sync.readPresence() || []).map(row => [String(row.node), row]));
@@ -186,7 +189,7 @@ export class CloudSwitch {
     if (this.offered) await this.tellHand().catch(() => {});
     if (this.missing && this.now() - this.asked >= this.askMs) { this.asked = this.now(); const place = await this.account.place(); this.stopped(); if (place.locked) await this.follow(place); }
     if (this.sync.lockHere?.nextRecovery) await this.finishRecovery();
-    if (this.sync.ready && this.sync.lock && !this.sync.shut && !this.compared) await this.compare();
+    if (this.sync.ready && this.sync.lock && !this.sync.shut && !this.compared && this.account.signedIn) await this.compare();
   }
   // The copy is not where it was, or takes the key no more: the account knows where it is. Asked at once, and then every few minutes.
   gone() { if (!this.missing) { this.missing = true; this.asked = -Infinity; } }
@@ -358,14 +361,21 @@ export class CloudSwitch {
   async removals(next, job, messages, keys) {
     for (const [table, rows] of [['rex_shared', this.sync.removalsHere().map(({ kind, id, v }) => ({ kind, id, value: '', deleted: 1, v, node: this.desk }))], ['rex_chat', messages]]) for (let at = 0; at < rows.length; at += PAGE.rows) { await this.renew(job); await this.page(next, job, table, { rows: rows.slice(at, at + PAGE.rows) }, keys); }
   }
-  async counts(client) { const [row] = await this.rows(client, `SELECT ${Object.keys(TABLES).map(table => `(SELECT count(*) FROM ${table}${table === 'rex_records' ? ` WHERE kind<>'${LOCK_KIND}'` : ''}) AS ${table}`).join(', ')}`); return Object.fromEntries(Object.keys(TABLES).map(table => [table, Number(row[table])])); }
+  async counts(client) { const [row] = await this.rows(client, `SELECT ${Object.keys(TABLES).map(table => `(SELECT count(*) FROM ${table}${table === 'rex_records' ? ` WHERE kind NOT IN ('${LOCK_KIND}','${FILE_KIND}')` : ''}) AS ${table}`).join(', ')}`); return Object.fromEntries(Object.keys(TABLES).map(table => [table, Number(row[table])])); }
   async finish(next, job) {
     if (Number((await this.markOf(next))?.lock) === LOCK_METHOD) return;
     if (!job.again) { const here = await this.counts(this.old()), there = await this.counts(next); if (Object.keys(TABLES).some(table => here[table] !== there[table])) return this.oncemore(next, job, 'count'); }
-    const copyKey = this.copyKeyOf(job), v = this.store.stamp(), row = { kind: LOCK_KIND, id: LOCK_ID, v }, keys = { entry: cloudKey(copyKey), id: idKey(copyKey) };
+    const copyKey = this.copyKeyOf(job), keys = { entry: cloudKey(copyKey), id: idKey(copyKey) }; if (!job.again) await this.nameFiles(next, job, keys);
+    const v = this.store.stamp(), row = { kind: LOCK_KIND, id: LOCK_ID, v };
     const mark = sealRecord(keys, 'rex_records', this.desk, row, JSON.stringify({ method: LOCK_METHOD, at: new Date(this.now()).toISOString(), recovery: job.recovery }));
     await this.batch(next, [this.fence(job), { sql: 'INSERT INTO rex_records(workspace,kind,id,value,v) VALUES(?,?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value,v=excluded.v', args: [this.desk, LOCK_KIND, cloudId(keys.id, LOCK_KIND, LOCK_ID), mark, v] }, { sql: `UPDATE rex_workspaces SET lock=${LOCK_METHOD} WHERE workspace=?`, args: [this.desk] }]);
     return undefined;
+  }
+  // The files that lie in the folder already get their entries in the new copy only. The folder stays as it is, so there is nothing to take back.
+  async nameFiles(next, job, keys) {
+    const mine = `${this.desk}/`, files = await this.account.listFiles({ sums: true }), rows = []; this.stopped();
+    for (const { path: name, sum } of files) { const id = name.slice(mine.length), entry = name.startsWith(mine) && entryBefore(keys.id, id, sum); if (entry) rows.push({ kind: FILE_KIND, id, value: JSON.stringify(entry), v: this.store.stamp() }); }
+    for (let at = 0; at < rows.length; at += PAGE.rows) { await this.renew(job); await this.page(next, job, 'rex_records', { rows: rows.slice(at, at + PAGE.rows) }, keys); }
   }
   // Everything is copied once more, and the second time it is taken back: nobody waits for something that does not come right.
   async oncemore(next, job, why) {

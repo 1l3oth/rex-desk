@@ -59,6 +59,7 @@ const MISSING_SAYS = {
   off: ['Pictures and files are left out of the cloud backup.', 'Turn them on in Settings, Cloud backup, on the computer that made it, or open it there.'],
   'not-connected': ['Cloud backup is not connected on this computer.', 'Sign in to the same Rex Desk account here, or open it on the computer that made it.'],
   'not-in-backup': ['This file is not in the cloud backup yet.', 'The computer that made it has not backed it up yet. Open it there, or try again later.'],
+  changed: ['This file in your cloud copy is not the one that was saved.', 'Open it on the computer that made it.'],
   'too-big': ['This file is too big for the cloud backup.', 'Open it on the computer that made it.'],
   failed: ['Rex Desk could not download this file.', 'Try again later, or open it on the computer that made it.'],
 };

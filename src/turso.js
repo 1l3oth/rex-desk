@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { takeCopy } from './schedules.js';
 import { SHARED, BACKUP_PARTS, MEMORY_KINDS, projectOwner, sealText, shared as isShared } from './store.js';
 import { FileBackup, projectFiles } from './file-backup.js';
+import { FILE_KIND } from './file-names.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 import { FULL, NO_NETWORK, REJECTED, TIMEOUT, UploadQueue, markOf, requestLimit, withLimit } from './upload-queue.js';
 import { DROP_RECORD, LockedWriter, SHARED_UP, headOf, open } from './cloud-statements.js';
@@ -551,7 +552,8 @@ export class TursoSync {
     return mine.length ? JSON.stringify({ ...cloud, open: [...(cloud.open || []), ...mine] }) : row.value;
   }
   // add: only when the cloud has none with this name. A record with a stamp goes by its stamp instead.
-  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value) || this.tookFromLocked()) return; this.noteBack(kind, id, value._v, { add }); if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? open.newer : add ? open.add : open.record, [this.workspace, kind, id, JSON.stringify(value)]); }
+  // The list of files is only for a locked copy.
+  record(kind, id, value, { add = false } = {}) { if (this.store.isPrivate(kind, value) || this.tookFromLocked() || (kind === FILE_KIND && !this.deskLock)) return; this.noteBack(kind, id, value._v, { add }); if (kind === 'babysit') value = this.openEvents(value, event => !this.store.privateAgent(event.agent)); this.shared(kind, id, value); this.enqueue(isShared(kind, id) ? open.newer : add ? open.add : open.record, [this.workspace, kind, id, JSON.stringify(value)]); }
   // A change of one record that still waits to go up stays here while another computer is asked: dropped, or sent after all. One that is on its way is waited for.
   async holdUpload(kind, id) {
     const url = this.enabled && this.connection.url, mark = url && markOf('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]).mark; if (!url) return null;
@@ -1046,7 +1048,7 @@ export class TursoSync {
     doing('cloud sync: checking the cloud copy');
     await this.flush(); if (this.shut || this.halted) throw new Error(this.error);
     if (this.state !== 'connected') throw new Error('Turso is offline. Pending writes are safe in the local outbox.');
-    const local = this.store.db.prepare('SELECT kind,id,value FROM records ORDER BY kind,id').all().filter(row => { const value = JSON.parse(row.value); return !this.store.isPrivate(row.kind, value) && !this.theirs(row.kind, value); });
+    const local = this.store.db.prepare('SELECT kind,id,value FROM records ORDER BY kind,id').all().filter(row => { const value = JSON.parse(row.value); return row.kind !== FILE_KIND && !this.store.isPrivate(row.kind, value) && !this.theirs(row.kind, value); });
     const privateRuns = new Set(this.store.list('run').filter(run => this.store.isPrivate('run', run)).map(run => run.id));
     const localEvents = this.store.backupOff('chats') ? [] : this.store.db.prepare('SELECT sequence,run_id FROM events WHERE visible=1').all().filter(row => !privateRuns.has(row.run_id));
     const remoteKeys = new Set(); let kind = '', id = '';

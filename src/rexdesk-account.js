@@ -167,11 +167,14 @@ export class AccountLink extends CopyCalls {
   async putFile(key, bytes) { await this.fileCall('PUT', AccountLink.filePath(key), bytes); }
   async getFile(key) { try { return Buffer.from(await (await this.fileCall('GET', AccountLink.filePath(key))).arrayBuffer()); } catch (error) { if (error.status === 404) return null; throw error; } }
   async deleteFile(key) { await this.fileCall('DELETE', AccountLink.filePath(key)); }
-  async listFiles() {
+  // sums: each file also with the MD5 of its bytes there.
+  async listFiles({ sums = false } = {}) {
     const files = []; let cursor = '';
-    do { const page = await (await this.fileCall('GET', cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')).json(); files.push(...page.files); cursor = page.cursor || ''; } while (cursor);
+    do { const page = await (await this.fileCall('GET', [sums ? '?sums=1' : '', cursor ? `${sums ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : ''].join(''))).json(); files.push(...page.files); cursor = page.cursor || ''; } while (cursor);
     return files;
   }
+  // files: { from, to, sum }, at most 20. For each: moved, gone (nothing there), other (not the one with that sum, so it stays).
+  async moveFiles(files) { return (await this.ask('POST', '/v1/files/move', { files }, { timeoutMs: 120000 })).files; }
   over() { this.clear(); this.ended = ENDED; }
   async ask(method, pathname, body, options = {}) {
     const asked = this.saved; if (!asked?.token) throw Object.assign(new Error('Sign in with your Rex Desk account first.'), { status: 401, code: 'signed_out' });
