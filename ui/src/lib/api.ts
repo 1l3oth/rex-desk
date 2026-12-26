@@ -1,11 +1,14 @@
 import { t } from './i18n';
 import { forgetDesk, showsLastDesk } from './last-desk';
 
+// What came with a no besides its sentence: a short word for it, and its numbers.
+export interface Told { code?: string; left?: number; retryAfter?: number; by?: string[] }
 export class ApiError extends Error {
   status: number;
   // Slow, out of reach or cut off: the computer may still answer, so pages keep what they show and try again quietly.
   quiet: boolean;
-  constructor(message: string, status = 0, quiet = false) { super(message); this.status = status; this.quiet = quiet; }
+  told: Told;
+  constructor(message: string, status = 0, quiet = false, told: Told = {}) { super(message); this.status = status; this.quiet = quiet; this.told = told; }
 }
 export const quietError = (error: unknown) => error instanceof ApiError && error.quiet;
 
@@ -69,7 +72,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
   }
   // This phone was signed out on the computer: the next page is the one that asks to come in.
   if (response.status === 403 && body.approve) { await leaveDesk(); location.reload(); }
-  if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status);
+  if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status, false, body as Told);
   if (etag) { const tag = response.headers.get('etag'); if (tag) { etags.set(path, tag); bodies.set(path, body); } }
   return body as T;
 }

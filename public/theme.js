@@ -17,6 +17,8 @@
   if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('embed');
   let size = 'compact'; try { size = localStorage.getItem('rex-desk-size') || 'compact'; } catch {}
   document.documentElement.dataset.size = size;
+  // Coming from the sign-in page: its open door is shown again before the start screen can be (ui/src/features/signin/walk-in.ts).
+  try { if (Date.now() - JSON.parse(sessionStorage.getItem('rex-walk-in')).at < 8000) document.documentElement.classList.add('walk-in'); } catch {}
   window.rexSize = { get value() { return document.documentElement.dataset.size; }, set(value) { document.documentElement.dataset.size = value; try { localStorage.setItem('rex-desk-size', value); } catch {} } };
   window.rexTheme = { get preference() { return preference; }, set(value) {
     if (!['light', 'dark', 'system'].includes(value)) return;

@@ -154,7 +154,8 @@ export class PhoneRelay {
   // Only a switch nobody ever set may be turned on from a phone; one turned off here stays off.
   untouched() { return !this.store.get('phone-relay', 'main'); }
   sayName() { if (this.online) this.send(RELAY_OP.COMPUTER, 0, json({ name: this.desk.peers?.self?.name || '' })); }
-  told({ name, phones }) {
+  told({ name, phones, signing }) {
+    if (signing === true) this.desk.onSigning?.();
     if (typeof name === 'string' && name.trim()) this.desk.peers?.rename?.(name);
     if (phones === true && this.untouched()) { this.setEnabled(true); this.store.event('', 'phone-relay-on', {}, true); }
   }

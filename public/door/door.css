@@ -1,0 +1,24 @@
+/* The room of the sign-in page. door.js puts the picture in and moves the door; the words stand in .door-words, which comes after it. */
+.door-room{position:fixed;inset:0;z-index:0;overflow:hidden;background:#161b27;contain:strict}
+/* Above the words the room scrolls with them, so on a long page they never slide over the door. */
+.door-room:has(+[data-look=above]){position:absolute}
+/* The margin that pushes the words under the door stays inside the wall, or the page gets that much longer than it is. */
+.door-room+[data-look=above]{display:flow-root}
+.door-plate{position:absolute;left:0;top:0;transform-origin:0 0;opacity:0}
+.door-room[data-door=there] .door-plate{opacity:1;transition:opacity .25s}
+.door-room[data-door=there] .door-plate[data-look=above]{transition:opacity .25s,transform .5s cubic-bezier(.3,0,.1,1)}
+/* As a phone's keyboard opens the words move up at once: the door must not stay behind them. */
+.door-room[data-door=there]:has(+[data-typing]) .door-plate[data-look=above]{transition-duration:.2s}
+.door-plate>:is(canvas,img){position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;display:block}
+.door-sharp{opacity:0}
+.door-sharp[data-on]{transition:opacity .2s}
+.door-was{transition:opacity .2s}.door-was[data-gone]{opacity:0}
+.door-letter{position:absolute;left:0;top:0;width:100px;height:100px;transform-origin:0 0;display:grid;place-items:center;font-size:62px;font-weight:650;line-height:1;pointer-events:none}
+/* Walking in: the picture grows out of the doorway and the desk comes up behind it. */
+.door-room[data-in]{transform:scale(3.2);opacity:0;transition:transform .9s cubic-bezier(.5,0,.2,1),opacity .55s ease-in}
+.door-room[data-in=beside]{transform-origin:31% 40%}.door-room[data-in=above]{transform-origin:55% 26%}
+
+/* The words, and the wall's own colour behind them, soft at the edges: they never stand on the light that falls on the floor. */
+.door-words{position:relative;z-index:1}
+.door-words::before{content:"";position:absolute;z-index:-1;inset:-16px -36px;background:rgb(18 23 35 / .86);filter:blur(24px);pointer-events:none}
+@media (prefers-reduced-motion:reduce){.door-plate,.door-room[data-door=there] .door-plate[data-look=above]{transition:opacity .2s}.door-room[data-in]{transform:none;transition:opacity .2s}}

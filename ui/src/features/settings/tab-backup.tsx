@@ -6,6 +6,7 @@ import { askConfirm } from '../../../../public/confirm.js';
 import { signOutPhone } from '../../lib/webpush';
 import { api, put, refresh, snapNow, toast, useSettings, useSt } from './ctx';
 import { nav } from '../../classic/open';
+import { proven } from '../../components/prove';
 import { Strong } from '../offer/bits';
 import { billDay, longDay, money, nextMonths, openClaim, priced } from '../offer/offer';
 import '../../styles/offer.css';
@@ -179,7 +180,7 @@ export default function Backup() {
     if (extra.everywhere || !await askConfirm(t('Sign out everywhere? Every phone, browser and computer signed in to this Rex Desk account is signed out, this one too. Open phone screens close within a few minutes. Cloud backup pauses until you sign in again here. Chats and files on this computer stay.'))) return;
     put({ everywhere: true });
     try {
-      const result = await api<any>('/account/sign-out-everywhere', { method: 'POST' });
+      const result = await proven(() => api<any>('/account/sign-out-everywhere', { method: 'POST' }), t('This signs out every device, so we check it is really you.')); if (!result) return;
       const said: Record<string, string> = { ended: t('This computer was already signed out. Sign in again, then use Sign out everywhere.'), partial: t('Your sign-ins ended everywhere, but Rex Desk could not confirm that the backup keys stopped. Sign in again and use Sign out everywhere once more.'), unreachable: t('Nothing was signed out. Rex Desk could not reach its account service. Try again.') };
       toast(result.done ? t('Signed out everywhere. Sign in again here to turn cloud backup back on.') : said[result.outcome] || said.unreachable, !result.done);
     } catch (error) { toast((error as Error).message || t('Nothing was signed out. Rex Desk could not reach its account service. Try again.'), true); }
