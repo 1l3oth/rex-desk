@@ -3891,5 +3891,6 @@
  "The link in it turns the second step off and signs every device out.": "메일 속 링크를 누르면 2단계 확인이 꺼지고 모든 기기가 로그아웃돼요.",
  "Use another account": "다른 계정 쓰기",
  "Your passkey still works.": "패스키는 계속 쓸 수 있어요.",
- "This computer already has a desk, made before you had an account. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.": "이 컴퓨터에는 계정이 생기기 전에 만든 데스크가 이미 있어요. 비밀번호(문자나 숫자 8자 이상)를 만들어 내 계정으로 잠그세요. 이 컴퓨터의 소유자가 돼요."
+ "This computer already has a desk, made before you had an account. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.": "이 컴퓨터에는 계정이 생기기 전에 만든 데스크가 이미 있어요. 비밀번호(문자나 숫자 8자 이상)를 만들어 내 계정으로 잠그세요. 이 컴퓨터의 소유자가 돼요.",
+ "Our mail did not go out. Try again in a minute.": "메일이 나가지 않았어요. 잠시 뒤 다시 시도하세요."
 }

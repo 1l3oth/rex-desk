@@ -111,6 +111,13 @@ test('"I did not turn this on" is there only when it can help, sends the mail on
   await again.press('back'); await again.title('Get back in without your phone'); lina.notMine = false; await again.press('not-mine'); await again.says('That is not possible any more.'); await again.title('Get back in without your phone'); assert.equal(await again.page.locator('[data-do="not-mine"]').count(), 0); await again.out();
 });
 
+test('a code that did not go out by mail: the page says so, the email stays, and the next press sends it', async t => {
+  const { visit, door } = await bench(t), at = await visit(), field = at.page.locator('#signin input[type=email]'); door.person(LINA); door.noMail = true;
+  await at.title('Sign in to Rex Desk'); await at.type(LINA); await at.says('Our mail did not go out. Try again in a minute.'); await at.title('Sign in to Rex Desk'); assert.equal(await field.inputValue(), LINA);
+  door.noMail = false; await field.press('Enter'); await at.title('Enter the code we sent');
+  door.noMail = true; await at.press('mail'); await at.says('Our mail did not go out. Try again in a minute.'); await at.title('Enter the code we sent'); await at.out();
+});
+
 test('too many tries: a pause that counts down, and another way stays open', async t => {
   const { visit, door } = await bench(t), lina = door.person(LINA, { step: true, computer: true }), at = await visit(); await at.mailed(LINA); await at.title('Enter the 6-digit code');
   lina.retryAfter = 840; await at.type('000000', ''); await at.title('Too many tries'); await at.says('Try again in 14 min'); await within(at.page, 13); await at.says(/Try again in (60|5\d) s/);

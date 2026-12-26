@@ -110,6 +110,14 @@ test('the 3 days outlive a restart of the app, can be stopped, and let this comp
   } finally { await here.app.close(); }
 });
 
+test('a code that did not go out by mail is told apart from any other trouble', async () => {
+  const server = fakeDoor(), { app, door } = await desk(server, temporary('door-no-mail'));
+  try {
+    server.noMail = true; const no = await door('mail', { email: LINA }); assert.deepEqual([no.status, no.body.code], [503, 'no_mail']);
+    server.noMail = false; assert.equal((await door('mail', { email: LINA })).status, 200);
+  } finally { await app.close(); }
+});
+
 test('a sign-in the server called whole is kept until the desk is open: a restart, a line that drops and a strange answer do not lose it', async () => {
   const server = fakeDoor(), root = temporary('door-kept'), lina = server.person(LINA, { step: true }), real = server.fetcher; let cut = '', strange = false, here = await desk(server, root);
   server.fetcher = async (url, options) => {

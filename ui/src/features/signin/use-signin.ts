@@ -43,6 +43,7 @@ export function useSignIn(auth: Auth, firstNote: string): { shown: Shown; does: 
     if (code === 'wrong') { const text = password ? t('That is not the right password.') : t('That code is not right.'); return set({ bad: !left ? text : `${text} ${left === 1 ? t('1 try left.') : t`${left} tries left.`}` }); }
     if (code === 'old' || code === 'spent') return set({ bad: t('That code is too old. Send a new one.') });
     if (code === 'not_now') return set({ note: t('No other computer is signed in right now.') });
+    if (code === 'no_mail') return set({ note: t('Our mail did not go out. Try again in a minute.') });
     set(code === 'failed' ? { note: t('That did not work. Try again in a minute.') } : FIELDS.has(on) ? { bad: message } : { note: message });
   };
   const run = async (work: () => Promise<Partial<State> | void>) => {

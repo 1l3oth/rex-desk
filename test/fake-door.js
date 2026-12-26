@@ -35,7 +35,7 @@ export function fakeDoor() {
     if (route === 'GET /health') return reply(200, { ok: true });
     if (route === 'GET /signin/ways') return reply(200, door.ways);
     if (route.startsWith('POST /api/auth/') && headers.origin !== API) return reply(403, { code: 'INVALID_ORIGIN', message: 'Invalid origin' });
-    if (route === 'POST /api/auth/email-otp/send-verification-otp') return reply(200, { success: true });
+    if (route === 'POST /api/auth/email-otp/send-verification-otp') return door.noMail ? reply(503, { code: 'MAIL_FAILED', message: 'Our mail did not go out. Try again in a minute.' }) : reply(200, { success: true });
     if (route === 'POST /api/auth/sign-in/email-otp') {
       if (body.otp === '000001') return reply(400, { code: 'OTP_EXPIRED', message: 'OTP expired' });
       if (body.otp === '000002') return reply(403, { code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' });
