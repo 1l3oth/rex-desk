@@ -18,16 +18,19 @@ const WIDE = 1.86, THICK = 0.13, SQUARE = { x: WIDE * 0.65, y: 0.12 + WIDE * 0.3
 const ANGLES = [0, 4, 8, 12, 14, 16, 20, 24, 26, 28, 32, 36, 40, 44, 48, 52, 54, 56, 60, 64, 68, 72, 76, 78, 80, 84];
 // Where the door comes to rest. There a sharp picture fades in over the light one that was used for the swing.
 const RESTS = [0, 14, 26, 40, 54, 78];
+// So much height stays over the words for the door in a low window.
+const LEAST = 150;
 const clamp = (low, value, high) => Math.min(high, Math.max(low, value));
 
 /**
  * Where the room, the door and the words stand in a window.
  * A computer: the words stand on the wall beside the door. A phone, a tablet, half a screen: the door stands above the words and always fits there.
- * @param {{ width: number, height: number, form: number, under?: number, typing?: boolean }} window form: how high the words are at their normal size. under: what stands below them when they are under the door.
+ * @param {{ width: number, height: number, form: number, steady?: number, under?: number, typing?: boolean }} window form: how high the words are at their normal size. under: what stands below them when they are under the door.
+ *   steady: how much height every screen gets under the door, however long its words are, so the door and the title stand still. Longer words make the page longer.
  *   typing: a phone's keyboard is open. The door then slides up out of the window as far as the field needs it.
  * @returns {{ look: 'beside' | 'above', scale: number, x: number, y: number, zoom: number, left: number, top: number }} left, top: where the words may begin
  */
-export function roomFor({ width, height, form, under = 0, typing = false }) {
+export function roomFor({ width, height, form, steady = 0, under = 0, typing = false }) {
   const zoom = clamp(1, Math.min(height / 800, (height - 72) / form), 1.22), words = 384 * zoom, big = Math.max(height / ROOMS.beside.h, width / ROOMS.beside.w);
   // Pushed to the left, the wall must still reach the right side of the window.
   const high = 545 * big + words + 72 > width ? Math.max(big, (words + 72) / (ROOMS.beside.w - 545)) : big, door = 545 * high;
@@ -35,7 +38,7 @@ export function roomFor({ width, height, form, under = 0, typing = false }) {
   const lack = Math.max(0, door + words + 72 - width);
   if (width >= 640 && lack <= 162 * high) return { look: 'beside', scale: high, x: -lack, y: Math.min(0, (height - ROOMS.beside.h * high) * 0.3), zoom, left: door - lack + Math.max(36, (width - door + lack - words) / 2.15), top: 0 };
   // Over the door is a strip of wall. It goes first when a few points are missing.
-  const least = width / ROOMS.above.w, low = 378 * least + 8, free = height - form - under, top = typing ? Math.max(0, free) : free < low - 70 * least ? low : free, scale = Math.max(least, Math.min(1.6, (width - 48) / 300, (top - 8) / 378));
+  const least = width / ROOMS.above.w, low = 378 * least + 8, free = height - under - (steady && !typing ? Math.min(steady, height - under - LEAST) : form), top = typing ? Math.max(0, free) : free < low - 70 * least ? low : free, scale = Math.max(least, Math.min(1.6, (width - 48) / 300, (top - 8) / 378));
   return { look: 'above', scale, x: (width - ROOMS.above.w * scale) / 2, y: Math.min(0, top - low), zoom: 1, left: 0, top };
 }
 
@@ -43,7 +46,7 @@ export function roomFor({ width, height, form, under = 0, typing = false }) {
  * Keeps the window, the door and the words together for as long as the page stands. The wall gets data-look, --left, --zoom and --top; the page's own styles place the words with them.
  * @param {{ fit: (where: ReturnType<typeof roomFor>) => void }} door
  * @param {{ wall: HTMLElement, words: HTMLElement, under?: HTMLElement, steady?: number }} page wall holds the words, and under them what stands at the end of the page.
- *   steady: a screen with a field or a list counts as at least this high, so the title stays where it is from one question to the next.
+ *   steady: as in roomFor.
  * @returns {{ fit: () => void, where: () => ReturnType<typeof roomFor>, stop: () => void }} fit: call it for a new screen, before it is painted
  */
 export function keepFit(door, { wall, words, under, steady = 0 }) {
@@ -51,11 +54,11 @@ export function keepFit(door, { wall, words, under, steady = 0 }) {
   function fit() { place(2); }
   // turns: the words are as high as their width makes them, and that can ask for the other look again.
   function place(turns) {
-    // A phone's keyboard makes the window lower. Two fingers that zoom in do not.
-    const height = Math.round(!view || view.scale > 1.01 ? innerHeight : view.height), before = wall.dataset.look, field = document.activeElement, typing = height < innerHeight - 120 && words.contains(field) && field.matches('input');
+    // A phone's keyboard makes the window lower. Two fingers that zoom in do not, and the browser's own bar that goes away as the page scrolls must not move the door.
+    const seen = Math.round(!view || view.scale > 1.01 ? innerHeight : view.height), before = wall.dataset.look, field = document.activeElement, typing = seen < innerHeight - 120 && words.contains(field) && field.matches('input'), height = typing ? seen : Math.round(parseFloat(getComputedStyle(wall).scrollPaddingBottom)) || seen;
     wall.toggleAttribute('data-typing', typing);
-    const all = words.getBoundingClientRect(), form = typing ? (field.closest('form,[data-form]') || field).getBoundingClientRect().bottom - all.top + 16 : Math.max(words.offsetHeight, words.querySelector('input:not([type=hidden]),.rows,.signin-rows') ? steady : 0);
-    where = roomFor({ width: document.documentElement.clientWidth, height, typing, form, under: typing ? 0 : under?.offsetHeight });
+    const all = words.getBoundingClientRect(), form = typing ? (field.closest('form,[data-form]') || field).getBoundingClientRect().bottom - all.top + 16 : words.offsetHeight;
+    where = roomFor({ width: document.documentElement.clientWidth, height, typing, form, steady, under: typing ? 0 : under?.offsetHeight });
     wall.dataset.look = where.look; wall.style.setProperty('--left', `${where.left / where.zoom}px`); wall.style.setProperty('--zoom', String(where.zoom)); wall.style.setProperty('--top', `${where.top}px`);
     if (where.look !== before && turns) return place(turns - 1);
     door.fit(where);

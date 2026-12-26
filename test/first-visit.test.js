@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APP_CODE, MAIL_CODE, OWN_CODE } from './fake-door.js';
-import { byTab } from './signin-audit.js';
-import { bench, OWN } from './signin-bench.js';
+import { byTab, stands } from './signin-audit.js';
+import { bench, OWN, TOM } from './signin-bench.js';
 
 const DARA = 'dara@example.com', KEY = { id: 'k1', name: 'Windows Hello', madeAt: new Date().toISOString(), usedAt: null };
 const HI = 'Hi, I’m Rex Agent. What should I call you?', PW = 'Now pick a password.', KEEP = 'How do I know it is really you?', SCAN = 'Scan this with your phone.', CODES = 'Keep these 10 codes somewhere safe.', READY = 'Your desk is ready.', OFF = 'No internet right now. What you did so far stays.';
@@ -29,6 +29,20 @@ test('someone new: a name, a password, the code from the phone, ten codes, and t
   await at.press('on'); await at.title('Come in, Dara Kim. Your desk is ready.'); assert.equal(person.step, true);
   const { token } = door.session(DARA), kept = await at.page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, document.documentElement.outerHTML])); for (const text of [kept, ...at.heard]) assert.equal(text.includes(token), false, 'the key of the account never reaches the page');
   await at.press('connect'); await at.page.locator('.tour-card').getByText('Connect your AI').first().waitFor(); assert.equal(await at.page.locator('[data-tour-name]').count(), 0, 'the name is not asked twice'); assert.equal(app.store.config().tourDismissed, false); await at.inside(DARA);
+});
+
+test('whoever types in the very moment a title appears loses nothing: email, code from the mail, name, password, code from the phone, also after a wrong one', async t => {
+  const { visit, door } = await bench(t), WRONG = 'That code is not right. 4 tries left.', at = await visit({ first: [['Sign in to Rex Desk', DARA], ['Enter the code we sent', MAIL_CODE], [HI, 'Dara'], [PW, OWN], [WRONG, APP_CODE], [SCAN, '111111']].map(([words, text]) => [words, text[0]]) });
+  await at.rest('Sign in to Rex Desk', 'email', DARA); await at.rest('Enter the code we sent', 'code', MAIL_CODE, ''); await at.rest(HI, 'name', 'Dara'); await at.rest(PW, 'passphrase', OWN); await at.title(KEEP);
+  await at.press('scan'); await at.rest(SCAN, 'code', '111111', ''); await at.says(WRONG); await at.rest(SCAN, 'code', APP_CODE, ''); await at.title(CODES); assert.equal(door.people.get(DARA).name, 'Dara'); await at.out();
+});
+
+test('with another person\'s desk on this computer the password page asks whether to stay signed in, and while the desk is made nothing leads away', async t => {
+  const { visit, desk, app } = await bench(t); let at = await visit(); await until(at, 'pw'); assert.equal(await at.page.locator('input[name=staySignedIn]').count(), 0, 'alone on this computer: nothing to ask'); await at.out();
+  await desk(TOM); at = await visit(); await at.title('Welcome back'); await at.press('not-you'); await until(at, 'pw'); const stay = at.page.getByRole('checkbox', { name: 'Stay signed in on this computer' }); assert.equal(await stay.isChecked(), true); await stay.uncheck();
+  let go; const held = new Promise(done => { go = done; }); await at.page.route('**/api/auth/create', async route => { await held; await route.continue(); }); await at.page.locator('input[name=passphrase]').fill(OWN); await at.page.keyboard.press('Enter');
+  await at.page.waitForFunction(() => document.querySelector('#signin form button.primary').disabled); assert.equal(await at.page.locator('[data-do=back]').isDisabled(), true); go(); await at.title(KEEP);
+  assert.equal(app.accounts.byEmail(DARA).remembered, undefined, 'the box was empty'); await at.out();
 });
 
 test('Google knows the name; "Not now" is final, and "Look around first" shows the desk with nothing in front of it', async t => {
@@ -84,11 +98,13 @@ test('only someone new is asked: with a desk on another computer it is the passw
   person.step = false; person.offered = { step: false, passkey: false }; at = await visit(); await at.title('Create a password'); await at.press('not-you'); await at.mailed(DARA); await at.title(HI); await at.page.keyboard.press('Enter'); await at.type(OWN); await at.title(READY); await at.out(); // no second step where the server has none
 });
 
-test('every screen of the first visit in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, and the title stays where it is', async t => {
+test('every screen of the first visit in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, and the door and the title stay where they are', async t => {
   for (const lang of ['en', 'km', 'ko']) {
     const { visit, door } = await bench(t); // a computer without a desk, each time
-    const tops = [], at = await visit({ lang, viewport: { width: 390, height: lang === 'en' ? 700 : 844 } }), email = `${lang}@example.com`, next = async work => { const before = await at.page.locator('#signin h1').innerText(); await work(); await at.page.waitForFunction(old => { const now = document.querySelector('#signin h1')?.innerText; return now && now !== old; }, before); await at.title(''); if (await at.page.locator('.signin-by').count()) tops.push((await at.page.locator('.signin-by').boundingBox()).y); };
-    await at.title(''); await next(() => at.type(email)); await next(() => at.type(MAIL_CODE, '')); await next(() => at.type('Sreymom Chanthavy')); await next(() => at.type(OWN));
-    await next(() => at.press('passkey')); await next(() => at.press('back')); await next(() => at.press('scan')); await at.press('as-text'); await at.title(''); await next(() => at.type(APP_CODE, '')); await at.press('copy'); await at.page.locator('[data-do=on]').waitFor(); await at.title(''); await next(() => at.press('on')); assert.equal(door.people.get(email).step, true); if (lang !== 'en') assert.ok(tops.length === 8 && Math.max(...tops) - Math.min(...tops) <= 1, `${lang}: ${tops}`); await at.out();
+    const places = new Set(), at = await visit({ lang, viewport: { width: 390, height: lang === 'en' ? 700 : 844 } }), email = `${lang}@example.com`, next = async work => { const before = await at.page.locator('#signin h1').innerText(); await work(); await at.page.waitForFunction(old => { const now = document.querySelector('#signin h1')?.innerText; return now && now !== old; }, before); await at.title(''); places.add(await at.page.evaluate(stands)); };
+    await at.title(''); places.add(await at.page.evaluate(stands)); await next(() => at.type(email)); await next(() => at.type(MAIL_CODE, '')); await next(() => at.type('Sreymom Chanthavy')); await next(() => at.type(OWN));
+    await next(() => at.press('passkey')); await next(() => at.press('back')); await next(() => at.press('scan')); await at.press('as-text'); await at.title(''); await next(() => at.type(APP_CODE, '')); await at.press('copy'); await at.page.locator('[data-do=on]').waitFor(); await at.title('');
+    const person = door.people.get(email); person.mailDown = true; await at.press('on'); await at.page.locator('.signin-note').waitFor(); await at.title(''); places.add(await at.page.evaluate(stands)); person.mailDown = false;
+    await next(() => at.press('on')); assert.equal(person.step, true); assert.equal(places.size, 1, `${lang}: ${[...places].join(' | ')}`); await at.out();
   }
 });

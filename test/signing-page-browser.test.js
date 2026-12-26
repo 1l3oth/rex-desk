@@ -111,6 +111,9 @@ test('Needs you: who asks to come in shows its number, and the yes sends it back
   const ask = { id: 'q1', number: '418 205', name: 'Chrome, Windows', place: 'Phnom Penh, KH', at: from(0), until: from(0, .08) };
   const { page, person, says } = await window_(t, { step: true, code: true, asks: [ask] }, { at: '/#/inbox' });
   await says('Someone wants to come in'); await says('Chrome, Windows, near Phnom Penh, just now'); assert.equal((await page.locator('.yd-code').textContent()).trim(), '418 205');
+  assert.equal(await page.getByText('just came').count(), 0, 'when it came is said once');
+  const size = () => page.locator('.yd-code').evaluate(node => getComputedStyle(node).fontSize), { width, height } = page.viewportSize();
+  assert.equal(await size(), '46px', 'the number to compare stands big'); await page.setViewportSize({ width, height: 420 }); await page.waitForFunction(() => getComputedStyle(document.querySelector('.yd-code')).fontSize === '30px'); await page.setViewportSize({ width, height });
   await page.waitForTimeout(700); await page.getByRole('button', { name: /^Let it in/ }).click(); await page.locator('.yd-code').waitFor({ state: 'detached' }); assert.equal(person.said, true);
 });
 

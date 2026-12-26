@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { APP_CODE, BACKUP, MAIL_CODE } from './fake-door.js';
-import { audit, byTab } from './signin-audit.js';
+import { audit, byTab, stands } from './signin-audit.js';
 import { bench, LINA, OWN, TOM } from './signin-bench.js';
 
 const within = (page, minutes) => page.evaluate(ahead => { const real = Date.now, at = real() + ahead; Date.now = () => at + (real() - at + ahead); }, minutes * 60000);
@@ -131,18 +131,18 @@ const ALL = {
   ask: inStep({ ask: { number: '418 205', until: soon, answer: 'waiting' } }, ['lost', 'ask']), denied: inStep({ ask: { number: '418 205', until: soon, answer: 'no' } }, ['lost', 'ask']),
   new: whole('new', { copy: true }), claim: whole('claim'), cloud: whole('backup'), here: whole('here'),
 };
-test('every screen in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, the field has the focus', async t => {
+test('every screen in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, the field has the focus, and the door never moves', async t => {
   const { app } = await bench(t), chrome = await chromium.launch(); t.after(() => chrome.close()); const wrong = [], titles = new Set();
   for (const lang of ['en', 'km', 'ko']) {
-    const context = await chrome.newContext({ viewport: { width: 360, height: 740 }, locale: 'en-US' }), page = await context.newPage(); let now = {}; page.setDefaultTimeout(15000); await context.addInitScript(code => localStorage.setItem('rex-lang', code), lang);
+    const context = await chrome.newContext({ viewport: { width: 360, height: 740 }, locale: 'en-US' }), page = await context.newPage(), places = new Set(); let now = {}; page.setDefaultTimeout(15000); await context.addInitScript(code => localStorage.setItem('rex-lang', code), lang);
     await page.route('**/api/auth{,/**}', route => { const path = new URL(route.request().url()).pathname, answer = path === '/api/auth' ? { mode: 'accounts', workspaces: [], current: null, occupied: false, requireAccount: true, account: null, half: false, ...now.auth } : path.endsWith('/ways') ? { google: true, github: true } : path.includes('/door/') ? now.state || { state: 'out' } : { ok: true }; return route.fulfill({ json: answer }); });
     for (const [name, screen] of Object.entries(ALL)) try {
       now = screen; await page.goto(`${app.address}/signin`); await page.locator('#signin .signin-lang select').waitFor(); await page.waitForFunction(() => document.querySelector('#signin h1 ~ *')); if (screen.state) await page.waitForFunction(() => !document.querySelector('input[name=email]'));
       for (const id of screen.press || []) await page.locator(`#signin [data-do="${id}"]`).click(); await page.waitForTimeout(150);
       titles.add(`${lang} ${await page.locator('#signin h1').innerText()}`); for (const found of await page.evaluate(audit, lang)) wrong.push(`${lang} ${name}: ${found}`);
-      if (lang === 'en') for (const found of await byTab(page)) wrong.push(`${name}: ${found}`);
+      places.add(await page.evaluate(stands)); if (lang === 'en') for (const found of await byTab(page)) wrong.push(`${name}: ${found}`);
     } catch (error) { wrong.push(`${lang} ${name}: ${error.message.split('\n')[0]}`); }
-    await context.close();
+    if (places.size !== 1) wrong.push(`${lang}: ${[...places].join(' | ')}`); await context.close();
   }
   assert.deepEqual(wrong, []); assert.equal(titles.size, 3 * (Object.keys(ALL).length - 2), 'each screen was really there; "here" greets like "back", "all" is "lost" with one more row');
 });

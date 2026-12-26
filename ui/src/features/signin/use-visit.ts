@@ -61,9 +61,9 @@ export function useVisit(account: Account, leave: (note?: string) => void) {
         const name = live.current.name.replace(/\s+/g, ' ').trim(); if (!name) return set({ bad: t('Type a name first.') });
         run(async () => { if (name !== known.current) { await post('door/called', { name }); known.current = name; } return { at: 'pw', name }; });
       },
-      desk: (passphrase: string) => {
+      desk: (passphrase: string, staySignedIn: boolean) => {
         if (passphrase.length < 8) return set({ bad: t('Use 8 or more letters or numbers.') });
-        run(async () => { await post('create', { email: account.email, passphrase, staySignedIn: true }); return { at: account.offered?.step ? 'keep' : 'ready' }; });
+        run(async () => { await post('create', { email: account.email, passphrase, staySignedIn }); return { at: account.offered?.step ? 'keep' : 'ready' }; });
       },
       // One is enough: whoever is back at the choice after making it goes on to the codes.
       passkey: () => run(async () => {

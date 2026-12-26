@@ -108,12 +108,13 @@ test('a page that was scrolled when the keyboard opens shows the title and the d
   const [top, bottom, y] = await at.page.evaluate(() => [document.querySelector('h1').getBoundingClientRect().top, document.querySelector('button').getBoundingClientRect().bottom, scrollY]); assert.equal(y, 0); assert.ok(top > 60 && bottom <= 364, `title at ${top}, button to ${bottom}`); await at.end();
 });
 
-test('from one question to the next the title stays where it is, and a screen without a field gets the bigger door', async t => {
-  const open = await bench(t), { page, end } = await open({ width: 390, height: 664 });
+test('from one screen to the next the door and the title stay where they are, however long the words are', async t => {
+  const open = await bench(t), { page, end: close } = await open({ width: 390, height: 664 });
   const top = () => page.evaluate(() => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(() => done([Math.round(document.querySelector('h1').getBoundingClientRect().top), document.documentElement.scrollHeight]))); }));
   await page.evaluate(async () => { const { keepFit } = await import('/door/door.js'); window.page.stop(); window.page = keepFit(window.door, { wall: document.querySelector('main'), words: document.querySelector('.door-words'), under: document.querySelector('.under'), steady: 380 }); });
-  const [first] = await top(); await page.evaluate(() => { document.querySelector('form').insertAdjacentHTML('afterend', '<p id="bad">That code is not right. 4 tries left.</p>'); }); assert.equal((await top())[0], first, 'a mistake on the screen');
+  const [first] = await top(), plate = () => page.evaluate(() => document.querySelector('.door-plate').style.transform), stood = await plate(); await page.evaluate(() => { document.querySelector('form').insertAdjacentHTML('afterend', '<p id="bad">That code is not right. 4 tries left.</p>'); }); assert.equal((await top())[0], first, 'a mistake on the screen');
   await page.evaluate(() => { document.querySelector('h1').textContent = 'Code'; document.querySelector('p').remove(); }); assert.equal((await top())[0], first, 'a shorter question');
-  await page.evaluate(() => { document.querySelector('#bad').innerHTML = 'long '.repeat(180); }); const [long] = await top(); assert.ok(long < first, 'a long one gets more room');
-  await page.evaluate(() => { document.querySelector('#bad').remove(); document.querySelector('form').remove(); }); const [short, high] = await top(); assert.ok(short > first, 'nothing to fill in'); assert.equal(high, 664); await end();
+  await page.evaluate(() => { document.querySelector('#bad').innerHTML = 'long '.repeat(180); }); const [long, end] = await top(); assert.equal(long, first, 'a long one'); assert.ok(end > 664, 'and the page scrolls');
+  await page.evaluate(() => { document.querySelector('#bad').remove(); document.querySelector('form').remove(); }); const [short, high] = await top(); assert.equal(short, first, 'nothing to fill in'); assert.equal(high, 664); assert.equal(await plate(), stood); await close();
+  for (const form of [200, 700]) assert.equal(roomFor({ width: 375, height: 547, form, steady: 420, under: 56 }).top, 150, 'a low window: the door keeps its strip, the words go on below');
 });

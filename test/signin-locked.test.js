@@ -7,7 +7,7 @@ import { MARKER } from './fake-account.js';
 import { MAIL_CODE, OWN_CODE } from './fake-door.js';
 import { until } from './locked-desk.js';
 import { LINA, newComputer, OWN } from './new-computer.js';
-import { audit, byTab } from './signin-audit.js';
+import { atOnce, audit, byTab } from './signin-audit.js';
 
 const shots = process.env.SHOTS_DIR, BIG = { width: 1440, height: 900 }, KEY = /^([0-9A-Z]{4}-){3}[0-9A-Z]{4}\n([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/;
 let chrome;
@@ -45,8 +45,8 @@ test('a yes on Home PC: the same number on both, "Did you press it?", a password
 });
 
 test('the recovery key: a mistake is said beside it and stays to be mended, another key does not open, the right one does', { timeout: 240000 }, async t => {
-  const { at, page, title, says, press, type, snap, mailed, password, inside } = await laptop(t), other = await newComputer(t); await mailed(); await title('Say yes on your other computer'); await press('my-key'); await title('Type your recovery key'); assert.deepEqual(await byTab(page), []); await snap('door-key');
-  const field = page.locator('textarea[name=key]'); await field.focus(); await type(at.key.replace(/[^0-9A-Z]/g, '').toLowerCase().slice(0, 31), ''); assert.equal((await field.inputValue()).length, at.key.length - 1); await page.keyboard.press('Enter'); await says('This key is too short. It has 32 letters and numbers.'); assert.equal((await field.inputValue()).length, at.key.length - 1, 'what was typed stays'); await title('Type your recovery key');
+  const { at, page, title, says, press, type, snap, mailed, password, inside } = await laptop(t), other = await newComputer(t); await mailed(); await title('Say yes on your other computer'); await page.evaluate(atOnce, [['Type your recovery key', '7']]); await press('my-key'); await title('Type your recovery key'); assert.equal(await page.locator('textarea[name=key]').inputValue(), '7', 'typed as the title appeared'); assert.deepEqual(await byTab(page), []); await snap('door-key');
+  const field = page.locator('textarea[name=key]'); await field.fill(''); await field.focus(); await type(at.key.replace(/[^0-9A-Z]/g, '').toLowerCase().slice(0, 31), ''); assert.equal((await field.inputValue()).length, at.key.length - 1); await page.keyboard.press('Enter'); await says('This key is too short. It has 32 letters and numbers.'); assert.equal((await field.inputValue()).length, at.key.length - 1, 'what was typed stays'); await title('Type your recovery key');
   await type(at.key.endsWith('A') ? 'B' : 'A'); await says('This key has a typing mistake. Check it again.'); assert.equal((await field.inputValue()).length, at.key.length); await title('Type your recovery key'); await snap('door-wrong');
   await field.fill(''); await type(other.key.replace(/\s/g, '')); await says('This key does not open your desk. A newer one may have replaced it.');
   await field.fill(''); await type(at.key.replace(/[^0-9A-Z]/g, '').toLowerCase(), ''); assert.match(await field.inputValue(), KEY, 'as it stands on the paper'); await page.keyboard.press('Enter'); await password(); await inside(); assert.equal(at.app.store.cloud.lock, 1);
