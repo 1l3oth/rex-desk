@@ -102,7 +102,9 @@ const LONG_MS = 90000;
 // What a sign-in may ask of the account about the locked cloud copy, before a desk is here (a new computer) and with one.
 class CopyCalls {
   place() { return this.ask('GET', '/v1/sync/place'); }
-  key() { return this.ask('POST', '/v1/sync/database', { lock: 1 }); }
+  // found: the key that came with the sign-in, and when. For some seconds after it the account gives no other one.
+  get fresh() { return this.found && Date.now() - this.found.at < PAUSE ? this.found : null; }
+  async key() { return this.fresh || this.ask('POST', '/v1/sync/database', { lock: 1 }); }
   // Every sign-in of the account with what our server knows of it. what: its browser or app, never a name it chose.
   async computers() {
     const { devices = [] } = await this.ask('GET', '/v1/signing');
@@ -113,9 +115,7 @@ class CopyCalls {
   async removeCopy() { await this.ask('DELETE', '/v1/sync/database'); }
 }
 export class DoorCalls extends CopyCalls {
-  // found: the key that came with the sign-in, and when. For some seconds after it the account gives no other one.
   constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}, found = null) { super(); Object.assign(this, { token, fetcher, base, found }); }
-  async key() { return this.found && Date.now() - this.found.at < PAUSE ? this.found : super.key(); }
   ask(method, pathname, body, options = {}) { return callAccountApi(this.fetcher, this.base, method, pathname, { token: this.token, body, ...options }); }
 }
 
@@ -126,17 +126,22 @@ export class AccountLink extends CopyCalls {
     this.avatarFile = path.join(store.directory, 'account-avatar');
     this.avatar = '';
     this.avatarGen = 0;
-    if (existsSync(this.file)) { try { this.saved = JSON.parse(store.decrypt(readFileSync(this.file, 'utf8'))); } catch { this.saved = null; } }
+    // was: whose sign-in it was that ended here, and which copy it had. Never its token.
+    if (existsSync(this.file)) { try { const kept = JSON.parse(store.decrypt(readFileSync(this.file, 'utf8'))); if (kept.token) this.saved = kept; else this.was = kept; } catch { this.saved = null; } }
     if (existsSync(this.avatarFile)) { try { const cached = JSON.parse(readFileSync(this.avatarFile, 'utf8')); if (cached?.id && cached.id === this.saved?.user?.id) this.avatar = cached.uri || ''; } catch { this.avatar = ''; } }
     if (this.saved?.user?.image) void this.refreshAvatar();
   }
   get signedIn() { return Boolean(this.saved?.token); }
   summary() { return this.signedIn ? { email: this.saved.user?.email || '', name: this.saved.user?.name || '', image: this.avatar || '', url: this.saved.url || '', keyExpiresAt: this.saved.keyExpiresAt || '' } : null; }
+  // The copy of this desk belongs to one person. Somebody else who signs in here has nothing to do with it.
+  takes(user) { const kept = this.saved || this.was; return !kept || kept.user?.id === user?.id; }
+  keep(what) { writeFileSync(this.file, this.store.encrypt(JSON.stringify(what)), { mode: 0o600 }); }
   save(session, database) {
-    const switched = (this.saved?.user?.id || '') !== (session.user?.id || '');
-    this.saved = { token: session.token, expiresAt: session.expiresAt, user: session.user, url: database.url, keyExpiresAt: database.expiresAt };
+    const switched = (this.saved?.user?.id || '') !== (session.user?.id || ''), url = database.url || (this.takes(session.user) && this.was?.url) || database.url;
+    if (session.token !== this.saved?.token) { this.ended = undefined; this.lastTry = 0; this.lastAdopt = 0; this.found = null; }
+    this.saved = { token: session.token, expiresAt: session.expiresAt, user: session.user, url, keyExpiresAt: database.expiresAt }; this.was = null;
     if (switched) this.clearAvatar();
-    writeFileSync(this.file, this.store.encrypt(JSON.stringify(this.saved)), { mode: 0o600 });
+    this.keep(this.saved);
     if (this.saved.user?.image) void this.refreshAvatar();
   }
   async refreshAvatar() {
@@ -155,7 +160,13 @@ export class AccountLink extends CopyCalls {
     } catch {}
   }
   clearAvatar() { this.avatar = ''; this.avatarGen++; rmSync(this.avatarFile, { force: true }); }
-  clear() { this.saved = null; rmSync(this.file, { force: true }); this.clearAvatar(); }
+  clear() {
+    const { token, user, url } = this.saved || {}; this.saved = null; this.clearAvatar();
+    if (url) this.was = { user: { id: user?.id }, url }; if (this.was) this.keep(this.was); else rmSync(this.file, { force: true });
+    if (token) this.onSignedOut?.(token);
+  }
+  // This desk has no copy any more.
+  leaveCopy() { if (this.saved) { if (this.saved.url) this.save(this.saved, {}); } else if (this.was) { this.was = null; this.clear(); } }
   async fileCall(method, pathname, body) {
     const asked = this.saved;
     let response;
@@ -178,7 +189,7 @@ export class AccountLink extends CopyCalls {
   }
   // files: { from, to, sum }, at most 20. For each: moved, gone (nothing there), other (not the one with that sum, so it stays).
   async moveFiles(files) { return (await this.ask('POST', '/v1/files/move', { files }, { timeoutMs: 120000 })).files; }
-  over() { this.clear(); this.ended = ENDED; }
+  over() { this.ended = ENDED; this.clear(); }
   async ask(method, pathname, body, options = {}) {
     const asked = this.saved; if (!asked?.token) throw Object.assign(new Error('Sign in with your Rex Desk account first.'), { status: 401, code: 'signed_out' });
     try { return await callAccountApi(this.fetcher, this.base, method, pathname, { token: asked.token, body, ...options }); }
@@ -209,10 +220,8 @@ export class AccountLink extends CopyCalls {
     this.lastAdopt = now;
     const asked = this.saved;
     try {
-      const database = await accountDatabase(asked.token, this);
-      if (this.saved !== asked || database.url !== connection.url) return false;
-      this.saved = { ...this.saved, url: database.url, keyExpiresAt: database.expiresAt };
-      writeFileSync(this.file, this.store.encrypt(JSON.stringify(this.saved)), { mode: 0o600 });
+      const database = this.fresh || await accountDatabase(asked.token, this); if (this.saved !== asked || database.url !== connection.url) return false;
+      this.saved = { ...this.saved, url: database.url, keyExpiresAt: database.expiresAt }; this.keep(this.saved); this.found = { at: Date.now(), ...database };
       return true;
     } catch { return false; }
   }
@@ -220,10 +229,10 @@ export class AccountLink extends CopyCalls {
     this.lastTry = now; this.worked = false;
     const asked = this.saved;
     try {
-      const database = await accountDatabase(asked.token, this);
-      if (this.saved !== asked || database.url !== this.saved.url) return null;
-      this.saved.keyExpiresAt = database.expiresAt;
-      writeFileSync(this.file, this.store.encrypt(JSON.stringify(this.saved)), { mode: 0o600 });
+      const database = this.fresh || await accountDatabase(asked.token, this); if (this.saved !== asked) return null;
+      // The copy is somewhere else now: who follows it there needs this key.
+      if (database.url !== asked.url) { this.found = { at: Date.now(), ...database }; return null; }
+      this.found = null; asked.keyExpiresAt = database.expiresAt; this.keep(asked);
       return database.authToken;
     } catch (error) {
       if (error.status === 401 && this.saved === asked) this.over();

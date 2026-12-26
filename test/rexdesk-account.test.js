@@ -7,6 +7,7 @@ import { TursoSync } from '../src/turso.js';
 import { accountSignIn, AccountLink } from '../src/rexdesk-account.js';
 import { existsSync } from 'node:fs';
 import { temporary } from './helpers.js';
+import { until } from './locked-desk.js';
 import { accountApp, browser, fakeTurso as fakeCloud } from './fake-cloud.js';
 
 const passphrase = 'correct horse battery';
@@ -192,6 +193,14 @@ test('a key that is asked for anew is in use afterwards, also when somebody open
   await cloud.renewKey(); turso.seen.length = 0; store.put('task', 't-1', { id: 't-1', title: 'x' }); await cloud.flush(); assert.deepEqual([service.keys, [...new Set(turso.seen)]], [1, ['database-key-1']]);
 });
 
+test('somebody signs in while the copy is just being opened with the key from before: it goes on at once', async t => {
+  const service = fakeAccounts(), turso = fakeCloud(({ authToken }) => { if (authToken === ended) throw new Error('SERVER_ERROR: Server returned HTTP status 401'); }), store = new Store(temporary('account-meanwhile')), user = { id: 'u-1', email: 'person@example.com' }; let ended = '', slow = null; t.after(async () => { await store.cloud.close(); store.close(); });
+  store.cloud = new TursoSync(store, { clientFactory: connection => { const client = turso.clientFactory(connection), { batch } = client; return { ...client, async batch(...given) { await slow; return batch(...given); } }; }, retryMs: 3600000, accountFetcher: service.fetcher, accountApi: API }); const { cloud } = store;
+  cloud.account.save({ token: 'session-kept', user }, { url: service.url, expiresAt: new Date(Date.now() + 25 * 86400000).toISOString() }); await cloud.connect({ url: service.url, authToken: 'old-key' }); assert.equal(cloud.state, 'connected');
+  cloud.account.clear(); ended = 'old-key'; cloud.ready = false; slow = new Promise(resolve => { setTimeout(resolve, 300); }); void cloud.open(); service.sessions.add('session-2'); cloud.account.save({ token: 'session-2', user }, {});
+  await cloud.goOn({ url: service.url, authToken: 'key-of-the-sign-in', at: Date.now() }); assert.deepEqual([cloud.state, cloud.connection.authToken, service.keys], ['connected', 'key-of-the-sign-in', 0]);
+});
+
 test('two devices are signed out shortly after each other: the copy is open again seconds after each', async t => {
   const service = fakeAccounts(); let ended = -1;
   const turso = fakeCloud(({ authToken }) => { if (Number(authToken.split('-').at(-1)) <= ended) throw new Error('SERVER_ERROR: Server returned HTTP status 401'); });
@@ -200,11 +209,11 @@ test('two devices are signed out shortly after each other: the copy is open agai
   service.sessions.add('session-kept'); cloud.account.save({ token: 'session-kept', expiresAt: later, user: { email: 'person@example.com' } }, { url: service.url, expiresAt: later });
   await cloud.connect({ url: service.url, authToken: 'database-key-0' }); assert.equal(cloud.state, 'connected');
   for (const round of [1, 2, 3]) {
-    ended = service.keys; store.put('task', `t-${round}`, { id: `t-${round}`, title: 'Written while the key ends' }); await cloud.flush(); assert.equal(cloud.state, 'offline', `the key of round ${round} is refused`);
-    cloud.account.lastTry -= 6000; await cloud.retry(); assert.deepEqual([service.keys, cloud.state], [round, 'connected']);
+    ended = service.keys; cloud.account.lastTry -= 6000; store.put('task', `t-${round}`, { id: `t-${round}`, title: 'Written while the key ends' }); await cloud.flush();
+    await until(() => service.keys === round && cloud.state === 'connected', `a new key by itself in round ${round}`); assert.equal(cloud.status().pending, 0);
   }
   // A new key that never works is not asked for again and again.
-  ended = Infinity; store.put('task', 't-4', { id: 't-4', title: 'x' }); await cloud.flush(); cloud.account.lastTry -= 6000; await cloud.retry(); assert.deepEqual([service.keys, cloud.state], [4, 'offline']);
+  ended = Infinity; cloud.account.lastTry -= 6000; store.put('task', 't-4', { id: 't-4', title: 'x' }); await cloud.flush(); await until(() => service.keys === 4 && cloud.state === 'offline', 'the fourth key is refused too');
   cloud.account.lastTry -= 60000; await cloud.retry(); assert.equal(service.keys, 4); cloud.account.lastTry -= 600000; await cloud.retry(); assert.equal(service.keys, 5);
 });
 

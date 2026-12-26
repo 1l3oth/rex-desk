@@ -79,6 +79,10 @@ export function arriveLocked(directory, { workspace, deskKey, url, authToken, co
   const keep = (name, text) => writeFileSync(path.join(directory, name), text, { mode: 0o600 });
   bringLater(directory); keep(LOCK_FILE, JSON.stringify([{ method: LOCK_METHOD, key: sealText(deskKey, copyKey.toString('base64url')), recovery, workspace }])); keep(CONNECTION_FILE, sealText(deskKey, JSON.stringify({ url, authToken })));
 }
+// Node's copy gives up with "not an error" (code 0) when the desk writes at the very moment it starts.
+async function safetyCopy(db, file, tries = 20) {
+  for (;;) try { return await backup(db, file); } catch (error) { if (error.errcode !== 0 || !--tries) throw error; await new Promise(resolve => { setTimeout(resolve, 50); }); }
+}
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue, locking } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
@@ -716,6 +720,13 @@ export class TursoSync {
     let key = await account.freshKey(); for (let tries = 0; !key && tries < 2 && account.rest <= SHORT_MS; tries++) { await new Promise(resolve => { setTimeout(resolve, account.rest); }); key = await account.freshKey(); }
     if (!key || this.closed) return; this.keepKey(key); await this.opening; await this.open();
   }
+  // Somebody signed in while this desk is open: what waits goes up at once. found: what the account said of the copy with that sign-in, with a key.
+  async goOn(found = null) {
+    const { account } = this; if (found) account.found = found;
+    await this.opening?.catch(() => {}); if (this.closed || !this.enabled) return;
+    if (!account.saved?.url) await account.adoptDatabase(this.connection); if (this.ready || this.closed) return;
+    this.switcher.asked = -Infinity; await this.open();
+  }
   open() {
     if (this.closed) return Promise.resolve(null);
     if (!this.enabled) return Promise.resolve(this.status());
@@ -792,7 +803,7 @@ export class TursoSync {
   askWhere(client) {
     for (const name of ['execute', 'batch']) {
       const call = client[name].bind(client);
-      client[name] = async (...given) => { try { const answer = await call(...given); if (client === this.client) this.account.worked = true; return answer; } catch (error) { if (this.ready && client === this.client && /HTTP status 40[14]\b/.test(String(error?.message || error))) { this.ready = false; this.fail(error); void this.switcher.turn(); } throw error; } };
+      client[name] = async (...given) => { try { const answer = await call(...given); if (client === this.client) this.account.worked = true; return answer; } catch (error) { if (this.ready && client === this.client) { const said = String(error?.message || error); if (/HTTP status 401\b/.test(said)) this.keyRefused(error); else if (/HTTP status 404\b/.test(said)) { this.ready = false; this.fail(error); void this.switcher.turn(); } } throw error; } };
     }
   }
   clientFor({ url, authToken }, watch = () => () => {}) {
@@ -1015,7 +1026,7 @@ export class TursoSync {
     const token = String(authToken || (this.connection?.url === url ? this.connection.authToken : '') || '').trim();
     if (!token) throw new Error('Enter the Turso database key.');
     const backups = path.join(this.store.directory, 'backups'); mkdirSync(backups, { recursive: true, mode: 0o700 });
-    await backup(this.store.db, path.join(backups, `before-turso-${Date.now()}.sqlite`));
+    await safetyCopy(this.store.db, path.join(backups, `before-turso-${Date.now()}.sqlite`));
     const before = this.connection?.url || AWAY; this.connection = { url, authToken: token }; this.ready = false; this.proven = false; this.leavePlace(url); this.switcher.state = null;
     if (this.lock && before !== url) this.queue.move(before, url);
     writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 });
@@ -1087,7 +1098,7 @@ export class TursoSync {
     this.client = null; this.connection = null; this.ready = false; this.state = 'local'; this.error = ''; this.space = null; this.halted = false; this.tookLocked = false; this.proven = false;
     rmSync(this.connectionFile, { force: true }); rmSync(this.marker, { force: true }); this.leavePlace(); this.beingLocked = null; this.switcher.state = null; this.arrived();
     if (old && kept) this.queue.move(old, AWAY); else if (old) this.queue.clear(old);
-    if (this.account.saved?.url) this.account.save({ token: this.account.saved.token, expiresAt: this.account.saved.expiresAt, user: this.account.saved.user }, {});
+    this.account.leaveCopy();
     this.notify();
     return this.status();
   }

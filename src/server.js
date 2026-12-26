@@ -390,6 +390,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (store.config().sources.length) void desk.sources.sync().catch(error => store.event('', 'sync-error', { message: error.message }));
     }
     store.on('change', notify);
+    // A sign-in that ended is nobody's here any more, so Settings offers the next one.
+    if (store.cloud?.account) store.cloud.account.onSignedOut = token => { if (session?.store !== store) return; if (session.account?.token === token) session.account = null; notify(); };
     if (store.cloud) { store.cloud.onAccount = me => void signing.heard(me.signing); store.cloud.offersLock = () => featureFlags.values().copy_lock === true; }
     desk.onSigning = () => void signing.lookNow();
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
@@ -657,7 +659,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const { session: account } = accountFound; session.account = account; accountFound = null;
       accounts.know(session.id, { name: account.user?.name, way: account.way });
       const link = session.store?.cloud?.account, had = link?.saved;
-      if (link && account.token && (!had || had.user?.id === account.user?.id)) { try { link.save(account, { url: had?.url, expiresAt: had?.keyExpiresAt }); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } }
+      if (link && account.token && link.takes(account.user)) {
+        try { link.save(account, { url: had?.url, expiresAt: had?.keyExpiresAt }); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); }
+        void session.store.cloud.goOn(mine.database).catch(() => {});
+      }
       void accountDoor.opened().catch(cleared);
       surveyCheck();
     };
@@ -992,7 +997,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/net/sign-in' && request.method === 'POST') {
         accountPending?.cancel(); accountPending = await accountSignIn(accountOptions);
         const started = accountPending;
-        void started.session.then(signedIn => { if (!store.cloud.account.signedIn) store.cloud.account.save(signedIn, {}); else session.account = signedIn; store.event('', 'net-thread', { signedIn: true }); surveyCheck(); })
+        void started.session.then(signedIn => { const link = store.cloud.account; if (!link.signedIn && link.takes(signedIn.user)) { link.save(signedIn, {}); void store.cloud.goOn().catch(() => {}); } else session.account = signedIn; store.event('', 'net-thread', { signedIn: true }); surveyCheck(); })
           .catch(() => {}).finally(() => { if (accountPending === started) accountPending = null; });
         return json(response, 200, { url: started.url });
       }

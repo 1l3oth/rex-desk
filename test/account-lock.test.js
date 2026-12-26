@@ -63,3 +63,22 @@ test('a key that worked and is refused is asked for again after seconds, one tha
   account.saved.keyExpiresAt = new Date(now + 86400000).toISOString(); assert.deepEqual(again(false), [601], 'one that ends soon is changed without hurry');
   await account.freshKey(now); assert.deepEqual(again(true), [601], 'the new one has to work first');
 });
+
+test('a sign-in that ends leaves only whose it was and which copy, and the next one starts afresh with that', async t => {
+  let answer = refusal(401, 'signed_out'); const { account, asked } = linked(t, () => answer), told = []; account.onSignedOut = token => told.push(token);
+  assert.equal(await account.freshKey(), null); assert.deepEqual([account.signedIn, told, account.was], [false, ['token-1'], { user: { id: 'u-1' }, url: PLACE.url }]); assert.match(account.ended, /sign-in ended/);
+  // Also after a restart, and somebody else is not taken for the same person.
+  const later = new AccountLink(account.store, { base: API, fetcher: account.fetcher }); for (const one of [account, later]) assert.deepEqual([one.signedIn, one.takes({ id: 'u-1' }), one.takes({ id: 'u-2' })], [false, true, false]);
+  later.save({ token: 'token-2', user: { id: 'u-1' } }, {}); assert.deepEqual([later.saved.url, later.was], [PLACE.url, null]);
+  account.save({ token: 'token-2', user: { id: 'u-1' } }, {}); assert.deepEqual([account.saved.url, account.ended, account.due({ url: PLACE.url }, { failing: true })], [PLACE.url, undefined, true], 'nobody waits for what was before');
+  answer = { data: { url: 'libsql://another.example.invalid', authToken: 'key-1' } }; const adopt = () => account.adoptDatabase({ url: PLACE.url }); account.saved.url = ''; asked.length = 0;
+  assert.deepEqual([await adopt(), await adopt(), asked.length], [false, false, 1]); account.save({ token: 'token-3', user: { id: 'u-1' } }, {}); assert.deepEqual([await adopt(), asked.length], [false, 2]);
+  // No copy any more: then nobody's sign-in brings the old one back.
+  account.save({ token: 'token-4', user: { id: 'u-1' } }, { url: PLACE.url }); account.clear(); account.leaveCopy(); assert.equal(account.was, null); account.save({ token: 'token-5', user: { id: 'u-2' } }, {}); assert.equal(account.saved.url, undefined);
+});
+
+test('a key that came with a sign-in is used once, and never for another sign-in', async t => {
+  const { account, asked } = linked(t, () => ({ data: { url: PLACE.url, authToken: 'key-asked' } })), came = () => { account.found = { url: PLACE.url, authToken: 'key-came', at: Date.now() }; };
+  came(); assert.equal((await account.key()).authToken, 'key-came'); assert.deepEqual([await account.freshKey(), asked.length], ['key-came', 0]); assert.deepEqual([await account.freshKey(), asked.length], ['key-asked', 1], 'refused so soon, it is not taken once more');
+  came(); account.save({ token: 'token-2', user: { id: 'u-1' } }, { url: PLACE.url }); assert.equal((await account.key()).authToken, 'key-asked');
+});
