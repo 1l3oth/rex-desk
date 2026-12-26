@@ -6,7 +6,7 @@ import { createMcp } from '../src/mcp.js';
 
 test('a tool that waits for the person keeps its call alive, so the file card is not closed after 5 silent minutes', async () => {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const desk = { keepAliveMs: 20, editFile: async () => { await wait(150); return { saved: true }; }, signInTerminal: async () => { await wait(150); return { done: true }; } };
+  const desk = { store: { get: () => null }, keepAliveMs: 20, editFile: async () => { await wait(150); return { saved: true }; }, signInTerminal: async () => { await wait(150); return { done: true }; } };
   const server = createMcp(desk, { runId: 'run-1' }), client = new Client({ name: 'test', version: '1' });
   const [here, there] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(there), client.connect(here)]);

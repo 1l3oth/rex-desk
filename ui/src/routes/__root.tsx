@@ -90,7 +90,9 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
   const [listFirst] = useState(startsOnList);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector('.chat-shell')?.classList.remove('show-rail'); }, [path]);
-  const away = !detachedHere && chat && detached.has(chat);
+  // The address changes first and the page on screen follows once the next one has loaded: until then a chat with its own window must not show its message box here.
+  const shown = useRouterState({ select: state => state.matches.at(-1)?.pathname || state.location.pathname });
+  const away = detachedHere ? '' : [chat, chatKey(shown, mainRunOf(snap))].find(key => key && detached.has(key)) || '';
   // Anything that still navigates this chat window away (a key, the palette, code) goes to the main window, and this one stays on its chat.
   useEffect(() => {
     if (!leavesChat(path)) return;
@@ -103,7 +105,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       {winBarKind() ? null : <NoteBar />}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         {detachedHere ? null : <aside data-feature="rail" className="rail" id="rail"><Rail /></aside>}
-        <main className="stage" id="stage">{away ? <DetachedNote chat={chat} name={chatName(snap, chat)} /> : children ?? <Outlet />}</main>
+        <main className="stage" id="stage">{away ? <DetachedNote chat={away} name={chatName(snap, away)} /> : children ?? <Outlet />}</main>
       </div>
       <ProfilePopHost />
       <Offline />

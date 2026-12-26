@@ -92,7 +92,7 @@ test('no computer and no key: a page that is honest, one that says what goes, "I
 test('a cloud copy with no desk of this person in it: one warning before the password, and none for an account without a copy', { timeout: 240000 }, async t => {
   const { title, says, press, snap, mailed, page } = await laptop(t, { locked: false }); await mailed(); await title('Create a password'); await says('Did you lock your cloud copy? Then stop here and open Rex Desk on your other computer first.'); assert.equal(await page.locator('.signin-warn').count(), 1); await snap('door-new-warn'); await press('cancel'); await title('Sign in to Rex Desk');
   const small = await laptop(t, { locked: false, lang: 'ko', viewport: { width: 480, height: 700 } }); await small.mailed(); await small.page.locator('.signin-warn').waitFor(); assert.deepEqual(await small.page.evaluate(audit, 'ko'), []); await small.snap('ko-480-new-warn');
-  const none = await laptop(t, { locked: false }); none.at.person.sync = false; await none.mailed(); await none.title('Create a password'); assert.equal(await none.page.locator('.signin-warn').count(), 0); await none.says('Not you?');
+  const none = await laptop(t, { locked: false }); none.at.person.sync = false; await none.mailed(); await none.title('Create a password'); assert.equal(await none.page.locator('.signin-warn').count(), 0); await none.says('Use another account');
 });
 
 test('from Settings, on a computer that has the desk: the same pages, and a way back to it', { timeout: 240000 }, async t => {

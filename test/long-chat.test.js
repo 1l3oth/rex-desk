@@ -168,6 +168,6 @@ test('Codex: /compact on a reopened thread calls thread/compact/start, not a tur
       return {};
     } }; } });
   assert.equal((await runner.start('/compact')).status, 'completed');
-  assert.deepEqual(calls.map(call => call[0]), ['account/read', 'thread/resume', 'thread/compact/start']);
+  assert.deepEqual(calls.map(call => call[0]), ['account/read', 'config/read', 'thread/resume', 'thread/compact/start']);
   assert.ok(events.some(([kind]) => kind === 'compacted'));
 });

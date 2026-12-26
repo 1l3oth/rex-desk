@@ -201,6 +201,8 @@ async function withOwnWindow(run) {
 // Rex keeps a chat in its own window and works in the main one: Ctrl+Alt+Space from the list or Tasks must land in that window's box.
 test('Ctrl+Alt+Space puts the cursor in the box of a chat that is open in its own window', () => withOwnWindow(async (page, popup) => {
   await page.waitForFunction(() => !document.querySelector('#composer textarea'));
+  // Tasks loads late, as on a slow computer: the chat's own box must not come back here meanwhile and take the cursor.
+  await page.route('**/app/assets/*.js', async route => { await new Promise(resolve => setTimeout(resolve, 1500)); await route.continue().catch(() => {}); });
   const inPopupBox = () => popup.evaluate(() => document.activeElement?.matches('#composer textarea') || false);
   const waitPopupBox = async what => { for (let i = 0; i < 50 && !(await inPopupBox()); i++) await page.waitForTimeout(100); assert.ok(await inPopupBox(), `${what}: the cursor is in the box of the chat's own window`); };
   for (const [what, go] of [['from the list', null], ['from Tasks', '#/tasks']]) {
