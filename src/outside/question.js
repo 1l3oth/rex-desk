@@ -13,7 +13,8 @@ const isLong = item => [...item.facts, ...item.details].some(text => [...text].l
 export class Question {
   constructor(desk, { now = Date.now } = {}) {
     // codes: the one-use code of each open question. Never stored: after a restart the window gets a new one.
-    Object.assign(this, { desk, now, handlers: new Map(), made: new WeakSet(), codes: new Map() });
+    // running: the questions whose press is being carried out, so that closing reaches them too.
+    Object.assign(this, { desk, now, handlers: new Map(), made: new WeakSet(), codes: new Map(), running: new Map() });
   }
   // What a press does is signed up by name at the start, so a question still works after a restart.
   signUp(name, handler) { this.handlers.set(name, handler); }
@@ -58,18 +59,19 @@ export class Question {
     return { ...this.shown(item), once: code.once };
   }
   waiting(by) { return this.pending().map(item => (by ? this.hand(item.id, by) : null) || this.shown(item)); }
-  // A long text is shown cut; a yes counts only after the whole of it was opened.
+  // A long text is shown cut; a yes counts only after the whole of it was opened on that screen.
   read(id, by) {
     const handed = this.hand(id, by);
     if (!handed) return null;
-    this.codes.get(id).opened = true;
+    const code = this.codes.get(id);
+    (code.opened ||= new Set()).add(by.window ? 'window' : by.phone);
     return { ...this.shown(this.find(id), true), once: handed.once };
   }
 
   async press({ id, once, choice, by } = {}) {
     const item = this.person(by) && this.find(id), code = item && this.codes.get(id);
     if (!code || code.once !== once || code.hash !== hashOf(item) || !item.choices.some(each => each.id === choice)) return { refused: this.words() };
-    if (choice !== 'no' && isLong(item) && !code.opened) return { refused: 'Open the whole text first' };
+    if (choice !== 'no' && isLong(item) && !code.opened?.has(by.window ? 'window' : by.phone)) return { refused: 'Open the whole text first' };
     // Answered before anything runs, so a second press finds nothing.
     this.codes.delete(id);
     this.desk.store.put('interaction', id, { ...item, state: 'answered', answer: { action: choice === 'no' ? 'decline' : 'accept', choice }, answeredAt: new Date(this.now()).toISOString(), answeredBy: by.window ? 'window' : 'phone' });
@@ -77,20 +79,25 @@ export class Question {
     this.made.add(pressed);
     const handler = this.handlers.get(item.then.do);
     if (!handler) return { why: 'failed' };
-    let result;
+    let result, closed;
+    this.running.set(id, item);
     try { result = await handler(pressed); }
     catch (error) { this.desk.store.event('', 'error', { message: `A yes could not be carried out: ${error.message}` }, false); return { why: 'failed' }; }
-    // "Show once more that it is you" comes first: then the same press is sent again.
-    if (result?.why === 'confirm_needed') { this.codes.set(id, code); this.desk.store.put('interaction', id, item); }
+    finally { closed = !this.running.delete(id); }
+    // "Show once more that it is you" comes first: then the same press is sent again, unless all off or Off closed it meanwhile.
+    if (result?.why === 'confirm_needed') {
+      if (closed) { this.end(item); return { why: 'failed' }; }
+      this.codes.set(id, code); this.desk.store.put('interaction', id, item);
+    }
     return result;
   }
   isPressed(pressed, action, cn) { return Boolean(pressed) && this.made.has(pressed) && pressed.action === action && pressed.cn === cn; }
 
   // No cn: every question of any connection; what a marked chat or a tool asks stays open.
   close(cn, number) {
-    for (const item of this.pending()) {
-      if ((cn === undefined ? item.from.cn : item.from.cn === cn) && (number === undefined || item.then.number === number)) this.end(item);
-    }
+    const meant = item => (cn === undefined ? item.from.cn : item.from.cn === cn) && (number === undefined || item.then.number === number);
+    for (const item of this.pending()) if (meant(item)) this.end(item);
+    for (const [id, item] of this.running) if (meant(item)) this.running.delete(id);
   }
   // Is one on this computer's screen, where a moved mouse could answer it?
   onScreen() { return this.pending().some(item => this.codes.get(item.id)?.shown); }

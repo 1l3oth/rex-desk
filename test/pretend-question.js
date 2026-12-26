@@ -17,6 +17,8 @@ export function pretendQuestion() {
     close: (cn, number) => { question.closed.push([cn, number]); },
     waiting: () => question.asked,
     hand: id => question.asked.find(each => each.id === id),
+    onScreen: () => false,
+    someoneWaits: () => false,
   });
   return question;
 }

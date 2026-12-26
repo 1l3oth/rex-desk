@@ -817,6 +817,7 @@ export function createMcp(desk, scope) {
         return native.handler(z.object(native.schema).parse(input.input || {}), extra);
       }
       if (useIsOff(toolsOff(desk.store, runAgentId(run)), input.use)) throw new Error('The person switched this off for you on the Market page.');
+      if (/^(obscura|agent-reach)\//.test(input.use)) computerGuard(desk);
       // The browser and the readers of Rex Desk; an obscura of the person's own settings asks below, as any connected tool.
       if (/^(obscura|agent-reach)\//.test(input.use) && scope.runId && !(input.use.startsWith('obscura/') && desk.toolbox.servers(project).obscura)) {
         const what = readerAsks(desk.store, scope.runId, input.use, input.input);

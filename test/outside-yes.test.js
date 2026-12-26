@@ -10,6 +10,7 @@ import { computerGuard, createMcp } from '../src/mcp.js';
 import { createApp } from '../src/server.js';
 import { TelegramBridge } from '../src/telegram.js';
 import { Question } from '../src/outside/question.js';
+import { AgentBrowser } from '../src/agent-browser.js';
 import { ACTIONS as MARKED } from '../src/outside/mark.js';
 import { outsideDesk, until } from './pretend-line.js';
 import { quietRunner, testFolder } from './test-desk.js';
@@ -218,4 +219,50 @@ test('through the server: the window presses, and the other ways of answering sa
     assert.deepEqual(await send('/api/outside/press', { id: ask.id, once: ask.once, choice: 'yes' }), { ok: true });
     assert.equal(desk.outside.settings().limits.usd, 99);
   } finally { await app.close(); remove(); }
+});
+
+test('closing reaches a question whose press is still running', async t => {
+  const { question, ask, state } = yesDesk(t);
+  let answer; question.signUp('door.open', () => new Promise(resolve => { answer = resolve; }));
+  for (const [close, ended] of [[() => question.close(), true], [() => question.close('cn_1'), true], [() => question.close('cn_2'), false]]) {
+    const shown = await ask(), { once } = question.hand(shown.id, WINDOW), pressed = question.press({ id: shown.id, once, choice: 'yes', by: WINDOW });
+    await until(() => answer); close(); answer({ why: 'confirm_needed', by: ['code'] }); answer = undefined;
+    assert.equal((await pressed).why, ended ? 'failed' : 'confirm_needed');
+    assert.equal(state(shown.id), ended ? 'expired' : 'pending');
+  }
+});
+
+test('a long text opened on one screen is not opened on another', async t => {
+  const { question, ask } = yesDesk(t), shown = await ask('task.start', { details: ['a'.repeat(400)] });
+  const { once } = question.hand(shown.id, WINDOW); question.read(shown.id, PHONE);
+  assert.match((await question.press({ id: shown.id, once, choice: 'yes', by: WINDOW })).refused, /whole/);
+  assert.equal((await question.press({ id: shown.id, once, choice: 'yes', by: PHONE })).ok, true);
+});
+
+test('the other browser of the agents waits too, and never opens the app itself', async t => {
+  const { desk, store, question, ask } = yesDesk(t); desk.port = 4999;
+  const chat = (id, record) => store.put('run', id, { id, state: 'finished', provider: 'claude', createdAt: new Date().toISOString(), taskIds: [], ...record });
+  chat('work', { role: 'coordinator', main: true }); store.put('specialist', 'qa', { id: 'qa', name: 'QA', role: 'qa' }); chat('test', { role: 'specialist', specialistId: 'qa', port: 0 });
+  const opened = [], browser = new AgentBrowser(desk);
+  Object.assign(browser, { choice: () => 'obscura', ensure: async () => ({ exe: 'x' }), connect: async () => ({ callTool: async asked => { opened.push(asked.arguments.url || asked.name); return { content: [] }; }, close: async () => {} }) });
+  Object.defineProperty(desk, 'agentBrowser', { configurable: true, value: browser });
+  t.after(() => browser.closeAll());
+  const go = url => browser.call('test', 'browser_navigate', { url });
+  assert.equal((await go('http://127.0.0.1:4999/')).failed, true, 'the app itself');
+  await go('http://127.0.0.1:4998/'); assert.deepEqual(opened, ['http://127.0.0.1:4998/']);
+  const shown = await ask();
+  assert.equal((await browser.call('test', 'browser_click', { selector: '#a' })).failed, true, 'a browser that opens local pages waits for any question');
+  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+  await createMcp(desk, { role: 'coordinator', runId: 'work' }).connect(serverSide);
+  const agent = new Client({ name: 'outside-yes-test', version: '1' }); await agent.connect(clientSide); t.after(() => agent.close());
+  const use = async () => (await agent.callTool({ name: 'desk_run', arguments: { use: 'obscura/browser_snapshot' } })).content[0].text;
+  assert.doesNotMatch(await use(), /may answer/);
+  question.hand(shown.id, WINDOW); const before = opened.length;
+  assert.match(await use(), /may answer/); assert.equal(opened.length, before);
+});
+
+test('a waiting question, which belongs to no chat, holds back no finished work', async t => {
+  const { desk, ask } = yesDesk(t), task = { state: 'done', runId: '', startedAt: '' };
+  await ask();
+  assert.equal(desk.reports.outcome(task, desk.reports.asksByRun()), 'done');
 });
