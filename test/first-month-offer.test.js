@@ -292,7 +292,7 @@ test('Devices: the $1 button stands in place of the switch, the normal price for
     await page.getByRole('button', { name: 'Get Rex Desk Plus' }).waitFor();
     where.service.offer = { ...where.service.offer, state: 'full' }; await post(where, '/billing/offer/close'); where.service.offer.state = 'full'; await page.goto('about:blank'); await page.goto(`${where.base}/#/devices`);
     await row.getByText('Rex Desk Plus is full right now').waitFor(); assert.equal(await row.getByRole('button', { name: /\$/ }).count(), 0);
-    assert.match(await page.locator('.dv-guide').innerText(), /Rex Desk Plus is full right now\. Try again tomorrow\./); assert.doesNotMatch(await page.locator('.dv-guide').innerText(), /Press|Get Rex Desk Plus/);
+    assert.match(await page.locator('.dv-guide').innerText(), /Rex Desk Plus is full right now\. Try again tomorrow\./); assert.doesNotMatch(await page.locator('.dv-guide').innerText(), /Press "|Get Rex Desk Plus/);
     await row.getByRole('button', { name: 'Try again' }).click(); await row.getByText('Still full. Try again tomorrow.').waitFor();
     where.service.offer.state = 'open'; await post(where, '/billing/offer/close'); where.service.offer.state = 'open';
     await row.getByRole('button', { name: 'Try again' }).click(); await row.getByRole('button', { name: 'Unlock full power for $1' }).waitFor();

@@ -62,6 +62,8 @@ export const sendNow = async page => { await page.locator('.yd-undo button').wai
 export const settle = page => page.waitForTimeout(600);
 export const asks = (page, text) => page.locator('.yd-say', { hasText: text }).waitFor({ timeout: 20000 });
 
+// A new phone asks in front of the page: put aside, it waits in the line with the rest.
+export const aside = async page => { const box = page.locator('[data-feature=phone-door]'); await box.waitFor({ timeout: 20000 }); while (await box.count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); } };
 export const bring = async (page, text) => {
   if (await page.locator('.yd-say', { hasText: text }).count()) return;
   await page.getByRole('button', { name: /^\d+ in line$/ }).click();

@@ -30,7 +30,7 @@ test('a 40 MB video and a picture made on the other computer open here through t
     assert.ok(size > 25 * 1024 * 1024, 'the video is over the cloud backup limit, like the real one');
     const socketB = fakeSocket(), relayB = new PhoneRelay(deskB.desk, { socket: () => socketB, port: () => deskB.server.address().port });
     deskB.desk.phoneRelay = relayB; deskB.desk.net.token = () => 'desk-b-token';
-    relayB.save({ enabled: true, askCode: true }); relayB.start(); socketB.emit('open');
+    relayB.save({ enabled: true }); relayB.start(); socketB.emit('open');
     socketB.play(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify({ url: 'https://app.rexdesk.dev', account: ACCOUNT })));
     assert.equal(relayB.view().state, 'online');
 

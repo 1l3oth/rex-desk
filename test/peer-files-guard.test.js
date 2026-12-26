@@ -23,7 +23,7 @@ test('the holding computer serves only regular files inside its data folders, ne
     desk = await createApp({ dataDirectory: path.join(dir, 'b'), port: 0, requireAccount: false, runnerFactory });
     const socket = fakeSocket(), relay = new PhoneRelay(desk.desk, { socket: () => socket, port: () => desk.server.address().port });
     desk.desk.phoneRelay = relay; desk.desk.net.token = () => 'desk-b-token';
-    relay.save({ enabled: true, askCode: true }); relay.start(); socket.emit('open');
+    relay.save({ enabled: true }); relay.start(); socket.emit('open');
     socket.play(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify({ url: 'https://app.rexdesk.dev', account: ACCOUNT })));
     const outside = path.join(dir, 'outside'); mkdirSync(outside); writeFileSync(path.join(outside, 'secret.txt'), 'not for other computers');
     const folder = path.join(desk.store.media('artifacts'), RUN); mkdirSync(folder, { recursive: true });

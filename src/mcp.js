@@ -63,6 +63,10 @@ export const ROLE_DEFERRED = {
 };
 
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
+// A yes to a new phone is a press in this computer's window: while one asks, no agent moves the mouse or types.
+export function computerGuard(desk, entry) {
+  if (entry.group === 'Mouse & keyboard' && !entry.read && desk.phoneRelay?.pending().length) throw new Error('A new phone is asking to come in, and only the person may answer that on this screen. The mouse and keyboard work again once they did.');
+}
 export function createMcp(desk, scope) {
   const server = new McpServer({ name: 'rex-desk', version: '0.1.0' });
   const taskRef = value => {
@@ -359,7 +363,7 @@ export function createMcp(desk, scope) {
     {}, () => computerAllowed().catalog().filter(action => action.available), true);
   tool('desk_computer', 'Do one thing on this computer, by an action ID from desk_computer_actions. To work in an app: open_app, then screen_items to read its buttons, then click_item by name or number, type_text, and press_keys. Positions taken from desk_computer_screenshot need fromScreenshot: true. Actions marked confirm wait for the person to approve on the dashboard.',
     { action: z.string().min(1), params: z.record(z.string(), z.any()).optional(), fromScreenshot: z.boolean().optional() }, async ({ action, params = {}, fromScreenshot }) => {
-      const computer = computerAllowed(), entry = computer.action(action), values = { ...params };
+      const computer = computerAllowed(), entry = computer.action(action), values = { ...params }; computerGuard(desk, entry);
       if (fromScreenshot) for (const [x, y] of [['x', 'y'], ['fromX', 'fromY'], ['toX', 'toY']]) if (values[x] !== undefined && values[y] !== undefined) {
         const point = computer.fromScreenshot(Number(values[x]), Number(values[y])); values[x] = point.x; values[y] = point.y;
       }
@@ -367,6 +371,7 @@ export function createMcp(desk, scope) {
         if (!scope.runId) throw new Error(`${entry.title} needs the person's approval, which only a run-scoped agent can ask for.`);
         const answer = await desk.ask(scope.runId, { kind: 'approval', method: 'computer', title: `Computer: ${entry.title}`, request: { action, params: values } });
         if (answer.action !== 'accept') return { declined: true, note: declineNote(answer) };
+        computerGuard(desk, entry);
       }
       return computer.run(action, values);
     });
