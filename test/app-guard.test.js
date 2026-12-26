@@ -1,4 +1,5 @@
 import { source } from './ui-source.js';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -43,4 +44,13 @@ test('every agent knows how to restart Rex Desk, how updates work, and every sec
   assert.ok(sections.length >= 10);
   for (const name of sections) assert.ok(APP_GUIDE.includes(name), `the guide names the "${name}" section`);
   assert.match(APP_GUIDE, /Restart Rex Desk server/); assert.match(APP_GUIDE, /Update when it finishes/); assert.match(APP_GUIDE, /Check for updates/);
+});
+
+test('the guide helps with other AIs, signing in, a new phone, the lock and usage counts, with the words that stand on the screens (L1551)', async () => {
+  const { APP_GUIDE } = await import('../src/app-guard.js'), part = APP_GUIDE.slice(APP_GUIDE.indexOf('- Outside AIs'));
+  const pages = ['features/net', 'features/pages', 'features/settings', 'features/signin'].flatMap(folder => readdirSync(new URL(`../ui/src/${folder}/`, import.meta.url)).filter(name => /\.tsx?$/.test(name)).map(name => readFileSync(new URL(`../ui/src/${folder}/${name}`, import.meta.url), 'utf8'))).join('\n');
+  const named = [...part.matchAll(/"([^"]+)"/g)].map(match => match[1]);
+  assert.ok(named.length >= 15, `${named.length} words of a screen`);
+  for (const words of ['Outside AIs', 'Experimental', 'Privacy', ...named]) assert.ok(pages.includes(`t('${words}')`), `"${words}" stands on a page`);
+  assert.ok(part.length < 1500, `short, it is in every start of Rex Agent: ${part.length} letters`);
 });
