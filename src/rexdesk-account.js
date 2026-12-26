@@ -94,7 +94,7 @@ export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } 
 
 export function keptToken(directory, open) { try { return JSON.parse(open(readFileSync(path.join(directory, 'rexdesk.account'), 'utf8'))).token || ''; } catch { return ''; } }
 
-const SOON = 7 * 86400000, WAIT = 10 * 60000, ENDED = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.';
+const SOON = 7 * 86400000, WAIT = 10 * 60000, PAUSE = 5000, ENDED = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.';
 // The account looks into both cloud copies before it answers these.
 const LONG_MS = 90000;
 
@@ -112,7 +112,9 @@ class CopyCalls {
   async removeCopy() { await this.ask('DELETE', '/v1/sync/database'); }
 }
 export class DoorCalls extends CopyCalls {
-  constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}) { super(); Object.assign(this, { token, fetcher, base }); }
+  // found: the key that came with the sign-in, and when. For some seconds after it the account gives no other one.
+  constructor(token, { fetcher = fetch, base = ACCOUNT_API } = {}, found = null) { super(); Object.assign(this, { token, fetcher, base, found }); }
+  async key() { return this.found && Date.now() - this.found.at < PAUSE ? this.found : super.key(); }
   ask(method, pathname, body, options = {}) { return callAccountApi(this.fetcher, this.base, method, pathname, { token: this.token, body, ...options }); }
 }
 
@@ -167,11 +169,14 @@ export class AccountLink extends CopyCalls {
   async putFile(key, bytes) { await this.fileCall('PUT', AccountLink.filePath(key), bytes); }
   async getFile(key) { try { return Buffer.from(await (await this.fileCall('GET', AccountLink.filePath(key))).arrayBuffer()); } catch (error) { if (error.status === 404) return null; throw error; } }
   async deleteFile(key) { await this.fileCall('DELETE', AccountLink.filePath(key)); }
-  async listFiles() {
+  // sums: each file also with the MD5 of its bytes there.
+  async listFiles({ sums = false } = {}) {
     const files = []; let cursor = '';
-    do { const page = await (await this.fileCall('GET', cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')).json(); files.push(...page.files); cursor = page.cursor || ''; } while (cursor);
+    do { const page = await (await this.fileCall('GET', [sums ? '?sums=1' : '', cursor ? `${sums ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : ''].join(''))).json(); files.push(...page.files); cursor = page.cursor || ''; } while (cursor);
     return files;
   }
+  // files: { from, to, sum }, at most 20. For each: moved, gone (nothing there), other (not the one with that sum, so it stays).
+  async moveFiles(files) { return (await this.ask('POST', '/v1/files/move', { files }, { timeoutMs: 120000 })).files; }
   over() { this.clear(); this.ended = ENDED; }
   async ask(method, pathname, body, options = {}) {
     const asked = this.saved; if (!asked?.token) throw Object.assign(new Error('Sign in with your Rex Desk account first.'), { status: 401, code: 'signed_out' });
@@ -191,10 +196,13 @@ export class AccountLink extends CopyCalls {
     const token = this.saved?.token; this.clear();
     if (token) await accountSignOut(token, this).catch(() => {});
   }
+  // worked: the cloud took the key since it was fetched. Refused after that, it was ended, so the next one is fetched after seconds. A key that never worked waits the long time.
   due(connection, { failing = false, now = Date.now() } = {}) {
-    if (!this.signedIn || !connection || connection.url !== this.saved.url || now - this.lastTry < WAIT) return false;
+    if (!this.signedIn || !connection || connection.url !== this.saved.url || now - this.lastTry < (failing && this.worked ? PAUSE : WAIT)) return false;
     return failing || !this.saved.keyExpiresAt || new Date(this.saved.keyExpiresAt).getTime() - now < SOON;
   }
+  // How long until the account may be asked for a key again.
+  get rest() { return Math.max(0, this.lastTry + WAIT - Date.now()); }
   async adoptDatabase(connection, now = Date.now()) {
     if (!this.signedIn || this.saved.url || !connection?.url || now - (this.lastAdopt || 0) < WAIT) return false;
     this.lastAdopt = now;
@@ -208,7 +216,7 @@ export class AccountLink extends CopyCalls {
     } catch { return false; }
   }
   async freshKey(now = Date.now()) {
-    this.lastTry = now;
+    this.lastTry = now; this.worked = false;
     const asked = this.saved;
     try {
       const database = await accountDatabase(asked.token, this);

@@ -20,14 +20,19 @@ export async function newComputer(t, { locked = true, name = 'Laptop', after = c
   const devices = () => account.sessions.map(({ id, name: called, hand, since }) => ({ id, name: called, kind: 'computer', what: 'Rex Desk on Windows', place: 'Phnom Penh', since: new Date(since).toISOString(), usedAt: new Date(account.now).toISOString(), this: id === mine.id, desk: '', node: '', key: '', proof: '', ...hand }));
   const fetcher = async (url, options = {}) => {
     if (who.down) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
-    const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`, body = options.body ? JSON.parse(options.body) : {}, reply = (status, data) => ({ status, ok: status < 300, json: async () => data }), answer = data => reply(200, data); said.push(route);
+    const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`, body = typeof options.body === 'string' ? JSON.parse(options.body) : {}, reply = (status, data) => ({ status, ok: status < 300, json: async () => data }), answer = data => reply(200, data); said.push(route);
     if (/\/v1\/(sync|signing)/.test(route) && !there()) return reply(401, { error: { code: 'signed_out', message: 'signed out' } });
     const fresh = () => server.sessions.get((options.headers?.authorization || '').replace(/^Bearer /, '')), no = (status, code, more = {}) => reply(status, { error: { code, message: `server says ${code}`, ...more } });
     const lock = async work => { mine.fresh = Boolean(fresh()?.fresh); try { return answer(await work() || { ok: true }); } catch (error) { return no(error.status || 409, error.code, { ...error, ...(error.ways ? { by: ['email'] } : {}) }); } };
-    if (route === 'DELETE /v1/sync/database') { const first = account.row.locked ? askFirst(person, fresh(), no) : null; if (first) return first; account.remove(); return answer({ deleted: true }); }
+    if (route === 'DELETE /v1/sync/database') { const first = account.row.locked ? askFirst(person, fresh(), no) : null; if (first) return first; account.remove(); await account.points.removed?.(); return answer({ deleted: true }); }
     if (route === 'POST /v1/sync/lock') return lock(() => calls.lockStart(body)); if (route === 'POST /v1/sync/locked') return lock(() => calls.lockDone(body)); if (route === 'DELETE /v1/sync/lock') return lock(() => calls.lockUndo(body.id));
     if (route === 'POST /v1/sync/database') return answer({ ...await calls.key(), expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), database: 'x', created: false });
     if (route === 'GET /v1/sync/place') return answer(await calls.place());
+    const file = /^(GET|PUT|DELETE) \/v1\/files(?:\/([^?]+))?(\?.*)?$/.exec(route), name = file?.[2]?.split('/').map(decodeURIComponent).join('/');
+    if (route === 'POST /v1/files/move') return lock(async () => ({ files: await calls.moveFiles(body.files) }));
+    if (file && !name) return answer({ files: await calls.listFiles({ sums: Boolean(file[3]?.includes('sums')) }), cursor: null });
+    if (file?.[1] === 'GET') { const bytes = await calls.getFile(name); return bytes ? { status: 200, ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) } : no(404, 'not_found'); }
+    if (file) return lock(async () => { if (file[1] === 'PUT') await calls.putFile(name, options.body); else await calls.deleteFile(name); });
     if (route === 'GET /v1/signing') return answer({ on: false, devices: devices(), confirmed: Boolean(fresh()?.fresh) });
     if (route === 'PUT /v1/signing/hand-key') { await calls.tellHandKey(body); return answer({ ok: true }); }
     if (route === 'PUT /v1/sync/recovery') { await calls.keepRecovery(body); return answer({ ok: true }); }

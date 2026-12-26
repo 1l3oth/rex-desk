@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync,
 import path from 'node:path';
 import { starterPage } from './memory.js';
 import { projectOwner } from './store.js';
+import { FileNames } from './file-names.js';
 const starter = file => { const name = path.basename(file); if (!['user.md', 'chat-style.md'].includes(name)) return false; try { return starterPage(name, readFileSync(file, 'utf8')); } catch { return false; } };
 
 const FILE_LIMIT = 25 * 1024 * 1024;
@@ -17,7 +18,7 @@ export function projectFiles(owner) {
 }
 
 export class FileBackup {
-  constructor(sync) { this.sync = sync; this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); this.goneFile = path.join(sync.store.directory, 'file-backup-gone.json'); }
+  constructor(sync) { this.sync = sync; this.names = new FileNames(this); this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); this.goneFile = path.join(sync.store.directory, 'file-backup-gone.json'); }
   roots() {
     const roots = this.sync.store.backupOff('files') ? [] : DATA_FOLDERS.map(folder => ({ prefix: `data/${folder}/`, directory: this.sync.store.media(folder), only: folder === 'artifacts' ? EVIDENCE : null }));
     if (this.memoryDirectory) roots.unshift({ prefix: 'memory/', directory: this.memoryDirectory, only: null });
@@ -29,6 +30,9 @@ export class FileBackup {
     const file = path.resolve(root.directory, ...key.slice(root.prefix.length).split('/'));
     return file.startsWith(path.resolve(root.directory) + path.sep) ? file : '';
   }
+  // Where a file that is not here yet goes, '' when this computer has it or does not keep it.
+  wants(key) { const file = this.local(key); return file && (!existsSync(file) || starter(file)) ? file : ''; }
+  write(index, key, file, data) { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, data); const stat = statSync(file); index.files[key] = `${stat.size}:${Math.floor(stat.mtimeMs)}`; }
   // memory/memory/ is the read-only markdown copy of linked memory: the notes sync by themselves, and private agents' notes never upload.
   kept(key) {
     if (key === 'memory/memory/') return true;
@@ -69,29 +73,31 @@ export class FileBackup {
       return (!store.get('specialist', owner) || store.privateAgent(owner)) && (!cards.has(owner) || Boolean(cards.get(owner).noCloud));
     };
   }
+  stillHere(key) { const run = /^data\/artifacts\/([^/]+)\//.exec(key)?.[1]; return !run || Boolean(this.sync.store.get('run', run)); }
   // A file noted as backed up that is not in the account's folder any more is sent again, unless its chat is gone here.
   async findLost(index) {
-    this.recheck = false;
+    const lost = Boolean(this.recheck); this.recheck = false;
     try {
-      const there = new Set((await this.sync.account.listFiles()).map(file => file.path)), runOf = key => /^data\/artifacts\/([^/]+)\//.exec(key)?.[1];
-      for (const key of Object.keys(index.files)) if (!there.has(this.remoteKey(key)) && (!runOf(key) || this.sync.store.get('run', runOf(key)))) delete index.files[key];
+      if (this.sync.lock) { await this.names.look(index, { lost }); return; }
+      const there = new Set((await this.sync.account.listFiles()).map(file => file.path));
+      for (const key of Object.keys(index.files)) if (!there.has(this.remoteKey(key)) && this.stillHere(key)) delete index.files[key];
       this.saveIndex(index);
-    } catch (error) { this.recheck = true; throw error; }
+    } catch (error) { this.recheck = lost; throw error; }
   }
   async removeFromFolder(prefixes) {
+    if (this.sync.lock) { await this.names.remove(prefixes); return; }
     const mine = `${this.sync.workspace}/`;
     for (const file of await this.sync.account.listFiles()) if (file.path.startsWith(mine) && prefixes.some(prefix => file.path.slice(mine.length).startsWith(prefix))) await this.sync.account.deleteFile(file.path);
   }
   async restoreFromFolder() {
+    if (this.sync.lock) return this.names.restore();
     const { store, account } = this.sync, mine = `${this.sync.workspace}/`;
     let restored = 0; const index = { files: {} };
     for (const item of await account.listFiles()) {
       if (!item.path.startsWith(mine)) continue;
-      const key = item.path.slice(mine.length), file = this.local(key);
-      if (!file || (existsSync(file) && !starter(file))) continue;
+      const key = item.path.slice(mine.length), file = this.wants(key); if (!file) continue;
       const bytes = await account.getFile(item.path); if (!bytes) continue;
-      try { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, store.decryptBytes(bytes.toString('base64'))); restored += 1;
-        const stat = statSync(file); index.files[key] = `${stat.size}:${Math.floor(stat.mtimeMs)}`; } catch {}
+      try { this.write(index, key, file, store.decryptBytes(bytes.toString('base64'))); restored += 1; } catch {}
     }
     this.saveIndex(index);
     return { restored };
@@ -129,11 +135,13 @@ export class FileBackup {
     if (account?.signedIn) {
       if (!this.hosted()) await account.adoptDatabase?.(this.sync.connection).catch(() => false);
       try {
+        if (this.sync.lock) { const got = await this.names.get(key); return got.data ? this.save(key, file, () => got.data) : this.miss(key, got.why); }
         const bytes = await account.getFile(this.remoteKey(key));
         if (bytes) return this.save(key, file, () => store.decryptBytes(bytes.toString('base64')));
       } catch (error) { if (this.unpaidIf(error)) return this.miss(key, 'not-paid'); failed = error; }
     }
-    try {
+    // A locked copy has no files of its own, and the real name of one is never sent there.
+    if (!this.sync.lock) try {
       const got = await client.execute({ sql: 'SELECT data FROM rex_files WHERE workspace=? AND path=?', args: [workspace, key] });
       if (got.rows[0]) return this.save(key, file, () => store.decryptBytes(String(got.rows[0].data)));
     } catch (error) { failed ||= error; }
@@ -168,6 +176,7 @@ export class FileBackup {
     const { store } = this.sync;
     const index = this.index() || { files: {} }; let uploaded = 0;
     if (this.full) return { uploaded: 0, skipped: 'Your cloud space is full; files wait here until there is room.' };
+    if (this.sync.lock) return this.names.send(index);
     const signIn = this.sync.account.saved, moved = () => this.sync.account.saved !== signIn;
     for (const item of this.walk()) {
       if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
@@ -176,11 +185,8 @@ export class FileBackup {
       try { await this.sync.account.putFile(this.remoteKey(item.key), Buffer.from(store.encryptBytes(data), 'base64')); }
       catch (error) {
         if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
-        if (error.code === 'too_big') { (index.skipped ||= {})[item.key] = item.stamp; continue; }
-        if (this.unpaidIf(error)) { this.saveIndex(index); return { uploaded, skipped: 'Files are backed up with Rex Desk Plus.' }; }
-        if (error.code !== 'quota' && error.status !== 413) throw error;
-        this.full = true; this.error = error.message; this.saveIndex(index); this.sync.notify?.();
-        return { uploaded, skipped: error.message };
+        const end = this.refused(error, item, index, uploaded); if (!end) continue;
+        this.saveIndex(index); return end;
       }
       if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
       index.files[item.key] = item.stamp; uploaded += 1;
@@ -189,18 +195,23 @@ export class FileBackup {
     this.saveIndex(index);
     return { uploaded };
   }
+  // The account did not take a file: null goes on with the next one, anything else ends this round.
+  refused(error, item, index, uploaded) {
+    if (error.code === 'too_big') { (index.skipped ||= {})[item.key] = item.stamp; return null; }
+    if (this.unpaidIf(error)) return { uploaded, skipped: 'Files are backed up with Rex Desk Plus.' };
+    if (error.code !== 'quota' && error.status !== 413) throw error;
+    this.full = true; this.error = error.message; this.sync.notify?.(); return { uploaded, skipped: error.message };
+  }
   async restoreMissing() {
     const fromFolder = this.hosted() ? (await this.restoreFromFolder()).restored : 0;
     const { client, store, workspace } = this.sync;
     const listed = await client.execute({ sql: 'SELECT path FROM rex_files WHERE workspace=?', args: [workspace] });
     let restored = fromFolder; const index = this.index() || { files: {} };
     for (const row of listed.rows) {
-      const file = this.local(String(row.path));
-      if (!file || (existsSync(file) && !starter(file))) continue;
+      const file = this.wants(String(row.path)); if (!file) continue;
       const got = await client.execute({ sql: 'SELECT data FROM rex_files WHERE workspace=? AND path=?', args: [workspace, row.path] });
       if (!got.rows[0]) continue;
-      try { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, store.decryptBytes(String(got.rows[0].data))); restored += 1;
-        const stat = statSync(file); index.files[String(row.path)] = `${stat.size}:${Math.floor(stat.mtimeMs)}`; } catch {}
+      try { this.write(index, String(row.path), file, store.decryptBytes(String(got.rows[0].data))); restored += 1; } catch {}
     }
     this.saveIndex(index);
     return { restored };
@@ -211,13 +222,13 @@ export class FileBackup {
   }
   run() {
     if (this.running) { this.again = true; return this.running.then(() => this.running); }
-    if (!this.sync.ready || this.sync.closed || (!this.plus() && !this.gone().length)) return Promise.resolve();
+    if (!this.sync.ready || this.sync.closed || (!this.plus() && !this.gone().length && !this.names.due())) return Promise.resolve();
     this.running = (async () => {
       try {
-        await this.removeGone(); if (!this.plus()) return;
+        await this.removeGone(); if (!this.plus()) { if (this.names.due()) await this.names.look(this.index() || { files: {} }); return; }
         if (!this.index()) { const result = await this.restoreMissing(); this.lastRestored = result.restored; if (result.restored) this.sync.notify(); }
         if (this.hosted() && !this.index()?.inFolder) await this.moveToFolder(this.index() || { files: {} });
-        if (this.recheck && this.hosted()) await this.findLost(this.index());
+        if (this.hosted() && (this.recheck || this.names.due())) await this.findLost(this.index());
         await this.backup(); this.error = '';
       } catch (error) { this.error = String(error.message || error); }
       finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } }

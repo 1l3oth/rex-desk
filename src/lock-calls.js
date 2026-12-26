@@ -2,6 +2,8 @@
 // The recovery key goes to that window alone. A phone, an agent, a log or the desk's database never get it.
 import { openWithRecovery, readRecoveryKey } from './cloud-key.js';
 
+// What our server calls a sign-in that is not a browser.
+const APP = 'Rex Desk app';
 const KNOWN_MS = 10 * 60000, PAUSE_MS = 60000, TRIES = 5;
 const no = (code, message, status = 409, more = {}) => Object.assign(new Error(message), { code, status, ...more });
 // The account wants to see once more who it is: the page opens its box for that, and the same call goes again.
@@ -10,7 +12,7 @@ const AWAY = 'The cloud does not answer. Try again in a moment.';
 
 export class LockCalls {
   // signOut ends one sign-in of the account; accounts knows the password of this computer.
-  constructor({ sessionOf, accounts, signOut, look = async () => ({}), now = Date.now }) { Object.assign(this, { sessionOf, accounts, signOut, look, now, known: null, wrong: 0, waitUntil: 0, join: null, reconnect: () => {} }); }
+  constructor({ sessionOf, accounts, signOut: endSignIn, look = async () => ({}), now = Date.now }) { Object.assign(this, { sessionOf, accounts, endSignIn, look, now, known: null, wrong: 0, waitUntil: 0, join: null, reconnect: () => {} }); }
   get cloud() { const cloud = this.sessionOf()?.store.cloud; if (!cloud) throw no('not_connected', AWAY); return cloud; }
   get switcher() { return this.cloud.switcher; }
   async run(name, input = {}) {
@@ -47,22 +49,26 @@ export class LockCalls {
   }
 
   // Which sign-in is that computer? One that did not say who it is goes by its name, and only when nothing else could be meant.
-  async signInOf(is, names) {
-    const others = (await this.switcher.account.computers()).filter(one => !one.this), said = others.filter(is); if (said.length) return said;
-    const silent = others.filter(one => !one.node), named = silent.filter(one => names.includes(one.name));
-    if (silent.length && named.length !== 1) throw no('which', 'Rex Desk cannot tell which sign-in that computer has. Sign it out in Devices, then come back.');
-    return named;
+  // None: it is signed out already. That is so when every other one belongs to another line, or is a phone or a browser.
+  signInOf(is, names, computers, look) {
+    const others = computers.filter(one => !one.this), said = others.filter(is); if (said.length) return said.map(one => one.id);
+    const silent = others.filter(one => !one.node && one.kind !== 'phone' && one.what === APP), named = silent.filter(one => names.includes(one.name));
+    const elsewhere = [...look.old.map(one => one.name), ...look.desks.flatMap(one => one.computers)].filter(name => !names.includes(name));
+    if (named.length !== 1 && silent.some(one => !elsewhere.includes(one.name))) throw no('which', 'Rex Desk cannot tell which sign-in that computer has. Sign it out in Devices, then come back.');
+    return named.map(one => one.id);
   }
+  // The key of this computer can end with it, so the next one is fetched before the cloud is asked for more.
+  async signOut(...ids) { const { cloud } = this; for (const id of ids) await this.endSignIn(id); if (ids.length) await cloud.renewKey(); }
   // Its sign-in ends first: what goes afterwards does not come back.
   async remove({ node }) {
-    const look = await this.switcher.check(), one = look.old.find(each => each.node === node); if (!one) return this.shown(look);
-    for (const { id } of await this.signInOf(each => each.node === node, [one.name])) await this.signOut(id);
-    await this.switcher.dropComputer(node); return { ok: true };
+    const { switcher } = this, look = await switcher.check(), one = look.old.find(each => each.node === node); if (!one) return this.shown(look);
+    await this.signOut(...this.signInOf(each => each.node === node, [one.name], await switcher.account.computers(), look));
+    await switcher.dropComputer(node); return { ok: true };
   }
   async takeOut({ workspace }) {
-    const look = await this.switcher.check(), one = look.desks.find(each => each.workspace === workspace); if (!one) return this.shown(look);
-    for (const { id } of await this.signInOf(each => each.desk === workspace, one.computers)) await this.signOut(id);
-    await this.switcher.dropDesk(workspace); return { ok: true };
+    const { switcher } = this, look = await switcher.check(), one = look.desks.find(each => each.workspace === workspace); if (!one) return this.shown(look);
+    await this.signOut(...this.signInOf(each => each.desk === workspace, one.computers, await switcher.account.computers(), look));
+    await switcher.dropDesk(workspace); return { ok: true };
   }
   async end({ id }) { const one = (await this.switcher.account.computers()).find(each => each.id === id); if (one?.this) throw no('here', 'That is this computer.'); if (one) await this.signOut(id); return { ok: true }; }
 
