@@ -261,6 +261,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/browser.js`: recorded test browser and evidence
 - `src/browser-turns.js`: test browsers take turns
 - `src/agent-browser.js`: browser tools for agents
+- `src/browser-gate.js`: the agent browser's only way to the network
 - `src/agent-reach.js`: web, YouTube, GitHub, and Reddit reading tools
 - `src/computer.js`: mouse, keyboard, and windows
 - `src/electron-runtime.js`: Electron apps under test

@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { connectServer } from './toolbox.js';
+import { openGate } from './browser-gate.js';
 export const OBSCURA_TOOLS = JSON.parse(readFileSync(new URL('./obscura-tools.json', import.meta.url), 'utf8'));
 
 export const BROWSER_CHOICES = ['obscura', 'chromium', 'off'];
@@ -136,6 +137,11 @@ export class AgentBrowser {
     const agent = this.store.get('specialist', run?.roomAgent || run?.specialistId || '');
     return /\bqa\b/i.test(`${agent?.name || ''} ${agent?.role || ''}`);
   }
+  // Where Rex Desk itself answers on this computer: the app, and the phone's https address that Tailscale serves it on.
+  ownPorts() {
+    const peers = this.desk.peers, secure = peers?.secure ? new URL(peers.secure) : null;
+    return [this.desk.port, peers?.https?.made?.()?.https, secure && Number(secure.port || 443)].filter(Boolean);
+  }
   storageFor(run, key) {
     const base = this.desk.workFolderOf ? this.desk.workFolderOf(run?.projectPath || '') : path.join(this.store.directory, 'work');
     return path.join(base, 'tmp', 'browser', key.replace(/[^\w.-]/g, '_'));
@@ -147,9 +153,10 @@ export class AgentBrowser {
     const got = await this.ensure(runId, 'obscura'); if (got.off) return got;
     const storage = this.storageFor(run, key), allow = this.previewAllowed(run);
     mkdirSync(storage, { recursive: true });
-    const args = ['--storage-dir', storage, 'mcp', ...fontFolders().flatMap(folder => ['--font-dir', folder]), ...(allow ? ['--allow-private-network'] : [])];
-    const client = await this.connect('obscura', { command: got.exe, args, env: { RUST_LOG: 'error', OBSCURA_LOG: 'error' }, cwd: storage });
-    const session = { client, storage, allow, port: Number(run?.port) || 0 };
+    const gate = await openGate({ local: allow, ownPorts: () => this.ownPorts() });
+    const args = ['--storage-dir', storage, '--proxy', gate.url, 'mcp', ...fontFolders().flatMap(folder => ['--font-dir', folder]), ...(allow ? ['--allow-private-network'] : [])];
+    const client = await this.connect('obscura', { command: got.exe, args, env: { RUST_LOG: 'error', OBSCURA_LOG: 'error' }, cwd: storage }).catch(async error => { await gate.close(); throw error; });
+    const session = { client, gate, storage, allow, port: Number(run?.port) || 0 };
     this.sessions.set(key, session); this.touch(key);
     return session;
   }
@@ -157,6 +164,7 @@ export class AgentBrowser {
   async close(key) {
     const open = this.sessions.get(key); if (!open) return; this.sessions.delete(key); clearTimeout(open.timer);
     await open.client.close?.().catch(() => {});
+    await open.gate.close();
     rmSync(open.storage, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   }
   async closeAll() { await Promise.all([...this.sessions.keys()].map(key => this.close(key))); }
