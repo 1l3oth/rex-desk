@@ -41,13 +41,14 @@ if (mode === 'picky') {
 `;
 const folder = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-signin-code-')), script = path.join(folder, 'stand-in.cjs');
 writeFileSync(script, STAND_IN);
-const until = async (check, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (check()) return true; await new Promise(resolve => setTimeout(resolve, 100)); } return false; };
+// The first hidden window takes long on a busy test machine (over 20 seconds, 12-27), so the wait is long; it ends the moment the check is true.
+const until = async (check, ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { if (check()) return true; await new Promise(resolve => setTimeout(resolve, 100)); } return false; };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 function start(agents, mode, extra = {}) {
   return agents.loginHidden({ provider: 'claude', profile: '', executable: { command: process.execPath, args: [script] }, found: true, install: '', name: 'Claude', env: { ...process.env, STAND_IN_MODE: mode, ...extra }, args: ['auth', 'login'] });
 }
 
-test('a new user pastes the code the browser page shows, through the real hidden sign-in, and is signed in', { timeout: 60000 }, async () => {
+test('a new user pastes the code the browser page shows, through the real hidden sign-in, and is signed in', { timeout: 240000 }, async () => {
   const store = new Store(mkdtempSync(path.join(folder, 'data-'))), agents = new AgentProfiles(store);
   try {
     assert.equal(start(agents, 'code').started, true);
@@ -60,7 +61,7 @@ test('a new user pastes the code the browser page shows, through the real hidden
   } finally { store.close(); }
 });
 
-test('a wrong or old code gets a plain message and Start again works', { timeout: 60000 }, async () => {
+test('a wrong or old code gets a plain message and Start again works', { timeout: 240000 }, async () => {
   const store = new Store(mkdtempSync(path.join(folder, 'data-'))), agents = new AgentProfiles(store);
   try {
     start(agents, 'code');
@@ -77,7 +78,7 @@ test('a wrong or old code gets a plain message and Start again works', { timeout
   } finally { store.close(); }
 });
 
-test('part of the code, a web address or a short code: the field comes back for the same running sign-in, and the whole code signs in', { timeout: 60000 }, async () => {
+test('part of the code, a web address or a short code: the field comes back for the same running sign-in, and the whole code signs in', { timeout: 240000 }, async () => {
   const store = new Store(mkdtempSync(path.join(folder, 'data-'))), agents = new AgentProfiles(store);
   const backWith = text => until(() => { const job = agents.loginJob('claude'); return job.state === 'signing-in' && !job.codeSent && job.codeProblem === text; });
   try {
@@ -97,7 +98,7 @@ test('part of the code, a web address or a short code: the field comes back for 
   } finally { store.close(); }
 });
 
-test('Cancel stops the whole sign-in, with every program it started', { timeout: 60000 }, async () => {
+test('Cancel stops the whole sign-in, with every program it started', { timeout: 240000 }, async () => {
   const store = new Store(mkdtempSync(path.join(folder, 'data-'))), agents = new AgentProfiles(store), pids = path.join(folder, `pids-${Date.now()}.json`);
   try {
     start(agents, 'hang', { STAND_IN_PIDS: pids });
@@ -160,7 +161,7 @@ test('the first-run screen sends the code, cancels on the server, and looks at t
   for (const text of ['Paste the code here', 'If the browser page shows a code, copy it and paste it here.', 'The code may be wrong or too old. Start again to get a new code.', 'That code did not work', 'Checking the code…', 'Start again', 'Checking this computer…', 'Paste the code again', 'That was only part of the code. Copy the whole code the browser page shows, including the # in the middle, and paste it again.', 'That is not the sign-in code. Copy the whole code the last browser page shows and paste it here.', 'Nothing came back yet. If the browser page still shows a code, paste the whole code again.']) assert.ok(km[text], text);
 });
 
-test('a pasted local address is never sent: the field comes back at once for the same running sign-in', { timeout: 60000 }, async () => {
+test('a pasted local address is never sent: the field comes back at once for the same running sign-in', { timeout: 240000 }, async () => {
   const store = new Store(mkdtempSync(path.join(folder, 'data-'))), agents = new AgentProfiles(store);
   try {
     start(agents, 'code');

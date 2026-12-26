@@ -35,6 +35,8 @@ async function open({ browser, base }, { here = null, lang = 'en', address = '/'
   await context.route('**/__rd/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Which computer?</h1>' }));
   const page = await context.newPage(); page.on('pageerror', error => assert.fail(error.message));
   await page.goto(`${base}${address}`); await page.locator('.m-bar, .dv').first().waitFor({ state: 'attached', timeout: 60000 });
+  // The Khmer letters come a moment later on a busy machine, and the letters used until then are wider.
+  await page.evaluate(async () => { document.body.getBoundingClientRect(); await document.fonts.ready; });
   return page;
 }
 // The place in the layout, so a moving entrance does not change the numbers.
