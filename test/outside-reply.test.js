@@ -131,6 +131,9 @@ test('a yes on the question lets exactly that through once; a no leaves it', asy
   assert.equal(await asks(desk, scope, 'desk_learn', lesson), true);
   assert.equal(await asks(desk, scope, 'desk_learn', lesson), true);
   assert.equal(question.asked.filter(each => each.action === 'marked.memory').length, 1, 'asked once');
+  question.asked.splice(0);
+  assert.equal(await asks(desk, scope, 'desk_learn', lesson), true);
+  assert.equal(question.asked.filter(each => each.action === 'marked.memory').length, 1, 'asked again once the question is gone');
   question.yes('marked.memory');
   assert.match(woken.at(-1)[1], /said yes/);
   assert.equal(await asks(desk, scope, 'desk_learn', { lesson: 'Something else.' }), true, 'not for another action');
