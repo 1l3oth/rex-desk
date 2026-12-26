@@ -9,6 +9,8 @@ Run only the files your change touches. GitHub CI runs everything on every push 
 | Lint | `npm run lint`, or `npx eslint src/team.js` for one file |
 | Everything (slow, leave it to CI) | `npm test`, then `npm run test:browser` |
 
+`test/outside-locked-real.test.js` (the locked talk on the installed Claude Code and Codex, against a pretend model) skips unless `LOCKED_REAL=1` is set; run it after a change to `src/outside/talk.js`, the locked parts of the two runners, or a new version of either program.
+
 Never run a test file without `test/setup-tmp.js`, which both scripts load. It gives each file its own temp folder and clears the live desk's `REX_*` settings. Without it a test can copy the whole checkout to the temp drive.
 
 ## Find the test for your change

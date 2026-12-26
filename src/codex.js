@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCommand } from './processes.js';
 import { LineRpcClient } from './line-rpc.js';
+import { outsideDoor } from './outside.js';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -74,6 +75,20 @@ export class CodexClient extends LineRpcClient {
   }
 }
 
+// A locked talk (a question from another AI): no shell, patch, web, apps, helpers, pictures, notes or skills, and no place to run anything.
+const LOCKED_OFF = ['shell_tool', 'unified_exec', 'multi_agent', 'multi_agent_v2', 'goals', 'apps', 'plugins', 'remote_plugin', 'view_image', 'image_generation', 'tool_suggest', 'code_mode_host', 'browser_use', 'computer_use', 'in_app_browser', 'hooks', 'skill_mcp_dependency_install', 'sleep_tool', 'memories'];
+export const LOCKED_CONFIG = {
+  features: Object.fromEntries(LOCKED_OFF.map(name => [name, false])),
+  web_search: 'disabled',
+  tools: { view_image: false },
+  project_doc_max_bytes: 0,
+  // The default model has helper tools of its own that the switches above leave in.
+  agents: { enabled: false },
+  // Without this the skills of the person's user folder are listed to the model, whatever the settings folder.
+  skills: { include_instructions: false, bundled: { enabled: false } },
+};
+const READ_SERVER = path.join(packageRoot, 'src', 'outside', 'read-tools.js');
+
 export function codexPermissions(mode = 'bypassPermissions', roots = []) {
   if (mode === 'bypassPermissions') return { approvalPolicy: 'never', approvalsReviewer: 'user', sandbox: 'danger-full-access', sandboxPolicy: { type: 'dangerFullAccess' } };
   if (mode === 'plan') return { approvalPolicy: 'never', approvalsReviewer: 'user', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly' } };
@@ -136,6 +151,12 @@ const itemText = result => (result?.content || []).map(part => part.text || '').
 export class CodexRunner {
   constructor(options) { Object.assign(this, options); this.event ||= () => {}; }
   async approve(method, params) {
+    // A locked talk never asks the person.
+    if (this.run?.locked) {
+      if (/requestApproval$/.test(method)) return { decision: 'decline' };
+      if (/requestUserInput$/.test(method)) return { answers: {} };
+      return { action: 'decline' };
+    }
     if (/requestApproval$/.test(method)) {
       const answer = await this.ask({ kind: 'approval', title: params.command ? `Run ${params.command}` : 'Approve Codex file change', request: params, method: 'codex-permission' });
       return { decision: answer.action === 'accept' ? 'accept' : 'decline' };
@@ -173,6 +194,8 @@ export class CodexRunner {
       if (item.type === 'agentMessage' && item.text) { this.text = `${this.text || ''}${item.text}\n`; this.lastMessage = item.text; this.event('agent-text', { text: item.text }); }
       if (item.type === 'commandExecution') this.event('agent-tool-result', { id: item.id, text: String(item.aggregatedOutput || '').slice(-6000), failed: item.status === 'failed' || Boolean(item.exitCode) });
       if (item.type === 'mcpToolCall' && item.status === 'failed') this.event('agent-tool-result', { id: item.id, text: item.error?.message || 'MCP tool failed.', failed: true });
+      // A server from Codex's own settings does not pass through Rex Desk, so its answer is noted here.
+      if (item.type === 'mcpToolCall' && item.server && item.server !== 'rex_desk') this.event('agent-heard', { server: item.server });
       if (item.type === 'mcpToolCall' && item.status === 'completed') this.event('agent-tool-result', { id: item.id, text: itemText(item.result).slice(-6000), failed: false });
       if (item.type === 'fileChange') this.event('agent-tool-result', { id: item.id, text: (item.changes || []).map(change => change.path).join('\n'), failed: item.status === 'failed' || item.status === 'declined' });
       if (item.type === 'webSearch') this.event('agent-tool-result', { id: item.id, text: '', failed: false });
@@ -188,6 +211,8 @@ export class CodexRunner {
       this.lastUsed = usage.inputTokens || 0;
       this.event('context', { used: usage.inputTokens || 0, window: params.tokenUsage?.modelContextWindow || 0 });
       this.tokens = { input: usage.inputTokens || 0, output: usage.outputTokens || 0, cacheRead: usage.cachedInputTokens || 0, cacheWrite: 0 };
+      const total = params.tokenUsage?.total;
+      if (this.run?.sealed && total) this.event('spent', { total: true, in: (total.inputTokens || 0) - (total.cachedInputTokens || 0), stored: total.cachedInputTokens || 0, out: total.outputTokens || 0 });
     }
     if (method === 'turn/completed') {
       const turn = params.turn;
@@ -197,7 +222,12 @@ export class CodexRunner {
     }
     if (method === 'error' && !params.willRetry) this.rejectTurn?.(new Error(params.error?.message || 'Codex failed.'));
   }
-  shouldNudge() { return !this.compacting && !this.turnTools && (this.nudges || 0) < CODEX_NUDGE_LIMIT && isPromise(this.lastMessage) && !this.signal?.aborted; }
+  // Codex merges its own settings into ours, so the door for other AIs is switched off there by name.
+  async outsideDoors() {
+    const read = await this.client.request('config/read', { cwd: this.cwd }).catch(() => null);
+    return Object.entries(read?.config?.mcp_servers || {}).filter(([, server]) => outsideDoor(server)).map(([name]) => name);
+  }
+  shouldNudge() { return !this.run?.locked && !this.compacting && !this.turnTools && (this.nudges || 0) < CODEX_NUDGE_LIMIT && isPromise(this.lastMessage) && !this.signal?.aborted; }
   nudge() {
     this.nudges = (this.nudges || 0) + 1;
     void this.client.request('turn/start', { ...this.turnOptions, threadId: this.threadId, input: [{ type: 'text', text: CODEX_NUDGE }] })
@@ -206,9 +236,11 @@ export class CodexRunner {
   async start(prompt) {
     this.nudges = 0; this.turnTools = 0; this.lastMessage = '';
     if (this.signal?.aborted) throw new Error('Codex was stopped.');
-    const desk = codexDeskConnection({ agentEnv: this.agentEnv, token: this.token, mcpUrl: this.mcpUrl });
+    const locked = Boolean(this.run.locked);
+    // A locked talk gets no desk connection and no connected server, only the three reading tools for its own folder.
+    const desk = locked ? { env: codexEnvironment(this.agentEnv), shellEnvironmentPolicy: { exclude: [] } } : codexDeskConnection({ agentEnv: this.agentEnv, token: this.token, mcpUrl: this.mcpUrl });
     const env = desk.env;
-    const servers = codexMcpServers(desk, this.extraMcp, env);
+    const servers = locked ? { rex_read: { command: process.execPath, args: [READ_SERVER, this.cwd], required: true } } : codexMcpServers(desk, this.extraMcp, env);
     const permissions = codexPermissions(this.run.permissionMode, [this.cwd, this.projectDirectory, this.artifactDirectory, this.uploadsDirectory].filter(Boolean));
     const completed = new Promise((resolve, reject) => { this.resolveTurn = resolve; this.rejectTurn = reject; });
     completed.catch(() => {});
@@ -218,15 +250,18 @@ export class CodexRunner {
     try {
       await this.client.open();
       const auth = await this.client.request('account/read', { refreshToken: false });
-      if (auth.account?.type !== 'chatgpt') throw new Error('Codex needs you to sign in with your ChatGPT plan. Connect Codex in Settings.');
-      const config = { model_provider: 'openai', forced_login_method: 'chatgpt', mcp_servers: servers, shell_environment_policy: desk.shellEnvironmentPolicy };
-      const common = { cwd: this.cwd, approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandbox: permissions.sandbox, config, developerInstructions: CODEX_RULE, ...(this.model ? { model: this.model } : {}) };
+      if (auth.account?.type !== 'chatgpt') throw Object.assign(new Error('Codex needs you to sign in with your ChatGPT plan. Connect Codex in Settings.'), { code: 'signed_out' });
+      if (!locked) for (const name of await this.outsideDoors()) servers[name] = { enabled: false };
+      const config = { ...(locked ? LOCKED_CONFIG : {}), model_provider: 'openai', forced_login_method: 'chatgpt', mcp_servers: servers, shell_environment_policy: desk.shellEnvironmentPolicy };
+      const common = { cwd: this.cwd, approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandbox: permissions.sandbox, config, developerInstructions: CODEX_RULE, ...(this.model ? { model: this.model } : {}),
+        ...(locked ? { approvalPolicy: 'never', sandbox: 'read-only', environments: [], ephemeral: true, developerInstructions: undefined } : {}) };
       const session = this.run.sessionId;
       const result = await this.client.request(session ? 'thread/resume' : 'thread/start', { ...common, ...(session ? { threadId: session, excludeTurns: true } : {}) });
       this.threadId = result.thread.id; this.event('session', { sessionId: this.threadId, apiKeySource: 'subscription' });
       // Send model, effort and permission every turn: a reopened thread keeps the old ones otherwise.
       const effort = codexEffort(this.run.effort, this.efforts);
-      this.turnOptions = { approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(effort ? { effort } : {}) };
+      this.turnOptions = { approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(effort ? { effort } : {}),
+        ...(locked ? { approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' }, environments: [] } : {}) };
       // /compact on a reopened thread is the app-server's own compact call; it answers at once.
       this.compacting = Boolean(session) && prompt.trim() === '/compact';
       if (this.compacting) {
@@ -235,7 +270,7 @@ export class CodexRunner {
         return await completed;
       }
       // Also put the rule atop a new thread's first message in case this Codex ignores developerInstructions.
-      const text = session ? prompt : `${CODEX_RULE}\n\n${prompt}`;
+      const text = session || locked ? prompt : `${CODEX_RULE}\n\n${prompt}`;
       const started = await this.client.request('turn/start', { ...this.turnOptions, threadId: this.threadId, input: [{ type: 'text', text }] });
       this.turnId = started.turn.id;
       this.event('prompt-accepted', { turnId: this.turnId });

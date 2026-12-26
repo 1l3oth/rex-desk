@@ -25,7 +25,7 @@ const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-red
 function Face({ snap, entry, size = '' }: { snap: Snapshot; entry: Entry; size?: string }) {
   if (entry.tg) return <span className={`av ${size} icon`} aria-hidden="true">{TG_ICON}</span>;
   if (entry.phone || (entry.lost || entry.signin) && isPhone((entry.lost || entry.signin)!.name)) return <span className={`av ${size} ny-device`} aria-hidden="true">{PHONE_ICON}</span>;
-  if (entry.lost || entry.signin) return <span className={`av ${size} ny-device`} aria-hidden="true">{COMPUTER_ICON}</span>;
+  if (entry.computer || entry.lost || entry.signin) return <span className={`av ${size} ny-device`} aria-hidden="true">{COMPUTER_ICON}</span>;
   const agent = entry.who.agent;
   if (agent?.kind === 'main' || (!agent && entry.who.name === 'Rex Agent')) return <RexCore size={size} agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} />;
   return <Av name={entry.who.name} agent={agent || (snap.specialists || []).find(item => item.name === entry.who.name) || null} size={size} />;

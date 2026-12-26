@@ -45,6 +45,7 @@ export type Room = { id: string; name: string; members: { id?: string; state?: s
 export type RoomMessage = { roomId: string; text?: string; at?: string; from?: { type?: string; id?: string; name?: string } };
 
 export type Snapshot = {
+  lockFirst?: boolean; // a new desk that gets the lock of its cloud copy before anything is in it
   computer?: string;
   person?: string;
   mainAgent?: Agent;

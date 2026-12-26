@@ -117,7 +117,7 @@ test('a failed relay connect says why: not signed in, plan, server unreachable, 
   other.setEnabled(true); gone.emit('open'); gone.emit('close', { code: 4003 });
   assert.equal(other.view().state, 'signed-out'); assert.equal(other.view().problem.reason, 'signed-out');
   const page = source('chat-devices.js');
-  assert.match(page, /web\.rexdesk\.app/); assert.doesNotMatch(page, /app\.rexdesk\.dev/);
+  assert.match(page, /app\.rexdesk\.dev/); assert.doesNotMatch(page, /web\.rexdesk\.app/, 'one address for the phone, the same as in the menu of a chat');
   assert.match(page, /problem\?\.reason === 'unreachable'/, 'the status line shows the reason');
 });
 

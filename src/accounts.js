@@ -4,8 +4,10 @@ import { randomBytes, randomUUID, scryptSync, createCipheriv, createDecipheriv }
 import { now } from './store.js';
 import { createKeychain } from './keychain.js';
 import { createDpapi } from './native.js';
+import { UPDATE_FIRST } from './cloud-lock.js';
 
 const TRIES = 5, PAUSE_MS = 15 * 60000;
+const STILL = 'Your cloud copy is being locked right now, so the password stays as it was. Change it when that is done.';
 const CLOUD = 'Your cloud copy could not be reached, so the password stays as it was. Try again when you are online.', HERE = 'The new password could not be saved on this computer, so the old one stays. Check that the disk has room and try again.';
 const kdfDefaults = { name: 'scrypt', N: 32768, r: 8, p: 1 };
 const deriveKey = (passphrase, kdf) => scryptSync(String(passphrase).normalize('NFKC'), Buffer.from(kdf.salt, 'base64'), 32, { N: kdf.N, r: kdf.r, p: kdf.p, maxmem: 64 * 1024 * 1024 });
@@ -18,6 +20,7 @@ export function sealKey(vaultKey, passphrase) {
 }
 
 export function openKey({ kdf, sealedKey }, passphrase) {
+  if (kdf?.name && kdf.name !== kdfDefaults.name) throw new Error(`${UPDATE_FIRST}.`);
   const data = Buffer.from(sealedKey, 'base64');
   const decipher = createDecipheriv('aes-256-gcm', deriveKey(passphrase, kdf), data.subarray(0, 12));
   decipher.setAuthTag(data.subarray(12, 28));
@@ -64,16 +67,18 @@ export class Accounts {
   byEmail(email) { const here = this.workspaces.filter(item => item.email === email); return here.find(item => !item.aside) || here[0]; }
   directory(entry) { return path.resolve(this.root, entry.dir); }
   claimAdmin(email) { if (!this.superadmins.length) { this.superadmins.push(email); this.save(); } }
-  create(email, passphrase, { id = randomUUID(), sealed, aside = false } = {}) {
+  // key: a desk that comes from another computer has one already. first: what has to be in its folder before anybody can open it.
+  create(email, passphrase, { id = randomUUID(), sealed, key = null, aside = false, first = () => {} } = {}) {
     const address = cleanEmail(email), there = this.byEmail(address);
     if (there && !aside) throw new Error('An account with that email already exists on this computer. Sign in instead.');
     if (!sealed) checkPassphrase(passphrase);
     if (there) { this.forget(there.id); there.aside = true; }
-    const vaultKey = sealed ? openKey(sealed, passphrase) : randomBytes(32);
+    if (this.workspaces.some(item => item.id === id)) throw new Error('This desk is on this computer already. Open it with its own password.');
+    const vaultKey = sealed ? openKey(sealed, passphrase) : key || randomBytes(32);
     const entry = { id, email: address, dir: path.join('workspaces', id), createdAt: now(), ...(sealed || sealKey(vaultKey, passphrase)) };
     const directory = this.directory(entry);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
-    writeFileSync(path.join(directory, 'workspace.id'), id, { mode: 0o600 });
+    writeFileSync(path.join(directory, 'workspace.id'), id, { mode: 0o600 }); first(directory);
     this.workspaces.push(entry); this.claimAdmin(address); this.save();
     return { entry, vaultKey };
   }
@@ -111,9 +116,10 @@ export class Accounts {
     throw Object.assign(new Error('Too many tries. Wait a little and try again.'), { status: 429, code: 'wait', retryAfter: PAUSE_MS / 1000 });
   }
   // The desk key stays, only its lock changes: in the cloud copy first, then here. Until both have it, coming holds it here, since the computer may go off in between. Each is read back and opened with the new password before the old lock counts as gone.
+  // A locked cloud copy does not have it, so there it changes on this computer alone.
   async newPassphrase(id, store, passphrase) {
-    checkPassphrase(passphrase);
-    const entry = this.find(id), before = { kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud = store.cloud.enabled ? store.cloud : null, lock = sealKey(store.key, passphrase);
+    checkPassphrase(passphrase); if (store.cloud.standsStill) throw new Error(STILL);
+    const entry = this.find(id), before = { kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud = store.cloud.enabled && !store.cloud.lock ? store.cloud : null, lock = sealKey(store.key, passphrase);
     const check = found => { if (!found || !openKey(found, passphrase).equals(store.key)) throw new Error('Read back, the lock does not open the desk.'); };
     const put = next => { Object.assign(entry, next); store.auth = { ...store.auth, ...next }; for (const old of ['coming', 'tries', 'waitUntil']) delete entry[old]; this.save(); };
     // Stamped newer than the lock that was tried, so a cloud copy that took the new one after all gets the old one back with the next connection.
@@ -122,7 +128,7 @@ export class Accounts {
     if (cloud) {
       const earlier = entry.coming; let sent = false, trouble = CLOUD;
       try { lock.kdf.at = Math.max(lock.kdf.at, ((await cloud.lockThere())?.kdf.at || 0) + 1); trouble = HERE; entry.coming = lock; this.save(); trouble = CLOUD; sent = true; await cloud.keepLock({ ...store.auth, ...lock }); check(await cloud.lockThere()); }
-      catch { entry.coming = earlier; if (sent) undo(); throw new Error(trouble); }
+      catch (error) { entry.coming = earlier; if (sent) undo(); throw new Error(trouble === CLOUD && String(error?.message).includes(UPDATE_FIRST) ? STILL : trouble); }
     }
     try { put(lock); check(JSON.parse(readFileSync(this.file, 'utf8')).workspaces.find(item => item.id === id)); }
     catch { undo(); if (cloud) await cloud.keepLock().catch(() => {}); throw new Error(HERE); }

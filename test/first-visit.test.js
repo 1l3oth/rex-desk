@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APP_CODE, MAIL_CODE, OWN_CODE } from './fake-door.js';
-import { bench, byTab, OWN } from './signin-bench.js';
+import { byTab } from './signin-audit.js';
+import { bench, OWN } from './signin-bench.js';
 
 const DARA = 'dara@example.com', KEY = { id: 'k1', name: 'Windows Hello', madeAt: new Date().toISOString(), usedAt: null };
 const HI = 'Hi, I’m Rex Agent. What should I call you?', PW = 'Now pick a password.', KEEP = 'How do I know it is really you?', SCAN = 'Scan this with your phone.', CODES = 'Keep these 10 codes somewhere safe.', READY = 'Your desk is ready.', OFF = 'No internet right now. What you did so far stays.';
@@ -84,10 +85,10 @@ test('only someone new is asked: with a desk on another computer it is the passw
 });
 
 test('every screen of the first visit in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, and the title stays where it is', async t => {
-  const { visit, door } = await bench(t);
   for (const lang of ['en', 'km', 'ko']) {
+    const { visit, door } = await bench(t); // a computer without a desk, each time
     const tops = [], at = await visit({ lang, viewport: { width: 390, height: lang === 'en' ? 700 : 844 } }), email = `${lang}@example.com`, next = async work => { const before = await at.page.locator('#signin h1').innerText(); await work(); await at.page.waitForFunction(old => { const now = document.querySelector('#signin h1')?.innerText; return now && now !== old; }, before); await at.title(''); if (await at.page.locator('.signin-by').count()) tops.push((await at.page.locator('.signin-by').boundingBox()).y); };
     await at.title(''); await next(() => at.type(email)); await next(() => at.type(MAIL_CODE, '')); await next(() => at.type('Sreymom Chanthavy')); await next(() => at.type(OWN));
-    await next(() => at.press('passkey')); await next(() => at.press('back')); await next(() => at.press('scan')); await at.press('as-text'); await at.title(''); await next(() => at.type(APP_CODE, '')); await at.press('copy'); await at.page.locator('[data-do=on]').waitFor(); await at.title(''); await next(() => at.press('on')); assert.equal(door.people.get(email).step, true); if (lang !== 'en') assert.ok(tops.length === 8 && Math.max(...tops) - Math.min(...tops) <= 1, `${lang}: ${tops}`); await signOut(at); await at.out();
+    await next(() => at.press('passkey')); await next(() => at.press('back')); await next(() => at.press('scan')); await at.press('as-text'); await at.title(''); await next(() => at.type(APP_CODE, '')); await at.press('copy'); await at.page.locator('[data-do=on]').waitFor(); await at.title(''); await next(() => at.press('on')); assert.equal(door.people.get(email).step, true); if (lang !== 'en') assert.ok(tops.length === 8 && Math.max(...tops) - Math.min(...tops) <= 1, `${lang}: ${tops}`); await at.out();
   }
 });

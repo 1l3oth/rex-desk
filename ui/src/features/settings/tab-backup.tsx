@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
@@ -10,6 +11,7 @@ import { Strong } from '../offer/bits';
 import { billDay, longDay, money, nextMonths, openClaim, priced } from '../offer/offer';
 import '../../styles/offer.css';
 import { Panel, Svg, Tip } from './bits';
+import { LockRow } from './lock-row';
 import { SigningRow } from './signing-row';
 
 const TICK = <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -55,12 +57,17 @@ type PackQuote = { packs: number; at: number; price: number; interval: 'month' |
 const packQuestion = ({ price, interval, today, held, next, nextAt }: PackQuote) => [
   t('Add 5 GB of cloud space?'), '',
   interval === 'year' ? t`${money(price)} a year, on the card your plan uses.` : t`${money(price)} a month, on the card your plan uses.`, '',
-  held ? t`Today: $0. The ${money(held)} for the rest of this period goes on your next bill.` : t`Today: ${money(today)}, for the rest of this period`,
+  held ? t`Today: $0. The ${money(held)} for the days until ${billDay(nextAt, false)} goes on your next bill.` : t`Today: ${money(today)}, for the days until ${billDay(nextAt, false)}`,
   next === null ? t`Rex Desk Plus ends on ${billDay(nextAt)}, so there is no next bill.` : t`Next bill, ${billDay(nextAt)}: ${money(next)}`,
 ].join('\n');
 
+// Why no space was added. card: another card may help.
+const whyNot = (said: string) => /^Your bank wants you to approve/.test(said) ? { card: true, text: t('Your bank wants you to approve this payment, and that cannot be done here. No space was added. Use another card.') }
+  : /^Your bank did not accept/.test(said) ? { card: true, text: t('Your bank did not accept the payment, so no space was added. Try again, or use another card.') } : { card: false, text: said };
+const intoSight = (node: HTMLElement | null) => { node?.scrollIntoView({ block: 'nearest' }); };
+
 function usePlan(billing: any, database: any) {
-  const client = useQueryClient();
+  const client = useQueryClient(), [refused, setRefused] = useState<ReturnType<typeof whyNot> | null>(null);
   const { billingBusy: busy, billingCycle, billingWaiting, billingJustPaid } = useSettings(state => state.extra);
   const reload = () => api<any>('/billing').catch(() => null);
   const signIn = async () => {
@@ -84,7 +91,7 @@ function usePlan(billing: any, database: any) {
   };
   const again = async () => { put({ billingBusy: true }); const data = await reload(); if (data) client.setQueryData(['billing'], data); put({ billingBusy: false }); };
   const pack = async () => {
-    put({ billingBusy: true });
+    put({ billingBusy: true }); setRefused(null);
     try {
       const quote = await api<PackQuote>('/billing/pack');
       if (!await askConfirm(packQuestion(quote), { ok: t('Add 5 GB') })) return;
@@ -92,11 +99,7 @@ function usePlan(billing: any, database: any) {
       const data = await reload(); if (data && !(data.error && !data.space)) client.setQueryData(['billing'], data);
       if (failed) throw failed;
       toast(t('5 GB more cloud space added.'));
-    } catch (error) {
-      const said = (error as Error).message;
-      toast(/^Your bank wants you to approve/.test(said) ? t('Your bank wants you to approve this payment, and that cannot be done here. Nothing was charged and no space was added. Try another card in Manage billing.')
-        : /^Your bank did not accept/.test(said) ? t('Your bank did not accept the payment. Nothing was charged and no space was added. Check your card in Manage billing and try again.') : said, true);
-    }
+    } catch (error) { setRefused(whyNot((error as Error).message)); }
     finally { put({ billingBusy: false }); }
   };
   if (!billing) return null;
@@ -147,11 +150,12 @@ function usePlan(billing: any, database: any) {
         {space.packs ? <small className="pl-sub">{t`Includes ${space.packs * 5} GB of extra space`}</small> : null}
         {share >= 0.95 ? <small className="pl-sub">{t('Almost full. Chats and changes keep syncing; new files wait on this computer until there is room.')}</small> : null}</div>
       <div className="pl-actions"><button type="button" className={`btn${share >= 0.8 ? ' primary' : ''}`} disabled={busy} onClick={() => void pack()}>{t('Add 5 GB')}</button>{first ? null : <><button type="button" className="btn" disabled={busy} onClick={manage}>{yearly ? t('Switch to monthly') : t('Switch to yearly')}</button><button type="button" className="btn" disabled={busy} onClick={manage}>{t('Manage billing')}</button></>}</div>
+      {refused ? <div ref={intoSight} className="pl-no" role="alert"><span>{refused.card ? <b>{t('Nothing was charged')}</b> : null}{refused.text}</span>{refused.card ? <button type="button" className="btn" disabled={busy} onClick={manage}>{t('Change card')}</button> : null}</div> : null}
     </div>
     <div className="pl-card"><div className="pl-head"><b>{t('Payment method')}</b><button type="button" className="btn small" disabled={busy} onClick={manage}>{t('Change')}</button></div>
       <p className="pl-sub">{billing.card ? <><b className="pl-cardname">{String(billing.card.brand || '').replace(/^./, (ch: string) => ch.toUpperCase())} •••• {String(billing.card.last4 || '').replace(/\D/g, '')}</b> · {t`expires ${String(billing.card.expMonth).padStart(2, '0')}/${billing.card.expYear}`}</> : t('Kept by Stripe. Change it in Manage billing.')}</p></div>
     <div className="pl-card"><div className="pl-head"><b>{t('Billing history')}</b></div>
-      {(billing.invoices || []).length ? <ul className="pl-bills">{billing.invoices.map((item: any, index: number) => <li key={index}><span>{day(item.date)}</span><span>{'$' + Number(item.amount).toFixed(2)}</span><span className={`pl-badge pl-${item.status === 'paid' ? 'good' : item.status === 'open' ? 'warn' : 'bad'}`}>{item.status === 'paid' ? t('Paid') : item.status === 'open' ? t('Due') : t('Not paid')}</span>{item.url ? <a href={item.url} target="_blank" rel="noopener">{t('Receipt')}</a> : <span></span>}</li>)}</ul> : <p className="pl-sub">{space.interval ? t('Your payment shows up here in a few minutes.') : t('No payments yet.')}</p>}</div>
+      {(billing.invoices || []).length ? <ul className="pl-bills">{billing.invoices.map((item: any, index: number) => <li key={index}><span>{day(item.date)}</span><span>{'$' + Number(item.amount).toFixed(2)}</span><span className={`pl-badge pl-${item.status === 'paid' ? 'good' : item.status === 'open' ? 'warn' : 'bad'}`}>{item.status === 'paid' ? t('Paid') : item.status === 'open' ? t('Due') : t('Not paid')}</span>{item.url ? <a href={item.url} target="_blank" rel="noopener">{t('Receipt')}</a> : <span></span>}</li>)}</ul> : <p className="pl-sub">{space.interval ? t('New payments show up here after a few minutes.') : t('No payments yet.')}</p>}</div>
   </>;
 }
 
@@ -221,7 +225,8 @@ export default function Backup() {
       {away ? null : <p>{said}{database.pending ? t` ${Number(database.pending)} changes waiting.` : ''}</p>}
       {database.still ? <p className="error-text" role="status">{t`Nothing has gone up for ${Number(database.still)} minutes. Your changes are safe on this computer, and Rex Desk keeps trying by itself.`}</p> : null}
       {database.stuck ? <p className="muted" role="status">{t`${Number(database.stuck)} of them did not go through several times. They are kept on this computer and tried again later; everything else keeps uploading.`}</p> : null}
-      {account ? <div className="st-account st-cloud-account"><span className="si-avatar">{(account.name || account.email || '?')[0].toUpperCase()}</span><span><b>{account.name || account.email}</b><small>{hosted ? t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. This computer renews its backup key by itself.` : t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. Signed in, but the backup uses another database.`}</small></span><button type="button" className="btn small" onClick={signOut}>{t('Sign out')}</button></div> : null}
+      {account ? <div className="st-account st-cloud-account"><span className="si-avatar">{(account.name || account.email || '?')[0].toUpperCase()}</span><span><b>{account.name || account.email}</b><small>{hosted ? account.name ? account.email : t('Rex Desk account') : t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. Signed in, but the backup uses another database.`}</small></span><button type="button" className="btn small" onClick={signOut}>{t('Sign out')}</button></div> : null}
+      {account || billing?.signedIn ? <LockRow database={database} /> : null}
       {account || billing?.signedIn ? <SigningRow /> : null}
       {account || billing?.signedIn ? <div className="st-account st-everywhere"><span><b>{t('Every device')}</b><small>{t('Lost a phone or signed in somewhere you should not have? This ends the sign-in on every phone, browser and computer, this one too.')}</small></span><button type="button" className="btn small" disabled={extra.everywhere} onClick={everywhere}>{extra.everywhere ? t('Signing out everywhere…') : t('Sign out everywhere')}</button></div> : null}
       {database.configured ? null : <div className="st-cloud"><svg className="st-cloud-art" viewBox="0 0 220 96" width="220" height="96" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{CLOUD_ART}</svg><div className="st-cloud-head"><b>{t('Back up with your Rex Desk account')}</b><small>{t('Your whole desk, kept safe in the cloud and ready on every computer you sign in on.')}</small></div>

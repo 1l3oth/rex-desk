@@ -2,6 +2,7 @@ import { codexText } from './codex.js';
 import { antigravityText } from './antigravity.js';
 import { execFile } from 'node:child_process';
 import { resolveCommand } from './processes.js';
+import { forPrompt } from './outside.js';
 
 export const namingModel = '~anthropic/claude-haiku-latest';
 const types = ['fix', 'feature', 'refactor', 'chore', 'docs'];
@@ -16,8 +17,8 @@ export function parseBranchName(text) {
 }
 
 const instructions = 'You name Git branches for QA issues. Read the issue (it may be Korean or Japanese) and reply with only JSON: {"type":"fix|feature|refactor|chore|docs","name":"3 to 6 lowercase English words"}. The name says which feature breaks and how, specific enough to recognize the issue among others, for example "project-view-names-ignore-language" or "preview-download-shows-blank-page". No ticket numbers, product names, or filler words such as issue, bug, or fix.';
-const issueSummary = task => ({ title: task.title, status: task.statusName || task.status, project: task.projectName, description: String(task.description || '').slice(0, 1500),
-  fields: Object.fromEntries((task.fields || []).slice(0, 8).map(field => [field.name, field.value])) });
+const issueSummary = stored => { const task = forPrompt(stored); return { title: task.title, status: task.statusName || task.status, project: task.projectName, description: String(task.description || '').slice(0, 1500),
+  fields: Object.fromEntries((task.fields || []).slice(0, 8).map(field => [field.name, field.value])) }; };
 
 export async function branchName(task, { apiKey, fetcher = fetch, model = namingModel }) {
   if (!apiKey) return null;

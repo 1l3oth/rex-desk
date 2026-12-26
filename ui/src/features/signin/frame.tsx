@@ -13,7 +13,7 @@ import { leaveOpen, PICTURES } from './walk-in';
 // <Room> stands once around all of them: the dark room with the door, the wall for the words, the language. <Frame> is one screen on that wall and says how its door stands.
 const SHUT: Open = [0, 0];
 // Safari's engine leaves an opening quote mark alone at the end of a line, so a quoted name stays in one piece, with the short Korean ending behind it.
-const whole = (text: ReactNode) => typeof text === 'string' ? text.split(/([“«][^”»]{1,20}[”»][가-힣]{0,2}[.,]?)/).map((part, at) => at % 2 ? <span key={at} className="signin-whole">{part}</span> : part) : text;
+const whole = (text: ReactNode) => typeof text === 'string' ? text.split(/([“«][^”»]{1,20}[”»][가-힣]{0,3}[.,]?)/).map((part, at) => at % 2 ? <span key={at} className="signin-whole">{part}</span> : part) : text;
 
 export function Room({ children }: { children: ReactNode }) {
   const picture = useRef<HTMLDivElement>(null), wall = useRef<HTMLElement>(null), words = useRef<HTMLDivElement>(null), under = useRef<HTMLDivElement>(null);
@@ -54,7 +54,7 @@ export function Frame({ feature, open = SHUT, letter = '', by, title, text, note
   return (
     <div className="signin-now" data-feature={feature}>
       {by ? <div className="signin-by">{by}</div> : null}
-      <h1 tabIndex={-1}>{title}</h1>
+      <h1 tabIndex={-1}>{whole(title)}</h1>
       {text ? <p className="signin-text">{whole(text)}</p> : null}
       {note ? <p className="signin-note" role="status">{note}</p> : null}
       {children ? <div className="signin-box">{children}</div> : null}

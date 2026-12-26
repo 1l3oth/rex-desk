@@ -94,6 +94,8 @@ test('a backup to your own Turso database keeps no files in it, and a reinstall 
   const second = new Store(restored);
   second.cloud = new TursoSync(second, { clientFactory: turso.clientFactory, retryMs: 1000 }); second.cloud.files.memoryDirectory = memory;
   await second.cloud.connect({ url: 'libsql://rex-test.example.invalid', authToken: 'secret-turso-token' });
+  // The desk opens first, and the files come after it.
+  await until(() => second.cloud.files.lastRestored !== undefined, 'The files did not come back');
   assert.equal(readFileSync(path.join(restored, 'uploads', 'u1', 'shot.png'), 'utf8'), 'picture bytes');
   assert.equal(readFileSync(path.join(restored, 'room-images', 'room-1.png'), 'utf8'), 'room picture');
   assert.match(readFileSync(path.join(memory, 'user.md'), 'utf8'), /short answers/);

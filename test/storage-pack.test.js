@@ -19,6 +19,7 @@ async function desk(label) {
     if (route === 'GET /v1/billing/details') return reply(200, { card: null, invoices: [] });
     if (route === 'GET /v1/billing/pack') return service.quote ? reply(200, service.quote) : reply(502, { error: { message: 'The payment service did not answer. Try again in a minute.' } });
     if (route === 'POST /v1/billing/pack') { if (service.refuse) return reply(402, { error: { message: service.refuse } }); service.space = { ...service.space, packs: 1, amount: 5.89, nextAmount: 5.89, packAmount: 1, files: { used: 0, limit: 6 * 1024 ** 3 } }; return reply(200, { addedMb: 5120 }); }
+    if (route === 'POST /v1/billing/portal') return reply(200, { url: 'https://pay.test/card' });
     return reply(404, { error: { message: 'not in the stand-in' } });
   };
   const { dir, remove } = testFolder(label), app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner, accountApi: API, accountFetcher: fetcher });
@@ -35,20 +36,25 @@ for (const { name, device } of DEVICES) test(`adding 5 GB on a ${name}: the amou
     const page = await context.newPage(); await page.goto(`${where.base}/#/settings?tab=plan`);
     const add = page.locator('.pl-actions').getByRole('button', { name: 'Add 5 GB' }), box = page.getByRole('alertdialog'), text = async () => (await box.innerText()).replace(/\s+/g, ' ').trim();
     const ask = async () => { await add.click({ timeout: 30000 }); await box.waitFor(); return text(); }, no = () => box.getByRole('button', { name: 'Cancel' }).click();
-    assert.equal(await ask(), 'Add 5 GB of cloud space? $1 a month, on the card your plan uses. Today: $0.90, for the rest of this period Next bill, 24 January 2027: $5.89 Cancel Add 5 GB');
+    assert.equal(await ask(), 'Add 5 GB of cloud space? $1 a month, on the card your plan uses. Today: $0.90, for the days until 24 January Next bill, 24 January 2027: $5.89 Cancel Add 5 GB');
     await no(); assert.deepEqual(where.sent(), [], 'Cancel charges nothing');
-    where.service.quote = { ...quote, today: 0, held: 0.19, next: 6.08 }; assert.match(await ask(), /Today: \$0\. The \$0\.19 for the rest of this period goes on your next bill\. Next bill, 24 January 2027: \$6\.08/); await no();
+    where.service.quote = { ...quote, today: 0, held: 0.19, next: 6.08 }; assert.match(await ask(), /Today: \$0\. The \$0\.19 for the days until 24 January goes on your next bill\. Next bill, 24 January 2027: \$6\.08/); await no();
     where.service.quote = { ...quote, price: 10, interval: 'year', next: null }; assert.match(await ask(), /\$10 a year, on the card.*Rex Desk Plus ends on 24 January 2027, so there is no next bill\./); await no();
     where.service.quote = null; await add.click(); await page.getByText('The payment service did not answer.').waitFor(); assert.equal(await box.count(), 0, 'without the amounts nothing is asked');
     where.service.quote = quote; where.service.refuse = 'Your bank did not accept the payment. Nothing was charged and no space was added. Check your card in Manage billing and try again.';
-    await ask(); await box.getByRole('button', { name: 'Add 5 GB' }).click(); await page.getByText('Your bank did not accept the payment. Nothing was charged').waitFor(); assert.equal(await page.getByText('Next payment $4.89').count(), 1);
+    await ask(); await box.getByRole('button', { name: 'Add 5 GB' }).click();
+    // Under the button that was pressed, over nothing else, with the way to another card in it.
+    const why = page.locator('.pl-current [role=alert]'); await why.getByText('Your bank did not accept the payment, so no space was added.').waitFor(); assert.match(await why.innerText(), /^Nothing was charged/); assert.equal(await page.getByText('Next payment $4.89').count(), 1);
+    const above = await add.boundingBox(), below = await why.boundingBox(); assert.ok(below.y >= above.y + above.height, 'under the button'); assert.ok(below.y + below.height <= page.viewportSize().height, 'in sight');
+    await context.route('https://pay.test/**', route => route.fulfill({ body: 'card' })); await Promise.all([page.waitForResponse(answer => answer.url().endsWith('/api/billing/portal')), why.getByRole('button', { name: 'Change card' }).click()]);
+    assert.ok(where.service.calls.some(call => call.route === 'POST /v1/billing/portal')); await page.bringToFront();
     where.service.refuse = null; where.service.calls.length = 0; await ask(); await box.getByRole('button', { name: 'Add 5 GB' }).dblclick();
-    await page.getByText('Next payment $5.89').waitFor(); await page.getByText('Includes 5 GB of extra space').waitFor();
+    await page.getByText('Next payment $5.89').waitFor(); await page.getByText('Includes 5 GB of extra space').waitFor(); assert.equal(await why.count(), 0, 'the refusal is gone');
     assert.equal((await page.locator('.pl-price b').innerText()).trim(), '$4.89', 'the plan by itself costs what it did'); assert.deepEqual(where.sent(), [{ packs: 0, at: quote.at }], 'one yes, with what was shown');
   } finally { await browser?.close(); release(); await where.close(); }
 });
 
-const APPROVE = 'Your bank wants you to approve this payment, and that cannot be done here. Nothing was charged and no space was added. Try another card in Manage billing.';
+const APPROVE = 'Your bank wants you to approve this payment, and that cannot be done here. Nothing was charged and no space was added. Try another card in Manage billing.', SAID = 'Your bank wants you to approve this payment, and that cannot be done here. No space was added. Use another card.';
 test('a payment the bank wants approved is said in the person\'s own language', { skip: needsPage, timeout: 180000 }, async () => {
   const where = await desk('pack-approve'); let browser;
   try {
@@ -60,8 +66,8 @@ test('a payment the bank wants approved is said in the person\'s own language', 
       const page = await context.newPage(); await page.goto(`${where.base}/#/settings?tab=plan`);
       await page.locator('.pl-actions').getByRole('button', { name: said('Add 5 GB') }).click({ timeout: 30000 });
       await page.getByRole('alertdialog').getByRole('button', { name: said('Add 5 GB') }).click();
-      if (lang !== 'en') assert.notEqual(said(APPROVE), APPROVE, `${lang} has its own words`);
-      await page.getByText(said(APPROVE)).waitFor({ timeout: 15000 });
+      if (lang !== 'en') assert.notEqual(said(SAID), SAID, `${lang} has its own words`);
+      await page.getByText(said(SAID)).waitFor({ timeout: 15000 });
       await context.close();
     }
   } finally { await browser?.close(); await where.close(); }

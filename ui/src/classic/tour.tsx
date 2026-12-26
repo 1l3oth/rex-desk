@@ -219,18 +219,18 @@ export function TourGate() {
   const embed = document.documentElement.classList.contains('embed');
   const config = snap?.config;
   useEffect(() => {
-    if (!config || snap.devSkipSetup || open || finished || config.tourDismissed || (config.repositories || []).length) return;
+    if (!config || snap.devSkipSetup || snap.lockFirst || open || finished || config.tourDismissed || (config.repositories || []).length) return;
     // Someone who comes from the first visit gave their name there and said what comes next.
     const word = takeWord(); if (word !== 'look') return set(word === 'connect' ? 'connect' : 'first');
     looks.current = true; set('', true); void putConfig({ ...config, tourDismissed: true }).catch(() => {});
-  }, [config, snap?.devSkipSetup, open, finished, set]);
+  }, [config, snap?.devSkipSetup, snap?.lockFirst, open, finished, set]);
   useEffect(() => {
     const stamp = snap?.surveyStamp;
     // Someone who wants to look around first is asked at the next start.
-    if (stamp === undefined || stamp === asked.current || snap.devSkipSetup || open || embed || looks.current) return;
+    if (stamp === undefined || stamp === asked.current || snap.devSkipSetup || snap.lockFirst || open || embed || looks.current) return;
     asked.current = stamp;
     void api<any>('/survey/status').catch(() => null).then(found => { if (found?.needed && !useTour.getState().open) setSurvey(found.round); });
-  }, [snap?.surveyStamp, snap?.devSkipSetup, open, embed]);
+  }, [snap?.surveyStamp, snap?.devSkipSetup, snap?.lockFirst, open, embed]);
   if (snap?.devSkipSetup) return <div className="dev-skip-note">{t('Setup skipped (dev)')}</div>;
   if (open) return <Tour key={open} open={open} />;
   if (survey !== null) return <SurveyPopup round={survey} close={() => setSurvey(null)} />;

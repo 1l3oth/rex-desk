@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 import { latestLocalMain } from './store.js';
 import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
+import { AWAY, markOf } from './outside/mark.js';
 
 const LATE_MS = 5 * 60000, OLD_MS = 86400000, GONE_MS = 7 * OLD_MS;
 // A start that keeps failing: three quick tries, then one every five minutes for about an hour.
@@ -206,19 +207,21 @@ export class Schedules {
     const items = async () => remote ? await call('GET', `/api/specialists/${target.id}/schedules`) : this.list(target.id);
     const shown = item => ({ id: item.id, text: item.text, repeat: item.repeat, rule: item.rule, on: item.on, nextAt: item.nextAt, ...(item.setBy ? { setBy: item.setBy.name } : {}), ...(item.error ? { error: item.error } : {}), ...(item.workHours !== false ? { workHours: true } : {}), ...waiting(item) });
     if (input.action === 'list') return (await items()).map(shown);
+    const marked = markOf(this.store, fromRun), keep = made => { if (marked) this.store.put('schedmsg', made.id, { ...this.store.get('schedmsg', made.id), marked }); return shown(made); };
+    if (marked && remote) throw new Error(AWAY);
     const setBy = own ? null : { id: caller.id, name: caller.id === 'main' ? 'Rex Agent' : caller.name };
     const plan = input.action === 'create' || input.action === 'edit' ? { text: input.text, ...scheduleInput(input, from), by: 'agent', ...(setBy ? { setBy } : {}) } : null;
     const again = `${caller.id} ${target.id} ${String(input.text || '').trim()}`, far = async () => {
       const name = this.tries.get(again) || randomUUID(); this.tries.set(again, name);
       const made = await call('POST', `/api/specialists/${target.id}/schedules`, { ...plan, id: name }); this.tries.delete(again); return this.shows(made.id, made);
     };
-    if (input.action === 'create') { const made = remote ? await far() : this.create(target.id, plan, from); this.proof(target, made, setBy, fromRun); return shown(made); }
+    if (input.action === 'create') { const made = remote ? await far() : this.create(target.id, plan, from); this.proof(target, made, setBy, fromRun); return keep(made); }
     const item = (await items()).find(entry => entry.id === String(input.id || ''));
     if (!item) throw new Error(`${own ? 'You have' : `${target.name} has`} no schedule with that id. Call desk_schedule with action list${own ? '' : ` and agent ${target.name}`}.`);
     if (input.action === 'remove') { if (!remote) return this.remove(item.id); const result = await this.over(item.id, () => call('DELETE', `/api/schedules/${item.id}`)); this.shows(item.id, null); return result; }
     if (input.action === 'pause' || input.action === 'resume') return shown(remote ? await this.give(call, item, { on: input.action === 'resume', by: 'agent' }) : this.toggle(item.id, input.action === 'resume', 'agent'));
     if (input.action === 'edit' && input.workHours === undefined) plan.workHours = item.workHours !== false;
-    if (input.action === 'edit') return shown(remote ? await this.give(call, item, plan) : this.update(item.id, plan, from));
+    if (input.action === 'edit') return remote ? shown(await this.give(call, item, plan)) : keep(this.update(item.id, plan, from));
     throw new Error('Pick an action: create, list, edit, pause, resume or remove.');
   }
   remove(id) { const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.'); this.desk.forgetDelivery(item.pending?.delivery); for (const ticket of this.leftOver(id)) this.desk.forgetDelivery(ticket.id); this.store.transaction(() => { this.store.put('schedgone', id, { id, agentId: item.agentId, at: new Date().toISOString() }); this.store.delete('schedmsg', id); if (this.store.get('schedwait', id)) this.store.delete('schedwait', id); }); return { removed: true }; }
@@ -281,7 +284,7 @@ export class Schedules {
     this.sending.set(id, { delivery, time: item.nextAt });
     try {
       this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt, show, words: item.text });
-      const run = await this.desk.specialistTurn(item.agentId, { prompt, ...(again ? { quiet: true, again } : {}) });
+      const run = await this.desk.specialistTurn(item.agentId, { prompt, marked: item.marked || '', ...(again ? { quiet: true, again } : {}) });
       if (!again && run?.id && this.store.get('run', run.id)) this.firedLine(run.id, id, item.text);
       const current = this.store.get('schedmsg', id); if (!current) { this.desk.forgetDelivery(delivery); return; }
       // Counted as failed meanwhile: the message is with that start now, and is followed there.

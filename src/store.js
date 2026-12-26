@@ -20,6 +20,8 @@ const deskStatuses = [['new', 'New'], ['investigating', 'Investigating'], ['wait
 export const deskStatusLabels = Object.fromEntries(deskStatuses);
 export const deskStatus = value => (deskStatusLabels[String(value || '').trim().toLowerCase()] ? String(value).trim().toLowerCase() : '');
 export const now = () => new Date().toISOString();
+// A chat row from another computer does not say typed here.
+const notTypedHere = text => { const { typed, ...value } = JSON.parse(text) || {}; return typed === undefined ? text : JSON.stringify(value); };
 // The computer that wrote a copy last is in its stamp: time.count.computer.
 const savedBy = copy => String(copy._v || '').split('.')[2] || copy.node || '';
 export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname();
@@ -98,6 +100,10 @@ const cloneLimit = (value, fallback, most) => { const number = value === null ||
 export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 120000)));
 const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, (saved || {})[id] !== false]));
 
+export function sealText(key, text) {
+  const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce), sealed = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+  return [nonce, cipher.getAuthTag(), sealed].map(item => item.toString('base64')).join('.');
+}
 export function openText(key, text) {
   const [nonce, tag, data] = text.split('.').map(item => Buffer.from(item, 'base64'));
   const cipher = createDecipheriv('aes-256-gcm', key, nonce);
@@ -316,7 +322,7 @@ export class Store extends EventEmitter {
   privateRun(runId) {
     if (!runId) return false;
     const run = this.get('run', runId);
-    return (run ? this.agentsOf('run', run) : this.deletedRun(runId)).some(id => this.privateAgent(id));
+    return Boolean(run?.sealed) || (run ? this.agentsOf('run', run) : this.deletedRun(runId)).some(id => this.privateAgent(id));
   }
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   // The agents a record belongs to. Their cloud setting is the setting of the record.
@@ -335,6 +341,8 @@ export class Store extends EventEmitter {
   // gone: false leaves out agents that were removed: what is left of them is cleared as for any other agent.
   isPrivate(kind, value, { gone = true } = {}) {
     if (!value) return false;
+    // Sealed: the talk with an AI from outside, and the connections to them.
+    if (value.sealed) return true;
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // unwritten names the chat files that are not on the disk of this computer yet.
     // schedwait names the schedules that were edited here while the computer of their agent was not linked.
@@ -378,8 +386,8 @@ export class Store extends EventEmitter {
   delete(kind, key, version = '') {
     if (kind === 'specialist') this.keepOut(key); else if (kind === 'run') for (const id of this.agentsOf(kind, this.get(kind, key) || {})) this.keepOut(id, key);
     if (kind === 'specialist' || kind === 'cloudkept') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; if (shared(kind, key)) this.sawRecord(kind, key);
-    const kept = kind === 'artifact' && this.agentsOf(kind, this.get(kind, key) || {}).some(id => this.privateAgent(id));
-    this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key, version); if (kept) this.cloud?.noteRemoval?.(kind, key, version); this.cacheDrop(kind, key); });
+    const kept = kind === 'artifact' && this.agentsOf(kind, this.get(kind, key) || {}).some(id => this.privateAgent(id)), sealed = Boolean(this.get(kind, key)?.sealed);
+    this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); if (!sealed) this.cloud?.remove(kind, key, version); if (kept) this.cloud?.noteRemoval?.(kind, key, version); this.cacheDrop(kind, key); });
     this.cloud?.schedule(); this.emit('change', { kind, id: key });
   }
   // Many records in one go, one transaction and one change notice: used for thousands of memory notes, where one by one would flood the app and the cloud.
@@ -465,8 +473,8 @@ export class Store extends EventEmitter {
       const remove = this.db.prepare('DELETE FROM events WHERE uid=?');
       for (const row of rows) {
         try {
-          if (!Number(row.deleted)) JSON.parse(row.value);
-          const result = Number(row.deleted) ? remove.run(row.uid) : insert.run(row.run_id, row.kind, Number(row.visible) ? 1 : 0, row.value, row.created_at, row.uid);
+          const value = Number(row.deleted) ? row.value : notTypedHere(row.value);
+          const result = Number(row.deleted) ? remove.run(row.uid) : insert.run(row.run_id, row.kind, Number(row.visible) ? 1 : 0, value, row.created_at, row.uid);
           if (result.changes) touched.add(row.run_id);
         } catch (error) { if (!damaged || savesLater(error)) throw error; damaged(row); }
       }
@@ -477,12 +485,7 @@ export class Store extends EventEmitter {
   unsentEvents(runId, limit = 2000) {
     return this.db.prepare("SELECT * FROM events INDEXED BY event_unsent WHERE run_id=? AND visible=1 AND pushed IS NULL AND uid LIKE ? || '.%' ORDER BY sequence LIMIT ?").all(runId, this.nodeId, limit);
   }
-  encrypt(text) {
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', this.key, nonce);
-    const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
-    return [nonce, cipher.getAuthTag(), encrypted].map(item => item.toString('base64')).join('.');
-  }
+  encrypt(text) { return sealText(this.key, text); }
   decrypt(text) { return openText(this.key, text); }
   encryptBytes(bytes) {
     const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', this.key, nonce);

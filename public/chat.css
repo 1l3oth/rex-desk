@@ -1462,7 +1462,7 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .tour-back{z-index:60}
 .dev-skip-note{position:fixed;left:8px;bottom:6px;z-index:5;font:11px/1.4 system-ui,sans-serif;color:var(--muted,#888);opacity:.7;pointer-events:none}
 /* A window opened from the tour (AI accounts, a folder picker) goes on top of it, not behind it. */
-.tour-back~.dialog-back{z-index:61}
+.tour-back~.dialog-back:not(.confirm-back){z-index:61}
 .tour-card{background:var(--panel,var(--bg));color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.25);width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;padding:22px 24px;display:flex;flex-direction:column;gap:12px}
 .tour-card h2{margin:0;font-size:20px}.tour-card p{margin:0;line-height:1.5}
 .tour-dots{display:flex;gap:6px;justify-content:center}.tour-dots span{width:8px;height:8px;border-radius:50%;background:var(--line)}.tour-dots span.on{background:var(--accent);width:22px;border-radius:4px}.tour-dots span.done{background:color-mix(in srgb,var(--accent) 45%,transparent)}
@@ -1858,6 +1858,8 @@ html:lang(km) :is(.btn,button,.chip,.tab,label,small){line-height:1.6}
 .pl-actions{display:flex;gap:8px;flex-wrap:wrap}.pl-fine{margin:0;font-size:12px;color:var(--muted)}
 .pl-wait,.pl-done{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;margin-bottom:12px;border:1px solid var(--line);background:var(--bg)}
 .pl-wait > span:not(.pl-spin),.pl-done > span{display:flex;flex-direction:column;gap:2px;flex:1;font-size:13px}.pl-wait small,.pl-done small{color:var(--muted)}
+.pl-no{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line));border-radius:12px;font-size:13px;line-height:1.5}
+.pl-no > span{flex:1 1 260px}.pl-no b{display:block;font-size:14px}
 .pl-done{border-color:color-mix(in srgb,var(--good, #3fb950) 45%,var(--line))}.pl-done svg{color:var(--good, #3fb950);flex:none}
 .pl-spin{display:block;width:16px;height:16px;min-width:16px;flex:none;box-sizing:border-box;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:pl-spin 0.9s linear infinite}
 @keyframes pl-spin{to{transform:rotate(360deg)}}

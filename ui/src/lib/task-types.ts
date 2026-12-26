@@ -64,6 +64,8 @@ export type Interaction = {
 };
 export type Wake = { id: string; runId?: string; roomId?: string; from?: string; text?: string; at?: string; createdAt?: string };
 export type PhoneAsk = { id: string; name: string; place?: string; code?: string; createdAt?: string };
+/** A computer that asks an old one for the key of the locked cloud copy. number: six digits that stand on its screen. */
+export type ComputerAsk = { id: string; name: string; place?: string; number: string; at?: string };
 export type Expired = { id: string; name: string; label?: string; at?: string; elsewhere?: boolean };
 export type TelegramRow = { id: string; chatName?: string; text?: string; at?: string; read?: boolean; roomId?: string; agentId?: string; runId?: string };
 /** Someone online who waits for the person: a talk of one of our agents, or an agent that asks to link. */
@@ -88,6 +90,7 @@ export type Snapshot = Omit<BaseSnapshot, 'tasks' | 'interactions' | 'specialist
   wakes?: Wake[];
   phones?: { pending?: PhoneAsk[] } | null;
   signing?: { asks: SignInAsk[]; waits: LostWait[] } | null;
+  computerAsks?: ComputerAsk[];
   telegramInbox?: TelegramRow[];
   mcpExpired?: Expired[];
   netWaiting?: NetWaiting[];

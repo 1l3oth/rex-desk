@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BODY_CAP, noteId, splitSections } from './linked-memory.js';
 import { PERSON_SECTIONS } from './memory.js';
 import { brainOf } from './shadow-clone.js';
+import { outsideText, titleForPrompt } from './outside.js';
 
 // The one-time copy of today's memory into linked notes. Each source is remembered by a fingerprint, so it can run again
 // and copies only what changed. The old files and records are never touched: they stay as the backup.
@@ -88,7 +89,7 @@ export class MemoryCopy {
       if (!file || !agent) continue;
       const text = read(file).trim(), task = run.workNotes.taskId ? store.get('task', run.workNotes.taskId) : null;
       if (!text) continue;
-      const label = task ? `#${task.taskNumber || task.externalId} ${task.titleEn || task.title}` : run.title || run.id;
+      const label = task ? `#${task.taskNumber || task.externalId} ${titleForPrompt(task, task.titleEn || task.title)}` : outsideText(run.title || run.id);
       list.push({ key: `worknotes:${path.basename(file)}`, text, notes: () => [{ layer: 'agent', scope: brainOf(store, agent), name: `Where I stopped: ${words(label, 10)}`, body: pieces('x', text).notes[0].body, kind: 'stopped' }] });
     }
     return list;

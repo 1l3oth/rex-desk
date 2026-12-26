@@ -33,7 +33,7 @@ const TABS: Record<string, ComponentType> = {
   about: lazy(() => import('./tab-about')),
 };
 // Pages inside a tab. The tab's own row opens one with put({ page }), and "back" there closes it.
-const PAGES: Record<string, ComponentType> = { 'backup/signing': lazy(() => import('./signing')) };
+const PAGES: Record<string, ComponentType> = { 'backup/signing': lazy(() => import('./signing')), 'backup/lock': lazy(() => import('./lock')) };
 
 export function SettingsDialog({ section: asked, onClose, open }: { section: string; onClose: () => void; open: (type: string, id?: string) => void }) {
   const { data: snap } = useSnapshot();

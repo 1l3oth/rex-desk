@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { APP_CODE, BACKUP, MAIL_CODE } from './fake-door.js';
-import { audit, bench, byTab, LINA, OWN, TOM } from './signin-bench.js';
+import { audit, byTab } from './signin-audit.js';
+import { bench, LINA, OWN, TOM } from './signin-bench.js';
 
 const within = (page, minutes) => page.evaluate(ahead => { const real = Date.now, at = real() + ahead; Date.now = () => at + (real() - at + ahead); }, minutes * 60000);
 
@@ -61,7 +62,7 @@ test('"I did not turn this on" is there only when it can help, sends the mail on
 });
 
 test('a code that did not go out by mail: the page says so, the email stays, and the next press sends it', async t => {
-  const { visit, door } = await bench(t), at = await visit(), field = at.page.locator('#signin input[type=email]'); door.person(LINA); door.noMail = true;
+  const { visit, door } = await bench(t), at = await visit(), field = at.page.locator('#signin input[type=email]'); door.person(LINA).devices = [{ id: 'd1', name: 'Laptop', kind: 'computer', place: '', usedAt: new Date().toISOString() }]; door.noMail = true;
   await at.title('Sign in to Rex Desk'); await at.type(LINA); await at.says('Our mail did not go out. Try again in a minute.'); await at.title('Sign in to Rex Desk'); assert.equal(await field.inputValue(), LINA);
   door.noMail = false; await field.press('Enter'); await at.title('Enter the code we sent');
   door.noMail = true; await at.press('mail'); await at.says('Our mail did not go out. Try again in a minute.'); await at.title('Enter the code we sent');
@@ -123,12 +124,12 @@ test('a checkout without accounts: a new desk with an email and a password, and 
 
 // Every screen from made-up answers, so the words of each language are checked for room, names and focus without walking there.
 const desks = [{ id: 'd1', email: LINA, name: 'Lina', way: 'google', claimed: true }, { id: 'd2', email: TOM, claimed: true }], soon = new Date(Date.now() + 3600000).toISOString(), step = { state: 'step', user: { name: 'Lina', email: LINA }, ways: { passkey: true, code: true, backup: true, computer: true }, canTrust: true };
-const whole = workspace => ({ auth: { workspaces: workspace === 'claim' ? [{ id: 'old', email: '', claimed: false }] : [], account: { email: LINA, name: 'Lina', image: '', workspace } } }), inStep = (more, press = []) => ({ auth: { half: true }, state: { ...step, ...more }, press });
+const whole = (workspace, more) => ({ auth: { workspaces: workspace === 'claim' ? [{ id: 'old', email: '', claimed: false }] : [], account: { email: LINA, name: 'Lina', image: '', workspace, ...more } } }), inStep = (more, press = []) => ({ auth: { half: true }, state: { ...step, ...more }, press });
 const ALL = {
   first: {}, who: { auth: { workspaces: desks }, press: ['not-you'] }, back: { auth: { workspaces: desks } }, forgot: { auth: { workspaces: desks }, press: ['forgot'] }, again: { auth: { workspaces: desks }, press: ['forgot', 'empty'] },
   code: inStep(), key: inStep({ ways: { passkey: true, backup: true } }), backup: inStep({}, ['lost', 'backup']), lost: inStep({}, ['lost']), all: inStep({ notMine: true }, ['lost']), sent: inStep({ notMine: true }, ['lost', 'not-mine']), many: inStep({ retryAfter: 840 }), wait3: inStep({ wait: { since: new Date().toISOString(), until: soon } }),
   ask: inStep({ ask: { number: '418 205', until: soon, answer: 'waiting' } }, ['lost', 'ask']), denied: inStep({ ask: { number: '418 205', until: soon, answer: 'no' } }, ['lost', 'ask']),
-  new: whole('new'), claim: whole('claim'), cloud: whole('backup'), here: whole('here'),
+  new: whole('new', { copy: true }), claim: whole('claim'), cloud: whole('backup'), here: whole('here'),
 };
 test('every screen in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, the field has the focus', async t => {
   const { app } = await bench(t), chrome = await chromium.launch(); t.after(() => chrome.close()); const wrong = [], titles = new Set();
