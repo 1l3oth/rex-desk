@@ -20,7 +20,7 @@ type Act = { busy: boolean; run: (work: () => Promise<unknown>) => () => void; a
 
 /** What stands in the way of the lock, with the way out of it next to each. */
 function InTheWay({ look, busy, run, again }: Act & { look: Look }) {
-  const { go } = useSt(), me = look.computers.find(one => one.this), mine = (text: ReactNode, end?: ReactNode) => me ? <MachineRow here name={me.name} text={text}>{end}</MachineRow> : null;
+  const { go } = useSt(), me = look.computers.find(one => one.this), mine = (text: ReactNode, end?: ReactNode) => me ? <MachineRow name={me.name} text={text}>{end}</MachineRow> : null;
   const press = (ask: Parameters<typeof question>[0], call: () => Promise<unknown>) => run(async () => { if (!await question(ask)) return; try { await call(); } catch (error) { toast(lockNo(error), true); } await again(); });
   if (look.desks.length) {
     const named = look.desks.map(one => ({ ...one, name: nameList(one.computers) || one.name || t('Another computer') })), all = nameList(named.map(one => one.name));
@@ -33,7 +33,7 @@ function InTheWay({ look, busy, run, again }: Act & { look: Look }) {
     const next = look.then === 'password' ? t`Not yours? Sign it out, then ${LINK}change the password of your account${LINK}.` : look.then === 'step' ? t`Not yours? Sign it out, then ${LINK}turn on the second step${LINK}.` : '';
     return <><h3>{t('First, sign one out')}</h3><p className="lk-ink">{t`Two computers use the name ${pair.name}. One may not be yours. Sign out the one you do not know.`}</p><Group>
       {pair.here ? null : mine(t('This computer'))}
-      {pair.signIns.map((one, at) => <MachineRow key={one.id} here={one.this} name={pair.name} text={<>{lineOf(one)}{at === pair.signIns.length - 1 && !one.this ? <span className="lk-warn2">{next ? <Linked text={next} to={{ onClick: () => go('signing') }} /> : t('Not yours? Sign it out.')}</span> : null}</>}>{one.this ? null : <Do id="end" busy={busy} label={t`Sign out ${pair.name}, ${machineLine(one)}`} onClick={end(one.id)}>{t('Sign out')}</Do>}</MachineRow>)}</Group></>;
+      {pair.signIns.map((one, at) => <MachineRow key={one.id} name={pair.name} text={<>{lineOf(one)}{at === pair.signIns.length - 1 && !one.this ? <span className="lk-warn2">{next ? <Linked text={next} to={{ onClick: () => go('signing') }} /> : t('Not yours? Sign it out.')}</span> : null}</>}>{one.this ? null : <Do id="end" busy={busy} label={t`Sign out ${pair.name}, ${machineLine(one)}`} onClick={end(one.id)}>{t('Sign out')}</Do>}</MachineRow>)}</Group></>;
   }
   if (look.stray.length) return <><h3>{t('First, look at your computers')}</h3><p className="lk-ink">{t('This one is signed in, but it has not opened this desk yet. Open Rex Desk on it once, or sign it out.')}</p><Group>
     {mine(t('This computer'))}
@@ -96,8 +96,8 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
   const act = { busy, run, again: load }, others = (look?.computers.length || 0) > 1;
   // Before a new desk opens there is no Devices page to go to, so it is done right here. The key goes by who can open the desk: a new one is shown.
   const signOut = (id: string) => run(async () => { try { await lock('end', { id }); } catch (error) { toast(lockNo(error), true); return; } setLook(null); setNote(t('Your computers changed meanwhile. Look at them once more. Throw the key you saved away: it does not work.')); await load(); });
-  const who = key && !again && (!first || others) ? <><h3>{t('Who can open it afterwards')}</h3><Group>{look!.computers.map(one => <MachineRow key={one.id} here={one.this} name={one.name} text={lineOf(one)}>{first && !one.this ? <Do id="end" busy={busy} label={t`Sign out ${one.name}, ${machineLine(one)}`} onClick={signOut(one.id)}>{t('Sign out')}</Do> : null}</MachineRow>)}</Group>
-    {others ? <p>{first ? t('One of them is not yours? Sign it out first.') : <Linked text={t`One of them is not yours? Sign it out in ${LINK}Devices${LINK} first.`} to={{ section: 'devices' }} />}</p> : null}</> : null;
+  const who = key && !again && (!first || others) ? <><h3>{t('Who can open it afterwards')}</h3><Group>{look!.computers.map(one => <MachineRow key={one.id} name={one.name} text={lineOf(one)}>{first && !one.this ? <Do id="end" busy={busy} label={t`Sign out ${one.name}, ${machineLine(one)}`} onClick={signOut(one.id)}>{t('Sign out')}</Do> : null}</MachineRow>)}</Group>
+    {others ? <p>{first ? t('One of them is not yours? Sign it out before you save the key.') : <Linked text={t`One of them is not yours? Sign it out in ${LINK}Devices${LINK} first.`} to={{ section: 'devices' }} />}</p> : null}</> : null;
   return (
     <Inner feature="lock" back={first ? undefined : t('Account and backup')} onBack={leave} title={first ? t('Your new desk needs its own key') : again ? t('Make a new cloud copy') : t('Lock your cloud copy')} lead={first ? t('You started fresh, so your old recovery key opens nothing any more. Save the new one, then your desk opens.') : again ? t('Save your new recovery key first. Then the new copy is made.') : t('Your files, saved passwords and AI keys are locked already. This locks your chats, tasks and notes too.')}>
       {again || first ? null : <Covers />}
