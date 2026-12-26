@@ -135,7 +135,7 @@ test('the account says no: the page says why, and the key is not needed', { time
   const NO = { 'no-big': [() => { state.big = true; }, 'too big to be locked right now'], 'no-wait': [() => { state.big = false; state.wait = 1200; }, 'You can start again to'], 'no-offer': [() => { state.wait = 0; state.offered = false; }, 'not open for your account yet'], 'no-plan': [() => { state.offered = true; state.paid = false; }, 'Cloud backup needs a plan'] };
   for (const [name, [says_, words]] of Object.entries(NO)) {
     says_(); const key = name === 'no-big' ? await toKey(win) : (await press('lock'), await page.locator('.lk-key code').innerText()).trim(); await press('saved'); await page.keyboard.type(key.slice(-4)); await answer('Lock my copy');
-    await says(words); await says('Your key was not used, so throw it away.'); assert.equal(await page.locator('.lk-key').count(), 0); assert.equal(made.switcher.job, null); await win.snap(name); assert.equal(await page.locator('[data-do=plan]').count(), name === 'no-plan' ? 1 : 0);
+    await says(words); await says('Your key was not used, so throw it away.'); assert.equal(await page.locator('.lk-key').count(), 0); assert.equal(made.switcher.job, null); if (name === 'no-big') assert.equal(await page.getByRole('link', { name: 'hello@rexdesk.app' }).getAttribute('href'), 'mailto:hello@rexdesk.app'); await win.snap(name); assert.equal(await page.locator('[data-do=plan]').count(), name === 'no-plan' ? 1 : 0);
     await press('not-now'); await row.getByText('Your chats, tasks and notes are not.').waitFor();
   }
 });
@@ -156,6 +156,7 @@ const ROWS = {
   'row-wait': [{ lock: off, locking: { is: 'stopped', percent: 38, why: 'wait', until: NOW, maker: true } }, 'There were too many tries. It goes on by itself today 14:05.', 1],
   'row-who': [{ lock: { ...off, stopped: who } }, 'Stopped on Laptop, today 14:05. Not you? Sign that computer out.', 2], 'row-who-on': [{ lock: { ...on, stopped: who } }, 'Stopped on Laptop, today 14:05.', 2],
   'row-who-here': [{ lock: { ...off, stopped: { ...who, id: '', mine: true } } }, 'Stopped on this computer, today 14:05.', 1],
+  'row-ended': [{ lock: { ...off, stopped: { ...who, id: '', ended: true } } }, 'Stopped on Laptop, today 14:05, because your plan ended.', 1],
 };
 const PHONE = {
   'phone-off': [{ lock: { ...off, from: 'Home PC' } }, 'the key is never shown on a phone', 0], 'phone-locking': [{ lock: { ...off, from: 'Home PC' }, locking: { is: 'locking', percent: 38 } }, 'Home PC is at 38%. Go on working, here too.', 0],

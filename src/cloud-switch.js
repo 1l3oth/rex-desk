@@ -7,6 +7,7 @@ import { shared as isShared } from './store.js';
 import { BEING_LOCKED, LOCK_ID, LOCK_KIND, LOCK_METHOD, UPDATE_FIRST, cloudId, cloudKey, idKey, isBytes, openEntry, openRecord, sealEntry, sealRecord } from './cloud-lock.js';
 import { copyPrint, copyWord, endsWithTyped, handProof, isCopyKey, isHandProof, lockWithRecovery, newCopyKey, newHandPair, newRecoveryKey, openCopyKey, openSmall, recoveryAsLine, sealCopyKey, sealSmall } from './cloud-key.js';
 import { FULL, withLimit } from './upload-queue.js';
+import { HELP_MAIL } from '../public/help-mail.js';
 
 const REQUEST_MS = 60000, PAGE = { rows: 200, bytes: 1024 * 1024 }, PAGES = 3, SLICE_MS = 12, PENDING_MS = 30 * 60000;
 export const THROW_AWAY = 'The lock was not finished. Your cloud copy is as it was before, and nothing is lost. Throw that key away.';
@@ -85,10 +86,10 @@ export class CloudSwitch {
     if (kept?.at === stopped.at && kept.id === stopped.id) return place;
     // Without knowing whether it was this computer nothing is said yet: the next answer says it again.
     const mine = kept?.at === stopped.at ? kept.mine : stopped.id ? await this.account.computers().then(list => list.some(one => one.this && one.id === stopped.id), () => null) : false; if (mine === null || this.sync.closed) return place;
-    this.sync.noteLock({ stopped: { id: stopped.id, name: stopped.name, at: Number(stopped.at), mine } }); this.sync.notify(); return place;
+    this.sync.noteLock({ stopped: { id: stopped.id, name: stopped.name, at: Number(stopped.at), mine, ended: stopped.ended === true } }); this.sync.notify(); return place;
   }
-  // Who took the last try back, for a day. id: its sign-in, empty when that is gone.
-  get stoppedBy() { const kept = this.sync.lockHere?.stopped; return kept && this.now() - kept.at < TOLD_MS ? { id: kept.mine ? '' : kept.id, name: kept.name, at: kept.at, mine: kept.mine } : null; }
+  // Who took the last try back, for a day. id: its sign-in, empty when that is gone or nobody has to be asked about. ended: the account had no plan then, so the app did it by itself.
+  get stoppedBy() { const kept = this.sync.lockHere?.stopped; return kept && this.now() - kept.at < TOLD_MS ? { id: kept.mine || kept.ended ? '' : kept.id, name: kept.name, at: kept.at, mine: kept.mine, ended: Boolean(kept.ended) } : null; }
   save(job) { this.job = job; if (!job) { rmSync(this.file, { force: true }); return; } writeFileSync(`${this.file}.tmp`, JSON.stringify(job), { mode: 0o600 }); renameSync(`${this.file}.tmp`, this.file); }
   copyKeyOf(job) { try { return Buffer.from(this.store.decrypt(job.key), 'base64url'); } catch { return null; } }
   stopped() { if (this.sync.closed || this.sync.closing) throw new Stop('The desk closes.'); }
@@ -262,6 +263,8 @@ export class CloudSwitch {
       let error = reason; if (error instanceof Stop) throw error;
       if (REFUSED.includes(error.code) && !begun) return this.over(job, error.code);
       if (error.code === 'needs_plan') try { return await this.withoutPlan(job); } catch (next) { if (next instanceof Stop) throw next; error = next; }
+      // Signed out and in again since: the account lets only the sign-ins go on that were on the page.
+      if (error.code === 'not_on_the_page') try { return await (begun ? this.takeBack('signed') : this.over(job, 'signed')); } catch (next) { if (next instanceof Stop) throw next; error = next; }
       if (error instanceof Lost || error.code === 'taken_back') return this.lost(job);
       if (error.code === 'already_locked') return this.settled(await this.place());
       if (error.code === 'already_locking') { this.save(null); this.wasFaster(error); this.tell(FASTER); return undefined; }
@@ -528,4 +531,4 @@ export class CloudSwitch {
   }
 }
 const WHY = { table: 'There is something in it that this version does not know.', files: 'New files kept coming in.', desk: 'There is a second desk in it.', page: 'What was written there did not come back the same.', full: 'There is not enough room.', other: 'What came out was not the same as before.',
-  too_big: 'It is too big to be locked right now. Write to us, we help.', wait: 'There were too many tries. Wait a little, then start again.', needs_plan: 'Cloud backup needs a plan, and yours has ended.', not_offered: 'The lock is not open for your account yet.', no_copy: 'There is no cloud copy to lock.' };
+  signed: 'This computer was signed out and in again meanwhile.', too_big: `It is too big to be locked right now. Write to [${HELP_MAIL}](mailto:${HELP_MAIL}), we help.`, wait: 'There were too many tries. Wait a little, then start again.', needs_plan: 'Cloud backup needs a plan, and yours has ended.', not_offered: 'The lock is not open for your account yet.', no_copy: 'There is no cloud copy to lock.' };

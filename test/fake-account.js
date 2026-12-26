@@ -68,7 +68,7 @@ export function pretendAccount() {
     async lockUndo(id) {
       const read = { ...row }; await at('undo:read');
       if (id !== read.id || !read.next) { if (over(id)?.was === 'turned') throw refuse('already_locked'); return where(); }
-      if (!change(read, open, read.next, 'taken_back')) return this.lockUndo(id); state.stopped = { id: session.id, name: session.name, kind: 'app', place: 'Phnom Penh', at: clock, since: new Date(session.since).toISOString() };
+      if (!change(read, open, read.next, 'taken_back')) return this.lockUndo(id); state.stopped = { id: session.id, name: session.name, kind: 'app', place: 'Phnom Penh', at: clock, since: new Date(session.since).toISOString(), ended: !state.paid };
       await at('undo:changed'); sweep(); await at('undo:done'); return where();
     },
     async lockDone({ id, word }) {

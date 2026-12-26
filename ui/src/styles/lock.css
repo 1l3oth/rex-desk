@@ -17,6 +17,7 @@
 .settings-pop .lk-warn2 { display: block; margin-top: 2px; color: var(--ink); }
 .settings-pop .in-row > small { flex: none; }
 .settings-pop .lk-link { display: inline; min-height: 0; padding: 0; font: inherit; }
+.settings-pop .lk-mail { white-space: nowrap; }
 .settings-pop .st-panel > p.lk-ink, .settings-pop .in-foot > .lk-last { color: var(--ink); font-size: 13px; line-height: 1.5; }
 .settings-pop .st-box.lk-two { display: grid; grid-template-columns: 1fr 1fr; }
 .settings-pop .st-box.lk-two > div { padding: 14px 16px; }

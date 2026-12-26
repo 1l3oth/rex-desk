@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { put } from './ctx';
 import { Row } from './inner';
+import { HELP_MAIL } from '../../../../public/help-mail.js';
 
 const LINES = {
   computer: <><rect x="3" y="4.5" width="18" height="11.5" rx="1.8" /><path d="M8.5 20h7M12 16v4" /></>,
@@ -15,5 +16,10 @@ export const LINK = '\u0000';
 export function Linked({ text, to }: { text: string; to: { section?: string; onClick?: () => void } }) {
   const [before, link, after] = text.split(LINK);
   return <>{before}<button type="button" className="linkish lk-link" data-st-go={to.section} onClick={to.onClick}>{link}</button>{after}</>;
+}
+/** A sentence in which our address can be pressed. */
+export function WithMail({ text }: { text: string }) {
+  const [before, after] = text.split(HELP_MAIL); if (after === undefined) return text;
+  return <>{before}<a className="linkish lk-link lk-mail" href={`mailto:${HELP_MAIL}`}>{HELP_MAIL}</a>{after}</>;
 }
 export const leave = () => put({ page: '', again: false, from: 'lock' });

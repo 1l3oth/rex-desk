@@ -6,7 +6,7 @@ import { signing } from '../../lib/signing';
 import { Group } from './bits';
 import { refresh, toast, useSt } from './ctx';
 import { Do, Foot, Inner, useRun } from './inner';
-import { leave, LINK, Linked, MachineRow } from './lock-bits';
+import { leave, LINK, Linked, MachineRow, WithMail } from './lock-bits';
 import { lastFour, question, withPassword } from './lock-boxes';
 import { KeyBox } from './lock-key';
 
@@ -103,7 +103,7 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
   return (
     <Inner feature="lock" back={first ? undefined : t('Account and backup')} onBack={leave} title={first ? t('Your new desk needs its own key') : again ? t('Make a new cloud copy') : t('Lock your cloud copy')} lead={first ? t('You started fresh, so your old recovery key opens nothing any more. Save the new one, then your desk opens.') : again ? t('Save your new recovery key first. Then the new copy is made.') : t('Your files, saved passwords and AI keys are locked already. This locks your chats, tasks and notes too.')}>
       {again || first ? null : <Covers />}
-      {note ? <p className="lk-ink" role="status">{note}</p> : null}
+      {note ? <p className="lk-ink" role="status"><WithMail text={note} /></p> : null}
       {bad ? <p className="lk-ink" role="alert">{bad}</p> : null}
       {coming ? <p role="status">{t('Making your new cloud copy…')}</p> : null}
       {look && !look.ready && !coming ? <InTheWay look={look} {...act} /> : null}

@@ -375,6 +375,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 ### Shared pieces
 
+- `public/help-mail.js`: the address a person writes to for help, for the server and the page
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deskAt, fill, lockIt, pretendAccount } from './fake-account.js';
+import { lockDesk, PASSPHRASE } from './lock-desk.js';
 import { titles } from './locked-desk.js';
 
 const HOUR = 3600000, THROW = /Throw that key away/;
@@ -63,12 +64,27 @@ test('another computer takes over when the plan is gone: it takes the lock back'
 test('who took a lock back is known on every computer for a day, and the one that did it is not asked about itself', async t => {
   const { account, list } = await desk(t, ['Home PC', 'Laptop'], 700), [a, b] = list, by = one => one.cloud.status().lock.stopped; assert.equal(by(a), undefined);
   inTheMiddle(a, () => account.calls(b.session).lockUndo(account.row.id)); await (await lockIt(a)).done; await a.tick(); account.later(31 * 60000); await b.tick();
-  const { at } = account.state.stopped; assert.deepEqual(by(a), { id: b.session.id, name: 'Laptop', at, mine: false }); assert.deepEqual(by(b), { id: '', name: 'Laptop', at, mine: true });
+  const { at } = account.state.stopped; assert.deepEqual(by(a), { id: b.session.id, name: 'Laptop', at, mine: false, ended: false }); assert.deepEqual(by(b), { id: '', name: 'Laptop', at, mine: true, ended: false });
   // Signed out: the name stays, and there is nothing left to sign out.
-  account.sessions.splice(account.sessions.indexOf(b.session), 1); account.later(31 * 60000); await a.tick(); assert.deepEqual(by(a), { id: '', name: 'Laptop', at, mine: false });
+  account.sessions.splice(account.sessions.indexOf(b.session), 1); account.later(31 * 60000); await a.tick(); assert.deepEqual(by(a), { id: '', name: 'Laptop', at, mine: false, ended: false });
   account.later(24 * HOUR); assert.equal(by(a), undefined);
 });
 test('once the copy is locked nobody is named any more', async t => {
   const { account, list } = await desk(t, ['Home PC'], 700), [a] = list; inTheMiddle(a, () => { a.who.down = true; }); await (await lockIt(a)).done; a.who.down = false; assert.deepEqual(await a.switcher.undo(), { ok: true });
   assert.equal(a.cloud.status().lock.stopped.mine, true); await (await lockIt(a)).done; assert.equal(account.row.locked, true); assert.equal(a.cloud.status().lock.stopped, undefined);
+});
+test('the plan had ended when it was taken back: nobody is asked whether it was them', async t => {
+  const { account, list } = await desk(t, ['Home PC', 'Laptop'], 700), [a, b] = list; inTheMiddle(a, () => { account.state.paid = false; a.who.down = true; });
+  await (await lockIt(a)).done; a.who.down = false; await a.tick(); assert.deepEqual([a.switcher.stoppedBy.mine, a.switcher.stoppedBy.ended, a.switcher.stoppedBy.id], [true, true, '']);
+  await b.switcher.place(); assert.deepEqual([b.switcher.stoppedBy.name, b.switcher.stoppedBy.mine, b.switcher.stoppedBy.ended, b.switcher.stoppedBy.id], ['Home PC', false, true, '']);
+  delete account.state.stopped.ended; account.state.stopped.at += 1; await b.switcher.place(); assert.deepEqual([b.switcher.stoppedBy.ended, Boolean(b.switcher.stoppedBy.id)], [false, true], 'an answer without the field asks as before');
+});
+test('signed out in the middle and in again on the same computer: it is taken back by itself, and the chat says to throw the key away', async t => {
+  const made = await lockDesk(t), { lock, account, cloud, who, tick } = made, said = [], onLock = cloud.onLock; let hit = false; cloud.onLock = text => { said.push(text); onLock?.(text); };
+  who.hook = async (when, sqls) => { if (!hit && when === 'after' && cloud.switcher.job && sqls.some(sql => /INSERT INTO rex_records/.test(sql))) { hit = true; who.down = true; } };
+  await lock('password', { passphrase: PASSPHRASE }); const { body } = await lock('setup'); await lock('confirm', { typed: body.key.slice(-4) }); await cloud.switcher.going; assert.ok(hit && account.row.next, 'it stopped in the middle');
+  account.sessions.length = 0; const calls = account.calls(Object.assign(account.signIn('Home PC'), { id: 's-new' })); for (const [call, does] of Object.entries(calls)) cloud.account[call] = async (...given) => does.apply(calls, given);
+  who.down = false; cloud.keepKey(account.where().authToken); await cloud.open(); await tick();
+  assert.deepEqual([cloud.switcher.job, account.row.next, account.row.locked, cloud.lock], [null, null, false, 0]); assert.equal(said.length, 1); assert.match(said[0], THROW); assert.match(said[0], /signed out and in again/);
+  await cloud.flush(); assert.deepEqual([cloud.state, cloud.ready], ['connected', true]);
 });

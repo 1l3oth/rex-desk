@@ -14,8 +14,13 @@ function Shown({ title, say, small, acts, children }: { title: ReactNode; say?: 
   return <div className="st-account lk-row" data-feature="lock-row"><span><b>{title}</b>{children}{say ? <span className="lk-say">{say}</span> : null}{small ? <small role="status">{small}</small> : null}{acts ? <span className="lk-acts">{acts}</span> : null}</span></div>;
 }
 
-/** Who took the last try back, and the way to sign that one out when it was a stranger. */
-const StoppedBy = ({ by, from, end }: { by?: Stopped; from?: string; end: (id: string, name: string) => ReactNode }) => by ? <><span className="lk-say">{by.mine && from === undefined ? t`Stopped on this computer, ${momentOf(by.at)}.` : t`Stopped on ${(by.mine && from) || nameOf(by.name)}, ${momentOf(by.at)}.`}{by.id ? ` ${t('Not you? Sign that computer out.')}` : ''}</span>{by.id ? <span className="lk-acts">{end(by.id, nameOf(by.name))}</span> : null}</> : null;
+/** Who took the last try back, and the way to sign that one out when it was a stranger. When the plan had ended the app did it by itself. */
+function StoppedBy({ by, from, end }: { by?: Stopped; from?: string; end: (id: string, name: string) => ReactNode }) {
+  if (!by) return null;
+  const at = momentOf(by.at), name = (by.mine && from) || nameOf(by.name), here = by.mine && from === undefined;
+  if (by.ended) return <span className="lk-say">{here ? t`Stopped on this computer, ${at}, because your plan ended.` : t`Stopped on ${name}, ${at}, because your plan ended.`}</span>;
+  return <><span className="lk-say">{here ? t`Stopped on this computer, ${at}.` : t`Stopped on ${name}, ${at}.`}{by.id ? ` ${t('Not you? Sign that computer out.')}` : ''}</span>{by.id ? <span className="lk-acts">{end(by.id, nameOf(by.name))}</span> : null}</>;
+}
 
 /** Stops a lock that is not finished, after the question. */
 async function stopLock({ is, by, again, maker }: Locking) {

@@ -1,6 +1,7 @@
 import { api, ApiError } from './api';
 import { dateText, locale, t } from './i18n';
 import { placeName } from './phones';
+import { HELP_MAIL } from '../../../public/help-mail.js';
 
 // The lock of the cloud copy (src/lock-calls.js). Its calls answer in the app window only, and the recovery key is never kept anywhere here.
 export const lock = <Answer = { ok: boolean }>(name: string, data: unknown = {}) => api<Answer>(`/lock/${name}`, { method: 'POST', data });
@@ -17,7 +18,7 @@ export type Manage = { since: string; made: string; goneBy: string; busy: string
 /** How the lock stands, as it comes with the desk. from: the name of the computer, when this page is somewhere else. */
 export type LockState = { on: boolean; offered: boolean; since: string; from?: string; stopped?: Stopped };
 /** Who took the last try back. id: its sign-in, empty when it was this computer or is signed out already. */
-export type Stopped = { id: string; name: string; at: number; mine: boolean };
+export type Stopped = { id: string; name: string; at: number; mine: boolean; ended?: boolean };
 /** again: a new copy of a locked one is made. maker: its key was shown on this computer. */
 export type Locking = { is: 'locking' | 'stopped' | 'other' | 'faster' | 'closed'; percent?: number; why?: string; until?: number; by?: { name?: string } | string | null; long?: boolean; again?: boolean; maker?: boolean };
 
@@ -51,7 +52,7 @@ export const notSince = (at: string) => shortDay(new Date(at));
 /** Why the account does not let a lock start, '' for any other answer. */
 export function refusedText(why = '', retryAfter = 60) {
   if (why === 'wait') return t`There were too many tries. You can start again ${momentOf(Date.now() + retryAfter * 1000)}.`;
-  return ({ too_big: () => t('Your cloud copy is too big to be locked right now. Write to us, we help.'), needs_plan: () => t('Cloud backup needs a plan, and your account has none now. Get one, then lock your cloud copy.'),
+  return ({ too_big: () => t`Your cloud copy is too big to be locked right now. Write to ${HELP_MAIL}, we help.`, needs_plan: () => t('Cloud backup needs a plan, and your account has none now. Get one, then lock your cloud copy.'),
     not_offered: () => t('The lock is not open for your account yet.'), no_copy: () => t('There is no cloud copy to lock yet.') } as Record<string, () => string>)[why]?.() || '';
 }
 
