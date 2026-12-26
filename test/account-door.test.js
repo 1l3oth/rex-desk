@@ -110,6 +110,14 @@ test('the 3 days outlive a restart of the app, can be stopped, and let this comp
   } finally { await here.app.close(); }
 });
 
+test('a code that did not go out by mail is told apart from any other trouble', async () => {
+  const server = fakeDoor(), { app, door } = await desk(server, temporary('door-no-mail'));
+  try {
+    server.noMail = true; const no = await door('mail', { email: LINA }); assert.deepEqual([no.status, no.body.code], [503, 'no_mail']);
+    server.noMail = false; assert.equal((await door('mail', { email: LINA })).status, 200);
+  } finally { await app.close(); }
+});
+
 test('a sign-in the server called whole is kept until the desk is open: a restart, a line that drops and a strange answer do not lose it', async () => {
   const server = fakeDoor(), root = temporary('door-kept'), lina = server.person(LINA, { step: true }), real = server.fetcher; let cut = '', strange = false, here = await desk(server, root);
   server.fetcher = async (url, options) => {
@@ -136,7 +144,7 @@ test('a sign-in the server called whole is kept until the desk is open: a restar
   } finally { await here.app.close(); }
 });
 
-test('two looks at once get the same yes, and "Not you?" while the account is looked up leaves nobody signed in', async () => {
+test('two looks at once get the same yes, and "Use another account" while the account is looked up leaves nobody signed in', async () => {
   const server = fakeDoor(), real = server.fetcher; let gate = null; server.fetcher = async (url, options) => { if (gate && String(url).endsWith('/v1/me')) await gate; return real(url, options); };
   const { app, page, door } = await desk(server); server.person(LINA, { step: true, computer: true });
   const held = () => { let open; gate = new Promise(resolve => { open = resolve; }); return () => { gate = null; open(); }; }, asked = async count => { for (let i = 0; i < 500 && server.seen.filter(call => call.route === 'GET /signin/state').length < count; i++) await new Promise(resolve => setTimeout(resolve, 10)); };
@@ -217,7 +225,7 @@ test('the line drops right after the browser sign-in: "Try again" goes on with i
   } finally { await app.close(); }
 });
 
-test('"Not you?" while an older sign-in is still being given back signs nobody in', async () => {
+test('"Use another account" while an older sign-in is still being given back signs nobody in', async () => {
   const server = fakeDoor(); server.person(LINA); server.person('sok@example.com', { name: 'Sok' }); let slow = false; between(server, async url => { if (slow && url.endsWith('/sign-out')) await nap(400); });
   const { app, page, door } = await desk(server);
   try {
@@ -287,11 +295,44 @@ test('3 days that are over do not leave a finished sign-in behind when another d
 });
 
 test('a cloud copy that cannot be asked, or a server that is busy, offers no new desk', async () => {
-  const server = fakeDoor(), cloud = fakeTurso(); server.person(LINA).sync = true; let away = true, busy = false;
-  between(server, url => url.endsWith('/v1/me') && busy ? { ok: false, status: 429, json: async () => ({}) } : url.endsWith('/v1/sync/database') && { ok: true, status: 200, json: async () => ({ url: 'libsql://lina.example.invalid', authToken: 'k', expiresAt: '2030-01-01' }) });
+  const server = fakeDoor(), cloud = fakeTurso(); server.person(LINA).sync = true; let away = true, busy = 0, full = false;
+  between(server, url => url.endsWith('/v1/me') && busy ? { ok: false, status: busy, json: async () => ({}) } : url.endsWith('/v1/sync/database') && full ? { ok: false, status: 429, json: async () => ({ error: { code: 'slow_down', message: 'Slow down' } }) } : url.endsWith('/v1/sync/database') && { ok: true, status: 200, json: async () => ({ url: 'libsql://lina.example.invalid', authToken: 'k', expiresAt: '2030-01-01' }) });
   const { app, page, door } = await desk(server, undefined, { cloudClientFactory: options => { const client = cloud.clientFactory(options); return away ? { execute: async () => { throw new Error('fetch failed'); }, close() {} } : client; } });
   try {
     assert.equal((await door('code', { email: LINA, otp: MAIL_CODE })).body.code, 'unreached'); assert.equal((await page('/api/auth')).body.account, null);
-    away = false; assert.equal((await door('state')).body.workspace, 'new', 'the copy answered: there is no desk in it'); busy = true; assert.equal((await door('state')).body.code, 'unreached');
+    away = false; assert.equal((await door('state')).body.workspace, 'new', 'the copy answered: there is no desk in it'); busy = 429; assert.equal((await door('state')).body.code, 'unreached'); busy = 403; assert.equal((await door('state')).body.code, 'unreached', 'a page of some network');
+    busy = 0; full = true; const { status, body } = await door('state'); assert.deepEqual([status, body.code], [503, 'unreached'], 'one key every few seconds: asked too soon is no wrong try');
   } finally { await app.close(); }
+});
+
+for (const way of ['a code by mail', 'a browser sign-in started before']) test(`a desk that comes from the cloud keeps the sign-in it was asked with, while somebody else signs in with ${way}`, async () => {
+  const server = fakeDoor(), cloud = fakeTurso(), TOM = 'tom@example.com', sent = []; server.person(TOM, { name: 'Tom' }).sync = true; server.person(LINA).sync = true; let hold = null;
+  const who = options => server.sessions.get((options?.headers?.authorization || '').slice(7))?.email, json = data => ({ ok: true, status: 200, json: async () => data });
+  between(server, (url, options) => { if (url.includes('/v1/files')) { sent.push(who(options)); return json({ files: [] }); } return url.endsWith('/v1/sync/database') && json({ url: `libsql://${(who(options) || 'nobody@').split('@')[0]}.example.invalid`, authToken: `key-${who(options)}`, expiresAt: '2030-01-01' }); });
+  const cloudClientFactory = options => { const client = cloud.clientFactory(options); return { ...client, batch: async list => { if (hold) await hold; return client.batch(list); } }; };
+  const first = await desk(server, undefined, { cloudClientFactory }), post = (one, name, data = {}) => one.page(`/api/auth/${name}`, { method: 'POST', data });
+  await first.door('code', { email: TOM, otp: MAIL_CODE }); await post(first, 'create', { passphrase }); for (let i = 0; i < 60 && first.app.store.cloud.state !== 'connected'; i++) await nap(100); assert.equal(first.app.store.cloud.state, 'connected'); await first.app.close();
+  const second = await desk(server, undefined, { cloudClientFactory }); let open = () => {};
+  try {
+    const url = way === 'a code by mail' ? '' : (await post(second, 'account-start', { provider: 'google' })).body.url; if (url) void post(second, 'account-finish');
+    assert.equal((await second.door('code', { email: TOM, otp: MAIL_CODE })).body.workspace, 'backup'); hold = new Promise(resolve => { open = resolve; }); const restore = post(second, 'cloud', { passphrase, account: '1' }); await nap(1200);
+    if (url) { await server.browser(url, LINA); await nap(300); await post(second, 'account-finish'); } else await second.door('code', { email: LINA, otp: MAIL_CODE });
+    open(); hold = null; assert.equal((await restore).body.current.email, TOM); const { account, connection } = second.app.store.cloud;
+    assert.deepEqual([account.saved.user.email, account.saved.url, connection.url], [TOM, 'libsql://tom.example.invalid', 'libsql://tom.example.invalid']); await nap(300); sent.length = 0; await account.putFile('desk/a.txt', Buffer.from('a')).catch(() => {}); assert.equal(sent.includes(LINA), false, 'nothing of his goes to her');
+  } finally { open(); await second.app.close(); }
+});
+
+for (const [way, kind] of [['comes from the cloud', 'cloud'], ['is made here', 'create']]) test(`a desk that ${way} and opens late leaves the desk another window opened meanwhile alone`, async () => {
+  const server = fakeDoor(), cloud = fakeTurso(), TOM = 'tom@example.com', json = data => ({ ok: true, status: 200, json: async () => data }); let hold = null, open = () => {}; const held = () => { hold = new Promise(resolve => { open = resolve; }); }, go = () => { open(); hold = null; };
+  server.person(TOM, { name: 'Tom' }).sync = kind === 'cloud'; server.person(LINA);
+  between(server, url => url.endsWith('/v1/sync/database') ? json({ url: 'libsql://tom.example.invalid', authToken: 'key', expiresAt: '2030-01-01' }) : url.includes('/v1/files') && json({ files: [] }));
+  const cloudClientFactory = options => { const client = cloud.clientFactory(options); return { ...client, batch: async list => { if (hold) await hold; return client.batch(list); } }; };
+  if (kind === 'cloud') { const first = await desk(server, undefined, { cloudClientFactory }); await first.door('code', { email: TOM, otp: MAIL_CODE }); await first.page('/api/auth/create', { method: 'POST', data: { passphrase } }); for (let i = 0; i < 60 && first.app.store.cloud.state !== 'connected'; i++) await nap(100); assert.equal(first.app.store.cloud.state, 'connected'); await first.app.close(); }
+  const { app, page, door } = await desk(server, undefined, { cloudClientFactory }), other = browser(app), remember = app.accounts.remember.bind(app.accounts); app.accounts.remember = async (...asked) => { if (hold) await hold; return remember(...asked); };
+  try {
+    await door('code', { email: TOM, otp: MAIL_CODE }); held(); const late = page(`/api/auth/${kind}`, { method: 'POST', data: { passphrase, staySignedIn: kind === 'create', ...(kind === 'cloud' ? { account: '1' } : {}) } }); await nap(1200);
+    await other('/api/auth/door/code', { method: 'POST', data: { email: LINA, otp: MAIL_CODE } }); assert.equal((await other('/api/auth/create', { method: 'POST', data: { passphrase } })).body.current.email, LINA);
+    go(); const { status, body } = await late; assert.deepEqual([status, body.code, body.current], [409, 'signed_out', undefined]); assert.equal((await page('/api/auth')).body.current || null, null, 'his window is not let into her desk');
+    assert.equal((await other('/api/auth')).body.current.email, LINA); assert.equal(app.store.cloud.account.saved?.user.email, LINA, 'her desk keeps her sign-in');
+  } finally { go(); await app.close(); }
 });

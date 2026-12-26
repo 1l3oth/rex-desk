@@ -10,8 +10,8 @@ html:has(>.signin-body),.signin-body{height:auto;overflow:visible}
 .signin[data-look=beside] .door-words{width:384px;margin-left:var(--left);zoom:var(--zoom)}
 .signin[data-look=beside] .signin-lang{align-self:start;justify-self:end;padding-right:24px}
 /* layout: under the door the words are one short question at a time, and a longer line would be harder to read than this */
-.signin[data-look=above] :is(.door-words,.signin-lang){width:min(440px,100% - 40px);margin:0 auto}.signin[data-look=above] .door-words{margin-top:var(--top)}
-.signin[data-look=above] .signin-lang{position:relative;z-index:1;padding:4px 0 calc(20px + env(safe-area-inset-bottom))}
+.signin[data-look=above] :is(.door-words,.signin-lang){width:min(440px,100% - 40px);margin:0 auto}.signin[data-look=above] .door-words{margin-top:var(--top)}.signin[data-look=above]{display:flex;flex-direction:column}
+.signin[data-look=above] .signin-lang{position:relative;z-index:1;margin-top:auto;padding:4px 0 calc(8px + env(safe-area-inset-bottom))}
 .signin-lang{display:flex;align-items:center;color:var(--muted)}.signin-lang svg{flex:none;margin-right:-20px;pointer-events:none}
 .signin-lang .lang-pick{min-width:0;min-height:44px;padding:0 8px 0 28px;border:0;background:none;color:inherit;font-size:14px}.signin-lang:hover{color:var(--ink)}.signin-lang option{background:var(--signin-wall);color:var(--ink)}
 /* A new screen comes in from the right, the way the door swings. */
@@ -19,8 +19,8 @@ html:has(>.signin-body),.signin-body{height:auto;overflow:visible}
 
 /* What stands on the wall: words, fields, buttons, the six boxes of a code, cards to choose from. */
 .signin-now h1{margin:0;font-size:35px;line-height:1.12;font-weight:620;letter-spacing:-.026em;text-wrap:balance;overflow-wrap:anywhere}.signin-now h1:focus-visible{outline:0}
-.signin-now p{margin:0;overflow-wrap:anywhere}.signin-now .signin-text{margin-top:12px;font-size:16px;line-height:1.5;color:var(--muted);text-wrap:pretty}.signin-text b{color:var(--ink);font-weight:600}
-.signin-now .signin-note{margin-top:16px;font-size:15px;font-weight:550}
+.signin-now p{margin:0;overflow-wrap:anywhere}.signin-now .signin-text{margin-top:12px;font-size:16px;line-height:1.5;color:var(--muted);text-wrap:pretty}.signin-text b{color:var(--ink);font-weight:600}.signin-whole{white-space:nowrap}
+.signin-now .signin-note{margin-top:16px;text-wrap:balance;font-size:15px;font-weight:550}
 .signin-box{margin-top:28px}.signin-box,.signin-box :is(form,[data-form]){display:grid;gap:14px}
 .signin-small{font-size:14px;color:var(--muted)}.signin-small:empty{display:none}.signin-who{font-size:15px;font-weight:550}
 .signin-bad{color:var(--bad);font-size:14px;font-weight:500}
@@ -36,7 +36,7 @@ html:has(>.signin-body),.signin-body{height:auto;overflow:visible}
 .signin :is(.signin-btn,.signin-link,.signin-row,.signin-tab,.signin-check input,.lang-pick):focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .signin-or{display:flex;align-items:center;gap:14px;font-size:14px;color:var(--muted)}.signin-or::before,.signin-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .signin-ways{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
-.signin-links{display:flex;flex-wrap:wrap;gap:0 24px}.signin-link{min-height:44px;padding:0;border:0;border-radius:8px;background:none;color:var(--signin-link);font:inherit;font-size:15px;font-weight:500;text-align:start;cursor:pointer}.signin-link:hover:enabled{color:var(--signin-lamp);text-decoration:underline;text-underline-offset:4px}
+.signin-links{display:flex;flex-wrap:wrap;gap:0 24px}.signin-link{min-height:44px;padding:0;border:0;border-radius:8px;background:none;color:var(--signin-link);font:inherit;font-size:15px;font-weight:500;text-align:start;cursor:pointer}@media (hover:hover){.signin-link:hover:enabled{color:var(--signin-lamp);text-decoration:underline;text-underline-offset:4px}}
 .signin-check{display:flex;align-items:center;gap:10px;min-height:44px;justify-self:start;font-size:15px;cursor:pointer}.signin-check input{appearance:none;flex:none;display:grid;place-items:center;width:22px;height:22px;margin:0;border:1px solid var(--signin-edge);border-radius:6px;background:var(--panel);cursor:pointer}
 .signin-check input:checked{border-color:var(--signin-lamp);background:var(--signin-lamp)}.signin-check input:checked::before{content:"";width:6px;height:11px;margin-top:-2px;border:solid var(--signin-on);border-width:0 2px 2px 0;transform:rotate(45deg)}
 /* The one real field lies over the boxes, so a tap, a paste and the code from the mail all land in it. */
@@ -45,8 +45,8 @@ html:has(>.signin-body),.signin-body{height:auto;overflow:visible}
 .signin-code span{flex:1;height:66px;display:grid;place-items:center;border:1px solid var(--signin-edge);border-radius:14px;background:var(--panel);font-size:28px;font-weight:550;font-variant-numeric:tabular-nums}.signin-code span:nth-of-type(3){margin-right:14px}
 .signin-code .on{border-color:var(--accent);outline:3px solid var(--signin-ring)}.signin-code .on:empty::before{content:"";width:2px;height:27px;background:var(--accent);animation:signin-blink 1.1s steps(1) infinite}.signin-code.bad span:not(.on){border-color:var(--signin-bad-edge)}@keyframes signin-blink{50%{opacity:0}}
 .signin-rows{display:grid;gap:14px}.signin-row{display:flex;align-items:center;gap:16px;min-height:74px;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:inherit;font:inherit;text-align:start;cursor:pointer}
-.signin-row span{flex:1;min-width:0;overflow-wrap:anywhere}.signin-row :is(b,small){display:block}.signin-row b{font-size:17px;font-weight:600;line-height:1.3}.signin-row small{margin-top:2px;font-size:14px;line-height:1.35;color:var(--muted)}.signin-row svg{flex:none}.signin-row:hover:enabled{border-color:var(--signin-edge);background:var(--signin-over)}
-.signin-row.lead{border-color:var(--signin-lamp);background:var(--signin-lamp);color:var(--signin-on)}.signin-row.lead small{color:var(--signin-on-soft)}.signin-row.lead:hover:enabled{background:var(--signin-lamp-over)}
+.signin-row span{flex:1;min-width:0;overflow-wrap:anywhere}.signin-row :is(b,small){display:block}.signin-row b{font-size:17px;font-weight:600;line-height:1.3}.signin-row small{margin-top:2px;font-size:14px;line-height:1.35;color:var(--muted)}.signin-row svg{flex:none}@media (hover:hover){.signin-row:hover:enabled{border-color:var(--signin-edge);background:var(--signin-over)}}
+.signin-row.lead{border-color:var(--signin-lamp);background:var(--signin-lamp);color:var(--signin-on)}.signin-row.lead small{color:var(--signin-on-soft)}@media (hover:hover){.signin-row.lead:hover:enabled{background:var(--signin-lamp-over)}}
 .signin-num{font-size:54px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}
 .signin-live,.signin-wait{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:550}.signin-wait{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}.signin-wait svg{flex:none;color:var(--accent)}
 .signin-live i{width:9px;height:9px;flex:none;border-radius:50%;background:var(--accent)}

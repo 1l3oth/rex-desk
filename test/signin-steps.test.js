@@ -28,9 +28,9 @@ test('coming back: this computer asks for its own password, and knows what to do
   assert.equal(here({ empty: true }), 'again', 'an empty desk needs the account first');
   assert.equal(here({ ended: true, view: 'mail' }), 'mail');
   assert.equal(here({ pause: { on: 'back', until: NOW + 5000 } }), 'many');
-  assert.equal(here({ view: 'who' }), 'who', '"Not you?" with more than one desk');
+  assert.equal(here({ view: 'who' }), 'who', '"Use another account" with more than one desk');
   assert.equal(shown({ view: 'who' }), 'first', 'nobody to choose from');
-  assert.equal(shown({ desks: [desk] }), 'first', 'after "Not you?"');
+  assert.equal(shown({ desks: [desk] }), 'first', 'after "Use another account"');
 });
 
 test('the second step: what is open decides, and nothing goes past it', () => {

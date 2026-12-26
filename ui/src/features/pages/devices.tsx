@@ -46,7 +46,7 @@ export function PhoneAsk({ item }: { item: any }) {
 
 function Relay({ relay }: { relay: any }) {
   const state = ({ online: ['good', t('Connected. Open the link below on your phone.')], connecting: ['warn', t('Connecting')], offline: ['warn', relay.problem?.reason === 'unreachable' ? t('Cannot reach the Rex Desk server, trying again') : relay.problem?.detail ? t`Could not connect (${relay.problem.detail}), trying again` : t('Not reachable, trying again')], 'signed-out': ['off', t('Sign in to your Rex Desk account first')], 'not-paid': ['off', t('Your plan does not include this. Upgrade on rexdesk.app.')], replaced: ['off', t('Rex Desk on another computer took over this connection')] } as Record<string, string[]>)[relay.state];
-  const link = 'https://web.rexdesk.app', open = useClassicOpen(), billing = useBilling(), offer = priced(billing?.offer), space = billing?.space;
+  const link = 'https://app.rexdesk.dev', open = useClassicOpen(), billing = useBilling(), offer = priced(billing?.offer), space = billing?.space;
   const free = Boolean(billing?.signedIn && space && !space.paid && relay.state !== 'online'), full = offer?.state === 'full', month = offer?.month ?? space?.offer?.launch.month;
   const asking = useClaim(state => state.busy), still = useClaim(state => state.still);
   const label = offer?.state === 'open' ? t`Unlock full power for ${money(offer.first)}` : month ? t`Get Plus for ${money(month)} a month` : t('Get Rex Desk Plus');

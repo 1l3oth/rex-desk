@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { ACCOUNT_API, callAccountApi, unreached } from './rexdesk-account.js';
 
-const NAMES = { INVALID_OTP: 'wrong', OTP_EXPIRED: 'old', TOO_MANY_ATTEMPTS: 'spent', INVALID_EMAIL_OR_PASSWORD: 'wrong', WAIT: 'wait', EMAIL_NOT_VERIFIED: 'unconfirmed' };
+const NAMES = { INVALID_OTP: 'wrong', OTP_EXPIRED: 'old', TOO_MANY_ATTEMPTS: 'spent', INVALID_EMAIL_OR_PASSWORD: 'wrong', WAIT: 'wait', EMAIL_NOT_VERIFIED: 'unconfirmed', MAIL_FAILED: 'no_mail' };
 const PLAIN = new Set(['wrong', 'wait', 'signed_out', 'not_now']);
 const digits = text => String(text ?? '').replace(/\D/g, '');
 

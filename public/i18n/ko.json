@@ -959,7 +959,6 @@
  "Not signed in": "로그인 안 됨",
  "Not signed in.": "로그인 안 됨.",
  "Not started": "시작 안 함",
- "Not you?": "본인이 아니신가요?",
  "Note": "메모",
  "Nothing found": "찾은 결과 없음",
  "Nothing found.": "찾은 결과가 없어요.",
@@ -1543,7 +1542,6 @@
  "This agent now uses that Claude account.": "이제 이 에이전트가 그 Claude 계정을 써요.",
  "This agent uses the same account as everyone.": "이 에이전트는 모두와 같은 계정을 써요.",
  "This computer has a desk from before accounts. Sign in with your email and a new password (8 or more letters or numbers) to make it yours. The first person to do this becomes the owner of this computer.": "이 컴퓨터에는 계정 기능 이전의 데스크가 있어요. 이메일과 새 비밀번호(문자나 숫자 8자 이상)로 로그인해 내 것으로 만드세요. 처음 이렇게 한 사람이 이 컴퓨터의 소유자가 돼요.",
- "This computer has a desk from before Rex Desk accounts. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.": "이 컴퓨터에는 Rex Desk 계정 기능 이전의 데스크가 있어요. 비밀번호(문자나 숫자 8자 이상)를 만들어 내 계정으로 잠그세요. 이 컴퓨터의 소유자가 돼요.",
  "This computer is too busy right now to turn all of your speech into words. Press the mic and try again in a moment.": "지금 이 컴퓨터가 너무 바빠 말을 모두 글로 바꾸지 못했어요. 잠시 후 마이크를 눌러 다시 해 보세요.",
  "This computer's voices": "이 컴퓨터의 음성",
  "This conversation lives in another app.": "이 대화는 다른 앱에 있어요.",
@@ -3849,7 +3847,6 @@
  "Stop this now": "지금 멈추기",
  "Too many tries": "너무 많이 시도했어요",
  "To keep others out, passwords and codes wait a little.": "다른 사람을 막기 위해 비밀번호와 코드는 잠시 쉬어요.",
- "Is it you? Your passkey still works now.": "본인인가요? 패스키는 지금도 쓸 수 있어요.",
  "Forgot it": "잊어버렸어요",
  "Forgot this computer’s password?": "이 컴퓨터의 비밀번호를 잊으셨나요?",
  "We do not have it, so we cannot send it. You can start with an empty desk. The old one stays on this computer, and its password still opens it.": "저희는 비밀번호를 갖고 있지 않아 보내 드릴 수 없어요. 빈 데스크로 시작할 수 있어요. 예전 데스크는 이 컴퓨터에 남고, 그 비밀번호로 계속 열려요.",
@@ -4084,5 +4081,9 @@
  "yesterday": "어제",
  "Last used today": "오늘 마지막으로 씀",
  "Last used yesterday": "어제 마지막으로 씀",
- "Last used {0}": "{0}에 마지막으로 씀"
+ "Last used {0}": "{0}에 마지막으로 씀",
+ "Use another account": "다른 계정 쓰기",
+ "Your passkey still works.": "패스키는 계속 쓸 수 있어요.",
+ "This computer already has a desk, made before you had an account. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.": "이 컴퓨터에는 계정이 생기기 전에 만든 데스크가 이미 있어요. 비밀번호(문자나 숫자 8자 이상)를 만들어 내 계정으로 잠그세요. 이 컴퓨터의 소유자가 돼요.",
+ "Our mail did not go out. Try again in a minute.": "메일이 나가지 않았어요. 잠시 뒤 다시 시도하세요."
 }

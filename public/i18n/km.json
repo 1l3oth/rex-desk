@@ -959,7 +959,6 @@
  "Not signed in": "មិនទាន់បានចូល",
  "Not signed in.": "មិនទាន់បានចូល។",
  "Not started": "មិនទាន់ចាប់ផ្ដើម",
- "Not you?": "មិនមែនអ្នកទេ?",
  "Note": "កំណត់ចំណាំ",
  "Nothing found": "រកមិនឃើញអ្វីទេ",
  "Nothing found.": "រកមិនឃើញអ្វីទេ។",
@@ -1543,7 +1542,6 @@
  "This agent now uses that Claude account.": "ភ្នាក់ងារនេះឥឡូវប្រើគណនី Claude នោះ។",
  "This agent uses the same account as everyone.": "ភ្នាក់ងារនេះប្រើគណនីដូចអ្នកផ្សេងទាំងអស់។",
  "This computer has a desk from before accounts. Sign in with your email and a new password (8 or more letters or numbers) to make it yours. The first person to do this becomes the owner of this computer.": "កុំព្យូទ័រនេះមាន Desk ពីមុនពេលមានគណនី។ ចូលជាមួយអ៊ីមែល និងពាក្យសម្ងាត់ថ្មី (យ៉ាងហោចណាស់ 8 អក្សរ ឬលេខ) ដើម្បីធ្វើឱ្យវាជារបស់អ្នក។ អ្នកដំបូងដែលធ្វើដូច្នេះនឹងក្លាយជាម្ចាស់នៃកុំព្យូទ័រនេះ។",
- "This computer has a desk from before Rex Desk accounts. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.": "កុំព្យូទ័រនេះមាន Desk ពីមុនពេលមានគណនី Rex Desk។ បង្កើតពាក្យសម្ងាត់ (យ៉ាងហោចណាស់ 8 អក្សរ ឬលេខ) ដើម្បីចាក់សោវាជាមួយគណនីរបស់អ្នក។ អ្នកនឹងក្លាយជាម្ចាស់នៃកុំព្យូទ័រនេះ។",
  "This computer is too busy right now to turn all of your speech into words. Press the mic and try again in a moment.": "កុំព្យូទ័រនេះរវល់ពេកនៅពេលនេះ មិនអាចបំប្លែងសំឡេងរបស់អ្នកទាំងអស់ទៅជាពាក្យបានទេ។ ចុចមីក្រូ ហើយព្យាយាមម្ដងទៀតក្នុងពេលបន្តិច។",
  "This computer's voices": "សំឡេងរបស់កុំព្យូទ័រនេះ",
  "This conversation lives in another app.": "ការសន្ទនានេះរស់នៅក្នុងកម្មវិធីផ្សេង។",
@@ -3849,7 +3847,6 @@
  "Stop this now": "បញ្ឈប់វាឥឡូវនេះ",
  "Too many tries": "សាកច្រើនដងពេកហើយ",
  "To keep others out, passwords and codes wait a little.": "ដើម្បីការពារអ្នកដទៃ ពាក្យសម្ងាត់ និងកូដត្រូវរង់ចាំបន្តិច។",
- "Is it you? Your passkey still works now.": "ជាអ្នកមែនទេ? សោចូលរបស់អ្នកនៅតែប្រើបាន។",
  "Forgot it": "ភ្លេចហើយ",
  "Forgot this computer’s password?": "ភ្លេចពាក្យសម្ងាត់កុំព្យូទ័រនេះ?",
  "We do not have it, so we cannot send it. You can start with an empty desk. The old one stays on this computer, and its password still opens it.": "យើងគ្មានវាទេ ដូច្នេះយើងមិនអាចផ្ញើវាបានទេ។ អ្នកអាចចាប់ផ្ដើមជាមួយ Desk ទទេ។ Desk ចាស់នៅតែលើកុំព្យូទ័រនេះ ហើយពាក្យសម្ងាត់របស់វានៅតែបើកវាបាន។",
@@ -4084,5 +4081,9 @@
  "yesterday": "ម្សិលមិញ",
  "Last used today": "ប្រើចុងក្រោយថ្ងៃនេះ",
  "Last used yesterday": "ប្រើចុងក្រោយម្សិលមិញ",
- "Last used {0}": "ប្រើចុងក្រោយ {0}"
+ "Last used {0}": "ប្រើចុងក្រោយ {0}",
+ "Use another account": "ប្រើគណនីផ្សេង",
+ "Your passkey still works.": "សោចូលរបស់អ្នកនៅតែប្រើបាន។",
+ "This computer already has a desk, made before you had an account. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.": "កុំព្យូទ័រនេះមាន Desk រួចហើយ ដែលបានបង្កើតមុនពេលអ្នកមានគណនី។ បង្កើតពាក្យសម្ងាត់ (យ៉ាងហោចណាស់ 8 អក្សរ ឬលេខ) ដើម្បីចាក់សោវាជាមួយគណនីរបស់អ្នក។ អ្នកនឹងក្លាយជាម្ចាស់នៃកុំព្យូទ័រនេះ។",
+ "Our mail did not go out. Try again in a minute.": "អ៊ីមែលរបស់យើងផ្ញើមិនចេញទេ។ សូមព្យាយាមម្ដងទៀតក្នុងមួយនាទី។"
 }
