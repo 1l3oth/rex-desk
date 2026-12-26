@@ -39,7 +39,7 @@ const SCREENS: Record<At, (visit: Visiting, account: Account, shared: boolean) =
     title: t('Keep these 10 codes somewhere safe.'), text: s.note ? undefined : t('If your phone is gone, each one lets you in once.'),
     body: <><ul className="signin-paper" aria-label={t('Backup codes')}>{s.codes.map(code => <li key={code}>{code}</li>)}</ul>
       {s.saved ? <Act><Button id="on" onClick={does.on} disabled={s.busy}>{s.notOn ? t('Try again') : t('Continue')}</Button></Act> : <div className="signin-two"><Button id="file" onClick={() => void does.file()}>{t('Save as a file')}</Button><Button id="copy" main={false} onClick={() => void does.copy()}>{t('Copy')}</Button></div>}
-      <p className="signin-small" role="status">{s.notOn ? '' : s.saved === 'downloads' ? t('It is in your Downloads folder. You can go on.') : s.saved ? t('Saved. You can go on.') : t('This turns on only after you save or copy them.')}</p><Links><Link id="later" onClick={does.later} disabled={s.busy}>{t('Not now')}</Link></Links></>,
+      <p className="signin-small" role="status">{s.notOn ? '' : s.saved === 'downloads' ? t('It is in your Downloads folder. You can go on.') : s.saved ? t('Saved. You can go on.') : t('The second step turns on only after you save or copy these codes.')}</p><Links><Link id="later" onClick={does.later} disabled={s.busy}>{t('Not now')}</Link></Links></>,
   }),
   ready: ({ s, does }) => ({
     title: t`Come in, ${s.name}. Your desk is ready.`, text: t('Next, connect the AI you already use. It takes a minute.'),

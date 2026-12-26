@@ -6,6 +6,7 @@ import { accountApp, fakeTurso } from './fake-cloud.js';
 import { API, BACKUP, fakeDoor, fakeLock, MAIL_CODE, OWN_CODE } from './fake-door.js';
 import { APP_CODE } from './fake-signing.js';
 import { temporary } from './helpers.js';
+import { onlyByHand } from './tasks-page.js';
 
 const LINA = 'lina@example.com', WAIT = 60000, from = (days, hours = 0) => new Date(Date.now() + days * 86400000 + hours * 3600000).toISOString();
 const LAPTOP = { id: 'd1', name: 'Laptop', kind: 'computer', place: 'Phnom Penh, KH', usedAt: from(-1) }, PHONE = { id: 'd2', name: 'iPhone', kind: 'phone', place: 'Phnom Penh, KH', usedAt: from(0) }, KEY = { id: 'k1', name: 'Home PC', madeAt: from(-3), usedAt: null };
@@ -114,7 +115,7 @@ test('Needs you: who asks to come in shows its number, and the yes sends it back
   assert.equal(await page.getByText('just came').count(), 0, 'when it came is said once');
   const size = () => page.locator('.yd-code').evaluate(node => getComputedStyle(node).fontSize), { width, height } = page.viewportSize();
   assert.equal(await size(), '46px', 'the number to compare stands big'); await page.setViewportSize({ width, height: 420 }); await page.waitForFunction(() => getComputedStyle(document.querySelector('.yd-code')).fontSize === '30px'); await page.setViewportSize({ width, height });
-  await page.waitForTimeout(700); await page.getByRole('button', { name: /^Let it in/ }).click(); await page.locator('.yd-code').waitFor({ state: 'detached' }); assert.equal(person.said, true);
+  await onlyByHand(page); assert.equal(person.asks.length, 1); await page.getByRole('button', { name: /^Let it in/ }).click(); await page.locator('.yd-code').waitFor({ state: 'detached' }); assert.equal(person.said, true);
 });
 
 test('Needs you: someone says the phone is lost', async t => {

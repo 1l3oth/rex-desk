@@ -19,7 +19,7 @@ async function until(at, screen, { name = 'Dara' } = {}) {
 test('someone new: a name, a password, the code from the phone, ten codes, and the desk is there with the AI to connect', async t => {
   const { visit, door, app } = await bench(t), at = await visit(); await at.mailed(DARA); await at.title(HI); await at.says('I hand out the work to your other agents.');
   await at.type('', 'Enter'); await at.says('Type a name first.'); await at.type('  Dara   Kim '); await at.title('Nice to meet you, Dara Kim. Now pick a password.'); const person = door.people.get(DARA); assert.equal(person.name, 'Dara Kim'); assert.equal(await at.page.locator('.door-letter').textContent(), 'D');
-  await at.says('Forgot it later? We cannot send it.'); await at.type('short'); await at.says('Use 8 or more letters or numbers.'); assert.equal(app.accounts.byEmail(DARA), undefined);
+  await at.says('Forgot it later? We cannot send it.'); await at.type('short'); await at.says('Use 8 or more letters, numbers or signs.'); assert.equal(app.accounts.byEmail(DARA), undefined);
   await at.page.locator('input[name=passphrase]').fill(OWN); await at.page.getByRole('button', { name: 'Show' }).click(); assert.equal(await at.page.locator('input[name=passphrase]').getAttribute('type'), 'text'); await at.page.locator('input[name=passphrase]').focus(); await at.page.keyboard.press('Enter'); await at.title(KEEP);
   assert.ok(app.accounts.byEmail(DARA), 'the desk is made with the password'); assert.deepEqual(await byTab(at.page), []); await at.press('scan'); await at.title(SCAN);
   assert.equal(await at.page.locator('.signin-scan img').evaluate(node => node.complete && node.naturalWidth > 0), true, 'the picture is drawn'); await at.press('as-text'); await at.says('JBSW Y3DP');

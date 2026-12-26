@@ -248,14 +248,14 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
   if (entry.phone) {
     const { phone } = entry, send = (yes: boolean) => async () => { try { await answerPhone(phone, yes); await refresh(); return true; } catch (error) { say((error as Error).message, true); void refresh(); return false; } };
     return <Sheet {...sheet} text={t('Let this phone in?')} more={<><p className="yd-code">{digits(phone.code)}</p>{t('Is it in your hand and shows this same number?')}<br />{phoneLine(phone)}</>}
-      tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
+      tiles={[{ key: 'yes', hand: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
         { key: 'no', label: t('Not my phone'), note: t('It is signed out'), press: from => desk.answer({ from, said: t('Not my phone'), now: true, send: send(false) }) }]} />;
   }
   if (entry.signin) {
     const { id, number, name, place } = entry.signin;
     const send = (yes: boolean) => async () => { try { await signing('answer', { id, yes, number }); await refresh(); return true; } catch (error) { say(inWords(error, { not_found: t('That question is over. Look at the number on the other device again.') }), true); await signing('look').catch(() => {}); void refresh(); return false; } };
     return <Sheet {...sheet} more={<><p className="yd-code">{number}</p>{t('Is it in front of you and shows this same number?')}<br />{phoneLine({ name, place, createdAt: entry.at })}</>}
-      tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
+      tiles={[{ key: 'yes', hand: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
         { key: 'no', label: t('No'), note: t('It stays out'), press: from => desk.answer({ from, said: t('No'), now: true, send: send(false) }) }]} />;
   }
   if (entry.lost) {
@@ -267,7 +267,7 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
   if (entry.computer) {
     const { computer } = entry, send = (yes: boolean) => async () => { try { await answerComputer(computer, yes); await refresh(); return true; } catch (error) { say((error as Error).message, true); void refresh(); return false; } };
     return <Sheet {...sheet} text={t('Let this computer in?')} more={<><p className="yd-code">{digits(computer.number)}</p>{t('Is it in front of you and shows this same number?')}<br />{phoneLine({ ...computer, createdAt: computer.at })}</>}
-      tiles={[{ key: 'yes', yes: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
+      tiles={[{ key: 'yes', hand: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
         { key: 'no', label: t('Not my computer'), note: t('It is signed out'), press: from => desk.answer({ from, said: t('Not my computer'), now: true, send: send(false) }) }]} />;
   }
   if (entry.tg) {

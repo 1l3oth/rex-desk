@@ -8,6 +8,7 @@ import { MAIL_CODE } from './fake-door.js';
 import { LINA, lockDesk, PASSPHRASE } from './lock-desk.js';
 import { lockIt } from './fake-account.js';
 import { until } from './locked-desk.js';
+import { onlyByHand } from './tasks-page.js';
 
 const shots = process.env.SHOTS_DIR, WAIT = 120000, KEY = /^([0-9A-Z]{4}-){3}[0-9A-Z]{4}\n([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/;
 let chrome;
@@ -131,7 +132,7 @@ test('the old computer is asked about a new one, with the number of both', { tim
   made.app.lockCalls.join = { asks: () => asks, answer: async given => { said.push(given); asks = []; return { ok: true }; }, knock: async () => ({ ok: true }) };
   const win = await window_(t, made, { at: '/#/' }), { page } = win, door = page.locator('[data-feature=phone-door]'); await door.getByText('Let this computer in?').waitFor(); assert.equal(await door.locator('.pd-number').innerText(), '418 205'); await win.snap('ask-front');
   await page.keyboard.press('Escape'); await door.waitFor({ state: 'detached' }); await page.goto(`${made.app.address}/#/inbox`); await page.locator('.yd-code').waitFor(); assert.equal((await page.locator('.yd-code').innerText()).trim(), '418 205'); assert.ok(await page.evaluate(() => { const [head, code] = ['.yd-say h2', '.yd-say .yd-code'].map(name => document.querySelector(name).getBoundingClientRect()); return code.height >= 45 && code.top - head.bottom < 24; }), 'the number stands big, right under the question'); await win.snap('ask');
-  await page.waitForTimeout(700); await page.getByRole('button', { name: /^Let it in/ }).click(); await page.locator('.yd-code').waitFor({ state: 'detached' }); assert.deepEqual(said, [{ id: 'q1', number: '418205', yes: true }]);
+  await onlyByHand(page); assert.deepEqual(said, []); await page.getByRole('button', { name: /^Let it in/ }).click(); await page.locator('.yd-code').waitFor({ state: 'detached' }); assert.deepEqual(said, [{ id: 'q1', number: '418205', yes: true }]);
 });
 
 test('the account says no: the page says why, and the key is not needed', { timeout: 600000 }, async t => {

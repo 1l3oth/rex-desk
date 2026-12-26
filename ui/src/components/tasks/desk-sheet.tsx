@@ -1,6 +1,7 @@
 import { Fragment, createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { waited, type Entry } from '../../lib/inbox';
+import { isPhone } from '../../lib/signing';
 import { splitAsk } from '../../lib/desk-line';
 import { markdown } from '../../lib/rich';
 import { phone } from '../../lib/keyboard';
@@ -17,7 +18,13 @@ export type Desk = { answer: (job: Send) => boolean; later: () => void; count: n
 export const DeskContext = createContext<Desk>({ answer: () => false, later: () => {}, count: 0, busy: () => false, pause: () => {}, warn: () => {}, changed: () => {} });
 export const useDeskLine = () => useContext(DeskContext);
 
-export type Tile = { key: string; label: React.ReactNode; note?: string; yes?: boolean; on?: boolean; pick?: boolean; press: (tile: HTMLButtonElement) => void };
+// hand: no number key presses it. For an answer that lets somebody in and goes out at once.
+export type Tile = { key: string; label: React.ReactNode; note?: string; yes?: boolean; hand?: boolean; on?: boolean; pick?: boolean; press: (tile: HTMLButtonElement) => void };
+const PHONE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></svg>;
+const COMPUTER_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>;
+// A phone or computer has no face to stand at the desk: in front, its picture is beside the question.
+export const deviceOf = ({ phone: door, computer, lost, signin }: Entry) => door || isPhone((lost || signin)?.name || '') ? PHONE_ICON : computer || lost || signin ? COMPUTER_ICON : null;
+
 // Closed menus stay in the page, hidden: only one the person sees takes the keys.
 const somethingOnTop = () => [...document.querySelectorAll('dialog[open],[role=dialog],[role=menu],[role=listbox],[aria-modal=true],.island.open,.yd-all')].some(node => node.getClientRects().length > 0);
 
@@ -29,7 +36,7 @@ function Tiles({ tiles, first }: { tiles: Tile[]; first: number }) {
       if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !/^[1-9]$/.test(event.key)) return;
       if ((event.target as Element | null)?.closest?.('input:not([type=range]),textarea,select,[contenteditable=true]') || somethingOnTop()) return;
       const tile = box.current?.querySelectorAll<HTMLButtonElement>('.yd-tile')[Number(event.key) - 1];
-      if (tile) { event.preventDefault(); tile.click(); }
+      if (tile && !tile.classList.contains('hand')) { event.preventDefault(); tile.click(); }
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -37,9 +44,9 @@ function Tiles({ tiles, first }: { tiles: Tile[]; first: number }) {
   return (
     <div className={`yd-tiles${tiles.length > 4 ? ' many' : tiles.length === 1 ? ' one' : ''}`} ref={box} style={{ '--yd-n': Math.min(tiles.length, 4) } as React.CSSProperties}>
       {tiles.map((tile, index) => (
-        <button key={tile.key} type="button" className={`yd-tile${tile.yes ? ' yes' : ''}${tile.on ? ' on' : ''}${typeof tile.label === 'string' && tile.label.length < 40 ? '' : ' long'}`} aria-pressed={tile.pick ? Boolean(tile.on) : undefined}
+        <button key={tile.key} type="button" className={`yd-tile${tile.yes ? ' yes' : ''}${tile.hand ? ' hand' : ''}${tile.on ? ' on' : ''}${typeof tile.label === 'string' && tile.label.length < 40 ? '' : ' long'}`} aria-pressed={tile.pick ? Boolean(tile.on) : undefined}
           onClick={event => { if (!desk.busy()) tile.press(event.currentTarget); }}>
-          {index + first < 10 ? <kbd className="yd-key" aria-hidden="true">{tile.on ? '✓' : index + first}</kbd> : null}<b>{tile.label}</b>{tile.note ? <small>{tile.note}</small> : null}
+          {!tile.hand && index + first < 10 ? <kbd className="yd-key" aria-hidden="true">{tile.on ? '✓' : index + first}</kbd> : null}<b>{tile.label}</b>{tile.note ? <small>{tile.note}</small> : null}
         </button>
       ))}
     </div>
@@ -56,14 +63,14 @@ export type SheetProps = {
 // Later needs someone else in line. A phone, sign-in or room wake-up takes no words: no agent is there to read them.
 // One question: big words beside the agent, and on the desk what it is about, the answers as tiles, and a box for your own words.
 export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, label = '', row = null, skip = null, send = null, lead = null, children = null }: SheetProps) {
-  const desk = useDeskLine(), named = useId(), { head, rest } = splitAsk(text);
+  const desk = useDeskLine(), named = useId(), { head, rest } = splitAsk(text), device = deviceOf(entry);
   const later = desk.count > 1 ? <button type="button" className="yd-quiet" onClick={() => { if (!desk.busy()) desk.later(); }} title={t('Let this one wait and take the next')}>{t('Later')}</button> : null;
   const facts = [waited(entry.at), step].filter(Boolean);
   return (
     <>
       <div className="yd-say" aria-live="polite">
         {entry.phone || entry.computer || entry.signin ? null : <p className="yd-who">{profile ? <button type="button" className="head-name" onClick={() => openProfile(profile)} title={t`Open ${entry.who.name}'s profile`}>{entry.who.name}</button> : <b>{entry.who.name}</b>}{entry.sub ? `, ${entry.sub}` : ''}{facts.map(fact => <Fragment key={fact}>, <span>{fact}</span></Fragment>)}</p>}
-        {head ? <h2 className={head.length > 70 ? 'mid' : ''}>{head}</h2> : null}
+        {head ? <h2 className={`${head.length > 70 ? 'mid' : ''}${device ? ' yd-device' : ''}`}>{device}{device ? <span>{head}</span> : head}</h2> : null}
         {rest ? <div className={`yd-rest md${head ? '' : ' alone'}`} dangerouslySetInnerHTML={{ __html: markdown(rest) }} /> : null}
         {more ? <div className="yd-rest">{more}</div> : null}
       </div>
