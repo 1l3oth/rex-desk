@@ -72,6 +72,8 @@ export class CloudSwitch {
     try { this.job = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : null; } catch { this.job = null; }
   }
   get account() { return this.sync.account; }
+  // Nothing says that the copy of this desk is this person's, not even the mail address: that account only knows where another copy is.
+  get foreign() { const kept = this.account.saved; return Boolean(kept && !kept.url && String(kept.user?.email).toLowerCase() !== String(this.store.auth?.name).toLowerCase()); }
   get offered() { return typeof this.account?.lockStart === 'function' && Boolean(this.sync.offersLock?.()); }
   get me() { return this.store.nodeId; }
   get desk() { return this.sync.workspace; }
@@ -201,7 +203,7 @@ export class CloudSwitch {
   // One look at everything that has to do with the lock: goes on with a try of this computer, or watches one of another. The desk asks for it at every connect. Signed out there is nobody to ask, and Settings says so.
   turn() { return this.going ||= this.look().catch(error => { if (!(error instanceof Stop) && error.code !== 'signed_out' && !this.sync.closed) this.sync.queue.log(`${new Date().toISOString()} Cloud copy: the lock waits (${this.sync.redact(String(error.message || error))})`); }).finally(() => { this.going = null; }); }
   async look() {
-    if (this.sync.closed || !this.sync.enabled || typeof this.account?.place !== 'function') return; if (this.sync.state === 'connected') this.missing = false;
+    if (this.sync.closed || !this.sync.enabled || typeof this.account?.place !== 'function' || this.foreign) return; if (this.sync.state === 'connected') this.missing = false;
     if (this.job?.restart) return this.startOver();
     if (this.job && !this.job.given) return !this.job.undo && this.now() < (this.notBefore || 0) ? undefined : this.work();
     if (this.sync.beingLocked) return this.watch(this.sync.beingLocked);

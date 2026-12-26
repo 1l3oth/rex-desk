@@ -62,13 +62,20 @@ for (const [where, again] of [['at the door', login], ['in Settings', settings]]
     assert.equal((await at.home.switcher.startAgain()).ok, true); await until(() => !at.home.switcher.job, 'Home PC is done'); assert.notEqual(at.account.row.url, before);
     await again(at); await until(() => status(at).url === at.account.row.url, 'it follows'); await goesOn(at);
   });
+  test(`the same with an older version that forgot whose copy it was: signed in ${where}`, async t => {
+    const at = await laptop(t, { locked: true }), before = at.account.row.url; await ended(at); cloudOf(at).account.leaveCopy();
+    assert.equal((await at.home.switcher.startAgain()).ok, true); await until(() => !at.home.switcher.job, 'Home PC is done'); assert.notEqual(at.account.row.url, before);
+    await again(at); await until(() => status(at).url === at.account.row.url, 'the mail address of the desk is hers, so it follows'); await connected(at); await until(() => !status(at).pending, 'what waited goes up');
+  });
 }
 
-test('somebody else signs in at the open desk: nothing of the two accounts is mixed', async t => {
+for (const forgot of [false, true]) test(`somebody else signs in at the open desk${forgot ? ' that forgot whose copy it has with an older version' : ''}: nothing of the two accounts is mixed`, async t => {
   const at = await laptop(t), url = at.account.row.url, theirs = 'libsql://copy-of-tom.example.invalid', asked = [], place = { url: theirs, locked: true, no: 1, print: 'print-of-tom', recovery: [], goneBy: '', locking: null };
   at.strangers.set('tom@example.com', (route, answer) => { asked.push(route); return answer(/sync\/database/.test(route) ? { ...place, authToken: 'key-of-tom' } : /sync\/place/.test(route) ? place : { on: false, devices: [], files: [] }); });
-  await ended(at); await settings(at, 'tom@example.com');
+  await ended(at); if (forgot) cloudOf(at).account.leaveCopy(); await settings(at, 'tom@example.com');
   await until(async () => (await at.page('/api/billing')).body.email === 'tom@example.com', 'he is signed in'); await new Promise(resolve => { setTimeout(resolve, 400); });
-  assert.equal(cloudOf(at).lock, 0, 'his lock is not the lock of this desk'); assert.equal(status(at).url, url); assert.equal(cloudOf(at).files.hosted(), false); assert.deepEqual(asked.filter(route => /sync|files|hand-key/.test(route)), []);
+  assert.equal(cloudOf(at).lock, 0, 'his lock is not the lock of this desk'); assert.equal(status(at).url, url); assert.equal(cloudOf(at).files.hosted(), false); // The key of his own copy only says that it is another one.
+  assert.deepEqual(asked.filter(route => /sync|files|hand-key/.test(route) && !(forgot && route === 'POST /v1/sync/database')), []);
+  const { switcher } = cloudOf(at), { now } = switcher; switcher.now = () => Date.now() + 200000; await cloudOf(at).retry(); await switcher.turn(); switcher.now = now; assert.equal(cloudOf(at).lock, 0, 'not at a later look either');
   await login(at); await goesOn(at); assert.equal(status(at).url, url);
 });
