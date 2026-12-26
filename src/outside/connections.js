@@ -383,6 +383,7 @@ export class Outside {
       else if (connection.state === 'off' && !(Date.parse(connection.lastAt || connection.createdAt) > this.now() - KEEP)) this.store.delete('outside-connection', connection.id);
     }
     this.calls.tidy();
+    this.tasks?.tidy();
     for (const line of this.store.list('outside-log')) if (!(line.at > this.now() - KEEP)) this.store.delete('outside-log', line.id);
     await this.desk.net.copies.tidy().catch(() => {});
   }

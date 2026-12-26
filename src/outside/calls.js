@@ -157,6 +157,7 @@ export class Calls {
     const { number, choice } = this.outside.take1(pressed, 'answer.send'), item = this.item(pressed.cn, number);
     if (item?.state !== 'waiting_yes' || item.held === undefined) return { why: 'failed' };
     this.outside.answered(pressed.cn, choice === 'yes');
+    if (item.kind === 'task') return this.outside.tasks.send(item, choice === 'yes');
     this.save(item, { ...(choice !== 'yes' ? { state: 'stopped' } : item.asks ? { state: 'needs_answer', ask: item.held } : { state: 'done', out: item.held }), held: undefined });
     return { ok: true };
   }
@@ -170,7 +171,7 @@ export class Calls {
     if (bad) return refuse(bad);
     const same = this.same(cn, agentId, text);
     if (same) return this.view(same);
-    if (!this.outside.question) return refuse('not_ready');
+    if (!this.outside.question || (this.outside.tasks && !this.outside.tasks.ready(agentId))) return refuse('not_ready');
     const no = this.outside.left(cn, 'task') || (this.tooManyAsks(cn) ? 'busy' : '');
     if (no) return refuse(no);
     const item = this.create(cn, 'task', agentId, text, 'waiting_yes');
@@ -180,7 +181,8 @@ export class Calls {
     return this.view(item);
   }
 
-  recent(item) { return item && Date.parse(item.createdAt) > this.outside.now() - DAY; }
+  // A day from when there was last something to hear.
+  recent(item) { return item && (item.lookAt || Date.parse(item.createdAt)) > this.outside.now() - DAY; }
   async result(connection, { number }, until) {
     if (!number) return { list: this.items(connection.id).filter(item => this.recent(item)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100).map(({ number: each, kind, state, agent }) => ({ number: each, kind, state, agent })) };
     const item = this.item(connection.id, number);
@@ -199,7 +201,7 @@ export class Calls {
     return this.allowed(now, connection) ? this.view(now) : refuse('not_allowed');
   }
   allowed(item, connection) {
-    return Boolean(connection?.agents.includes(item.agentId)) && (item.kind !== 'question' || connection.rights.ask) && (!item.project || item.project === connection.rights.project);
+    return Boolean(connection?.agents.includes(item.agentId)) && (item.kind === 'question' ? connection.rights.ask : connection.rights.task) && (!item.project || item.project === connection.rights.project);
   }
   // Work on a right that was taken back stops, not only its answer.
   trim(connection) {
@@ -240,7 +242,9 @@ export class Calls {
     for (const item of this.items()) {
       const age = now - Date.parse(item.createdAt);
       if (age > KEEP) this.store.delete('outside-item', item.id);
-      else if (age > DAY && item.state === 'waiting_yes') this.save(item, { state: 'stopped', held: undefined });
+      else if (item.state !== 'waiting_yes' || now - (item.lookAt || Date.parse(item.createdAt)) <= DAY) continue;
+      else if (item.look) this.outside.tasks?.expire(item);
+      else this.save(item, { state: 'stopped', held: undefined });
     }
   }
 }

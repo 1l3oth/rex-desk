@@ -78,6 +78,10 @@ export async function act(outside, what, input = {}, by = null) {
       const ask = outside.question?.read(input.id, by);
       return ask ? { ask } : { why: 'failed' };
     }
+    case 'look': {
+      const look = await outside.tasks?.look(String(input.id || ''), String(input.number || ''));
+      return look ? { look } : { why: 'failed' };
+    }
     case 'press': {
       if (!outside.question) return { why: 'failed' };
       return (await outside.question.press({ id: input.id, once: input.once, choice: input.choice, by })) || { ok: true };
