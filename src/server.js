@@ -363,13 +363,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     }
     store.on('change', notify);
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
-    session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
+    const opened = session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
     if (accounts) {
       accounts.touch(entry.id); accounts.know(entry.id, { name: store.cloud.account?.saved?.user?.name });
-      if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { session.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
+      if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { opened.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
+      if (session !== opened) return opened;
       // Runs after the workspace opens so Rex Desk shows at once and the window's watchdog does not restart a server that is only syncing.
-      const opened = session, sync = async () => {
-        const status = await store.cloud.open();
+      const sync = async () => {
+        const status = await store.cloud.open(); if (session !== opened) return;
         if (status.state === 'connected' && !store.fresh) opened.cloud = await store.cloud.pullLatest({ live: new Set(desk.live?.keys?.() || []) }).catch(error => ({ pulled: false, reason: error.message }));
         else if (store.cloud.enabled) opened.cloud = { pulled: false, reason: status.error || 'Cloud backup is offline; working from this computer’s copy.' };
         else opened.cloud = { pulled: false, reason: 'No cloud backup.' };
@@ -378,7 +379,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (store.fresh) { if (bootStage) bootStage = 'Bringing your desk back from your cloud backup'; await sync(); }
       else { opened.cloud = { pulled: false, syncing: true }; void sync().catch(error => { opened.cloud = { pulled: false, reason: error.message }; }); }
     } else void store.cloud.open();
-    surveyCheck(); return session;
+    surveyCheck(); return opened;
   }
   let listenPort = 0, remoteAt = '', remoteOpen = () => {}; const remoteServers = [];
   function startDesk(desk, store) {
@@ -543,11 +544,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const input = await body(request);
     const describe = () => ({ id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud });
     const activate = async ({ entry, vaultKey }) => {
-      if (session?.id === entry.id) {
-        session.cookie = randomBytes(32).toString('base64url');
-        if (input.staySignedIn && !session.staySignedIn) session.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
-      } else { await closeSession(); await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
+      if (session?.id !== entry.id) { await closeSession(); return openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
+      const here = session; here.cookie = randomBytes(32).toString('base64url');
+      if (input.staySignedIn && !here.staySignedIn) here.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
+      return here;
     };
+    // Opening can take minutes on a slow line. A desk that another window opened meanwhile is left alone, and this window is not let into it.
+    const replaced = here => session?.id !== here.id && (json(response, 409, { error: 'Another desk was opened in the meantime. Sign in again.', code: 'signed_out' }), true);
     const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); return json(response, 200, { current: describe() }); };
     const slow = async error => { await new Promise(resolve => setTimeout(resolve, 700)); throw error; };
     // Only when the account service cannot be reached does an existing workspace open with its passphrase alone.
@@ -587,12 +590,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       void accountDoor.opened().catch(cleared);
       surveyCheck();
     };
-    if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase, { aside: input.aside === true })); linked(); joinAccount(); return respond(); }
+    if (url.pathname === '/api/auth/create') { if (replaced(await activate(accounts.create(input.email, input.passphrase, { aside: input.aside === true })))) return; linked(); joinAccount(); return respond(); }
     if (url.pathname === '/api/auth/login') {
       let opened; try { opened = await accounts.signIn(input.email, input.passphrase, { claimId: input.claimId }).catch(slow); } catch (error) { return refused(error); }
       // The password alone opens a desk whose own account sign-in still stands: one ended from another device keeps it closed.
       if (known && !await stillSignedIn(keptToken(accounts.directory(opened.entry), text => openText(opened.vaultKey, text)), accountOptions)) return refused(Object.assign(new Error('Your sign-in ended. Sign in again.'), { status: 401, code: 'signed_out' }));
-      await activate(opened); linked(); joinAccount(); return respond();
+      if (replaced(await activate(opened))) return; linked(); joinAccount(); return respond();
     }
     if (url.pathname === '/api/auth/passphrase') {
       if (!signedIn(request)) return json(response, 401, { error: 'Not signed in.' });
@@ -645,10 +648,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       let opened;
       try { opened = accounts.workspaces.some(item => item.id === found.id) ? await accounts.signIn(found.name, input.passphrase) : accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed }); }
       catch (error) { return await slow(error).catch(refused); }
-      await activate(opened);
+      const here = await activate(opened); if (replaced(here)) return;
       // Kept before connecting, so the restore knows the files are in the account's private folder.
-      if (input.account && !session.store.cloud.enabled) session.store.cloud.account.save(mine.session, mine.database);
-      if (!session.store.cloud.enabled) { await session.store.cloud.connect({ url: input.url, authToken: input.authToken }); session.cloud = { pulled: !session.store.fresh, restored: true }; }
+      if (input.account && !here.store.cloud.enabled) here.store.cloud.account.save(mine.session, mine.database);
+      if (!here.store.cloud.enabled) {
+        await here.store.cloud.connect({ url: input.url, authToken: input.authToken }).catch(error => { if (session?.id === here.id) throw error; }); if (replaced(here)) return;
+        here.cloud = { pulled: !here.store.fresh, restored: true };
+      }
       if (input.turso) tursoFound = null;
       if (input.account) { session.store.cloud.account.save(mine.session, mine.database); if (!requireAccount) accountFound = null; }
       linked();

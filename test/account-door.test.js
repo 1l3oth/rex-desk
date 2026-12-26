@@ -313,3 +313,18 @@ for (const way of ['a code by mail', 'a browser sign-in started before']) test(`
     assert.deepEqual([account.saved.user.email, account.saved.url, connection.url], [TOM, 'libsql://tom.example.invalid', 'libsql://tom.example.invalid']); await nap(300); sent.length = 0; await account.putFile('desk/a.txt', Buffer.from('a')).catch(() => {}); assert.equal(sent.includes(LINA), false, 'nothing of his goes to her');
   } finally { open(); await second.app.close(); }
 });
+
+for (const [way, kind] of [['comes from the cloud', 'cloud'], ['is made here', 'create']]) test(`a desk that ${way} and opens late leaves the desk another window opened meanwhile alone`, async () => {
+  const server = fakeDoor(), cloud = fakeTurso(), TOM = 'tom@example.com', json = data => ({ ok: true, status: 200, json: async () => data }); let hold = null, open = () => {}; const held = () => { hold = new Promise(resolve => { open = resolve; }); }, go = () => { open(); hold = null; };
+  server.person(TOM, { name: 'Tom' }).sync = kind === 'cloud'; server.person(LINA);
+  between(server, url => url.endsWith('/v1/sync/database') ? json({ url: 'libsql://tom.example.invalid', authToken: 'key', expiresAt: '2030-01-01' }) : url.includes('/v1/files') && json({ files: [] }));
+  const cloudClientFactory = options => { const client = cloud.clientFactory(options); return { ...client, batch: async list => { if (hold) await hold; return client.batch(list); } }; };
+  if (kind === 'cloud') { const first = await desk(server, undefined, { cloudClientFactory }); await first.door('code', { email: TOM, otp: MAIL_CODE }); await first.page('/api/auth/create', { method: 'POST', data: { passphrase } }); for (let i = 0; i < 60 && first.app.store.cloud.state !== 'connected'; i++) await nap(100); assert.equal(first.app.store.cloud.state, 'connected'); await first.app.close(); }
+  const { app, page, door } = await desk(server, undefined, { cloudClientFactory }), other = browser(app), remember = app.accounts.remember.bind(app.accounts); app.accounts.remember = async (...asked) => { if (hold) await hold; return remember(...asked); };
+  try {
+    await door('code', { email: TOM, otp: MAIL_CODE }); held(); const late = page(`/api/auth/${kind}`, { method: 'POST', data: { passphrase, staySignedIn: kind === 'create', ...(kind === 'cloud' ? { account: '1' } : {}) } }); await nap(1200);
+    await other('/api/auth/door/code', { method: 'POST', data: { email: LINA, otp: MAIL_CODE } }); assert.equal((await other('/api/auth/create', { method: 'POST', data: { passphrase } })).body.current.email, LINA);
+    go(); const { status, body } = await late; assert.deepEqual([status, body.code, body.current], [409, 'signed_out', undefined]); assert.equal((await page('/api/auth')).body.current || null, null, 'his window is not let into her desk');
+    assert.equal((await other('/api/auth')).body.current.email, LINA); assert.equal(app.store.cloud.account.saved?.user.email, LINA, 'her desk keeps her sign-in');
+  } finally { go(); await app.close(); }
+});
