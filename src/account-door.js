@@ -79,8 +79,8 @@ export class AccountDoor {
   async disown() { this.open(); await this.call('POST', '/signin/step/not-you', {}); return { sent: true }; }
   // The desk is open and has the key now: nothing of it stays here.
   async opened() { this.turn++; this.now = null; await this.keep.keepWaiting(null); }
-  // A desk was opened without it: only a 3-day wait stays for later.
-  async aside() { if (!this.keep.waiting) await this.leave(); else { this.turn++; this.now = null; } }
+  // A desk was opened without it: only 3 days that are not over yet stay for later.
+  async aside() { if (this.whole || !this.keep.waiting) await this.leave(); else { this.turn++; this.now = null; } }
   signOut(token) { return this.call('POST', '/api/auth/sign-out', {}, { token }).catch(() => {}); }
   async drop() { await this.held(); const token = this.now?.token; this.now = null; await this.keep.keepWaiting(null); if (token) await this.signOut(token); }
   async leave() { this.turn++; await this.drop(); return { state: 'out' }; }
