@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, quietError } from '../lib/api';
 import { t } from '../lib/i18n';
 import { inWords, signing } from '../lib/signing';
+import { AskBox, Wrong } from './ask-box';
 import { showOverlay } from './overlay';
 import { Six } from './six';
-import '../styles/prove.css';
 
 type Way = 'passkey' | 'code' | 'backup' | 'email';
 const FIELD = { code: 'code', email: 'mail', backup: 'backup' } as const;
@@ -23,7 +23,6 @@ export async function proven<Answer>(call: () => Promise<Answer>, why: string): 
 
 function Prove({ by, why, done }: { by: Way[]; why: string; done: (yes: boolean) => void }) {
   const [way, setWay] = useState(by[0]), [typed, setTyped] = useState(''), [email, setEmail] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState(''), [url, setUrl] = useState('');
-  const id = useId(), box = useRef<HTMLFormElement>(null);
   // The try that counts: an answer to one the person left changes nothing any more.
   const now = useRef({}), whole = way === 'passkey' || (way === 'backup' ? typed.trim().length > 3 : typed.length === 6);
   const run = async (work: (still: () => boolean) => Promise<void>) => {
@@ -34,42 +33,24 @@ function Prove({ by, why, done }: { by: Way[]; why: string; done: (yes: boolean)
   const close = () => { leave(); done(false); };
   const mail = () => run(async still => { const answer = await signing<{ email: string }>('confirmMail'); if (still()) { setEmail(answer.email); setTyped(''); } });
   const take = (next: Way) => { leave(); setWay(next); setTyped(''); setBad(''); setUrl(''); setBusy(false); };
-  const go = (event: FormEvent) => {
-    event.preventDefault(); if (busy || !whole) return;
-    void run(async still => {
-      if (way !== 'passkey') await signing('confirm', { [FIELD[way]]: typed.trim() });
-      else { const opened = await signing<{ url: string }>('confirmBrowser'); if (!still()) return; setUrl(opened.url); window.open(opened.url, '_blank', 'noopener'); await fromBrowser(still); }
-      if (still()) done(true);
-    });
-  };
-  useEffect(() => { const before = document.activeElement as HTMLElement | null; return () => before?.focus?.(); }, []);
+  const go = () => run(async still => {
+    if (way !== 'passkey') await signing('confirm', { [FIELD[way]]: typed.trim() });
+    else { const opened = await signing<{ url: string }>('confirmBrowser'); if (!still()) return; setUrl(opened.url); window.open(opened.url, '_blank', 'noopener'); await fromBrowser(still); }
+    if (still()) done(true);
+  });
   // A code that went out already still works.
   useEffect(() => { if (way === 'email' && !email) void mail(); }, [way]);
-  useEffect(() => { box.current?.querySelector<HTMLElement>('input, .btn.primary')?.focus(); }, [way, busy]);
-  const keys = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') { event.stopPropagation(); close(); return; }
-    if (event.key !== 'Tab') return;
-    const all = [...(box.current?.querySelectorAll<HTMLElement>('input, button') || [])], edge = event.shiftKey ? all[0] : all[all.length - 1];
-    if (document.activeElement === edge) { event.preventDefault(); (event.shiftKey ? all[all.length - 1] : all[0])?.focus(); }
-  };
   const how = { passkey: url ? t('Go on in your browser.') : t('Your browser asks for your face, finger or PIN.'), code: t('Type the 6 digits from your authenticator app.'), backup: t('Type one of your backup codes. Each one works once.'), email: email ? t`We sent a 6-digit code to ${email}.` : busy ? t('We are sending a 6-digit code to your email.') : '' }[way];
-  const wrong = bad ? `${id}-bad` : undefined;
   return (
-    <div className="dialog-back confirm-back" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close(); }} onKeyDown={keys}>
-      <form ref={box} data-feature="prove" className="dialog confirm prove" role="dialog" aria-modal="true" aria-labelledby={id} aria-describedby={`${id}-why`} onSubmit={go} noValidate>
-        <p id={id} className="confirm-text">{t('Is it you?')}</p>
-        <p id={`${id}-why`} className="confirm-more" role="status">{why} {how}</p>
-        {way === 'backup' ? <label className="prove-field">{t('Backup code')}<input name="backup" type="text" value={typed} onChange={event => setTyped(event.target.value)} readOnly={busy} autoComplete="off" autoCapitalize="characters" spellCheck={false} autoFocus aria-invalid={bad ? true : undefined} aria-describedby={wrong} /></label>
-          : way === 'passkey' ? null : <div className={`prove-code${bad ? ' bad' : ''}`}><Six key={way} label={t('6-digit code')} typed={typed} onTyped={setTyped} busy={busy} bad={wrong} /></div>}
-        {bad ? <p id={wrong} className="prove-bad" role="alert">{bad}</p> : null}
-        <div className="prove-links">
-          {way === 'email' ? <button type="button" className="linkish" aria-disabled={busy} onClick={() => { if (!busy) void mail(); }}>{t('Send it again')}</button> : null}
-          {url ? <button type="button" className="linkish" onClick={() => window.open(url, '_blank', 'noopener')}>{t('Window did not open? Try again')}</button> : null}
-          {by.filter(other => other !== way).map(other => <button key={other} type="button" className="linkish" data-way={other} onClick={() => take(other)}>{OTHER()[other]}</button>)}
-        </div>
-        <div className="confirm-foot"><button type="button" className="btn" onClick={close}>{t('Not now')}</button><button type="submit" className="btn primary" aria-disabled={busy || !whole}>{t('Continue')}</button></div>
-      </form>
-    </div>
+    <AskBox feature="prove" title={t('Is it you?')} why={`${why} ${how}`} bad={bad} busy={busy} whole={whole} at={way} onOk={() => void go()} onClose={close}>{wrong => <>
+      {way === 'backup' ? <label className="prove-field">{t('Backup code')}<input name="backup" type="text" value={typed} onChange={event => setTyped(event.target.value)} readOnly={busy} autoComplete="off" autoCapitalize="characters" spellCheck={false} autoFocus aria-invalid={bad ? true : undefined} aria-describedby={wrong} /></label>
+        : way === 'passkey' ? null : <div className={`prove-code${bad ? ' bad' : ''}`}><Six key={way} label={t('6-digit code')} typed={typed} onTyped={setTyped} busy={busy} bad={wrong} /></div>}
+      <Wrong id={wrong} text={bad} />
+      <div className="prove-links">
+        {way === 'email' ? <button type="button" className="linkish" aria-disabled={busy} onClick={() => { if (!busy) void mail(); }}>{t('Send it again')}</button> : null}
+        {url ? <button type="button" className="linkish" onClick={() => window.open(url, '_blank', 'noopener')}>{t('Window did not open? Try again')}</button> : null}
+        {by.filter(other => other !== way).map(other => <button key={other} type="button" className="linkish" data-way={other} onClick={() => take(other)}>{OTHER()[other]}</button>)}
+      </div></>}</AskBox>
   );
 }
 

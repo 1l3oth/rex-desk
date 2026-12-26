@@ -361,6 +361,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages
+- `ui/src/components/ask-box.tsx`: the app's small box with one thing to type in it
 - `ui/src/components/prove.tsx`, `ui/src/components/six.tsx` and `ui/src/styles/prove.css`: the box "Is it you?" before a change to how someone gets in: `proven(call, why)`
 - `ui/src/components/controls.tsx` and `ui/src/styles/controls.css`: buttons, menus (a sheet on a phone), segments, search field and day picker shared by Tasks, Babysit and Agents online
 - `ui/src/components/picker.tsx`: the app's own dropdown

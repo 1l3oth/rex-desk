@@ -345,7 +345,7 @@ From a screenshot to the feature and its code, without searching.
 
 ### Is it you? (`prove`)
 - **Words on screen:** "Is it you?", "We sent a 6-digit code to …", "Type the 6 digits from your authenticator app.", "Type one of your backup codes. Each one works once.", "Use the code from my phone".
-- **UI:** `ui/src/components/prove.tsx` (one box for the whole app: `proven(call, why)` makes the call again after the yes), `ui/src/components/six.tsx` (one field over six boxes), `ui/src/styles/prove.css`, `ui/src/lib/signing.ts`.
+- **UI:** `ui/src/components/prove.tsx` (one box for the whole app: `proven(call, why)` makes the call again after the yes), `ui/src/components/ask-box.tsx` (the small box itself, also for one line to type), `ui/src/components/six.tsx` (one field over six boxes), `ui/src/styles/prove.css`, `ui/src/lib/signing.ts`.
 - **Server:** `src/signing.js`, `/api/signing`.
 - **Tests:** `test/signing.test.js`, `test/prove-browser.test.js`.
 
