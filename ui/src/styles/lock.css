@@ -68,7 +68,7 @@
   .dialog.confirm .lk-type { font-size: 16px; }
   .settings-pop .lk-end .btn, .dialog.lk-check > .lk-again { min-height: 44px; }
 }
-:root:lang(ko) :is(.lk-row, .lk-two, .lk-check, .lk-ink) { word-break: keep-all; }
+:root:lang(ko) :is(.lk-row, .lk-two, .lk-check, .lk-ink, .lk-last) { word-break: keep-all; }
 
 .lk-paper { display: none; }
 /* Paper is white, whatever the look of the app is. */
