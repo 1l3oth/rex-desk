@@ -162,12 +162,13 @@ export class TursoSync {
   }
   notePlace(place) { this.store.db.exec('CREATE TABLE IF NOT EXISTS cloud_place (workspace TEXT PRIMARY KEY, value TEXT NOT NULL)'); this.store.db.prepare('INSERT INTO cloud_place(workspace,value) VALUES(?,?) ON CONFLICT(workspace) DO UPDATE SET value=excluded.value').run(this.workspace, this.store.encrypt(JSON.stringify(place))); }
   leavePlace(url = '') { const place = this.placeHere(); if (place && place.url !== url) this.store.db.prepare('DELETE FROM cloud_place WHERE workspace=?').run(this.workspace); }
-  putPlace({ url, authToken, expiresAt, from, key, recovery }) {
+  // had: which copy the sign-in is of. At a start only what it says itself: somebody else may be signed in.
+  putPlace({ url, authToken, expiresAt, from, key, recovery }, had = this.account.saved?.url) {
     if (![url, from].includes(this.connection.url)) return;
     const copyKey = Buffer.from(key, 'base64url'), same = isCopyKey(this.copyKey, copyPrint(copyKey));
     if (!same || !this.deskLock) { this.noteLock({ method: LOCK_METHOD, key: this.store.encrypt(key), ...(recovery || !same ? { recovery } : {}) }); this.keysHere = null; }
     if (this.connection.url !== url) this.keepKey(authToken, url);
-    if (this.account.signedIn && this.account.saved.url === from && from !== url) this.account.save({ token: this.account.saved.token, expiresAt: this.account.saved.expiresAt, user: this.account.saved.user }, { url, expiresAt });
+    if (this.account.signedIn && had === from && from !== url) this.account.save({ token: this.account.saved.token, expiresAt: this.account.saved.expiresAt, user: this.account.saved.user }, { url, expiresAt });
     if (existsSync(this.marker)) writeFileSync(this.marker, JSON.stringify({ url, workspace: this.workspace }), { mode: 0o600 });
   }
   keepKey(authToken, url = this.connection.url) { this.connection = { ...this.connection, url, authToken }; writeFileSync(this.connectionFile, this.store.encrypt(JSON.stringify(this.connection)), { mode: 0o600 }); }
@@ -176,7 +177,7 @@ export class TursoSync {
     this.ready = false; await this.opening?.catch(() => {}); await this.flushing; this.ready = false; if (this.closed) return;
     const from = this.connection.url, before = this.placeHere(), known = Number(before?.no || 0), place = { url, authToken, expiresAt, from, no, key: copyKey.toString('base64url'), recovery, resend: Boolean(before?.resend) || (seed && no > 1 && no > known) };
     this.store.transaction(() => { this.notePlace(place); if (from !== url) this.queue.move(from, url); });
-    this.putPlace(place); this.pulled = null; this.unopened = null; this.ahead = null; this.sealer = null; this.halted = false; this.proven = false; this.tookLocked = false; this.beingLocked = null; this.away = false;
+    this.putPlace(place, this.account.saved?.url || from); this.pulled = null; this.unopened = null; this.ahead = null; this.sealer = null; this.halted = false; this.proven = false; this.tookLocked = false; this.beingLocked = null; this.away = false;
   }
   // The copy was made anew from another computer: the whole desk goes there once more, entries and removals. The newest of each stays, so nothing old comes back. It stops in between: all of it again at the next start.
   async sendAgain() {

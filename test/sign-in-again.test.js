@@ -65,13 +65,30 @@ for (const [where, again] of [['at the door', login], ['in Settings', settings]]
   test(`the same with an older version that forgot whose copy it was: signed in ${where}`, async t => {
     const at = await laptop(t, { locked: true }), before = at.account.row.url; await ended(at); cloudOf(at).account.leaveCopy();
     assert.equal((await at.home.switcher.startAgain()).ok, true); await until(() => !at.home.switcher.job, 'Home PC is done'); assert.notEqual(at.account.row.url, before);
-    await again(at); await until(() => status(at).url === at.account.row.url, 'the mail address of the desk is hers, so it follows'); await connected(at); await until(() => !status(at).pending, 'what waited goes up');
+    for (const one of at.account.sessions) delete one.hand; // No other computer of hers is signed in any more.
+    await again(at); await until(() => status(at).url === at.account.row.url, 'the mail address of the desk is hers, so it follows'); await goesOn(at);
   });
 }
 
+for (const [what, name] of [['another mail address', 'lina.before@example.com'], ['no mail address', '']]) test(`the same at a desk with ${what}: her other computer shows that the copy is hers`, async t => {
+  const at = await laptop(t, { locked: true }), before = at.account.row.url; await ended(at); cloudOf(at).account.leaveCopy(); cloudOf(at).store.auth.name = name;
+  assert.equal((await at.home.switcher.startAgain()).ok, true); await until(() => !at.home.switcher.job, 'Home PC is done'); assert.notEqual(at.account.row.url, before);
+  await settings(at); await until(() => status(at).url === at.account.row.url, 'it follows'); await goesOn(at);
+});
+
+test('somebody else is signed in when a desk whose copy moved before starts again: he does not get its address', async t => {
+  const at = await laptop(t, { locked: true }), before = at.account.row.url, theirs = 'libsql://copy-of-tom.example.invalid', place = { url: theirs, locked: false, no: 1, recovery: [], goneBy: '', locking: null };
+  at.strangers.set('tom@example.com', (route, answer) => answer(/sync\/database/.test(route) ? { ...place, authToken: 'key-of-tom' } : /sync\/place/.test(route) ? place : { on: false, devices: [], files: [] }));
+  await ended(at); assert.equal((await at.home.switcher.startAgain()).ok, true); await until(() => !at.home.switcher.job, 'Home PC is done'); await settings(at); await until(() => status(at).url === at.account.row.url, 'it follows'); await goesOn(at); const { url } = status(at); assert.notEqual(url, before);
+  await ended(at); cloudOf(at).account.leaveCopy(); await settings(at, 'tom@example.com'); await until(() => status(at).account?.email === 'tom@example.com', 'he is signed in');
+  await at.restart(); assert.equal((await at.post('login', { email: LINA, passphrase: OWN })).body.current?.email, LINA); await until(() => at.app.store?.cloud, 'the desk is open');
+  assert.equal(cloudOf(at).account.saved.user.email, 'tom@example.com'); assert.equal(cloudOf(at).account.saved.url || '', ''); assert.equal(cloudOf(at).files.hosted(), false);
+  await at.page('/api/database/account-signout', { method: 'POST' }); await settings(at); await goesOn(at); assert.equal(status(at).url, url);
+});
+
 for (const forgot of [false, true]) test(`somebody else signs in at the open desk${forgot ? ' that forgot whose copy it has with an older version' : ''}: nothing of the two accounts is mixed`, async t => {
   const at = await laptop(t), url = at.account.row.url, theirs = 'libsql://copy-of-tom.example.invalid', asked = [], place = { url: theirs, locked: true, no: 1, print: 'print-of-tom', recovery: [], goneBy: '', locking: null };
-  at.strangers.set('tom@example.com', (route, answer) => { asked.push(route); return answer(/sync\/database/.test(route) ? { ...place, authToken: 'key-of-tom' } : /sync\/place/.test(route) ? place : { on: false, devices: [], files: [] }); });
+  at.strangers.set('tom@example.com', (route, answer) => { asked.push(route); return answer(/sync\/database/.test(route) ? { ...place, authToken: 'key-of-tom' } : /sync\/place/.test(route) ? place : { on: false, devices: [{ id: 'd1', desk: 'x', node: 'his-pc', key: 'his-key', proof: 'not-of-this-desk' }], files: [] }); });
   await ended(at); if (forgot) cloudOf(at).account.leaveCopy(); await settings(at, 'tom@example.com');
   await until(async () => (await at.page('/api/billing')).body.email === 'tom@example.com', 'he is signed in'); await new Promise(resolve => { setTimeout(resolve, 400); });
   assert.equal(cloudOf(at).lock, 0, 'his lock is not the lock of this desk'); assert.equal(status(at).url, url); assert.equal(cloudOf(at).files.hosted(), false); // The key of his own copy only says that it is another one.
