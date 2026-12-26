@@ -213,6 +213,11 @@ export default function Backup() {
     try { await api('/database/parts', { method: 'PUT', data: { [id]: on } }); await refresh(); toast(on ? t`${name} is backed up again. Uploading it now.` : t`${name} stays on this computer only. Its cloud copy is being deleted.`); }
     catch (error) { box.checked = !on; toast((error as Error).message, true); }
   };
+  const share = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const box = event.target, on = box.checked;
+    try { await api('/config', { method: 'PUT', data: { ...snapNow().config, shareUsage: on } }); await refresh(); toast(on ? t('Usage counts are on.') : t('Usage counts are off. Nothing is sent.')); }
+    catch (error) { box.checked = !on; toast((error as Error).message, true); }
+  };
   const said = (hosted ? { connected: t('Backed up with your Rex Desk account.'), syncing: t('Uploading your backup…'), connecting: t('Connecting to your backup…'), offline: t('Your backup is offline; changes wait and upload later.'), error: t('Your backup needs attention.') } : { connected: t('Copied to your Turso database.'), syncing: t('Uploading to Turso…'), connecting: t('Connecting to Turso…'), offline: t('Turso is offline; changes wait and upload later.'), error: t('Turso needs attention.') } as Record<string, string>)[database.state as 'connected'] || t('Kept on this computer only.');
   const parts = database.parts || {};
   // The plan is not known and there is no backup to speak of: the card above says what is wrong.
@@ -243,6 +248,8 @@ export default function Backup() {
       </> : null}
       {database.configured && !hosted ? <p className="muted">{t('Pictures and files stay on this computer: only a Rex Desk account backup keeps them in the cloud.')}</p> : null}
       {database.error ? <p className="error-text" role="alert">{database.error}</p> : null}
+      <h3>{t('Privacy')}</h3>
+      <label className="st-check"><input type="checkbox" data-share-usage defaultChecked={snap.config?.shareUsage !== false} onChange={event => void share(event)} /><span><b>{t('Share usage counts')}</b><small>{t('Counts only: how many agents, tasks and messages there are, which AI is used, and if Rex Desk runs well. Never a name, a chat or a file. Each computer has its own switch.')}</small></span></label>
     </Panel>
   );
 }

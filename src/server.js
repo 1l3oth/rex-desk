@@ -16,6 +16,7 @@ import QRCode from 'qrcode';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import { installedServer } from './disk.js';
+import { Pulse, tellsCounts } from './pulse.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync, existsSync, openSync, closeSync, fstatSync, createReadStream, createWriteStream, rmSync, statSync } from 'node:fs';
 import { openText, Store } from './store.js';
@@ -261,7 +262,7 @@ const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Pr
 const typedHere = (desk, request, response) => !response.rexRemote || Boolean(desk.phoneRelay?.isRelayed(request) && desk.phoneRelay.approved(desk.phoneRelay.device(request).id));
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
-export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined } = {}) {
+export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs } = {}) {
   // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
   const ownDatabaseOnly = () => { if (!ownDatabase) throw Object.assign(new Error(ACCOUNT_ONLY), { status: 403 }); };
@@ -333,6 +334,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const featureFlags = new FeatureFlags({ file: path.join(dataRoot, 'feature-flags.json'), tokenOf: flagToken, ...(flagsEveryMs ? { everyMs: flagsEveryMs, checkMs: Math.min(15000, flagsEveryMs) } : {}),
     fetchFlags: token => token ? accountFlags(token, accountOptions) : publicFlags(accountOptions) });
   featureFlags.onChange(() => notify());
+  // Exactly true: a service that does not name this feature gets nothing, not even a first try.
+  const pulse = new Pulse({ sessionOf: () => session, tokenOf: flagToken, wanted: () => featureFlags.values().usage_counts === true, options: accountOptions, ...(pulseEveryMs ? { everyMs: pulseEveryMs, checkMs: pulseEveryMs } : {}) });
   const cloud = cloudClientFactory || accountFetcher || accountApi ? { ...(cloudClientFactory ? { clientFactory: cloudClientFactory, retryMs: 50 } : {}), ...(accountFetcher ? { accountFetcher } : {}), ...(accountApi ? { accountApi } : {}) } : undefined;
   // Watched from the start, not only once a session is open: after an update the server stopped answering for 75 s while it
   // opened the session, and nothing was logged because the watch began after that.
@@ -397,7 +400,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.onSigning = () => void signing.lookNow();
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
     if (store.cloud) joins.attach(store.cloud);
-    const opened = session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
+    const opened = session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null, openedAt: began, startMs: Math.round(took * 1000) };
     if (accounts) {
       accounts.touch(entry.id); accounts.know(entry.id, { name: store.cloud.account?.saved?.user?.name });
       if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { opened.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
@@ -1971,6 +1974,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // After the desk opens: asked sooner, a signed-in desk looks signed out and would get the default plan's features for a moment.
   // Tests without a pretend account service never reach the real one.
   if (!process.env.NODE_TEST_CONTEXT || accountFetcher || accountApi) void opening.finally(() => { if (server.listening) featureFlags.start(); });
+  if (tellsCounts({ installed: installedServer(root, dataDirectory), asked: pulseEveryMs, pretend: Boolean(accountFetcher || accountApi) })) void opening.finally(() => { if (server.listening) pulse.start(); });
   // Written once this server owns the port, not by the app before it knows the start worked, so a newer app can tell a leftover server.
   if (process.env.REX_DESK_VERSION && !dataDirectory) { try { writeFileSync(path.join(dataRoot, 'server.version'), process.env.REX_DESK_VERSION); } catch {} }
   remoteOpen = () => {
@@ -2015,7 +2019,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const firstCheck = updates.state.supported ? setTimeout(() => void checkForUpdate(), 30000) : null;
   updateTimer?.unref(); firstCheck?.unref();
   const handle = { server, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
-    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); await closeSession(); for (const client of clients) client.end();
+    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); await closeSession(); for (const client of clients) client.end();
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); unlinkSync(lockPath);
   } };
   return handle;
