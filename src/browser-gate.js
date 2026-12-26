@@ -10,7 +10,11 @@ const family = address => net.isIPv6(address) ? 'ipv6' : 'ipv4';
 const subnets = list => { const block = new net.BlockList(); for (const [address, bits] of list) block.addSubnet(address, bits, family(address)); return block; };
 // A BlockList also matches the IPv4-mapped IPv6 spelling of an IPv4 address.
 const LOOPBACK = subnets([['127.0.0.0', 8], ['0.0.0.0', 8], ['::1', 128], ['::', 128]]);
-const NETWORK = subnets([['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16], ['fc00::', 7], ['fe80::', 10]]);
+// 100.64/10 is where a Tailscale network lives.
+const PRIVATE = [['10.0.0.0', 8], ['100.64.0.0', 10], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]];
+// 64:ff9b:: carries an IPv4 address inside. Only the private ones are refused: an IPv6-only network reaches every website that way.
+const WRAPPED = [['127.0.0.0', 8], ['0.0.0.0', 8], ...PRIVATE].map(([address, bits]) => [`64:ff9b::${address}`, 96 + bits]);
+const NETWORK = subnets([...PRIVATE, ...WRAPPED, ['64:ff9b:1::', 48], ['2002::', 16], ['::', 96], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]);
 const listed = (block, address) => block.check(address, family(address));
 const bare = address => String(address).replace(/^\[|\]$/g, '');
 const REFUSED = 'Rex Desk does not let the agent browser open this address.';
@@ -27,6 +31,7 @@ function thisComputer(address) {
 export async function judge(host, port, { ownPorts, local, lookup = resolve }) {
   const name = bare(host);
   const found = net.isIP(name) ? [{ address: name, family: net.isIP(name) }] : await lookup(name, { all: true });
+  if (!found.length) return null;
   const addresses = found.map(each => bare(each.address));
   const here = addresses.some(thisComputer);
   if (here && ownPorts.includes(port)) return null;
@@ -47,13 +52,20 @@ export async function openGate({ ownPorts, local = false, lookup }) {
     let url, found;
     // Only a request through a proxy names the whole address; a bare path, as one to the gate itself, goes nowhere.
     try { url = new URL(request.url); found = await allowed(url); } catch { return refuse(response, 502); }
+    // The browser may have gone while the name was looked up: nothing would close what is opened now.
+    if (request.socket.destroyed || !request.socket.writable) return;
     if (!found) return refuse(response);
-    const out = http.request({ host: bare(url.hostname), port: Number(url.port) || 80, method: request.method, path: url.pathname + url.search, headers: request.headers, agent: false, ...pinned(found) },
-      got => {
-        // A website chooses its reply; one that cannot be sent on must not throw out of here and end Rex Desk.
-        try { response.writeHead(got.statusCode, got.headers); } catch { got.destroy(); return refuse(response, 502); }
-        pipeline(got, response, () => {});
-      });
+    // What was meant for a proxy stays here.
+    const { trailer, 'proxy-connection': keep, 'proxy-authorization': login, ...headers } = request.headers;
+    let out;
+    // Neither side's request or reply may throw out of here and end Rex Desk.
+    try {
+      out = http.request({ host: bare(url.hostname), port: Number(url.port) || 80, method: request.method, path: url.pathname + url.search, headers, agent: false, ...pinned(found) },
+        got => {
+          try { response.writeHead(got.statusCode, got.headers); } catch { got.destroy(); return refuse(response, 502); }
+          pipeline(got, response, () => {});
+        });
+    } catch { return refuse(response, 502); }
     out.on('error', () => response.headersSent ? response.destroy() : refuse(response, 502));
     response.on('close', () => out.destroy());
     request.pipe(out);
@@ -63,6 +75,8 @@ export async function openGate({ ownPorts, local = false, lookup }) {
     socket.on('error', () => {});
     let url, found;
     try { url = new URL(`http://${request.url}`); found = await allowed(url); } catch { return shut(socket, '502 Bad Gateway'); }
+    // It may have said goodbye during the lookup, which nothing added from here on would hear.
+    if (socket.destroyed || socket.readableEnded) return socket.destroy();
     if (!found) return shut(socket);
     const out = net.connect({ host: bare(url.hostname), port: Number(url.port) || 80, ...pinned(found) }, () => {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
@@ -73,6 +87,8 @@ export async function openGate({ ownPorts, local = false, lookup }) {
     out.on('close', () => { sockets.delete(out); socket.destroy(); });
     out.on('error', () => socket.destroy());
     socket.on('close', () => out.destroy());
+    // The other side may hold its end open for good; a browser never half-closes a tunnel it still wants.
+    socket.on('end', () => socket.destroy());
   });
   await new Promise((done, failed) => { server.once('error', failed); server.listen(0, '127.0.0.1', done); });
   server.unref();

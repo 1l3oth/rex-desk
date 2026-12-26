@@ -9,7 +9,15 @@ import { LIMITS as TEXT, checkOut, clean, plainPart } from './text.js';
 export const TASK_LIMITS = { seconds: 1800, steps: 200, tokens: Infinity, usd: 3 };
 const SHOWN = 20_000, NAMED = 5, LISTED = 200;
 // What can run, or tell an agent what to do, once it is in the project.
-const RUNS = /^(\.github|\.claude|\.codex|\.gemini|\.agents?|\.vscode|\.cursor|\.windsurf|\.husky|\.githooks|hooks|skills|scripts|\.mcp\.json|\.cursorrules|\.windsurfrules|\.clinerules|\.envrc|\.gitattributes|\.gitmodules|agents(\.override)?\.md|claude(\.local)?\.md|gemini\.md|package\.json|makefile|dockerfile|docker-compose\.ya?ml|setup\.py|pyproject\.toml|cargo\.toml|build\.rs|.*\.(sh|bash|ps1|bat|cmd|exe|dll|msi|vbs|gradle|csproj)|.*\.config\.(js|cjs|mjs|ts))$/i;
+const RUNS = new RegExp(`^(${[
+  String.raw`\.(github|claude|codex|gemini|agents?|vscode|cursor|windsurf|husky|githooks|circleci|devcontainer|roo|kiro|junie|idea)`, 'hooks|skills|scripts',
+  String.raw`\.(mcp\.json|cursorrules|windsurfrules|clinerules|envrc|gitattributes|gitmodules|lfsconfig|gitlab-ci\.yml|pre-commit-config\.yaml|pnpmfile\.cjs|aider\.conf\.yml)`,
+  String.raw`\.eslintrc(\.(js|cjs))?|(agents(\.override)?|claude(\.local)?|gemini)\.md`,
+  String.raw`package\.json|makefile|justfile|rakefile|jenkinsfile|dockerfile|opencode\.jsonc?`,
+  String.raw`(docker-)?compose\.ya?ml|azure-pipelines\.ya?ml|lefthook(-local)?\.ya?ml`,
+  String.raw`setup\.py|conftest\.py|pyproject\.toml|cargo\.toml|build\.rs`,
+  String.raw`.*\.(sh|bash|ps1|bat|cmd|exe|dll|msi|vbs|gradle|csproj)|.*\.config\.(js|cjs|mjs|ts|cts|mts)`,
+].join('|')})$`, 'i');
 export const canRun = name => name.split('/').some(part => RUNS.test(part));
 const takeable = parts => parts.every(plainPart) && !keyName(parts) && !parts.some(part => /^node_modules$/i.test(part));
 
@@ -43,8 +51,8 @@ function asCopied(project, name, before) {
 }
 
 export class Tasks {
-  constructor(outside, { copy = cleanCopy } = {}) {
-    Object.assign(this, { outside, copy, queue: Promise.resolve() });
+  constructor(outside, { copy = cleanCopy, write = writeFileSync } = {}) {
+    Object.assign(this, { outside, copy, write, queue: Promise.resolve() });
     outside.tasks = this;
     outside.question?.signUp('task.start', pressed => this.start(pressed));
     outside.question?.signUp('task.take-in', pressed => this.takeIn(pressed));
@@ -84,8 +92,11 @@ export class Tasks {
   async run(cn, number) {
     const { calls } = this.outside, item = this.item(cn, number);
     if (calls.over || item?.state !== 'received') return;
+    // A task can wait in line: its yes does not outlive Off, a pause or a right that was taken away.
+    const connection = this.outside.get(cn);
+    if (this.outside.settings().off || connection?.state !== 'live' || !calls.allowed(item, connection)) return void this.save(item, { state: 'stopped' });
     const controller = new AbortController();
-    const done = this.work(item, controller.signal).catch(error => { calls.failed(error); this.drop(item); if (!calls.over) this.save(item, { state: 'failed' }); })
+    const done = this.work(item, controller.signal).catch(error => { calls.failed(error); this.drop(item); if (!calls.over && this.item(cn, number)?.state !== 'stopped') this.save(item, { state: 'failed' }); })
       .finally(() => calls.running.delete(item.id));
     calls.running.set(item.id, { cn, controller, done });
     await done;
@@ -101,7 +112,7 @@ export class Tasks {
     try {
       mkdirSync(home, { recursive: true });
       made = await this.copy(project, { for: 'task', into: home });
-    } catch (error) { calls.failed(error); this.drop(item); return void this.save(item, { state: 'failed', why: 'not_ready' }); }
+    } catch (error) { calls.failed(error); this.drop(item); return signal.aborted ? undefined : void this.save(item, { state: 'failed', why: 'not_ready' }); }
     writeFileSync(path.join(home, 'base.json'), JSON.stringify({ project, folder: made.folder, leftOut: made.leftOut, files: [...await snapshot(made.folder)] }));
     if (signal.aborted) return this.drop(item);
     const result = await desk.net.lockedTurn({ agentId: item.agentId, ai: this.outside.settings().answers[item.agentId] || '', talk: { from: connection.name }, text: item.text, folder: made.folder, task: true, limit: { ...TASK_LIMITS, usd: Math.min(TASK_LIMITS.usd, left) }, signal });
@@ -117,11 +128,13 @@ export class Tasks {
     const said = end === 'done' || end === 'asks' ? clean(text, { max: TEXT.answer, cut: true }).text.trim() : '';
     const answer = end === 'done' ? said : '', asks = end === 'asks' ? said : '';
     const changes = await this.changes(item);
+    // Off or Stop may have come while the copy was read.
+    if (this.item(item.cn, item.number)?.state !== 'working') return this.drop(item);
     if (!changes.files.length && !answer && !asks) { this.drop(item); return void this.save(item, { state: 'failed' }); }
     const need = [...(changes.files.length || asks ? ['take'] : []), ...(answer ? ['send'] : [])];
     item = this.save(item, { state: 'waiting_yes', lookAt: this.outside.now(), look: { need, got: {}, asks, limit: end === 'limit', sum: changes.sum }, ...(answer ? { held: answer } : {}) });
     if (need.includes('take')) await this.askTakeIn(item, changes);
-    if (need.includes('send')) await this.askSend(item);
+    if (need.includes('send') && this.item(item.cn, item.number)?.state === 'waiting_yes') await this.askSend(item);
   }
 
   // ---------- the look ----------
@@ -185,6 +198,9 @@ export class Tasks {
   // ---------- the two presses at the end ----------
 
   decide(item, what, yes, patch = {}) {
+    // The other press, or Off, may have come while this one was at work.
+    item = this.item(item.cn, item.number);
+    if (item?.state !== 'waiting_yes') return item;
     const next = this.save(item, { ...patch, look: { ...item.look, got: { ...item.look.got, [what]: yes } } }), { need, got } = next.look;
     if (need.some(each => got[each] === undefined)) return next;
     this.drop(next);
@@ -197,6 +213,7 @@ export class Tasks {
     if (item?.state !== 'waiting_yes' || !item.look?.need.includes('take') || item.look.got.take !== undefined) return { why: 'failed' };
     if (choice !== 'yes') return this.throwAway(item);
     const changes = await this.changes(item), { project, folder, base, files } = changes;
+    if (this.item(item.cn, item.number)?.state !== 'waiting_yes') return { why: 'failed' };
     // The copy is not what the person was asked about: something wrote into it since.
     if (changes.sum !== item.look.sum) { this.decide(item, 'take', false); return { why: 'failed' }; }
     const moved = files.filter(file => !asCopied(project, file.name, base.get(file.name))).map(file => file.name);
@@ -211,8 +228,10 @@ export class Tasks {
         // A file with Windows line endings in the project keeps them.
         if (old && !bytes.includes(0) && old.includes('\r\n')) bytes = crlf(bytes);
         mkdirSync(path.dirname(target), { recursive: true });
-        writeFileSync(target, bytes, old ? undefined : { flag: 'wx' });
-        undo.push(() => (old ? writeFileSync(target, old) : rmSync(target)));
+        // A write can break off halfway, on a full disk: what it began is put back too. A file that was already there is not ours to remove.
+        if (old) undo.push(() => writeFileSync(target, old));
+        try { this.write(target, bytes, old ? undefined : { flag: 'wx' }); } catch (error) { if (!old && error.code !== 'EEXIST') undo.push(() => rmSync(target, { force: true })); throw error; }
+        if (!old) undo.push(() => rmSync(target));
       }
     } catch (error) {
       // A file held open by an editor: what was already written goes back.

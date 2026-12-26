@@ -32,6 +32,25 @@ export async function checkOpenRouterKey(key, { fetcher = fetch, timeoutMs = 150
   } catch (error) { return { ok: false, error: `Could not reach OpenRouter: ${error.message}` }; }
 }
 
+const priceLists = new WeakMap();
+// Dollars for a million tokens of one model, as OpenRouter lists it; null when it lists none. The dearest tier counts.
+export async function openrouterPrice(model, { fetcher = fetch, timeoutMs = 10000, now = Date.now } = {}) {
+  let list = priceLists.get(fetcher);
+  if (!list || now() - list.at > 3600_000) {
+    try {
+      // Without the tools filter: the rolling "latest" names are listed only here.
+      const response = await fetcher(`${OPENROUTER_API}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!response.ok) return null;
+      list = { at: now(), prices: new Map((await response.json()).data.map(item => [item.id, item.pricing])) };
+    } catch { return null; }
+    priceLists.set(fetcher, list);
+  }
+  const listed = list.prices.get(model);
+  if (!listed || !(Number(listed.prompt) >= 0) || !(Number(listed.completion) >= 0)) return null;
+  const rate = key => Math.max(...[listed, ...(listed.overrides || [])].map(tier => Number(tier[key]) || 0)) * 1e6;
+  return { in: Math.max(rate('prompt'), rate('input_cache_write')), stored: rate('input_cache_read') || rate('prompt'), out: rate('completion') };
+}
+
 // Claude models first (Claude Code works best with them); a model that does not think gets no effort.
 export const openrouterEfforts = item => !(item.supported_parameters || []).includes('reasoning') ? [] : String(item.id).startsWith('anthropic/') ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high'];
 const isFree = item => Number(item.pricing?.prompt) === 0 && Number(item.pricing?.completion) === 0;

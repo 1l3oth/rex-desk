@@ -85,10 +85,50 @@ test('a reply that cannot be passed on ends that request and nothing else', asyn
   assert.match(await get(gate, '127.0.0.1', port), /^HTTP\/1\.1 502/);
 });
 
+test('a request that cannot be sent on ends that request and nothing else', async t => {
+  const preview = await standIn(t, '127.0.0.1');
+  const gate = await openGate({ local: true, ownPorts: () => [] });
+  t.after(() => gate.close());
+  assert.match(await say(gate, [`GET http://127.0.0.1:${preview.port}/ HTTP/1.1`, 'Host: x', 'Trailer: X-Late', 'Connection: close']), /^HTTP\/1\.1 200/);
+});
+
+test('a browser that goes away while a name is looked up leaves no connection behind', async t => {
+  const taken = [];
+  // Silent, and holding its own end open, as a server may: only the gate can let the line go.
+  const target = net.createServer({ allowHalfOpen: true }, socket => { taken.push(socket); socket.on('error', () => {}); socket.resume(); });
+  const port = await listen(target, '127.0.0.1');
+  t.after(() => { for (const socket of taken) socket.destroy(); target.close(); });
+  const slow = async () => { await new Promise(done => setTimeout(done, 150)); return [{ address: '127.0.0.1', family: 4 }]; };
+  const gate = await openGate({ local: true, ownPorts: () => [], lookup: slow });
+  t.after(() => gate.close());
+  const sockets = () => process.getActiveResourcesInfo().filter(each => each === 'TCPSocketWrap').length;
+  const others = () => sockets() - taken.filter(socket => !socket.destroyed).length;
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  // How many connections this program still holds beyond the ones the stand-in took.
+  const left = async (first, after = 50) => {
+    // What earlier tests opened has to be gone before counting.
+    await wait(500);
+    const before = others();
+    const socket = net.connect(gate.port, '127.0.0.1', () => socket.write(`${first}\r\nHost: x\r\n\r\n`));
+    socket.on('error', () => {});
+    await wait(after);
+    socket.destroy();
+    await wait(500);
+    return others() - before;
+  };
+  assert.equal(await left(`GET http://slow.test:${port}/ HTTP/1.1`), 0, 'a page');
+  assert.equal(await left(`CONNECT slow.test:${port} HTTP/1.1`), 0, 'a tunnel');
+  assert.equal(await left(`CONNECT slow.test:${port} HTTP/1.1`, 400), 0, 'a tunnel that was already open');
+});
+
 test('a public address stays open, and the local network stays shut without a preview', async () => {
   const answering = address => ({ ownPorts: [4317], lookup: async () => [{ address, family: net.isIP(address) }] });
   for (const address of ['93.184.215.14', '2606:2800:220:1:248:1893:25c8:1946']) assert.ok(await judge('example.test', 4317, { ...answering(address), local: false }), address);
-  for (const address of ['10.1.2.3', '172.16.0.9', '192.168.1.1', '169.254.169.254', 'fd00::1', 'fe80::1', 'fe80::1%12', '::ffff:192.168.1.1']) {
+  // Beside the public ones: the edges of the shared range, and a website as an IPv6-only network writes it.
+  for (const address of ['100.63.255.254', '100.128.0.1', '64:ff9b::5db8:d70e']) assert.ok(await judge('example.test', 80, { ...answering(address), local: false }), address);
+  assert.equal(await judge('example.test', 80, { ownPorts: [], local: true, lookup: async () => [] }), null, 'a name that stands for no address');
+  for (const address of ['10.1.2.3', '172.16.0.9', '192.168.1.1', '169.254.169.254', 'fd00::1', 'fe80::1', 'fe80::1%12', '::ffff:192.168.1.1',
+    '100.64.0.1', '100.100.171.88', '198.18.0.1', '192.0.0.8', '224.0.0.251', '255.255.255.255', '64:ff9b::a00:1', '64:ff9b::6464:ab58', '64:ff9b::7f00:1', '64:ff9b:1::1', '2002:a00:1::1', '::10.0.0.1', 'fec0::1', 'ff02::1']) {
     assert.equal(await judge('example.test', 80, { ...answering(address), local: false }), null, address);
     assert.ok(await judge('example.test', 80, { ...answering(address), local: true }), `${address} from a preview`);
   }
