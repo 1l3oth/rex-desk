@@ -5,34 +5,9 @@ import { chromium } from 'playwright';
 import { accountApp, browser as client, fakeTurso } from './fake-cloud.js';
 import { API, APP_CODE, BACKUP, fakeDoor, fakeLock, MAIL_CODE } from './fake-door.js';
 import { temporary } from './helpers.js';
+import { audit, byTab } from './signin-audit.js';
 
 const OWN = 'correct horse battery', LINA = 'lina@example.com', TOM = 'tom@example.com';
-
-// What must be true of every screen, whatever it looks like. Read in the page, so it only uses what a page has.
-const audit = lang => {
-  const out = [], all = selector => [...document.querySelectorAll(selector)].filter(node => node.type !== 'hidden' && !node.closest('.win-bar')), name = node => (node.getAttribute('aria-label') || node.labels?.[0]?.textContent || node.textContent || '').trim();
-  if (document.documentElement.lang !== lang) out.push('language not named');
-  if (all('h1').length !== 1 || all('main').length !== 1) out.push('needs one title and one main part');
-  for (const node of all('button,input,select,a')) if (!name(node)) out.push(`no name: ${node.outerHTML.slice(0, 80)}`);
-  for (const node of all('button')) if (node.getBoundingClientRect().height < 43.5) out.push(`small to press: ${name(node)}`);
-  for (const node of all('#signin svg, #signin img')) if (!node.closest('[aria-hidden=true]') && node.getAttribute('alt') !== '') out.push('a drawing that is read out');
-  for (const node of all('[aria-invalid=true]')) if (document.getElementById(node.getAttribute('aria-describedby') || '-')?.getAttribute('role') !== 'alert') out.push('a mistake nobody hears');
-  for (const node of all('#signin h1, #signin p, #signin b, #signin small, #signin label, #signin button')) if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline') out.push(`cut off: ${node.textContent} (${node.scrollWidth} in ${node.clientWidth})`);
-  if (getComputedStyle(document.documentElement).colorScheme !== 'dark' || document.querySelector('meta[name=theme-color]').content !== '#111622') out.push('not one dark look');
-  const field = document.querySelector('#signin input:not([type=hidden],[type=checkbox])'); if (field && !document.activeElement?.closest('form, .signin-code')) out.push('the field has no focus');
-  if (document.activeElement?.matches('h1') && getComputedStyle(document.activeElement).outlineStyle !== 'none') out.push('a box around the title');
-  if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the window');
-  const plate = document.querySelector('.door-plate'), door = plate.getBoundingClientRect(); if (plate.dataset.look === 'above' && door.top + 375 * (door.width / 1240) > document.querySelector('#signin h1').getBoundingClientRect().top + 1) out.push('the door stands behind the title');
-  if (document.documentElement.scrollHeight > Math.max(innerHeight, scrollY + document.querySelector('#signin .signin-lang').getBoundingClientRect().bottom) + 1) out.push('empty space under the page');
-  return out;
-};
-
-// Every button and field by Tab alone, each with a ring that shows where you are.
-const byTab = async page => {
-  const all = '#signin :is(button:not(:disabled),input:not([type=hidden]),select)', count = await page.locator(all).count(), seen = new Set(), out = []; await page.evaluate(() => document.activeElement?.blur());
-  for (let i = 0; i < count + 2; i++) { await page.keyboard.press('Tab'); const [at, ring] = await page.evaluate(all => { const node = document.activeElement, look = getComputedStyle(node); return [[...document.querySelectorAll(all)].indexOf(node), look.outlineStyle !== 'none' || node.name === 'code']; }, all); if (at >= 0) seen.add(at); if (at >= 0 && !ring) out.push(`no ring on ${at}`); }
-  return seen.size < count ? [...out, `Tab reaches ${seen.size} of ${count}`] : out;
-};
 
 async function bench(t, options = {}) {
   const door = fakeDoor(), app = await accountApp(temporary('signin-page'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: door.fetcher, accountApi: API, requireAccount: true, dpapi: fakeLock(), ...options }), chrome = await chromium.launch();
@@ -165,12 +140,12 @@ test('a checkout without accounts: a new desk with an email and a password, and 
 
 // Every screen from made-up answers, so the words of each language are checked for room, names and focus without walking there.
 const desks = [{ id: 'd1', email: LINA, name: 'Lina', way: 'google', claimed: true }, { id: 'd2', email: TOM, claimed: true }], soon = new Date(Date.now() + 3600000).toISOString(), step = { state: 'step', user: { name: 'Lina', email: LINA }, ways: { passkey: true, code: true, backup: true, computer: true }, canTrust: true };
-const whole = workspace => ({ auth: { workspaces: workspace === 'claim' ? [{ id: 'old', email: '', claimed: false }] : [], account: { email: LINA, name: 'Lina', image: '', workspace } } }), inStep = (more, press = []) => ({ auth: { half: true }, state: { ...step, ...more }, press });
+const whole = (workspace, more) => ({ auth: { workspaces: workspace === 'claim' ? [{ id: 'old', email: '', claimed: false }] : [], account: { email: LINA, name: 'Lina', image: '', workspace, ...more } } }), inStep = (more, press = []) => ({ auth: { half: true }, state: { ...step, ...more }, press });
 const ALL = {
   first: {}, who: { auth: { workspaces: desks }, press: ['not-you'] }, back: { auth: { workspaces: desks } }, forgot: { auth: { workspaces: desks }, press: ['forgot'] }, again: { auth: { workspaces: desks }, press: ['forgot', 'empty'] },
   code: inStep(), key: inStep({ ways: { passkey: true, backup: true } }), backup: inStep({}, ['lost', 'backup']), lost: inStep({}, ['lost']), all: inStep({ notMine: true }, ['lost']), sent: inStep({ notMine: true }, ['lost', 'not-mine']), many: inStep({ retryAfter: 840 }), wait3: inStep({ wait: { since: new Date().toISOString(), until: soon } }),
   ask: inStep({ ask: { number: '418 205', until: soon, answer: 'waiting' } }, ['lost', 'ask']), denied: inStep({ ask: { number: '418 205', until: soon, answer: 'no' } }, ['lost', 'ask']),
-  new: whole('new'), claim: whole('claim'), cloud: whole('backup'), here: whole('here'),
+  new: whole('new', { copy: true }), claim: whole('claim'), cloud: whole('backup'), here: whole('here'),
 };
 test('every screen in English, Khmer and Korean on a narrow window: nothing cut off, every button has a name, the field has the focus', async t => {
   const { app } = await bench(t), chrome = await chromium.launch(); t.after(() => chrome.close()); const wrong = [], titles = new Set();

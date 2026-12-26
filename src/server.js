@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync, existsSync, openSync, closeSync, fstatSync, createReadStream, createWriteStream, rmSync, statSync } from 'node:fs';
 import { openText, Store } from './store.js';
 import { Accounts, cleanEmail } from './accounts.js';
-import { bringLater, findCloudWorkspace } from './turso.js';
+import { arriveLocked, bringLater, findCloudWorkspace } from './turso.js';
 import { Updates } from './updates.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Desk } from './coordinator.js';
@@ -40,6 +40,7 @@ import { NEURAL_VOICES } from './voice-out.js';
 import { Speaker } from './tts.js';
 import { readyLines } from '../public/voice-phrases.js';
 import { setupPrompt } from './setup-prompt.js';
+import { fromRequest, saidBy } from './outside.js';
 import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
 import { PhoneRelay, phoneOffPage } from './phone-relay.js';
 import { PhoneList } from './phone-list.js';
@@ -127,9 +128,10 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
-import { AccountDoor, DOOR_CALLS, refusal } from './account-door.js';
+import { DoorCalls, accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { AccountDoor, DOOR_CALLS, refusal, strange } from './account-door.js';
 import { READING, saidNo, Signing, SIGNING_CALLS } from './signing.js';
+import { DOOR_PROOF, JOIN_CALLS, JoinCalls } from './join-calls.js';
 import { LOCK_CALLS, LockCalls } from './lock-calls.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
@@ -242,8 +244,8 @@ export function serveFile(request, response, file, { sandbox = false, download =
 // The installed app (REX_DESK_VERSION) uses 4317; a checkout is development on 4318; PORT overrides. A self-updated checkout with no port stays on 4317.
 const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
-// A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
 const HERE_ONLY = { error: 'Do this on your computer.', code: 'here_only' };
+// A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
 const WAITING = Symbol('waiting');
 const SIGN_IN_POLL_MS = Number(process.env.REX_SIGNIN_POLL_MS) || 20000;
 const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Promise(resolve => { const timer = setTimeout(() => resolve(WAITING), ms); timer.unref?.(); })]);
@@ -312,6 +314,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const flagToken = () => accountOf()?.token || '';
   const signing = new Signing({ accountOf, ...accountOptions, onWaiting: () => notify(), offered: () => featureFlags.values().second_step === true });
   const lockCalls = new LockCalls({ sessionOf: () => session, accounts, signOut: id => signing.run('signOut', { id }), look: () => signing.run('look', {}) });
+  const joins = new JoinCalls({ foundOf: () => (accountFound?.workspace === 'locked' ? accountFound : null), sessionOf: () => session, options: accountOptions, ...(cloudClientFactory ? { clientFactory: cloudClientFactory } : {}), onAsk: () => notify() });
+  // Who may start with an empty desk from the door: a new computer, or one whose desk never arrived. Not a computer that has its desk.
+  const starter = () => (accountFound?.workspace === 'locked' ? accountFound.session : session?.store.cloud?.waiting?.is === 'key' ? session.store.cloud.account.saved : null);
+  const doorSigning = new Signing({ accountOf: starter, ...accountOptions });
+  lockCalls.join = { asks: () => joins.asks(), answer: input => joins.answer(input), knock: () => joins.knock() };
   // "Is it you?" is answered at the computer only, so a phone is sent there and never shown the question.
   const accountNo = (response, error) => { const { status, body: told } = saidNo(error); return response.rexRemote && told.code === 'confirm_needed' ? json(response, 403, HERE_ONLY) : json(response, status, told); };
   const featureFlags = new FeatureFlags({ file: path.join(dataRoot, 'feature-flags.json'), tokenOf: flagToken, ...(flagsEveryMs ? { everyMs: flagsEveryMs, checkMs: Math.min(15000, flagsEveryMs) } : {}),
@@ -376,7 +383,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     }
     store.on('change', notify);
     if (store.cloud) { store.cloud.onAccount = me => void signing.heard(me.signing); store.cloud.offersLock = () => featureFlags.values().copy_lock === true; }
+    desk.onSigning = () => void signing.lookNow();
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
+    if (store.cloud) joins.attach(store.cloud);
     session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
     if (accounts) {
       accounts.touch(entry.id); accounts.know(entry.id, { name: store.cloud.account?.saved?.user?.name });
@@ -389,7 +398,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         else opened.cloud = { pulled: false, reason: 'No cloud backup.' };
         if (session === opened) notify();
       };
-      if (store.fresh) { if (bootStage) bootStage = 'Bringing your desk back from your cloud backup'; await sync(); }
+      // One that is still on its way says so on the sign-in page, however long it takes.
+      if (store.fresh && !store.cloud.waiting) { if (bootStage) bootStage = 'Bringing your desk back from your cloud backup'; await sync(); }
       else { opened.cloud = { pulled: false, syncing: true }; void sync().catch(error => { opened.cloud = { pulled: false, reason: error.message }; }); }
     } else void store.cloud.open();
     surveyCheck(); return session;
@@ -443,7 +453,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   async function closeSession({ forget = false } = {}) {
     if (!session) return;
-    const { desk, store, id } = session; session = null; void signing.confirmStop();
+    const { desk, store, id } = session; session = null; joins.detach(); void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
     desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
@@ -476,20 +486,25 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   async function workspaceFor(email, database) {
     if (!accounts || !email) return 'new';
     if (accounts.byEmail(email.toLowerCase())) return 'here';
+    // What the account says counts, also when the copy looks open: somebody may have put an old one there.
+    if (database?.locked) return 'locked';
     if (database) { try { await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: email }, cloudClientFactory); return 'backup'; } catch {} }
     return accounts.workspaces.some(item => !item.email) ? 'claim' : 'new';
   }
   // Signing in must not make a cloud database by itself: ask only when the account already has one.
   async function foundAccount(signedIn) {
-    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; return null; }) : null;
+    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status >= 500) throw strange(); return null; }) : null;
+    if (me && !me.user) throw strange();
     const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
     return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
   }
-  const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace });
+  const accountView = ({ session: { user }, workspace, database } = accountFound) => ({ email: user?.email || '', name: user?.name || '', image: user?.image || '', workspace, copy: Boolean(database) });
   // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
+  let joiningFor = null;
   const joinAccount = () => {
     const opened = session, store = opened?.store, signedIn = opened?.account || store?.cloud?.account?.saved;
-    if (!requireAccount || !store || store.cloud.enabled || !signedIn?.token) return;
+    if (!requireAccount || !store || store.cloud.enabled || !signedIn?.token || joiningFor === opened) return;
+    joiningFor = opened;
     // Written only while the same desk is still open: a sign-out or a closed workspace ends it quietly.
     const note = value => { try { if (session === opened) store.put('meta', 'account-join', value); } catch { /* the desk closed meanwhile */ } };
     void (async () => {
@@ -498,14 +513,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (session !== opened) return;
         const found = await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: signedIn.user?.email || opened.email || '' }, cloudClientFactory).catch(() => null);
         if (session !== opened) return;
-        if (found && found.id !== store.cloud.workspace) { note({ state: 'other-desk', at: new Date().toISOString() }); return; }
+        if ((found || database.locked) && found?.id !== store.cloud.workspace) { note({ state: 'other-desk', at: new Date().toISOString() }); return; }
         if (store.cloud.enabled) return;
         store.cloud.account.save({ token: signedIn.token, expiresAt: signedIn.expiresAt, user: signedIn.user }, database);
         await store.cloud.connect({ url: database.url, authToken: database.authToken });
         note({ state: 'joined', at: new Date().toISOString() });
       } catch (error) { note(error.code === 'needs_plan' ? { state: 'no-plan', at: new Date().toISOString() } : { state: 'failed', error: String(error.message || error).slice(0, 300), at: new Date().toISOString() }); }
+      finally { if (joiningFor === opened) joiningFor = null; }
     })();
   };
+  lockCalls.reconnect = joinAccount;
   const survey = createSurvey({ store: () => session?.store, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', base: accountOptions.base || ACCOUNT_API, fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) });
   const sendSurvey = survey.send;
   let surveyStamp = 0;
@@ -540,18 +557,20 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (!me?.space?.paid || session !== opened || store.cloud.enabled) return false;
     store.event('', 'billing-paid', { plan: me.plan, granted: true }); joinAccount(); void featureFlags.refresh(); notify(); return true;
   })().finally(() => { planChecking = null; });
+  // After "Start with an empty desk" in front of a locked copy the new one gets its lock before anything else.
+  const lockFirst = () => Boolean(session?.store.get('meta', 'lock-first')) && !session.store.cloud?.lock && !['no-plan', 'other-desk'].includes(session.store.get('meta', 'account-join')?.state) && featureFlags.values().copy_lock !== false;
   // A desk that is still on its way from the cloud is not open yet, whoever is signed in.
-  const waiting = () => session?.store.cloud?.waiting || null;
+  const waiting = () => session?.store.cloud?.waiting || null, whose = () => { const { name = '', email = session.email } = accounts?.find(session.id) || {}; return { name, email }; };
   async function handleAuth(request, response, url, peerSignedIn = false) {
     if (url.pathname === '/api/auth' && request.method === 'GET') {
       if (session && accounts && session.staySignedIn && !signedIn(request) && (holdsWindowKey(request) || peerSignedIn)) {
         response.setHeader('Set-Cookie', sessionCookie(session.cookie));
-        if (waiting()) return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: null, waiting: waiting() });
+        if (waiting()) return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: null, waiting: waiting(), who: whose() });
         return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: { id: session.id, email: session.email, role: role(), staySignedIn: true, cloud: session.cloud } });
       }
       const waits = signedIn(request) ? waiting() : null;
-      return json(response, 200, { mode: accounts ? 'accounts' : 'single', workspaces: accounts?.summary() || [], ...(waits ? { waiting: waits } : {}), current: signedIn(request) && !waits ? { id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud } : null, occupied: Boolean(session && !signedIn(request)) && session?.email,
-        requireAccount: Boolean(accounts && requireAccount), account: accountFound ? accountView() : null, half: Boolean(accountDoor?.half) });
+      return json(response, 200, { mode: accounts ? 'accounts' : 'single', workspaces: accounts?.summary() || [], ...(waits ? { waiting: waits, who: whose() } : {}), current: signedIn(request) && !waits ? { id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud } : null, occupied: Boolean(session && !signedIn(request)) && session?.email,
+        ...(signedIn(request) && !peerSignedIn && joins.knocked ? { join: true } : {}), requireAccount: Boolean(accounts && requireAccount), account: accountFound ? accountView() : null, half: Boolean(accountDoor?.half) });
     }
     if (!accounts) return json(response, 400, { error: 'This Rex Desk opens a single data folder without accounts.' });
     if (request.method !== 'POST') return json(response, 405, { error: 'Use POST.' });
@@ -563,13 +582,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (input.staySignedIn && !session.staySignedIn) session.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
       } else { await closeSession(); await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
     };
-    const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); const waits = waiting(); return json(response, 200, waits ? { current: null, waiting: waits } : { current: describe() }); };
+    const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); const waits = waiting(); return json(response, 200, waits ? { current: null, waiting: waits, who: whose() } : { current: describe() }); };
     const slow = async error => { await new Promise(resolve => setTimeout(resolve, 700)); throw error; };
     // Only when the account service cannot be reached does an existing workspace open with its passphrase alone.
     const doorCall = url.pathname.startsWith('/api/auth/door/') ? url.pathname.slice(15) : '';
     if (doorCall) {
       if (!accountDoor || !DOOR_CALLS.has(doorCall)) return json(response, 404, { error: 'Unknown sign-in action.' });
-      if (doorCall === 'leave' || doorCall === 'code' || doorCall === 'password') accountFound = null;
+      if (doorCall === 'leave' || doorCall === 'code' || doorCall === 'password') { accountFound = null; if (accountPending?.token) accountPending = null; }
       try {
         const answer = await accountDoor[doorCall](input); if (answer.state !== 'in') return json(response, 200, answer);
         // Two looks at once get the same yes. Someone who left while the account was looked up is not signed in after all.
@@ -578,22 +597,55 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         accountFound = found; return json(response, 200, { ...answer, ...accountView() });
       } catch (error) { const told = refusal(error); return json(response, told.status, told.body); }
     }
+    const joinCall = url.pathname.startsWith('/api/auth/join/') ? url.pathname.slice(15) : '';
+    if (joinCall) {
+      if (response.rexRemote) return json(response, 403, HERE_ONLY);
+      const erases = joinCall === 'empty' || DOOR_PROOF.has(joinCall);
+      if (!requireAccount || !(erases || JOIN_CALLS.has(joinCall) || joinCall === 'open')) return json(response, 404, { error: 'Unknown sign-in action.' });
+      if (accountFound?.workspace !== 'locked' && !signedIn(request)) return json(response, 401, { error: 'Your sign-in ended. Sign in again.', code: 'signed_out' });
+      if (erases) {
+        try {
+          const account = starter(); if (!account?.token) throw Object.assign(new Error('Your sign-in ended. Sign in again.'), { code: 'signed_out', status: 409 });
+          if (joinCall !== 'empty') return json(response, 200, await doorSigning.run(joinCall, input));
+          // A copy that is not locked any more can be opened, so it stays.
+          const calls = new DoorCalls(account.token, accountOptions), there = await calls.place(); if (there.url && !there.locked) return json(response, 200, { step: 'open' });
+          await calls.removeCopy(); joins.drop();
+          // A desk that never arrived opens no more. It is put aside, so the new one takes its place.
+          const aside = !accountFound; if (aside) await closeSession({ forget: true });
+          accountFound = { session: account, database: null, workspace: 'new', lockFirst: true, aside }; return json(response, 200, accountView());
+        } catch (error) { const told = saidNo(error); return json(response, told.status, told.body); }
+      }
+      if (joinCall !== 'open') { try { return json(response, 200, await joins.run(joinCall, input)); } catch (error) { const told = refusal(error); return json(response, told.status, told.body); } }
+    }
     const gated = requireAccount && ['/api/auth/create', '/api/auth/login', '/api/auth/cloud'].includes(url.pathname);
+    // The server said yes to this sign-in and only the look at the account failed: the desk of the same person takes it along.
+    const whole = accountDoor?.whole, typed = String(input.email || '').trim().toLowerCase();
+    if (gated && !accountFound && url.pathname === '/api/auth/login' && whole?.user?.email?.toLowerCase() === typed && accounts.byEmail(typed)) accountFound = { session: whole, database: null, workspace: 'here' };
     if (gated && accountFound) input.email = accountFound.session.user?.email || '';
-    const known = gated && !accountFound && url.pathname === '/api/auth/login' && accounts.byEmail(String(input.email || '').trim().toLowerCase());
+    const known = gated && !accountFound && url.pathname === '/api/auth/login' && accounts.byEmail(typed);
     if (gated && !accountFound && !known) throw new Error('Sign in with Rex Desk first.');
     const refused = error => { if (!error.code) throw error; return json(response, error.status || 400, { error: error.message, code: error.code, ...(error.left === undefined ? {} : { left: error.left }), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) }); };
     // Kept on disk, locked with the workspace, so an update restart does not lose it.
     const linked = () => {
-      if (!requireAccount || !accountFound) return;
+      accountPending?.cancel(); accountPending = null;
+      const cleared = error => console.error(`The finished sign-in could not be cleared: ${error.message}`);
+      if (!requireAccount) return;
+      if (!accountFound) { void accountDoor.aside().catch(cleared); return; }
       const { session: account } = accountFound; session.account = account; accountFound = null;
       accounts.know(session.id, { name: account.user?.name, way: account.way });
       const link = session.store?.cloud?.account, had = link?.saved;
       if (link && account.token && (!had || had.user?.id === account.user?.id)) { try { link.save(account, { url: had?.url, expiresAt: had?.keyExpiresAt }); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } }
-      void accountDoor.opened().catch(error => console.error(`The finished sign-in could not be cleared: ${error.message}`));
+      void accountDoor.opened().catch(cleared);
       surveyCheck();
     };
-    if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase, { aside: input.aside === true })); linked(); joinAccount(); return respond(); }
+    if (url.pathname === '/api/auth/create') { const { lockFirst = false, aside = false } = accountFound || {}; await activate(accounts.create(input.email, input.passphrase, { aside: aside || input.aside === true })); if (lockFirst) { session.store.put('meta', 'lock-first', { at: new Date().toISOString() }); lockCalls.knows(session.id); } linked(); joinAccount(); return respond(); }
+    if (joinCall) {
+      const { got } = joins; if (!got) return json(response, 409, { error: 'Your sign-in ended. Sign in again.', code: 'signed_out' });
+      const { session: account } = accountFound, { desk: id, deskKey, copyKey, recovery, url: place, authToken, expiresAt, no } = got;
+      await activate(accounts.create(account.user?.email, input.passphrase, { id, key: deskKey, first: directory => arriveLocked(directory, { workspace: id, deskKey, url: place, authToken, copyKey, recovery }) }));
+      const { cloud: copy } = session.store; copy.notePlace({ url: place, authToken, expiresAt, from: place, no, key: copyKey.toString('base64url'), recovery, resend: false }); copy.account.save(account, { url: place, expiresAt });
+      joins.drop(); linked(); return respond();
+    }
     if (url.pathname === '/api/auth/login') {
       let opened; try { opened = await accounts.signIn(input.email, input.passphrase, { claimId: input.claimId }).catch(slow); } catch (error) { return refused(error); }
       // The password alone opens a desk whose own account sign-in still stands: one ended from another device keeps it closed.
@@ -617,19 +669,32 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (url.pathname === '/api/auth/account-finish') {
       if (!accountPending) throw new Error('Start the Rex Desk sign-in first.');
       const pending = accountPending;
-      let done = true;
+      // A page whose request was cut asks again: the sign-in is taken in once, and every ask gets the same answer until a desk opens.
+      pending.found ||= (async () => {
+        const signedIn = { ...await pending.session, way: pending.provider };
+        if (accountPending !== pending) { void accountDoor.signOut(signedIn.token); return null; }
+        pending.token = signedIn.token; if (requireAccount) await accountDoor.take(signedIn); else void accountDoor.name(signedIn.token);
+        let found;
+        try { found = await foundAccount(signedIn); }
+        finally {
+          // Left in the meantime: given back. A desk that opened with it has already taken it out of the door, and keeps it.
+          if (accountPending !== pending) { found = null; if (!requireAccount) void accountDoor.signOut(signedIn.token); else if (accountDoor.whole?.token === signedIn.token) await accountDoor.leave(); }
+        }
+        if (found) accountFound = found; return found;
+      })();
       try {
-        const signedIn = await settled(pending.session);
-        if (signedIn === WAITING) { done = false; return json(response, 200, { waiting: true }); }
-        const found = await foundAccount({ ...signedIn, way: pending.provider });
-        if (accountPending !== pending) { void accountDoor.signOut(signedIn.token); return json(response, 200, { waiting: true }); }
-        void accountDoor.leave(); void accountDoor.name(signedIn.token); accountFound = found;
-        return json(response, 200, requireAccount ? { found: Boolean(found.database), ...accountView() } : { found: true, email: signedIn.user?.email || '' });
+        const found = await settled(pending.found);
+        if (found === WAITING || !found) return json(response, 200, { waiting: true });
+        return json(response, 200, requireAccount ? { found: Boolean(found.database), ...accountView(found) } : { found: true, email: found.session.user?.email || '' });
       }
       catch (error) { if (!error.reason) throw error; return json(response, 503, { error: error.message, reason: error.reason }); }
-      finally { if (done && accountPending === pending) accountPending = null; }
     }
-    if (url.pathname === '/api/auth/account-forget') { accountPending?.cancel(); accountPending = null; accountFound = null; if (!input.keepHalf) await accountDoor.leave(); return json(response, 200, { ok: true }); }
+    if (url.pathname === '/api/auth/account-forget') {
+      // Going back from the browser keeps a half sign-in that was there before, never the one the browser just brought.
+      const brought = accountPending?.token; accountPending?.cancel(); accountPending = null; accountFound = null;
+      if (!input.keepHalf || (brought && accountDoor.whole?.token === brought)) await accountDoor.leave();
+      return json(response, 200, { ok: true });
+    }
     if (url.pathname === '/api/auth/cloud' && input.account) { if (!accountFound?.database) throw new Error('Sign in with Rex Desk first.'); input.url = accountFound.database.url; input.authToken = accountFound.database.authToken; }
     if (url.pathname === '/api/auth/cloud' && !input.account) ownDatabaseOnly();
     if (url.pathname === '/api/auth/cloud' && input.turso) { if (!tursoFound) throw new Error('Sign in with Turso first.'); input.url = tursoFound.url; input.authToken = tursoFound.authToken; }
@@ -638,7 +703,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       let opened;
       try {
         if (accounts.workspaces.some(item => item.id === found.id)) opened = await accounts.signIn(found.name, input.passphrase);
-        else { opened = accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed }); bringLater(accounts.directory(opened.entry)); }
+        else opened = accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed, first: bringLater });
       }
       catch (error) { return await slow(error).catch(refused); }
       await activate(opened);
@@ -855,7 +920,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting() }), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -1431,17 +1496,17 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (request.method === 'POST' && ['say', 'resume'].includes(action)) {
           const agentId = store.get('run', runId)?.specialistId || store.get('chatcopy', runId)?.run?.specialistId || store.list('specialist').find(agent => agent.runId === runId)?.id;
           const agent = agentId ? store.get('specialist', agentId) : null;
-          if (agent && (desk.peers.followsHere(agent) || desk.projectRules.movingHere(agent.id))) return json(response, 200, desk.projectRules.sendHere(runId, agent, action, await body(request)));
+          if (agent && (desk.peers.followsHere(agent) || desk.projectRules.movingHere(agent.id))) return json(response, 200, desk.projectRules.sendHere(runId, agent, action, fromRequest(request, await body(request))));
         }
         const runOwner = !store.get('run', runId) && desk.peers.runOwner(runId);
-        if (runOwner) return json(response, 200, await desk.peers.forward(runOwner, request.method, `${url.pathname}${url.search}`, request.method === 'POST' ? await body(request) : undefined));
+        if (runOwner) return json(response, 200, await desk.peers.forward(runOwner, request.method, `${url.pathname}${url.search}`, request.method === 'POST' ? fromRequest(request, await body(request)) : undefined));
         const copy = desk.peers.chatCopy(runId);
         if (copy) {
           // An agent's chat is in full on every computer (rex_chat); the copy's own short list is only for older versions.
           const shared = action === 'messages' && store.syncedChat(runId) ? chatRows(store, runId, url) : [];
           if (request.method === 'GET' && action === 'links') return json(response, 200, await copiedLinks(store, copy));
           if (request.method === 'GET') return json(response, 200, action === 'messages' ? (shared.some(row => row.kind !== 'page') || url.searchParams.has('before') || url.searchParams.has('to') ? shared : copy.events || []) : { ...copy.run, remote: copy.node, cloudCopy: true });
-          if (request.method === 'POST') return json(response, 200, await desk.peers.chatAction(copy, action, await body(request)));
+          if (request.method === 'POST') return json(response, 200, await desk.peers.chatAction(copy, action, fromRequest(request, await body(request))));
         }
         if (request.method === 'GET') {
           if (action === 'messages') return json(response, 200, chatRows(store, runId, url));
@@ -1449,7 +1514,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           return json(response, 200, desk.run(runId));
         }
         if (request.method === 'POST') {
-          const input = await body(request);
+          const input = fromRequest(request, await body(request));
           const homeAgent = ['say', 'resume', 'stop', 'app'].includes(action) && store.get('run', runId)?.specialistId ? store.get('specialist', store.get('run', runId).specialistId) : null;
           const follows = action !== 'stop' && desk.peers.followsHere(homeAgent);
           if (follows) await desk.projectRules.move(homeAgent.id).catch(() => {});
@@ -1461,7 +1526,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           // /clone typed by the person in an agent's chat is their own command: it runs here, never as text for the agent.
           const typed = String(action === 'say' ? input.text || '' : action === 'resume' ? input.prompt || '' : '').trim();
           if (typed && ['say', 'resume'].includes(action)) desk.babysit?.personTyped(runId);
-          if (/^\/clone(\s|$)/i.test(typed)) { store.event(runId, 'human-message', { text: typed, via: 'rex' }, true); let said; try { said = (await desk.shadow.command(runId, typed)).said; } catch (error) { said = error.message; } store.event(runId, 'message', { message: said }, true); return json(response, 200, { command: true, said }); }
+          if (/^\/clone(\s|$)/i.test(typed)) { store.event(runId, 'human-message', { text: typed, via: 'rex', ...saidBy(input) }, true); let said; try { said = (await desk.shadow.command(runId, typed)).said; } catch (error) { said = error.message; } store.event(runId, 'message', { message: said }, true); return json(response, 200, { command: true, said }); }
           if (action === 'app') return json(response, 200, await desk.continueInApp(runId, input.on !== false));
           if (action === 'voice') {
             if (input.on !== false) { const lines = readyLines(); let next = 0; const work = async () => { while (next < lines.length) { const line = lines[next++]; await speakerOf().speak(line, { lang: 'en' }).catch(() => {}); } }; void work(); void work(); void work(); }
@@ -1569,7 +1634,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         }
         if (request.method === 'POST' && part === 'move') return json(response, 200, await desk.projectRules.move(specialistId));
         if (desk.peers.isRemote(remoteAgent) && request.method === 'POST' && ['say', 'assign'].includes(part)) {
-          const input = await body(request), task = input.taskId && store.get('task', input.taskId);
+          const input = fromRequest(request, await body(request)), task = input.taskId && store.get('task', input.taskId);
           return json(response, 200, await desk.peers.command(remoteAgent, part, task ? { ...input, taskNumber: task.taskNumber || task.externalId } : input));
         }
         if (desk.peers.isRemote(remoteAgent) && request.method === 'POST' && part === 'duplicate') return json(response, 200, await desk.peers.forward(remoteAgent.node, 'POST', url.pathname, await body(request)));
@@ -1578,7 +1643,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (request.method === 'POST' && part === 'loop') return json(response, 200, await desk.runLoop(specialistId));
         if (request.method === 'POST' && part === 'rename') return json(response, 200, desk.specialists.rename(specialistId, (await body(request)).name));
         if (request.method === 'POST' && part === 'duplicate') return json(response, 200, desk.specialists.duplicate(specialistId, (await body(request)).name));
-        if (request.method === 'POST' && part === 'say') { const input = await body(request); return json(response, 200, await desk.specialistTurn(specialistId, { prompt: String(input.text || '').slice(0, 4000), greeting: input.greeting === true })); }
+        if (request.method === 'POST' && part === 'say') { const input = fromRequest(request, await body(request)), greeting = input.greeting === true; return json(response, 200, await desk.specialistTurn(specialistId, { prompt: String(input.text || '').slice(0, 4000), greeting, person: input.person && !greeting, outside: input.outside === true })); }
         if (request.method === 'DELETE' && !part) return json(response, 200, desk.specialists.remove(specialistId));
       }
       // Only files under Rex Desk's uploads folder.
@@ -1653,7 +1718,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/telegram/inbox/read' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.telegram?.markInboxRead(String(input.id || ''), input.read !== false) || { ok: false }); }
       const taskNameMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/name$/);
       if (taskNameMatch && request.method === 'POST') return json(response, 200, { name: await desk.englishName(taskNameMatch[1]) });
-      if (url.pathname === '/api/main' && request.method === 'POST') return json(response, 200, await desk.startMain(await body(request)));
+      if (url.pathname === '/api/main' && request.method === 'POST') return json(response, 200, await desk.startMain(fromRequest(request, await body(request))));
       if (url.pathname === '/api/memory' && request.method === 'GET') return json(response, 200, { directory: desk.memory.directory, projects: desk.memory.list(), scannedAt: desk.memory.state().scannedAt || null });
       if (url.pathname === '/api/memory/vault-copies' && request.method === 'GET') { await desk.vaultCopies.load(); return json(response, 200, desk.vaultCopies.status()); }
       if (url.pathname === '/api/memory/vault-copies' && request.method === 'POST') { const action = String((await body(request)).action || ''); return json(response, 200, action === 'show' ? desk.vaultCopies.show() : desk.vaultCopies.start(action)); }
@@ -1730,7 +1795,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (roomMatch) {
         const [, roomId, part, extra] = roomMatch;
         if (part === 'messages' && request.method === 'GET') return json(response, 200, desk.rooms.messages(roomId, { after: Number(url.searchParams.get('after')) || 0, before: Number(url.searchParams.get('before')) || 0, limit: historyLimit(url, 200) }));
-        if (part === 'messages' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.rooms.post(roomId, { text: input.text, to: input.to, replyTo: input.replyTo || '' })); }
+        if (part === 'messages' && request.method === 'POST') { const input = fromRequest(request, await body(request)); return json(response, 200, await desk.rooms.post(roomId, { text: input.text, to: input.to, replyTo: input.replyTo || '', person: input.person })); }
         if (part === 'messages' && extra && request.method === 'DELETE') return json(response, 200, desk.rooms.deleteMessage(roomId, extra));
         if (part === 'members' && request.method === 'POST') return json(response, 200, desk.rooms.addMember(roomId, (await body(request)).agentId));
         if (part === 'members' && request.method === 'DELETE') return json(response, 200, desk.rooms.removeMember(roomId, extra));
@@ -1895,7 +1960,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const updateTimer = updates.state.supported ? setInterval(() => void checkForUpdate(), 10 * 60000) : null;
   const firstCheck = updates.state.supported ? setTimeout(() => void checkForUpdate(), 30000) : null;
   updateTimer?.unref(); firstCheck?.unref();
-  const handle = { server, address, accounts, lockCalls, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
+  const handle = { server, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
     awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); await closeSession(); for (const client of clients) client.end();
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); unlinkSync(lockPath);
   } };

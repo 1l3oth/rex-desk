@@ -19,7 +19,7 @@ async function atHome() {
     assert.equal((await client('/api/database/connect', { method: 'POST', data })).body.state, 'connected'); return { at, source: store2(home.store) };
   } finally { await home.close(); }
 }
-const wait = (body, why) => assert.deepEqual([body.current, body.waiting], [null, { line: SHUT, why }]);
+const wait = (body, why) => assert.deepEqual([body.current, body.waiting], [null, { line: SHUT, why, is: { [LOCKING]: 'locking', [KEYLESS]: 'key', [OFFLINE]: 'offline' }[why] }]);
 // Nothing of the desk can be reached, whichever way somebody comes.
 async function shut(app, client, why) {
   wait((await client('/api/auth')).body, why); const before = app.store.list('task').length;

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../lib/i18n';
+import { inFours, KEY_SIGNS } from '../../lib/lock';
 import { useRoom } from './room';
 
 // What the sign-in screens are made of: buttons, links, fields, the six boxes of a code, and rows to choose from.
@@ -8,6 +9,7 @@ const LINES = {
   mail: 'M5 5.500h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7.500l8 5.500 8-5.500',
   list: 'M5 6h14M5 12h14M5 18h9',
   computer: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4',
+  warn: 'M12 4 2.500 20h19zM12 10v4M12 17v.01',
   clock: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM12 7.500V12l3 2',
   globe: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM3.500 12h17M12 3.500c2.600 2.500 3.800 5.300 3.800 8.500s-1.200 6-3.800 8.500c-2.600-2.500-3.800-5.300-3.800-8.500s1.200-6 3.800-8.500z',
 };
@@ -18,8 +20,10 @@ export const brandOf = (way = '') => way === 'google' || way === 'github' ? BRAN
 
 export const Act = ({ children }: { children: ReactNode }) => <div className="signin-act">{children}</div>;
 export const Links = ({ children }: { children: ReactNode }) => <div className="signin-links">{children}</div>;
+export const Warn = ({ children }: { children: ReactNode }) => <p className="signin-warn"><Line name="warn" size={20} /><span>{children}</span></p>;
 export const Small = ({ children }: { children: ReactNode }) => <p className="signin-small">{children}</p>;
-export const Link = ({ id, onClick, children, disabled }: { id: string; onClick: () => void; children: ReactNode; disabled?: boolean }) => <button type="button" className="signin-link" data-do={id} onClick={onClick} disabled={disabled}>{children}</button>;
+// bad: what it does cannot be taken back.
+export const Link = ({ id, onClick, children, disabled, bad = false }: { id: string; onClick: () => void; children: ReactNode; disabled?: boolean; bad?: boolean }) => <button type="button" className={`signin-link${bad ? ' bad' : ''}`} data-do={id} onClick={onClick} disabled={disabled}>{children}</button>;
 // With onClick it acts by itself, without it sends the form it stands in.
 export const Button = ({ id, onClick, children, main = true, mark, disabled, provider }: { id?: string; onClick?: () => void; children: ReactNode; main?: boolean; mark?: ReactNode; disabled?: boolean; provider?: string }) =>
   <button type={onClick ? 'button' : 'submit'} className={`btn signin-btn${main ? ' primary' : ''}`} data-do={id} data-provider={provider} onClick={onClick} disabled={disabled}>{mark}{children}</button>;
@@ -34,6 +38,22 @@ export function Field({ label, name, type = 'text', value, complete, bad = '', f
     </div>
   );
 }
+// The recovery key, in fours on two lines as it stands on the paper. Enter sends it.
+const SHAPE = inFours('X'.repeat(KEY_SIGNS));
+export function KeyField({ bad = '', busy }: { bad?: string; busy: boolean }) {
+  const [typed, setTyped] = useState(''), id = useId(), field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (bad) field.current?.focus(); }, [bad]);
+  return (
+    <div className={`signin-field${bad ? ' bad' : ''}`}>
+      <label htmlFor={id}>{t('Recovery key')}</label>
+      <textarea ref={field} id={id} name="key" rows={2} placeholder={SHAPE} value={typed} readOnly={busy} required autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={bad ? true : undefined} aria-describedby={bad ? `${id}-bad` : undefined}
+        onChange={event => { const { value, selectionStart } = event.target; setTyped(selectionStart === value.length ? inFours(value) : value); }}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+      {bad ? <em id={`${id}-bad`} role="alert">{bad}</em> : null}
+    </div>
+  );
+}
+export const Live = ({ children }: { children: ReactNode }) => <div className="signin-live" role="status"><i aria-hidden="true" />{children}</div>;
 export const NewPassword = ({ focus }: { focus: boolean }) => <><Field label={t('Password')} name="passphrase" type="password" complete="new-password" minLength={8} focus={focus} /><Field label={t('Type it again')} name="repeat" type="password" complete="new-password" minLength={8} /></>;
 export const Bad = ({ text }: { text: string }) => text ? <p className="signin-bad" role="alert">{text}</p> : null;
 export const Check = ({ name, children, checked, onChange }: { name: string; children: ReactNode; checked?: boolean; onChange?: (on: boolean) => void }) =>

@@ -19,6 +19,11 @@ export type LockState = { on: boolean; offered: boolean; since: string; from?: s
 /** again: a new copy of a locked one is made. maker: its key was shown on this computer. */
 export type Locking = { is: 'locking' | 'stopped' | 'other' | 'faster' | 'closed'; percent?: number; why?: string; by?: { name?: string } | string | null; long?: boolean; again?: boolean; maker?: boolean };
 
+// The recovery key as it stands on the paper: four signs, a dash, four signs, on two lines.
+export const KEY_SIGNS = 32;
+export const signs = (text: string) => text.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, KEY_SIGNS);
+export const inFours = (text: string) => (signs(text).match(/.{1,4}/g) || []).reduce((out, part, at) => out + (at ? (at === 4 ? '\n' : '-') : '') + part, '');
+
 export const nameOf = (by: Locking['by']) => (typeof by === 'string' ? by : by?.name) || t('Another computer');
 const sameDay = (one: Date, two: Date) => one.toDateString() === two.toDateString();
 /** "December 25, 2026", or "2027년 1월 6일". A day without a time is that day everywhere. */

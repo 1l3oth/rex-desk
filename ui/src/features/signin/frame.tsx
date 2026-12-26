@@ -9,6 +9,9 @@ import { RoomContext, useRoom, type Inside, type Open } from './room';
 import { lightOf } from './steps';
 import { leaveOpen, PICTURES } from './walk-in';
 
+// The name of a button in quotes stays on one line, with the ending Korean puts right behind it.
+const inOne = (text: ReactNode) => typeof text !== 'string' ? text : text.split(/([“«][^”»]{1,16}[”»][가-힣]{0,3})/).map((part, at) => at % 2 ? <span key={at} className="signin-whole">{part}</span> : part);
+
 // The frame of every screen on the way in. With styles/signin.css this is the one place to change it.
 // <Room> stands once around all of them: the dark room with the door, the wall for the words, the language. <Frame> is one screen on that wall and says how its door stands.
 const SHUT: Open = [0, 0];
@@ -48,8 +51,8 @@ export function Frame({ open = SHUT, letter = '', title, text, note, children }:
   useLayoutEffect(() => { screen([angle, light], letter); }, [screen, angle, light, letter]);
   return (
     <div className="signin-now">
-      <h1 tabIndex={-1}>{title}</h1>
-      {text ? <p className="signin-text">{text}</p> : null}
+      <h1 tabIndex={-1}>{inOne(title)}</h1>
+      {text ? <p className="signin-text">{inOne(text)}</p> : null}
       {note ? <p className="signin-note" role="status">{note}</p> : null}
       {children ? <div className="signin-box">{children}</div> : null}
     </div>

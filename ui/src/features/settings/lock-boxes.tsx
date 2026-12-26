@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { lock, lockNo, type Done } from '../../lib/lock';
+import { inFours, KEY_SIGNS, lock, lockNo, signs, type Done } from '../../lib/lock';
 import { showOverlay } from '../../components/overlay';
 import '../../styles/lock.css';
 
@@ -67,8 +67,8 @@ function Four({ typed, onTyped, busy }: { typed: string; onTyped: (text: string)
     </div>
   );
 }
-type Typing = { title: string; more: string; stay: string; yes: string; press: (typed: string) => Promise<Done | null> };
-function LastFour({ title, more, stay, yes, press, done }: Typing & { done: (answer: Done | null) => void }) {
+type Typing = { title: string; more: string; stay: string; yes: string; no?: string; press: (typed: string) => Promise<Done | null> };
+function LastFour({ title, more, stay, yes, no = t('Not now'), press, done }: Typing & { done: (answer: Done | null) => void }) {
   const [typed, setTyped] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
   const go = async () => {
     if (busy || typed.length < 4) return; setBusy(true); setBad('');
@@ -81,7 +81,7 @@ function LastFour({ title, more, stay, yes, press, done }: Typing & { done: (ans
   };
   return (
     <Box title={title} more={more} onClose={() => done(null)} onSubmit={() => void go()}
-      foot={<><button type="button" className="btn" onClick={() => done({ ok: false, why: 'left' })}>{t('Not now')}</button><button type="submit" className="btn primary" disabled={busy || typed.length < 4}>{yes}</button></>}>
+      foot={<><button type="button" className="btn" onClick={() => done({ ok: false, why: 'left' })}>{no}</button><button type="submit" className="btn primary" disabled={busy || typed.length < 4}>{yes}</button></>}>
       <Four typed={typed} onTyped={setTyped} busy={busy} />
       <Said text={bad} />
       <button type="button" className="lk-again" onClick={() => done(null)}>{t('Show the key again')}</button>
@@ -92,14 +92,11 @@ function LastFour({ title, more, stay, yes, press, done }: Typing & { done: (ans
 /** Asks for the last 4 signs of the key and then does it. Null: the key is looked at again, why "left": the person wants none of it now. */
 export const lastFour = (words: Typing) => opened<Done | null>(done => <LastFour {...words} done={done} />);
 
-// Four signs, a dash, four signs, on two lines, as it stands on the paper.
-const LONG = 32, signs = (text: string) => text.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, LONG);
-const inFours = (text: string) => (signs(text).match(/.{1,4}/g) || []).reduce((out, part, at) => out + (at ? (at === 4 ? '\n' : '-') : '') + part, '');
 function MyKey({ done }: { done: (nothing: null) => void }) {
   const [typed, setTyped] = useState(''), [busy, setBusy] = useState(false), [works, setWorks] = useState(false), [bad, setBad] = useState(''), last = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (works) last.current?.focus(); }, [works]);
   const go = async () => {
-    if (works) { done(null); return; } if (busy || signs(typed).length < LONG) return; setBusy(true); setBad('');
+    if (works) { done(null); return; } if (busy || signs(typed).length < KEY_SIGNS) return; setBusy(true); setBad('');
     try {
       const { ok, why } = await lock<Done>('check', { key: typed });
       if (ok) setWorks(true); else setBad(why === 'typed' ? t('This key has a typing mistake. Check it again.') : t('This key does not open your desk. A newer one may have replaced it.'));
@@ -108,7 +105,7 @@ function MyKey({ done }: { done: (nothing: null) => void }) {
   };
   return (
     <Box title={t('Check your key')} more={t('Type the whole key from your paper or file. This only tells you whether it works, nothing changes.')} onClose={() => done(null)} onSubmit={() => void go()}
-      foot={works ? <button ref={last} type="submit" className="btn primary">{t('Done')}</button> : <><button type="button" className="btn" onClick={() => done(null)}>{t('Close')}</button><button type="submit" className="btn primary" disabled={busy || signs(typed).length < LONG}>{t('Check')}</button></>}>
+      foot={works ? <button ref={last} type="submit" className="btn primary">{t('Done')}</button> : <><button type="button" className="btn" onClick={() => done(null)}>{t('Close')}</button><button type="submit" className="btn primary" disabled={busy || signs(typed).length < KEY_SIGNS}>{t('Check')}</button></>}>
       <textarea className={`lk-type${bad ? ' no' : ''}`} rows={2} value={typed} readOnly={busy || works} spellCheck={false} autoComplete="off" autoCapitalize="characters" aria-label={t('Recovery key')} aria-invalid={bad ? true : undefined}
         onChange={event => { const { value, selectionStart } = event.target; setBad(''); setTyped(selectionStart === value.length ? inFours(value) : value); }}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void go(); } }} />

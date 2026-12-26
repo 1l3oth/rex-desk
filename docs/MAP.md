@@ -61,6 +61,8 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Account sign-in.** `ui/src/features/signin/use-signin.ts` calls `src/server.js`, which uses `AccountDoor` in `src/account-door.js` for the code by mail, the account password and the second step (`/api/auth/door/<name>`), and `accountSignIn` and `AccountLink` in `src/rexdesk-account.js` for the ways that need the browser. Local passphrase accounts are in `src/accounts.js`; a new password is `/api/auth/passphrase`. AI sign-ins are in `src/agents.js`.
 
+**A new computer in front of a locked desk.** The account says "locked", so `account.workspace` is `locked` and the sign-in page calls `/api/auth/join/<name>`: `src/join-calls.js` keeps the try, `src/cloud-join.js` does it (the number and the yes, or the recovery key), `join/open` in `src/server.js` makes the desk with the password of this computer, and `src/turso.js` `waiting` says why it is still on its way. `join/empty` deletes the locked copy after "Is it you?"; the new desk then shows only `ui/src/features/settings/lock-first.tsx` until its copy has a lock (`lockFirst` in `/api/state`). An account with a copy and no desk in it gets `copy: true`, and the page for a new desk says one line more.
+
 **Connector sign-in.** The Connectors tab in `ui/src/features/settings/tab-connectors.tsx` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
 
 **Cloud sync.** Every saved record in `src/store.js` goes to the outbox of `TursoSync` in `src/turso.js`; `flush` uploads and `pullShared` downloads. It runs after the local save and never delays it. `src/peers.js` carries chats and commands between computers, and `src/file-backup.js` carries files. What a project that is kept out of the cloud takes along is `agentsOf` in `src/store.js` (whose record is it) and `KEPT_KINDS` in `src/turso.js`; `src/project-rules.js` waits with it until every computer has a version that keeps its own copy.
@@ -140,7 +142,13 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/memory-checkin.js`: the daily "is this right?" card for all agents together: merges, agents' suggestions about the person, teammate and trial lessons, ranked, 3 to 5 at most; Yes confirms, Fix it saves the person's text, No archives the note and keeps the opposite as a lesson; once, it closes the needless questions of earlier versions
 - `src/memory-clash.js`: whether two copies of a note really disagree about the person (only then is it asked), and the joined note once a side is picked
 - `src/project-rules.js`: per-project rules, moving agents between computers
-- `src/a2a.js`: A2A server for outside agents
+- `src/a2a.js`: A2A server for outside agents; each message gets a turn of its own, and its caller reads that turn only
+- `src/outside/text.js`: rules for text from and to another AI: hidden characters, names, the words around it, the check of an answer, and whether a path or search pattern stays inside a folder
+- `src/outside/copy.js`: `cleanCopy`, the files of a project's last commit in a folder of their own, without git, links, ignored or key files, with the list of what was left out
+- `src/outside/talk.js`: `lockedTurn`, one question from another AI answered by an AI that can only read one folder (Claude, OpenRouter or Codex, nothing saved), and `Copies`, the clean project copies kept ready for it
+- `src/outside/no-address.js`: `withoutAddress`, the local step a locked Claude talk reaches its model through, so the signed-in person's email address never leaves this computer
+- `src/outside/read-tools.js`: the only tools Codex has in that talk: read, list and search inside its folder
+- `src/outside.js`: text from others is kept as plain text, and a tracker task is saved as it came; `saidBy` and `fromRequest` save who wrote a message
 - `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (cards, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push
 - `src/report.js`: weekly report
@@ -190,7 +198,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/rexdesk-account.js`: Rex Desk account: sign-in, cloud key, billing
 - `src/feature-flags.js`: features the account server allows, kept for offline
-- `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds the half sign-in
+- `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds a sign-in, half or whole, also one from the browser, until a desk is open
 - `src/signing.js`: the account's own settings for signing in and the question "Is it you?" (`/api/signing/<name>`), for the page in the app window only
 - `src/accounts.js`: desks on this computer and their passwords, wrong tries, a new password, what is kept locked for the sign-in page
 - `src/mcp-signin.js`: OAuth sign-in to MCP servers
@@ -208,6 +216,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/cloud-switch.js`: locks the cloud copy: writes a second, locked one next to it and turns over to that, or takes it back
 - `src/lock-calls.js`: what the lock's page in Settings may ask and press (`/api/lock/<name>`), for the app window only
 - `src/cloud-key.js`: the keys of a locked cloud copy, handing them to another computer, and the recovery key
+- `src/cloud-join.js`: a new computer comes into a desk with a locked cloud copy: with a yes on another computer, or with the recovery key
+- `src/join-calls.js`: the same for the sign-in page (`/api/auth/join/<name>`): a new computer, or one of the desk that lacks the key of the copy; and the question in the window of a computer that is in it
 - `src/cloud-statements.js`: every statement that changes the cloud copy, open and locked
 - `src/upload-queue.js`: changes waiting for the cloud, sent in steps that fit
 - `src/unsaved-notice.js`: says once that changes from the other computers cannot be saved here, and when that works again
@@ -333,7 +343,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/features/settings/tab-connectors.tsx`: Settings, Connectors
 - `public/guides/settings-tour-steps.js`: their text
 - `ui/src/components/chat/setup.tsx`: setup checklist
-- `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code), `calls.ts` (calls), `local.tsx` (a checkout without accounts)
+- `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code, the recovery key), `calls.ts` (calls), `local.tsx` (a checkout without accounts)
 - `ui/src/features/signin/frame.tsx`, `room.ts` and `ui/src/styles/signin.css`: the one place that says how the sign-in page looks. `<Room>` stands once around every screen of the way in, `<Frame>` is one screen and says how far the door stands open
 - `public/door/door.js`, `door.css` and `public/door/v1/`: the 3D door, as pictures. The start page in `rex-desk-api` uses the same files, so change both together; new pictures get a new folder name
 - `ui/src/features/signin/walk-in.ts`: the open door is carried over to the desk's page while the desk loads
@@ -368,6 +378,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages
+- `ui/src/components/ask-box.tsx`: the app's small box with one thing to type in it
 - `ui/src/components/prove.tsx`, `ui/src/components/six.tsx` and `ui/src/styles/prove.css`: the box "Is it you?" before a change to how someone gets in: `proven(call, why)`
 - `ui/src/components/controls.tsx` and `ui/src/styles/controls.css`: buttons, menus (a sheet on a phone), segments, search field and day picker shared by Tasks, Babysit and Agents online
 - `ui/src/components/picker.tsx`: the app's own dropdown

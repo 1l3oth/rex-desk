@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { fromTelegram } from './telegram.js';
+import { fromTelegram, relayed } from './telegram.js';
+import { outsideName, outsideText } from './outside.js';
 import { SKIPPED, assertBotFree, botReader, endBotRead, noteBotAnswer, readBot } from './bot-use.js';
 
 const API = 'https://api.telegram.org';
@@ -264,7 +265,7 @@ export class AgentBots {
       if (String(chat.id) !== String(record.ownerChatId)) return say(chat.id, 'This agent only talks to its owner.');
       if (!text) return this.textOnly(agentId, message, say);
       if (text.startsWith('/')) return say(chat.id, `You are talking with ${agentName}. Write a message and it goes to them.`);
-      return this.route(agentId, chat, text, record.ownerName || 'the person');
+      return this.route(agentId, chat, text, record.ownerName || 'the person', { relayed: relayed(message) });
     }
     if (!['group', 'supergroup'].includes(chat.type)) return;
     if (message.from?.is_bot || String(message.from?.id || '') === String(record.botId)) return;
@@ -272,6 +273,7 @@ export class AgentBots {
     const me = record.botUsername ? `@${record.botUsername}`.toLowerCase() : '';
     const mentionRe = record.botUsername ? new RegExp(`(?<![\\w@])@${record.botUsername.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\b`, 'ig') : null;
     const caption = String(message.caption || '').trim();
+    const outside = String(message.from?.id ?? '') !== String(record.ownerChatId ?? '') || !record.ownerChatId;
     const addressed = (me && (text || caption).toLowerCase().includes(me)) || String(message.reply_to_message?.from?.id) === String(record.botId);
     const roomsList = this.desk.rooms?.list?.() || [];
     const groupRoom = roomsList.find(item => String(item.telegramSync?.groupId) === String(chat.id) && item.members.includes(item.telegramSync?.agentId));
@@ -299,15 +301,15 @@ export class AgentBots {
         : botMentioned ? [agentId]
         : ['you'];
       const to = targetIds.map(id => id === 'you' ? 'you' : (this.desk.rooms.member(id).handle || this.desk.rooms.member(id).name));
-      const senderLabel = nameOf(message.from) || 'Telegram member';
-      await this.desk.rooms.post(groupRoom.id, { text: postedText, replyTo: replyToId, telegramSender: { agentId, groupId: String(chat.id), messageId: msgId, id: String(message.from?.id || ''), label: senderLabel }, to });
+      const senderLabel = (outside ? outsideName(nameOf(message.from)) : nameOf(message.from)) || 'Telegram member';
+      await this.desk.rooms.post(groupRoom.id, { text: outside || relayed(message) ? outsideText(postedText) : postedText, replyTo: replyToId, telegramSender: { agentId, groupId: String(chat.id), messageId: msgId, id: String(message.from?.id || ''), label: senderLabel }, to });
       this.desk.telegram?.noteInbox(agentId, { values: { chatName: `${groupRoom.name}: ${chat.title || 'Telegram group'}` } }, `agentbot:${agentId}:${chat.id}`, `${senderLabel}: ${postedText}`, { roomId: groupRoom.id });
       return;
     }
     if (!addressed) return;
     if (!text) return this.textOnly(agentId, message, say);
     const stripped = (mentionRe ? text.replace(mentionRe, '').trim() : text) || text;
-    return this.route(agentId, chat, stripped, `${nameOf(message.from) || 'Someone'} in ${chat.title || 'a group'}`, { outside: String(message.from?.id ?? '') !== String(record.ownerChatId ?? '') || !record.ownerChatId });
+    return this.route(agentId, chat, stripped, `${nameOf(message.from) || 'Someone'} in ${outsideName(chat.title) || 'a group'}`, { outside, relayed: relayed(message) });
   }
   textOnly(agentId, message, say, { replyTo = '', text = TEXT_ONLY } = {}) {
     if (!MEDIA.some(kind => message[kind])) return;
@@ -325,7 +327,8 @@ export class AgentBots {
     this.store.put('agentbot', agentId, { ...record, pending: [...(record.pending || []), { id: String(chat.id), title: String(chat.title || '').slice(0, 80) }].slice(-20) });
     this.store.emit?.('change', { kind: 'connector' });
   }
-  async route(agentId, chat, text, who, { outside = false } = {}) {
+  async route(agentId, chat, said, from, { outside = false, relayed: forwarded = false } = {}) {
+    const text = outside || forwarded ? outsideText(said) : said, who = outside ? outsideName(from, 120) : from;
     const bridge = this.desk.telegram, link = linkOf(agentId);
     if (agentId === 'main') this.desk.specialists.ensureMain();
     const tag = bridge.chatTag(link, chat.id), key = randomUUID().replaceAll('-', '').slice(0, 12);
@@ -334,7 +337,7 @@ export class AgentBots {
     const prompt = fromTelegram(text, key, `Telegram, ${String(who).replace(/\s+/g, ' ').slice(0, 40)}. ${how} (${tag})`);
     const replyTo = { agentId, linkId: link, chatId: String(chat.id), at: new Date().toISOString(), keys: [key] };
     this.store.put('tgqueued', key, { id: key, ...replyTo, keys: undefined });
-    try { await this.desk.specialistTurn(agentId, { prompt, telegram: replyTo, ...(outside ? { outside } : {}) }); } catch (error) { this.store.delete('tgqueued', key); throw error; }
+    try { await this.desk.specialistTurn(agentId, { prompt, telegram: replyTo, ...(outside ? { outside } : {}), person: !outside && !forwarded }); } catch (error) { this.store.delete('tgqueued', key); throw error; }
     bridge.noteInbox(agentId, { values: { chatName: `${this.agent(agentId)?.name || 'Agent'} bot: ${who}` } }, tag, text);
   }
   async send(agentId, text, to = 'owner', { runId = '' } = {}) {

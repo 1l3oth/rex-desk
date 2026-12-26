@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { ACCOUNT_API, callAccountApi } from './rexdesk-account.js';
+import { ACCOUNT_API, callAccountApi, unreached } from './rexdesk-account.js';
 
 const NAMES = { INVALID_OTP: 'wrong', OTP_EXPIRED: 'old', TOO_MANY_ATTEMPTS: 'spent', INVALID_EMAIL_OR_PASSWORD: 'wrong', WAIT: 'wait', EMAIL_NOT_VERIFIED: 'unconfirmed' };
 const PLAIN = new Set(['wrong', 'wait', 'signed_out', 'not_now']);
@@ -12,7 +12,7 @@ export function refusal(error) {
 }
 const no = (code, message, status = 400) => Object.assign(new Error(message), { code, status });
 // A page some network put in between answers 200 as well, and it says nothing about the sign-in.
-const strange = () => Object.assign(new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'), { reason: 'STRANGE_ANSWER' });
+export const strange = () => unreached('STRANGE_ANSWER');
 
 // Signing in to the Rex Desk account from the app window. The key of a sign-in stays in here, also once the server says it is whole,
 // until the desk is open or the person leaves. The page never gets it, and whole gives it out only after the server's yes.
@@ -42,11 +42,18 @@ export class AccountDoor {
     const email = String(given || '').trim().toLowerCase(), turn = ++this.turn;
     const { token, user } = await this.call('POST', pathname, { email, ...proof }, { token: '', email, trusted: true });
     if (!token) throw strange();
-    if (turn !== this.turn) { void this.signOut(token); throw no('signed_out', 'This sign-in was left.'); }
-    await this.drop(); this.now = { token, user, way };
+    await this.hold({ token, user, way }, turn);
     await this.name(token);
     return this.state();
   }
+  // Takes the place of an older sign-in, unless the person left in the meantime.
+  async hold(now, turn) {
+    if (turn === this.turn) await this.drop();
+    if (turn !== this.turn) { void this.signOut(now.token); throw no('signed_out', 'This sign-in was left.'); }
+    this.now = now;
+  }
+  // One that came back from the browser is whole already, and is kept like the others.
+  async take(whole) { await this.hold({ ...whole, whole }, ++this.turn); void this.name(whole.token); }
   name(token) { return this.call('POST', '/signin/name', { name: this.deviceName, kind: 'computer' }, { token }).catch(() => {}); }
   async state() {
     const now = await this.held(); if (!now) return { state: 'out' };
@@ -72,8 +79,10 @@ export class AccountDoor {
   async disown() { this.open(); await this.call('POST', '/signin/step/not-you', {}); return { sent: true }; }
   // The desk is open and has the key now: nothing of it stays here.
   async opened() { this.turn++; this.now = null; await this.keep.keepWaiting(null); }
+  // A desk was opened without it: only a 3-day wait stays for later.
+  async aside() { if (!this.keep.waiting) await this.leave(); else { this.turn++; this.now = null; } }
   signOut(token) { return this.call('POST', '/api/auth/sign-out', {}, { token }).catch(() => {}); }
-  async drop() { const token = this.now?.token; this.now = null; await this.keep.keepWaiting(null); if (token) await this.signOut(token); }
-  async leave() { this.turn++; await this.held(); await this.drop(); return { state: 'out' }; }
+  async drop() { await this.held(); const token = this.now?.token; this.now = null; await this.keep.keepWaiting(null); if (token) await this.signOut(token); }
+  async leave() { this.turn++; await this.drop(); return { state: 'out' }; }
 }
 export const DOOR_CALLS = new Set(['ways', 'mail', 'code', 'password', 'state', 'step', 'ask', 'lost', 'stop', 'disown', 'leave']);

@@ -14,3 +14,6 @@
 .prove [aria-disabled=true] { opacity: .62; cursor: default; }
 @media (max-width: 760px) { .dialog.confirm.prove .prove-links .linkish { min-height: 44px; font-size: 15px; } .prove-links { gap: 0; } .dialog.confirm.prove :is(.confirm-more, .prove-bad, .prove-field) { font-size: 15px; } }
 :root:lang(ko) .prove { word-break: keep-all; }
+.prove-line { display: flex; align-items: center; gap: 12px; }
+.dialog.confirm.prove .prove-line input { flex: 1; min-width: 0; }
+.prove-field small { color: var(--muted); font-size: 12px; font-weight: 400; }

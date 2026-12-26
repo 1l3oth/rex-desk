@@ -1,3 +1,4 @@
+import { saidBy } from './outside.js';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -183,7 +184,7 @@ export class ProjectRules {
   sendHere(runId, agent, action, input = {}) {
     const store = this.store, text = String((action === 'say' ? input.text : input.prompt) || '').trim();
     if (!text) throw new Error('Write a message first.');
-    store.event(runId, 'human-message', { text: keepLines(text), via: input.voice ? 'voice' : 'rex', moving: true }, true);
+    store.event(runId, 'human-message', { text: keepLines(text), via: input.voice ? 'voice' : 'rex', moving: true, ...saidBy(input) }, true);
     const shown = store.db.prepare('SELECT uid, kind, visible, value, created_at FROM events WHERE run_id=? ORDER BY sequence DESC LIMIT 1').get(runId);
     const id = randomUUID(), pending = { id, runId, agentId: agent.id, action, input, text, shown: shown ? { ...shown } : null, at: now(), order: Date.now() * 1000 + ((this.sent = ((this.sent || 0) + 1) % 1000)) };
     store.put('movesend', id, pending);
@@ -224,7 +225,7 @@ export class ProjectRules {
   }
   async deliver(runId, agentId, action, input, text, shown, sendId = '') {
     const desk = this.desk, peers = desk.peers, agent = this.store.get('specialist', agentId), run = this.store.get('run', runId);
-    const picked = { model: input.model, effort: input.effort, permissionMode: input.permissionMode, provider: input.provider, voice: input.voice, sendId };
+    const picked = { model: input.model, effort: input.effort, permissionMode: input.permissionMode, provider: input.provider, voice: input.voice, sendId, ...saidBy(input) };
     if (!run || peers.isRemote(agent)) return peers.chatAction({ id: runId, node: agent?.node || peers.chatCopy(runId)?.node, agentId }, action, input, { shown, sendId });
     if (desk.live.has(runId) || WORKING.includes(run.state)) return desk.say(runId, text, { ...picked, echoed: true });
     return desk.resume(runId, { ...picked, prompt: text, silent: true });

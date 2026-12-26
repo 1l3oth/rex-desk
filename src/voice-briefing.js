@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { outsideText, titleForPrompt } from './outside.js';
 
 const DAYS = 3;
 const clip = (text, size) => { const value = String(text ?? '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size - 1)}…` : value; };
@@ -33,7 +34,7 @@ export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), s
   if (chats.length) {
     lines.push('', `## Chats in the last ${DAYS} days (newest first)`);
     for (const run of chats) {
-      const who = agentName(run.roomAgent || run.specialistId) || (run.main || run.role === 'coordinator' ? 'Rex Agent' : run.title || 'An agent');
+      const who = agentName(run.roomAgent || run.specialistId) || (run.main || run.role === 'coordinator' ? 'Rex Agent' : outsideText(run.title || 'An agent'));
       const asked = lastSaid(run.id, 'human-message'), answered = lastSaid(run.id, 'agent-text');
       lines.push(`- ${who}, ${run.state || ''}, ${ago(run.updatedAt)}${run.error ? `, error: ${clip(run.error, 100)}` : ''}`);
       if (asked) lines.push(`  You asked: ${clip(asked.text, 160)}`);
@@ -44,13 +45,13 @@ export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), s
   const waiting = store.list('interaction').filter(item => item?.state === 'pending' && !item.heldBy).slice(0, 10);
   if (waiting.length) {
     lines.push('', `## Waiting for the person (${waiting.length})`);
-    for (const item of waiting) lines.push(`- ${agentName(store.get('run', item.runId)?.specialistId) || 'An agent'} asks: ${clip(item.title || item.request?.message || item.kind, 140)}`);
+    for (const item of waiting) lines.push(`- ${agentName(store.get('run', item.runId)?.specialistId) || 'An agent'} asks: ${outsideText(clip(item.title || item.request?.message || item.kind, 140))}`);
   }
 
   const tasks = store.list('task').filter(recent).sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || ''))).slice(0, 10);
   if (tasks.length) {
     lines.push('', '## Recent tasks');
-    for (const task of tasks) lines.push(`- #${task.taskNumber || task.externalId || ''} ${clip(task.titleEn || task.title, 100)}${task.deskStatus || task.status ? ` [${task.deskStatus || task.status}]` : ''}`);
+    for (const task of tasks) lines.push(`- #${task.taskNumber || task.externalId || ''} ${titleForPrompt(task, clip(task.titleEn || task.title, 100))}${task.deskStatus || task.status ? ` [${task.deskStatus || task.status}]` : ''}`);
   }
   return lines.filter(line => line !== '').join('\n');
 }

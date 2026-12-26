@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { BackoffPoll } from './poll-backoff.js';
 import { riskOf } from './net.js';
+import { latestLocalMain } from './store.js';
+import { outsideName, outsideText } from './outside.js';
 
 export const A2A_VERSION = '0.3.0';
 const settingsKey = 'settings';
@@ -25,7 +27,7 @@ function agents(desk) {
 export function agentCard(desk, baseUrl) {
   return {
     protocolVersion: A2A_VERSION, name: 'Rex Desk', version: desk.version || '0.1.0',
-    description: 'A desk of AI agents on one computer. Send a message to one of them (pick it with metadata.skillId); the person sees it in that agent\'s chat.',
+    description: 'A desk of AI agents on one computer. Send a message to one of them (pick it with metadata.skillId); the person sees it in that agent\'s chat. A job that takes longer is answered "submitted" or "working": read its result with tasks/get.',
     url: `${baseUrl}/a2a`, preferredTransport: 'JSONRPC',
     capabilities: { streaming: false, pushNotifications: false, stateTransitionHistory: false },
     defaultInputModes: ['text/plain'], defaultOutputModes: ['text/plain'],
@@ -38,13 +40,20 @@ export function agentCard(desk, baseUrl) {
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const textOf = message => (message?.parts || []).filter(part => (part.kind || part.type) === 'text').map(part => String(part.text || '')).join('\n').trim();
 
+const running = new Set(['queued', 'starting', 'running', 'verifying']);
+// Messages whose safety check still runs. Only in memory: one that a restart cuts off never reached its agent, so it counts as failed.
+const checking = new Set();
+const endedAs = run => (run?.state === 'failed' ? 'failed' : ['stopped', 'interrupted'].includes(run?.state) ? 'canceled' : 'completed');
+
 export function taskView(desk, task) {
-  const run = task.runId ? desk.store.get('run', task.runId) : null;
-  const said = run ? desk.store.events(run.id, { visible: true, limit: 200 }).filter(event => event.kind === 'agent-text' && String(event.createdAt || '') > task.createdAt).map(event => String(event.text || '').trim()).filter(Boolean) : [];
-  const ended = run && String(run.endedAt || '') > task.createdAt;
-  const waiting = run && desk.store.list('interaction').some(item => item.runId === run.id && item.state === 'pending' && String(item.createdAt || '') > task.createdAt);
-  let state = task.canceled ? 'canceled' : task.rejected ? 'rejected' : task.held ? 'submitted' : !run ? 'failed' : waiting ? 'input-required' : !ended ? (run.state === 'queued' ? 'submitted' : 'working')
-    : ['failed'].includes(run.state) ? 'failed' : ['stopped', 'interrupted'].includes(run.state) ? 'canceled' : 'completed';
+  const turn = task.turn, run = desk.store.get('run', turn?.runId || task.runId || '');
+  // The answer is what was said in this message's own turn.
+  const said = turn ? desk.store.events(turn.runId, { visible: true, after: turn.after, limit: 100000 }).filter(event => event.kind === 'agent-text' && (turn.until === undefined || event.sequence <= turn.until)).map(event => String(event.text || '').trim()).filter(Boolean) : [];
+  const open = turn && turn.until === undefined && run && (desk.live.has(run.id) || running.has(run.state));
+  const asking = open && desk.store.list('interaction').some(item => item.runId === run.id && item.state === 'pending' && String(item.createdAt || '') > task.createdAt);
+  let state = task.canceled ? 'canceled' : task.rejected ? 'rejected' : task.held || task.waiting || checking.has(task.id) ? 'submitted'
+    : turn ? (asking ? 'input-required' : open ? 'working' : turn.until === undefined ? endedAs(run) : turn.state)
+    : run && !task.failed && (desk.live.has(run.id) || desk.starting?.has(run.id) || running.has(run.state)) ? 'submitted' : 'failed';
   const answer = said.join('\n\n');
   return {
     kind: 'task', id: task.id, contextId: task.contextId,
@@ -52,6 +61,35 @@ export function taskView(desk, task) {
     ...(state === 'completed' && answer ? { artifacts: [{ artifactId: `${task.id}-answer`, name: 'answer', parts: [{ kind: 'text', text: answer.slice(0, 20000) }] }] } : {}),
     metadata: { agent: task.agentName },
   };
+}
+
+const lastSequence = (desk, runId) => desk.store.events(runId, { limit: 1 }).at(-1)?.sequence || 0;
+const patchTask = (desk, taskId, patch) => { const task = desk.store.get('a2a-task', taskId); if (task) desk.store.put('a2a-task', taskId, { ...task, ...patch }); };
+export function beginA2aTurn(desk, taskId, runId) { patchTask(desk, taskId, { runId, turn: { runId, after: lastSequence(desk, runId) } }); }
+export function endA2aTurn(desk, taskId) {
+  const turn = desk.store.get('a2a-task', taskId)?.turn;
+  if (turn && turn.until === undefined) patchTask(desk, taskId, { turn: { ...turn, until: lastSequence(desk, turn.runId), state: endedAs(desk.store.get('run', turn.runId)) } });
+}
+export function deferA2a(desk, taskId) { patchTask(desk, taskId, { waiting: true }); }
+
+// Each message gets a turn of its own, once the chat is free.
+function busy(desk, agentId) {
+  const run = agentId === 'main' ? latestLocalMain(desk.store.list('run')) : desk.store.get('run', desk.specialists.get(agentId)?.runId || '');
+  return Boolean(run && (desk.live.has(run.id) || desk.starting?.has(run.id) || running.has(run.state) || run.queued?.length || run.resumeAt));
+}
+async function deliver(desk, taskId) {
+  const task = desk.store.get('a2a-task', taskId);
+  if (!task?.waiting || desk.closed || busy(desk, task.agentId)) return;
+  patchTask(desk, task.id, { waiting: false });
+  if (task.agentId === 'main') desk.specialists.ensureMain();
+  try {
+    const run = await desk.specialistTurn(task.agentId, { prompt: promptFor(task), outside: true, a2a: task.id });
+    patchTask(desk, task.id, { runId: run?.id || desk.specialists.get(task.agentId)?.runId || '' });
+  } catch (error) { patchTask(desk, task.id, { failed: true }); throw error; }
+}
+export async function deliverWaitingA2a(desk) {
+  const waiting = desk.store.list('a2a-task').filter(task => task.waiting).sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
+  for (const task of waiting) await deliver(desk, task.id).catch(error => desk.store.event('', 'error', { message: `A2A: ${error.message}` }));
 }
 
 const finalStates = new Set(['completed', 'failed', 'canceled', 'input-required', 'rejected']);
@@ -64,6 +102,16 @@ async function riskOfOutside(desk, text) {
   const judged = await desk.net.judge(text).catch(() => ({ verdict: 'ask', reason: 'The safety check could not run.' }));
   return judged.verdict === 'safe' ? '' : `looks risky to the safety check: ${judged.reason || 'no reason given'}`;
 }
+// The safety check, then the agent gets the message, or the person when it looks risky.
+async function admit(desk, taskId) {
+  const { agentId, agentName, from, text } = desk.store.get('a2a-task', taskId), risk = await riskOfOutside(desk, text);
+  if (desk.closed || desk.store.get('a2a-task', taskId)?.canceled) return;
+  if (!risk) { patchTask(desk, taskId, { waiting: true }); return deliver(desk, taskId); }
+  const runId = holdRun(desk, agentId);
+  if (!runId) return patchTask(desk, taskId, { rejected: true });
+  const asked = desk.beginAsk(runId, { kind: 'approval', method: 'a2a', a2aTask: taskId, title: `${from}, an outside agent, sent ${agentName} a message that ${risk}. ${agentName} sees it only if you approve it.`.slice(0, 300), request: { input: text.slice(0, 4000) } }, { parked: true });
+  patchTask(desk, taskId, { held: asked.id });
+}
 function holdRun(desk, agentId) {
   if (agentId === 'main') desk.specialists.ensureMain();
   const own = desk.specialists.get(agentId)?.runId;
@@ -74,9 +122,8 @@ function holdRun(desk, agentId) {
 export async function answerHeldA2a(desk, interaction, answer) {
   const task = desk.store.get('a2a-task', interaction.a2aTask); if (!task?.held) return;
   if (answer.action !== 'accept') return void desk.store.put('a2a-task', task.id, { ...task, held: '', rejected: true });
-  desk.store.put('a2a-task', task.id, { ...task, held: '', createdAt: now() });
-  const run = await desk.specialistTurn(task.agentId, { prompt: promptFor(task), outside: true });
-  desk.store.put('a2a-task', task.id, { ...desk.store.get('a2a-task', task.id), runId: run?.id || desk.specialists.get(task.agentId)?.runId || '' });
+  desk.store.put('a2a-task', task.id, { ...task, held: '', waiting: true, createdAt: now() });
+  await deliver(desk, task.id);
 }
 
 export async function handleA2aRpc(desk, payload, { waitMs = 120000, pollMs = 1000 } = {}) {
@@ -90,26 +137,21 @@ export async function handleA2aRpc(desk, payload, { waitMs = 120000, pollMs = 10
     const wanted = String(params.metadata?.skillId || message.metadata?.skillId || params.metadata?.agent || message.metadata?.agent || earlier?.agentId || 'main').toLowerCase();
     const agent = agents(desk).find(item => item.id.toLowerCase() === wanted || item.name.toLowerCase() === wanted);
     if (!agent) return rpcError(id, -32602, `No agent "${wanted}" here. Read the agent card for the skill ids.`);
-    const from = String(params.metadata?.from || message.metadata?.from || 'another agent').slice(0, 80);
-    const task = { id: crypto.randomUUID(), contextId: message.contextId || crypto.randomUUID(), agentId: agent.id, agentName: agent.name, from, text: text.slice(0, 8000), createdAt: now() };
-    desk.store.put('a2a-task', task.id, task);
-    const risk = await riskOfOutside(desk, task.text);
-    if (risk) {
-      const runId = holdRun(desk, agent.id);
-      if (!runId) { desk.store.put('a2a-task', task.id, { ...task, rejected: true }); return { jsonrpc: '2.0', id, result: taskView(desk, find(task.id)) }; }
-      const asked = desk.beginAsk(runId, { kind: 'approval', method: 'a2a', a2aTask: task.id, title: `${from}, an outside agent, sent ${agent.name} a message that ${risk}. ${agent.name} sees it only if you approve it.`.slice(0, 300), request: { input: task.text.slice(0, 4000) } }, { parked: true });
-      desk.store.put('a2a-task', task.id, { ...task, held: asked.id });
-      return { jsonrpc: '2.0', id, result: taskView(desk, find(task.id)) };
-    }
-    if (agent.id === 'main') desk.specialists.ensureMain();
-    const run = await desk.specialistTurn(agent.id, { prompt: promptFor(task), outside: true });
-    desk.store.put('a2a-task', task.id, { ...task, runId: run?.id || desk.specialists.get(agent.id)?.runId || '' });
+    const from = outsideName(params.metadata?.from || message.metadata?.from) || 'another agent';
+    const task = { id: crypto.randomUUID(), contextId: message.contextId || crypto.randomUUID(), agentId: agent.id, agentName: agent.name, from, text: outsideText(text.slice(0, 8000)), createdAt: now() };
+    desk.store.put('a2a-task', task.id, task); checking.add(task.id);
+    // The caller's time runs from here, so a slow safety check is answered "submitted" too, and the job goes on without a second call.
     const blocking = params.configuration?.blocking !== false, until = Date.now() + waitMs;
+    let answered = false, timer;
+    const admitted = admit(desk, task.id).finally(() => checking.delete(task.id))
+      .catch(error => { if (!answered) throw error; if (!desk.closed) desk.store.event('', 'error', { message: `A2A: ${error.message}` }); });
+    try { await Promise.race([admitted, new Promise(resolve => { timer = setTimeout(resolve, waitMs); })]); } finally { clearTimeout(timer); answered = true; }
     let view = taskView(desk, find(task.id));
-    while (blocking && !finalStates.has(view.status.state) && Date.now() < until) { await new Promise(resolve => setTimeout(resolve, pollMs)); view = taskView(desk, find(task.id)); }
+    while (blocking && !find(task.id).held && !finalStates.has(view.status.state) && Date.now() < until) { await new Promise(resolve => setTimeout(resolve, pollMs)); await deliver(desk, task.id); view = taskView(desk, find(task.id)); }
     return { jsonrpc: '2.0', id, result: view };
   }
   if (method === 'tasks/get') {
+    if (find(params.id)) await deliver(desk, find(params.id).id);
     const task = find(params.id);
     return task ? { jsonrpc: '2.0', id, result: taskView(desk, task) } : rpcError(id, -32001, 'Task not found.');
   }
@@ -118,8 +160,8 @@ export async function handleA2aRpc(desk, payload, { waitMs = 120000, pollMs = 10
     if (!task) return rpcError(id, -32001, 'Task not found.');
     const view = taskView(desk, task);
     if (['completed', 'failed', 'canceled'].includes(view.status.state)) return rpcError(id, -32002, 'The task has already ended.');
-    if (task.runId && desk.live?.has(task.runId)) await desk.stop(task.runId).catch(() => {});
-    desk.store.put('a2a-task', task.id, { ...task, canceled: true });
+    patchTask(desk, task.id, { canceled: true, waiting: false, held: '' });
+    await desk.stopA2a(task.runId, task.id).catch(() => {});
     return { jsonrpc: '2.0', id, result: taskView(desk, find(task.id)) };
   }
   return rpcError(id, -32601, `Method ${method} is not supported here.`);
@@ -139,7 +181,7 @@ export async function handleA2aHttp(desk, request, response, url, readBody) {
 
 const sha = value => crypto.createHash('sha256').update(String(value)).digest('hex');
 export class A2aRelay {
-  constructor(desk, { everyMs = 3000, maxMs = 60000, waitMs = 30000 } = {}) { this.desk = desk; this.everyMs = everyMs; this.maxMs = maxMs; this.waitMs = waitMs; this.replies = []; this.busy = false; this.poller = null; }
+  constructor(desk, { everyMs = 3000, maxMs = 20000, waitMs = 10000 } = {}) { this.desk = desk; this.everyMs = everyMs; this.maxMs = maxMs; this.waitMs = waitMs; this.replies = []; this.busy = false; this.poller = null; }
   get store() { return this.desk.store; }
   start() { if (this.poller || this.desk.closed) return; this.poller = new BackoffPoll(() => this.tick(), { minMs: this.everyMs, maxMs: this.maxMs }); this.poller.start(); }
   stop() { this.poller?.stop(); this.poller = null; }

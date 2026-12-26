@@ -56,7 +56,7 @@ export function LockRow({ database }: { database: { configured?: boolean; lock?:
     if (now.by !== undefined) return <Shown title={t`${nameOf(now.by)} is making a new cloud copy`} small={t('This computer joins by itself when it is done.')} />;
     if (from !== undefined) return <Shown title={t`${from || t('Your computer')} cannot open your cloud copy`} small={t('Your desk is safe there, and nothing is sent. Go on at that computer.')} />;
     return <Shown title={t('This computer cannot open your cloud copy')} small={asked ? t('Say yes on another computer. This one goes on by itself.') : t('Your desk is safe here, and nothing is sent. Say yes on another computer, or start the cloud copy again from this one.')}
-      acts={<>{asked ? null : button('knock', t('Let this computer in'), async () => { await lock('knock'); setAsked(true); }, true)}{button('again', t('Make a new cloud copy'), newCopy)}</>} />;
+      acts={<>{asked ? null : button('knock', t('Let this computer in'), async () => { const { at } = await lock<{ at?: string }>('knock'); if (at) location.hash = `#${at}`; else setAsked(true); }, true)}{button('again', t('Make a new cloud copy'), newCopy)}</>} />;
   }
   if (state?.on) return side(<span><b>{t('Your cloud copy is locked')}</b><small><span className="lk-good">{t('On')}</span>{' '}{state.since ? t`since ${dayOf(state.since)}.` : ''}{' '}{from === undefined ? t('Only your own computers can open it.') : t('What you do on the phone still passes through our server. Manage it on your computer.')}</small></span>,
     <button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Manage')}</button>);

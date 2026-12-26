@@ -7,7 +7,7 @@ const TEXT = {
   same: '{0} shows this same number. Press “Let it in” there.',
   wait: 'Waiting for {0}',
   once: 'Only this first time. Is {0} off? Turn it on, this page waits.',
-  stop: 'Stop',
+  stop: 'Cancel sign-in',
   silent: 'No answer from {0}. Trying again.',
   no: 'Your computer said no',
   noMore: 'This phone is signed out and cannot see your desk. If you pressed no by mistake, try again.',

@@ -84,7 +84,7 @@ for (const { name, device } of DEVICES) test(`the claim window on a ${name}: wha
     assert.equal(await box.count(), 0, 'the window closes by itself');
     const plan = (await page.locator('.settings-pop').innerText()).replace(/\s+/g, ' ');
     const day = new Date(where.service.paid.renews), long = day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-    for (const words of ['Next step: open your desk on your phone.', 'Paid today $1', `Next bill, ${long} $4.89`, 'and you pay nothing more.', 'Your payment shows up here in a few minutes.']) assert.ok(plan.includes(words), `${words} in ${plan}`);
+    for (const words of ['Next step: open your desk on your phone.', 'Paid today $1', `Next bill, ${long} $4.89`, 'and you pay nothing more.', 'New payments show up here after a few minutes.']) assert.ok(plan.includes(words), `${words} in ${plan}`);
     await page.getByRole('button', { name: 'Connect my phone' }).click();
     await page.locator('[data-feature="devices"]').waitFor();
   } finally { await seen?.close(); release(); await where.close(); }
