@@ -146,7 +146,7 @@ test('the account says no: the page says why, and the key is not needed', { time
 
 test('somebody else stopped the lock: the row says who, and signs that one out', { timeout: 600000 }, async t => {
   const made = await lockDesk(t), { account } = made, stranger = account.signIn('Unknown PC'); account.state.stopped = { id: stranger.id, name: stranger.name, at: account.now }; await made.switcher.place();
-  const win = await window_(t, made), { page, row, press, says } = win; await row.getByText(/^Stopped on Unknown PC, (today|yesterday) \d\d:\d\d\. Not you\?/).waitFor(); assert.ok(await page.evaluate(() => { const [out, set] = ['end', 'lock'].map(name => document.querySelector(`.lk-row [data-do=${name}]`).getBoundingClientRect()); return out.right <= set.left && Math.abs(out.top - set.top) < 2; }), 'both buttons stand side by side'); await press('end'); await says('Unknown PC is signed out.');
+  const win = await window_(t, made), { page, row, press, says } = win; await row.getByText(/^Stopped on Unknown PC, (today|yesterday) \d\d:\d\d\. Not you\?/).waitFor(); assert.equal(await row.getByText('Sign out', { exact: true }).count(), 0, 'only the account above has a button with these words'); assert.equal(await row.locator('.lk-say [data-do=end]').innerText(), 'Sign that computer out'); await press('end'); await says('Unknown PC is signed out.');
   await page.locator('[data-do=end]').waitFor({ state: 'detached' }); await row.getByText(/^Stopped on Unknown PC/).waitFor(); assert.equal(account.sessions.some(one => one.id === stranger.id), false);
 });
 
@@ -157,7 +157,7 @@ const ROWS = {
   'row-locking': [{ lock: off, locking: { is: 'locking', percent: 38, maker: true } }, '38%. Go on working.', 0], 'row-stopped': [{ lock: off, locking: { is: 'stopped', percent: 38, why: 'full', maker: true } }, 'Get more space', 2],
   'row-other': [{ lock: off, locking: { is: 'other', by } }, 'Your changes wait here until it is done.', 0], 'row-other-long': [{ lock: off, locking: { is: 'other', by, long: true } }, 'Keep Laptop on and online.', 1],
   'row-faster': [{ lock: off, locking: { is: 'faster', by } }, 'Use the key Laptop made.', 0], 'row-again': [{ lock: on, locking: { is: 'locking', again: true, maker: true } }, 'Making a new cloud copy', 0],
-  'row-wait': [{ lock: off, locking: { is: 'stopped', percent: 38, why: 'wait', until: NOW, maker: true } }, 'There were too many tries. It goes on by itself today 14:05.', 1],
+  'row-wait': [{ lock: off, locking: { is: 'stopped', percent: 38, why: 'wait', until: NOW, maker: true } }, 'There were too many tries. It goes on by itself today 14:05.', 1, 'Locking paused at 38%'],
   'row-who': [{ lock: { ...off, stopped: who } }, 'Stopped on Laptop, today 14:05. Not you? Sign that computer out.', 2], 'row-who-on': [{ lock: { ...on, stopped: who } }, 'Stopped on Laptop, today 14:05.', 2],
   'row-who-here': [{ lock: { ...off, stopped: { ...who, id: '', mine: true } } }, 'Stopped on this computer, today 14:05.', 1],
   'row-ended': [{ lock: { ...off, stopped: { ...who, id: '', ended: true } } }, 'Stopped on Laptop, today 14:05, because your plan ended.', 1],
@@ -169,7 +169,7 @@ const PHONE = {
 };
 test('how it stands is said in one row, and a phone has no button there', { timeout: 600000 }, async t => {
   const made = await lockDesk(t); let win = await window_(t, made);
-  for (const [name, [database, words, buttons]] of Object.entries(ROWS)) { await win.tell(database); await win.row.getByText(words).first().waitFor(); assert.equal(await win.row.locator('button').count(), buttons, name); await win.row.scrollIntoViewIfNeeded(); await win.snap(name); }
+  for (const [name, [database, words, buttons, title]] of Object.entries(ROWS)) { await win.tell(database); await win.row.getByText(words).first().waitFor(); if (title) assert.equal(await win.row.locator('b').innerText(), title); assert.equal(await win.row.locator('button').count(), buttons, name); await win.row.scrollIntoViewIfNeeded(); await win.snap(name); }
   await win.tell({ lock: off, locking: { is: 'stopped', percent: 38, why: 'away' } }); await win.press('undo'); await win.box.getByText('The key that was saved for it will not work any more.').waitFor();
   win = await window_(t, made, { viewport: { width: 390, height: 844 } }); for (const [name, [database, words]] of Object.entries(PHONE)) { await win.tell(database); await win.row.getByText(words).first().waitFor(); assert.equal(await win.row.locator('button').count(), 0, name); await win.row.scrollIntoViewIfNeeded(); await win.snap(name); }
 });
@@ -185,7 +185,7 @@ test('no word is cut off on the smallest window, in English, Khmer and Korean', 
   // The window signed in last is the one that counts, so the test signs in again after each of them.
   const signIn = () => made.post('/api/auth/login', { email: LINA, passphrase: PASSPHRASE });
   await signIn(); await made.lock('password', { passphrase: PASSPHRASE }); assert.deepEqual((await made.lock('remove', { node: made.others[0].store.nodeId })).body, { ok: true });
-  for (const lang of ['en', 'km', 'ko']) { const win = await window_(t, made, { lang, viewport: { width: 320, height: 640 } }); await win.press('lock'); await win.box.or(win.page.locator('.lk-key')).first().waitFor(); if (await win.box.count()) { await win.box.locator('input').fill(PASSPHRASE); await win.page.keyboard.press('Enter'); } await win.press('show'); await win.page.locator('[data-do=saved]').waitFor(); await win.snap(`narrow-key-${lang}`); await win.press('saved'); await win.box.waitFor(); await win.snap(`narrow-check-${lang}`); }
+  for (const lang of ['en', 'km', 'ko']) { const win = await window_(t, made, { lang, viewport: { width: 320, height: 640 } }); await win.press('lock'); await win.box.or(win.page.locator('.lk-key')).first().waitFor(); if (await win.box.count()) { await win.box.locator('input').fill(PASSPHRASE); await win.page.keyboard.press('Enter'); } await win.press('show'); await win.page.locator('[data-do=saved]').waitFor(); await win.snap(`narrow-key-${lang}`); await win.press('saved'); await win.box.waitFor(); assert.deepEqual(await win.box.locator('.confirm-foot .btn').evaluateAll(all => all.filter(one => { const words = document.createRange(); words.selectNodeContents(one); return words.getBoundingClientRect().height > parseFloat(getComputedStyle(one).fontSize) * 2; }).map(one => one.textContent)), [], `${lang}: a button on two lines`); await win.snap(`narrow-check-${lang}`); }
   await signIn(); await made.lock('password', { passphrase: PASSPHRASE }); const { body } = await made.lock('setup'); await made.lock('confirm', { typed: body.key.slice(-4) }); await made.switcher.going; await locked(made);
   for (const lang of ['en', 'km', 'ko']) { const win = await window_(t, made, { lang, viewport: { width: 320, height: 640 } }); await win.press('lock'); await win.page.locator('[data-do=check-key]').waitFor(); await win.snap(`narrow-manage-${lang}`); await win.press('check-key'); await win.box.waitFor(); await win.snap(`narrow-mykey-${lang}`); }
 });

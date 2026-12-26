@@ -4153,7 +4153,6 @@
  "Stopped on {0}, {1}.": "{0}에서 중지했어요. {1}.",
  "Stopped on this computer, {0}, because your plan ended.": "요금제가 끝나서 이 컴퓨터에서 중지했어요. {0}.",
  "Stopped on {0}, {1}, because your plan ended.": "요금제가 끝나서 {0}에서 중지했어요. {1}.",
- "Not you? Sign that computer out.": "본인이 아닌가요? 그 컴퓨터를 로그아웃하세요.",
  "That question is over. Look at the number on the other device again.": "그 요청은 끝났어요. 다른 기기의 번호를 다시 확인하세요.",
  "It stays out": "들어올 수 없어요",
  "Stop this": "멈추기",
@@ -4340,5 +4339,8 @@
  "Your passkey still works.": "패스키는 계속 쓸 수 있어요.",
  "This computer already has a desk, made before you had an account. Create a password (8 or more letters or numbers) to lock it with your account. You become the owner of this computer.": "이 컴퓨터에는 계정이 생기기 전에 만든 데스크가 이미 있어요. 비밀번호(문자나 숫자 8자 이상)를 만들어 내 계정으로 잠그세요. 이 컴퓨터의 소유자가 돼요.",
  "Our mail did not go out. Try again in a minute.": "메일이 나가지 않았어요. 잠시 뒤 다시 시도하세요.",
- "This turns on only after you save or copy them.": "코드를 저장하거나 복사해야 켜져요."
+ "This turns on only after you save or copy them.": "코드를 저장하거나 복사해야 켜져요.",
+ "Not you? {0}Sign that computer out{1}.": "본인이 아닌가요? {0}그 컴퓨터를 로그아웃하세요{1}.",
+ "Locking paused at {0}%": "{0}%에서 잠그기가 잠시 멈췄어요",
+ "Locking paused": "잠그기가 잠시 멈췄어요"
 }
