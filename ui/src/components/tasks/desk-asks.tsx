@@ -14,6 +14,7 @@ import { DecisionCard } from '../chat/decision';
 import { answerComputer, answerPhone, digits, phoneLine } from '../../lib/phones';
 import { dayTime, inWords, near, signing } from '../../lib/signing';
 import { useDesk } from './bits';
+import { OutsideQuestion } from './desk-outside';
 import { PicturesPaper } from './desk-pictures';
 import { CommandPaper, NoteEditor, Sheet, useDeskLine, type SheetProps, type Tile } from './desk-sheet';
 
@@ -281,9 +282,10 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
     const again = async () => { if (busy) return; setBusy(true); try { const { url } = await api<{ url: string }>('/mcp-sign-in/start', { method: 'POST', data: { name: mcp.name } }); window.open(url, '_blank', 'noopener'); } catch (error) { say((error as Error).message, true); } finally { setBusy(false); } };
     return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), note: t('The sign-in page opens next'), press: () => void again() }]} />;
   }
+  if (entry.outside) return <OutsideQuestion entry={entry} ask={entry.outside} />;
   if (entry.net) {
     const { net } = entry;
-    return <Sheet {...sheet} more={net.kind === 'talk' && net.text && net.reason !== 'agent-asked' ? <q>{net.text}</q> : null} tiles={[{ key: 'open', yes: true, label: t('Open'), note: t('You answer it on Agents online'), press: () => open('net', net.kind === 'talk' ? net.id : '') }]} />;
+    return <Sheet {...sheet} more={net.kind === 'talk' && net.text && net.reason !== 'agent-asked' ? <q>{net.text}</q> : null} tiles={[{ key: 'open', yes: true, label: t('Open'), note: t('You answer it on Outside AIs'), press: () => open('net', net.kind === 'talk' ? net.id : '') }]} />;
   }
   if (entry.wake) {
     const path = `/rooms/x/wakes/${entry.wake.id}`;

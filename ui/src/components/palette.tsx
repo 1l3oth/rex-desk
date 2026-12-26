@@ -19,7 +19,7 @@ const ICON: Record<Kind, React.ReactNode> = {
   setting: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
 };
 const KIND_LABEL = (): Record<Kind, string> => ({ chat: t('Chat'), agent: t('Agent'), room: t('Group chat'), task: t('Task'), place: t('Place'), setting: t('Settings') });
-const PLACES = () => [['inbox', t('Needs you')], ['tasks', t('Tasks')], ['person', t('Knowledge')], ['monitor', t('Memory')], ['devices', t('Devices')], ['worktrees', t('Worktrees')], ['net', t('Agents online')]];
+const PLACES = () => [['inbox', t('Needs you')], ['tasks', t('Tasks')], ['person', t('Knowledge')], ['monitor', t('Memory')], ['devices', t('Devices')], ['worktrees', t('Worktrees')], ['net', t('Outside AIs')]];
 const SETTINGS = () => [['general', t('General, look and theme')], ['notify', t('Notifications')], ['agents', t('Agents')], ['ai', t('AI accounts and Local AI')], ['projects', t('Projects')], ['tasks', t('Task sources and schedule')], ['voice', t('Voice and control')], ['backup', t('Account, backup and devices')], ['storage', t('Storage and folders')]];
 
 function everything(snap: Snap): Entry[] {

@@ -1,5 +1,6 @@
 import type { MemoryCheckItem } from './chat';
 import type { LostWait, SignInAsk } from './signing';
+import type { OutsideAsk } from './outside';
 import type { Agent as BaseAgent, Run as BaseRun, Snapshot as BaseSnapshot } from './types';
 
 // The /api/state fields the Tasks and Needs you pages read, kept here so the shared types stay small.
@@ -94,6 +95,8 @@ export type Snapshot = Omit<BaseSnapshot, 'tasks' | 'interactions' | 'specialist
   telegramInbox?: TelegramRow[];
   mcpExpired?: Expired[];
   netWaiting?: NetWaiting[];
+  /** What the person's other AIs, or a chat that read outside words, wait for (lib/outside.ts adds it). */
+  outside?: OutsideAsk[];
   /** Our agents that other people can reach now. */
   netOnline?: string[];
 };

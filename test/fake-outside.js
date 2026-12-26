@@ -1,0 +1,64 @@
+// A made-up "Outside AIs" side for page tests: the answers of /api/outside and of its presses, with no other AI and no server behind it.
+const HOME = 'node-made-up', GPT = 'cn_0123456789abcdef01234567', CLAUDE = 'cn_89abcdef0123456789abcdef', DOOR = 'cn_aaaaaaaaaaaaaaaaaaaaaaaa';
+const soon = minutes => new Date(Date.now() + minutes * 60_000).toISOString(), ago = minutes => soon(-minutes);
+let nr = 0;
+export const question = (action, from, facts, { details = [], yes = 'Yes', no = 'No', ...more } = {}) => ({ id: `oq_${String(++nr).padStart(24, '0')}`, action, from, facts, details, choices: [{ id: 'yes', label: yes }, { id: 'no', label: no }], once: `once-${nr}`, until: soon(1440), home: HOME, ...more });
+
+const agents = [{ id: 'main', name: 'Rex Agent' }, { id: 'a1', name: 'App Agent' }];
+export const chatgpt = (more = {}) => ({
+  id: GPT, app: 'chatgpt', name: 'ChatGPT', back: 'chatgpt.com', known: true, state: 'live', agents, rights: { ask: true, task: true, project: null }, today: { questions: 7, tasks: 1, share: .22 }, lastAt: ago(10),
+  log: [
+    { at: ago(3), number: 'T482915', kind: 'task', agent: 'App Agent', state: 'waiting_yes', in: 'Make the settings page open faster. It takes about 2 seconds now.', out: '' },
+    { at: ago(25), number: 'Q118204', kind: 'question', agent: 'Rex Agent', state: 'done', in: 'What is open today?', out: 'Three tasks are open. The release waits for the reviewer.' },
+    { at: ago(160), number: 'Q118203', kind: 'question', agent: 'Rex Agent', state: 'done', in: 'Is the login page done?', out: 'The login page is done. Code Reviewer read it.' },
+    { at: ago(1500), number: 'Q118202', kind: 'question', agent: 'App Agent', state: 'failed', in: 'Which version is live?', out: '' },
+  ], ...more,
+});
+export const claude = (more = {}) => ({ id: CLAUDE, app: 'claude', name: 'Claude', back: 'claude.ai', known: true, state: 'live', agents: agents.slice(0, 1), rights: { ask: true, task: false, project: null }, today: { questions: 2, tasks: 0, share: .08 }, lastAt: ago(1), log: [{ at: ago(1), number: 'Q118300', kind: 'question', agent: 'Rex Agent', state: 'working', in: 'What did my agents finish?', out: '' }], ...more });
+export const other = (more = {}) => ({ id: 'cn_bbbbbbbbbbbbbbbbbbbbbbbb', app: 'other', name: 'Mistral', back: 'https://chat.mistral.ai/connect', known: false, state: 'paused', why: 'unused', agents: agents.slice(0, 1), rights: { ask: true, task: false, project: null }, today: { questions: 0, tasks: 0, share: 0 }, lastAt: ago(50_000), log: [], ...more });
+export const taskAsk = (text = 'Make the settings page open faster. It takes about 2 seconds now.', more = {}) => question('task.start', { cn: GPT, name: 'ChatGPT' }, ['ChatGPT asks App Agent to do something.', text, 'App Agent works on its own version. Nothing changes in your project until you take it in.'], { yes: 'Yes, start', details: ['Left out of its version: .env'], ...more });
+
+export function fakeOutside() {
+  const calls = [], side = {
+    calls, told: { on: true, home: { id: HOME, name: 'Home PC', here: true }, waiting: [], mine: [], door: null, limit: { usd: 10, used: 3.1, questions: [7, 60], tasks: [1, 5], share: .31 },
+      agents: [{ id: 'main', name: 'Rex Agent', ready: true, answers: '' }, { id: 'a1', name: 'App Agent', ready: true, answers: '' }, { id: 'a2', name: 'Code Reviewer', ready: false, why: 'codex-sign-in', answers: '' }, { id: 'a3', name: 'Release Agent', ready: false, why: 'gemini', answers: '' }],
+      projects: [{ id: 'p1', name: 'Rex Notes' }], plan: { most: null } },
+    // no: what the next "yes" answers instead of doing it.
+    no: null, own: null, whole: new Map(),
+    set(patch) { Object.assign(side.told, patch); },
+    knock(known = true) { side.told.door = { ...side.told.door, state: 'asks', back: known ? 'chatgpt.com' : 'https://notes-helper.example/back', known }; const name = known ? 'ChatGPT' : 'Notes Helper'; side.told.waiting = [question('connection.let-in', { cn: DOOR, name }, [`${name} wants to come in.`, `Its keys go to ${side.told.door.back}.`, 'Let it in only if you just signed in there yourself.'], { yes: 'Let it in' })]; },
+    join() { side.told.mine = [chatgpt({ id: DOOR, log: [] }), ...side.told.mine]; side.told.door = null; },
+  };
+  const ai = id => side.told.mine.find(item => item.id === id);
+  const ask = (action, facts, then, name = 'ChatGPT') => { side.own = { ask: question(action, { cn: '', name }, facts), then }; return { ask: side.own.ask }; };
+  const act = {
+    'pause': ({ id }) => { ai(id).state = 'paused'; ai(id).why = 'person'; },
+    'off': ({ id }) => { side.told.mine = side.told.mine.filter(item => item.id !== id); if (side.told.door?.id === id) side.told.door = null; },
+    'all-off': () => { side.told.on = false; },
+    'answers': ({ agent, ai: by }) => { Object.assign(side.told.agents.find(item => item.id === agent), { ready: true, answers: by }); },
+    'codex-sign-in': () => {},
+    'all-on': () => ask('all.on', ['Every AI you connected can reach you again.', 'Each keeps the settings it had.', 'You can switch all off at any time.'], () => { side.told.on = true; }),
+    'go-on': ({ id }) => ask('connection.go-on', [`${ai(id).name} may reach your agents again.`, 'It may do what it did before.', 'You can pause it again at any time.'], () => { ai(id).state = 'live'; }, ai(id).name),
+    'longer': () => ask('door.longer', ['Keep the door for ChatGPT open 10 more minutes.', 'Only this app can use it.', 'It closes by itself after that.'], () => { side.told.door.until = soon(10); }),
+    'open': ({ app, agents: ids, rights }) => ask('door.open', [`ChatGPT may talk to ${ids.map(id => side.told.agents.find(item => item.id === id).name).join(', ')}.`, rights.task ? 'It may ask questions and hand in tasks. Each task waits for your yes.' : 'It may ask questions.', 'It can read only the public folder of the agent it asks.'], () => { side.told.door = { id: DOOR, app, state: 'door', until: soon(10), address: 'https://mcp.rexdesk.dev' }; }),
+    'more': ({ id, agents: ids, rights }) => { const run = () => Object.assign(ai(id), { rights, agents: ids.map(each => agents.find(item => item.id === each)) }); if (rights.project && rights.project !== ai(id).rights.project) return ask('connection.more', ['ChatGPT may talk to Rex Agent.', 'It may ask questions.', 'It can read everything in Rex Notes, also customer data in it. What it reads leaves this computer.'], run); run(); },
+    'limits': next => { const { limit } = side.told, run = () => Object.assign(limit, { usd: next.usd, questions: [limit.questions[0], next.questions], tasks: [limit.tasks[0], next.tasks] }); if (next.usd > limit.usd) return ask('limits.raise', [`Outside AIs may then use up to $${next.usd} of AI a day.`, `Up to ${next.questions} questions and ${next.tasks} tasks a day.`, 'You can lower this at any time.'], run); run(); },
+    'read': ({ id }) => ({ ask: { ...side.told.waiting.find(item => item.id === id), ...side.whole.get(id) } }),
+    'press': ({ id, once, choice }) => {
+      const own = side.own?.ask.id === id ? side.own : null, item = own?.ask || side.told.waiting.find(each => each.id === id);
+      if (!item || item.once !== once) return { refused: 'Answer this in Rex Desk on Home PC' };
+      if (choice === 'yes' && side.no) { const no = side.no; side.no = null; return no; }
+      if (own) { side.own = null; if (choice === 'yes') own.then(); return; }
+      side.told.waiting = side.told.waiting.filter(each => each.id !== id);
+      if (item.action === 'connection.let-in') side.told.door = choice === 'yes' ? { ...side.told.door, state: 'code', code: '482 915', wrong: 0 } : null;
+    },
+  };
+  // Stands in front of a real desk's page.
+  side.wire = page => page.route(/\/api\/outside(\/|$)/, async route => {
+    const request = route.request(), what = new URL(request.url()).pathname.split('/api/outside')[1].slice(1);
+    if (request.method() === 'GET') return route.fulfill(side.broken ? { status: 500, json: { error: 'x' } } : { json: side.told });
+    const input = request.postDataJSON(); calls.push({ what, input });
+    return route.fulfill({ json: act[what](input) || { ok: true } });
+  });
+  return side;
+}

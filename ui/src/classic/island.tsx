@@ -9,8 +9,9 @@ import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
 import { useHeld } from '../lib/held';
-import { inboxEntries, netEntries } from '../lib/inbox';
+import { inboxEntries, netEntries, outsideEntries } from '../lib/inbox';
 import { trackView } from '../lib/playbook';
+import { AskTile } from '../features/net/ai-bits';
 import { Fragment, useRef, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -28,9 +29,10 @@ const CHECK = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 
 const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {}, gonePics: new Set() };
 let ctxRef = null, island = null, leaving = 0, view = null, workRoot = null;
-const face = person => <Av name={person.name} agent={person.agent} size="sm" />;
+const face = person => person.ask ? <AskTile ask={person.ask} size={26} /> : <Av name={person.name} agent={person.agent} size="sm" />;
 
 function who(ctx, item) {
+  if (item.outside) return { name: item.who.name, agent: null, ask: item.outside };
   if (item.net) return { name: item.who.name, agent: item.who.agent };
   const snap = ctx.ui.snap, run = ctx.runById(item.runId), agents = snap.specialists || [];
   if (run?.role === 'coordinator' && run.main) return { name: t('Rex Agent'), agent: agents.find(agent => agent.id === 'main') || null };
@@ -38,12 +40,13 @@ function who(ctx, item) {
   return { name: agent?.name || run?.title || t('Agent'), agent };
 }
 
-const online = ctx => netEntries(ctx.ui.snap).map(entry => ({ ...entry, title: entry.text, createdAt: entry.at }));
+const online = ctx => [...netEntries(ctx.ui.snap), ...outsideEntries(ctx.ui.snap)].map(entry => ({ ...entry, title: entry.text, createdAt: entry.at }));
 const asks = ctx => [...ctx.pending(), ...online(ctx)].sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
 // The number the Needs you page shows: phones, sign-ins and wake-ups wait there too.
 const inLine = ctx => inboxEntries(ctx.ui.snap).filter(entry => !useHeld.getState().hidden.includes(entry.id)).length;
 const kindOf = item => {
   if (item.net) return 'net';
+  if (item.outside) return 'outside';
   if (item.kind === 'review') return 'review';
   const properties = Object.keys(item.request?.requestedSchema?.properties || {});
   return item.kind === 'approval' && !properties.length && !item.request?.questions?.length ? 'approval' : 'other';
@@ -77,6 +80,7 @@ function IslandReply({ item }) {
 function actions(ctx, item) {
   const kind = kindOf(item), openButton = <button type="button" className="isl-btn" data-island-open={item.id}>{t`Open`}</button>;
   if (kind === 'net') return <div className="isl-act"><button type="button" className="isl-btn primary" data-island-net={item.net.kind === 'talk' ? item.net.id : ''}>{t`Open`}</button></div>;
+  if (kind === 'outside') return <div className="isl-act"><button type="button" className="isl-btn primary" data-island-open={item.id}>{t`Read and answer`}</button></div>;
   if (state.change === item.id) return <IslandReply item={item} />;
   const reply = label => <button type="button" className="isl-btn" data-island-change-open>{label}</button>;
   if (kind === 'approval') return <form className="isl-act" data-interaction={item.id} data-island-form noValidate><button className="isl-btn" name="decision" value="decline" formNoValidate>{t`Deny`}</button>{reply(t('Reply'))}{openButton}<button className="isl-btn primary" name="decision" value="accept">{t`Approve`}</button></form>;
@@ -182,7 +186,7 @@ function centerCurrent() {
   }
 }
 
-// The Agents online page shows its own new cards, so the pill only counts them there.
+// The Outside AIs page shows its own new cards, so the pill only counts them there.
 const onNet = () => /^#\/(?:net|exp)\b/.test(location.hash);
 export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
@@ -191,7 +195,7 @@ export function syncIsland(ctx = ctxRef) {
   // The Needs you page says it all itself: nothing shows over it, and a new question joins the line there.
   const { atDesk } = useTaskUi.getState();
   if (atDesk) { state.open = false; state.userOpen = false; state.hover = false; }
-  if (state.seen && !atDesk) { const fresh = list.findIndex(item => !state.seen.has(item.id) && !(item.net && onNet())); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
+  if (state.seen && !atDesk) { const fresh = list.findIndex(item => !state.seen.has(item.id) && !((item.net || item.outside) && onNet())); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   state.seen = new Set([...(state.seen || []), ...ids]);
   if (!list.length) { state.change = ''; if (!state.userOpen) state.open = false; }
   if (!prog.length && !list.length) state.open = false;
