@@ -195,7 +195,7 @@ export class Babysit {
   onChange({ kind, id }) {
     if (kind === 'interaction') {
       const item = this.store.get('interaction', id);
-      if (!item || item.state !== 'pending' || item.kind === 'outside' || item.babysit || this.seen.has(`interaction:${id}`)) return;
+      if (!item || item.state !== 'pending' || item.babysit || this.seen.has(`interaction:${id}`)) return;
       this.seen.add(`interaction:${id}`);
       const run = this.store.get('run', item.runId), agentId = run?.roomAgent || run?.specialistId || '';
       const event = item.kind === 'review' ? 'done' : item.kind === 'approval' || SIGN_IN.has(item.method) ? 'approval' : 'question';
@@ -524,7 +524,7 @@ export class Babysit {
   }
   // A question the person has to answer although no decision was written for it: asked before Babysit was on, while it was paused, or while it learned.
   askedDirectly(record, known) {
-    return this.store.list('interaction').filter(item => item.state === 'pending' && item.kind !== 'outside' && !item.heldBy && !item.babysit && !known.has(`interaction:${item.id}`)).flatMap(item => {
+    return this.store.list('interaction').filter(item => item.state === 'pending' && !item.heldBy && !item.babysit && !known.has(`interaction:${item.id}`)).flatMap(item => {
       const run = this.store.get('run', item.runId), agent = this.agent(run?.roomAgent || run?.specialistId || '');
       return this.covers(record, agent) ? [{ id: `ask:${item.id}`, kind: item.kind === 'review' ? 'result' : 'question', agent: agent.name, agentId: agent.id, ...this.cloneOf(agent), text: clip(item.title || item.message || '', 300), reason: 'It asked you itself', at: item.createdAt || '', open: { type: 'inbox', id: item.id }, ref: `interaction:${item.id}` }] : [];
     });
