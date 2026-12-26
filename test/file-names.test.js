@@ -8,7 +8,7 @@ import { AccountLink } from '../src/rexdesk-account.js';
 import { projectFiles } from '../src/file-backup.js';
 import { entryBefore, fileKey, openFile, sealFile } from '../src/file-names.js';
 import { WORKSPACE } from './locked-desk.js';
-import { DAY, FILES, MINE, backUp, desk, fresh, hidden, keysOf, lock, locked, placeOf, restart, right, save, sent, settle, textAt, upThere, whole } from './names-desk.js';
+import { DAY, FILES, HIDDEN, MINE, backUp, desk, fresh, hidden, keysOf, lock, locked, placeOf, restart, right, save, sent, settle, textAt, upThere, whole } from './names-desk.js';
 
 const PICTURE = `data/uploads/${MARKER}.png`, PLAN = 'data/uploads/plan.pdf', SHOT = 'data/artifacts/run-1/shot.png';
 const entryOf = (one, key) => one.store.get('filename', key), rows = (account, sql) => account.copy.prepare(sql).all();
@@ -81,6 +81,41 @@ test('an older entry that is put back with its file is not taken in by a compute
 test('a file that is gone from the folder is sent again, also when its content is the one of its entry', async t => {
   const { account, list: [a] } = await locked(t, ['Home PC']); save(a, PLAN, 'the plan, changed'); await backUp(a); const before = sent(account).length; for (const key of [PLAN, SHOT]) account.folder.delete(MINE + entryOf(a, key).at);
   await backUp(a); assert.equal(sent(account).length, before, 'only a look at the folder shows it'); await recheck(a); assert.equal(sent(account).length, before + 2); right(account, a, { ...FILES, [PLAN]: 'the plan, changed' });
+});
+test('a file from after the lock that is changed in the folder comes back from its computer, and the changed one goes', async t => {
+  const { account, list: [a] } = await locked(t, ['Home PC']); save(a, PLAN, 'the plan, second'); await backUp(a); const { at } = entryOf(a, PLAN), bad = Buffer.from(account.folder.get(MINE + at).bytes); bad[40] ^= 1; account.lie(MINE + at, bad); const before = sent(account).length;
+  await recheck(a); assert.equal(sent(account).length, before + 1); assert.notEqual(entryOf(a, PLAN).at, at); await whole(t, account, a, { ...FILES, [PLAN]: 'the plan, second' });
+});
+test('the newest version is gone from the folder: a computer with an older one leaves it to the one that has it', async t => {
+  const { account, list: [a, b] } = await locked(t, ['Home PC', 'Laptop']); save(b, PLAN, 'the plan'); await backUp(b); save(a, PLAN, 'the plan, second'); await backUp(a); await settle([a, b]); const before = sent(account).length;
+  account.folder.delete(MINE + entryOf(a, PLAN).at); await recheck(b); assert.equal(sent(account).length, before, 'the older one does not go up'); await recheck(a); await settle([a, b]); right(account, a, { ...FILES, [PLAN]: 'the plan, second' });
+  save(b, PLAN, 'the plan, third'); await backUp(b); await settle([b, a]); right(account, a, { ...FILES, [PLAN]: 'the plan, third' });
+});
+test('stopped before the new entry was saved, and then no room: the readable file the entry still means stays', async t => {
+  const { account, list: [a] } = await desk(t, ['Home PC']); account.points['files:move'] = () => { throw new Error('fetch failed'); }; account.since = account.asked.length; await (await lockIt(a)).done; await a.cloud.files.running; assert.ok(account.folder.has(MINE + PLAN));
+  save(a, PLAN, 'the plan, changed'); const put = a.store.putMany.bind(a.store); a.store.putMany = items => { if (items.some(item => item.kind === 'filename')) { a.who.down = true; throw new Error('fetch failed'); } return put(items); }; await a.cloud.files.run(); await a.die();
+  const now = await restart(a); account.points['files:put'] = () => { throw Object.assign(new Error('Your cloud space is full.'), { code: 'quota', status: 413 }); }; await now.cloud.files.running; await now.cloud.files.run(); assert.ok(now.cloud.files.index().loose?.[PLAN]);
+  const one = await fresh(t, account, now); await one.cloud.files.running; assert.equal(textAt(one, PLAN), 'the plan'); await one.close();
+  assert.ok(!now.cloud.files.recheck, 'it is there, so nothing has to be looked for'); for (const point of ['files:move', 'files:put']) delete account.points[point]; now.cloud.files.full = false; now.cloud.files.names.lookAt = 0; await settle([now]); await whole(t, account, now, { ...FILES, [PLAN]: 'the plan, changed' });
+});
+test('an entry that waited over a week names a file another computer took for a leftover: the one before stays until it is sent again', async t => {
+  const { account, list: [a, b] } = await locked(t, ['Home PC', 'Laptop']), old = MINE + entryOf(a, PLAN).at; b.who.hook = async (when, sqls) => { if (when === 'before' && sqls.some(sql => sql.startsWith('INSERT INTO rex_records'))) throw new Error('not now'); };
+  save(b, PLAN, 'from the Laptop'); await b.cloud.files.run(); const { at } = entryOf(b, PLAN); account.later(8 * DAY); save(a, 'data/uploads/new.txt', 'new'); await backUp(a); await recheck(a); assert.equal(account.folder.has(MINE + at), false);
+  b.who.hook = null; b.store.db.exec('UPDATE cloud_queue SET held=NULL'); await b.cloud.flush(); await b.cloud.files.run(); assert.ok(account.folder.has(old), 'nothing goes before the new one is there'); await settle([b, a]); right(account, a, { ...FILES, 'data/uploads/new.txt': 'new', [PLAN]: 'from the Laptop' });
+  // On no computer any more: it is looked for once, not again and again.
+  rmSync(placeOf(b, PLAN)); rmSync(placeOf(a, PLAN), { force: true }); account.folder.delete(MINE + entryOf(b, PLAN).at); const index = b.cloud.files.index(); index.loose = { [PLAN]: [`${at}`] }; b.cloud.files.saveIndex(index); for (let n = 0; n < 3; n++) await backUp(b); const asked = account.asked.length; for (let n = 0; n < 3; n++) await backUp(b); assert.equal(account.asked.length, asked);
+});
+test('stopped between the copy and the end of a move: it is moved once more, so the account counts it once', async t => {
+  const { account, list: [a] } = await desk(t, ['Home PC']); account.points['files:move:half'] = () => { delete account.points['files:move:half']; throw new Error('fetch failed'); }; account.since = account.asked.length; await (await lockIt(a)).done; await a.cloud.files.running;
+  const twice = [...account.folder.keys()].filter(name => !HIDDEN.test(name) && account.folder.has(MINE + entryOf(a, name.slice(MINE.length)).at)); assert.equal(twice.length, 1); a.cloud.files.names.lookAt = 0; await settle([a]); right(account, a); assert.equal(sent(account, 'delete').length, 0); assert.equal(sent(account, 'move').filter(name => name === twice[0]).length, 2);
+});
+test('a readable file that a computer with an older version sends after the lock goes, and the hidden one stays', async t => {
+  const { account, list: [a] } = await locked(t, ['Home PC']); save(a, SHOT, 'a shot, second'); await backUp(a); const now = { ...FILES, [SHOT]: 'a shot, second' };
+  for (const key of [PICTURE, SHOT]) account.lie(MINE + key, Buffer.from(a.store.encryptBytes(Buffer.from('another one')), 'base64')); await recheck(a); right(account, a, now); await whole(t, account, a, now);
+});
+test('once every file has its hidden name, no readable one is asked for any more', async t => {
+  const { account, list: [a] } = await locked(t, ['Home PC']), from = account.asked.length; account.folder.delete(MINE + entryOf(a, PICTURE).at); rmSync(placeOf(a, PICTURE)); assert.equal(await a.cloud.files.fetchOne(PICTURE), false);
+  const asked = account.asked.slice(from).filter(call => call.name); assert.ok(asked.length); assert.ok(asked.every(call => HIDDEN.test(call.name)));
 });
 test('a file that is changed while another computer fetches it arrives as the newer one', async t => {
   const { account, list: [a, b] } = await locked(t, ['Home PC', 'Laptop']); rmSync(placeOf(b, PLAN), { force: true });

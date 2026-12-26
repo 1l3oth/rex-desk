@@ -16,6 +16,8 @@ const hiddenFolder = (idKey, folder) => `${topOf(folder)}${cloudId(idKey, 'filef
 const stemOf = (idKey, key) => `${hiddenFolder(idKey, folderOf(key))}${cloudId(idKey, FILE_KIND, key)}`;
 const bare = name => name.split('.')[0];
 const hash = (method, bytes) => createHash(method).update(bytes).digest('hex');
+// The MD5 of what lies in the folder for this entry.
+const sumOf = entry => entry.sum || entry.md5;
 
 // The entry of a file from before the lock, whose bytes stay as they are. sum: the MD5 the storage gives for them. Null for a name that is not one of ours.
 export const entryBefore = (idKey, key, sum) => (/^(data|memory)\/./.test(key) && !HIDDEN.test(key) && /^[0-9a-f]{32}$/.test(sum) ? { at: stemOf(idKey, key), sum } : null);
@@ -66,10 +68,10 @@ export class FileNames {
     if (entry.sum) { if (hash('md5', bytes) !== entry.sum) return null; try { return this.sync.store.decryptBytes(bytes.toString('base64')); } catch { return null; } }
     const data = openFile(Buffer.from(entry.key, 'base64url'), this.sync.workspace, entry.at, bytes); return data && hash('sha256', data) === entry.sha ? data : null;
   }
-  // { data } or { why }. A file from before the lock can still have the name it had then.
+  // { data } or { why }. Until the first look is done, a file from before the lock can still have the name it had then.
   async read(key, entry) {
     let why = 'not-in-backup';
-    for (const name of entry.sum ? [entry.at, key] : [entry.at]) { const bytes = await this.sync.account.getFile(this.remote(name)), data = bytes && this.open(entry, bytes); if (data) return { data }; if (bytes) why = 'changed'; }
+    for (const name of entry.sum && this.looked !== this.sync.connection.url ? [entry.at, key] : [entry.at]) { const bytes = await this.sync.account.getFile(this.remote(name)), data = bytes && this.open(entry, bytes); if (data) return { data }; if (bytes) why = 'changed'; }
     return { why };
   }
   async get(key) {
@@ -94,7 +96,7 @@ export class FileNames {
   // ---------- sending ----------
   // Every version goes up under a name of its own, and only then the entry points at it. So a stop at any moment, or two computers at once, leave the entry and its file together.
   async send(index) {
-    const { files, sync } = this, { account } = sync, signIn = account.saved, { url } = sync.connection, { copyKey } = sync; let uploaded = 0, end = null;
+    const { files, sync } = this, { account } = sync, signIn = account.saved, { url } = sync.connection, { copyKey } = sync, put = new Set(); let uploaded = 0, end = null;
     const left = () => (account.saved !== signIn ? 'The Rex Desk account changed, so this backup stopped.' : sync.closed || sync.shut || sync.connection?.url !== url ? 'The cloud copy changed, so this backup stopped.' : '');
     const stop = () => left() || (sync.closing ? 'Rex Desk is closing. The other files go up at the next start.' : '');
     const waiting = files.walk().filter(item => index.files[item.key] !== item.stamp && index.skipped?.[item.key] !== item.stamp);
@@ -107,14 +109,14 @@ export class FileNames {
           let data; try { data = readFileSync(item.file); } catch { continue; }
           const { at } = trying[item.key], sha = hash('sha256', data), before = there.get(item.key);
           if (before?.sha === sha && !this.lost.has(before.at)) { index.files[item.key] = item.stamp; if (before.at === at) delete trying[item.key]; else this.loosen(index, item.key, [at]); continue; }
-          const key = fileKey(copyKey, at);
-          try { await account.putFile(this.remote(at), sealFile(key, sync.workspace, at, data)); } catch (error) { end = left() ? { uploaded, skipped: left() } : files.refused(error, item, index, uploaded); if (end) break; continue; }
-          sent.push({ item, value: { at, sha, key: key.toString('base64url') } }); uploaded += 1;
+          const key = fileKey(copyKey, at), sealed = sealFile(key, sync.workspace, at, data);
+          try { await account.putFile(this.remote(at), sealed); put.add(at); } catch (error) { end = left() ? { uploaded, skipped: left() } : files.refused(error, item, index, uploaded); if (end) break; continue; }
+          sent.push({ item, value: { at, sha, key: key.toString('base64url'), md5: hash('md5', sealed) } }); uploaded += 1;
         }
       } finally { if (sent.length) await this.keep(index, sent, there, left); }
     }
     files.saveIndex(index); if (stop()) return end || { uploaded, skipped: stop() };
-    await this.clear(index); return end || { uploaded };
+    await this.clear(index, put); return end || { uploaded };
   }
   // The names stand on the disk before the first of these files goes up. After a stop the same file goes to the same name, and what became of another one is known.
   nameThem(index, part) {
@@ -132,15 +134,20 @@ export class FileNames {
     files.saveIndex(index); sync.store.putMany(sent.map(({ item, value }) => ({ kind: FILE_KIND, id: item.key, value })));
     for (const { item } of sent) { index.files[item.key] = item.stamp; delete index.trying[item.key]; } files.saveIndex(index);
   }
-  // What an entry no longer names is deleted, once the entry up there says so. Where there is no entry any more, nobody can open what is left.
-  async clear(index) {
-    const { files, sync } = this, keys = Object.keys(index.loose || {}); if (!keys.length) return;
+  // Every file of this desk in the folder, by its name there.
+  async list() { const mine = this.remote(''); return new Map((await this.sync.account.listFiles({ sums: true })).filter(file => file.path.startsWith(mine)).map(file => [file.path.slice(mine.length), file])); }
+  // Is the right file there for this entry? One from before the lock can still have the name it had then.
+  isThere(key, entry, all) { return [entry.at, ...(entry.sum ? [key] : [])].some(name => all.get(name)?.sum === sumOf(entry)); }
+  // What an entry no longer names is deleted, once the entry up there says so and the file it names was seen (put: sent just now). Where there is no entry any more, nobody can open what is left.
+  async clear(index, put) {
+    const { files, sync } = this, keys = Object.keys(index.loose || {}); if (!keys.length) return; let all = null;
     await sync.flush();
     try {
       for (let from = 0; from < keys.length; from += 100) {
         const part = keys.slice(from, from + 100), there = await this.entries(part), waits = this.waiting();
         for (const key of part) {
-          const entry = there.get(key); if (waits(key) || (!entry && this.here(key))) continue;
+          const entry = there.get(key); if (waits(key) || (!entry && this.here(key)) || this.lost.has(entry?.at)) continue;
+          if (entry && !put.has(entry.at) && (all ||= await this.list()).get(entry.at)?.sum !== sumOf(entry)) { files.recheck ||= !this.isThere(key, entry, all); continue; }
           for (const name of index.loose[key]) if (name !== entry?.at) await sync.account.deleteFile(this.remote(name));
           delete index.loose[key]; this.readable.delete(key);
         }
@@ -152,14 +159,14 @@ export class FileNames {
   due() { return Boolean(this.sync.lock) && this.files.hosted() && this.looked !== this.sync.connection.url && Date.now() >= this.lookAt; }
   // Files from before the lock get their hidden names, and what no entry names any more goes. lost: also what is noted here as backed up and is not there is sent again.
   async look(index, { lost = false } = {}) {
-    const { files, sync } = this, { account } = sync, { url } = sync.connection, mine = this.remote(''); let failed = null;
-    const list = async () => new Map((await account.listFiles({ sums: true })).filter(file => file.path.startsWith(mine)).map(file => [file.path.slice(mine.length), file]));
-    const there = await list(), named = await this.entries(), waits = this.waiting(), isThere = (key, entry, all) => (entry.sum ? [entry.at, key].some(name => all.get(name)?.sum === entry.sum) : all.has(entry.at));
+    const { files, sync } = this, { account } = sync, { url } = sync.connection; let failed = null;
+    const there = await this.list(), named = await this.entries(), waits = this.waiting();
     const drop = async name => { await account.deleteFile(this.remote(name)); there.delete(name); }, moves = [];
     for (const [name, file] of [...there]) {
       // While the newest entry is still here, the one up there names this file.
       const entry = !HIDDEN.test(name) && !waits(name) && named.get(name); if (!entry) continue;
-      if (entry.sum ? there.get(entry.at)?.sum === entry.sum : there.has(entry.at)) await drop(name); else if (entry.sum === file.sum) moves.push({ name, at: entry.at, file });
+      // Also when it has its hidden name already, after a stop in the middle: only this way the account counts it once.
+      if (entry.sum === file.sum) moves.push({ name, at: entry.at, file }); else if (there.get(entry.at)?.sum === sumOf(entry)) await drop(name);
     }
     while (moves.length && !failed) {
       let size = 0; const part = []; while (moves.length && part.length < AT_ONCE && (!part.length || size + moves[0].file.size <= MOVE_BYTES)) { size += moves[0].file.size; part.push(moves.shift()); }
@@ -169,14 +176,16 @@ export class FileNames {
     // Counted from the newest file there: a wrong clock on this computer deletes nothing.
     const { id } = sync.lockKeys, stems = new Map([...named].filter(([key]) => !waits(key)).flatMap(([key, { at }]) => [[bare(at), at], [stemOf(id, key), at]])), newest = Math.max(0, ...[...there.values()].map(file => Date.parse(file.uploaded) || 0));
     for (const [name, file] of [...there]) { const at = HIDDEN.test(name) && stems.get(bare(name)); if (at && at !== name && there.has(at) && Date.parse(file.uploaded) < newest - KEEP_MS) await drop(name); }
-    await this.findLost(named, there, isThere, list);
-    if (lost) { for (const key of Object.keys(index.files)) { const entry = named.get(key); if ((!entry || this.lost.has(entry.at)) && files.stillHere(key)) delete index.files[key]; } files.saveIndex(index); }
+    await this.findLost(named, there);
+    if (lost) { for (const key of Object.keys(index.files)) { const entry = named.get(key); if ((!entry || (this.lost.has(entry.at) && !this.isOther(key, entry))) && files.stillHere(key)) delete index.files[key]; } files.saveIndex(index); }
     if (failed) { this.lookAt = Date.now() + LOOK_MS; this.log(`the files could not all get their new names yet (${sync.redact(String(failed.message || failed))})`); } else this.looked = url;
   }
+  // This computer has another version than the entry names, and it went up before: the newer one is for the computer that has it.
+  isOther(key, entry) { try { return Boolean(entry.sha) && hash('sha256', readFileSync(this.files.local(key))) !== entry.sha; } catch { return false; } }
   // An entry whose file is not there, or is another one. Another computer can be at it while this one looks, so only what is still missing at a second look counts.
-  async findLost(named, there, isThere, list) {
-    let gone = [...named].filter(([key, entry]) => !isThere(key, entry, there)).map(([key]) => key);
-    if (gone.length) { const again = await list(), now = await this.entries(gone); gone = gone.filter(key => now.get(key)?.at === named.get(key).at && !isThere(key, now.get(key), again)); }
+  async findLost(named, there) {
+    let gone = [...named].filter(([key, entry]) => !this.isThere(key, entry, there)).map(([key]) => key);
+    if (gone.length) { const again = await this.list(), now = await this.entries(gone); gone = gone.filter(key => now.get(key)?.at === named.get(key).at && !this.isThere(key, now.get(key), again)); }
     this.lost = new Set(gone.map(key => named.get(key).at));
   }
   // Files first and then their entries, so after a stop it is still known what has to go.
