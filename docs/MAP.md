@@ -155,8 +155,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/outside/talk.js`: `lockedTurn`, one question from another AI answered by an AI that can only read one folder (Claude, OpenRouter or Codex, nothing saved), and `Copies`, the clean project copies kept ready for it
 - `src/outside/no-address.js`: `withoutAddress`, the local step a locked Claude talk reaches its model through, so the signed-in person's email address never leaves this computer
 - `src/outside/read-tools.js`: the only tools Codex has in that talk: read, list and search inside its folder
-- `src/outside/mark.js`: marked chats. After words from an AI from outside or a connected tool, a chat asks before it sends, deletes, remembers, schedules, opens an untyped address or runs more than a look; what it hands on keeps the mark
-- `src/outside/fixed.js`: a connected tool is held to what it said about itself; a change turns it off until the person allows it. Also the "skip the question" switch per tool
+- `src/outside/mark.js`: marked chats. After words from an AI from outside or a connected tool, a chat asks before it sends, deletes, remembers, schedules, opens an untyped address or runs more than a look; what it hands on keeps the mark. The first time a connected tool makes an agent stop, the person is offered to skip the question for that tool
+- `src/outside/fixed.js`: a connected tool is held to what it said about itself; a change turns it off until the person allows it.
 - `src/outside.js`: text from others is kept as plain text, and a tracker task is saved as it came; `saidBy` and `fromRequest` save who wrote a message
 - `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (talks, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; the same page shows the person's own other AIs (`ui/src/lib/outside.ts`, `ui/src/styles/outside.css`); what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push

@@ -20,7 +20,7 @@ import { AI_PROVIDERS } from './codex.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 import { findView, runsView } from './tool-views.js';
-import { carry, gate, heard, markCard, markOf, readMarked, readerAsks, toolAsks } from './outside/mark.js';
+import { carry, gate, heard, markCard, markOf, readMarked, readerAsks, sending, toolAsks } from './outside/mark.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -90,7 +90,7 @@ export function createMcp(desk, scope) {
     if (OLD_MEMORY.has(name)) { const plain = handler; handler = async (input, extra) => { const result = await plain(input, extra); desk.memoryCopySoon?.(); return result; }; }
     if (ACTION_OF[name]) { const plain = handler; handler = async (input, extra) => { const result = await plain(input, extra), rules = desk.actionRules?.(input?.runId || scope?.runId, ACTION_OF[name]); return rules && result && typeof result === 'object' && !Array.isArray(result) ? { ...result, rules } : result; }; }
     { const plain = handler; handler = async (input, extra) => {
-      const what = scope?.runId ? toolAsks(desk.store, scope.runId, name, input) : '', no = what && await gate(desk, scope.runId, what, `${name} ${JSON.stringify(input)}`);
+      const what = scope?.runId ? toolAsks(desk.store, scope.runId, name, input) : '', no = what && await gate(desk, scope.runId, what, `${name} ${JSON.stringify(input)}`, undefined, sending(desk.store, name, input));
       return no ? { declined: true, note: no } : plain(input, extra);
     }; }
     const later = DEFERRED_TOOLS.has(name) || ROLE_DEFERRED[scope?.role]?.has(name);

@@ -39,10 +39,10 @@ export function machineLine({ what, place, since }: Machine) {
   const line = [what, near && t`near ${near}`, when].filter(Boolean).join(', '); return line.charAt(0).toLocaleUpperCase(locale()) + line.slice(1);
 }
 const clock = (at: Date) => at.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false });
-/** "today 14:05", or "yesterday 14:05", "tomorrow 14:05". */
+/** "today at 14:05", or "yesterday at 14:05", "tomorrow at 14:05". */
 export function momentOf(at: number) {
-  const day = new Date(at), time = clock(day), now = Date.now(); if (sameDay(day, new Date(now))) return t`today ${time}`;
-  return sameDay(day, new Date(now - 86400000)) ? t`yesterday ${time}` : sameDay(day, new Date(now + 86400000)) ? t`tomorrow ${time}` : `${shortDay(day)} ${time}`;
+  const day = new Date(at), time = clock(day), now = Date.now(); if (sameDay(day, new Date(now))) return t`today at ${time}`;
+  return sameDay(day, new Date(now - 86400000)) ? t`yesterday at ${time}` : sameDay(day, new Date(now + 86400000)) ? t`tomorrow at ${time}` : t`${shortDay(day)} at ${time}`;
 }
 const MONTH = 30 * 86400000;
 export const longAway = (at: string) => Date.now() - Date.parse(at) >= MONTH;

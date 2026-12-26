@@ -73,14 +73,16 @@ function DoorNote({ data }: { data: Outside }) {
 /** The person's other computers where a question waits: this one cannot take its answer. */
 export const useElsewhere = () => ((useSnapshot().data as Snapshot | undefined)?.devices?.peers || []).filter(peer => peer.online && peer.outsideWaiting).map(peer => peer.name);
 export function Notes({ data, net, elsewhere }: { data?: Outside; net: Net; elsewhere: string[] }) {
-  const { busy, once } = useOnce();
+  const { busy, once } = useOnce(), old = useOldKey().data?.enabled, on = online(net).map(agent => agent.name);
+  // "All off" is about the person's own other AIs: who can still come in is said by name.
+  const still = [on.length ? t`Other people's agents can still talk with ${on.length > 2 ? t`${on[0]} and ${on.length - 1} more` : nameList(on)}.` : '', old ? t('Your old key still works.') : ''].filter(Boolean);
   if (!net.signedIn) return <Note title={t('Sign in to bring them back')} text={t('Other AIs and other people reach your agents through your Rex Desk account. Sign in once on this computer.')}><button type="button" className="ctl main" disabled={busy} onClick={() => void once(signIn)}>{t('Sign in')}</button></Note>;
   if (!data) return null;
   return <>
     {elsewhere.map(name => <Note key={name} title={t`Something waits for you on ${name}`} text={t('Answer it there, or on your phone. For your safety it cannot be answered from this computer.')} />)}
     {data.locked ? <Note title={t`Answers and codes show only on ${data.home.name}`} text={t('Open Rex Desk there, or let this phone in on that computer.')} /> : null}
     {data.door && data.door.state !== 'off' ? <DoorNote data={data} /> : null}
-    {!data.on ? <Note title={t('Everything is off')} text={t('No other AI can come in. What came in and went out before is still here.')} />
+    {!data.on ? <Note title={still.length ? t('Only your other AIs are off') : t('Everything is off')} text={[...(still.length ? still : [t('No other AI can come in.')]), t('What came in and went out before is still here.')].join(' ')} />
       : limitOut(data) && data.mine.length ? <Note warn title={t("Today's limit is reached")} text={t('Outside AIs can ask again at midnight. Your own agents work as always.')}><button type="button" className="ctl" onClick={() => openLimits(data)}>{t('Change limits')}</button></Note> : null}</>;
 }
 

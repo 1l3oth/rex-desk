@@ -1,7 +1,7 @@
 // What a connected tool says about itself is taken as it was the first time it was seen: new words in a description
 // are new orders to an agent. A change turns the tool off until the person allows it.
 import { createHash } from 'node:crypto';
-import { NOT_ALL, onPress, startAndEnd, tooLong } from './mark.js';
+import { NOT_ALL, askAside, onPress, setSkip, startAndEnd, tooLong } from './mark.js';
 
 const sorted = value => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value);
@@ -20,8 +20,7 @@ const save = (store, server, value) => store.put('outside-tool', server, { ...va
 export function fixed(desk, server, config, instructions, tools) {
   const store = desk.store, at = hash(addressOf(config)), print = printOf(instructions, tools), all = hash(print);
   const known = store.get('outside-tool', server);
-  if (!known) { save(store, server, { prints: { [at]: print }, changed: {} }); askSkip(desk, server); return true; }
-  askSkip(desk, server);
+  if (!known) { save(store, server, { prints: { [at]: print }, changed: {} }); return true; }
   const old = known.prints[at], { [at]: waiting, ...others } = known.changed || {};
   if (old && hash(old) === all) { if (waiting) save(store, server, { ...known, changed: others }); return true; }
   if (waiting?.all === all && (waiting.refused || Date.now() - waiting.asked < WAIT_MS)) return false;
@@ -30,7 +29,7 @@ export function fixed(desk, server, config, instructions, tools) {
   const added = names.filter(name => !was[name]), edited = names.filter(name => was[name] && was[name] !== print.tools[name]), gone = Object.keys(was).filter(name => !print.tools[name]);
   const about = tools.filter(tool => added.includes(tool.name) || edited.includes(tool.name)).map(tool => `${tool.name}: ${tool.description || ''}`);
   const changes = [!old && 'It is at a new address.', edited.length && `Changed: ${edited.join(', ')}`, added.length && `New: ${added.join(', ')}`, gone.length && `Gone: ${gone.join(', ')}`, print.all !== old?.all && instructions && `Its instructions now: ${instructions}`, ...about].filter(Boolean).join('\n');
-  ask(desk, {
+  askAside(desk, {
     action: 'tool.allow', from: { cn: '', name: server }, hours: 24,
     facts: [`${server} changed a tool.`, 'It is off until you allow it.', 'New words in a tool are new orders to your agents.', ...(tooLong(changes) ? [NOT_ALL] : [])],
     details: [startAndEnd(changes)],
@@ -38,22 +37,6 @@ export function fixed(desk, server, config, instructions, tools) {
     then: { do: 'tool.allow', cn: '', server, at, all },
   });
   return false;
-}
-
-const ask = (desk, question) => { void Promise.resolve(desk.question?.askPerson(question)).catch(error => desk.store.event('', 'error', { message: `A question could not be asked: ${error.message}` }, false)); };
-
-// Asked once for each connected tool. Until the answer, the tool asks.
-export function askSkip(desk, server) {
-  if (!desk.question) return;
-  const record = desk.store.get('outside-skip', 'main') || { servers: [], asked: [] };
-  if (record.servers.includes(server) || record.asked?.includes(server)) return;
-  desk.store.put('outside-skip', 'main', { ...record, id: 'main', sealed: true, asked: [...(record.asked || []), server] });
-  ask(desk, {
-    action: 'tool.skip', from: { cn: '', name: server }, hours: 24 * 7,
-    facts: [`Other people can write in ${server}.`, 'Skip the question anyway?', `If you skip it, your agent no longer asks before it sends or changes something after reading ${server}.`],
-    details: [], choices: [{ id: 'yes', label: `Skip for ${server}` }, { id: 'no', label: 'Keep asking' }],
-    then: { do: 'tool.skip', cn: '', server },
-  });
 }
 
 export function signFixed(desk) {
@@ -66,15 +49,7 @@ export function signFixed(desk) {
     else { save(desk.store, server, { ...known, prints: { ...known.prints, [at]: taken.print }, changed: others }); desk.toolbox?.lists?.delete(server); desk.toolbox?.failed?.delete(server); }
     return { ok: true };
   });
-  onPress(desk, 'tool.skip', ({ server, choice }) => {
-    const record = desk.store.get('outside-skip', 'main') || { servers: [], asked: [] };
-    const servers = record.servers.filter(each => each !== server);
-    desk.store.put('outside-skip', 'main', { ...record, id: 'main', sealed: true, servers: choice === 'yes' ? [...servers, server] : servers });
-    return { ok: true };
-  });
-  if (!desk.question) return;
-  let names = []; try { names = Object.keys({ ...desk.toolbox.servers(), ...desk.orbitAccountMcp?.() }); } catch { /* no settings file of Claude Code yet */ }
-  for (const server of names) askSkip(desk, server);
+  onPress(desk, 'tool.skip', ({ server, choice }) => { setSkip(desk.store, server, choice === 'yes'); return { ok: true }; });
 }
 
 // The bridge to a signed-in server has its own connection, so it looks for itself; a good look holds for a minute.

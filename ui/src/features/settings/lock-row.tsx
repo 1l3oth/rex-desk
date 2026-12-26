@@ -16,17 +16,18 @@ function Shown({ title, say, small, acts, children }: { title: ReactNode; say?: 
 }
 
 /** Who took the last try back, and the way to sign that one out when it was a stranger. When the plan had ended the app did it by itself. */
-function StoppedBy({ by, from, busy, signOut }: { by?: Stopped; from?: string; busy: boolean; signOut: () => void }) {
+function StoppedBy({ by, on, from, busy, signOut }: { by?: Stopped; on: boolean; from?: string; busy: boolean; signOut: () => void }) {
   if (!by) return null;
-  const at = momentOf(by.at), name = (by.mine && from) || nameOf(by.name), here = by.mine && from === undefined;
-  if (by.ended) return <span className="lk-say">{here ? t`Stopped on this computer, ${at}, because your plan ended.` : t`Stopped on ${name}, ${at}, because your plan ended.`}</span>;
-  return <span className="lk-say">{here ? t`Stopped on this computer, ${at}.` : t`Stopped on ${name}, ${at}.`}{by.id && from === undefined ? <>{' '}<Linked text={t`Not you? ${LINK}Sign that computer out${LINK}.`} to={{ name: 'end', busy, onClick: signOut }} /></> : null}</span>;
+  // A lock that is done forgets who stopped it, so with the lock on it can only have been a new copy.
+  const at = momentOf(by.at), what = on ? t('The new cloud copy') : t('The locking'), where = by.mine && from === undefined ? t('this computer') : (by.mine && from) || nameOf(by.name);
+  if (by.ended) return <span className="lk-say">{t`${what} was stopped on ${where}, ${at}, because your plan ended.`}</span>;
+  return <span className="lk-say">{t`${what} was stopped on ${where}, ${at}.`}{by.id && from === undefined ? <>{' '}<Linked text={t`Not you? ${LINK}Sign that computer out${LINK}.`} to={{ name: 'end', busy, onClick: signOut }} /></> : null}</span>;
 }
 
 /** Stops a lock that is not finished, after the question. */
 async function stopLock({ is, by, again, maker }: Locking) {
   const key = is === 'other' ? t`The key saved on ${nameOf(by)} will not work any more.` : maker ? t('The key you saved will not work any more, so throw it away.') : again ? '' : t('The key that was saved for it will not work any more.');
-  if (!await question({ title: again ? t('Stop making a new cloud copy?') : t('Stop and undo the lock?'), more: [again ? t('The one up there stays as it is. Nothing is lost.') : t('Your cloud copy goes back to how it was before. Nothing is lost.'), key].filter(Boolean).join(' '), no: again ? t('Go on') : t('Keep locking'), yes: t('Stop and undo'), safe: true })) return;
+  if (!await question({ title: again ? t('Stop making a new cloud copy?') : t('Stop and undo the lock?'), more: [again ? t('The one up there stays as it is. Nothing is lost.') : t('Your cloud copy goes back to how it was before. Nothing is lost.'), key].filter(Boolean).join(' '), no: again ? t('Go on') : t('Keep locking'), yes: again ? t('Stop the new copy') : t('Stop locking'), safe: true })) return;
   const { ok, why } = await lock<Done>('undo'); if (!ok) toast(why === 'already_locked' ? maker ? t('It was done already, so your cloud copy stays locked. Keep the key you saved.') : t('It was done already, so your cloud copy stays locked.') : t('It is not stopped yet. Rex Desk goes on trying.'), true);
 }
 /** "Make a new cloud copy": what happens to the key is asked first, so the question can say it. */
@@ -49,15 +50,15 @@ export function LockRow({ database }: { database: { configured?: boolean; lock?:
   };
   const button = (name: string, label: string, work: () => Promise<unknown>, main = false) => <button key={name} type="button" className={`btn small${main ? ' primary' : ''}`} data-do={name} aria-disabled={Boolean(busy) || undefined} onClick={act(name, work)}>{label}</button>;
   const side = (row: ReactNode, acts: ReactNode) => <div className="st-account lk-row" data-feature="lock-row">{row}{from === undefined ? acts : null}</div>;
-  const stop = now ? button('undo', t('Stop and undo'), () => stopLock(now)) : null;
+  const stop = now ? button('undo', now.again ? t('Stop the new copy') : t('Stop locking'), () => stopLock(now)) : null;
 
-  const by = state?.stopped, stopped = <StoppedBy by={by} from={from} busy={Boolean(busy)} signOut={act('end', async () => { await lock('end', { id: by!.id }); toast(t`${nameOf(by!.name)} is signed out.`); })} />;
+  const by = state?.stopped, stopped = <StoppedBy by={by} on={Boolean(state?.on)} from={from} busy={Boolean(busy)} signOut={act('end', async () => { await lock('end', { id: by!.id }); toast(t`${nameOf(by!.name)} is signed out.`); })} />;
 
   if (now?.is === 'locking') return <Shown title={now.again ? t('Making a new cloud copy') : t('Locking your cloud copy')} small={from !== undefined ? now.again ? t`${from || t('Your computer')} is at it. Go on working, here too.` : t`${from || t('Your computer')} is at ${now.percent || 0}%. Go on working, here too.`
     : now.again ? t('Go on working. If this computer goes off, it carries on when Rex Desk is open again.') : t`${now.percent || 0}%. Go on working. If this computer goes off, it carries on when Rex Desk is open again.`}><Meter percent={now.again ? undefined : now.percent || 0} /></Shown>;
   if (now?.is === 'stopped') {
     const full = now.why === 'full', later = now.why === 'wait', away = !full && !later && !online && from === undefined;
-    const reason = full ? t('Your cloud space is full. Nothing is lost, and nothing goes up unlocked.') : later ? `${t`There were too many tries. It goes on by itself ${momentOf(now.until || Date.now())}.`} ${t('Nothing is lost, and nothing goes up unlocked.')}` : `${away ? t('This computer is offline.') : t('The cloud does not answer.')} ${t('Nothing is lost, and nothing goes up unlocked. It goes on by itself.')}`;
+    const reason = full ? t('Your cloud space is full. Nothing is lost, and nothing goes up unlocked.') : later ? `${now.again ? t('There were too many tries to make a new cloud copy.') : t('There were too many tries to lock the copy.')} ${t`It goes on by itself ${momentOf(now.until || Date.now())}.`} ${t('Nothing is lost, and nothing goes up unlocked.')}` : `${away ? t('This computer is offline.') : t('The cloud does not answer.')} ${t('Nothing is lost, and nothing goes up unlocked. It goes on by itself.')}`;
     return side(<span><b>{now.again ? t('The new cloud copy is not finished') : later ? now.percent ? t`Locking paused at ${now.percent}%` : t('Locking paused') : now.percent ? t`Locking stopped at ${now.percent}%` : t('Locking stopped')}</b>{now.again ? null : <Meter percent={now.percent || 0} />}<small role="status">{reason}</small></span>,
       away ? null : <>{full ? button('space', t('Get more space'), async () => go('plan')) : later ? null : button('turn', t('Try now'), () => lock('turn'))}{stop}</>);
   }

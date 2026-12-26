@@ -128,7 +128,7 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   useLayoutEffect(() => {
     const node = stage.current; if (!node) return;
     const size = () => { const top = node.querySelector<HTMLElement>('.yd-top')?.offsetTop || 0; setBox(old => old && old.width === node.clientWidth && old.height === node.clientHeight && old.top === top ? old : { width: node.clientWidth, height: node.clientHeight, top }); };
-    const watch = new ResizeObserver(size); watch.observe(node); size();
+    const watch = new ResizeObserver(size), top = node.querySelector('.yd-top'); watch.observe(node); if (top) watch.observe(top); size();
     return () => watch.disconnect();
   }, [showing]);
 

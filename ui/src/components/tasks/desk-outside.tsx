@@ -19,7 +19,9 @@ export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk 
   if (!ask.once) return <Sheet entry={entry} text={data ? t`Something waits for you on ${data.home.name}` : entry.text} more={t('Answer it there, or on a phone that computer let in. For your safety it cannot be answered here.')} />;
   const read = async () => { if (reading) return; setReading(true); try { const answer = await outside('read', { id: ask.id }); if (answer.ask) setWhole(answer.ask); else tell(answer); } finally { setReading(false); } };
   const send = (choice: 'yes' | 'no') => async () => {
-    const answer = await press(whole || ask, choice).catch(() => ({ why: 'failed' })), ok = tell(answer);
+    const answer = await press(whole || ask, choice).catch(() => ({ why: 'failed' }));
+    // With nobody else in line the card itself says which files are in the way: a message would lie over them.
+    const shown = answer?.why === 'changed' && desk.count < 2 && (await looked.refetch()).data?.files.some(file => file.moved), ok = !shown && tell(answer);
     await again();
     if (ok && choice === 'yes' && ask.action === 'connection.let-in') nav.open?.('net');
     return ok;
@@ -27,7 +29,7 @@ export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk 
   // The lines of a question whose words are its own already stand in the title.
   const details = words.details.length > 0, own = ask.action.startsWith('marked.') || ask.action === 'tool.allow';
   const paper = (
-    <div className="yd-paper oai-paper" tabIndex={0}>
+    <div className={`yd-paper oai-paper${work ? ' work' : ''}`} tabIndex={0}>
       {words.said ? <blockquote>{words.said}</blockquote> : null}
       {words.again?.length ? <Warn><b>{t('Look at it again before you send it.')}</b>{words.again.map(what => <small key={what}>{what}</small>)}</Warn> : null}
       {words.links?.length ? <p className="oai-soft">{t('Web addresses in it:')} {words.links.map(link => <b key={link}>{link}</b>)}</p> : null}
@@ -40,15 +42,15 @@ export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk 
     </div>
   );
   // Nothing is taken in unseen: no yes before the changes are on the screen, and none for a file that somebody else changed since.
-  const yes: Tile | null = cut ? { key: 'read', yes: true, label: reading ? t('Opening…') : t('Read all of it'), note: t('Then you can say yes'), press: () => void read() }
+  const careful = Boolean(words.safe && !cut), yes: Tile | null = cut ? { key: 'read', yes: true, label: reading ? t('Opening…') : t('Read all of it'), note: t('Then you can say yes'), press: () => void read() }
     : work && moved ? { key: 'look', yes: true, label: looked.isFetching ? t('Opening…') : t('Look again'), note: t('After you put your files back'), press: () => void looked.refetch() }
-    : work && !look ? null : { key: 'yes', yes: true, label: words.yes, note: words.yesNote, press: from => desk.answer({ from, now: true, kept: true, said: words.yes, about: words.title, send: send('yes') }) };
+    : work && !look ? null : { key: 'yes', yes: !careful, label: words.yes, note: words.yesNote, press: from => desk.answer({ from, now: true, kept: true, said: words.yes, about: words.title, send: send('yes') }) };
   // The agent only asked something: there is nothing to say no to.
-  const no: Tile | null = ask.action === 'task.take-in' && !words.work ? null : { key: 'no', label: words.no, note: words.noNote, press: from => desk.answer({ from, now: true, kept: true, said: words.no, about: words.title, send: send('no') }) };
+  const no: Tile | null = ask.action === 'task.take-in' && !words.work ? null : { key: 'no', yes: careful, label: words.no, note: words.noNote, press: from => desk.answer({ from, now: true, kept: true, said: words.no, about: words.title, send: send('no') }) };
   const who = entry.who.name, about = !ask.from?.cn || ask.action === 'task.take-in' ? null : words.by ? t`The words in quotes are from ${words.by}.` : ai?.back ? t`The words in quotes are from ${who}. It came in from ${ai.back}, with your sign-in.` : t`The words in quotes are from ${who}.`;
   return (
     <Sheet entry={entry} text={moved ? t('These files changed meanwhile, so it cannot go in') : words.title} more={moved ? t('Your files are as you left them. Put them back and look again, or throw this away and have the task done again.') : words.said ? about : null} paper={paper}
-      tiles={[yes, no].filter(tile => tile !== null)}
+      tiles={(careful ? [no, yes] : [yes, no]).filter(tile => tile !== null)}
       write={no ? <span className="oai-until">{t`No answer until ${dayClock(ask.until)} counts as No.`}</span> : null}
       row={ai || (details && !own) ? <button type="button" className="yd-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Hide details') : t('Details')}</button> : null} />
   );

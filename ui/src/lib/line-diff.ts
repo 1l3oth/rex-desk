@@ -1,11 +1,13 @@
 // What changed between two texts, line by line: "+" new, "-" gone, " " the same; '…' stands for lines that are left out.
 export type LineDiff = { added: number; removed: number; lines: string[] };
 const AROUND = 2, MOST = 4_000_000;
-// Signs that turn the reading order around, or move the cursor, can make code read as something else: they are shown by name.
-const TRICKS = /[\u0000-\u0008\u000b-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+// Signs that nobody sees, turn the reading order around, or end a line only for the program that reads it, can make
+// code read as something else: they are shown by name.
+const TRICKS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\p{Default_Ignorable_Code_Point}]/gu;
+export const signs = (text: string) => text.replace(TRICKS, sign => `‹U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›`);
 const linesOf = (text: string | null) => {
   if (!text) return [];
-  const lines = text.replaceAll('\r\n', '\n').replace(TRICKS, sign => `‹U+${sign.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}›`).split('\n');
+  const lines = signs(text.replaceAll('\r\n', '\n')).split('\n');
   if (!lines.at(-1)) lines.pop();
   return lines;
 };

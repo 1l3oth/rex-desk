@@ -93,9 +93,10 @@ export class Question {
   }
   isPressed(pressed, action, cn) { return Boolean(pressed) && this.made.has(pressed) && pressed.action === action && pressed.cn === cn; }
 
-  // No cn: every question of any connection; what a marked chat or a tool asks stays open.
+  // No cn: every question of any connection; what a marked chat or a tool asks stays open, and so does "Take it in":
+  // nothing of that leaves this computer.
   close(cn, number) {
-    const meant = item => (cn === undefined ? item.from.cn : item.from.cn === cn) && (number === undefined || item.then.number === number);
+    const meant = item => (cn === undefined ? item.from.cn && item.action !== 'task.take-in' : item.from.cn === cn) && (number === undefined || item.then.number === number);
     for (const item of this.pending()) if (meant(item)) this.end(item);
     for (const [id, item] of this.running) if (meant(item)) this.running.delete(id);
   }
