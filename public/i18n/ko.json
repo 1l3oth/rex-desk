@@ -4326,8 +4326,6 @@
  "Somebody else may have it. Turn it off and connect it again.": "다른 사람이 갖고 있을 수 있어요. 끄고 다시 연결하세요.",
  "What it may do": "할 수 있는 일",
  "Nobody now. Pick an agent.": "지금은 없어요. 에이전트를 고르세요.",
- "Ask questions, and hand in tasks": "질문하고 작업 맡기기",
- "You say yes to each task before it starts.": "작업마다 시작하기 전에 내가 승인해요.",
  "Money": "금액",
  "Today's limit": "오늘 한도",
  "What came in and went out": "들어오고 나간 내용",
@@ -4439,5 +4437,6 @@
  "Let {0} go on?": "{0}을(를) 계속하게 할까요?",
  "Sign in on {0}": "{0}에서 로그인하세요",
  "Answer this in Rex Desk on {0}": "{0}의 Rex Desk에서 답하세요",
- "First show that it is you.": "먼저 본인인지 확인해 주세요."
+ "First show that it is you.": "먼저 본인인지 확인해 주세요.",
+ "New to you, of {0}": "처음 온 상대, {0}의 에이전트"
 }

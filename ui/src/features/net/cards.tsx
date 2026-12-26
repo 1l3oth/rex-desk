@@ -10,9 +10,10 @@ export function Short({ item }: { item: Asking }) {
   const yes = () => void once(() => item.kind === 'link' ? linkAct(item.agentId, item.link!, 'approve') : talkAct(item.id, 'allow'));
   const no = () => void once(() => item.kind === 'link' ? linkAct(item.agentId, item.link!, 'remove') : talkAct(item.id, 'refuse'));
   const line = item.kind === 'link' ? t`Wants to link with ${item.agent}` : risky ? riskTitle(item.about) : item.reason === 'reply' ? t`${item.agent} wrote an answer` : item.reason === 'agent-asked' ? t`${item.agent} needs your help` : item.reason === 'failed' ? t`${item.agent} could not answer` : t('New to you');
+  const first = item.kind === 'talk' && item.reason === 'first' && !risky, name = first ? t`${item.peer.name} wants to talk with ${item.agent}` : item.peer.name, said = item.question || item.text;
   return (
     <li className={`bby-row onl-row ask${risky ? ' care' : ''}`} data-net-card={item.id}><Disc name={item.peer.name} />
-      <div className="bby-what"><b>{item.kind === 'talk' ? <button type="button" className="onl-whole" onClick={() => openTalk(item.id)}>{item.peer.name}</button> : item.peer.name}</b><span>{item.question || item.text || line}</span><small>{line} · {age(item.at)}</small></div>
+      <div className="bby-what"><b>{item.kind === 'talk' ? <button type="button" className="onl-whole" onClick={() => openTalk(item.id)}>{name}</button> : name}</b><span>{said ? <q>{said}</q> : line}</span><small>{first && item.peer.owner ? t`New to you, of ${item.peer.owner}` : line} · {age(item.at)}</small></div>
       <div className="onl-acts">{asks ? <><button type="button" className="ctl" disabled={busy} onClick={no}>{t('Refuse')}</button><button type="button" className="ctl main" disabled={busy} onClick={yes}>{t('Allow')}</button></>
         : risky ? <button type="button" className="ctl main" disabled={busy} onClick={no}>{t('Do not answer')}</button> : <button type="button" className="ctl main" onClick={() => openTalk(item.id)}>{t('Open')}</button>}</div></li>
   );

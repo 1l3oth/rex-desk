@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t } from '../../lib/i18n';
 import type { Outside } from '../../lib/outside';
-import { change } from './ai-bits';
+import { change, money } from './ai-bits';
 import { Box, showBox } from './bits';
 import { useOnce } from './data';
 
@@ -11,7 +11,7 @@ function Limits({ limit, close }: { limit: NonNullable<Outside['limit']>; close:
   const next = { usd: Number(typed.usd), questions: Number(typed.questions), tasks: Number(typed.tasks) }, keys = ['usd', 'questions', 'tasks'] as const;
   const good = (key: typeof keys[number]) => typed[key].trim() !== '' && next[key] >= 0 && next[key] <= 10_000 && (key === 'usd' || Number.isInteger(next[key]));
   const whole = keys.every(good), more = whole && keys.some(key => next[key] > now[key]), same = whole && keys.every(key => next[key] === now[key]);
-  const rows = { usd: [t('Money a day'), t`$${limit.used} used today, of your AI accounts`], questions: [t('Questions a day'), t`${limit.questions[0]} today`], tasks: [t('Tasks a day'), t`${limit.tasks[0]} today`] };
+  const rows = { usd: [t('Money a day'), t`$${money(limit.used)} used today, of your AI accounts`], questions: [t('Questions a day'), t`${limit.questions[0]} today`], tasks: [t('Tasks a day'), t`${limit.tasks[0]} today`] };
   const save = (event: React.FormEvent) => { event.preventDefault(); if (whole && !same) void once(async () => { await change('limits', next); close(); }); };
   return (
     <Box title={t('Limits for all your AIs together')} sub={t('They start again at midnight. Your own agents are not counted.')} close={close} className="oai">

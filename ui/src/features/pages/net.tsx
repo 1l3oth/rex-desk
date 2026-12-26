@@ -17,9 +17,11 @@ import { nav } from '../../classic/open';
 // The one AI that nothing here can answer with yet: then connecting would lead nowhere.
 const noAnswer = (data: Outside) => data.agents.length > 0 && data.agents.every(agent => !agent.ready && agent.why !== 'codex-sign-in') ? [...new Set(data.agents.map(agent => aiName(agent.why)))].join(', ') : '';
 
-function Body({ net, data, failed, retry, from, acts }: { net: Net; data?: Outside; failed: boolean; retry: () => void; from: RefObject<HTMLButtonElement | null>; acts: React.ReactNode }) {
-  const old = useOldKey().data?.enabled, people = known(net).length + net.threads.length + net.waiting.length;
-  if (data && !data.mine.length && !data.waiting.length && !data.door && !old && !people && !data.outsideWaiting) return <Start net={net} data={data} noAi={noAnswer(data)} from={from} />;
+// Nobody connected and nobody waiting: the page only says how to begin.
+const fresh = (net: Net, data: Outside | undefined, old = false) => Boolean(data && !old && !data.mine.length && !data.waiting.length && !data.door && !data.outsideWaiting && !known(net).length && !net.threads.length && !net.waiting.length);
+
+function Body({ net, data, start, failed, retry, from, acts }: { net: Net; data?: Outside; start: boolean; failed: boolean; retry: () => void; from: RefObject<HTMLButtonElement | null>; acts: React.ReactNode }) {
+  if (data && start) return <Start net={net} data={data} noAi={noAnswer(data)} from={from} />;
   return <><Top net={net} data={data} />{acts}<Notes net={net} data={data} />
     {failed && !data ? <Note alert title={t('Your other AIs did not load')} text={t('Your computer did not answer. Nothing is lost, and nobody got an answer without you.')}><button type="button" className="ctl" onClick={retry}>{t('Try again')}</button></Note> : null}
     <Waits net={net} data={data} />{data ? <MyAis data={data} signedIn={net.signedIn} /> : null}<Others net={net} from={from} />
@@ -31,8 +33,9 @@ const Wait = () => <div className="bby-wait" role="status" aria-label={t('Loadin
 function Home({ title, flag }: { title?: string; flag: boolean }) {
   const query = useNet(), net = query.data, other = useOutside(), data = other.data, from = useRef<HTMLButtonElement>(null), { busy, once } = useOnce(), phone = usePhone();
   useEffect(() => () => usePanel.getState().open(''), []);
+  const old = useOldKey().data?.enabled, start = Boolean(net && fresh(net, data, old));
   const any = Boolean(data && (data.mine.length || data.door)), able = Boolean(net?.signedIn && data?.home.here && !data.locked);
-  const acts = !data || !net?.signedIn ? null : !data.on ? <button type="button" className="ctl main" disabled={busy} onClick={() => void once(() => change('all-on', {}))}>{SIGNS.go}<span>{t('Turn on again')}</span></button>
+  const acts = !data || !net?.signedIn || start ? null : !data.on ? <button type="button" className="ctl main" disabled={busy} onClick={() => void once(() => change('all-on', {}))}>{SIGNS.go}<span>{t('Turn on again')}</span></button>
     : <>{any ? <button type="button" className="ctl" disabled={busy} onClick={() => void once(() => change('all-off', {}))}>{SIGNS.off}<span>{t('All off')}</span></button> : null}
       {able && !noAnswer(data) ? <button type="button" className="ctl main" onClick={openJoin}>{ICONS.plus}<span>{t('Connect an AI')}</span></button> : null}</>;
   const actions = <span className="md-in onl-head">{flag ? <span className="exp-flag">{t('Experimental')}</span> : null}
@@ -40,7 +43,7 @@ function Home({ title, flag }: { title?: string; flag: boolean }) {
   return (
     <div className="md-in"><Stage title={title || t('Outside AIs')} actions={actions} top>
       <div data-feature="net" className="page bby onl oai"><div className="bby-in">
-        {net && (data || other.isError) ? <Body net={net} data={data} failed={other.isError} retry={() => void other.refetch()} from={from} acts={phone && acts ? <div className="oai-acts">{acts}</div> : null} />
+        {net && (data || other.isError) ? <Body net={net} data={data} start={start} failed={other.isError} retry={() => void other.refetch()} from={from} acts={phone && acts ? <div className="oai-acts">{acts}</div> : null} />
           : query.isError ? <div className="tsk-none" role="alert"><h2>{t('Outside AIs did not load')}</h2><p>{t('Your computer did not answer. Nothing is lost, and nobody got an answer without you.')}</p><button type="button" className="ctl main" disabled={query.isFetching} onClick={() => void query.refetch()}>{query.isFetching ? t('Trying…') : t('Try again')}</button></div>
           : <Wait />}</div></div>
       {net ? <MinePanel net={net} from={from} /> : null}

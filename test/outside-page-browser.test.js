@@ -34,14 +34,21 @@ async function browser(t, desk, options = {}) {
   // The very first page of a fresh desk has its own look for a moment.
   const warm = await context.newPage(); await warm.goto(desk.app.address); await warm.waitForTimeout(3000); await warm.close();
   const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message)); await desk.side.wire(page);
-  const go = async (where = 'net') => { await page.goto(`${desk.app.address}/?r=${Math.random()}#/${where}`); await page.locator(where.startsWith('inbox') ? '.yd' : '.page.oai').waitFor({ timeout: 30_000 }); };
+  const go = async (where = 'net') => { await page.goto('about:blank'); await page.goto(`${desk.app.address}/#/${where}`); await page.locator(where.startsWith('inbox') ? '.yd' : '.page.oai').waitFor({ timeout: 30_000 }); };
   // Every screen: no word of ours that only we understand, and nothing wider than the window.
   const seen = async name => {
     await page.waitForTimeout(250);
     const words = await page.evaluate(() => { const part = document.querySelector('.onl-dialog') || document.querySelector('.page.oai, .yd-in'), clone = part.cloneNode(true); for (const node of clone.querySelectorAll('.their, code, pre, .oai-do')) node.remove(); return clone.innerText || clone.textContent; });
     assert.doesNotMatch(words, FORBIDDEN, name);
     const over = await page.evaluate(() => [...document.querySelectorAll('.page.oai, .onl-dialog, .oai-row, .oai-note, .oai-put, .oai-top')].filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className));
+    const laid = await page.evaluate(() => {
+      const wrap = document.querySelector('.page.oai'); if (!wrap) return []; const edge = wrap.getBoundingClientRect(), wrong = [];
+      for (const node of wrap.querySelectorAll('.oai-top, .oai-part, .oai-note, .oai-cols, .oai-foot')) { const box = node.getBoundingClientRect(); if (box.left < edge.left + 12 || box.right > edge.right - 12) wrong.push(`${node.className} at the edge`); }
+      for (const row of wrap.querySelectorAll('.bby-row')) { const boxes = [...row.children].map(node => [node.className.baseVal ?? node.className, node.getBoundingClientRect()]).filter(([, box]) => box.width); for (const [one, a] of boxes) for (const [two, b] of boxes) if (a !== b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) wrong.push(`${one} lies over ${two}`); }
+      return wrong;
+    });
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+    assert.deepEqual(laid, [], `${name}: a margin on both sides, and nothing lies over something else`);
     assert.deepEqual(over, [], `${name}: nothing sticks out`);
   };
   return { page, errors, go, seen, button: (label, at = page) => at.getByRole('button', { name: label, exact: true }), box: page.locator('.onl-dialog') };
@@ -84,11 +91,11 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
   });
 
   await t.test('one AI: what it may do, less at once, more only after its lines', async () => {
-    side.set({ door: null, mine: [chatgpt(), claude(), other()], waiting: [taskAsk()] }); desk.people(); await go(); await seen('page-four');
+    side.set({ door: null, mine: [chatgpt(), claude(), other()], waiting: [taskAsk()] }); desk.people(); await go(); await page.locator('.isl-label', { hasText: 'ChatGPT needs you' }).waitFor(); await seen('page-four');
     await button('Show them').click(); await page.getByText('Old Agent').waitFor();
     await button('ChatGPT').click(); await page.getByText('ChatGPT can reach your desk').waitFor(); await seen('conn');
     await page.getByText('What this can and cannot protect').click(); await page.getByText('It can never press yes for you.').waitFor(); await page.getByText('It can never press yes for you.').scrollIntoViewIfNeeded(); await seen('conn-protect');
-    await page.getByRole('switch').click(); await title('Let ChatGPT do this?'); await seen('conn-read-ask'); assert.equal(side.told.mine[0].rights.project, null); await button('Yes, allow', box).click(); await page.getByText('ChatGPT can then read everything in Rex Notes').waitFor(); await seen('conn-read');
+    await page.getByRole('switch').click({ force: true }); await title('Let ChatGPT do this?'); await seen('conn-read-ask'); assert.equal(side.told.mine[0].rights.project, null); await button('Yes, allow', box).click(); await page.getByText('ChatGPT can then read everything in Rex Notes').waitFor(); await seen('conn-read');
     await button('Change', page).click(); await title('What may ChatGPT do?'); await seen('conn-rights'); await box.getByLabel('App Agent').uncheck(); await button('Save', box).click(); await until(() => side.told.mine[0].agents.length === 1, 'one agent less');
     await button('Change limits').click(); await title('Limits for all your AIs together'); await seen('limits'); const money = box.getByLabel('Money a day'); await money.fill('5'); await box.getByText('A lower limit counts at once.').waitFor(); await button('Save', box).click(); await until(() => side.told.limit.usd === 5, 'the lower limit');
     await button('Change limits').click(); await box.getByLabel('Money a day').fill('20'); await box.getByText('A higher limit waits for your yes.').waitFor(); await seen('limits-more'); await button('Next', box).click(); await title('Raise the limits?'); assert.equal(side.told.limit.usd, 5); await seen('limits-yes'); await button('No', box).click(); await until(() => did('press').at(-1).choice === 'no', 'the no'); assert.equal(side.told.limit.usd, 5);
@@ -97,7 +104,7 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
   });
 
   await t.test('all off and on, the limit, signed out, another computer, a phone without a yes, no AI that can answer, nothing loads', async () => {
-    side.set({ mine: [chatgpt(), claude()], waiting: [] }); await go(); await button('All off').click(); await page.getByText('Your other AIs are off').waitFor(); await seen('page-alloff');
+    side.set({ mine: [chatgpt(), claude()], waiting: [] }); await go(); await button('All off').click(); await page.getByRole('heading', { name: 'Your other AIs are off' }).waitFor(); await seen('page-alloff');
     await button('Turn on again').click(); await title('Turn them all on again?'); assert.equal(side.told.on, false); await button('Turn on again', box).click(); await until(() => side.told.on, 'on again');
     side.set({ limit: { ...side.told.limit, share: 1 } }); await go(); await page.getByText("Today's limit is reached").waitFor(); await seen('page-limit'); side.set({ limit: { ...side.told.limit, share: .31 } });
     desk.state.token = ''; await go(); await page.getByText('Sign in to bring them back').waitFor(); await seen('page-signedout'); desk.state.token = 'made-up';

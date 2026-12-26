@@ -27,6 +27,10 @@ export function AiTile({ app = '', name = '', size = 40 }: { app?: string; name?
   return <span className="oai-tile no" style={style} aria-hidden="true"><b>{app === 'new' ? '+' : name ? [...name][0].toUpperCase() : '?'}</b></span>;
 }
 
+// The names our server gives to the apps it knows. A name an app gave itself has no address of ours behind it.
+const APPS: Record<string, string> = { ChatGPT: 'chatgpt', Claude: 'claude', Codex: 'codex', 'Claude Code': 'claude-code' };
+export const AskTile = ({ ask, size }: { ask: OutsideAsk; size?: number }) => <AiTile name={ask.from?.name} app={ask.from?.cn ? APPS[ask.from.name] : ''} size={size} />;
+
 // The three parts of the way in, the same three the empty page lists.
 export const Steps = ({ at }: { at: 1 | 2 | 3 }) => <span className="oai-step" role="img" aria-label={t`Step ${at} of 3`}>{[1, 2, 3].map(part => <i key={part} className={part <= at ? 'on' : ''} />)}</span>;
 export const Warn = ({ children }: { children: ReactNode }) => <div className="oai-warn">{ICONS.warn}<span>{children}</span></div>;
@@ -36,6 +40,7 @@ export const Note = ({ title, text, warn = false, alert = false, children = null
 );
 
 export const clock = (at: string) => dateText(new Date(at), { hour: '2-digit', minute: '2-digit' });
+export const money = (usd: number) => Number.isInteger(usd) ? String(usd) : usd.toFixed(2);
 export const percent = (share: number) => Math.round(share * 100);
 export const limitOut = (data: Outside) => Boolean(data.limit && data.limit.share >= 1);
 
@@ -91,17 +96,21 @@ function NotReady({ agent }: { agent: OutsideAgent }) {
   );
 }
 
+export function May({ task, label, busy = false, onChange }: { task: boolean; label: string; busy?: boolean; onChange: (task: boolean) => void }) {
+  const name = useId(), may: [boolean, string, string][] = [[false, t('Ask questions'), t('Your agents answer. Nothing on your desk changes.')], [true, t('Also hand in tasks'), t('You say yes to each one before it starts.')]];
+  return <div className="oai-may" role="radiogroup" aria-label={label}>{may.map(([on, title, text]) => <label key={title}><input type="radio" name={name} checked={task === on} disabled={busy} onChange={() => onChange(on)} /><i /><span><b>{title}</b><small>{text}</small></span></label>)}</div>;
+}
+
 export type Choice = { agents: string[]; task: boolean };
 export function Rights({ data, app, value, onChange, face }: { data: Outside; app: string; value: Choice; onChange: (value: Choice) => void; face: (id: string, name: string) => ReactNode }) {
-  const ready = data.agents.filter(agent => agent.ready), not = data.agents.filter(agent => !agent.ready), who = useId(), what = useId();
+  const ready = data.agents.filter(agent => agent.ready), not = data.agents.filter(agent => !agent.ready), who = useId();
   const pick = (id: string) => onChange({ ...value, agents: value.agents.includes(id) ? value.agents.filter(each => each !== id) : [...value.agents, id] });
-  const may: [boolean, string, string][] = [[false, t('Ask questions'), t('Your agents answer. Nothing on your desk changes.')], [true, t('Also hand in tasks'), t('You say yes to each one before it starts.')]];
   return <>
     <h3 id={who}>{t('Who it can ask')}</h3>
     <div className="oai-who" role="group" aria-labelledby={who}>{ready.map(agent => <label key={agent.id}><input type="checkbox" checked={value.agents.includes(agent.id)} onChange={() => pick(agent.id)} />{face(agent.id, agent.name)}<span>{agent.name}</span><i>{ICONS.tick}</i></label>)}</div>
     {not.length ? <details className="oai-more"><summary>{not.length === 1 ? t('1 more agent cannot answer yet') : t`${not.length} more agents cannot answer yet`}{ICONS.down}</summary>{not.map(agent => <NotReady key={agent.id} agent={agent} />)}</details> : null}
-    <h3 id={what}>{t`What ${app} can do`}</h3>
-    <div className="oai-may" role="radiogroup" aria-labelledby={what}>{may.map(([task, title, text]) => <label key={title}><input type="radio" name="oai-may" checked={value.task === task} onChange={() => onChange({ ...value, task })} /><i /><span><b>{title}</b><small>{text}</small></span></label>)}</div>
+    <h3>{t`What ${app} can do`}</h3>
+    <May task={value.task} label={t`What ${app} can do`} onChange={task => onChange({ ...value, task })} />
   </>;
 }
 

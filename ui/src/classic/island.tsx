@@ -11,6 +11,7 @@ import { useTaskUi } from '../lib/task-store';
 import { useHeld } from '../lib/held';
 import { inboxEntries, netEntries, outsideEntries } from '../lib/inbox';
 import { trackView } from '../lib/playbook';
+import { AskTile } from '../features/net/ai-bits';
 import { Fragment, useRef, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -28,9 +29,10 @@ const CHECK = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 
 const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {}, gonePics: new Set() };
 let ctxRef = null, island = null, leaving = 0, view = null, workRoot = null;
-const face = person => <Av name={person.name} agent={person.agent} size="sm" />;
+const face = person => person.ask ? <AskTile ask={person.ask} size={26} /> : <Av name={person.name} agent={person.agent} size="sm" />;
 
 function who(ctx, item) {
+  if (item.outside) return { name: item.who.name, agent: null, ask: item.outside };
   if (item.net) return { name: item.who.name, agent: item.who.agent };
   const snap = ctx.ui.snap, run = ctx.runById(item.runId), agents = snap.specialists || [];
   if (run?.role === 'coordinator' && run.main) return { name: t('Rex Agent'), agent: agents.find(agent => agent.id === 'main') || null };

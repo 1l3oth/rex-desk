@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { dateText, nameList, t } from '../../lib/i18n';
+import { dateText, t } from '../../lib/i18n';
 import { useOutside, type LogLine, type Outside, type OutsideAi } from '../../lib/outside';
 import { Stage } from '../../classic/stage';
 import { ICONS, MenuButton, usePhone } from '../../components/controls';
-import { AiTile, change, clock, Note, OffBox, percent, Rights, SIGNS, Warn, type Choice } from './ai-bits';
+import { AiTile, change, clock, May, money, Note, OffBox, percent, Rights, SIGNS, Warn, type Choice } from './ai-bits';
 import { Box, Own, showBox, Switch } from './bits';
 import { goHome, useOnce } from './data';
 import { openLimits } from './limits';
@@ -56,19 +56,18 @@ const Can = () => (
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h3>{title}</h3>{children}</section>;
 
 function Page({ data, ai, acts }: { data: Outside; ai: OutsideAi; acts: ReactNode }) {
-  const { limit } = data, live = ai.state === 'live' && data.on, share = percent(limit?.share || 0), own = percent(ai.today.share);
+  const { busy, once } = useOnce(), { limit } = data, live = ai.state === 'live' && data.on, share = percent(limit?.share || 0), own = percent(ai.today.share);
   const line = !data.on ? t('All your AIs are off. Everything below is kept.') : live ? (ai.back ? t`It comes in to ${data.home.name}, from ${ai.back}.` : t`It comes in to ${data.home.name}.`) : t('It waits until you press “Go on”. Everything below is kept.');
   return <><Back />
     <header className={`oai-top${live ? '' : ' away'}`}><span className="oai-sit"><AiTile app={ai.app} name={ai.name} size={58} /></span><div><h2>{!data.on ? t`${ai.name} is off for now` : live ? t`${ai.name} can reach your desk` : t`${ai.name} is paused`}</h2><p>{line}</p></div></header>{acts}
     {data.on && !live && ai.why && ai.why !== 'person' ? <Note title={pausedWhy(ai.why)} text={ai.why === 'three_no' ? t('You said No three times in a row, so it stopped by itself.') : ai.why === 'used_key' ? t('Somebody else may have it. Turn it off and connect it again.') : undefined} warn={ai.why === 'used_key'} /> : null}
     <div className="oai-cols"><div>
       <Part title={t('What it may do')}>
-        <div className="oai-set"><div><b>{t('Who it can ask')}</b><small>{nameList(ai.agents.map(agent => agent.name)) || t('Nobody now. Pick an agent.')}</small></div>
-          <span className="oai-faces">{ai.agents.slice(0, 4).map(agent => <Own key={agent.id} id={agent.id} name={agent.name} />)}</span></div>
-        <div className="oai-set"><div><b>{ai.rights.task ? t('Ask questions, and hand in tasks') : t('Ask questions')}</b><small>{ai.rights.task ? t('You say yes to each task before it starts.') : t('Your agents answer. Nothing on your desk changes.')}</small></div><button type="button" className="ctl" onClick={() => showBox(close => <RightsBox data={data} ai={ai} close={close} />)}>{t('Change')}</button></div>
+        <div className="oai-set"><div><b>{t('Who it can ask')}</b>{ai.agents.length ? <div className="oai-faces">{ai.agents.map(agent => <span key={agent.id}><Own id={agent.id} name={agent.name} />{agent.name}</span>)}</div> : <small>{t('Nobody now. Pick an agent.')}</small>}</div><button type="button" className="ctl" onClick={() => showBox(close => <RightsBox data={data} ai={ai} close={close} />)}>{t('Change')}</button></div>
+        <May task={ai.rights.task} label={t`What ${ai.name} can do`} busy={busy} onChange={task => void once(() => change('more', { id: ai.id, agents: ai.agents.map(agent => agent.id), rights: { ...ai.rights, task } }, <AiTile app={ai.app} name={ai.name} size={48} />))} />
         <Reads data={data} ai={ai} />
       </Part>
-      {limit ? <Part title={t('Limits for all your AIs together')}><div className="oai-set"><div>{t('Money')}</div><span>{t`$${limit.used} of $${limit.usd} today`}</span></div><div className="oai-set"><div>{t('Questions')}</div><span>{t`${limit.questions[0]} of ${limit.questions[1]} today`}</span></div><div className="oai-set"><div>{t('Tasks')}</div><span>{t`${limit.tasks[0]} of ${limit.tasks[1]} today`}</span></div><button type="button" className="ctl" onClick={() => openLimits(data)}>{t('Change limits')}</button></Part> : null}
+      {limit ? <Part title={t('Limits for all your AIs together')}><div className="oai-set"><div>{t('Money')}</div><span>{t`$${money(limit.used)} of $${money(limit.usd)} today`}</span></div><div className="oai-set"><div>{t('Questions')}</div><span>{t`${limit.questions[0]} of ${limit.questions[1]} today`}</span></div><div className="oai-set"><div>{t('Tasks')}</div><span>{t`${limit.tasks[0]} of ${limit.tasks[1]} today`}</span></div><button type="button" className="ctl" onClick={() => openLimits(data)}>{t('Change limits')}</button></Part> : null}
     </div><div>
       <Part title={t('Today')}><div className="oai-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label={t("Today's limit")}><i style={{ width: `${share}%` }} /></div><p className="oai-foot">{t`Outside AIs used ${share}% of today's limit.`}{data.mine.length > 1 ? ` ${t`${ai.name} alone: ${own}%.`}` : ''}</p></Part>
       <Part title={t('What came in and went out')}><Log lines={ai.log} locked={Boolean(data.locked)} home={data.home.name} /></Part>

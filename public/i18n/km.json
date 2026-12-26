@@ -4326,8 +4326,6 @@
  "Somebody else may have it. Turn it off and connect it again.": "អ្នកផ្សេងអាចមានវា។ បិទវា ហើយភ្ជាប់វាម្ដងទៀត។",
  "What it may do": "អ្វីដែលវាអាចធ្វើ",
  "Nobody now. Pick an agent.": "ឥឡូវនេះគ្មាននរណាទេ។ ជ្រើសភ្នាក់ងារមួយ។",
- "Ask questions, and hand in tasks": "សួរសំណួរ និងប្រគល់កិច្ចការ",
- "You say yes to each task before it starts.": "អ្នកយល់ព្រមលើកិច្ចការនីមួយៗ មុនពេលវាចាប់ផ្ដើម។",
  "Money": "ប្រាក់",
  "Today's limit": "ដែនកំណត់ថ្ងៃនេះ",
  "What came in and went out": "អ្វីដែលបានចូលមក និងចេញទៅ",
@@ -4439,5 +4437,6 @@
  "Let {0} go on?": "ឱ្យ {0} បន្តឬ?",
  "Sign in on {0}": "ចូលគណនីលើ {0}",
  "Answer this in Rex Desk on {0}": "ឆ្លើយនេះក្នុង Rex Desk លើ {0}",
- "First show that it is you.": "សូមបង្ហាញជាមុនសិនថានេះជាអ្នក។"
+ "First show that it is you.": "សូមបង្ហាញជាមុនសិនថានេះជាអ្នក។",
+ "New to you, of {0}": "ថ្មីសម្រាប់អ្នក របស់ {0}"
 }
