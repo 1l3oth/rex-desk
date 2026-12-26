@@ -88,3 +88,8 @@ test('signed out in the middle and in again on the same computer: it is taken ba
   assert.deepEqual([cloud.switcher.job, account.row.next, account.row.locked, cloud.lock], [null, null, false, 0]); assert.equal(said.length, 1); assert.match(said[0], THROW); assert.match(said[0], /signed out and in again/);
   await cloud.flush(); assert.deepEqual([cloud.state, cloud.ready], ['connected', true]);
 });
+test('the plan ends in the middle and the answer to the take-back is lost: the chat still says why', async t => {
+  const { account, list } = await desk(t, ['Home PC'], 700), [a] = list; inTheMiddle(a, () => { a.who.down = true; account.state.paid = false; }); await (await lockIt(a)).done; a.who.down = false;
+  account.points['undo:done'] = async () => { delete account.points['undo:done']; throw new Error('fetch failed'); }; await a.tick(); await a.tick();
+  assert.equal(account.row.next, null); assert.equal(a.switcher.job, null); assert.match(a.said.join('\n'), /Cloud backup needs a plan/);
+});

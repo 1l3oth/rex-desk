@@ -24,7 +24,8 @@ async function window_(t, made, { lang = 'en', viewport = { width: 1440, height:
   const page = await context.newPage(); page.setDefaultTimeout(WAIT); page.on('pageerror', error => errors.push(error.message)); t.after(() => assert.deepEqual(errors, []));
   await page.route(/\/api\/state(\?|$)/, async route => {
     if (!told.database) return route.continue();
-    const answer = await route.fetch({ headers: { ...route.request().headers(), 'if-none-match': '' } }), snap = await answer.json(); return route.fulfill({ json: { ...snap, database: { ...snap.database, lock: undefined, locking: undefined, ...told.database } } });
+    // The desk may close while the page still asks: that belongs to no test.
+    const answer = await route.fetch({ headers: { ...route.request().headers(), 'if-none-match': '' } }).catch(() => null); if (!answer) return route.abort().catch(() => {}); const snap = await answer.json(); return route.fulfill({ json: { ...snap, database: { ...snap.database, lock: undefined, locking: undefined, ...told.database } } });
   });
   await page.goto(`${app.address}${at}`);
   const press = async id => { const button = page.locator(`[data-do="${id}"]`).first(); await button.waitFor(); await page.waitForFunction(node => node.getAttribute('aria-disabled') !== 'true', await button.elementHandle()); await button.click(); };
@@ -118,7 +119,10 @@ test('a computer that cannot open the copy asks to come in, or makes a new one w
   const made = await lockDesk(t, { others: ['Laptop'] }), [b] = made.others; await (await lockIt(b)).done; b.account = null; made.cloud.noteLock({ hand: '' }); await made.tick(); await made.tick(); assert.equal(made.switcher.state?.is, 'closed');
   let knocks = 0; made.app.lockCalls.join = { asks: () => [], answer: async () => ({ ok: true }), knock: async () => { knocks += 1; return { ok: true }; } };
   const win = await window_(t, made), { page, press, says, row, box, title, answer } = win; await row.getByText('This computer cannot open your cloud copy').waitFor(); await win.snap('row-closed'); await press('knock'); await says('Say yes on another computer. This one goes on by itself.'); assert.equal(knocks, 1);
-  await press('again'); await win.password(); await box.getByText('You get a new recovery key. The old one stops working.').waitFor(); await win.snap('new-copy'); await answer('Make a new copy'); await title('Your recovery key'); await win.snap('new-copy-key');
+  await press('again'); await win.password(); await box.getByText('You get a new recovery key. The old one stops working.').waitFor(); await win.snap('new-copy');
+  // Two sign-ins under one name stand in the way first, and the page still says so after it has looked again by itself.
+  const { newHandPair, handProof } = await import('../src/cloud-key.js'), pair = newHandPair(), desk = b.cloud.workspace, second = made.account.signIn('Laptop'); second.since += 5000; second.hand = { desk, node: b.store.nodeId, key: pair.public, proof: handProof(b.store.key, desk, b.store.nodeId, pair.public) };
+  await answer('Make a new copy'); await title('First, sign one out'); await page.waitForTimeout(22_000); await title('First, sign one out'); assert.equal(await page.getByText('The cloud does not answer.').count(), 0); assert.equal(made.account.row.next, null, 'nothing starts without a press'); assert.equal(await page.locator('[data-do=go-on]').getAttribute('aria-disabled'), null, 'going on stays possible'); await page.locator('[data-do=end]').last().click(); await title('Your recovery key'); await win.snap('new-copy-key');
   const key = (await page.locator('.lk-key code').innerText()).trim(); await press('saved'); await page.keyboard.type(key.slice(-4)); await answer('Make a new copy'); await row.waitFor(); await made.switcher.going; await until(() => made.cloud.ready && made.cloud.state === 'connected', made.cloud.error); await row.getByText('Your cloud copy is locked').waitFor();
 });
 
@@ -126,7 +130,7 @@ test('the old computer is asked about a new one, with the number of both', { tim
   const made = await lockDesk(t), said = [], ask = { id: 'q1', name: 'New laptop', place: 'Phnom Penh, KH', number: '418205', at: new Date().toISOString() }; let asks = [ask];
   made.app.lockCalls.join = { asks: () => asks, answer: async given => { said.push(given); asks = []; return { ok: true }; }, knock: async () => ({ ok: true }) };
   const win = await window_(t, made, { at: '/#/' }), { page } = win, door = page.locator('[data-feature=phone-door]'); await door.getByText('Let this computer in?').waitFor(); assert.equal(await door.locator('.pd-number').innerText(), '418 205'); await win.snap('ask-front');
-  await page.keyboard.press('Escape'); await door.waitFor({ state: 'detached' }); await page.goto(`${made.app.address}/#/inbox`); await page.locator('.yd-code').waitFor(); assert.equal((await page.locator('.yd-code').innerText()).trim(), '418 205'); await win.snap('ask');
+  await page.keyboard.press('Escape'); await door.waitFor({ state: 'detached' }); await page.goto(`${made.app.address}/#/inbox`); await page.locator('.yd-code').waitFor(); assert.equal((await page.locator('.yd-code').innerText()).trim(), '418 205'); assert.ok(await page.evaluate(() => { const [head, code] = ['.yd-say h2', '.yd-say .yd-code'].map(name => document.querySelector(name).getBoundingClientRect()); return code.height >= 45 && code.top - head.bottom < 24; }), 'the number stands big, right under the question'); await win.snap('ask');
   await page.waitForTimeout(700); await page.getByRole('button', { name: /^Let it in/ }).click(); await page.locator('.yd-code').waitFor({ state: 'detached' }); assert.deepEqual(said, [{ id: 'q1', number: '418205', yes: true }]);
 });
 
@@ -142,7 +146,7 @@ test('the account says no: the page says why, and the key is not needed', { time
 
 test('somebody else stopped the lock: the row says who, and signs that one out', { timeout: 600000 }, async t => {
   const made = await lockDesk(t), { account } = made, stranger = account.signIn('Unknown PC'); account.state.stopped = { id: stranger.id, name: stranger.name, at: account.now }; await made.switcher.place();
-  const win = await window_(t, made), { page, row, press, says } = win; await row.getByText(/^Stopped on Unknown PC, (today|yesterday) \d\d:\d\d\. Not you\?/).waitFor(); await press('end'); await says('Unknown PC is signed out.');
+  const win = await window_(t, made), { page, row, press, says } = win; await row.getByText(/^Stopped on Unknown PC, (today|yesterday) \d\d:\d\d\. Not you\?/).waitFor(); assert.ok(await page.evaluate(() => { const [out, set] = ['end', 'lock'].map(name => document.querySelector(`.lk-row [data-do=${name}]`).getBoundingClientRect()); return out.right <= set.left && Math.abs(out.top - set.top) < 2; }), 'both buttons stand side by side'); await press('end'); await says('Unknown PC is signed out.');
   await page.locator('[data-do=end]').waitFor({ state: 'detached' }); await row.getByText(/^Stopped on Unknown PC/).waitFor(); assert.equal(account.sessions.some(one => one.id === stranger.id), false);
 });
 

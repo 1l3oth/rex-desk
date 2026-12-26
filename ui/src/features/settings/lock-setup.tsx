@@ -66,8 +66,8 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
   useEffect(() => { here.current = true; if (!begun.current) { begun.current = true; void load(); } return () => { here.current = false; }; }, [load]);
   // The key is forgotten with the page.
   useEffect(() => () => { if (!done.current) setTimeout(() => { if (!here.current) void lock('drop').catch(() => {}); }, 0); }, []);
-  // A computer that updates or signs out meanwhile is noticed here by itself.
-  const waits = Boolean(look && !look.ready && !stale), coming = first && look?.why === 'not_connected';
+  // A computer that updates or signs out meanwhile is noticed here by itself. A new copy only goes on by a press.
+  const waits = Boolean(look && !look.ready && !stale && !again), coming = first && look?.why === 'not_connected';
   useEffect(() => {
     if (!waits) return; const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.confirm-back')) void lock<Look>('setup').then(take, () => { if (here.current && !first) setStale(true); }); }, first ? SOON_MS : LOOK_MS);
     return () => clearInterval(timer);
@@ -91,7 +91,7 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
     if (answer.why === 'changed' || answer.why === 'gone') { setLook(null); setNote(answer.why === 'gone' ? t('That key was on the screen for too long. Here is a new one. Throw the first one away.') : t('Your computers changed meanwhile. Look at them once more. Throw the key you saved away: it does not work.')); await load(); return; }
     const no = refusedText(answer.why, answer.retryAfter);
     if (no && !(first && answer.why !== 'wait')) { setLook(null); setRefused(answer.why || ''); setNote(`${no} ${t('Your key was not used, so throw it away.')}`); return; }
-    toast(no || (answer.why === 'faster' ? t`${nameOf(answer.by)} is locking your cloud copy` : answer.why === 'already_locked' ? t('Your cloud copy is locked already. Throw the key you just saved away.') : t('It could not start. Throw the key you just saved away and try again.')), true);
+    toast(no ? `${no} ${t('Your key was not used, so throw it away.')}` : (answer.why === 'faster' ? t`${nameOf(answer.by)} is locking your cloud copy` : answer.why === 'already_locked' ? t('Your cloud copy is locked already. Throw the key you just saved away.') : t('It could not start. Throw the key you just saved away and try again.')), true);
     if (first) await load(); else leave();
     await refresh();
   });
@@ -113,7 +113,7 @@ export function LockSetup({ again = false, first = false }: { again?: boolean; f
         {first ? <details className="lk-more"><summary>{t('What does the lock cover?')}</summary><Covers /></details> : null}
         <Foot>{again || first ? null : <p className="lk-last">{stays()}</p>}<button type="button" className="btn primary" data-do={seen ? 'saved' : 'show'} aria-disabled={busy || undefined} onClick={seen ? saved : show}>{seen ? t('I saved my key') : t('Show my key')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</Foot></>
         : refused ? <div className="lk-end">{refused === 'needs_plan' ? <button type="button" className="btn primary" data-do="plan" onClick={() => go('plan')}>{t('See plans')}</button> : null}{first ? <button type="button" className="btn primary" data-do="go-on" aria-disabled={busy || undefined} onClick={run(async () => { setNote(''); setRefused(''); await load(); })}>{t('Try again')}</button> : <button type="button" className={`btn${refused === 'needs_plan' ? '' : ' primary'}`} data-do="not-now" onClick={leave}>{refused === 'needs_plan' ? t('Not now') : t('OK')}</button>}</div>
-        : <div className="lk-end"><button type="button" className="btn primary" data-do="go-on" aria-disabled={!(bad || stale) || busy || undefined} onClick={() => { if (bad || stale) run(load)(); }}>{bad ? t('Try again') : t('Continue')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</div>}
+        : <div className="lk-end"><button type="button" className="btn primary" data-do="go-on" aria-disabled={!(bad || stale || (again && look)) || busy || undefined} onClick={() => { if (bad || stale || (again && look)) run(load)(); }}>{bad ? t('Try again') : t('Continue')}</button>{first ? null : <button type="button" className="btn" data-do="not-now" onClick={leave}>{t('Not now')}</button>}</div>}
     </Inner>
   );
 }

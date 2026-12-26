@@ -254,7 +254,7 @@ export class CloudSwitch {
     try {
       const place = await this.place(); this.stopped(); begun ||= place.locking?.id === job.id;
       if (place.locked && (!job.again || Number(place.no || 0) > job.no)) return await this.settled(place);
-      if (job.begun && place.locking?.id !== job.id) return await this.over(job);
+      if (job.begun && place.locking?.id !== job.id) return await this.over(job, job.undo);
       if (job.undo) return await this.takeBack(job.undo);
       const started = await this.startThere(job); job = this.job; begun = true; this.stopped(); this.renewed = job.again ? this.now() : -Infinity;
       const next = this.sync.clientFor(started);
@@ -480,7 +480,12 @@ export class CloudSwitch {
     const failed = ({ why } = {}) => { if (this.job?.undo) return; if (this.job?.restart) { this.save(null); this.say(null); } this.tell(`${THROW_AWAY}${WHY[why] ? ` ${WHY[why]}` : ''}`); };
     void this.going?.then(() => this.begin({ copyKey: this.copyKeyOf(job), recovery: job.recovery, computers: job.computers, signIns: job.signIns, tries: job.tries + 1 })).then(done => { if (!done.ok && done.why !== 'undone') failed(done); }, () => failed()); return undefined;
   }
-  async endThere(id) { const back = await this.heard(await this.account.lockUndo(id)); this.stopped(); if (back?.authToken && !back.locked && back.url === this.sync.connection?.url) this.sync.keepKey(back.authToken); if (!this.job?.again) await this.thaw(id); }
+  async endThere(id) {
+    let back = null;
+    // Told to wait, the account may have taken it back all the same: then it is over.
+    try { back = await this.heard(await this.account.lockUndo(id)); } catch (error) { if (error.code !== 'wait') throw error; const place = await this.place(); if (place.locking?.id === id || (place.locked && !this.job?.again)) throw error; }
+    this.stopped(); if (back?.authToken && !back.locked && back.url === this.sync.connection?.url) this.sync.keepKey(back.authToken); if (!this.job?.again) await this.thaw(id);
+  }
   // Only where the open copy still has the marks of this very try.
   async thaw(id) {
     const row = await this.oldRow(); if (Number(row?.lock) !== BEING_LOCKED || row.lock_id !== id) return;
@@ -496,7 +501,7 @@ export class CloudSwitch {
   async lost(job) {
     const row = job.again ? null : await this.oldRow().catch(error => { if (GONE.test(String(error?.message))) return null; throw error; });
     if (row && Number(row.lock) === BEING_LOCKED && row.lock_id === job.id) { if (row.lock_by !== this.me) { this.save({ ...this.job, given: true }); this.sync.beingLocked ||= row; } return undefined; }
-    const place = await this.place(); if (place.locked && (!job.again || Number(place.no || 0) > job.no)) return this.settled(place); return place.locking?.id === job.id ? this.takeBack('other') : this.over(job);
+    const place = await this.place(); if (place.locked && (!job.again || Number(place.no || 0) > job.no)) return this.settled(place); return place.locking?.id === job.id ? this.takeBack('other') : this.over(job, job.undo);
   }
 
   // Another computer is locking the copy: wait, and see whether it still lives.

@@ -15,11 +15,11 @@ function Shown({ title, say, small, acts, children }: { title: ReactNode; say?: 
 }
 
 /** Who took the last try back, and the way to sign that one out when it was a stranger. When the plan had ended the app did it by itself. */
-function StoppedBy({ by, from, end }: { by?: Stopped; from?: string; end: (id: string, name: string) => ReactNode }) {
+function StoppedBy({ by, from }: { by?: Stopped; from?: string }) {
   if (!by) return null;
   const at = momentOf(by.at), name = (by.mine && from) || nameOf(by.name), here = by.mine && from === undefined;
   if (by.ended) return <span className="lk-say">{here ? t`Stopped on this computer, ${at}, because your plan ended.` : t`Stopped on ${name}, ${at}, because your plan ended.`}</span>;
-  return <><span className="lk-say">{here ? t`Stopped on this computer, ${at}.` : t`Stopped on ${name}, ${at}.`}{by.id ? ` ${t('Not you? Sign that computer out.')}` : ''}</span>{by.id ? <span className="lk-acts">{end(by.id, nameOf(by.name))}</span> : null}</>;
+  return <span className="lk-say">{here ? t`Stopped on this computer, ${at}.` : t`Stopped on ${name}, ${at}.`}{by.id ? ` ${t('Not you? Sign that computer out.')}` : ''}</span>;
 }
 
 /** Stops a lock that is not finished, after the question. */
@@ -50,7 +50,8 @@ export function LockRow({ database }: { database: { configured?: boolean; lock?:
   const side = (row: ReactNode, acts: ReactNode) => <div className="st-account lk-row" data-feature="lock-row">{row}{from === undefined ? acts : null}</div>;
   const stop = now ? button('undo', t('Stop and undo'), () => stopLock(now)) : null;
 
-  const stopped = <StoppedBy by={state?.stopped} from={from} end={(id, name) => button('end', t('Sign out'), async () => { await lock('end', { id }); toast(t`${name} is signed out.`); })} />;
+  const by = state?.stopped, stopped = <StoppedBy by={by} from={from} />;
+  const signOut = by?.id && !by.ended ? button('end', t('Sign out'), async () => { await lock('end', { id: by.id }); toast(t`${nameOf(by.name)} is signed out.`); }) : null;
 
   if (now?.is === 'locking') return <Shown title={now.again ? t('Making a new cloud copy') : t('Locking your cloud copy')} small={from !== undefined ? now.again ? t`${from || t('Your computer')} is at it. Go on working, here too.` : t`${from || t('Your computer')} is at ${now.percent || 0}%. Go on working, here too.`
     : now.again ? t('Go on working. If this computer goes off, it carries on when Rex Desk is open again.') : t`${now.percent || 0}%. Go on working. If this computer goes off, it carries on when Rex Desk is open again.`}><Meter percent={now.again ? undefined : now.percent || 0} /></Shown>;
@@ -69,9 +70,9 @@ export function LockRow({ database }: { database: { configured?: boolean; lock?:
       acts={<>{asked ? null : button('knock', t('Let this computer in'), async () => { const { at } = await lock<{ at?: string }>('knock'); if (at) location.hash = `#${at}`; else setAsked(true); }, true)}{button('again', t('Make a new cloud copy'), newCopy)}</>} />;
   }
   if (state?.on) return side(<span><b>{t('Your cloud copy is locked')}</b><small><span className="lk-good">{t('On')}</span>{' '}{state.since ? t`since ${dayOf(state.since)}.` : ''}{' '}{from === undefined ? t('Only your own computers can open it.') : t('What you do on the phone still passes through our server. Manage it on your computer.')}</small>{stopped}</span>,
-    <button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Manage')}</button>);
+    <>{signOut}<button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Manage')}</button></>);
   if (!database.configured) return <Shown title={t('Lock your cloud copy')} small={t('Comes with cloud backup.')} />;
   if (!state?.offered) return null;
   return side(<span><b>{t('Lock your cloud copy')}</b><small>{from === undefined ? t('Off. Your files, saved passwords and AI keys are locked already. Your chats, tasks and notes are not.') : t('Off. Set it up on your computer: the key is never shown on a phone.')}</small>{stopped}</span>,
-    <button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Set up')}</button>);
+    <>{signOut}<button ref={way} type="button" className="btn small" data-do="lock" onClick={() => put({ page: 'lock' })}>{t('Set up')}</button></>);
 }

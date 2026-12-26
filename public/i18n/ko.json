@@ -1808,7 +1808,7 @@
  "MCP servers": "MCP 서버",
  "Skills": "스킬",
  "Commands": "명령",
- "Remove {0}?": "{0}을(를) 삭제할까요?",
+ "Remove {0}?": "{0} 삭제할까요?",
  "Removed.": "삭제했어요.",
  "Not working: {0}": "작동하지 않음: {0}",
  "Agents reach each other through your Rex Desk account. Sign in once on this computer.": "에이전트끼리는 Rex Desk 계정을 통해 연결돼요. 이 컴퓨터에서 한 번 로그인하세요.",
@@ -4152,9 +4152,9 @@
  "The lock is not open for your account yet.": "이 계정에서는 아직 잠금을 사용할 수 없습니다.",
  "There is no cloud copy to lock yet.": "아직 잠글 클라우드 사본이 없습니다.",
  "Your key was not used, so throw it away.": "저장한 키는 사용되지 않았으니 버리세요.",
- "Stopped on this computer, {0}.": "이 컴퓨터에서 중지했습니다. {0}.",
- "Stopped on {0}, {1}.": "{0}에서 중지했습니다. {1}.",
- "Stopped on this computer, {0}, because your plan ended.": "요금제가 끝나서 이 컴퓨터에서 중지했습니다. {0}.",
- "Stopped on {0}, {1}, because your plan ended.": "요금제가 끝나서 {0}에서 중지했습니다. {1}.",
+ "Stopped on this computer, {0}.": "이 컴퓨터에서 중지했어요. {0}.",
+ "Stopped on {0}, {1}.": "{0}에서 중지했어요. {1}.",
+ "Stopped on this computer, {0}, because your plan ended.": "요금제가 끝나서 이 컴퓨터에서 중지했어요. {0}.",
+ "Stopped on {0}, {1}, because your plan ended.": "요금제가 끝나서 {0}에서 중지했어요. {1}.",
  "Not you? Sign that computer out.": "본인이 아닌가요? 그 컴퓨터를 로그아웃하세요."
 }
