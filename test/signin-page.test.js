@@ -115,7 +115,8 @@ test('a code that did not go out by mail: the page says so, the email stays, and
   const { visit, door } = await bench(t), at = await visit(), field = at.page.locator('#signin input[type=email]'); door.person(LINA); door.noMail = true;
   await at.title('Sign in to Rex Desk'); await at.type(LINA); await at.says('Our mail did not go out. Try again in a minute.'); await at.title('Sign in to Rex Desk'); assert.equal(await field.inputValue(), LINA);
   door.noMail = false; await field.press('Enter'); await at.title('Enter the code we sent');
-  door.noMail = true; await at.press('mail'); await at.says('Our mail did not go out. Try again in a minute.'); await at.title('Enter the code we sent'); await at.out();
+  door.noMail = true; await at.press('mail'); await at.says('Our mail did not go out. Try again in a minute.'); await at.title('Enter the code we sent');
+  door.noMail = false; await at.press('mail'); await at.says('A new code is on its way.'); await at.type(MAIL_CODE, ''); await at.title('Create a password'); await at.out(); // typed right after the link, with no click into the boxes
 });
 
 test('too many tries: a pause that counts down, and another way stays open', async t => {

@@ -40,6 +40,9 @@ export const Check = ({ name, children, checked, onChange }: { name: string; chi
   <label className="signin-check"><input type="checkbox" name={name} {...(onChange ? { checked, onChange: event => onChange(event.target.checked) } : { defaultChecked: checked })} /><span>{children}</span></label>;
 export const Stay = () => <Check name="staySignedIn" checked>{t('Stay signed in on this computer')}</Check>;
 
+// After a link that stays on the same screen the cursor goes back into its field.
+export const toField = () => document.querySelector<HTMLInputElement>('#signin .signin-box input:not([type=hidden],[type=checkbox])')?.focus({ preventScroll: true });
+
 // One real field over six boxes, so pasting a code works and a screen reader meets one field.
 export function Code({ label, bad = '', busy, onDone }: { label: string; bad?: string; busy: boolean; onDone: (code: string) => void }) {
   const [typed, setTyped] = useState(''), [on, setOn] = useState(false), [slow, setSlow] = useState(false), room = useRoom(), field = useRef<HTMLInputElement>(null), id = useId();

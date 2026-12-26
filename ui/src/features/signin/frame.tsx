@@ -4,7 +4,7 @@ import '../../../../public/door/door.css';
 import { LanguagePick } from '../../components/language-pick';
 import { t } from '../../lib/i18n';
 import '../../styles/signin.css';
-import { Line } from './parts';
+import { Line, toField } from './parts';
 import { RoomContext, useRoom, type Inside, type Open } from './room';
 import { lightOf } from './steps';
 import { leaveOpen, PICTURES } from './walk-in';
@@ -47,6 +47,7 @@ export function Room({ children }: { children: ReactNode }) {
 export function Frame({ open = SHUT, letter = '', title, text, note, children }: { open?: Open; letter?: string; title: string; text?: ReactNode; note?: string; children?: ReactNode }) {
   const { screen } = useRoom(), [angle, light] = open;
   useLayoutEffect(() => { scrollTo(0, 0); }, [note]); // the title and the message are read first, also after someone scrolled down to a button
+  useEffect(() => { if (note && !document.activeElement?.closest('#signin form, #signin .signin-code')) toField(); }, [note]);
   useLayoutEffect(() => { screen([angle, light], letter); }, [screen, angle, light, letter]);
   return (
     <div className="signin-now">
