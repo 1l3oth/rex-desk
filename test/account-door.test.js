@@ -178,7 +178,7 @@ test('every no of the server reaches the page as one short code with its numbers
 
 const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The account server with one line cut, slowed or answering nonsense: act(url) gives an answer, waits, throws, or leaves the call alone.
-const between = (server, act) => { const real = server.fetcher; server.fetcher = async (url, options) => await act(String(url)) || real(url, options); };
+const between = (server, act) => { const real = server.fetcher; server.fetcher = async (url, options) => await act(String(url), options) || real(url, options); };
 const dropped = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }); };
 
 test('one browser sign-in asked about twice counts once, and a page that lost the answer gets it again', async () => {
@@ -254,5 +254,44 @@ test('an account server that answers with an error says nothing about the desk, 
     assert.deepEqual([(await door('code', { email: LINA, otp: MAIL_CODE })).body.code, (await page('/api/auth')).body.account], ['unreached', null]);
     answer = { ok: true, status: 200, json: async () => JSON.parse('<html>') }; assert.equal((await door('state')).body.code, 'unreached');
     server.people.get(LINA).sync = false; answer = null; assert.equal((await door('state')).body.workspace, 'new');
+  } finally { await app.close(); }
+});
+
+for (const way of ['the browser', '"Try again"']) test(`a desk opened while ${way} still looks up somebody else keeps to its own person`, async () => {
+  const server = fakeDoor(), TOM = 'tom@example.com', asked = []; server.person(TOM, { name: 'Tom' }); server.person(LINA); let open, cut = false; const hold = new Promise(resolve => { open = resolve; });
+  const who = options => server.sessions.get((options?.headers?.authorization || '').slice(7))?.email; let slow = false;
+  between(server, async (url, options) => {
+    if (url.endsWith('/v1/sync/database')) { asked.push(who(options)); return { ok: false, status: 402, json: async () => ({ error: { code: 'needs_plan', message: 'No plan' } }) }; }
+    if (!url.endsWith('/v1/me')) return; if (cut) dropped(); if (slow && who(options) === TOM) await hold; if (slow && who(options) === LINA) await nap(300);
+  });
+  const { app, page, door } = await desk(server), post = (name, data = {}) => page(`/api/auth/${name}`, { method: 'POST', data });
+  try {
+    await door('code', { email: TOM, otp: MAIL_CODE }); await post('create', { passphrase }); const { token } = server.session(TOM); await post('logout'); await nap(100); let look;
+    if (way === 'the browser') { const { url } = (await post('account-start', { provider: 'google' })).body; look = post('account-finish'); slow = true; await nap(100); await server.browser(url, LINA); await nap(120); }
+    else { cut = true; await door('code', { email: LINA, otp: MAIL_CODE }); cut = false; slow = true; look = door('state'); await nap(50); }
+    const hers = server.session(LINA).token, login = post('login', { email: TOM, passphrase }); assert.equal((await look).body.email, LINA); open(); asked.length = 0;
+    assert.equal((await login).body.current.email, TOM); await nap(200);
+    assert.equal(app.store.cloud.account.saved.token, token, 'the desk keeps its own sign-in'); assert.equal(asked.includes(LINA), false, 'and never asks for somebody else\'s cloud');
+    assert.equal(server.sessions.has(hers), false, 'the other one is given back'); assert.equal((await page('/api/auth')).body.half, false);
+  } finally { open(); await app.close(); }
+});
+
+test('3 days that are over do not leave a finished sign-in behind when another desk opens', async () => {
+  const server = fakeDoor(); server.person(LINA, { step: true }); server.person('tom@example.com', { name: 'Tom' }); let cut = false, later = 0; server.now = () => Date.now() + later; between(server, url => { if (cut && url.endsWith('/v1/me')) dropped(); });
+  const { app, page, door } = await desk(server), post = (name, data = {}) => page(`/api/auth/${name}`, { method: 'POST', data });
+  try {
+    await door('code', { email: 'tom@example.com', otp: MAIL_CODE }); await post('create', { passphrase }); await post('logout'); await door('code', { email: LINA, otp: MAIL_CODE }); await door('lost');
+    later = 4 * 86400000; cut = true; assert.equal((await door('state')).body.code, 'unreached'); cut = false;
+    assert.equal((await post('login', { email: 'tom@example.com', passphrase })).status, 200); await post('logout'); await nap(100); assert.equal((await door('state')).body.state, 'out');
+  } finally { await app.close(); }
+});
+
+test('a cloud copy that cannot be asked, or a server that is busy, offers no new desk', async () => {
+  const server = fakeDoor(), cloud = fakeTurso(); server.person(LINA).sync = true; let away = true, busy = false;
+  between(server, url => url.endsWith('/v1/me') && busy ? { ok: false, status: 429, json: async () => ({}) } : url.endsWith('/v1/sync/database') && { ok: true, status: 200, json: async () => ({ url: 'libsql://lina.example.invalid', authToken: 'k', expiresAt: '2030-01-01' }) });
+  const { app, page, door } = await desk(server, undefined, { cloudClientFactory: options => { const client = cloud.clientFactory(options); return away ? { execute: async () => { throw new Error('fetch failed'); }, close() {} } : client; } });
+  try {
+    assert.equal((await door('code', { email: LINA, otp: MAIL_CODE })).body.code, 'unreached'); assert.equal((await page('/api/auth')).body.account, null);
+    away = false; assert.equal((await door('state')).body.workspace, 'new', 'the copy answered: there is no desk in it'); busy = true; assert.equal((await door('state')).body.code, 'unreached');
   } finally { await app.close(); }
 });

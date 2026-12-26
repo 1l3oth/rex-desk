@@ -124,7 +124,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, unreached, accountFlags, publicFlags, accountMe, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { AccountDoor, DOOR_CALLS, refusal, strange } from './account-door.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
@@ -459,15 +459,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // The key opens only that run's shared files, nothing else.
   const artifactKey = runId => createHmac('sha256', windowKey()).update(`artifacts:${runId}`).digest('base64url').slice(0, 32);
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
+  // A cloud copy that cannot be asked is no reason to offer a new desk.
   async function workspaceFor(email, database) {
     if (!accounts || !email) return 'new';
     if (accounts.byEmail(email.toLowerCase())) return 'here';
-    if (database) { try { await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: email }, cloudClientFactory); return 'backup'; } catch {} }
+    if (database) { try { await findCloudWorkspace({ url: database.url, authToken: database.authToken, name: email }, cloudClientFactory); return 'backup'; } catch (error) { if (error.code !== 'no_desk') throw unreached('CLOUD_COPY'); } }
     return accounts.workspaces.some(item => !item.email) ? 'claim' : 'new';
   }
   // Signing in must not make a cloud database by itself: ask only when the account already has one.
   async function foundAccount(signedIn) {
-    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status >= 500) throw strange(); return null; }) : null;
+    const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(error => { if (error.reason) throw error; if (error.status !== 401 && error.status !== 403) throw strange(); return null; }) : null;
     if (me && !me.user) throw strange();
     const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
     return { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
@@ -568,12 +569,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (gated && accountFound) input.email = accountFound.session.user?.email || '';
     const known = gated && !accountFound && url.pathname === '/api/auth/login' && accounts.byEmail(typed);
     if (gated && !accountFound && !known) throw new Error('Sign in with Rex Desk first.');
+    // Whose sign-in the desk gets is settled here: another one may be found while the password is checked.
+    const mine = accountFound;
     const refused = error => { if (!error.code) throw error; return json(response, error.status || 400, { error: error.message, code: error.code, ...(error.left === undefined ? {} : { left: error.left }), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) }); };
     // Kept on disk, locked with the workspace, so an update restart does not lose it.
     const linked = () => {
       accountPending?.cancel(); accountPending = null;
       const cleared = error => console.error(`The finished sign-in could not be cleared: ${error.message}`);
       if (!requireAccount) return;
+      accountFound = mine;
       if (!accountFound) { void accountDoor.aside().catch(cleared); return; }
       const { session: account } = accountFound; session.account = account; accountFound = null;
       accounts.know(session.id, { name: account.user?.name, way: account.way });
