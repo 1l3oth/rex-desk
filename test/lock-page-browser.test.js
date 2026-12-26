@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { MAIL_CODE } from './fake-door.js';
 import { LINA, lockDesk, PASSPHRASE } from './lock-desk.js';
-import { fill, lockIt } from './fake-account.js';
+import { lockIt } from './fake-account.js';
 import { until } from './locked-desk.js';
 
 const shots = process.env.SHOTS_DIR, WAIT = 120000, KEY = /^([0-9A-Z]{4}-){3}[0-9A-Z]{4}\n([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/;
@@ -33,7 +33,8 @@ async function window_(t, made, { lang = 'en', viewport = { width: 1440, height:
   const tell = async database => { told.database = database; await page.reload(); await page.locator('.st-panel').waitFor(); };
   const cut = () => page.evaluate(() => [...document.querySelectorAll('.st-panel :is(p,button,h2,h3,b,small,span,code), .confirm :is(p,button,label), .pd :is(p,button,h2)')].filter(node => { if (!node.getClientRects().length) return false; const { left, right } = node.getBoundingClientRect(); return left < 0 || right > innerWidth + .5 || node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline'; }).map(node => `${node.tagName} ${node.textContent}`));
   const take = async name => {
-    await page.waitForTimeout(300); assert.deepEqual(await cut(), [], `${name}: a word is cut off`); if (!shots) return;
+    // Under the pointer a button has a shine that is wider than itself.
+    await page.mouse.move(0, 0); await page.waitForTimeout(700); assert.deepEqual(await cut(), [], `${name}: a word is cut off`); if (!shots) return;
     const phone = viewport.width < 500; if (phone) await page.evaluate(() => { const note = document.createElement('div'); note.id = 'emulated'; note.textContent = 'Emulated, not a real iPhone'; note.style.cssText = 'position:fixed;inset:auto 0 0;z-index:999;padding:3px;background:#000;color:#fff;font:11px sans-serif;text-align:center'; document.body.append(note); });
     for (const colorScheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: path.join(shots, `${name}-${colorScheme}.png`) }); } await page.emulateMedia({ colorScheme: 'dark' });
     if (phone) await page.evaluate(() => document.getElementById('emulated').remove());
@@ -84,15 +85,15 @@ test('the page behind Manage, with one computer and with two, in three languages
   const made = await lockDesk(t, { others: ['Laptop'] }), [b] = made.others, { key } = await lockIt(made).then(async got => { await got.done; return got; }); await locked(made); await b.tick(); await b.tick(); await made.tick();
   win = await window_(t, made); const { page, press, says, title, box } = win, field = box.getByLabel('Recovery key'); await press('lock'); await title('Computers that can open it'); await win.snap('manage');
   await press('check-key'); await box.waitFor(); await win.snap('mykey'); await field.fill(`${key.slice(0, -1)}${key.endsWith('A') ? 'B' : 'A'}`); await page.keyboard.press('Enter'); await says('This key has a typing mistake.'); await win.snap('mykey-wrong'); await field.fill(key); await page.keyboard.press('Enter'); await says('It works.'); await win.snap('mykey-ok'); await win.answer('Done');
-  await press('new-key'); await title('Your new recovery key'); await win.snap('newkey'); await press('saved'); await box.waitFor(); await win.snap('newkey-check');
+  await press('new-key'); await win.password(); await title('Your new recovery key'); await win.snap('newkey'); await press('saved'); await box.waitFor(); await win.snap('newkey-check');
   for (const lang of ['km', 'ko']) { win = await window_(t, made, { lang }); await win.press('lock'); await win.page.locator('[data-do=check-key]').waitFor(); await win.snap(`manage-${lang}`); }
 });
 
 test('what is in the way goes one by one: an older computer, a sign-in that opened nothing, and then the key is there', { timeout: 600000 }, async t => {
   const made = await lockDesk(t, { others: [{ name: 'Old laptop', offers: false }, 'Laptop'] }), win = await window_(t, made), { page, press, says, box, title, answer } = win, { account } = made;
   await press('lock'); await win.password(); await title('First, update your other computers'); await win.snap('setup-old'); assert.equal(await page.locator('.lk-key').count(), 0); assert.equal(await page.locator('[data-do=go-on]').getAttribute('aria-disabled'), 'true');
-  await press('remove'); await box.getByText('Remove Old laptop?').waitFor(); await win.snap('remove'); await answer('Keep it'); assert.equal(account.sessions.length, 3); { const { newHandPair, handProof } = await import('../src/cloud-key.js'), pair = newHandPair(), desk = made.cloud.workspace, node = 'tablet-1'; account.signIn('Tablet PC').hand = { desk, node, key: pair.public, proof: handProof(made.store.key, desk, node, pair.public) }; }
-  await press('remove'); await answer('Remove'); await title('First, look at your computers'); assert.deepEqual(account.sessions.map(one => one.name), ['Home PC', 'Laptop', 'Tablet PC']); await win.snap('setup-stray');
+  await press('remove'); await box.getByText('Remove Old laptop?').waitFor(); await win.snap('remove'); await answer('Keep it'); assert.equal(account.sessions.length, 3); await press('remove'); await box.waitFor(); { const { newHandPair, handProof } = await import('../src/cloud-key.js'), pair = newHandPair(), desk = made.cloud.workspace, node = 'tablet-1'; account.signIn('Tablet PC').hand = { desk, node, key: pair.public, proof: handProof(made.store.key, desk, node, pair.public) }; }
+  await answer('Remove'); await title('First, look at your computers'); assert.deepEqual(account.sessions.map(one => one.name), ['Home PC', 'Laptop', 'Tablet PC']); await win.snap('setup-stray');
   await press('end'); await says('Who can open it afterwards'); assert.deepEqual(await page.locator('.in-row b').allInnerTexts(), ['Home PC', 'Laptop']); await win.snap('setup-many');
 });
 
@@ -109,7 +110,8 @@ test('while it is locked nobody waits: it stops without the cloud, goes on, and 
   await row.getByText('Locking your cloud copy').waitFor(); assert.equal(await row.locator('button').count(), 0); await until(() => free, 'it has begun'); who.down = true; free();
   await row.getByText('Locking stopped').waitFor(); await row.getByText('The cloud does not answer. Nothing is lost, and nothing goes up unlocked. It goes on by itself.').waitFor();
   await press('undo'); await box.getByText('The key you saved will not work any more, so throw it away.').waitFor(); await win.snap('take-back'); await answer('Keep locking'); await box.waitFor({ state: 'detached' }); assert.ok(made.switcher.job);
-  await press('undo'); who.down = false; await answer('Stop and undo'); await row.getByText('Your chats, tasks and notes are not.').waitFor(); assert.equal(made.cloud.lock, 0); assert.equal(made.switcher.job, null);
+  // Asked for without the cloud, it is kept and done as soon as there is an answer.
+  await press('undo'); await answer('Stop and undo'); await win.says('It is not stopped yet. Rex Desk goes on trying.'); who.down = false; await row.getByText('Your chats, tasks and notes are not.').waitFor(); assert.equal(made.cloud.lock, 0); assert.equal(made.switcher.job, null);
 });
 
 test('a computer that cannot open the copy asks to come in, or makes a new one with a new key', { timeout: 600000 }, async t => {
@@ -148,7 +150,7 @@ test('how it stands is said in one row, and a phone has no button there', { time
 });
 
 test('no word is cut off on the smallest window, in English, Khmer and Korean', { timeout: 800000 }, async t => {
-  const made = await lockDesk(t, { others: [{ name: 'The big computer in the office upstairs', offers: false }] }); fill(made.store);
+  const made = await lockDesk(t, { others: [{ name: 'The big computer in the office upstairs', offers: false }] });
   for (const lang of ['en', 'km', 'ko']) {
     const win = await window_(t, made, { lang, viewport: { width: 320, height: 640 } }), { page, press, box } = win;
     for (const [name, [database]] of [...Object.entries(ROWS), ...Object.entries(PHONE)]) { await win.tell(database); await win.row.waitFor(); assert.deepEqual(await win.cut(), [], `${lang} ${name}`); }
