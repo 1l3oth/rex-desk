@@ -249,3 +249,39 @@ test('a line that was open before outside AIs were switched on is dialled again 
   await d.page('open', { app: 'claude', agents: ['app'] });
   assert.equal((await d.question.yes('door.open')).ok, true);
 });
+
+test('an answer that waited for a line stays here after Off or Pause, and when it is too old', async t => {
+  const { desk, server, outside, page, connect } = outsideDesk(t), one = await connect(), two = await connect({ app: 'codex' }), { talks, turn } = held();
+  desk.turn = turn;
+  const lost = async call => server.deliver(call, 2000).then(() => 'sent', () => 'kept');
+  // Ready while there is no line.
+  const paused = lost(await server.box(one, 'ask_agent', { agent: 'App Agent', question: 'one' }));
+  await until(() => talks.length === 1);
+  server.socket.readyState = 3; talks[0].end(); await later(100);
+  await page('pause', { id: one });
+  server.socket.readyState = 1; server.state();
+  assert.equal(await paused, 'kept');
+
+  // Its time is up half a second after it was asked.
+  const late = lost(await server.box(two, 'ask_agent', { agent: 'App Agent', question: 'two' }, { at: Date.now() - 39_500 }));
+  server.socket.readyState = 3; await later(600);
+  assert.equal(outside.line.unsent.length, 1);
+  server.socket.readyState = 1; server.state();
+  assert.equal(await late, 'kept');
+});
+
+test('a free account dials for an outside AI by itself, and once more when the first dial did not say so', async t => {
+  const connection = { id: 'cn_0123456789abcdef01234567', app: 'claude', name: 'Claude', state: 'live', agents: ['app'], rights: { ask: true }, createdAt: new Date().toISOString() };
+  for (const when of ['after the refusal', 'while the first dial is out']) {
+    const { server, relay, store, outside } = outsideDesk(t, { paid: false });
+    store.put('phone-relay', 'main', { enabled: true, devices: [], pending: [] });
+    relay.start();
+    if (when === 'after the refusal') {
+      await until(() => relay.state === 'not-paid', 'refused');
+      outside.save(connection, {});
+      relay.ensure();
+    } else outside.save(connection, {});
+    await until(() => server.dials.length === 2, when, 15_000);
+    assert.ok(server.dials[1].includes('ai=1'), when);
+  }
+});

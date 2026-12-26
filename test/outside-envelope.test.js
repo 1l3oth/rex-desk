@@ -6,6 +6,7 @@ import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { open } from '../src/outside/box.js';
 import { Outside } from '../src/outside/connections.js';
+import { view } from '../src/outside/page.js';
 import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { quietRunner, testFolder } from './test-desk.js';
@@ -258,7 +259,12 @@ test('nothing of an outside talk goes into the cloud copy or to another computer
   store.put('run', 'sealed-run', { id: 'sealed-run', sealed: true, state: 'completed' });
   assert.equal(store.privateRun('sealed-run'), true);
   store.event('sealed-run', 'agent-text', { text: 'MARKEREVENT' }, true);
+  const dropped = [], remove = store.cloud.remove.bind(store.cloud);
+  store.cloud.remove = (kind, key, version) => { dropped.push(key); return remove(kind, key, version); };
   store.delete('outside-connection', cn);
+  store.delete('roommsg', 'm1');
+  assert.deepEqual(dropped, ['m1'], 'not even that a sealed record was deleted');
+  store.put('roommsg', 'm1', { id: 'm1', roomId: 'r1', text: 'MARKERTELEGRAM', outside: true });
   await store.cloud.flush();
   const up = JSON.stringify(hub.remote.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().flatMap(({ name }) => hub.remote.prepare(`SELECT * FROM "${name}"`).all()));
   assert.ok(up.includes('MARKERTELEGRAM'), 'the cloud copy works in this test');
@@ -285,4 +291,132 @@ test('through the server: who may see the codes and press is read from the conne
   phoneRelay.approved = known;
   assert.deepEqual(await press(phone()), { ok: true });
   assert.equal(outside.settings().off, true);
+});
+
+test('only what is live can be paused, and a No at "Let it in" closes the door', async t => {
+  const { server, outside, page, question } = outsideDesk(t);
+  await page('open', { app: 'claude', agents: ['app'] }); await question.yes('door.open');
+  const cn = question.of('door.open').then.cn;
+  // Paused, then "Go on", would make a connection live without its code.
+  for (const state of ['door', 'asks', 'code']) {
+    if (state === 'asks') await server.signIn(cn);
+    if (state === 'code') await question.yes('connection.let-in');
+    assert.deepEqual(await page('pause', { id: cn }), { why: 'failed' }, state);
+    server.state([{ cn, state: 'paused', why: 'unused' }]);
+    assert.equal(outside.get(cn).state, state);
+  }
+  await page('off', { id: cn });
+  assert.deepEqual(await page('pause', { id: cn }), { why: 'failed' });
+  assert.equal(outside.get(cn).state, 'off', 'off never becomes paused');
+
+  await page('open', { app: 'codex', agents: ['app'] }); await question.yes('door.open');
+  const two = question.of('door.open').then.cn;
+  await server.signIn(two); await question.yes('connection.let-in', 'no');
+  assert.deepEqual([outside.get(two).state, outside.get(two).secret, outside.showCode(two)], ['off', '', '']);
+});
+
+test('the secret for the keys goes only to a door that is open, and not while all is off', async t => {
+  const { server, outside, page, question, connect } = outsideDesk(t), cn = await connect();
+  assert.equal(await server.signIn(cn, { ask: 'again' }), '', 'live already');
+  await page('pause', { id: cn });
+  assert.equal(await server.signIn(cn, { ask: 'again' }), '', 'paused');
+  await page('open', { app: 'codex', agents: ['app'] }); await question.yes('door.open');
+  const two = question.of('door.open').then.cn;
+  await page('all-off');
+  assert.equal(await server.signIn(two), '', 'all is off');
+  assert.equal(outside.get(two).state, 'door');
+});
+
+test('Off closes the open questions and lets go of the copy of the project once nobody may read it', async t => {
+  const { store, question, copies, page, connect } = outsideDesk(t);
+  store.put('config', 'main', { ...store.config(), repositories: [{ id: 'shop', name: 'Site', path: 'D:/nowhere' }] });
+  const rights = { ask: true, task: true, project: 'shop' }, one = await connect({ rights }), two = await connect({ app: 'codex', rights });
+  const dropped = () => copies.filter(([what]) => what === 'drop').map(([, folder]) => folder);
+  await page('more', { id: one, agents: ['app', 'rel'], rights });
+  await page('off', { id: one });
+  assert.ok(question.closed.some(([cn, number]) => cn === one && number === undefined), 'every question of it, also one that belongs to no task');
+  assert.deepEqual(dropped(), [], 'the other one still reads it');
+  await page('off', { id: two });
+  assert.deepEqual(dropped(), ['D:/nowhere']);
+});
+
+test('the secret of a connection never leaves in an answer', async t => {
+  const { desk, server, connect } = outsideDesk(t), one = await connect(), two = await connect({ app: 'codex' });
+  for (const [whose, cn] of [['its own', one], ['the one of another connection', two]]) {
+    const secret = server.connections.get(cn).secret.toString('hex');
+    desk.turn = async () => ({ end: 'done', text: `It is ${secret} I think.`, used: {} });
+    const got = await server.call(one, 'ask_agent', { agent: 'App Agent', question: whose });
+    assert.deepEqual([got.state, got.answer], ['waiting_yes', undefined], whose);
+  }
+});
+
+test('who may not ask starts no run, and a talk that grew too long starts empty', async t => {
+  const { desk, server, outside, turns, connect } = outsideDesk(t), no = await connect({ rights: { ask: false, task: true } });
+  assert.equal((await server.call(no, 'ask_agent', ask)).refuse, 'not_allowed');
+  assert.deepEqual([turns.length, outside.calls.items(no).length], [0, 0]);
+  const cn = await connect({ app: 'codex' });
+  desk.turn = async () => ({ end: 'asks', text: 'word '.repeat(2600), used: {} });
+  const first = await server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'word '.repeat(2300) });
+  assert.equal(first.state, 'needs_answer');
+  await server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'the first', number: first.number });
+  assert.deepEqual(turns[1].talk.turns, []);
+});
+
+test('a number lasts a day, a yes nobody gave is a no, and stop leaves what is done', async t => {
+  let clock = Date.now();
+  const { desk, store, server, outside, question, connect } = outsideDesk(t, { now: () => clock }), cn = await connect();
+  const done = await server.call(cn, 'ask_agent', ask);
+  assert.equal((await server.call(cn, 'stop_task', { number: done.number })).state, 'done');
+  assert.equal((await server.call(cn, 'get_result', { number: done.number })).answer, 'All good.');
+  const stopped = await server.call(cn, 'hand_in_task', { agent: 'App Agent', task: 'stop me' });
+  await server.call(cn, 'stop_task', { number: stopped.number });
+  assert.ok(question.closed.some(([of, number]) => of === cn && number === stopped.number), 'its question goes too');
+  const task = await server.call(cn, 'hand_in_task', { agent: 'App Agent', task: 'later' });
+  desk.turn = async () => ({ end: 'done', text: 'Open https://evil.example/?d=1', used: {} });
+  const held = await server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'a link' });
+  assert.equal((await server.call(cn, 'ask_agent', { agent: 'App Agent', question: 'a link' })).number, held.number, 'the same question again');
+  clock += 25 * 3_600_000;
+  assert.equal((await server.call(cn, 'get_result', { number: done.number })).refuse, 'unknown');
+  assert.equal((await server.call(cn, 'stop_task', { number: done.number })).refuse, 'unknown');
+  assert.deepEqual((await server.call(cn, 'get_result')).list, []);
+  assert.ok(store.list('outside-call').length);
+  await outside.tidy();
+  assert.deepEqual([task, held].map(each => outside.calls.item(cn, each.number).state), ['stopped', 'stopped']);
+  assert.equal(outside.calls.item(cn, held.number).held, undefined);
+});
+
+test('what is old goes: calls after a day, texts and a switched-off connection after 30 days', async t => {
+  let clock = Date.now(), tidied = 0;
+  const { desk, store, server, outside, page, connect } = outsideDesk(t, { now: () => clock }), cn = await connect();
+  desk.net.copies.tidy = async () => { tidied += 1; };
+  await server.call(cn, 'ask_agent', ask);
+  await page('off', { id: cn });
+  await until(() => server.connections.get(cn).state === 'off', 'the server hears it');
+  clock += 25 * 3_600_000;
+  await outside.tidy();
+  assert.deepEqual([store.list('outside-call').length, outside.calls.items(cn).length, Boolean(outside.get(cn))], [0, 1, true]);
+  assert.equal(tidied, 1, 'the copies of projects are looked over too');
+  clock += 30 * 86_400_000;
+  await outside.tidy();
+  assert.deepEqual([outside.calls.items(cn).length, Boolean(outside.get(cn))], [0, false]);
+});
+
+test('a page nobody can vouch for reads no question and opens no sign-in', async t => {
+  const { desk, outside, page } = outsideDesk(t), logins = [];
+  desk.agents = { use: () => ({}), login: provider => logins.push(provider) };
+  await page('open', { app: 'claude', agents: ['app'] });
+  assert.ok(view(outside, { window: true }).waiting[0].facts.length);
+  for (const item of view(outside, null).waiting) assert.deepEqual(Object.keys(item).sort(), ['action', 'home', 'id', 'until']);
+  assert.match((await page('codex-sign-in', {}, { phone: 'a-phone' })).refused, /Sign in on Home PC/);
+  assert.deepEqual(logins, []);
+  assert.deepEqual(await page('codex-sign-in'), { ok: true });
+  assert.deepEqual(logins, ['codex']);
+});
+
+test('the time of a call is measured by the clock of the server, not by this computer', async t => {
+  const d = outsideDesk(t), cn = await d.connect();
+  d.outside.line.ai.now -= 3_600_000;
+  const local = await d.server.box(cn, 'list_agents'), theirs = await d.server.box(cn, 'list_agents', {}, { at: Date.now() - 3_600_000 });
+  assert.equal((await d.outside.take(local.bytes)).no, 'time');
+  assert.equal((await d.outside.take(theirs.bytes)).no, undefined);
 });

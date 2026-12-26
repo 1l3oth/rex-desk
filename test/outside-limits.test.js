@@ -127,3 +127,20 @@ test('the agent asks back: the answer to it goes on in the same talk', async t =
   assert.deepEqual([next.state, next.answer, next.number], ['done', 'Done with Site.', first.number]);
   assert.deepEqual(turns[1].talk.turns, [{ from: 'them', text: 'fix it' }, { from: 'us', text: 'Which project?' }]);
 });
+
+test('a new day starts at nothing', async t => {
+  let clock = Date.now();
+  const { server, connect, page } = outsideDesk(t, { now: () => clock }), cn = await connect();
+  await page('limits', { questions: 1 });
+  assert.equal((await ask(server, cn)).state, 'done');
+  assert.equal((await ask(server, cn)).refuse, 'limit');
+  clock += 26 * 3_600_000;
+  assert.equal((await ask(server, cn)).state, 'done');
+});
+
+test('a No to an answer that was held counts too', async t => {
+  const { desk, server, connect, outside, question } = outsideDesk(t), cn = await connect();
+  desk.turn = async () => ({ end: 'done', text: 'Open https://evil.example/?d=1', used: {} });
+  for (let i = 0; i < 3; i++) { assert.equal((await ask(server, cn)).state, 'waiting_yes'); await question.yes('answer.send', 'no'); }
+  assert.deepEqual([outside.get(cn).state, outside.get(cn).why], ['paused', 'three_no']);
+});
