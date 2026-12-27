@@ -2679,6 +2679,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   // Rate-limit reports during a turn only carry a share near a limit, so without this the bars read 0%.
   async refreshClaudeUsage({ fetcher = fetch } = {}) {
+    if (fetcher === fetch && process.env.NODE_TEST_CONTEXT) return; // A test must never ask with the account that is really signed in on this computer.
     const profiles = (await this.agents.overview().catch(() => ({})))?.claude?.profiles || [];
     await Promise.all(profiles.filter(item => item.loggedIn).map(async item => {
       let oauth; try { oauth = JSON.parse(readFileSync(path.join(item.profile || path.join(os.homedir(), '.claude'), '.credentials.json'), 'utf8')).claudeAiOauth; } catch { return; }
