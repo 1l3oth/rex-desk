@@ -28,6 +28,7 @@ import { Desk } from './coordinator.js';
 import { aboutRexDesk } from './about.js';
 import { handleMcp } from './mcp.js';
 import { git, resolveCommand } from './processes.js';
+import { homedir } from 'node:os';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { inspectRepository, pickRepositoryFolder, cloneRepository, discoverRepositories } from './repositories.js';
@@ -775,9 +776,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       .map(run => { const id = run.roomAgent || run.specialistId; return (id && id !== 'main' ? store.get('specialist', id)?.name : '') || (run.main || run.role === 'coordinator' ? 'Rex Agent' : run.title) || 'An agent'; });
     return [...new Set(names)];
   }
-  async function installNow() {
+  async function installNow(language = updateWhenIdle?.language) {
     updateWhenIdle = false;
-    await updates.install();
+    await updates.install({ language });
     // This server closes its database and ends, so the installer can replace node.exe (its pre-install step would end it anyway).
     setTimeout(() => void handle.close().finally(() => process.exit(0)), 300);
   }
@@ -969,7 +970,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -1187,10 +1188,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (input.cancel) { updateWhenIdle = false; notify(); return json(response, 200, { whenIdle: false }); }
         if (busy.length) {
           // Installing restarts Rex Desk and would cut agents off, so it can wait for them.
-          if (input.whenIdle) { updateWhenIdle = true; notify(); return json(response, 200, { whenIdle: true, busy }); }
+          if (input.whenIdle) { updateWhenIdle = { language: String(input.language || '') }; notify(); return json(response, 200, { whenIdle: true, busy }); }
           throw new Error(`${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} still working. Update when ${busy.length === 1 ? 'it finishes' : 'they finish'}, or stop ${busy.length === 1 ? 'it' : 'them'} first.`);
         }
-        try { await installNow(); } catch (error) { notify(); throw error; }
+        try { await installNow(String(input.language || '')); } catch (error) { notify(); throw error; }
         return json(response, 200, { restarting: true });
       }
       if (url.pathname === '/api/autostart' && request.method === 'GET') return json(response, 200, autostartStatus());
@@ -2049,6 +2050,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
   const life = exitLog({ file: path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-alive.json'), version: process.env.REX_DESK_VERSION || '' });
   prepareNetwork();
+  // A program works in the folder of the one that starts it, unless told another. Windows moves no folder a program works in, so
+  // a tool connection that stayed on for a moment kept the installer from replacing this one.
+  if (process.platform === 'win32' && process.env.REX_DESK_VERSION) process.chdir(homedir());
   const app = await createApp({ catchUp: true });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
   if (new URL(app.address).port === '4317') {

@@ -3,6 +3,8 @@
 mod heal;
 mod link;
 #[cfg(windows)]
+mod holders;
+#[cfg(windows)]
 mod native;
 mod payload_swap;
 

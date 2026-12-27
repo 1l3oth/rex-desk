@@ -8,7 +8,7 @@ import { spot } from './spot.mjs';
 import { sleep, until } from './wait.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-function build(work) {
+export function build(work) {
   const tool = path.join(work, process.platform === 'win32' ? 'ui.exe' : 'ui');
   if (process.platform === 'darwin') execFileSync('swiftc', ['-O', '-o', tool, path.join(here, 'macos-ui.swift')], { stdio: 'inherit' });
   else execFileSync('powershell.exe', ['-NoProfile', '-Command', `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition (Get-Content -Raw '${path.join(here, 'windows-ui.cs')}') -OutputType ConsoleApplication -OutputAssembly '${tool}' -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase,System.Core,System.Web.Extensions`], { stdio: 'inherit' });

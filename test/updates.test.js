@@ -114,12 +114,43 @@ test('Windows: the server starts the installer itself, detached, over the runnin
   assert.equal(calls[0].options.argv0, `"${calls[0].file}"`, 'the installer path keeps its quotes in the command line');
   assert.equal(calls[0].options.cwd, path.join(data, 'updates'), "it runs from the updates folder, never from Rex Desk's own folder");
   assert.equal(calls[0].options.env.REX_INSTALL_LOG, path.join(data, 'updates', 'install-update.log'), 'the installer writes its steps to the same log');
+  assert.equal(calls[0].options.env.REX_INSTALL_LANG, '', 'no language known: the installer goes by Windows');
   const settings = JSON.parse(read(path.join(data, 'updates', 'install-update.json'), 'utf8'));
   assert.equal(settings.app, String.raw`D:\Rex Desk\rex-desk.exe`); assert.equal(settings.version, '0.3.0');
   const files = list(path.join(data, 'updates'));
   assert.ok(!files.some(name => /\.ps1$|\.cmd$|install-now/.test(name)), `no script or leftover request: ${files}`);
   const log = read(path.join(data, 'updates', 'install-update.log'), 'utf8');
   assert.match(log, /server: installing 0\.3\.0/); assert.match(log, /the server started the installer \(process 4242\)/);
+});
+
+test('Windows: the installer window speaks the language of Rex Desk, and gets no word it does not know', async () => {
+  for (const [language, handed] of [['km', 'km'], ['ko', 'ko'], ['en', 'en'], ['fr" & calc', ''], [undefined, '']]) {
+    const updates = new Updates(temporary('install-language'), { version: '0.2.0', executable: String.raw`D:\Rex Desk\rex-desk.exe`, key: keys.publicKey, platform: 'win32-x64', fetcher: fetcher(manifest()) });
+    await updates.check(); updates.freeSpace = () => 10 * 2 ** 30;
+    const calls = []; updates.spawner = fakeSpawn(calls);
+    await updates.install({ language });
+    assert.equal(calls[0].options.env.REX_INSTALL_LANG, handed);
+  }
+});
+
+test('Windows: when a program kept a file of Rex Desk open, the next start names it and the one thing to do', async () => {
+  const { writeFileSync: write, mkdirSync: make } = await import('node:fs');
+  const data = temporary('held-install'), folder = path.join(data, 'updates'), installerFile = path.join(folder, 'Rex-Desk-0.3.0-setup.exe');
+  make(folder, { recursive: true }); write(installerFile, 'setup');
+  write(path.join(folder, 'install-update.json'), JSON.stringify({ version: '0.3.0', installer: installerFile }));
+  const stopped = 'x installer: stopped: a file of Rex Desk is still open in another program';
+  const after = (...lines) => { write(path.join(folder, 'install-update.log'), ['x server: the server started the installer (process 1)', 'x installer: started, installing into C:\\Rex Desk', ...lines, ''].join('\r\n'));
+    return new Updates(data, { version: '0.2.0', executable: 'C:/Rex Desk/rex-desk.exe', key: keys.publicKey, platform: 'win32-x64' }).status().installFailed; };
+  let failed = after('x installer: in the way: restart node.exe', 'x installer: in the way: close Paper Notes', stopped);
+  assert.equal(failed.why, 'not-installed'); assert.deepEqual(failed.inTheWay, { name: 'Paper Notes', close: true }, 'the last one it saw');
+  assert.equal(failed.reason, 'A file of Rex Desk was still open in Paper Notes, so the update stopped. Close Paper Notes, then try again.');
+  failed = after('x installer: in the way: restart កម្មវិធី, node.exe', stopped);
+  assert.deepEqual(failed.inTheWay, { name: 'កម្មវិធី, node.exe', close: false });
+  assert.equal(failed.reason, 'A file of Rex Desk was still open in កម្មវិធី, node.exe, so the update stopped. Restart the computer, then try again.');
+  assert.equal(after('x installer: in the way: restart ', stopped).reason, 'A file of Rex Desk was still open in another program, so the update stopped. Restart the computer, then try again.');
+  assert.equal(after(stopped).inTheWay, undefined, 'nothing seen in the way: no program is named');
+  failed = after('x installer: in the way: close Paper Notes', 'x installer: went on after 40000 ms: C:\\Rex Desk\\payload', 'x installer: stopped: Rex Desk could not write to its install folder, so the update stopped.');
+  assert.equal(failed.inTheWay, undefined, 'it stopped for another reason'); assert.match(failed.reason, /^The installer stopped: Rex Desk could not write/);
 });
 
 test('Windows: a second install while the first is going is refused, so only one installer starts; a failed start frees it', async () => {
@@ -344,6 +375,52 @@ for (const [platform, executable, manualUrl, helperName] of [
     assert.equal(existsSync(path.join(folder, 'install-update.json')), false);
   });
 }
+
+const installerWords = async () => (await closeCommand()).hooks.replaceAll('\r\n', '\n');
+const part = (hooks, from, to) => { const at = hooks.indexOf(from); assert.ok(at >= 0, from); return hooks.slice(at, hooks.indexOf(to, at)); };
+
+test('Windows installer: it waits two minutes for a program that still has a file open, says so, and ends only what Rex Desk left behind, late', async () => {
+  const hooks = await installerWords();
+  assert.equal(Number(hooks.match(/!define REX_WAIT_MS (\d+)/)[1]), 120000); assert.equal(Number(hooks.match(/!define REX_END_MS (\d+)/)[1]), 15000);
+  const waits = part(hooks, 'Function RexHoldOn\n', 'FunctionEnd');
+  assert.match(waits, /GetTickCount/, 'measured, not counted: one try can take seconds on a slow disk');
+  assert.match(waits, /\$RexWaited >= \$\{REX_WAIT_MS\}\s*Call RexLook\s*StrCpy \$RexResult fail/, 'one last look, then one last try');
+  assert.match(waits, /StrCpy \$RexKind wait\s*Call RexWordsHeld[\s\S]*Push \$RexSay\s*Call RexTell/, 'the window says that it waits, and for whom');
+  assert.match(part(hooks, 'Function RexLook\n', 'FunctionEnd'), /\$\{If\} \$RexWaited >= \$\{REX_END_MS\}\s*StrCpy \$RexEnd end/);
+  for (const name of ['RexRename', 'RexClearOld', 'RexClearPending']) assert.match(part(hooks, `Function ${name}\n`, 'FunctionEnd'), /Call RexHoldStart[\s\S]*Call RexHoldOn/, name);
+});
+
+test('Windows installer: when it has to stop, it says what to do and opens Rex Desk again, after it let go of the folder', async () => {
+  const hooks = await installerWords(), stop = part(hooks, '!macro RexStopHeld\n', '!macroend');
+  const at = text => { const found = stop.indexOf(text); assert.ok(found >= 0, text); return found; };
+  assert.ok(at('Call RexWordsHeld') < at('Call RexTellEnd'));
+  assert.ok(at('stopped: a file of Rex Desk is still open in another program') < at('RunAsUser'), 'Rex Desk reads this line when it starts');
+  assert.ok(at('ReleaseMutex') < at('RunAsUser') && at('RunAsUser') < stop.lastIndexOf('Abort'), 'Rex Desk puts a half-moved version back at its start, and waits for this lock');
+  assert.match(stop, /GetOptions\} \$RexT0 "\/R"/, 'an installer started without a window opens nothing unasked');
+  assert.equal(hooks.match(/!insertmacro RexStopHeld/g).length, 3, 'each place where a held file stops it');
+});
+
+test('Windows installer: its words about a held file are there in every language of Rex Desk', async () => {
+  const hooks = await installerWords(), { readdirSync: list } = await import('node:fs');
+  const other = text => /[\u1780-\u17ff\uac00-\ud7a3]/.test(text), texts = text => text.match(/StrCpy \$(?:RexSay\w*|RexTitle|RexSub|RexName) ".+"/g).length;
+  for (const name of ['RexWords', 'RexWordsHeld']) {
+    const body = part(hooks, `Function ${name}\n`, 'FunctionEnd'), said = body.slice(body.indexOf('  $' + '{If} $RexLang == "km"')).split(/\n {2}\$\{(?:ElseIf|Else)\}/);
+    const english = said.at(-1);
+    for (const language of list(new URL('../public/i18n/', import.meta.url)).map(file => path.parse(file).name)) {
+      const own = said.find(text => text.includes(`$RexLang == "${language}"`) || text.startsWith(` $RexLang == "${language}"`));
+      assert.ok(own && other(own), `${name} ${language}`); assert.equal(texts(own), texts(english), `${name} ${language}: as many texts as in English`);
+    }
+  }
+  for (const line of hooks.split('\n')) if (other(line)) assert.doesNotMatch(line, /RexNote|FileWrite/, 'the installer writes its log in the letters of Windows, so other scripts would be lost');
+});
+
+test('an installed Rex Desk works outside its own folder, so no program it starts keeps the installer from moving it', async () => {
+  const { readFileSync: read } = await import('node:fs');
+  const server = read(new URL('../src/server.js', import.meta.url), 'utf8'), start = server.lastIndexOf('process.argv[1] && import.meta.url');
+  const leaves = server.indexOf("if (process.platform === 'win32' && process.env.REX_DESK_VERSION) process.chdir(homedir());", start);
+  assert.ok(leaves > start && leaves < server.indexOf('await createApp(', start), 'before anything is started');
+  assert.match(server, /import \{ homedir \} from 'node:os';/);
+});
 
 test('mac and linux helpers write a plain stop reason when they keep the old copy, and nothing when they update', async () => {
   const { macInstallScript, appImageInstallScript } = await import('../src/updates.js');

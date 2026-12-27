@@ -2,7 +2,8 @@ name: Desktop installers
 
 # Builds the installable Rex Desk app (bundled Node and server) for Windows (.exe, .msi, portable .zip), macOS (.dmg) and
 # Linux x64 (.deb, .AppImage). After each build, "try" installs the Windows and Linux packages on a clean machine, opens them
-# and checks that the server answers; on Windows it also upgrades the version people have now to this one. "click" uses the
+# and checks that the server answers; on Windows it also upgrades the version people have now to this one, and "held" does so
+# while another program still has a file open. "click" uses the
 # installed app on all three systems the way a person does.
 # Windows, macOS and Linux each go out on their own, as soon as their own build, try and click test have passed: one that fails,
 # is slow or gets no machine holds back no other. Release it later with "system" set to it and the same version.
@@ -491,7 +492,7 @@ jobs:
   # The publish jobs are the only ones that hold the release key and the bucket keys; the build jobs run third-party code without them.
   publish-windows:
     name: publish windows
-    needs: [build-windows, try-windows, click-windows]
+    needs: [build-windows, try-windows, held-windows, click-windows]
     # Only master ships: a run started from another branch builds, but its code never gets the release key or reaches people.
     if: success() && github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
@@ -553,7 +554,7 @@ jobs:
   # The same rule for the pre-release in this repository: each system adds its own files when it has passed.
   release-windows:
     name: release windows
-    needs: [build-windows, try-windows, click-windows]
+    needs: [build-windows, try-windows, held-windows, click-windows]
     # Channel "none" is build only: no pre-release either.
     if: success() && inputs.channel != 'none'
     runs-on: ubuntu-latest
@@ -649,6 +650,39 @@ jobs:
         shell: pwsh
         run: ./scripts/try-installers.ps1 -Built built
 
+  # The update while another program still has a file of the installed version open: it waits, and when it cannot go on it says
+  # which program to close and opens Rex Desk again (scripts/try-held-update.mjs). A test build also takes pictures of the words
+  # in Khmer and Korean.
+  held-windows:
+    name: held windows
+    needs: build-windows
+    if: "!inputs.notes_only"
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: rex-desk-windows
+          path: built
+      - name: Update while a file is held
+        timeout-minutes: 25
+        shell: pwsh
+        env:
+          STOP_IN: ${{ inputs.channel == 'none' && 'en,km,ko' || 'en' }}
+        run: node scripts/try-held-update.mjs --built built --out result --stop-in $env:STOP_IN
+      - if: failure()
+        shell: pwsh
+        run: Copy-Item "$env:APPDATA\Rex Desk\server*.log", "$env:APPDATA\Rex Desk\updates\install-update.log" result -ErrorAction SilentlyContinue
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: held-windows
+          path: result
+
   try-linux:
     name: try linux
     needs: build-linux
@@ -669,7 +703,7 @@ jobs:
   # shows who signs, a key or a token. It prints counts only.
   check-logs:
     name: check logs
-    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos, ready-macos, publish-windows, publish-linux, publish-macos, release-windows, release-linux, release-macos]
+    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, held-windows, try-linux, click-windows, click-linux, click-macos, ready-macos, publish-windows, publish-linux, publish-macos, release-windows, release-linux, release-macos]
     if: always()
     runs-on: windows-latest
     timeout-minutes: 15
