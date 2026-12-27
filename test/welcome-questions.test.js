@@ -117,7 +117,7 @@ test('after a picked first job a phone opens on that job, never on the jobs to p
   await page.setViewportSize({ width: 390, height: 844 });
   // The start of the job takes longer than the opening waits, and its chat comes even later, as on a slow computer. The page itself notes what shows once the desk can be seen.
   let begun = false; const wait = ms => new Promise(done => setTimeout(done, ms));
-  await page.route('**/api/welcome/start', async route => { await wait(5000); begun = true; await route.fallback(); });
+  await page.route('**/api/welcome/start', async route => { await wait(6000); begun = true; await route.fallback(); });
   await page.route('**/api/state*', async route => { if (begun) await wait(2000); await route.fallback().catch(() => {}); });
   await page.evaluate(() => {
     window.picks = 0;
