@@ -127,7 +127,7 @@ export class PhoneRelay {
   }
   deny(ref) {
     const item = this.live().get(ref); if (!item) return { denied: true };
-    if (item.known) { this.forget(ref); return { denied: true }; }
+    if (item.known && this.inUse(ref)) { this.forget(ref); return { denied: true }; }
     this.waiting.delete(ref); this.changed(); try { this.keep(item, 'out'); } finally { this.signOutSoon(); }
     return { denied: true };
   }
@@ -138,10 +138,10 @@ export class PhoneRelay {
     try { change(); }
     catch (error) { this.failedTo('phone-list-error', error); throw new Error('Your answer could not be saved on this computer. Check that its disk has free space, then try again.'); }
   }
+  inUse(ref) { return this.list.phones().find(item => item.ref === ref && item.how !== 'out'); }
   // Also ends the 14 days: from then on every new phone asks.
   forget(ref) {
-    const gone = this.list.phones().find(item => item.ref === ref && item.how !== 'out'); if (!gone) return { removed: true };
-    this.waiting.delete(ref);
+    const gone = this.inUse(ref), asked = this.waiting.delete(ref); if (!gone) { if (asked) this.changed(); return { removed: true }; }
     try { this.keep(gone, 'out', { until: 0 }); } finally {
       for (const [streamId, stream] of this.streams) if (stream.key === gone.key) { this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
       this.changed(); this.signOutSoon();

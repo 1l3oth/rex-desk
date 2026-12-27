@@ -11,10 +11,10 @@ export function placeName(place = '') {
   try { return (country && new Intl.DisplayNames([locale()], { type: 'region' }).of(country)) || ''; } catch { return ''; }
 }
 export function phoneLine({ name, place, createdAt = '', known, since }: Pick<PhoneAsk, 'name' | 'place' | 'createdAt' | 'known' | 'since'>) {
-  if (known) return since ? t`${name}, in use here since ${dateText(new Date(since), { month: 'short', day: 'numeric' })}` : t`${name}, in use here before`;
+  const near = placeName(place), who = [name, near && t`near ${near}`].filter(Boolean).join(', ');
+  if (known) return since ? t`${who}, in use here since ${dateText(new Date(since), { month: 'short', day: 'numeric' })}` : t`${who}, in use here before`;
   const minutes = Math.floor((Date.now() - Date.parse(createdAt)) / 60000);
-  const near = placeName(place);
-  return [name, near && t`near ${near}`, minutes >= 1 ? t`${minutes} min ago` : t('just now')].filter(Boolean).join(', ');
+  return `${who}, ${minutes >= 1 ? t`${minutes} min ago` : t('just now')}`;
 }
 export const answerComputer = ({ id, number }: ComputerAsk, yes: boolean) => api('/lock/letIn', { method: 'POST', data: { id, number, yes } });
 export const answerPhone = ({ id, code }: PhoneAsk, yes: boolean) => api('/phone-relay', { method: 'POST', data: yes ? { action: 'approve', device: id, code } : { action: 'deny', device: id } });

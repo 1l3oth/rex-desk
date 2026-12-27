@@ -68,7 +68,7 @@ export function Sheet({ entry, profile = '', text, more = null, step = '', paper
   const facts = [waited(entry.at), step].filter(Boolean);
   return (
     <>
-      <div className="yd-say" aria-live="polite">
+      <div className={`yd-say${entry.there ? ' yd-there' : ''}`} aria-live="polite">
         {entry.phone || entry.computer || entry.signin ? null : <p className="yd-who">{profile ? <button type="button" className="head-name" onClick={() => openProfile(profile)} title={t`Open ${entry.who.name}'s profile`}>{entry.who.name}</button> : <b>{entry.who.name}</b>}{entry.sub ? `, ${entry.sub}` : ''}{facts.map(fact => <Fragment key={fact}>, <span>{fact}</span></Fragment>)}</p>}
         {head ? <h2 className={`${head.length > 70 ? 'mid' : ''}${device ? ' yd-device' : ''}`}>{device}{device ? <span>{head}</span> : head}</h2> : null}
         {rest ? <div className={`yd-rest md${head ? '' : ' alone'}`} dangerouslySetInnerHTML={{ __html: markdown(rest) }} /> : null}

@@ -20,6 +20,8 @@ type TaskUi = {
   /** The Needs you page is open. */
   atDesk: boolean;
   picked: string;
+  /** The phone that is asked about in front of every page: its row on the page behind does not ask a second time. */
+  atDoor: string;
   nyOpen: boolean;
   setView: (view: TaskView) => void;
   setFilters: (change: Partial<ListFilters>) => void;
@@ -41,6 +43,7 @@ export const useTaskUi = create<TaskUi>(set => ({
   line: [],
   atDesk: false,
   picked: '',
+  atDoor: '',
   nyOpen: false,
   setView: view => { keep('rex-tasks-view', view); set({ view }); },
   setFilters: change => set(state => ({ filters: { ...state.filters, ...change } })),

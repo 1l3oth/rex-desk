@@ -58,6 +58,15 @@ test('"Not my phone" and signing it out both put it out at once, and an old ques
   }
 });
 
+test('a phone that is no longer on the list while it asks: "Not my phone" and signing it out still take its question away, and it stays out', async t => {
+  for (const out of ['deny', 'forget']) {
+    const { relay, as, call, mine } = await desk(t, `phone-yes-gone-${out}`); await mine(as('old'), 'ask'); const [question] = relay.pending(); relay.list.save({ phones: [] });
+    assert.equal((await call('POST', '/api/phone-relay', {}, { action: out, device: question.id })).status, 200, out);
+    assert.deepEqual(relay.pending(), []); assert.throws(() => relay.approve(question.id, question.code), /no longer waiting/); assert.equal(relay.admit({ headers: as('old') }).ok, false);
+    if (out === 'deny') assert.deepEqual(relay.list.phones().map(({ how, signin }) => ({ how, signin })), [{ how: 'out', signin: 's-old' }], 'its no is written down');
+  }
+});
+
 test('nobody else can start it: a stranger, a phone told no, another account, another computer, a browser on the network, this computer itself', async t => {
   const { relay, as, mine, call, base } = await desk(t, 'phone-yes-who'); relay.list.put({ key: keyOf('told-no'), ref: 'ref-no', name: 'x', account: 'me', signin: 's-told-no', at: SINCE, how: 'out' });
   const who = { stranger: as('stranger'), 'told no': as('told-no'), 'another account': as('old', { 'x-rex-relay-account': 'someone' }), 'another computer': as('desk.other'), 'no phone named': as(''), 'a made-up relay mark': as('old', { 'x-rex-relay': 'forged' }), 'this computer': {} };
