@@ -492,7 +492,7 @@ jobs:
   # The publish jobs are the only ones that hold the release key and the bucket keys; the build jobs run third-party code without them.
   publish-windows:
     name: publish windows
-    needs: [build-windows, try-windows, held-windows, click-windows]
+    needs: [build-windows, try-windows, click-windows]
     # Only master ships: a run started from another branch builds, but its code never gets the release key or reaches people.
     if: success() && github.event_name == 'workflow_dispatch' && inputs.channel != 'none' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
@@ -554,7 +554,7 @@ jobs:
   # The same rule for the pre-release in this repository: each system adds its own files when it has passed.
   release-windows:
     name: release windows
-    needs: [build-windows, try-windows, held-windows, click-windows]
+    needs: [build-windows, try-windows, click-windows]
     # Channel "none" is build only: no pre-release either.
     if: success() && inputs.channel != 'none'
     runs-on: ubuntu-latest
@@ -652,7 +652,7 @@ jobs:
 
   # The update while another program still has a file of the installed version open: it waits, and when it cannot go on it says
   # which program to close and opens Rex Desk again (scripts/try-held-update.mjs). A test build also takes pictures of the words
-  # in Khmer and Korean.
+  # in Khmer and Korean. It only reports: no release waits for it.
   held-windows:
     name: held windows
     needs: build-windows

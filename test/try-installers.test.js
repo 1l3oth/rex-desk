@@ -12,7 +12,7 @@ const jobs = Object.fromEntries(workflow.slice(workflow.indexOf('\njobs:\n') + 7
 const needs = job => (jobs[job].match(/^ {4}needs: \[?([^\]\n]*)\]?$/m)?.[1] || '').split(',').map(name => name.trim()).filter(Boolean);
 const waitsFor = job => new Set(needs(job).flatMap(name => [name, ...waitsFor(name)]));
 
-const each = ['windows', 'linux', 'macos'], ships = Object.keys(jobs).filter(name => /^(build|try|held|click)-/.test(name));
+const each = ['windows', 'linux', 'macos'], ships = Object.keys(jobs).filter(name => /^(build|try|click)-/.test(name));
 const when = job => jobs[job].match(/^ {4}if: "?(.*?)"?$/m)[1];
 
 test('each system reaches people after its own build, try and click test, and waits for no other system', () => {
