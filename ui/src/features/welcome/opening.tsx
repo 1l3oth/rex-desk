@@ -23,7 +23,7 @@ function deskUnder() {
   const show = () => { const fade = shell?.animate({ opacity: [0.01, 1] }, { duration: FADE, easing: 'ease-out' }); held?.cancel(); return fade?.finished; };
   return { show, drop: () => held?.cancel() };
 }
-// The first job opens its chat a moment after the questions, and the side panel with it: the squares wait for that.
+// The first job opens its chat a moment after the questions, and the side panel with it: the opening waits for that, or the jobs to pick from would show for a moment.
 const settling = () => { const desk = deskNow(); return Boolean(desk?.welcome?.job && !desk.runs?.length); };
 
 /** "On it.": the logo grows, stands a moment, and its four squares fly to the desk. With less motion, and on a phone, it only fades into the desk. */
@@ -38,7 +38,7 @@ export default function Opening({ next }: { next: () => void }) {
     const leave = () => {
       const found = measure(), now = JSON.stringify(found), moving = now !== was || found.some(box => !box) || settling();
       was = now;
-      if (!simple && moving && Date.now() - began < STANDS + PATIENCE) return after(250, leave);
+      if ((simple ? settling() : moving) && Date.now() - began < STANDS + PATIENCE) return after(250, leave);
       // A phone shows the list or the chat: the first job is in the chat.
       if (simple) { if (matchMedia('(max-width:760px)').matches) document.querySelector('.chat-shell')?.classList.remove('show-rail'); void desk?.show(); setStep('fade'); return after(FADE, () => then.current()); }
       setPlaces(found); setStep('fly');

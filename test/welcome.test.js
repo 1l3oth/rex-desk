@@ -5,6 +5,7 @@ import { Desk } from '../src/coordinator.js';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { aiStep } from '../ui/src/features/welcome/free-ai.ts';
+import { welcomeFor } from '../ui/src/features/welcome/who.ts';
 import { temporary } from './helpers.js';
 
 async function withDesk(body) {
@@ -167,3 +168,16 @@ test('however often pages ask, the job is sent once, also after its turn ended',
   await Promise.all([desk.welcome.start(), desk.welcome.start()]); await desk.welcome.start({ again: true }); await settled();
   assert.equal(at.prompts.length, 1, 'a second page does not send it into the finished chat');
 }));
+
+test('only a desk nobody has used gets the three questions', () => {
+  const config = { tourDismissed: false }, mine = [{ kind: 'main' }], chat = { id: 'a' }, elsewhere = { id: 'b', remote: 'laptop' };
+  assert.equal(welcomeFor({ config, runs: [], specialists: mine }), 'all');
+  assert.equal(welcomeFor({ config, runs: [chat], specialists: mine }), '', 'a chat of this computer');
+  assert.equal(welcomeFor({ config, runs: [elsewhere, chat], specialists: mine }), '');
+  assert.equal(welcomeFor({ config, runs: [elsewhere], specialists: mine }), 'ai', 'chats of another computer: only the AI of this one');
+  assert.equal(welcomeFor({ config, runs: [], specialists: [...mine, { kind: 'project' }] }), 'ai');
+  assert.equal(welcomeFor({ config, runs: [], specialists: [...mine, { kind: 'project', demo: true }] }), 'all', 'an example is nobody\'s work');
+  assert.equal(welcomeFor({ config, welcome: { work: 'student' }, runs: [elsewhere] }), 'all', 'the first answer is given: the rest follows');
+  assert.equal(welcomeFor({ config, welcome: { work: 'student', began: 'now' } }), '', 'answered, although closing the tour was not saved');
+  for (const over of [{ config: { tourDismissed: true } }, { config: { repositories: [{}] } }, { config, lockFirst: true }, { config, devSkipSetup: true }, {}, undefined]) assert.equal(welcomeFor(over), '');
+});

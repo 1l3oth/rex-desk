@@ -2,21 +2,21 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { detachedHere } from '../../lib/detach';
 import { t } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
-import type { Snapshot } from '../../lib/types';
 import { useWelcome } from './store';
 import { SurveyGate } from './survey';
+import { welcomeFor, type Desk } from './who';
 import './gate.css';
 
 const Flow = lazy(() => import('./flow'));
-type Fresh = Snapshot & { devSkipSetup?: boolean; config?: { tourDismissed?: boolean; repositories?: unknown[] } };
 
 // The welcome of a new desk, the tour from the account menu, and two short questions when the server asks for them.
 export function WelcomeGate() {
-  const snap = useSnapshot().data as Fresh | undefined, { stage, set } = useWelcome(), met = useRef(false), config = snap?.config;
-  const fresh = Boolean(config && !config.tourDismissed && !config.repositories?.length && !snap?.devSkipSetup && !snap?.lockFirst) && !detachedHere && !document.documentElement.classList.contains('embed');
+  const snap = useSnapshot().data as Desk | undefined, { stage, set } = useWelcome(), met = useRef(false), config = snap?.config;
+  const fresh = Boolean(welcomeFor(snap)) && !detachedHere && !document.documentElement.classList.contains('embed');
   useEffect(() => { if (fresh && !met.current) { met.current = true; set('questions'); } }, [fresh, set]);
   const covered = stage === 'questions' || stage === 'opening';
-  useLayoutEffect(() => { document.documentElement.classList.toggle('wlc-on', covered); return () => document.documentElement.classList.remove('wlc-on'); }, [covered]);
+  // wlc-on hides the desk and goes early (opening.tsx); wlc-here stays until the welcome is gone.
+  useLayoutEffect(() => { const { classList } = document.documentElement; for (const name of ['wlc-on', 'wlc-here']) classList.toggle(name, covered); return () => classList.remove('wlc-on', 'wlc-here'); }, [covered]);
   // Answered in another window, or on the phone.
   useEffect(() => { if (stage === 'questions' && config?.tourDismissed) set(''); }, [stage, config?.tourDismissed, set]);
   if (snap?.devSkipSetup) return <div className="dev-skip-note">{t('Setup skipped (dev)')}</div>;

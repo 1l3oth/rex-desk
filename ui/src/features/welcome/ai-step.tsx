@@ -190,11 +190,19 @@ function CodeBox({ ai, job }: { ai: Ai; job: Job }) {
   </>;
 }
 
+// The desk says in English how far the free AI is (src/local-ai.js).
+function setupLine(status = '', model = '') {
+  if (status === 'Checking this computer') return t('Checking this computer…');
+  if (status === 'Installing Ollama (a few minutes)') return t('Installing Ollama (a few minutes)');
+  if (status === 'Choosing a model for this computer') return t('Choosing a model for this computer');
+  return model && status === `Downloading ${model}` ? t`Downloading ${model}` : t('Starting…');
+}
+
 function statusLine(job: Job | null, name: string) {
   if (!job || job.state === 'failed') return '';
   if (job.state === 'checking') return t('Checking this computer…');
   if (job.state === 'installing') return t`Getting ${name} ready on this computer. This can take a minute…`;
-  if (job.state === 'downloading') return job.status || t('Starting…');
+  if (job.state === 'downloading') return setupLine(job.status, job.model);
   if (job.state === 'saving') return t('Saving…');
   if (job.state === 'ok') return t('Ready to start');
   if (job.state === 'starting') return name === 'OpenRouter' ? t('Checking…') : t('Starting…');

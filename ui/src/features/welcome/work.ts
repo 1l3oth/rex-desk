@@ -95,9 +95,9 @@ export const WORK: Work[] = [
     id: 'developer', name: t('Developer'), icon: 'M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5M13.5 5l-3 14',
     agent: { name: t('App Agent'), job: t('Finds the cause of a bug, then fixes it with a test') }, habit: { when: t('Every morning at 9:00'), what: t('A check of my project'), plan: { repeat: 'daily', time: '09:00' } },
     jobs: [
-      { label: t('Connect my project and fix a bug'), say: t('Connect my code project and find and fix a bug with me.'), kind: 'code', title: t('Search crash, fixed'), rows: [['-', t('const rows = find(text)')], ['+', t('const rows = find(escape(text))')], ['', t('1 new test, all green')]] },
+      { label: t('Connect my project and fix a bug'), say: t('Connect my code project and find and fix a bug with me.'), kind: 'code', title: t('Search crash, fixed'), rows: [['-', 'const rows = find(text)'], ['+', 'const rows = find(escape(text))'], ['', t('1 new test, all green')]] },
       { label: t('Explain this project to me'), say: t('Give me a one page map of this project.'), kind: 'doc', title: t('The project on one page'), rows: [t('Starts in main.js'), t('Saves in store.js'), t('3 files to read first')] },
-      { label: t('Write tests for one part'), say: t('Write tests for one part and show me that they can fail.'), kind: 'code', title: t('12 tests, all green'), rows: [['+', t('test(\'keeps an edit when offline\')')], ['+', t('test(\'sends it once, not twice\')')], ['', t('each one failed without the fix')]] },
+      { label: t('Write tests for one part'), say: t('Write tests for one part and show me that they can fail.'), kind: 'code', title: t('12 tests, all green'), rows: [['+', 'test(\'keeps an edit when offline\')'], ['+', 'test(\'sends it once, not twice\')'], ['', t('each one failed without the fix')]] },
     ],
   },
   {

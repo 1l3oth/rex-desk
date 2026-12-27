@@ -3,3 +3,10 @@
 html.has-win-bar .wlc{top:34px}
 /* The desk is there from the start, so the logo's squares know where to fly. It shows when the questions are done. */
 html.wlc-on .chat-shell{visibility:hidden}
+/* What the app says or asks meanwhile stands above the welcome. */
+html.wlc-here :is(#toast,.confirm-back){z-index:90}
+/* Dark houses and ground under dark words cannot be read: in the light look the scene steps back while the welcome is there. */
+html[data-theme=light] .wf-canvas{transition:opacity .6s}
+html[data-theme=light].wlc-here canvas.wf-canvas{opacity:.08}
+html[data-theme=light] .wlc{--muted:color-mix(in srgb,var(--ink) 76%,var(--canvas))}
+@media (prefers-reduced-motion:reduce){html[data-theme=light] .wf-canvas{transition:none}}

@@ -6,10 +6,11 @@ import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { quietRunner, testFolder } from './test-desk.js';
 
-async function desk(t) {
+async function desk(t, before = () => {}) {
   const { dir, remove } = testFolder('welcome-questions');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   app.store.saveConfig({ ...app.store.publicConfig(), name: 'Dara' });
+  before(app);
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await app.close(); remove(); });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US', serviceWorkers: 'block' });
@@ -82,4 +83,46 @@ test('loaded again in the middle of a sign-in, the question and the waiting sign
   assert.deepEqual(asked.filter(([what]) => what === 'agents/login/cancel'), [['agents/login/cancel', { provider: 'gemini' }]]);
   await press('Back'); await heading('What should I do first?');
   assert.deepEqual(asked.at(-1), ['agents/login/cancel', { provider: 'codex' }]);
+});
+
+test('a desk with a chat of this computer opens as always, although its old tour was never closed', { timeout: 240000 }, async t => {
+  const { app, page } = await desk(t, ({ store }) => store.put('run', 'old-chat', { id: 'old-chat', state: 'finished', role: 'coordinator', main: true, title: 'Rex Agent', prompt: 'Hello', createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-01T09:01:00.000Z' }));
+  await page.locator('.chat-shell').waitFor({ timeout: 60000 }); await page.waitForTimeout(1500);
+  assert.equal(await page.locator('.wlc').count(), 0); assert.equal(await page.locator('.chat-shell').isVisible(), true);
+  assert.equal(app.store.config().tourDismissed, false);
+});
+
+test('agents that arrive while the first question stands leave only the question for the AI', { timeout: 240000 }, async t => {
+  const { app, page, errors, heading, press, over } = await desk(t);
+  await heading('What do you do, Dara?');
+  app.store.put('specialist', 'from-laptop', { id: 'from-laptop', name: 'App Agent', kind: 'project', remote: true, createdAt: '2026-11-01T09:00:00.000Z' });
+  await heading('Which AI do you use?'); await page.getByRole('heading', { name: 'What do you do, Dara?' }).waitFor({ state: 'detached' });
+  await press('Later'); await over();
+  assert.equal(app.store.config().tourDismissed, true); assert.equal(app.desk.snapshot().welcome, null, 'no first week for somebody who has a desk'); assert.deepEqual(errors, []);
+});
+
+test('an answer that could not be kept is said above the welcome', { timeout: 240000 }, async t => {
+  const { page, heading, press } = await desk(t);
+  await heading('What do you do, Dara?');
+  await page.route('**/api/welcome', route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The desk did not answer.' }) }));
+  await press('Student'); await page.locator('#toast.on').getByText('The desk did not answer.').waitFor();
+  const [message, welcome] = await page.evaluate(() => ['#toast', '.wlc'].map(at => Number(getComputedStyle(document.querySelector(at)).zIndex)));
+  assert.ok(message > welcome, `${message} over ${welcome}`);
+});
+
+test('after a picked first job a phone opens on that job, never on the jobs to pick from', { timeout: 240000 }, async t => {
+  const { page, errors, heading, press, row, over } = await desk(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The start of the job takes a while, as on a slow computer. The page itself notes what shows once the desk can be seen.
+  await page.route('**/api/welcome/start', async route => { await new Promise(done => setTimeout(done, 1500)); await route.fallback(); });
+  await page.evaluate(() => {
+    window.picks = 0;
+    const look = () => { const jobs = document.querySelector('.starters'); if (jobs && jobs.checkVisibility() && !document.documentElement.classList.contains('wlc-on') && Number(getComputedStyle(document.querySelector('.chat-shell')).opacity) > 0.1) window.picks++; requestAnimationFrame(look); };
+    look();
+  });
+  await heading('What do you do, Dara?'); await press('Marketing'); await heading('What should I do first?');
+  await press('Plan a month of content'); await heading('Which AI do you use?'); await row('claude').getByRole('button', { name: /Claude/ }).click();
+  await page.getByLabel('Paste the code here').fill('CODE-1'); await press('Send'); await over();
+  await page.getByText('Plan a month of content with me').first().waitFor(); await page.locator('.wlc').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => window.picks), 0); assert.deepEqual(errors, []);
 });

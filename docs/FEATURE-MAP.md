@@ -381,10 +381,10 @@ From a screenshot to the feature and its code, without searching.
 
 ### Welcome (`welcome`)
 - **Words on screen:** "What do you do?", "Look around first", "On it.", "This is me", "Write, or just talk", "When I need you", "Your own team", "Your desk on your phone".
-- **When:** a new desk (no folder added and not dismissed yet); the tour again from the account menu, "Take the tour".
-- **UI:** `ui/src/features/welcome/gate.tsx`, `ui/src/features/welcome/flow.tsx`, `ui/src/features/welcome/questions.tsx`, `ui/src/features/welcome/opening.tsx`, `ui/src/features/welcome/tour.tsx`, `ui/src/features/welcome/logo.tsx`, `ui/src/features/welcome/week.tsx`, `ui/src/features/welcome/starters.tsx`, `ui/src/features/welcome/survey.tsx`.
+- **When:** a new desk (no folder added, no chat on this computer, not dismissed yet); with agents or chats from another computer only the question about the AI; the tour again from the account menu, "Take the tour".
+- **UI:** `ui/src/features/welcome/gate.tsx`, `ui/src/features/welcome/who.ts`, `ui/src/features/welcome/flow.tsx`, `ui/src/features/welcome/questions.tsx`, `ui/src/features/welcome/opening.tsx`, `ui/src/features/welcome/tour.tsx`, `ui/src/features/welcome/logo.tsx`, `ui/src/features/welcome/week.tsx`, `ui/src/features/welcome/starters.tsx`, `ui/src/features/welcome/survey.tsx`.
 - **Server:** `src/welcome.js`, `/api/welcome`.
-- **Tests:** `test/welcome-tour.test.js`, `test/welcome.test.js`, `test/first-visit.test.js`.
+- **Tests:** `test/welcome-questions.test.js`, `test/welcome-tour.test.js`, `test/welcome.test.js`, `test/first-visit.test.js`.
 
 ### Your first week (`first-week`)
 - **Words on screen:** "Your first week".

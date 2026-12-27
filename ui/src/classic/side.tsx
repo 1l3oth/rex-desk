@@ -206,7 +206,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const stopped = guardStopped(run);
   const move = () => void import('../features/agents/actions').then(({ moveAgent }) => moveAgent(agent)).catch(error => useUi.getState().say((error as Error).message, true));
   const profile = shared ? <span className="md-in">
-    {agent.purpose ? <p className="aps-about">{agent.purpose}</p> : null}
+    {agent.purpose ? <p className="aps-about">{t(agent.purpose)}</p> : null}
     <Sec title={t('Media, files and links')}><div className="pshared">
       <div className="pseg">{SHARED_TABS().map(([key, label]) => <button key={key} type="button" className={`tab ${part === key ? 'on' : ''}`} onClick={() => useSideTab.getState().setPart(key)}>{label}{counts[key] ? <span className="tcount quiet">{counts[key]}</span> : null}</button>)}</div>
       <div className="shared">{part === 'pinned' ? <PinnedList chat={pinChat} /> : <SharedList shared={shared} tab={part as 'media' | 'files' | 'links'} pinChat={pinChat} />}</div>

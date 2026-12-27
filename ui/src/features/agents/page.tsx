@@ -156,7 +156,7 @@ function Head({ agent, loop }: { agent: any; loop: any }) {
         </p>
       </div>
       <div className="agp-actions">{main ? null : <button className="btn small" onClick={() => duplicateAgent(agent)}>{t('Duplicate')}</button>}<button className="btn small primary" onClick={() => main ? open('main') : void run(() => openAgentChat(agent))}>{t('Message')}</button></div>
-      {agent.purpose ? <p className="agp-bio">{agent.purpose}</p> : null}
+      {agent.purpose ? <p className="agp-bio">{t(agent.purpose)}</p> : null}
       <p className="agp-stats">{stats.map(([value, label]) => <span key={label}><b>{String(value)}</b> {label}</span>)}</p>
     </header>
     {unsure.length ? <Group extra=" agp-ask" title={t`${agent.name} is not sure about`}>{unsure.map((text: string, index: number) => (
