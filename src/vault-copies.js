@@ -37,12 +37,9 @@ export class VaultCopies {
   save(patch) { return this.store.put('vaultcopies', 'state', { ...this.saved(), ...patch, at: new Date().toISOString() }); }
   // Records of one kind in small reads, with room for the app between them.
   async* pages(kind, columns = 'value') {
-    const read = new Map(); let place, after = '', size = 10;
+    let after = '', size = 10;
     for (;;) {
-      // Asked for every page: once a record changed, the small file no longer has all of them.
-      const began = performance.now(), now = this.store.placeOf(kind); if (now !== place) { place = now; read.clear(); }
-      if (!read.has(size)) read.set(size, place.prepare(`SELECT id, ${columns} FROM records WHERE kind=? AND id>? ORDER BY id LIMIT ${size}`));
-      const rows = read.get(size).all(kind, after); if (!rows.length) return;
+      const began = performance.now(), rows = this.store.rowsOf(kind, `SELECT id, ${columns} FROM records WHERE kind=? AND id>? ORDER BY id LIMIT ${size}`, kind, after); if (!rows.length) return;
       size = nextSize(size, performance.now() - began); after = rows.at(-1).id; yield rows; await pause(Math.min(this.wait, 5));
     }
   }

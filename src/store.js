@@ -187,15 +187,25 @@ export class Store extends EventEmitter {
     }
   }
 
+  // Reads a kind from the small file, or from the database when that has it alone. A small file that cannot be read any more (a bad spot on the disk)
+  // is left at once: the database has all of it. When the database cannot answer either, its error is the one that counts.
+  either(kind, small, big) {
+    if (!this.start?.has(kind)) return big();
+    try { return small(this.start); } catch (error) { const found = big(); this.leaveStart(error.message); return found; }
+  }
+  leaveStart(why) {
+    const copy = this.start; if (!copy) return; this.start = null; try { copy.close(); } catch { /* Closed already. */ }
+    console.error(`${now()} Start copy: ${why}. The desk reads from its database now, and a new copy is made later.`);
+  }
   // A record as it was written.
-  text(kind, key) { return this.start?.has(kind) ? this.start.get(kind, key) : (this.readOne ||= this.db.prepare('SELECT value FROM records WHERE kind=? AND id=?')).get(kind, key)?.value; }
+  text(kind, key) { const big = () => (this.readOne ||= this.db.prepare('SELECT value FROM records WHERE kind=? AND id=?')).get(kind, key)?.value; return this.either(kind, start => start.get(kind, key), big); }
   get(kind, key) { const text = this.text(kind, key); return text === undefined ? undefined : JSON.parse(text); }
   // Every record of a kind as it was written: id to text.
-  texts(kind) { return this.start?.has(kind) ? this.start.list(kind) : { rows: new Map(this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind).map(row => [row.id, row.value])), more: false }; }
-  // Where a query of one kind finds all of its records: the small file, as long as none of them changed since.
-  placeOf(kind) { return this.start?.whole(kind) ? this.start.copy : this.db; }
+  texts(kind) { const big = () => ({ rows: new Map(this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind).map(row => [row.id, row.value])), more: false }); return this.either(kind, start => start.list(kind), big); }
+  // The answer to a query of one kind: from the small file, as long as none of its records changed since.
+  rowsOf(kind, sql, ...given) { const big = () => this.db.prepare(sql).all(...given); return this.either(kind, start => (start.whole(kind) ? start.copy.prepare(sql).all(...given) : big()), big); }
   // Every record there is, as "SELECT kind,id,value FROM records" gives them.
-  everyRecord() { return this.start ? this.start.kinds().flatMap(kind => [...this.texts(kind).rows].map(([id, value]) => ({ kind, id, value }))) : this.db.prepare('SELECT kind,id,value FROM records').all(); }
+  everyRecord() { const kinds = this.either('', start => start.kinds(), () => null); return kinds ? kinds.flatMap(kind => [...this.texts(kind).rows].map(([id, value]) => ({ kind, id, value }))) : this.db.prepare('SELECT kind,id,value FROM records').all(); }
   list(kind) {
     this.lists ??= new Map();
     let cached = this.lists.get(kind);
@@ -212,7 +222,7 @@ export class Store extends EventEmitter {
   clearListCache() { this.lists?.clear(); }
   // After rows were written straight into the table: whoever keeps something worked out from memory notes works it out again.
   rewritten() { this.clearListCache(); this.chats?.clear(); for (const kind of ['memversion', 'memnote']) this.emit('change', { kind, id: '' }); }
-  listBy(kind, field, value) { return this.placeOf(kind).prepare(`SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`).all(kind, field, value).map(row => JSON.parse(row.value)); }
+  listBy(kind, field, value) { return this.rowsOf(kind, `SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`, kind, field, value).map(row => JSON.parse(row.value)); }
   // Indexes db-tidy.js builds once in the background on an existing database; code uses them only when they are there.
   // One record from the kept list, for code that reads the same many records on every page request. Never change what it returns.
   peek(kind, key) { if (!this.lists?.has(kind)) this.list(kind); return this.lists.get(kind).rows.get(key); }

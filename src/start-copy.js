@@ -17,6 +17,8 @@ const MB = 1024 * 1024;
 const BIG = 'chatfile';
 export const startCopyOf = file => `${file}.start`;
 const parts = name => [name, `${name}-wal`, `${name}-shm`, `${name}-journal`];
+// A copy nobody reads any more goes: it would keep for good what the person deleted since.
+const clear = file => { for (const name of [startCopyOf(file), `${startCopyOf(file)}.new`]) for (const part of parts(name)) try { rmSync(part, { force: true }); } catch { /* Another program holds it; the next start tries again. */ } };
 const note = row => `DELETE FROM start_changed WHERE kind IS ${row}.kind AND id IS ${row}.id; INSERT INTO start_changed(kind,id) VALUES(${row}.kind,${row}.id);`;
 // The list has its own two steps instead of OR REPLACE: a trigger takes over the conflict rule of the statement that fired it,
 // and under INSERT OR IGNORE a record would keep its old number and count as copied.
@@ -27,7 +29,7 @@ const SETUP = `CREATE TABLE IF NOT EXISTS start_copy (one INTEGER PRIMARY KEY CH
   CREATE TRIGGER IF NOT EXISTS start_removed AFTER DELETE ON records WHEN old.kind IS NOT '${BIG}' BEGIN ${note('old')} END;`;
 
 const markIn = db => { try { return db.prepare('SELECT mark FROM start_copy').get()?.mark || ''; } catch { return ''; } };
-const open = file => { const db = new DatabaseSync(file); db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL'); return db; };
+const open = file => { const db = new DatabaseSync(file); try { db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL'); return db; } catch (error) { db.close(); throw error; } };
 export const changedSince = db => { try { return Number(db.prepare('SELECT count(*) AS n FROM start_changed').get().n); } catch { return 0; } };
 
 // The copy as the desk reads it. It can be brought up to date meanwhile (see refresh): at every moment each record that differs
@@ -74,13 +76,19 @@ function readThrough(name) {
   const chunk = Buffer.allocUnsafe(4 * MB), fd = openSync(name, 'r');
   try { for (let at = 0, read; (read = readSync(fd, chunk, 0, chunk.length, at)); at += read); } finally { closeSync(fd); }
 }
+const sound = copy => copy.prepare('PRAGMA quick_check').get().quick_check === 'ok';
+// Whether an error came from a bad spot in the copy, and not from the database or from a lock.
+function broken(file, { errcode }) {
+  if (![10, 11, 26].includes(errcode & 255)) return false; // SQLite: cannot read, malformed, not a database.
+  let copy; try { copy = open(startCopyOf(file)); return !sound(copy); } catch { return true; } finally { copy?.close(); }
+}
 // Reads the copy, and says whether it can be used: it belongs to this database and is not damaged.
 function look(file) {
   const name = startCopyOf(file); if (!existsSync(name)) return false;
   const db = open(file); let mark; try { mark = markIn(db); } finally { db.close(); }
   if (!mark) return false;
   readThrough(name);
-  const copy = open(name); try { return markIn(copy) === mark && copy.prepare('PRAGMA quick_check').get().quick_check === 'ok'; } finally { copy.close(); }
+  const copy = open(name); try { return markIn(copy) === mark && sound(copy); } finally { copy.close(); }
 }
 
 const newest = db => Number(db.prepare('SELECT max(n) AS n FROM start_changed').get().n || 0);
@@ -103,7 +111,10 @@ function make(db, file, flags) {
     const add = copy.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)');
     for (const kind of kinds) for (let last, rows; ;) {
       if (stopped(flags)) return false;
-      const at = performance.now(); rows = step.all(kind, last ?? '').filter(row => row.id !== last); if (!rows.length) break;
+      const at = performance.now(); let size = 0; rows = [];
+      // A step ends after about a megabyte: only between two of them can a closing desk stop this.
+      for (const row of step.iterate(kind, last ?? '')) { if (row.id === last) continue; rows.push(row); if ((size += row.value.length) > MB) break; }
+      if (!rows.length) break;
       const room = statfsSync(path.dirname(file)); if (Number(room.bavail) * Number(room.bsize) < 256 * MB) throw new Error('not enough free disk space');
       copy.exec('BEGIN'); for (const row of rows) add.run(kind, row.id, row.value); copy.exec('COMMIT');
       last = rows.at(-1).id; rest(flags, at);
@@ -140,51 +151,67 @@ function refresh(db, file, flags) {
 function work({ task, file, flags }) {
   if (task === 'look') return look(file);
   // A big write of the desk may hold the database for a while; waiting here holds up nobody.
-  const db = open(file); db.exec('PRAGMA busy_timeout=60000'); try { return task === 'make' ? make(db, file, flags) : refresh(db, file, flags); } finally { db.close(); }
+  const db = open(file); db.exec('PRAGMA busy_timeout=60000');
+  try { return task === 'make' ? make(db, file, flags) : refresh(db, file, flags); } catch (error) { error.damaged = task === 'refresh' && broken(file, error); throw error; } finally { db.close(); }
 }
-if (!isMainThread && workerData?.startCopy) { let good = false; try { good = work(workerData.startCopy); } catch (error) { parentPort.postMessage({ error: error.message }); } parentPort.postMessage({ good }); }
+if (!isMainThread && workerData?.startCopy) { let good = false; try { good = work(workerData.startCopy); } catch (error) { parentPort.postMessage({ error: error.message, damaged: error.damaged }); } parentPort.postMessage({ good }); }
 
 function run(startCopy) {
   const flags = new Int32Array(new SharedArrayBuffer(4)), worker = new Worker(new URL(import.meta.url), { workerData: { startCopy: { ...startCopy, flags } } });
   const done = new Promise(resolve => {
-    let good = false, error = '';
-    worker.on('message', message => { if (message.error) error = message.error; else good = message.good; });
-    worker.once('error', problem => { error = problem.message; }); worker.once('exit', () => resolve({ good, error }));
+    let good = false, error = '', damaged = false;
+    worker.on('message', message => { if (message.error) ({ error, damaged } = message); else good = message.good; });
+    worker.once('error', problem => { error = problem.message; }); worker.once('exit', () => resolve({ good, error, damaged }));
   });
   worker.unref();
   // Somebody waits for it now, so the program must not end before it.
   const ended = () => { worker.ref(); return done; };
-  return { ...startCopy, done, ended, stop() { Atomics.store(flags, 0, 1); Atomics.notify(flags, 0); return ended(); } };
+  // It may go on for `grace`, then it is asked to stop, and after `limit` nobody waits any more: one reading of a slow disk can
+  // take a minute. The thread then ends by itself, or with the program, which both files stand like a power cut.
+  function stop(grace, limit) {
+    let cut; const ask = setTimeout(() => { Atomics.store(flags, 0, 1); Atomics.notify(flags, 0); }, grace);
+    const enough = new Promise(resolve => { cut = setTimeout(() => { worker.unref(); resolve(); }, limit); });
+    return Promise.race([ended(), enough]).finally(() => { clearTimeout(ask); clearTimeout(cut); });
+  }
+  return { ...startCopy, done, ended, stop };
 }
 const bigEnough = (file, fromBytes) => { try { return statSync(file).size >= fromBytes; } catch { return false; } };
-// Before a desk opens: true when its copy is good, and then it is in memory.
-export const lookAtStartCopy = async (file, { fromBytes = 64 * MB } = {}) => bigEnough(file, fromBytes) && existsSync(startCopyOf(file)) && (await run({ task: 'look', file }).ended()).good;
+// Before a desk opens: true when its copy is good, and then it is in memory. Any other copy is taken away, so a new one is made.
+export async function lookAtStartCopy(file, { fromBytes = 64 * MB } = {}) {
+  const good = bigEnough(file, fromBytes) && existsSync(startCopyOf(file)) && (await run({ task: 'look', file }).ended()).good;
+  if (!good) clear(file); return good;
+}
 
 // Keeps the copy of an open desk: made when there is none, then brought up to date every few minutes while something changes.
-// `store.start` is the copy the desk reads from now; it cannot be replaced then, only brought up to date.
+// `store.start` is the copy the desk reads from now; it cannot be replaced then, only brought up to date or left (leaveStart).
 export function keepStartCopy(store, file, { after = Promise.resolve(), first = 90000, every = 120000, fromBytes = 64 * MB, log = () => {} } = {}) {
-  let timer = null, job = null, over = false, off = false, told = '';
+  let timer = null, job = null, over = false, off = false, made = false, told = '';
+  // Only a copy that was found good before the desk opened, or that was made since, is brought up to date.
+  const have = () => Boolean(store.start) || (made && existsSync(startCopyOf(file)));
   const again = wait => { if (over || off) return; timer = setTimeout(() => void turn().catch(error => log(`Start copy: ${error.message}`)), wait); timer.unref?.(); };
   async function turn() {
     timer = null; if (over || store.closed) return;
-    const anew = !store.start && !fits(store.db, file);
-    if (!bigEnough(file, fromBytes) || (!anew && !changedSince(store.db))) return again(every);
-    const at = Date.now(); job = run({ task: anew ? 'make' : 'refresh', file }); const { good, error } = await job.done; job = null;
-    if (over) return;
-    if (anew && good) log(`Start copy: made in ${((Date.now() - at) / 1000).toFixed(1)} s, ${Math.round(statSync(startCopyOf(file)).size / MB)} MB`);
-    // It did not work: the desk goes on as it is. A step that was held up is tried again, everything else by the next start.
-    if (!good) { off = anew || !error; const why = `Start copy: ${error || 'it does not fit this database any more'}. ${off ? 'The next start makes a new one' : 'It is tried again in a while'}.`; if (why !== told) log(why); told = why; }
-    again(every);
+    try {
+      if (!bigEnough(file, fromBytes)) { if (made) clear(file); made = false; return; }
+      const anew = !have(); if (!anew && !changedSince(store.db)) return;
+      const at = Date.now(); job = run({ task: anew ? 'make' : 'refresh', file }); const { good, error, damaged } = await job.done; job = null;
+      if (over) return;
+      if (good) { if (anew) { made = true; log(`Start copy: made in ${((Date.now() - at) / 1000).toFixed(1)} s, ${Math.round(statSync(startCopyOf(file)).size / MB)} MB`); } return; }
+      // The next turn makes a new one, once: a disk that spoils that one too is not written to all day.
+      if (damaged && store.start) { store.leaveStart(error); return; }
+      // It did not work: the desk goes on as it is. A step that was held up is tried again, everything else by the next start.
+      off = anew || damaged || !error; if (off && !store.start) clear(file);
+      const why = `Start copy: ${error || 'it does not fit this database any more'}. ${off ? 'The next start makes a new one' : 'It is tried again in a while'}.`; if (why !== told) log(why); told = why;
+    } finally { again(every); }
   }
   void after.then(() => again(first));
   // The desk closes: what changed since the last time goes in too when that takes only a moment, so the next start finds all of
   // it in one place. A copy that is still being made is left.
   async function stop() {
     over = true; clearTimeout(timer);
-    if (!job && !off && changedSince(store.db) && fits(store.db, file)) job = run({ task: 'refresh', file });
-    if (!job) return; if (job.task === 'make') return job.stop();
-    const cut = setTimeout(() => job.stop(), 2000); await job.done; clearTimeout(cut);
+    if (!job && !off && have() && changedSince(store.db)) job = run({ task: 'refresh', file });
+    // An update gets longer: cut off in its last moment, it costs the next start its copy.
+    if (job) await (job.task === 'make' ? job.stop(0, 3000) : job.stop(2000, 12000));
   }
   return { turn, stop };
 }
-const fits = (db, file) => { const copy = StartCopy.open(db, file); copy?.close(); return Boolean(copy); };

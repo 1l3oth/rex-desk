@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/server.js';
 import { changedSince, keepStartCopy, lookAtStartCopy, startCopyOf } from '../src/start-copy.js';
+import { Notifier } from '../src/notify.js';
 import { Store } from '../src/store.js';
 import { VaultCopies } from '../src/vault-copies.js';
 import { temporary } from './helpers.js';
@@ -30,6 +31,8 @@ function desk(name) {
   for (let n = 0; n < 300; n += 1) store.put(KINDS[n % KINDS.length], `r${n}`, { id: `r${n}`, n, text: 'x'.repeat(n * 7) });
   return { directory, file, store };
 }
+// A bad spot on the disk: the records after the first pages, so the mark stays good. In place, so a program that has the file open meets it too.
+const damage = file => { const name = startCopyOf(file), from = 8192 * 4, size = statSync(name).size - from, disk = openSync(name, 'r+'); try { writeSync(disk, Buffer.alloc(size, 7), 0, size, from); } finally { closeSync(disk); } };
 const again = async (directory, file) => { const good = await lookAtStartCopy(file, { fromBytes: 1 }); return { good, store: new Store(directory, { startCopy: good }) }; };
 
 test('a start from the small copy finds what the database has, whatever was written since and by whom', async () => {
@@ -45,10 +48,10 @@ test('a start from the small copy finds what the database has, whatever was writ
       () => store.db.prepare('UPDATE records SET value=? WHERE kind=? AND id=?').run(text, kind, id), () => store.db.prepare('UPDATE OR IGNORE records SET id=? WHERE kind=? AND id=?').run(`${id}d`, kind, id),
       () => { try { store.transaction(() => { store.put(kind, id, value); throw new Error('undone'); }); } catch { /* Meant. */ } }][some(10)]();
   };
-  let open = store;
+  let open = store; const keeper = keep(store, file); await keeper.turn();
   for (let round = 0; round < 5; round += 1) {
     for (let at = 0; at < 60; at += 1) { write(at); store.clearListCache(); }
-    if (round % 2 === 1) await keep(store, file).turn();
+    if (round % 2 === 1) await keeper.turn();
     const next = await again(directory, file); assert.equal(next.good, true); assert.ok(next.store.start);
     same(next.store, file, `round ${round}`); next.store.close();
   }
@@ -97,14 +100,14 @@ test('an older version of Rex Desk that knows nothing of the copy cannot make it
 
 test('a copy that is damaged, of another moment or of another desk is not used, and the desk opens as before', async () => {
   const { directory, file, store } = desk('start-refused'), name = startCopyOf(file); await keep(store, file).turn(); store.close();
-  const good = readFileSync(name), refused = async why => { const next = await again(directory, file); assert.equal(next.good, false, why); assert.equal(next.store.start, null); same(next.store, file, why); next.store.close(); };
+  const good = readFileSync(name), refused = async why => { const next = await again(directory, file); assert.equal(next.good, false, why); assert.equal(next.store.start, null); assert.equal(existsSync(name), false, `${why}: taken away`); same(next.store, file, why); next.store.close(); };
   writeFileSync(name, good.subarray(0, good.length / 2)); await refused('cut off');
   const bent = Buffer.from(good); bent.fill(7, 8192 * 2, 8192 * 4); writeFileSync(name, bent); await refused('damaged');
   for (const page of [0.3, 0.6, 0.9].map(part => Math.floor(good.length / 8192 * part))) { const hurt = Buffer.from(good); hurt.fill(7, 8192 * page, 8192 * (page + 1)); writeFileSync(name, hurt); await refused(`page ${page} of the records is damaged`); }
   writeFileSync(name, 'not a database'); await refused('something else');
   const other = desk('start-other'); await keep(other.store, other.file).turn(); other.store.close();
   writeFileSync(name, readFileSync(startCopyOf(other.file))); await refused('of another desk');
-  rmSync(name); await refused('gone');
+  await refused('gone');
   writeFileSync(name, good); const next = await again(directory, file); assert.equal(next.good, true); next.store.close();
 });
 
@@ -117,6 +120,36 @@ test('broken off after the copy and before the list: the open desk reads right, 
   const next = await again(directory, file); assert.equal(next.good, false); same(next.store, file, 'the next start');
   await keep(next.store, file).turn(); next.store.close();
   const last = await again(directory, file); assert.equal(last.good, true); same(last.store, file, 'and the one after'); last.store.close();
+});
+
+test('a damaged copy is made anew by itself, and the start after that uses it', async () => {
+  const { directory, file, store } = desk('start-healed'); await keep(store, file).turn(); store.close(); damage(file);
+  const { good, store: open } = await again(directory, file); assert.equal(good, false); const keeper = keep(open, file); await keeper.turn(); await keeper.stop(); open.close();
+  const next = await again(directory, file); assert.equal(next.good, true); assert.ok(next.store.start); same(next.store, file, 'the next start'); next.store.close();
+});
+
+test('a copy that gets damaged while the desk is open: every reading goes on from the database, and a new copy is made', async () => {
+  const pages = async store => { const rows = []; for await (const page of VaultCopies.prototype.pages.call({ store, wait: 0 }, 'memnote')) rows.push(...page.map(row => row.id)); return rows; };
+  const ways = { get: store => [5, 68, 194, 292].map(n => store.get('memnote', `r${n}`)), list: store => store.list('memnote').map(note => note.id), 'a query': store => store.listBy('memnote', 'id', 'r5'), 'every record': store => sorted(store.everyRecord()), 'page by page': pages, 'the bell': store => new Notifier(store, {}).start().asked.size };
+  const { directory, file, store } = desk('start-hurt'); store.put('chatcopy', 'r4', { id: 'r4', asks: [{ id: 'q1' }] }); await keep(store, file).turn(); store.close(); const name = startCopyOf(file), sound = readFileSync(name), whole = new Store(directory);
+  const right = {}; for (const [way, read] of Object.entries(ways)) right[way] = await read(whole); whole.close();
+  for (const [way, read] of Object.entries(ways)) {
+    for (const end of ['', '-wal', '-shm']) rmSync(name + end, { force: true }); writeFileSync(name, sound);
+    const { store: open } = await again(directory, file); assert.ok(open.start, way);
+    open.clearListCache(); for (const kind of ['run', 'interaction', 'roommsg']) open.list(kind); damage(file);
+    assert.deepEqual(await read(open), right[way], way); assert.equal(open.start, null, `${way}: the copy is left`); same(open, file, way); open.close();
+  }
+  await keep(new Store(directory), file).turn(); const { store: open } = await again(directory, file), keeper = keep(open, file); assert.ok(open.start);
+  damage(file); for (let n = 0; n < 300; n += 1) open.put('task', `r${n}`, { n }); // Bringing it up to date meets the bad spot.
+  await keeper.turn(); assert.equal(open.start, null); same(open, file, 'after the step'); await keeper.turn(); await keeper.stop(); open.close();
+  const next = await again(directory, file); assert.equal(next.good, true); same(next.store, file, 'the next start'); next.store.close();
+});
+
+test('a copy nobody uses any more is taken away: it still has what was deleted since', async () => {
+  const { directory, file, store } = desk('start-unused'), name = startCopyOf(file), gone = why => assert.deepEqual(readdirSync(directory).filter(entry => entry.startsWith(path.basename(name))), [], why);
+  await keep(store, file).turn(); writeFileSync(`${name}.new`, 'half'); assert.equal(await lookAtStartCopy(file, { fromBytes: 1e12 }), false); gone('the desk is small now');
+  store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); const keeper = keep(store, file, { fromBytes: statSync(file).size }); await keeper.turn(); assert.ok(existsSync(name));
+  store.db.exec("DELETE FROM records WHERE kind='chatfile'; VACUUM; PRAGMA wal_checkpoint(TRUNCATE)"); await keeper.turn(); gone('it got small while it was open'); store.close();
 });
 
 test('notes read page by page are the ones of that moment, also when one changes between two pages', async () => {
@@ -132,6 +165,7 @@ test('notes read page by page are the ones of that moment, also when one changes
 
 test('a record with an empty id, or one that became a chat file, is there once like every other', async () => {
   const { directory, file, store } = desk('start-odd'); store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)').run('task', '', '{"odd":1}');
+  for (const n of [1, 2, 3, 4]) store.put('chatcopy', `big${n}`, { n, text: 'b'.repeat(700000) });
   await keep(store, file).turn(); store.db.exec("UPDATE records SET kind='chatfile' WHERE kind='task' AND id='r1'"); store.close();
   const next = await again(directory, file); assert.equal(next.good, true); same(next.store, file, 'the next start'); next.store.close();
 });
@@ -158,6 +192,14 @@ test('closing puts what changed last into the copy', async () => {
   const { directory, file, store } = desk('start-closing'), keeper = keep(store, file); await keeper.turn();
   store.put('task', 'last', { last: 1 }); assert.equal(changedSince(store.db), 1); await keeper.stop(); assert.equal(changedSince(store.db), 0); store.close();
   const next = await again(directory, file); assert.equal(next.good, true); same(next.store, file, 'the next start'); next.store.close();
+});
+
+test('closing does not wait for a disk that holds up the first copy', { timeout: 120000 }, async () => {
+  const { directory, file, store } = desk('start-slow'), holder = new DatabaseSync(file); holder.exec('BEGIN IMMEDIATE'); // The step now hangs for up to a minute.
+  const keeper = keep(store, file), making = keeper.turn(), began = Date.now(); await new Promise(resolve => setTimeout(resolve, 1500));
+  await keeper.stop(); assert.ok(Date.now() - began < 15000, `closed after ${Date.now() - began} ms`); store.close(); holder.exec('ROLLBACK'); holder.close(); await making;
+  const next = await again(directory, file); assert.equal(next.good, false); await keep(next.store, file).turn(); next.store.close();
+  const last = await again(directory, file); assert.equal(last.good, true); same(last.store, file, 'after it'); last.store.close();
 });
 
 test('closing while the copy is being made leaves no half of it', async () => {
