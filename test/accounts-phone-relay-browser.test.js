@@ -26,6 +26,12 @@ function cuttingRelay(target) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
 }
 
+// Parts of the logo that its own edge cuts off.
+const outside = (page, parts) => page.evaluate(parts => {
+  const slab = document.querySelector('.ais-slab').getBoundingClientRect();
+  return [...document.querySelectorAll(parts)].map(part => part.getBoundingClientRect()).filter(box => box.bottom > slab.bottom - 4 || box.right > slab.right - 4 || box.top < slab.top + 4 || box.left < slab.left + 4).map(box => `${Math.round(box.bottom - slab.bottom)} px below, ${Math.round(box.right - slab.right)} px right`);
+}, parts);
+
 test('an iPhone over a relay that cuts off at 30 s opens Your AIs at once, and the slow sign-in check follows behind', { timeout: 120000 }, async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-acct-phone-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
@@ -60,11 +66,13 @@ test('an iPhone over a relay that cuts off at 30 s opens Your AIs at once, and t
     const early = await page.evaluate(() => document.body.innerText.slice(0, 400));
     assert.ok(listed, `the AIs show within 2.5 s, before any sign-in check ends; the page showed: ${JSON.stringify(early)}`);
     assert.doesNotMatch(await page.locator('[data-feature="your-ais"]').innerText(), /@/, 'no address in the big view');
+    assert.deepEqual(await outside(page, '.ais-tile'), [], 'all four squares lie inside the logo');
     await claude.click();
     await page.waitForFunction(() => document.body.innerText.includes('phone-test@example.com'), null, { timeout: 30000 });
     if (shots) await page.screenshot({ path: path.join(shots, 'accounts-phone-checked.png') });
     console.log('MEASURE', JSON.stringify({ checkedAfterMs: Date.now() - opened, checks, reads }));
-    await page.getByRole('button', { name: 'Back to all four' }).click();
+    const back = page.getByRole('button', { name: /^Back/ }); assert.equal(await back.count(), 1, 'one arrow leads back, the one in the head');
+    await back.click();
     await page.locator('[data-ai="codex"] .ais-face-of').click({ trial: true, timeout: 5000 });
     assert.doesNotMatch(await page.locator('[data-feature="your-ais"]').innerText(), /@/, 'back in the big view the address is gone again');
     await context.close();
@@ -97,6 +105,51 @@ test('when every account read fails, Your AIs says so in plain words and offers 
     await again.click({ trial: true, timeout: 90000 });
     if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, 'accounts-phone-failed.png') });
     assert.doesNotMatch(await page.locator('[data-feature="your-ais"]').innerText(), /Checking your AI accounts/, 'it does not say it still checks once it gave up');
+    await context.close();
+  } finally {
+    await browser?.close(); release?.(); await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the desk may still hold a file a moment */ }
+  }
+});
+
+test('five accounts of one AI fit on a phone, one model at its limit empties no glass, and a full account can still be picked', { timeout: 120000 }, async () => {
+  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-acct-five-'));
+  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true }); app.desk.agents.found = () => false;
+  const soon = Date.now() + 3 * 3600000, row = (profile, account, more = {}) => ({ profile, label: profile || 'main', installed: true, loggedIn: true, account, plan: 'max', method: '', error: '', removable: Boolean(profile), sameAs: null, ...more });
+  const none = { selected: '', profiles: [] }, accounts = { claude: { selected: '', profiles: [row('', 'one@example.com'), row('/two', 'two@example.com'), row('/three', 'three@example.com'), row('/four', 'four@example.com'), row('/five', '', { loggedIn: false, plan: '' })] }, codex: none, gemini: none, openrouter: none };
+  const used = (profile, windows) => app.store.put('usage', `claude:${profile || 'default'}`, { id: `claude:${profile || 'default'}`, provider: 'claude', profile, at: '2026-01-01T00:00:00.000Z', windows });
+  used('', { five_hour: { used: 38, resetsAt: soon }, seven_day: { used: 20, resetsAt: soon }, seven_day_opus: { used: 100, resetsAt: soon, label: 'Week, Opus' } });
+  used('/two', { five_hour: { used: 100, resetsAt: null } }); used('/three', { five_hour: { used: 0, resetsAt: soon } });
+  let release, browser;
+  try {
+    release = await webkitTurn(); browser = await webkit.launch();
+    const context = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' }), picked = [];
+    await context.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); });
+    await context.route(/\/api\/agents\b/, route => {
+      if (route.request().method() === 'POST') picked.push([new URL(route.request().url()).pathname, route.request().postDataJSON().profile]);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(route.request().method() === 'POST' ? { ok: true } : accounts) });
+    });
+    const page = await context.newPage();
+    await page.goto(`${app.address}/#/ais?id=claude`);
+    const glasses = page.locator('.ais-tile.open .ais-tank-text');
+    await page.waitForFunction(() => /62\s*%/.test(document.querySelector('.ais-tile.open .ais-tank-text')?.innerText || ''), null, { timeout: 60000 });
+    assert.match(await glasses.nth(1).innerText(), /0\s*%\s*empty/); assert.match(await glasses.nth(3).innerText(), /Not known yet/); assert.match(await glasses.nth(4).innerText(), /Not signed in/);
+    assert.equal(await page.getByText('is empty').count(), 0, 'nothing says the account is empty while other models go on');
+    const cut = () => page.evaluate(() => {
+      const row = document.querySelector('.ais-tile.open .ais-tanks');
+      return [row.scrollWidth > row.clientWidth ? `the row is ${row.scrollWidth} wide in ${row.clientWidth}` : '', ...[...row.querySelectorAll('.ais-tank-text :is(b, small, strong)')].map(word => word.scrollWidth > word.clientWidth || word.scrollHeight > word.clientHeight + 2 ? `cut: ${word.innerText}` : '')].filter(Boolean);
+    });
+    const wrong = async () => [...await cut(), ...await outside(page, '.ais-tile.open .ais-tank')];
+    let left = await wrong(); for (let tries = 0; tries < 20 && left.length; tries++) { await page.waitForTimeout(500); left = await wrong(); }
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, 'accounts-phone-five.png') });
+    assert.deepEqual(left, [], 'five glasses fit and no word is cut');
+    await page.locator('.ais-tile.open .ais-tank').nth(1).click();
+    await page.getByRole('button', { name: 'Use this one' }).click({ timeout: 15000 });
+    for (let tries = 0; tries < 40 && !picked.length; tries++) await page.waitForTimeout(250);
+    assert.deepEqual(picked, [['/api/agents/profile', '/two']], 'a full account without a known reset time is a choice of the person');
     await context.close();
   } finally {
     await browser?.close(); release?.(); await app.close?.();

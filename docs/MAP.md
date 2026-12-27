@@ -343,7 +343,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/keep-on-top.ts`: "Keep on top" for the main window and each chat's own window, saved per window; the pin is `TopPin` in `ui/src/components/chat/head.tsx`, and the window itself is the `ontop` action in `desktop/src-tauri/src/main.rs` (file windows follow it)
 - `ui/src/components/groups.tsx`: sidebar folders
 - `ui/src/features/ais/page.tsx`: the page "Your AIs" (`/#/ais`): what is left and what was used, for one AI or all. `slab.tsx` the big logo with its four squares, `left.tsx` the side "What is left", `detail.tsx` one AI with its accounts and the OpenRouter key, `add.tsx` a new account, `used.tsx` and `chart.tsx` the side "What was used", `acts.ts` every call that changes something, `data.ts` accounts, limits and the report in the shape the page draws, `bits.tsx` small parts; looks in `ais.css`
-- `ui/src/lib/ai-levels.ts`: how full each AI account still is (`levelOf`, `levelsNow`), for the page "Your AIs" and the left bar
+- `ui/src/lib/ai-levels.ts`: how full each AI account still is (`levelOf`, `levelsNow`) and how many have room (`roomOf`); a limit of one model alone does not count; for the page "Your AIs" and the left bar
 - `ui/src/components/ai-mini.tsx`: the small logo whose four squares show those levels; colours are the `--ai-*` tokens in `public/glass.css`
 - `ui/src/components/tasks/lanes.tsx`: Tasks: Lanes and Tree (classic look)
 - `ui/src/components/playbook.tsx`: playbook step row and editor; `ui/src/features/pages/project.tsx`: project page

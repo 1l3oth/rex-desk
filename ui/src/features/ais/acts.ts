@@ -48,7 +48,7 @@ export function useDesk() {
   const startOn = (ai: AiId) => run(async () => { await api('/config', { method: 'PUT', data: { ...snapNow()?.config, provider: ai } }); await refresh(); toast(t`New agents and chats use ${nameOf(ai)}.`); });
   const take = (seat: Seat) => run(async () => { await api('/agents/profile', { method: 'POST', data: { provider: seat.ai, profile: seat.item.profile } }); await read('quick'); toast(t`Agents on ${nameOf(seat.ai)} now use this account from their next reply.`); void refresh(); });
   const signOut = ({ ai, item }: Seat) => run(async () => {
-    if (!await askConfirm(ai === 'gemini' ? t`Sign out of Antigravity? A window opens: type /logout there and press Enter.` : t`Sign out of this account? Agents on it move to another signed-in account, or wait until you sign in again.`)) return;
+    if (!await askConfirm(ai === 'gemini' ? t`Sign out of Antigravity? A window opens: type /logout there and press Enter.` : t`Sign out of this account? Agents on it move to another signed-in account, or wait until you sign in again.`, { ok: t('Sign out') })) return;
     try { const done = await api<{ window?: boolean }>('/agents/signout', { method: 'POST', data: { provider: ai, profile: item.profile } }); say(done.window ? t('Type /logout in the window that opened, then press Check again.') : t('Signed out.'), false, Boolean(done.window)); }
     catch (error) { const message = (error as Error).message, unsure = /could not confirm the sign-out/.test(message); say(unsure ? t('Rex Desk could not confirm the sign-out. Press Check again to see if this account is still signed in.') : message, true, unsure); }
     await read('refresh');
@@ -59,7 +59,7 @@ export function useDesk() {
     // A row that duplicates another account has no Sign out of its own, so the texts never point at one.
     const twin = Boolean(item.sameAs) || Boolean(list?.profiles.some(row => row.sameAs?.profile === profile)), signed = Boolean(item.loggedIn) && !item.sameAs;
     const question = [t`Remove this account from Rex Desk?`, [profile === list?.selected ? t`It is in use, so agents switch to the main account.` : '', t`Nothing on this computer is deleted: its folder, with its chats and sign-in, stays at ${profile}.`, signed ? t`To sign it out, press Sign out first.` : ''].filter(Boolean).join(' ')].join('\n\n');
-    if (!await askConfirm(question)) return;
+    if (!await askConfirm(question, { ok: t('Remove') })) return;
     try {
       const done = await api<{ folder?: string }>('/agents/remove', { method: 'POST', data: { provider: ai, profile } });
       say(twin ? t`Removed from Rex Desk only. Nothing was deleted: its folder, with its chats and sign-in, stays at ${done.folder || profile}.` : t`Removed from Rex Desk only. Nothing was deleted: its folder, with its chats and sign-in, stays at ${done.folder || profile}. To sign out now, add this account again, then choose Sign out.`);
@@ -95,7 +95,7 @@ export function useDesk() {
     catch (error) { toast((error as Error).message, true); await read('refresh'); return false; }
     finally { if (open.current) setKeyBusy(false); }
   };
-  const dropKey = () => run(async () => { if (!await askConfirm(t`Remove the OpenRouter key? Agents on OpenRouter stop working until a new one is added.`)) return; try { await api('/agents/openrouter-key', { method: 'DELETE' }); } catch (error) { toast((error as Error).message, true); } await read('refresh'); });
+  const dropKey = () => run(async () => { if (!await askConfirm(t`Remove the OpenRouter key? Agents on OpenRouter stop working until a new one is added.`, { ok: t('Remove key') })) return; try { await api('/agents/openrouter-key', { method: 'DELETE' }); } catch (error) { toast((error as Error).message, true); } await read('refresh'); });
   const routerModel = (value: string) => run(async () => { const config = snapNow()?.config || {}; await api('/config', { method: 'PUT', data: { ...config, models: { ...config.models, openrouter: value } } }); await refresh(); toast(t('Model saved. Agents on OpenRouter use it from their next reply.')); });
   const setAuto = (on: boolean) => run(async () => { queryClient.setQueryData(AUTO, { on }); try { queryClient.setQueryData(AUTO, await api('/accounts/auto', { method: 'POST', data: { on } })); } catch (error) { queryClient.setQueryData(AUTO, { on: !on }); throw error; } });
 

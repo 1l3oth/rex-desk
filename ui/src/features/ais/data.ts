@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { dateText, language, locale, t } from '../../lib/i18n';
-import { AIS, creditLevel, levelOf, usageOf, type AiId, type AiUsage, type AiWindow, type Level } from '../../lib/ai-levels';
+import { AIS, creditLevel, levelOf, limitLevel, usageOf, type AiId, type AiUsage, type AiWindow, type Level } from '../../lib/ai-levels';
 import type { Agent, Snapshot } from '../../lib/types';
 import type { ModelChoice } from '../../components/model-pick';
 
@@ -39,7 +39,7 @@ const LIMITS = (): [string, string][] => [['five_hour', t('5 hours')], ['seven_d
 export const folderOf = (value?: string) => String(value || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 const limitsOf = (windows: Record<string, AiWindow> = {}): Limit[] => {
   const known = LIMITS(), rest = Object.keys(windows).filter(key => !known.some(([id]) => id === key)).map((key): [string, string] => [key, windows[key].label || key.replace(/^seven_day_/, `${t('Week')}, `).replace(/_/g, ' ')]);
-  return [...known, ...rest].flatMap(([key, name]) => { const level = windows[key] && levelOf({ [key]: windows[key] }); return level ? [{ key, name, level }] : []; });
+  return [...known, ...rest].flatMap(([key, name]) => { const level = windows[key] && limitLevel(windows[key]); return level ? [{ key, name, level }] : []; });
 };
 const stateOf = (item: Profile): Seat['state'] => item.sameAs ? 'same' : item.loggedIn ? 'in' : item.checking ? 'check' : 'out';
 
@@ -61,7 +61,6 @@ export function seatsOf(accounts: Accounts | undefined, snap?: Snap): Seat[] {
 }
 const big = (text: string) => text && `${text[0].toUpperCase()}${text.slice(1)}`;
 export const planOf = ({ ai, state, item }: Seat) => state === 'out' ? ai === 'openrouter' ? '' : t('Not signed in') : state === 'same' ? t('Same account') : ai === 'openrouter' ? item.plan === 'Free tier' ? t('Free tier') : big(t('pay as you go')) : item.plan && item.plan !== 'none' ? big(item.plan) : '';
-export const hasRoom = (seat: Seat) => (seat.state === 'in' || seat.state === 'check') && (!seat.level || seat.level.left > 5);
 export const leftText = (seat: Seat) => seat.item.credit ? money(seat.item.credit.left) : seat.level ? `${seat.level.left}%` : '';
 
 // What the head of the page says: an account that just ran empty, and what the agents on it do now.
@@ -118,10 +117,10 @@ export function tokensText(value: number) {
   return SHORT.get(lang)!.format(value);
 }
 export const dayText = (day: string, long = false) => dateText(new Date(`${day}T00:00:00`), long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short' });
-// "2:10 AM" within half a day, "Thu 9 AM" this week, "Jan 3" after that: the minutes of another day tell nobody anything.
+// "2:10 AM" within half a day, "Thu 9 AM" this week, "Jan 3" after that: the minutes of another day tell nobody anything. The time stays on one line.
 export function when(at: number) {
   const date = new Date(at), away = at - Date.now(), soon = away < 12 * 3600_000;
-  const clock = language() === 'km' ? date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : date.toLocaleTimeString(locale(), { hour: 'numeric', ...(soon && date.getMinutes() ? { minute: '2-digit' } : {}) });
+  const time = language() === 'km' ? date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : date.toLocaleTimeString(locale(), { hour: 'numeric', ...(soon && date.getMinutes() ? { minute: '2-digit' } : {}) }), clock = time.replace(/\s/g, '\u00a0');
   return soon ? clock : away < 6 * 86400_000 ? `${dateText(date, { weekday: 'short' })} ${clock}` : dateText(date, { month: 'short', day: 'numeric' });
 }
 // A model as people say it, made from its own id: nothing here knows a model by name.

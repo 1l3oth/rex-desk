@@ -17,7 +17,7 @@ export function AddPanel({ desk, from, given, close, pick }: { desk: Desk; from:
   };
   const make = () => { const value = name.trim(); if (!value) { setWrong(true); return; } close(); pick(ai as AiId); desk.signIn(ai as AiId, null, value); };
   const title = ai ? t`Add a ${nameOf(ai)} account` : t('Add an account');
-  return <Pop from={from} title={title} close={close} back={ai && !given ? () => setAi('') : null} page={ai} className="ais-add">
+  return <Pop from={from} title={title} close={close} back={ai && !given ? () => setAi('') : null} end={Boolean(given)} page={ai} className="ais-add">
     {ai ? <form className="ais-form" onSubmit={event => { event.preventDefault(); make(); }}>
       <label><span>{t('Name for the new account')}</span><input className={`ctl-field${wrong ? ' missing' : ''}`} type="text" data-first maxLength={30} autoComplete="off" value={name} aria-invalid={wrong || undefined} onChange={event => { setName(event.target.value); setWrong(false); }} placeholder={t('Name for the new account, like work or personal')} /></label>
       {wrong ? <p className="ctl-wrong" role="alert">{t('Give the account a name first.')}</p> : null}

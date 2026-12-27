@@ -323,7 +323,7 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/first-month-offer.test.js`.
 
 ### Your AIs (`your-ais`)
-- **Words on screen:** "Your AIs", "What is left", "What was used", "accounts have room", "Back to all four", "Use this one", "When one runs empty, go on with the next", "Where it went", "what it would cost without your plans", "No price known".
+- **Words on screen:** "Your AIs", "What is left", "What was used", "accounts have room", "Not known yet", "Back to all four", "Use this one", "When one runs empty, go on with the next", "Where it went", "what it would cost without your plans", "No price known".
 - **Opens from:** the small logo with four squares at the bottom of the left bar (`ui/src/components/ai-mini.tsx`), "Your AIs" in the More sheet and in the menu of your name; address `#/ais`, one AI with `#/ais?id=claude`.
 - **UI:** `ui/src/features/ais/page.tsx`, `ui/src/features/ais/slab.tsx` (the big logo), `ui/src/features/ais/left.tsx`, `ui/src/features/ais/detail.tsx` (accounts, limits, OpenRouter key), `ui/src/features/ais/add.tsx`, `ui/src/features/ais/used.tsx`, `ui/src/features/ais/chart.tsx`, `ui/src/features/ais/acts.ts`, `ui/src/features/ais/data.ts`, `ui/src/features/ais/bits.tsx`, `ui/src/lib/ai-levels.ts` (how full each one is); looks in `ui/src/features/ais/ais.css`, colours `--ai-*` in `public/glass.css`.
 - **Server:** `/api/agents`, `/api/accounts/auto`, `/api/ai-usage`; `src/agents.js`, `src/openrouter.js`, `src/ai-usage/desk.js`, `src/ai-usage/report.js`.

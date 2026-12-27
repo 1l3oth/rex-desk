@@ -17,9 +17,10 @@
 .ais-used { min-width: 0; }
 
 /* The slab */
-.ais-slab { position: relative; box-sizing: border-box; aspect-ratio: 1; overflow: hidden; padding: 4%; border-radius: 14.6cqw; background: var(--g-slab); box-shadow: var(--g-rim); transition: aspect-ratio .42s cubic-bezier(.22, 1, .36, 1); }
+.ais-slab { position: relative; box-sizing: border-box; aspect-ratio: 1; overflow: hidden; border-radius: 14.6cqw; background: var(--g-slab); box-shadow: var(--g-rim); transition: aspect-ratio .42s cubic-bezier(.22, 1, .36, 1); }
 .ais-slab.one { aspect-ratio: 1.24; }
-.ais-tiles { position: relative; width: 100%; height: 100%; }
+/* By its edges, not by a height of 100%: in a box with an aspect ratio Safari and the Mac app count the padding into that. */
+.ais-tiles { position: absolute; inset: 4cqw; }
 .ais-slab button { margin: 0; padding: 0; border: 0; background: none; color: var(--g-ink); box-shadow: none; font: inherit; line-height: 1.45; text-align: inherit; cursor: pointer; }
 .ais-slab button:focus-visible { outline: 3px solid var(--light, var(--accent)); outline-offset: -3px; }
 .ais-slab small { color: var(--g-soft); }
@@ -29,6 +30,9 @@
 .ais-tile.open::after { display: none; }
 .ais-tanks { position: absolute; inset: 0; display: flex; }
 .ais-tile.open .ais-tanks { inset: 0 -4.4%; gap: 2.2%; overflow: auto hidden; padding: 0 4.4%; scrollbar-width: none; }
+.ais-tanks.before { --before: 40px; }
+.ais-tanks.after { --after: 40px; }
+.ais-tanks:is(.before, .after) { -webkit-mask-image: var(--g-more); mask-image: var(--g-more); }
 
 /* One glass */
 .ais-slab .ais-tank { position: relative; flex: 1 1 0; min-width: 0; transition: flex-grow .35s cubic-bezier(.22, 1, .36, 1), box-shadow .2s; }
@@ -91,12 +95,13 @@ html.fx-rest :is(.ais-wave, .ais-rider .ais-face) { animation-play-state: paused
 .ais-slab .ais-face-of.none:hover { background: var(--g-over); color: var(--g-ink); }
 .ais-slab .ais-face-of:disabled { cursor: default; }
 .ais-join { display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 10px; border-radius: 12px; background: var(--g-fill); color: var(--g-ink); font-size: 14px; font-weight: 600; }
-.ais-tank-text { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 14px 6px 12px; border-radius: inherit; background: var(--g-shade); text-align: center; }
+.ais-tank-text { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; justify-content: space-between; container-type: inline-size; padding: 14px 4px 12px; border-radius: inherit; background: var(--g-shade); text-align: center; text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; }
 .ais-tank-text :is(b, small, strong) { display: block; }
-.ais-tank-text b { font-size: 13.5px; white-space: nowrap; }
-.ais-slab .ais-tank-text small { font-size: 12px; line-height: 1.3; }
-.ais-tank-text strong { font-size: 26px; font-weight: 640; letter-spacing: -.03em; line-height: 1.15; }
-.ais-tank-text strong.word { font-size: 14px; font-weight: 600; letter-spacing: 0; }
+/* The words are as big as their glass is wide; a name takes two lines at most and then ends in dots. */
+.ais-tank-text b { display: -webkit-box; overflow: hidden; font-size: clamp(11px, 21.5cqw, 13.5px); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ais-slab .ais-tank-text small { font-size: clamp(11px, 20cqw, 12px); line-height: 1.3; }
+.ais-tank-text strong { font-size: clamp(19px, 34cqw, 26px); font-weight: 640; letter-spacing: -.03em; line-height: 1.15; }
+.ais-tank-text strong.word { font-size: clamp(11px, 20cqw, 14px); font-weight: 600; letter-spacing: 0; }
 .ais-tank-text svg { display: block; margin-inline: auto; opacity: .85; }
 .ais-slab .ais-back { margin-top: 6px; }
 
@@ -222,10 +227,11 @@ html.fx-rest :is(.ais-wave, .ais-rider .ais-face) { animation-play-state: paused
 }
 @container (max-width: 400px) {
   .ais-tile.open .ais-tank.plus { display: none; }
+  .ais-tile.open .ais-tanks { gap: 1.6%; }
+  .ais-tile.open .ais-tank { min-width: 52px; }
+  .ais-tile.open .ais-tank.use { min-width: 72px; }
+  .ais-tile.open .ais-rider { margin-inline: -6px; }
   .ais-tank-text { padding: 12px 2px 10px; }
-  .ais-tank-text b { font-size: 12.5px; }
-  .ais-slab .ais-tank-text small { font-size: 11.5px; }
-  .ais-tank-text strong { font-size: 23px; }
 }
 @media (max-width: 760px) {
   .stage-main:has(.page.ais) > .feed { container: ais / inline-size; }
@@ -234,9 +240,8 @@ html.fx-rest :is(.ais-wave, .ais-rider .ais-face) { animation-play-state: paused
   .ais-half { flex-wrap: wrap; }
   .ais-used .ais-half .ctl-seg { overflow: auto hidden; max-width: 100%; scrollbar-width: none; }
   .ais-used .ais-half .ctl-seg button { padding: 0 10px; }
-  .ais-total { align-items: center; }
+  .ais-total { flex-direction: column; align-items: flex-start; gap: 6px; }
   .ais-total > strong { font-size: 48px; }
-  .ais-total span small { max-width: 180px; line-height: 1.3; }
   .ais-limits { grid-template-columns: minmax(72px, auto) minmax(0, 1fr) 36px auto; gap: 8px; }
   .ais-each > * { min-height: 40px; }
   .ais-row { grid-template-columns: minmax(0, 1.3fr) minmax(30px, .6fr) minmax(52px, auto) 44px; min-height: 40px; }

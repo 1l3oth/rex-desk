@@ -688,4 +688,5 @@ html.detached.kept-on-top .island-dock:has(> .island.open){top:58px}
 .page.ais [data-ai=openrouter] { --c: var(--ai-openrouter); --top: var(--ai-openrouter-top); --mid: var(--ai-openrouter-mid); --low: var(--ai-openrouter-low); --light: var(--ai-openrouter-light); }
 .page.ais [data-ai=local] { --c: var(--ai-local); }
 .page.ais [data-ai]{--g-level:linear-gradient(180deg, color-mix(in srgb, var(--light) 26%, var(--top)), var(--top) 14%, var(--mid) 54%, var(--low))}
+.page.ais .ais-tanks{--g-more:linear-gradient(90deg, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent)}
 /* end of "Your AIs" */

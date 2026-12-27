@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creditLevel, levelOf, levelsNow } from '../ui/src/lib/ai-levels.ts';
+import { creditLevel, levelOf, levelsNow, limitLevel, roomOf } from '../ui/src/lib/ai-levels.ts';
 
 const NOW = Date.parse('2026-12-28T01:00:00Z'), later = hours => NOW + hours * 3600000;
 
@@ -18,6 +18,23 @@ test('an account that was just refused is empty until its limit comes back, what
   assert.deepEqual(levelOf({ five_hour: { used: 93, status: 'rejected', resetsAt: later(2) }, seven_day: { used: 29, resetsAt: later(90) } }, NOW), { left: 0, back: later(2) });
   assert.deepEqual(levelOf({ five_hour: { used: null, status: 'rejected', resetsAt: later(2) } }, NOW), { left: 0, back: later(2) });
   assert.deepEqual(levelOf({ five_hour: { used: 93, status: 'rejected', resetsAt: later(-1) } }, NOW), { left: 100, back: 0 }, 'past the reset it is full again');
+});
+
+test('one model at its limit does not empty the account: only limits for all work count, of every AI', () => {
+  const opus = { used: 100, resetsAt: later(90), label: 'Week, Opus' };
+  assert.deepEqual(levelOf({ five_hour: { used: 4, resetsAt: later(2) }, seven_day: { used: 20, resetsAt: later(90) }, seven_day_opus: opus }, NOW), { left: 80, back: later(90) });
+  assert.deepEqual(limitLevel(opus, NOW), { left: 0, back: later(90) }, 'its own bar still says it is used up');
+  assert.deepEqual(levelOf({ five_hour: { used: 4, resetsAt: later(2) }, overage: { used: null, status: 'rejected', resetsAt: later(90) } }, NOW), { left: 96, back: later(2) }, 'nor does extra use that is switched off');
+  assert.equal(levelOf({ seven_day_opus: opus }, NOW), null, 'known for one model only: not known for the account');
+  assert.deepEqual(levelOf({ day: { used: 9, resetsAt: later(14) } }, NOW), { left: 91, back: later(14) }, 'the own limit of another AI counts');
+  assert.equal(levelsNow({ usage: [{ provider: 'claude', profile: '', windows: { five_hour: { used: 4 }, seven_day_opus: opus } }] }, undefined, NOW).claude.left, 96, 'the small logo says the same');
+});
+
+test('accounts with room: only those with a known level are counted, and one alone says nothing', () => {
+  const level = left => ({ left, back: 0 });
+  assert.deepEqual(roomOf([level(62), level(88), null, level(0), null]), { room: 2, known: 3 });
+  assert.deepEqual(roomOf([level(5), level(6)]), { room: 1, known: 2 });
+  assert.equal(roomOf([level(62), null, null]), null); assert.equal(roomOf([]), null);
 });
 
 test('an account nobody worked on yet has no level: never empty and never full', () => {

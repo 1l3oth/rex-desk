@@ -57,7 +57,7 @@ export function Detail({ desk, seat }: { desk: Desk; seat: Seat }) {
   const none = !desk.seats.some(other => other.ai === ai && other.state !== 'out'), site = ai === 'codex' ? 'chatgpt.com' : ai === 'gemini' ? 'google.com' : 'claude.ai';
   return <motion.section className="ais-card ais-detail" data-ai={ai} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: EASE }}>
     <header><b>{seat.name}</b><small>{planOf(seat)}</small><span />
-      {use ? <em className="ais-using">{ICONS.tick}{t('In use')}</em> : router ? null : here ? <button type="button" className="ctl main" disabled={seat.level?.left === 0} onClick={() => desk.take(seat)}>{t('Use this one')}</button> : signIn(state === 'same' ? t('Sign in again') : t('Sign in'))}</header>
+      {use ? <em className="ais-using">{ICONS.tick}{t('In use')}</em> : router ? null : here ? <button type="button" className="ctl main" onClick={() => desk.take(seat)}>{t('Use this one')}</button> : signIn(state === 'same' ? t('Sign in again') : t('Sign in'))}</header>
     {router ? <Router key={item.account} desk={desk} seat={seat} /> : <>
       {facts ? <p className="ais-fine one" title={`${facts}\n${item.label}`}>{facts}</p> : null}
       {here ? seat.limits.length ? <Limits limits={seat.limits} /> : <p className="ais-fine">{t('Shows after an agent works on it')}</p>
