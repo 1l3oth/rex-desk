@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
@@ -20,9 +21,13 @@ const classicModules = {
   },
 };
 
+// nextstepjs names only its whole in "exports", and that also loads its Next.js half: its two files for React are taken by their place.
+const nextstep = createRequire(import.meta.url).resolve.paths('nextstepjs')!.map(folder => `${folder}/nextstepjs/dist`).find(folder => existsSync(folder)) || '';
+
 export default defineConfig({
   root: here,
   base: '/app/',
+  resolve: { alias: { nextstep } },
   plugins: [
     classicModules,
     tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: `${here}src/routes`, generatedRouteTree: `${here}src/routeTree.gen.ts` }),

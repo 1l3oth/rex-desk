@@ -21,6 +21,7 @@ test('in the installed iPhone app the whole message box sits just above the bott
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-iphone-app-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   let browser, release;
   try {
@@ -48,7 +49,6 @@ test('in the installed iPhone app the whole message box sits just above the bott
         Object.defineProperty(VisualViewport.prototype, 'height', { get() { return real.get.call(this) - window.__keyboard; } });
       }, DEVICE);
       await page.goto(`${base}/#/chat/chat-app`, { timeout: 90000 });
-      await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
       await page.locator('.composer textarea').first().waitFor({ timeout: 60000 });
       await page.waitForTimeout(800);
       const measure = () => page.evaluate(() => {

@@ -16,7 +16,7 @@ async function until(at, screen, { name = 'Dara' } = {}) {
   await at.press('copy'); await at.says('Saved. You can go on.'); await at.press('on'); await at.title(READY);
 }
 
-test('someone new: a name, a password, the code from the phone, ten codes, and the desk is there with the AI to connect', async t => {
+test('someone new: a name, a password, the code from the phone, ten codes, and one button leads into the desk, where the welcome takes over', async t => {
   const { visit, door, app } = await bench(t), at = await visit(); await at.mailed(DARA); await at.title(HI); await at.says('I hand out the work to your other agents.');
   await at.type('', 'Enter'); await at.says('Type a name first.'); await at.type('  Dara   Kim '); await at.title('Nice to meet you, Dara Kim. Now pick a password.'); const person = door.people.get(DARA); assert.equal(person.name, 'Dara Kim'); assert.equal(await at.page.locator('.door-letter').textContent(), 'D');
   await at.says('Forgot it later? We cannot send it.'); await at.type('short'); await at.says('Use 8 or more letters, numbers or signs.'); assert.equal(app.accounts.byEmail(DARA), undefined);
@@ -28,7 +28,7 @@ test('someone new: a name, a password, the code from the phone, ten codes, and t
   person.mailDown = true; await at.press('on'); await at.says('Our mail did not go out, so nothing was turned on. Try again in a minute.'); await at.title(CODES); assert.equal(person.step, false); assert.equal(await at.page.locator('[data-do=on]').innerText(), 'Try again'); assert.equal(await at.page.getByText('You can go on.').count(), 0, 'nothing says it worked'); person.mailDown = false;
   await at.press('on'); await at.title('Come in, Dara Kim. Your desk is ready.'); assert.equal(person.step, true);
   const { token } = door.session(DARA), kept = await at.page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, document.documentElement.outerHTML])); for (const text of [kept, ...at.heard]) assert.equal(text.includes(token), false, 'the key of the account never reaches the page');
-  await at.press('connect'); await at.page.locator('.tour-card').getByText('Connect your AI').first().waitFor(); assert.equal(await at.page.locator('[data-tour-name]').count(), 0, 'the name is not asked twice'); assert.equal(app.store.config().tourDismissed, false); await at.inside(DARA);
+  await at.press('come'); await at.page.locator('html.wlc-on [data-feature=welcome]').waitFor(); assert.equal(app.store.config().tourDismissed, false); await at.inside(DARA);
 });
 
 test('whoever types in the very moment a title appears loses nothing: email, code from the mail, name, password, code from the phone, also after a wrong one', async t => {
@@ -45,18 +45,18 @@ test('with another person\'s desk on this computer the password page asks whethe
   assert.equal(app.accounts.byEmail(DARA).remembered, undefined, 'the box was empty'); await at.out();
 });
 
-test('Google knows the name; "Not now" is final, and "Look around first" shows the desk with nothing in front of it', async t => {
+test('Google knows the name; "Not now" is final, and after "Look around first" and the tour the desk has nothing in front of it', async t => {
   const { visit, door, app } = await bench(t); door.person(DARA, { name: 'Dara' }); const at = await visit(); await at.title('Sign in to Rex Desk');
   await at.page.locator('[data-provider="google"]').click(); await at.title('Go on in your browser'); await at.page.waitForFunction(() => window.opened); assert.equal((await door.browser(await at.page.evaluate(() => window.opened), DARA)).status, 200);
   await at.title(HI); assert.equal(await at.page.locator('input[name=name]').inputValue(), 'Dara'); await at.page.keyboard.press('Enter'); await at.title(PW); assert.equal(door.seen.some(call => /update-user/.test(call.route)), false, 'a name that stays is not sent');
   await at.type(OWN); await at.title(KEEP); await at.press('later'); await at.title(READY); assert.equal(door.people.get(DARA).step, false);
-  await at.press('look'); await at.page.locator('.chat-shell').waitFor(); await at.page.waitForTimeout(1500); assert.equal(await at.page.locator('.tour-card').count(), 0); assert.equal(app.store.config().tourDismissed, true); await at.inside(DARA);
+  await at.press('come'); await at.page.getByRole('button', { name: 'Look around first' }).click(); await at.page.locator('.wlc-tc').waitFor(); await at.page.keyboard.press('Escape'); await at.page.locator('.wlc-tc').waitFor({ state: 'detached' }); await at.page.locator('.chat-shell').waitFor(); assert.equal(await at.page.locator('.wlc').count(), 0); assert.equal(app.store.config().tourDismissed, true); await at.inside(DARA);
   const back = await visit(); await back.title('Welcome back, Dara'); await back.type(OWN); await back.inside(DARA); // whoever comes back sees nothing of this
 });
 
 test('closed in the middle: before the password it asks again, after it the desk just opens', async t => {
   const { visit, door } = await bench(t); let at = await visit(); await until(at, 'pw'); await at.page.reload(); await at.title(HI); assert.equal(await at.page.locator('input[name=name]').inputValue(), 'Dara', 'the name is kept'); await at.page.keyboard.press('Enter'); await at.title(PW);
-  await at.type(OWN); await at.title(KEEP); await at.page.reload(); await at.page.waitForURL(url => !/signin/.test(url.href)); await at.page.locator('.tour-card').waitFor(); assert.equal(await at.page.locator('[data-tour-name]').count(), 0); assert.equal(door.people.get(DARA).step, false);
+  await at.type(OWN); await at.title(KEEP); await at.page.reload(); await at.page.waitForURL(url => !/signin/.test(url.href)); await at.page.locator('html.wlc-on [data-feature=welcome]').waitFor(); assert.equal(door.people.get(DARA).step, false);
   await signOut(at); await at.out();
   at = await visit(); await at.title('Welcome back, Dara'); await at.out();
 });

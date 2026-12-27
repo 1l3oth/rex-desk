@@ -10,12 +10,12 @@ const SKINS = ['midnight', 'cyberpunk', 'sakura', 'gojo', 'crayon', 'forest', 's
 test('the slash menu is visible and not clipped in every theme', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-menu-'));
   const app = await createApp({ dataDirectory: dir, port: 0, requireAccount: false });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
     await page.goto(`${base}/`); await page.waitForTimeout(2500);
-    await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await page.waitForSelector('#draft', { timeout: 10000 });
     for (const skin of SKINS) {
       await page.evaluate(s => { window.rexSkin ? window.rexSkin.set(s) : (document.documentElement.dataset.skin = s); }, skin);

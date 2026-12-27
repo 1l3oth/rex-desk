@@ -12,6 +12,7 @@ test('typing on a phone while an agent replies keeps the message box and the mes
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-phone-typing-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const at = new Date().toISOString();
   app.store.put('run', 'chat', { id: 'chat', role: 'worker', title: 'Phone chat', provider: 'claude', state: 'running', createdAt: at });
   app.store.event('chat', 'human-message', { text: 'Fix the phone chat' }, true);
@@ -21,9 +22,10 @@ test('typing on a phone while an agent replies keeps the message box and the mes
   let ticker;
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: IPHONE, bypassCSP: true });
+    // Without this the install guide opens over the desk and takes the keyboard.
+    await context.addInitScript(() => localStorage.setItem('rex-install-guide-seen', '1'));
     const page = await context.newPage();
     await page.goto(`${base}/#/run/chat`);
-    await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await page.waitForSelector('#draft', { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Looking at it now.'), null, { timeout: 15000 });
     await page.route('**/api/runs/chat/messages*', async route => { await new Promise(resolve => setTimeout(resolve, 700)); await route.continue(); });

@@ -190,6 +190,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/worktrees.js`: worktree history
 - `src/worktree-cleanup.js`: removes merged, clean worktrees, once a day while no agent works; looks at the files of a merged one only, and remembers what it found
 - `src/work-folder.js`: where worktrees and temp files go
+- `src/welcome.js`: what a new person said in the welcome, and the marks of "Your first week"
 - `src/link-guard.js`: removes links before a folder is deleted or installed
 - `src/live-checkout.js`: pulls the checkout the desk runs from
 - `src/feedback.js`: words and files the person sends with a Needs you answer, put into what each agent reads
@@ -359,7 +360,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/guides/settings-tour-steps.js`: their text
 - `ui/src/components/chat/setup.tsx`: setup checklist
 - `ui/src/routes/signin.tsx`: sign-in page. Its screens are in `ui/src/features/signin/`: `steps.ts` (which screen is shown), `use-signin.ts` (what it knows and does), `screens.tsx` (their words), `parts.tsx` (fields, buttons, the code, the recovery key), `calls.ts` (calls), `local.tsx` (a checkout without accounts)
-- `ui/src/features/signin/visit.tsx` and `use-visit.ts`: the first visit: name, password, second step, in. The desk is made with the password; whoever closes the window after that is not asked again
+- `ui/src/features/signin/visit.tsx` and `use-visit.ts`: the first visit: name, password, second step, in, then one button into the desk. The desk is made with the password; whoever closes the window after that is not asked again
+- `ui/src/features/welcome/`: the welcome of a new desk. `gate.tsx` (when it shows), `questions.tsx`, `opening.tsx` (the logo becomes the desk), `tour.tsx` (five stops, also "Take the tour"), `spots.ts` (the places on the desk it points at), `week.tsx` and `starters.tsx` on the new desk; `survey.tsx` holds the two questions the server asks for later
 - `ui/src/features/signin/frame.tsx`, `room.ts` and `ui/src/styles/signin.css`: the one place that says how the sign-in page looks. `<Room>` stands once around every screen of the way in, `<Frame>` is one screen and says how far the door stands open. Under the door every screen gets the same height (`STEADY`), so the door and the title never move; longer words make the page longer
 - `public/door/door.js`, `door.css` and `public/door/v1/`: the 3D door, as pictures. The start page in `rex-desk-api` uses the same files, so change both together; new pictures get a new folder name
 - `ui/src/features/signin/walk-in.ts`: the open door is carried over to the desk's page while the desk loads

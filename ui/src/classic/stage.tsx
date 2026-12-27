@@ -95,7 +95,7 @@ export function Stage({ members = null, banner = null, children, composer = null
   }, [float, over]);
   if (float) return (
     <>
-      <div ref={main} data-feature={feature} className={`stage-main float${away ? ' head-away' : ''}`}>
+      <div ref={main} data-feature={feature} data-spot="chat" className={`stage-main float${away ? ' head-away' : ''}`}>
         <div className={`feed ${feedClass}`} id="feed" ref={feedSet} onScroll={onScroll}><div className="feed-inner" id="feed-inner">{banner ? <div id="banner">{banner}</div> : null}{children}</div></div>
         <div className="float-top" ref={setOver}><div id="head">{floatHead}</div><div id="members">{members}</div></div>
         <div className="float-foot" ref={foot}>{composer}</div>
@@ -106,7 +106,7 @@ export function Stage({ members = null, banner = null, children, composer = null
   );
   return (
     <>
-      <div data-feature={feature} className={`stage-main${start ? ' start' : ''}`}>
+      <div data-feature={feature} data-spot="chat" className={`stage-main${start ? ' start' : ''}`}>
         <div><div id="head" onMouseDown={detachedHere ? dragFromHead : undefined}><StageHead {...head} /><OwnWindowButtons /></div><div id="members">{members}</div></div>
         <div id="banner">{banner}</div>
         <div className={`feed ${feedClass}`} id="feed" ref={feedRef} onScroll={onScroll}><div className="feed-inner" id="feed-inner">{children}</div></div>

@@ -22,6 +22,7 @@ test('a 40 MB video and a picture made on the other computer open here through t
   let deskA, deskB, browser;
   try {
     deskB = await createApp({ dataDirectory: path.join(dir, 'b'), port: 0, requireAccount: false, runnerFactory });
+    deskB.store.saveConfig({ ...deskB.store.config(), tourDismissed: true });
     const folderB = path.join(deskB.store.media('artifacts'), RUN); mkdirSync(folderB, { recursive: true });
     const video = path.join(folderB, VIDEO);
     if (existsSync(REAL)) copyFileSync(REAL, video); else writeFileSync(video, randomBytes(40 * 1024 * 1024));
@@ -36,6 +37,7 @@ test('a 40 MB video and a picture made on the other computer open here through t
 
     const relay = fakeRelay(new Map([[deskB.store.nodeId, socketB]]));
     deskA = await createApp({ dataDirectory: path.join(dir, 'a'), port: 0, requireAccount: false, runnerFactory, peerFetcher: relay.fetcher });
+    deskA.store.saveConfig({ ...deskA.store.config(), tourDismissed: true });
     deskA.desk.net.token = () => 'desk-a-token';
     deskA.desk.peers.cloudSeen = new Map([[deskB.store.nodeId, { node: deskB.store.nodeId, name: 'Rex Laptop', at: Date.now(), agents: {} }]]);
     deskA.store.put('artifact', 'video-1', { id: 'video-1', runId: RUN, file: VIDEO, title: 'Stanford free AI agents course', type: 'video/mp4', createdAt: new Date().toISOString() });
@@ -63,7 +65,7 @@ test('a 40 MB video and a picture made on the other computer open here through t
 
     browser = await chromium.launch();
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, bypassCSP: true })).newPage();
-    await page.goto(`${base}/`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
+    await page.goto(`${base}/`);
     await page.waitForFunction(() => document.querySelector('#draft, .composer, main'), null, { timeout: 20000 });
     await page.evaluate(file => { const link = document.createElement('a'); link.dataset.fileOpen = file; link.href = file; link.id = 'open-l112'; link.textContent = 'video'; document.body.append(link); }, `/artifacts/${RUN}/${VIDEO}`);
     await page.locator('#open-l112').click();

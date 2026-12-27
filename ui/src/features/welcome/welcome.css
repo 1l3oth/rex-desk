@@ -1,0 +1,4 @@
+/* Our logo as moving parts (logo.tsx). Its colours are the brand's own, the same in every look. */
+.wlc-logo{--tile:#fff;display:grid;grid-template-columns:1fr 1fr;flex:none;gap:4px;width:46px;height:46px;padding:10px;background:url(./logo-tile.svg) center/100% 100% no-repeat}
+.wlc-logo i{display:block;background:var(--tile)}
+.wlc-logo.big{gap:20px;width:236px;height:236px;padding:48px}

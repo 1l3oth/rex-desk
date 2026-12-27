@@ -130,7 +130,7 @@ export function MenuButton({ label, title = label, className = '', button, rows,
 }
 
 /** A panel of its own under or over the button that opened it; on a phone it is a sheet from the bottom. The button keeps its own open state. */
-export function Pop({ from, title, close, back = null, side = null, className = '', page = '', children }: { from: RefObject<HTMLElement | null>; title: string; close: () => void; back?: (() => void) | null; side?: ReactNode; className?: string; /** Changes when the panel shows another page: the focus goes to its first control. */ page?: string; children: ReactNode }) {
+export function Pop({ from, title, close, back = null, side = null, className = '', page = '', beside = false, children }: { from: RefObject<HTMLElement | null>; title: string; close: () => void; back?: (() => void) | null; side?: ReactNode; className?: string; /** At the right of what opened it, their lower edges level. */ beside?: boolean; /** Changes when the panel shows another page: the focus goes to its first control. */ page?: string; children: ReactNode }) {
   const phone = usePhone(), pop = useRef<HTMLDivElement>(null);
   useAway(true, [from, pop], close);
   useLayoutEffect(() => {
@@ -138,11 +138,12 @@ export function Pop({ from, title, close, back = null, side = null, className = 
     const place = () => {
       if (!at.isConnected) return; // The button gave way to another one: the panel stays where it is.
       const rect = at.getBoundingClientRect(), zoom = zoomOf(at), below = innerHeight - rect.bottom - 18, over = below < box.offsetHeight * zoom && rect.top > below;
+      if (beside) return void Object.assign(box.style, { zoom: String(zoom), left: `${(rect.right + 12) / zoom}px`, bottom: `${Math.max(12, innerHeight - rect.bottom) / zoom}px` });
       Object.assign(box.style, { zoom: String(zoom), left: `${Math.max(12, Math.min(rect.left, innerWidth - box.offsetWidth * zoom - 12)) / zoom}px`, top: over ? '' : `${(rect.bottom + 6) / zoom}px`, bottom: over ? `${(innerHeight - rect.top + 6) / zoom}px` : '', '--room': `${Math.max(160, over ? rect.top - 18 : below) / zoom}px` });
     };
     place(); addEventListener('resize', place); const watch = new ResizeObserver(place); watch.observe(box);
     return () => { removeEventListener('resize', place); watch.disconnect(); };
-  }, [phone, from]);
+  }, [phone, from, beside]);
   useLayoutEffect(() => { pop.current?.querySelector<HTMLElement>('[data-first], [aria-checked=true], button:not(.ctl), input')?.focus({ preventScroll: true }); }, [page]);
   const keys = (event: React.KeyboardEvent) => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); if (back) back(); else { close(); from.current?.focus(); } };
   // A button that goes away or is switched off takes the focus with it: Escape still closes the panel.

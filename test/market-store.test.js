@@ -102,7 +102,6 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
       const page = await (await browser.newContext({ viewport, bypassCSP: true })).newPage();
       const errors = []; page.on('pageerror', error => errors.push(error.message));
       await page.goto(`${base}/#/market`, { waitUntil: 'domcontentloaded' });
-      await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
       await page.waitForSelector('.page.mk .mk-card', { timeout: 30000 });
       assert.equal(await page.locator('.mk-seg:not(.mk-add-tabs) button').count(), 7, `${label}: All, Team packs, Skills, Commands, Hooks, MCP, API`);
       assert.ok(await page.locator('.mk-sec[data-sec="packs"] .mk-card').count() >= 1, `${label}: a team pack slot`);

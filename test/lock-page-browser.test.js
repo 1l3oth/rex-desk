@@ -16,8 +16,8 @@ test.before(async () => { chrome = await chromium.launch(); });
 test.after(async () => { await chrome?.close(); });
 
 // Lina's window at this desk. database: what the page is told instead of how the cloud copy really stands.
-async function window_(t, made, { lang = 'en', viewport = { width: 1440, height: 900 }, at = '/#/settings?tab=backup', tour = false } = {}) {
-  made.store.saveConfig({ ...made.store.config(), tourDismissed: !tour });
+async function window_(t, made, { lang = 'en', viewport = { width: 1440, height: 900 }, at = '/#/settings?tab=backup' } = {}) {
+  made.store.saveConfig({ ...made.store.config(), tourDismissed: true });
   const { app } = made, context = await chrome.newContext({ viewport, deviceScaleFactor: shots ? 1.5 : 1, colorScheme: 'dark', timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone }), headers = { 'x-rex-desk': '1' }, errors = [], told = { database: null }; t.after(() => context.close());
   await context.addInitScript(code => { localStorage.setItem('rex-lang', code); localStorage.setItem('rex-install-guide-seen', '1'); window.print = () => { window.printed = document.querySelector('.lk-paper')?.innerText; }; }, lang);
   const post = async (route, data) => { const answer = await context.request.post(app.address + route, { headers, data }); assert.equal(answer.status(), 200, `${route}: ${await answer.text()}`); };
@@ -50,10 +50,9 @@ const toKey = async ({ press, password, title, page }) => { await press('lock');
 const locked = made => until(() => made.cloud.lock === 1 && made.cloud.ready, 'it is locked');
 
 test('from Set up to On, then the key is checked and a new one takes its place', { timeout: 800000 }, async t => {
-  const made = await lockDesk(t, { others: ['Laptop'] }), win = await window_(t, made, { viewport: { width: 1280, height: 720 }, tour: true }), { page, press, says, row, box, title, answer, password, snap } = win;
+  const made = await lockDesk(t, { others: ['Laptop'] }), win = await window_(t, made, { viewport: { width: 1280, height: 720 } }), { page, press, says, row, box, title, answer, password, snap } = win;
   await row.getByText('Off. Your files, saved passwords and AI keys are locked already. Your chats, tasks and notes are not.').waitFor();
-  // The first-visit tour is still open behind it: the box lies in front all the same.
-  await page.locator('.tour-back').waitFor(); await press('lock'); await box.getByText('Type your password').waitFor(); await page.keyboard.press('Escape'); await row.waitFor(); assert.equal(await page.locator('[data-do=lock]').evaluate(node => node === document.activeElement), true, 'closed, the keyboard is back where it was');
+  await press('lock'); await box.getByText('Type your password').waitFor(); await page.keyboard.press('Escape'); await row.waitFor(); assert.equal(await page.locator('[data-do=lock]').evaluate(node => node === document.activeElement), true, 'closed, the keyboard is back where it was');
   await press('lock'); await password('not it at all'); await says('That password is not right. 4 tries left.'); await password(); await title('Who can open it afterwards');
   await title('Your recovery key'); const key = (await page.locator('.lk-key code').innerText()).trim(); assert.match(key, KEY);
   // On a small window the key is below the edge: the blue button brings it up first, and only then says it was saved.

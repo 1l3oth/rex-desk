@@ -11,6 +11,7 @@ test('the message box chip shows and changes the AI, model, effort and permissio
   const turns = [];
   const runnerFactory = options => ({ async start(prompt) { turns.push({ run: { ...options.run }, prompt }); options.event('context', { used: 84000, window: 200000 }); options.event('agent-text', { text: 'Done.' }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   shopProject(dir);
   const desk = app.desk; listClaudeModels(app.store); desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
@@ -23,7 +24,7 @@ test('the message box chip shows and changes the AI, model, effort and permissio
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, locale: 'en-US', bypassCSP: true });
-    await page.goto(`${base}/#/run/${runId}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
+    await page.goto(`${base}/#/run/${runId}`);
     const chip = page.locator('.composer .set-chip');
     await chip.waitFor({ timeout: 20000 });
 
@@ -81,6 +82,7 @@ test('before an AI lists its models the box takes a typed name, and the newest l
   const { dir, remove } = testFolder('typed');
   const turns = [], runnerFactory = options => ({ async start() { turns.push(options.run.model); options.event('agent-text', { text: 'Done.' }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory }), desk = app.desk;
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   shopProject(dir);
   desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   let answer; desk.askModels = () => new Promise((resolve, reject) => { answer = { resolve, reject }; });
@@ -90,7 +92,7 @@ test('before an AI lists its models the box takes a typed name, and the newest l
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, locale: 'en-US', bypassCSP: true });
-    await page.goto(`http://127.0.0.1:${app.server.address().port}/#/run/${runId}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
+    await page.goto(`http://127.0.0.1:${app.server.address().port}/#/run/${runId}`);
     await page.locator('.composer .set-chip').click();
     await page.getByText('Loading the models Claude Code offers…').waitFor();
     await until(() => answer); answer.reject(new Error('No answer.')); answer = null;

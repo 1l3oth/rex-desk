@@ -16,7 +16,7 @@ const note = path.join(work, 'demo-note.txt').replaceAll('\\', '/'), INSIDE = 'T
 writeFileSync(note, `${INSIDE}\n`);
 
 const steps = [], calls = [];
-const standIns = await startStandIns({ reply: () => `${ANSWER} I wrote it down in\n\n\`${note}\``, seen: (who, route) => calls.push(`${who} ${route}`) });
+const standIns = await startStandIns({ reply: input => JSON.stringify(input.messages?.at(-1)).includes('please write a note') ? `${ANSWER} I wrote it down in\n\n\`${note}\`` : 'I am on your first job.', seen: (who, route) => calls.push(`${who} ${route}`) });
 const recording = record(path.join(work, 'frames'));
 let ui;
 const see = text => until(`the text "${text}"`, async () => (await ui.text()).toLowerCase().includes(text.toLowerCase()));
@@ -37,7 +37,10 @@ try {
   // The account row is at the very bottom of the window, so a window that is cut off fails here.
   await step('Finish the first visit', 'Demo Person', async () => {
     await ui.type('Your name', 'Demo Person'); await ui.click('Continue'); await ui.type('Password for this computer', 'demo-password-1'); await ui.click('Continue');
-    await see('Your desk is ready'); await ui.click('Connect my AI'); await ui.click('I use Ollama'); await until('the first run to close', async () => !(await ui.text()).includes('Pick your AI'));
+    await see('Your desk is ready'); await ui.click('Come in');
+    // The welcome: a kind of work, a first job, and the free AI on this computer, which here is the stand-in. Then the tour.
+    await ui.click('Marketing'); await ui.click('Plan a month of content'); await ui.click('I have none yet'); await ui.click('Skip');
+    await until('the welcome to close', async () => !(await ui.text()).includes('This is me'));
   });
   await step('Open the chat and send a message', ANSWER, async () => { await ui.type('Message', 'Hello, please write a note'); await ui.click('Send'); });
   await step('Open a file', INSIDE, async () => { await ui.clickInText(note); });

@@ -1,0 +1,12 @@
+/* "On it." (opening.tsx): the big logo, and the four parts it breaks into. Each part has the colour of its place under three coats that fade one by one. */
+.wlc-open{display:grid;place-content:center;justify-items:center;gap:24px;overflow:hidden}
+.wlc-open h1{margin:0;font-size:36px;line-height:1.2;font-weight:650;letter-spacing:-.02em}
+/* The flying squares are the logo's own white and blues in every look; only the last colour is the look's panel. */
+.wlc-part{--tile:#fff;--wlc-sq-light:#c9deff;--wlc-sq-mid:#41659f;position:fixed;box-sizing:border-box;overflow:hidden;border:1px solid var(--line);background:var(--canvas)}
+.wlc-part i{position:absolute;inset:0;border-radius:inherit;background:var(--panel)}
+.wlc-part.chat i:first-child{background:var(--bg)}
+.wlc-part.say i:first-child,.wlc-part.week i:first-child{background:var(--raised)}
+:root:not([data-theme=dark]) .wlc-part{--wlc-sq-mid:#8cb4f2}
+.wlc-part i.mid{background:var(--wlc-sq-mid)}
+.wlc-part i.light{background:var(--wlc-sq-light)}
+.wlc-part i.white{background:var(--tile)}

@@ -11,6 +11,7 @@ test('a model, effort and mode switched on the phone through the relay reach the
   const turns = [];
   const runnerFactory = options => ({ async start(prompt) { turns.push({ run: { ...options.run }, prompt }); options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); options.event('agent-text', { text: `Reply on ${options.run.model || 'the default model'}` }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   shopProject(dir);
   const desk = app.desk; listClaudeModels(app.store); desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
@@ -27,7 +28,7 @@ test('a model, effort and mode switched on the phone through the relay reach the
     const relayed = []; page.on('request', request => { if (/\/api\/runs\/[^/]+\/(resume|say)$/.test(request.url())) relayed.push(request.headers()['x-rex-relay'] === desk.phoneRelay.secret); });
     const value = id => page.locator(`#${id}`).inputValue();
     const choose = (pick, text) => chipPick(page, pick, text);
-    await page.goto(`${base}/#/run/${runId}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
+    await page.goto(`${base}/#/run/${runId}`);
     await page.waitForSelector('#opt-model', { state: 'attached', timeout: 20000 });
 
     await choose('opt-model', 'Haiku 5.5'); await choose('opt-effort', 'Low'); await choose('opt-mode', 'Plan');

@@ -13,6 +13,7 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
     const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-ai-pick-'));
     const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
     const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+    app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
     const at = new Date().toISOString();
     app.store.put('run', 'chat-a', { id: 'chat-a', role: 'worker', title: 'Chat A', provider: 'claude', state: 'finished', createdAt: at });
     app.store.put('run', 'chat-b', { id: 'chat-b', role: 'worker', title: 'Chat B', provider: 'codex', state: 'finished', createdAt: at });
@@ -23,7 +24,7 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
       const sent = [];
       await page.route('**/api/runs/*/resume', route => { sent.push({ run: route.request().url().split('/runs/')[1].split('/')[0], ...route.request().postDataJSON() }); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
       const provider = () => page.locator('#opt-provider').inputValue();
-      const open = async id => { await page.goto(`${base}/#/run/${id}`, { waitUntil: "domcontentloaded", timeout: 60000 }); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-provider', { state: 'attached', timeout: 30000 }); };
+      const open = async id => { await page.goto(`${base}/#/run/${id}`, { waitUntil: "domcontentloaded", timeout: 60000 }); await page.waitForSelector('#opt-provider', { state: 'attached', timeout: 30000 }); };
 
       await open('chat-a');
       assert.equal(await provider(), 'claude');
@@ -59,6 +60,7 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
     const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-ai-pick2-'));
     const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
     const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+    app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
     const at = new Date().toISOString();
     app.store.put('run', 'chat-a', { id: 'chat-a', role: 'worker', title: 'Chat A', provider: 'claude', sessionId: 'sess-a', state: 'finished', createdAt: at });
     app.store.put('run', 'chat-b', { id: 'chat-b', role: 'worker', title: 'Chat B', provider: 'claude', state: 'finished', createdAt: at });
@@ -69,7 +71,7 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
       const sent = [];
       await page.route('**/api/runs/*/resume', route => { sent.push({ run: route.request().url().split('/runs/')[1].split('/')[0], ...route.request().postDataJSON() }); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
       const value = id => page.locator(`#${id}`).inputValue();
-      const open = async id => { await page.goto(`${base}/#/run/${id}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 }); };
+      const open = async id => { await page.goto(`${base}/#/run/${id}`); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 }); };
       const go = async id => { await page.evaluate(h => { location.hash = h; }, `#/run/${id}`); await page.waitForFunction(title => document.querySelector('.chat-head .ch-name')?.textContent === title, id === 'chat-a' ? 'Chat A' : 'Chat B', { timeout: 15000 }); await page.waitForTimeout(600); };
       const choose = (pick, text) => chipPick(page, pick, text);
       const sendOn = async (text, count) => { await closeChip(page); await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click(); for (let i = 0; i < 50 && sent.length < count; i++) await page.waitForTimeout(100); return sent[count - 1]; };
@@ -83,7 +85,7 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
       await go('chat-b');
       assert.equal(await value('opt-mode'), defaultMode, 'chat B does not get chat A\'s Dangerous mode');
       assert.notEqual((await sendOn('Hello B', 1))?.permissionMode, 'bypassPermissions');
-      await page.reload(); await page.addStyleTag({ content: '.tour-back{display:none!important}' }); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 });
+      await page.reload(); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 });
       assert.notEqual(await value('opt-mode'), 'bypassPermissions', 'a reload does not carry it over either');
 
       await go('chat-a');
@@ -105,6 +107,7 @@ test('a confirmed AI switch uses the new AI\'s defaults and lands on the chat it
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-ai-pick3-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const at = new Date().toISOString();
   app.store.put('run', 'chat-a', { id: 'chat-a', role: 'worker', title: 'Chat A', provider: 'claude', sessionId: 'sess-a', permissionMode: 'bypassPermissions', effort: 'max', state: 'finished', createdAt: at });
   app.store.put('run', 'chat-c', { id: 'chat-c', role: 'worker', title: 'Chat C', provider: 'claude', sessionId: 'sess-c', state: 'finished', createdAt: at });
@@ -119,7 +122,7 @@ test('a confirmed AI switch uses the new AI\'s defaults and lands on the chat it
     const go = async id => { await page.evaluate(h => { location.hash = h; }, `#/run/${id}`); await page.waitForTimeout(600); };
     const sendOn = async (text, count) => { await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click(); for (let i = 0; i < 200 && sent.length < count; i++) await page.waitForTimeout(100); return sent[count - 1]; };
     const pickCodex = async () => { await chipPick(page, 'opt-provider', 'Codex'); await page.locator('[data-confirm="yes"]').waitFor({ timeout: 5000 }); };
-    await page.goto(`${base}/#/run/chat-a`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 });
+    await page.goto(`${base}/#/run/chat-a`); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 });
 
     assert.equal(await value('opt-mode'), 'bypassPermissions');
     await pickCodex(); await page.locator('[data-confirm="yes"]').click(); await page.waitForTimeout(300);

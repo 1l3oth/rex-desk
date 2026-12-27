@@ -7,7 +7,6 @@ import { inWords, signing, useNewPasskey, type Standing } from '../../lib/signin
 import { post, type No } from './calls';
 import { useRoom } from './room';
 import type { Account } from './steps';
-import { leaveWord } from './walk-in';
 
 export type At = 'name' | 'pw' | 'keep' | 'browser' | 'scan' | 'codes' | 'ready';
 interface State { at: At; name: string; busy: boolean; bad: string; note: string; again: boolean; asText: boolean; secret: string; picture: string; codes: string[]; saved: '' | 'chosen' | 'downloads'; notOn: boolean }
@@ -80,7 +79,7 @@ export function useVisit(account: Account, leave: (note?: string) => void) {
       copy: async () => { try { await navigator.clipboard.writeText(text()); set({ saved: 'chosen', note: '' }); } catch { set({ note: t('Copying did not work. Save them as a file.') }); } },
       on: () => run(async () => await asked('on', { saved: true }) ? { at: 'ready' } : {}),
       later: () => { passkey.stop(); set({ at: 'ready', bad: '', note: '', again: false }); },
-      open: (first: 'connect' | 'look') => { leaveWord(first); walkIn(); location.href = '/'; },
+      come: () => { walkIn(); location.href = '/'; },
     },
   };
 }

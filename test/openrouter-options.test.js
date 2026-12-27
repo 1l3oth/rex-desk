@@ -54,7 +54,7 @@ test('switching the OpenRouter model, effort and mode under the message box is w
       for (let i = 0; i < 100 && ['queued', 'starting', 'running'].includes(app.store.get('run', 'or-chat')?.state); i++) await page.waitForTimeout(100);
       return turns[count - 1];
     };
-    await page.goto(`${base}/#/run/or-chat`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
+    await page.goto(`${base}/#/run/or-chat`);
     await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 45000 });
     const menu = (await chipOptions(page, 'opt-mode')).join(' ');
     assert.match(menu, /Full access[\s\S]*Ask first[\s\S]*Accept edits[\s\S]*Plan/);

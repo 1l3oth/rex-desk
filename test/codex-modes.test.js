@@ -106,7 +106,7 @@ test('switching Codex model, effort and mode under the message box, on a compute
       for (let i = 0; i < 100 && !['finished', 'completed', 'stopped'].includes(app.store.get('run', 'codex-chat')?.state); i++) await page.waitForTimeout(100);
       return fake.turns()[count - 1];
     };
-    const open = async page => { await page.goto(`${base}/#/run/codex-chat`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 20000 }); };
+    const open = async page => { await page.goto(`${base}/#/run/codex-chat`); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 20000 }); };
 
     const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', bypassCSP: true });
     const page = await desk.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));

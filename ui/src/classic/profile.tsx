@@ -6,7 +6,7 @@ import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { PF_CHEV, PF_ICON } from './icons';
 
-import { startTour } from './tour';
+import { startTour } from '../features/welcome/store';
 
 // The classic account row and its menu (public/chat.js profileFoot and profileMenu): picture, name, plan,
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
@@ -81,7 +81,7 @@ export function Profile() {
         <div className="pf-div" />
         {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
         {item(() => { setOpen(false); openStudy(); }, PF_ICON.learn, t('Learn Rex Desk'), studyOut ? <span className="pf-ver">{t('In its own window')}</span> : null, false)}
-        {item(() => { setOpen(false); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
+        {item(() => { setOpen(false); foot.current?.querySelector<HTMLElement>('.pf-trigger')?.focus(); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
         {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Log out'), null, false)}</> : null}
       </div>
     </div>

@@ -16,7 +16,7 @@ From a screenshot to the feature and its code, without searching.
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | Agent page, Market, Knowledge (about you), Outside AIs |
 | Computer | Devices, A new phone asks to come in, Monitor, Experimental, Files window |
-| Start | Sign-in, First visit, Is it you?, First run |
+| Start | Sign-in, First visit, Welcome, Your first week, Is it you?, First run |
 | Settings | Settings window and its tabs |
 
 ## Chat
@@ -107,7 +107,7 @@ From a screenshot to the feature and its code, without searching.
 
 ### Setup list (`setup`)
 - **Words on screen:** "Set up Rex Desk", "of ... done", "Do it for me", "Hide the setup list".
-- **UI:** `ui/src/components/chat/setup.tsx`, `ui/src/classic/tour.tsx`, `ui/src/classic/tour-ai.tsx`.
+- **UI:** `ui/src/components/chat/setup.tsx`, `ui/src/classic/tour-ai.tsx`.
 - **Server:** `src/setup-prompt.js`.
 - **Tests:** `test/setup-checklist.test.js`, `test/setup.test.js`.
 
@@ -373,11 +373,25 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/signing.test.js`, `test/prove-browser.test.js`.
 
 ### First visit (`visit`)
-- **Words on screen:** "Hi, I’m Rex Agent. What should I call you?", "Now pick a password.", "How do I know it is really you?", "Scan this with your phone.", "Your desk is ready.", "Connect my AI", "Look around first".
+- **Words on screen:** "Hi, I’m Rex Agent. What should I call you?", "Now pick a password.", "How do I know it is really you?", "Scan this with your phone.", "Your desk is ready.", "Come in".
 - **When:** the account has no second step, no cloud copy and no other computer yet (`firstVisit` in `src/account-door.js`). Everyone else gets "Create a password" of the sign-in.
-- **UI:** `ui/src/features/signin/visit.tsx` (the questions), `ui/src/features/signin/use-visit.ts` (what each answer does), `ui/src/styles/signin.css`. What comes after it is chosen in `ui/src/classic/tour.tsx` (`TourGate`).
+- **UI:** `ui/src/features/signin/visit.tsx` (the questions), `ui/src/features/signin/use-visit.ts` (what each answer does), `ui/src/styles/signin.css`. What comes after it is the welcome (`welcome`).
 - **Server:** `/api/auth/door/called` (the name), `/api/auth/create` (the desk), `/api/signing` (the second step).
 - **Tests:** `test/first-visit.test.js`, `test/account-door.test.js`, `test/signin-steps.test.js`.
+
+### Welcome (`welcome`)
+- **Words on screen:** "What do you do?", "Look around first", "On it.", "This is me", "Write, or just talk", "When I need you", "Your own team", "Your desk on your phone".
+- **When:** a new desk (no folder added and not dismissed yet); the tour again from the account menu, "Take the tour".
+- **UI:** `ui/src/features/welcome/gate.tsx`, `ui/src/features/welcome/flow.tsx`, `ui/src/features/welcome/questions.tsx`, `ui/src/features/welcome/opening.tsx`, `ui/src/features/welcome/tour.tsx`, `ui/src/features/welcome/logo.tsx`, `ui/src/features/welcome/week.tsx`, `ui/src/features/welcome/starters.tsx`, `ui/src/features/welcome/survey.tsx`.
+- **Server:** `src/welcome.js`, `/api/welcome`.
+- **Tests:** `test/welcome-tour.test.js`, `test/welcome.test.js`, `test/first-visit.test.js`.
+
+### Your first week (`first-week`)
+- **Words on screen:** "Your first week".
+- **Where:** the side list of a desk that was just welcomed.
+- **UI:** `ui/src/features/welcome/week.tsx`.
+- **Server:** `src/welcome.js`, `/api/welcome`.
+- **Tests:** `test/welcome.test.js`.
 
 ### Signing in, the page (`signing`)
 - **Words on screen:** "Signing in", "Second step", "Code from your phone", "Backup codes", "Passkeys", "Password of your account", "Signed in now", "It was not me", "Are these yours?", "Get a code from your phone", "Keep these 10 codes somewhere safe".
@@ -389,7 +403,7 @@ From a screenshot to the feature and its code, without searching.
 
 ### First run (`first-run`)
 - **Words on screen:** "Connect your AI", "Pick your AI", "I use ChatGPT", "I use Claude", "Paste the code here", "Open Rex Agent".
-- **UI:** `ui/src/classic/firstrun.tsx`, `ui/src/components/accounts.tsx` (AI accounts list).
+- **UI:** `ui/src/features/welcome/ai-step.tsx`, `ui/src/components/accounts.tsx` (AI accounts list).
 - **Server:** `src/accounts.js`, `src/providers.js`.
 - **Tests:** `test/accounts.test.js`, `test/setup.test.js`.
 

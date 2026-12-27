@@ -1,0 +1,37 @@
+/* "Your first week" (week.tsx), the first jobs and the offer under an answer (starters.tsx). The logo tile's own colours are the brand's. */
+.wlw-card{display:grid;flex:none;gap:2px;margin:8px 12px;padding:12px 10px;border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:16px;background:var(--raised);font-size:14px}
+.wlw-card header{display:flex;align-items:center;gap:8px;padding:0 2px 8px 6px;min-width:0}
+.wlw-card header b{flex:1;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+.wlw-count{color:var(--muted);font-size:12px;white-space:nowrap}
+.wlw-close.ctl{width:24px;height:24px;padding:0;background:none}
+.wlw-logo{--tile:#fff;display:grid;grid-template-columns:1fr 1fr;flex:none;gap:2px;width:26px;height:26px;padding:6px;background:url(./logo-tile.svg) center/100% 100% no-repeat}
+.wlw-logo i{display:block;border-radius:1px;background:var(--tile);opacity:.3;transition:opacity .3s}
+.wlw-logo i.on{opacity:1;animation:wlw-pop .4s ease-out}
+.wlw-row{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 8px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;line-height:1.35;text-align:start;cursor:pointer}
+.wlw-row:hover:enabled,.wlw-row[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.wlw-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.wlw-row i{display:grid;place-items:center;flex:none;width:20px;height:20px;border:1px solid color-mix(in srgb,var(--muted) 70%,transparent);border-radius:50%}
+.wlw-row i.busy{border:2px solid color-mix(in srgb,var(--accent) 30%,transparent);border-top-color:var(--accent);animation:wlw-turn .8s linear infinite}
+.wlw-row.ok{color:var(--muted);cursor:default;opacity:1}
+.wlw-row.ok i{border-color:var(--good);background:var(--good);color:var(--canvas)}
+.wlw-note{display:grid;justify-items:start;gap:6px;margin:6px 0 0;padding:0 8px;color:var(--muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.wlw-bad{color:var(--bad)}
+:root:lang(ko) :is(.wlw-card,.wlw-offer,.wlw-ask,.wlw-note){word-break:keep-all}
+.welcome .wlw-note{justify-items:center;font-size:14px;text-align:center}
+.wlw-under .avatar{visibility:hidden}
+.wlw-offer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+.wlw-offer .btn.small{padding:6px 14px;border-radius:999px;font-size:13px}
+.wlw-offer .btn:not(.quiet){border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.wlw-set{color:var(--good);font-size:14px;font-weight:600}
+.wlw-pop .ctl-menu{width:320px;max-width:calc(100vw - 24px)}
+.wlw-ask{display:grid;gap:12px;padding:12px;font-size:14px;white-space:normal}
+.wlw-who{display:flex;align-items:center;gap:12px}
+.wlw-who b{display:block;font-size:16px;line-height:1.3}
+.wlw-who small{display:block;color:var(--muted);font-size:13px;line-height:1.35}
+.wlw-face{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:18px;font-weight:650}
+.wlw-ask p{margin:0;line-height:1.45}
+.wlw-foot{display:flex;justify-content:flex-end;gap:6px}
+.wlw-party{position:fixed;inset:0;z-index:2147483600;width:100%;height:100%;pointer-events:none}
+@keyframes wlw-turn{to{transform:rotate(360deg)}}
+@keyframes wlw-pop{40%{transform:scale(1.35)}}
+@media (prefers-reduced-motion: reduce){.wlw-row i.busy,.wlw-logo i.on{animation:none}.wlw-logo i{transition:none}}

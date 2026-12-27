@@ -12,6 +12,7 @@ test('Gemini and Local AI pickers show their own options and send the ones picke
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-own-pick-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const at = new Date().toISOString(), shots = process.env.REX_SHOT_DIR || dir;
   app.store.put('models', 'gemini', { id: 'gemini', items: [{ id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', efforts: ['low', 'medium', 'high', 'xhigh'] }, { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', efforts: ['low', 'medium', 'high', 'xhigh'] }] });
   app.store.put('models', 'local', { id: 'local', items: [{ id: 'local:ollama/qwen3:1.7b', label: 'qwen3:1.7b · on this computer', local: true }, { id: 'local:ollama/llama3.2:3b', label: 'llama3.2:3b · on this computer', local: true }] });
@@ -23,7 +24,7 @@ test('Gemini and Local AI pickers show their own options and send the ones picke
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, bypassCSP: true })).newPage();
     const sent = [];
     await page.route('**/api/runs/*/resume', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
-    const open = async id => { await page.goto(`${base}/#/run/${id}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-provider', { state: 'attached', timeout: 15000 }); };
+    const open = async id => { await page.goto(`${base}/#/run/${id}`); await page.waitForSelector('#opt-provider', { state: 'attached', timeout: 15000 }); };
     const menu = id => chipOptions(page, id);
     const choose = (id, text) => chipPick(page, id, text);
     const send = async text => { const count = sent.length; await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click(); for (let i = 0; i < 50 && sent.length === count; i++) await page.waitForTimeout(100); return sent.at(-1); };

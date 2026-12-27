@@ -1,0 +1,5 @@
+/* The welcome stands over the whole window but its bar. It has no colour of its own: the app's page and its light are behind it. */
+.wlc{position:fixed;inset:0;z-index:89;overflow:auto;overscroll-behavior:contain;color:var(--ink)}
+html.has-win-bar .wlc{top:34px}
+/* The desk is there from the start, so the logo's squares know where to fly. It shows when the questions are done. */
+html.wlc-on .chat-shell{visibility:hidden}

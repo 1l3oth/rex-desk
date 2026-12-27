@@ -42,8 +42,8 @@ const SCREENS: Record<At, (visit: Visiting, account: Account, shared: boolean) =
       <p className="signin-small" role="status">{s.notOn ? '' : s.saved === 'downloads' ? t('It is in your Downloads folder. You can go on.') : s.saved ? t('Saved. You can go on.') : t('The second step turns on only after you save or copy these codes.')}</p><Links><Link id="later" onClick={does.later} disabled={s.busy}>{t('Not now')}</Link></Links></>,
   }),
   ready: ({ s, does }) => ({
-    title: t`Come in, ${s.name}. Your desk is ready.`, text: t('Next, connect the AI you already use. It takes a minute.'),
-    body: <><Act><Button id="connect" onClick={() => does.open('connect')}>{t('Connect my AI')}</Button></Act><Links><Link id="look" onClick={() => does.open('look')}>{t('Look around first')}</Link></Links></>,
+    title: t`Come in, ${s.name}. Your desk is ready.`,
+    body: <Act><Button id="come" onClick={does.come}>{t('Come in')}</Button></Act>,
   }),
 };
 

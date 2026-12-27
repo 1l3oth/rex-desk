@@ -9,6 +9,7 @@ test('the project folder box keeps what was typed through redraws and empties af
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-repo-'));
   const folder = path.join(dir, 'my-app'); mkdirSync(folder);
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
@@ -20,7 +21,6 @@ test('the project folder box keeps what was typed through redraws and empties af
       await route.fulfill({ json: { installed: true, accounts: [], login: { state: 'waiting', code: 'ABCD-1234', url: 'https://github.com/login/device' } } });
     });
     await page.goto(`http://127.0.0.1:${app.server.address().port}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
-    await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await page.evaluate(() => { location.hash = '#/settings'; });
     await page.locator('.settings-pop').waitFor({ timeout: 30000 });
     for (let i = 0; i < 5; i++) {

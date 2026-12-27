@@ -21,6 +21,7 @@ import { openMoreSheet } from '../components/more-sheet';
 import { PhoneListCard } from '../components/webpush';
 import { ComputerChip } from '../components/computer-chip';
 import { OfferCard } from '../features/offer/side-card';
+import { useWeekShows, WeekCard } from '../features/welcome/week';
 import { detach, useDetached } from '../lib/detach';
 import { isMac } from '../lib/keyboard';
 
@@ -122,12 +123,12 @@ export function Rail() {
     if (key && detached.has(key)) return <button type="button" className="item is-detached" onClick={() => detach(key)} title={t('In its own window. Click to bring it to the front.')}>{avatar}<span className="name">{name}<span className="sub">{t('In its own window')}</span></span>{badge ? <span className="badge ">{badge}</span> : null}{DETACHED}</button>;
     const mood = isStopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.watching || live.online ? '' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
     // The warm countdown (skins.ts) writes its own title on the button, so a watcher or an agent online gets a fresh one.
-    return <button key={live?.watching || live?.online ? 'watching' : 'row'} type="button" className={`item ${active ? 'active' : ''} ${mood}`} onClick={() => open(type, id)} data-warm={mood === 'is-asleep' && live?.warmUntil ? live.warmUntil : undefined} data-ttl={mood === 'is-asleep' && live?.warmUntil ? Number(live.warmTtl) || 300 : undefined} title={tip(type, title) || undefined}>{avatar}<span className="name">{name}{sub ? <span className="sub">{sub}</span> : null}</span>{badge ? <span className="badge ">{badge}</span> : null}</button>;
+    return <button key={live?.watching || live?.online ? 'watching' : 'row'} type="button" className={`item ${active ? 'active' : ''} ${mood}`} onClick={() => open(type, id)} data-spot={type === 'main' ? 'rex' : undefined} data-warm={mood === 'is-asleep' && live?.warmUntil ? live.warmUntil : undefined} data-ttl={mood === 'is-asleep' && live?.warmUntil ? Number(live.warmTtl) || 300 : undefined} title={tip(type, title) || undefined}>{avatar}<span className="name">{name}{sub ? <span className="sub">{sub}</span> : null}</span>{badge ? <span className="badge ">{badge}</span> : null}</button>;
   };
   const place = (type: string, icon: string, name: string, count = 0, warn = false, hint = '', sub = '') => {
     const active = path === `/${type}`;
     const label = [name, sub || hint].filter(Boolean).join(' · ');
-    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} onClick={() => open(type)} aria-current={active ? 'page' : undefined} title={tip(type, label)} aria-label={count ? `${label}, ${count}` : label}><span className={`av sm icon ${warn && count ? 'warn' : ''}`}>{SVG[icon]}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
+    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} onClick={() => open(type)} data-spot={type === 'inbox' ? 'inbox' : undefined} aria-current={active ? 'page' : undefined} title={tip(type, label)} aria-label={count ? `${label}, ${count}` : label}><span className={`av sm icon ${warn && count ? 'warn' : ''}`}>{SVG[icon]}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
   };
   const section = (key: string, title: string, count: number, extra: React.ReactNode, body: React.ReactNode) => {
     const shut = collapsed.has(key) && !(key === 'agents' && filtering);
@@ -137,7 +138,7 @@ export function Rail() {
     const shut = foldable && folded(key);
     return <button type="button" className={`sub-sec${shut ? ' shut' : ''}`} {...(foldable ? { onClick: () => toggle(key), 'aria-expanded': !shut } : { tabIndex: -1 })}>{foldable ? <span className="chev" aria-hidden="true">▾</span> : null}{title}<span className="cnt">{count}</span></button>;
   };
-  const plus = (type: string, label: string) => <button type="button" className="sec-add" onClick={() => open(type)} title={tip(type, label)} aria-label={label}>+</button>;
+  const plus = (type: string, label: string) => <button type="button" className="sec-add" onClick={() => open(type)} data-spot={type === 'agents' ? 'add' : undefined} title={tip(type, label)} aria-label={label}>+</button>;
 
   const savePins = async (kind: 'agents' | 'rooms', id: string) => {
     const saved = snap.sidebar?.[kind] || {}, pins: string[] = saved.pins || [];
@@ -206,7 +207,7 @@ export function Rail() {
   })();
 
   // The phone list (public/chat.js phoneHead, phoneChats, phoneTabs): the same chats as rows, newest first, with tabs at the bottom.
-  const [phoneFind, setPhoneFind] = useState('');
+  const [phoneFind, setPhoneFind] = useState(''), week = useWeekShows();
   const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
   let phoneVisible = 0; // rows the phone search and state filter let through, for its No chat matches line
   const phoneRow = (type: string, id: string, avatar: React.ReactNode, name: string, sub: string, at: string, badge: number, state = '') => {
@@ -303,11 +304,11 @@ export function Rail() {
             {agentList.away.length ? <>{subhead('agents-away', t('On other computers'), agentList.away.length, true)}{folded('agents-away') ? null : <div className="drag-list away" data-list="agents">{agentList.away.map(agent => row('agents', agent, agentRow(agent), false, shownAs(agent)))}</div>}</> : null}
           </> : <p className="rail-empty">{t('No agents yet.')}</p>}
         </>)}
-      </div>{phoneTabs}<OfferCard />
+      </div><WeekCard />{phoneTabs}{week ? null : <OfferCard />}
       <div className="rail-tools" role="toolbar" aria-label={t('Tools')}>
         <button type="button" className="tool" onClick={() => open('playbooks')} title={tip('playbooks', t('Playbooks: the steps each kind of task goes through'))} aria-label={t('Playbooks')}><span className="av sm icon">{SVG.tasks}</span></button>
         <button type="button" className="tool" onClick={() => open('monitor')} title={tip('monitor', t('Memory and what uses it'))} aria-label={t('Memory')}><span className="av sm icon">{SVG.monitor}</span></button>
-        <button type="button" className={`tool${snap.devices?.self?.named === false ? ' needs-name' : ''}`} onClick={() => open('devices')} title={tip('devices', snap.devices?.self?.named === false ? t('Name this computer') : t('Devices: your other computers and phone'))} aria-label={t('Devices')}><span className="av sm icon">{SVG.devices}</span></button>
+        <button type="button" className={`tool${snap.devices?.self?.named === false ? ' needs-name' : ''}`} data-spot="phone" onClick={() => open('devices')} title={tip('devices', snap.devices?.self?.named === false ? t('Name this computer') : t('Devices: your other computers and phone'))} aria-label={t('Devices')}><span className="av sm icon">{SVG.devices}</span></button>
         <button type="button" className="tool" data-open="market" onClick={() => open('market')} title={t('Market: skills, commands and MCP servers')} aria-label={t('Market')}><span className="av sm icon">{SVG.market}</span></button>
         <button type="button" className="tool" onClick={() => open('exp')} title={tip('exp', t('Experimental'))} aria-label={t('Experimental')}><span className="av sm icon">{EXP_ICON}</span></button>
       </div>

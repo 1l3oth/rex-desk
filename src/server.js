@@ -1223,6 +1223,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { saved: true });
       }
       if (url.pathname === '/api/survey/status' && request.method === 'GET') return json(response, 200, await survey.status());
+      if (url.pathname === '/api/welcome' && request.method === 'POST') return json(response, 200, desk.welcome.keep(await body(request)));
+      if (url.pathname === '/api/welcome/start' && request.method === 'POST') return json(response, 200, await desk.welcome.start(fromRequest(request, await body(request), typedHere(desk, request, response))));
       if (url.pathname === '/api/survey/skip' && request.method === 'POST') { survey.skip((await body(request)).round); return json(response, 200, { saved: true }); }
       if (url.pathname === '/api/config' && request.method === 'PUT') { const before = new Set(store.config().repositories.map(item => path.resolve(item.path).toLowerCase())), saved = store.saveConfig(await body(request)); desk.rememberProjects((saved.repositories || []).map(item => item.path).filter(folder => !before.has(path.resolve(folder).toLowerCase()))); desk.agents.invalidate(); void desk.refreshModels().catch(() => {}); return json(response, 200, saved); }
       if (url.pathname === '/api/local-ai' && request.method === 'GET') return json(response, 200, await desk.localAi.status());

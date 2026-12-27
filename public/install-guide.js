@@ -144,5 +144,5 @@ export function maybeInstallGuide({ delay = 4000 } = {}) {
   if (planned || installed() || !phoneKind() || document.querySelector('[data-newpc]')) return;
   try { if (localStorage.getItem(SEEN)) return; } catch { return; }
   planned = true;
-  setTimeout(() => { planned = false; if (!installed() && !document.querySelector('.tour-back, .dialog-back, [data-newpc], .ig')) showInstallGuide(); }, delay);
+  setTimeout(() => { planned = false; if (!installed() && !document.querySelector('.wlc, .wlc-tc, .tour-back, .dialog-back, [data-newpc], .ig')) showInstallGuide(); }, delay);
 }

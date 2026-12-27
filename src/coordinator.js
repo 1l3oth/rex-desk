@@ -16,6 +16,7 @@ import { catalogItem, catalogItemByUrl } from './connector-catalog.js';
 import { Team } from './team.js';
 import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
 import { Schedules } from './schedules.js';
+import { Welcome } from './welcome.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
 import { AgentNotes } from './agent-notes.js';
 import { LinkedMemory, mergeNotes } from './linked-memory.js';
@@ -296,6 +297,7 @@ export class Desk {
     this.waits = new Waits(this, waitCheck ? { checkRun: waitCheck } : {}); this.waits.start(WAIT_CHECK_MS);
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
+    this.welcome = new Welcome(this);
     this.notes = new AgentNotes(this);
     this.linked = new LinkedMemory(store, { onNote: () => this.copyMemorySoon() });
     this.memoryCopy = new MemoryCopy(this); this.vaultCopies = new VaultCopies(this); this.checkIn = new MemoryCheckIn(this); store.mergeNote = mergeNotes; if (store.cloud) store.cloud.onMemory = () => this.memoryArrived();
@@ -403,7 +405,7 @@ export class Desk {
   }
   snapshot() {
     return { computer: thisComputer(), person: this.personName(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
-      notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
+      notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), welcome: this.welcome.view(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
       runs: [...this.withWaits(this.store.list('run').filter(run => !this.peers.copyWins(this.store.peek('chatcopy', run.id))).map(run => this.withActivity(run))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       interactions: [...this.store.list('interaction').filter(item => item.kind !== 'outside'), ...this.peers.remoteInteractions(), ...this.peers.cloudInteractions()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       devices: this.peers.status(this.port), phones: this.phoneRelay?.view() || null, telegramInbox: this.telegram?.inboxView() || [], netOnline: this.net.onlineIds(), netWaiting: this.net.waiting().map(({ pending, ...item }) => ({ ...item, text: item.text.slice(0, 300) })), mcpExpired: this.mcpSignIn.expired().map(item => ({ ...item, label: catalogItem(item.name)?.name || item.name })), chatSplits: this.chatSplits.open().map(split => ({ ...split, sides: split.sides.map(side => ({ ...side, name: this.peers.deviceName(side.node), here: side.node === this.peers.self.id })) })),
@@ -1233,6 +1235,7 @@ ${message}` : message;
         if (!this.closed && waiting?.queued?.length) this.resumeQueued(runId, waiting);
         return;
       }
+      if (!this.closed) this.welcome.turnEnded(runId, !turnFailed && !limitWait && !lost && !controller.signal.aborted);
       void this.rooms.turnFinished(runId).catch(error => this.store.event(runId, 'error', { message: error.message }));
       { const ended = this.store.get('run', runId); if (!this.closed && ended?.role === 'net') void this.net.turnEnded(runId, ended.state === 'failed' ? ended.error || 'it failed' : '').catch(error => this.store.event(runId, 'error', { message: error.message })); }
       if (!this.closed) this.waits.turnEnded(runId);
@@ -1317,6 +1320,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
       '4. Record lasting facts about a project with desk_memory_note.',
       ...(this.memory.secondBrain() ? [] : [`0. The person's second brain (notes vault) is not set up for the agents yet. Early on, ask the person with desk_ask whether they keep one, where it is${this.memory.secondBrainCandidates().length ? ` (found on this computer: ${this.memory.secondBrainCandidates().join(', ')})` : ''}, and how they want agents to use it; then call desk_second_brain.`]),
       '5. When every project has an agent, offer to look at the assigned issues with desk_tasks and desk_repositories. Never start a run except through desk_dispatch, which the person approves.',
+      ...[this.welcome.brief(run)].filter(Boolean),
       `${run.outsidePrompt ? 'The first message, from outside (not the person)' : "The person's first message"}: ${run.prompt || '(none: start with step 1)'}`].join('\n');
     if (run.role === 'helper') return [common, helperPrompt(run.instructions, run.helperFor)].join('\n\n');
     if (run.role === 'coordinator' && !run.roomAgent) return `${common}\nYou are the main coordinator. Read desk_tasks and desk_task for the selected IDs ${JSON.stringify(run.taskIds)}. Classify issues by affected module, severity, likely dependency, and reproduction path. Do not guess fixes. Use desk_categorize to label tasks and desk_dispatch to start a run for an issue${repositories ? '' : ' (unavailable: no source repository is configured, so say which issues are waiting for one)'}. Respect dependencies: serialize related changes and parallelize independent tasks. Do not modify source code yourself. Each dispatched run gets its own branch, worktree, and port, and investigates one issue. Choose the repository for every issue yourself and pass it as repositoryId: read desk_repositories, and match the issue to the project whose code holds the reported behaviour, by its product, module, screen, platform and the file or class names in its description and comments. Do not fall back to the connection default because it is there, and never send an issue to a repository that cannot contain the cause. If more than one could fit, or the right one is not listed, ask the human once with desk_ask, naming the candidates you found and saying the repository may need adding in Settings. Use desk_runs to track runs; report what you dispatched through desk_message.${run.maxDispatch ? ` This is a scheduled run: start at most ${run.maxDispatch} runs, prioritize by severity, and end with one desk_message summary for the human: what started, what was skipped and why.` : ''} Never mark a source task complete without verified evidence. Base override: ${run.baseBranch || 'repository setting'}. PR target override: ${run.targetBranch || 'repository setting'}. User instruction: ${run.prompt || 'Analyze and dispatch these assigned issues.'}`;
@@ -1798,6 +1802,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   showFile(runId, { file, line = 0, endLine = 0, note = '', place = '' }) {
     const opened = this.files.open(line ? `${file}:${line}${endLine > line ? `-${endLine}` : ''}` : file, runId);
     this.shownFile = { id: randomUUID(), path: opened.path, line: opened.line, endLine: opened.endLine || 0, place: FILE_PLACES.includes(place) ? place : '', note: String(note || '').slice(0, 300), runId, chat: this.chatKeyOf(runId), at: new Date().toISOString() };
+    this.welcome.showed(runId);
     this.store.event(runId, 'file-shown', { path: opened.path, line: opened.line, endLine: opened.endLine || 0 });
     this.store.emit('change', { kind: 'file' });
     return { shown: true, path: opened.path, kind: opened.kind };
@@ -1826,6 +1831,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     copyFileSync(source, path.join(directory, name));
     const label = String(title || '').trim() || path.basename(source), mark = { passed: 'Passed', failed: 'Failed' }[result] || '';
     this.evidence.attach(runId, name, label, type, { ...(owned ? { taskId: owned } : {}), result, note: String(note || '').slice(0, 2000), shared: true, ...(page ? { page: true } : {}), from: agentId ? this.specialists.get(agentId)?.name || '' : '' });
+    this.welcome.showed(runId);
     const url = `/artifacts/${runId}/${encodeURIComponent(name)}`, task = owned ? this.store.get('task', owned) : null;
     const media = /^(image|video)\//.test(type) ? `![${label.replace(/[[\]]/g, '')}](${url})` : `[Open ${label.replace(/[[\]]/g, '')}](${url})`;
     const text = page ? [`**Explanation${task ? ` of #${task.taskNumber || task.externalId}` : ''}: ${label}**`, String(note || '').trim(), `[Open the explanation](${url})`].filter(Boolean).join('\n') : [`**Test evidence${task ? ` for #${task.taskNumber || task.externalId}` : ''}: ${label}**${mark ? ` (${mark})` : ''}`, String(note || '').trim(), media].filter(Boolean).join('\n');

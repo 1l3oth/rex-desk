@@ -10,11 +10,6 @@ interface Left { angle: number; where: ReturnType<typeof roomFor> }
 // On the sign-in page, once the answer is yes. public/theme.js reads the mark before anything is painted.
 export const leaveOpen = (now: () => Left) => { addEventListener('pagehide', () => { try { sessionStorage.setItem(MARK, JSON.stringify({ at: Date.now(), ...now() })); } catch { /* without a memory the desk just opens */ } }, { once: true }); };
 
-// What the first visit ended with, for the first moment of the desk: connecting an AI, or a look around.
-const FIRST = 'rex-first';
-export const leaveWord = (word: 'connect' | 'look') => { try { sessionStorage.setItem(FIRST, word); } catch { /* the desk starts as it always did */ } };
-export const takeWord = () => { try { const word = sessionStorage.getItem(FIRST) || ''; sessionStorage.removeItem(FIRST); return word; } catch { return ''; } };
-
 // On the desk's page, before the desk is there.
 export function walkIn() {
   const page = document.documentElement; if (!page.classList.contains('walk-in')) return;

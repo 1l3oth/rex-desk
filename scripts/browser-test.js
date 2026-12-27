@@ -129,30 +129,16 @@ try {
   };
   const save = async () => { await page.keyboard.press('Tab'); await page.waitForTimeout(1500); };
 
-  const tour = page.getByRole('dialog', { name: 'Set up Rex Desk' });
-  await tour.getByRole('heading', { name: 'Welcome to Rex Desk' }).waitFor();
-  await page.screenshot({ path: path.join(screenshots, 'tour-welcome.png') });
-  assert.equal(await tour.locator('[data-tour-skip]').count(), 0, 'The first run cannot be skipped');
-  await tour.locator('[data-tour-name]').fill('Synthetic Tester');
-  await tour.getByRole('button', { name: 'Next', exact: true }).click();
-  await tour.getByRole('heading', { name: 'A little about you' }).waitFor();
-  await tour.locator('.tour-chip', { hasText: '25 to 34' }).click();
-  await tour.locator('.tour-chip', { hasText: 'YouTube' }).click(); await tour.locator('.tour-chip', { hasText: 'Somewhere else' }).click();
-  await tour.locator('[data-tour-other]').fill('A meetup');
-  await page.screenshot({ path: path.join(screenshots, 'tour-about.png') });
-  await tour.getByRole('button', { name: 'Next', exact: true }).click();
-  await tour.getByRole('heading', { name: 'Connect your AI' }).waitFor({ timeout: 30000 });
-  await tour.locator('.fr-actions [data-fr-pick="claude"]').waitFor({ timeout: 30000 });
-  const claudeCard = tour.locator('.fr-card[data-fr-pick="claude"]');
-  await claudeCard.locator('.fr-good', { hasText: 'Ready on this computer' }).waitFor({ timeout: 30000 });
-  await page.screenshot({ path: path.join(screenshots, 'tour-connect.png') });
-  await claudeCard.click();
-  await tour.getByText('Claude is connected').waitFor();
-  await tour.waitFor({ state: 'detached', timeout: 15000 });
-  assert.equal(app.store.config().name, 'Synthetic Tester');
-  assert.equal(app.store.config().provider, 'claude', 'The AI picked in the tour is the one new agents use');
-  assert.equal(app.store.config().tourDismissed, true, 'The tour does not come back once finished');
-  assert.deepEqual(((({ age, heard, other }) => ({ age, heard, other }))(app.store.get('survey', 'main') || {})), { age: '25 to 34', heard: ['youtube', 'other'], other: 'A meetup' }, 'the welcome answers are kept');
+  // A new desk is welcomed. Looking around first leads to the desk and its tour.
+  await page.locator('[data-feature="welcome"]').waitFor();
+  await page.screenshot({ path: path.join(screenshots, 'welcome.png') });
+  await page.getByRole('button', { name: 'Look around first' }).click();
+  const tour = page.locator('.wlc-tc');
+  await tour.getByText('This is me', { exact: true }).waitFor();
+  await page.screenshot({ path: path.join(screenshots, 'welcome-tour.png') });
+  await page.keyboard.press('Escape');
+  await tour.waitFor({ state: 'detached' });
+  assert.equal(app.store.config().tourDismissed, true, 'The welcome does not come back once finished');
 
   await openSection('projects');
   await settings.locator('[data-st-repo-path]').fill(repository);

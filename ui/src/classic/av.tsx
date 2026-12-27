@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Agent } from '../lib/types';
 
@@ -38,12 +39,13 @@ export function Av({ name, size = '', agent = null, members = null, image = '', 
 // The Rex Agent's orb with one small light per agent (up to five).
 const MOONS = [[40, 5.2], [46, 4], [34, 3.6], [46, 3.4], [40, 3]];
 export function RexCore({ size = 'sm', agents = 3 }: { size?: string; agents?: number }) {
-  const count = Math.max(1, Math.min(5, Number(agents) || 1));
+  // Each face has a colour of its own: one shared by all stands in the first face, and when that one is in a hidden list they all draw empty.
+  const count = Math.max(1, Math.min(5, Number(agents) || 1)), orb = useId();
   return (
     <span className={`av rex-core ${size}`} role="img" aria-label="Rex Agent">
       <svg viewBox="0 0 100 100" aria-hidden="true">
-        <defs><radialGradient id="rex-core-orb" cx="40%" cy="35%"><stop offset="0" className="rc-s0" /><stop offset=".38" className="rc-s1" /><stop offset="1" className="rc-s2" /></radialGradient></defs>
-        <circle className="rc-glow" cx="50" cy="50" r="30" /><circle className="rc-ring" cx="50" cy="50" r="40" /><circle className="rc-orb" cx="50" cy="50" r="25" />
+        <defs><radialGradient id={orb} cx="40%" cy="35%"><stop offset="0" className="rc-s0" /><stop offset=".38" className="rc-s1" /><stop offset="1" className="rc-s2" /></radialGradient></defs>
+        <circle className="rc-glow" cx="50" cy="50" r="30" /><circle className="rc-ring" cx="50" cy="50" r="40" /><circle className="rc-orb" cx="50" cy="50" r="25" style={{ fill: `url("#${orb}")` }} />
         {MOONS.slice(0, count).map(([radius, dot], index) => <g key={index} className={`rc-orbit rc-o${index}`}><circle className="rc-moon" cx="50" cy={50 - radius} r={dot} /></g>)}
       </svg>
     </span>

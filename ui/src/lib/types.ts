@@ -1,4 +1,5 @@
 import type { Interaction } from './chat';
+import type { Welcomed } from '../features/welcome/store';
 
 // The parts of /api/state the new UI reads so far. Pages add fields here as they are ported.
 export type Agent = {
@@ -45,6 +46,7 @@ export type Room = { id: string; name: string; members: { id?: string; state?: s
 export type RoomMessage = { roomId: string; text?: string; at?: string; from?: { type?: string; id?: string; name?: string } };
 
 export type Snapshot = {
+  welcome?: Welcomed | null; // what a new person said in the welcome of this computer
   lockFirst?: boolean; // a new desk that gets the lock of its cloud copy before anything is in it
   computer?: string;
   person?: string;

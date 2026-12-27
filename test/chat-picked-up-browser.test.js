@@ -14,6 +14,7 @@ test('a message the agent picked up and answered after a long run shows no "Not 
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-picked-up-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   let browser, release;
   try {
@@ -26,7 +27,6 @@ test('a message the agent picked up and answered after a long run shows no "Not 
       const page = await context.newPage();
       await page.addInitScript(() => { try { localStorage.setItem('rex-install-guide-seen', '1'); } catch {} });
       await page.goto(`${base}/#/chat/${runId}`, { timeout: 90000 });
-      await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
       const box = page.locator('.composer textarea').first();
       await box.waitFor({ timeout: 60000 });
       await box.fill('find the showtime first');

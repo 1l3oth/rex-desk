@@ -18,7 +18,7 @@ import { Rail } from '../classic/rail';
 import { usePaneKeys, usePanes } from '../classic/panes';
 import { LeadButtons } from '../classic/stage';
 import { useKeyboard } from '../lib/keyboard';
-import { TourGate } from '../classic/tour';
+import { WelcomeGate } from '../features/welcome/gate';
 import { StarCard } from '../components/star';
 import { OverlayHost } from '../components/overlay';
 import { Palette } from '../components/palette';
@@ -104,13 +104,13 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       {detachedHere ? <DetachedFrame chat={chat} /> : <><WinBar /><RailEdge /></>}
       {winBarKind() ? null : <NoteBar />}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
-        {detachedHere ? null : <aside data-feature="rail" className="rail" id="rail"><Rail /></aside>}
+        {detachedHere ? null : <aside data-feature="rail" data-spot="list" className="rail" id="rail"><Rail /></aside>}
         <main className="stage" id="stage">{away ? <DetachedNote chat={away} name={chatName(snap, away)} /> : children ?? <Outlet />}</main>
       </div>
       <ProfilePopHost />
       <Offline />
       {snap?.lockFirst ? <Suspense fallback={null}><LockFirst /></Suspense> : null}
-      <TourGate />
+      <WelcomeGate />
       {document.documentElement.classList.contains('embed') ? null : <StarCard />}
       <OverlayHost />
       <Palette />
