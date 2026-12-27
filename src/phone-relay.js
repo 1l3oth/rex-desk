@@ -78,22 +78,37 @@ export class PhoneRelay {
   }
   live() { for (const [ref, item] of this.waiting) if (item.until <= Date.now()) this.waiting.delete(ref); return this.waiting; }
   // The question and its number live in memory only. A phone that keeps asking keeps its question; a page load may push the oldest out.
-  pendingFor({ id, name, account, signin = '', place = '' }, { push = true } = {}) {
-    const key = keyOf(id), who = cleanId(account), ref = refOf(key, who), at = Date.now(), live = this.live();
+  pendingFor({ id, name, account, signin = '', place = '', known = false, since = '', ref = refOf(keyOf(id), cleanId(account)) }, { push = true } = {}) {
+    const key = keyOf(id), who = cleanId(account), at = Date.now(), live = this.live();
     let item = live.get(ref); if (item) { Object.assign(item, { until: at + PENDING_MS, signin, place }); return item; }
     if (live.size >= MAX_PENDING) { if (!push) return null; live.delete(live.keys().next().value); }
-    item = { key, ref, name: cleanName(name), account: who, signin, place, code: String(randomInt(0, 1000000)).padStart(6, '0'), createdAt: new Date(at).toISOString(), until: at + PENDING_MS };
+    item = { key, ref, name: cleanName(name), account: who, signin, place, code: String(randomInt(0, 1000000)).padStart(6, '0'), createdAt: new Date(at).toISOString(), until: at + PENDING_MS, known, since };
     live.set(ref, item); this.changed(); this.sweep();
     this.sayWaits(item, at);
     return item;
   }
   // The window in front shows the question itself. Not saved as a notice: the phones that are in would see it too.
-  sayWaits({ ref, name }, at) {
+  sayWaits({ ref, name, known }, at) {
     if (at - (this.saidAt.get(ref) || 0) < SAY_AGAIN_MS || this.desk.notifier?.focused?.()) return;
     this.saidAt.set(ref, at); if (this.saidAt.size > MAX_PHONES_SAID) this.saidAt.delete(this.saidAt.keys().next().value);
-    this.say({ title: 'Let this phone in?', body: `${name} wants to open your desk.`, target: { type: 'inbox', id: `phone:${ref}` }, save: false });
+    this.say({ title: 'Let this phone in?', body: known ? `${name} asks for your yes.` : `${name} wants to open your desk.`, target: { type: 'inbox', id: `phone:${ref}` }, save: false });
   }
-  pending() { return [...this.live().values()].map(({ ref, name, place, code, createdAt }) => ({ id: ref, name, place, code, createdAt })); }
+  pending() { return [...this.live().values()].map(({ ref, name, place, code, createdAt, known, since }) => ({ id: ref, name, place, code, createdAt, ...(known ? { known, since } : {}) })); }
+  // The phone of this request, when it is in without a yes.
+  cameBefore(request) {
+    const { id } = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
+    const phone = this.isRelayed(request) && id && account && account === this.account && this.list.find(keyOf(id), account);
+    return phone?.how === 'came' ? phone : null;
+  }
+  // Such a phone asks for its yes from its open page. Only that phone starts it, only the window on this computer answers it.
+  ownYes(request, action = '') {
+    const phone = this.cameBefore(request), computer = this.desk.peers?.self?.name || '';
+    if (!phone) return { state: this.isRelayed(request) && this.approved(this.device(request).id) ? 'yes' : 'none', computer };
+    if (action === 'stop' && this.waiting.delete(phone.ref)) this.changed();
+    if (action !== 'ask' && !this.live().has(phone.ref)) return { state: 'came', computer };
+    // Its name and ref as in Devices, not as it says now: the question and the list speak of the same phone.
+    return { state: 'asks', number: this.pendingFor({ ...this.device(request), ref: phone.ref, name: phone.name, account: phone.account, known: true, since: phone.at || '' }).code, computer };
+  }
   // What the waiting page of a phone asks (src/phone-door.js).
   door(request, action = '') {
     const entry = this.admit(request); if (entry.ok) return { state: 'in' };
@@ -112,6 +127,7 @@ export class PhoneRelay {
   }
   deny(ref) {
     const item = this.live().get(ref); if (!item) return { denied: true };
+    if (item.known) { this.forget(ref); return { denied: true }; }
     this.waiting.delete(ref); this.changed(); try { this.keep(item, 'out'); } finally { this.signOutSoon(); }
     return { denied: true };
   }
@@ -125,6 +141,7 @@ export class PhoneRelay {
   // Also ends the 14 days: from then on every new phone asks.
   forget(ref) {
     const gone = this.list.phones().find(item => item.ref === ref && item.how !== 'out'); if (!gone) return { removed: true };
+    this.waiting.delete(ref);
     try { this.keep(gone, 'out', { until: 0 }); } finally {
       for (const [streamId, stream] of this.streams) if (stream.key === gone.key) { this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
       this.changed(); this.signOutSoon();

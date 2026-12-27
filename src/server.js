@@ -863,6 +863,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
             if (entry.held) return json(response, 503, { error: 'Rex Desk is still opening. Nothing was changed. Try again in a moment.' });
             return json(response, 403, { error: 'Say yes to this phone on your computer first.', approve: true });
           }
+          if (url.pathname === '/api/phone-yes' && request.method === 'GET') return json(response, 200, desk.phoneRelay.ownYes(request));
+          if (url.pathname === '/api/phone-yes' && request.method === 'POST' && request.headers['x-rex-desk'] === '1') {
+            const { action } = await body(request, 1024); if (!['ask', 'stop'].includes(action)) throw new Error('Unknown action.');
+            return json(response, 200, desk.phoneRelay.ownYes(request, action));
+          }
         }
         if (relayed) peerSignedIn = true;
         else {
@@ -1326,7 +1331,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         // Who is asking, as this request came in, never as the message says: the window here, or a phone with a yes from this computer.
         const phone = desk.phoneRelay.isRelayed(request) ? desk.phoneRelay.device(request).id : '';
         const by = !response.rexRemote ? { window: true } : phone && desk.phoneRelay.approved(phone) ? { phone } : null;
-        if (url.pathname === '/api/outside' && request.method === 'GET') return json(response, 200, outsideView(desk.outside, by));
+        if (url.pathname === '/api/outside' && request.method === 'GET') return json(response, 200, { ...outsideView(desk.outside, by), ...(!by && desk.phoneRelay.cameBefore(request) ? { mayAsk: true } : {}) });
         if (request.method === 'POST') return json(response, 200, await outsideAct(desk.outside, url.pathname.slice('/api/outside/'.length), await body(request), by));
       }
       if (url.pathname === '/api/net' && request.method === 'GET') return json(response, 200, desk.net.overview());
