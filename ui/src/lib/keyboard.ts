@@ -33,20 +33,24 @@ const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('r
 if (channel && detachedHere) channel.onmessage = event => { if (!event.data?.focus || event.data.focus !== state.nowKey) return; (document.activeElement as HTMLElement | null)?.blur?.(); focusComposer(); };
 
 // The message box shows a moment after the chat opens, and it is shut for a moment while the chat loads (which drops the focus):
-// for a short while keep the cursor there, unless the person has put the focus somewhere else meanwhile.
-// Each new open starts a fresh try; a key or a click by the person ends the one before, so it never takes the focus from them.
+// it waits for the box however long the chat takes, then keeps the cursor there for a short while, unless the focus has gone somewhere else.
+// Each new open starts a fresh try; a key or a click by the person, or leaving for a page, ends the one before, so it never takes the focus from them.
 let turn = 0;
 const stopFocusing = () => { turn++; };
-function focusComposer(until = performance.now() + 3000, placed = false, mine = ++turn) {
+const HOLD_MS = 3000;
+function focusComposer(began = performance.now(), placed = 0, mine = ++turn) {
   if (mine !== turn) return;
   const now = document.activeElement, box = composer();
   // The Ctrl+K box is closing after it opened this chat: wait for it to go.
   const waiting = Boolean(now?.isConnected && now.closest('.cp-back'));
   // The chat row just clicked may hand over; after the cursor is placed, only an emptied focus or a swapped box is taken back.
   const free = !waiting && (!now || now === document.body || !now.isConnected || Boolean(now.closest(placed ? '#composer' : '#rail, #composer')));
-  if (box && now === box) placed = true;
-  else if (box && !box.disabled && free) { box.focus({ preventScroll: true }); placed = true; }
-  if (performance.now() < until && (free || waiting)) requestAnimationFrame(() => focusComposer(until, placed, mine));
+  const at = performance.now(), next = () => focusComposer(began, placed, mine);
+  if (box && now === box) placed ||= at;
+  else if (box && !box.disabled && free) { box.focus({ preventScroll: true }); placed ||= at; }
+  if (!(free || waiting) || (placed && at - placed > HOLD_MS)) return;
+  // A slow chat is looked for four times a second, not at every frame.
+  if (!placed && at - began > HOLD_MS) setTimeout(next, 250); else requestAnimationFrame(next);
 }
 
 function pickChat(index: number) {
@@ -159,7 +163,7 @@ export function useKeyboard(path: string, chat = '') {
   }, []);
   // Every chat that opens, by a click, a shortcut or Ctrl+K, gets the cursor in its message box (not on a phone, where it would pop the keyboard).
   useEffect(() => {
-    if (!CHAT_PATH.test(path)) return;
+    if (!CHAT_PATH.test(path)) { stopFocusing(); return; }
     if (path !== state.now) { if (state.now) state.before = state.now; state.now = path; }
     if (!phone()) focusComposer();
   }, [path]);

@@ -172,6 +172,62 @@ test('the keyboard alone switches chats, types into the message box, walks lists
   }
 });
 
+// A desk with two agents; the message box of a chat stays shut until window.openBox() is called, like a chat that loads slowly.
+async function withSlowBox(run) {
+  const { dir, remove } = testFolder('keys');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
+  const browser = await chromium.launch();
+  try {
+    await fetch(`${app.address}/api/config`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ ...app.store.config(), tourDismissed: true, name: 'Rex' }) });
+    const at = new Date().toISOString();
+    for (const name of ['Ann', 'Bo']) {
+      app.store.put('run', `run-${name}`, { id: `run-${name}`, role: 'specialist', computer: thisComputer(), title: name, provider: 'claude', state: 'completed', createdAt: at, taskIds: [] });
+      app.store.put('specialist', name, { id: name, name, projectSlug: 'demo', purpose: `${name} for the demo app.`, runId: `run-${name}` });
+    }
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const page = await context.newPage(), asked = [];
+    page.on('request', request => asked.push({ at: Date.now(), url: request.url() }));
+    await page.addInitScript(() => {
+      let shut = false;
+      const hold = () => { if (!shut) return; for (const box of document.querySelectorAll('#composer textarea')) box.disabled = true; requestAnimationFrame(hold); };
+      window.shutBox = () => { shut = true; hold(); };
+      window.openBox = () => { shut = false; for (const box of document.querySelectorAll('#composer textarea')) box.disabled = false; };
+    });
+    await page.goto(`${app.address}/#/chat/run-Ann`);
+    await run(page, asked);
+  } finally { await browser.close(); await app.close?.(); remove(); }
+}
+const boxFocused = page => page.evaluate(() => document.activeElement?.matches('#composer textarea') || false);
+
+test('a chat that takes longer than three seconds still gets the cursor, unless the person pressed somewhere else meanwhile', () => withSlowBox(async page => {
+  const open = async name => { await page.evaluate(() => window.shutBox()); await page.locator('#rail .item', { hasText: name }).first().click(); await page.waitForFunction(id => location.hash.includes(id), `run-${name}`); };
+  await page.locator('#composer textarea').waitFor({ timeout: 30_000 });
+  await open('Bo');
+  await page.waitForTimeout(4500);
+  assert.equal(await boxFocused(page), false, 'the box is still shut');
+  await page.evaluate(() => window.openBox());
+  for (let i = 0; i < 30 && !(await boxFocused(page)); i++) await page.waitForTimeout(100);
+  assert.ok(await boxFocused(page), 'the cursor goes in once the box is there');
+
+  await open('Ann');
+  await page.waitForTimeout(3500);
+  const feed = await page.locator('#feed').boundingBox();
+  await page.mouse.click(feed.x + feed.width / 2, feed.y + feed.height - 40);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.openBox());
+  await page.waitForTimeout(1500);
+  assert.equal(await boxFocused(page), false, 'a press elsewhere ended the wait');
+}));
+
+test('the other pages load in the background one by one, and wait while the person types', () => withSlowBox(async (page, asked) => {
+  const others = () => asked.filter(item => /\/(settings|pages)-[^/]+\.js$/.test(item.url));
+  await page.locator('#composer textarea').waitFor({ timeout: 30_000 });
+  for (let i = 0; i < 16; i++) { await page.keyboard.press('Shift'); await page.waitForTimeout(400); }
+  assert.deepEqual(others(), [], 'nothing loads while keys are pressed');
+  for (let i = 0; i < 200 && others().length < 2; i++) await page.waitForTimeout(100);
+  assert.equal(others().length, 2, 'they load once it is quiet');
+}));
+
 // A desk with Ann's chat open in its own window; page is the main window, popup the chat's.
 async function withOwnWindow(run) {
   const { dir, remove } = testFolder('keys');

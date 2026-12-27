@@ -12,6 +12,7 @@ import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
 import { wireXmas } from './classic/xmas';
 import { wireRest } from './lib/rest';
+import { loadQuietly } from './lib/warm';
 import { wireGlass } from './lib/glass';
 import { wireLive } from './classic/live';
 import { wireFullHeight } from './lib/full-height';
@@ -41,7 +42,9 @@ const router = createRouter({
   context: { queryClient },
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
-  defaultPendingMs: 150,
+  // The page before stays until the next one is ready; only a slow one shows the placeholder, and that never holds a ready page back.
+  defaultPendingMs: 400,
+  defaultPendingMinMs: 0,
   defaultPendingComponent: () => <PageSkeleton />,
   scrollRestoration: true,
 });
@@ -54,8 +57,8 @@ if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) { l
 router.subscribe('onResolved', ({ toLocation }) => rememberChat(toLocation.pathname));
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.
-const warm = () => { void loadSettings(); void loadAgent(); void loadMarket(); void import('./components/tasks/pages'); void import('./features/new-agent/open').then(module => module.warm()); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
-if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) addEventListener('load', () => setTimeout(() => (window.requestIdleCallback || ((run: () => void) => setTimeout(run, 0)))(warm), 3000), { once: true });
+const warm = () => { void loadQuietly([loadSettings, loadAgent, loadMarket, () => import('./components/tasks/pages'), () => import('./features/new-agent/open').then(module => module.warm()), () => router.preloadRoute({ to: '/$section', params: { section: 'tasks' } })], 3000); };
+if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) addEventListener('load', warm, { once: true });
 
 const alone = location.pathname === '/files';
 if (!alone) wireNameComputer((type, id) => nav.open?.(type, id));
