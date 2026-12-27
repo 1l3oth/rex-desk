@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { FIELDS } from '../src/ai-usage/count.js';
 import { PriceBook, dollars, plainName } from '../src/ai-usage/prices.js';
-import { report } from '../src/ai-usage/report.js';
+import { reports } from '../src/ai-usage/report.js';
 
 const NOW = Date.parse('2026-12-10T08:00:00Z');
 const temp = () => path.join(mkdtempSync(path.join(os.tmpdir(), 'prices-')), 'prices.json');
@@ -59,7 +59,7 @@ test('the report: every number once in total and once per AI, in each list, for 
     { day: '2026-12-10', agent: 'one', rows: [line({ out: 1e6 })] }, { day: '2026-12-10', agent: 'two', rows: [line({ model: 'unheard-of', chat: 'c2', task: '', in: 7 })] },
     { day: '2026-11-01', agent: 'one', rows: [line({ in: 9e6 })] },
   ];
-  const all = report(records, { book, from: '2026-12-09' });
+  const { all, one } = await reports(records, { book, from: { all: '2026-12-09', one: '2026-12-10' } }); assert.equal(one.total.tokens, 1e6 + 7); assert.equal(one.active, 1);
   near(all.total.dollars, 13); near(all.total.paid, 1); assert.equal(all.total.unpriced, 7); assert.equal(all.total.tokens, 3e6 + 7); assert.equal(all.active, 2);
   near(all.total.by.claude.dollars, 12); near(all.total.by.openrouter.dollars, 1);
   for (const name of ['days', 'agents', 'tasks', 'projects', 'models', 'accounts', 'chats']) {
@@ -67,5 +67,5 @@ test('the report: every number once in total and once per AI, in each list, for 
     for (const item of all[name]) near(Object.values(item.by).reduce((sum, part) => sum + part.dollars, 0), item.dollars);
   }
   assert.deepEqual(all.agents.map(item => item.id), ['one', 'two']); assert.deepEqual(all.chats.map(item => item.id), ['c1', '|one', 'c2']);
-  const short = report(records, { book, top: 1 }); assert.equal(short.agents.length, 1); assert.equal(short.counts.agents, 2); assert.equal(short.total.tokens, 12e6 + 7);
+  const { short } = await reports(records, { book, from: { short: '' }, top: 1 }); assert.equal(short.agents.length, 1); assert.equal(short.counts.agents, 2); assert.equal(short.total.tokens, 12e6 + 7);
 });

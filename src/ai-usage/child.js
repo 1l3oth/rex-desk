@@ -1,4 +1,4 @@
-import { Counter } from './count.js';
+import { Counter, damaged } from './count.js';
 import { logFiles } from './files.js';
 import { PriceBook } from './prices.js';
 
@@ -11,9 +11,12 @@ let answered = () => {};
 const hand = message => new Promise(done => { answered = done; process.send(message); });
 
 process.on('disconnect', () => process.exit(0));
-process.on('message', async message => {
+process.on('message', message => {
   if (message.taken) { answered(message.taken); return; }
-  const { file, roots, notes, prices, who } = message, counter = new Counter(file, { book: new PriceBook(prices), who, notes, rest });
+  void count(message).catch(error => { process.exitCode = 1; if (damaged(error)) process.send({ damaged: true }, () => process.exit(1)); else process.exit(1); });
+});
+async function count({ file, roots, notes, prices, who }) {
+  const counter = new Counter(file, { book: new PriceBook(prices), who, notes, rest });
   const began = Date.now(), files = await logFiles(roots), size = files.reduce((sum, item) => sum + item.size, 0); let at = Date.now();
   const handOn = async last => {
     if (!last && Date.now() - at < HAND_ON_MS) return;
@@ -26,4 +29,4 @@ process.on('message', async message => {
   const { problems } = await counter.pass(files, () => handOn(false), began);
   await handOn(true); counter.close();
   process.send({ done: { files: files.length, bytes: size, problems } }, () => process.exit(0));
-});
+}

@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS turn(session TEXT, at TEXT, value TEXT, PRIMARY KEY(s
 CREATE TABLE IF NOT EXISTS owner(session TEXT, at TEXT, account TEXT, PRIMARY KEY(session, at)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS used(day TEXT, agent TEXT, ${WHAT.map(key => `"${key}"`).join(',')}, ${[...NUMBERS, 'answers'].map(key => `"${key}" INTEGER`).join(',')}, PRIMARY KEY(day, agent, ${names(WHAT)})) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS changed(day TEXT, agent TEXT, mark INTEGER, PRIMARY KEY(day, agent)) WITHOUT ROWID;`;
+// SQLite says so when the file is malformed (11) or no database at all (26).
+export const damaged = error => [11, 26].includes(error?.errcode & 255);
 const two = number => String(number).padStart(2, '0');
 export const dayOf = at => { const date = new Date(at); return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`; };
 
@@ -97,12 +99,12 @@ export class Counter {
       });
     }
   }
-  saved(work) { this.db.exec('BEGIN IMMEDIATE'); try { work(); this.db.exec('COMMIT'); } catch (error) { this.db.exec('ROLLBACK'); throw error; } }
+  saved(work) { this.db.exec('BEGIN IMMEDIATE'); try { work(); this.db.exec('COMMIT'); } catch (error) { try { this.db.exec('ROLLBACK'); } catch { /* the first error is the one that counts */ } throw error; } }
   // Reads what is new in all logs, the newest first. after() is called now and then, to hand on the days that changed.
   async pass(files, after = async () => {}, began = Date.now()) {
     const own = this.notes && await stat(this.notes).catch(() => null); let problems = 0, missed = false;
     for (const file of [...own ? [{ path: this.notes, size: own.size, log: 'own' }] : [], ...files]) {
-      try { await this.log(file, LOGS[file.log]); } catch { problems += 1; missed ||= began - file.at < 86400000; }
+      try { await this.log(file, LOGS[file.log]); } catch (error) { if (damaged(error)) throw error; problems += 1; missed ||= began - file.at < 86400000; }
       await after();
     }
     if (!missed) this.settle(files, began);

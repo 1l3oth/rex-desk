@@ -10,6 +10,8 @@ import { webkitTurn } from './webkit-turn.js';
 // A full check runs one sign-in check per account and can take longer than the 30 s after which the phone relay answers 504.
 // Here the relay cuts off at 3 s and each sign-in check takes 6 s: the page must show at once and fill in behind.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
+// A desk asks Anthropic for the limits of the main account with the sign-in in this computer's home folder: a test must not.
+const askNobody = app => { app.desk.refreshClaudeUsage = async () => {}; };
 const RELAY_MS = 3000, CHECK_MS = 6000;
 
 function cuttingRelay(target) {
@@ -38,7 +40,7 @@ test('an iPhone over a relay that cuts off at 30 s opens Your AIs at once, and t
   const profileEnv = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(key => [key, process.env[key]]); for (const [key] of profileEnv) delete process.env[key];
   const home = path.join(dir, 'home'); mkdirSync(path.join(home, '.claude'), { recursive: true }); writeFileSync(path.join(home, '.claude', '.credentials.json'), '{}');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
-  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true }); askNobody(app);
   const agents = app.desk.agents;
   agents.roots = { home }; agents.found = () => true; agents.checkKey = async () => ({ ok: false, error: '' });
   let checks = 0;
@@ -75,6 +77,7 @@ test('an iPhone over a relay that cuts off at 30 s opens Your AIs at once, and t
     await back.click();
     await page.locator('[data-ai="codex"] .ais-face-of').click({ trial: true, timeout: 5000 });
     assert.doesNotMatch(await page.locator('[data-feature="your-ais"]').innerText(), /@/, 'back in the big view the address is gone again');
+    assert.deepEqual(app.store.list('usage'), [], 'no real account was asked for its limits');
     await context.close();
   } finally {
     await browser?.close(); release?.(); relay.server.closeAllConnections?.(); relay.server.close(); await app.close?.();
@@ -88,7 +91,7 @@ test('when every account read fails, Your AIs says so in plain words and offers 
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-acct-fail-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
-  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true }); askNobody(app); app.desk.agents.found = () => false;
   let release, browser;
   try {
     release = await webkitTurn(); browser = await webkit.launch();
@@ -117,7 +120,7 @@ test('five accounts of one AI fit on a phone, one model at its limit empties no 
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-acct-five-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
-  app.store.saveConfig({ ...app.store.config(), tourDismissed: true }); app.desk.agents.found = () => false;
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true }); askNobody(app); app.desk.agents.found = () => false;
   const soon = Date.now() + 3 * 3600000, row = (profile, account, more = {}) => ({ profile, label: profile || 'main', installed: true, loggedIn: true, account, plan: 'max', method: '', error: '', removable: Boolean(profile), sameAs: null, ...more });
   const none = { selected: '', profiles: [] }, accounts = { claude: { selected: '', profiles: [row('', 'one@example.com'), row('/two', 'two@example.com'), row('/three', 'three@example.com'), row('/four', 'four@example.com'), row('/five', '', { loggedIn: false, plan: '' })] }, codex: none, gemini: none, openrouter: none };
   const used = (profile, windows) => app.store.put('usage', `claude:${profile || 'default'}`, { id: `claude:${profile || 'default'}`, provider: 'claude', profile, at: '2026-01-01T00:00:00.000Z', windows });
