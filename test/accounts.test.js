@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { Desk } from '../src/coordinator.js';
 import { Store } from '../src/store.js';
 import { temporary } from './helpers.js';
 import { accountApp, browser, fakeTurso } from './fake-cloud.js';
@@ -35,6 +36,37 @@ test('accounts gate the dashboard, the first account is superadmin, and each acc
     assert.equal((await admin('/api/auth/login', { method: 'POST', data: { email: 'owner@example.com', passphrase } })).body.current.role, 'superadmin');
     assert.equal((await admin('/api/auth/logout', { method: 'POST' })).status, 200);
     assert.equal((await admin('/api/state')).status, 401);
+  } finally { await app.close(); }
+});
+
+test('a sign-in tried again while the desk still opens waits for it: one desk works on the database, never two', async t => {
+  const app = await accountApp(temporary('accounts-twice')), window = browser(app), again = browser(app), other = browser(app);
+  const login = (who, email) => who('/api/auth/login', { method: 'POST', data: { email, passphrase } });
+  try {
+    for (const email of ['owner@example.com', 'qa@example.com']) await window('/api/auth/create', { method: 'POST', data: { email, passphrase } });
+    await window('/api/auth/logout', { method: 'POST' });
+    const opened = t.mock.method(Desk.prototype, 'reattachHosts'), closed = t.mock.method(Desk.prototype, 'shutdown');
+    const same = await Promise.all([login(window, 'owner@example.com'), login(again, 'owner@example.com')]);
+    assert.deepEqual(same.map(one => [one.status, one.body.current?.email]), [[200, 'owner@example.com'], [200, 'owner@example.com']]);
+    assert.equal(opened.mock.callCount(), 1);
+    assert.equal((await again('/api/state')).status, 200);
+
+    const both = await Promise.all([login(other, 'qa@example.com'), login(again, 'owner@example.com')]);
+    assert.ok(both.some(one => one.status === 200));
+    assert.equal(opened.mock.callCount() - closed.mock.callCount(), 1, 'the desk of the first is closed before the next one opens');
+  } finally { await app.close(); }
+});
+
+test('a sign-in while the desk is still being closed waits until it is closed', async t => {
+  const app = await accountApp(temporary('accounts-closing')), window = browser(app), again = browser(app), data = { email: 'owner@example.com', passphrase };
+  try {
+    await window('/api/auth/create', { method: 'POST', data });
+    const steps = [], { shutdown, reattachHosts } = Desk.prototype;
+    const began = new Promise(resolve => t.mock.method(Desk.prototype, 'shutdown', async function () { resolve(); await new Promise(done => setTimeout(done, 1500)); await shutdown.call(this); steps.push('closed'); }));
+    t.mock.method(Desk.prototype, 'reattachHosts', function () { steps.push('opened'); return reattachHosts.call(this); });
+    const out = window('/api/auth/logout', { method: 'POST' }); await began;
+    assert.equal((await again('/api/auth/login', { method: 'POST', data })).status, 200); await out;
+    assert.deepEqual(steps, ['closed', 'opened']);
   } finally { await app.close(); }
 });
 

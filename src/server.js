@@ -341,7 +341,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // Watched from the start, not only once a session is open: after an update the server stopped answering for 75 s while it
   // opened the session, and nothing was logged because the watch began after that.
   if (catchUp) watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
-  async function openSession(entry, vaultKey, { staySignedIn = false, remembered = false } = {}) {
+  // One desk opens at a time. On a slow disk that takes minutes, and a second sign-in meanwhile (the person tried again) opened the same
+  // desk once more: two of them then worked on one database, and every line of a chat came twice.
+  let lastTurn = Promise.resolve();
+  const openingTurn = async () => { const before = lastTurn; let end; lastTurn = new Promise(resolve => { end = resolve; }); await before; return end; };
+  async function openSession(entry, vaultKey, { staySignedIn = false, remembered = false, isOpen = () => {} } = {}) {
     // Each step is timed and written to the log, so a slow start says where its time went (L701).
     const timing = [], began = Date.now(); let lap = began;
     const mark = name => { const at = Date.now(); timing.push(`${name} ${((at - lap) / 1000).toFixed(1)} s`); lap = at; };
@@ -402,6 +406,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
     if (store.cloud) joins.attach(store.cloud);
     const opened = session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null, openedAt: began, startMs: Math.round(took * 1000) };
+    isOpen();
     if (accounts) {
       accounts.touch(entry.id); accounts.know(entry.id, { name: store.cloud.account?.saved?.user?.name });
       if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { opened.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
@@ -469,8 +474,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     }
     if (!process.env.NODE_TEST_CONTEXT) void desk.localAi.status().catch(() => {});
   }
-  async function closeSession({ forget = false } = {}) {
-    if (!session) return;
+  // A desk that is being signed out still works on its database until it is closed. The next one waits for that.
+  let closing = Promise.resolve();
+  function closeSession(options) { if (!session) return closing; const done = closeNow(options); closing = done.catch(() => {}); return done; }
+  async function closeNow({ forget = false } = {}) {
     const { desk, store, id } = session; session = null; joins.detach(); void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
@@ -600,10 +607,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const input = await body(request);
     const describe = () => ({ id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud });
     const activate = async ({ entry, vaultKey }) => {
-      if (session?.id !== entry.id) { await closeSession(); return openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
-      const here = session; here.cookie = randomBytes(32).toString('base64url');
-      if (input.staySignedIn && !here.staySignedIn) here.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
-      return here;
+      const isOpen = await openingTurn();
+      try {
+        if (session?.id !== entry.id) { await closeSession(); return await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn), isOpen }); }
+        const here = session; here.cookie = randomBytes(32).toString('base64url');
+        if (input.staySignedIn && !here.staySignedIn) here.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
+        return here;
+      } finally { isOpen(); }
     };
     // Opening can take minutes on a slow line. A desk that another window opened meanwhile is left alone, and this window is not let into it.
     const replaced = here => session?.id !== here.id && (json(response, 409, { error: 'Another desk was opened in the meantime. Sign in again.', code: 'signed_out' }), true);
