@@ -2,7 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { openrouterList } from '../openrouter.js';
 
 const DAY_MS = 86400000, MILLION = 1e6;
-// The logs write claude-opus-5-6, the public list anthropic/claude-opus-5.6. A date at the end and what stands behind a colon or in brackets is not part of the name.
+// The logs write a version with dashes, the public list with a dot and the maker in front. A date at the end and what stands behind a colon or in brackets is not part of the name.
 export const plainName = model => String(model || '').toLowerCase().replace(/^~/, '').replace(/^[^/]*\//, '').replace(/[:[].*$/, '').replace(/[._]/g, '-').replace(/-20\d{6}$/, '');
 
 const amount = value => (value === undefined || value === null || value === '' || !(Number(value) >= 0) ? null : Number(value) * MILLION);
