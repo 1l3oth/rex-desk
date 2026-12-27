@@ -149,8 +149,8 @@ test('the welcome sends the code, cancels on the server, and looks at the accoun
   const screen = uiSource('chat-firstrun.js'), server = read('src/server.js'), km = JSON.parse(read('public/i18n/km.json'));
   assert.match(screen, /api<Job>\('\/agents\/login\/code', \{ method: 'POST', data: \{ provider: now\.current\.ai, code \} \}\)/);
   assert.match(screen, /api\('\/agents\/login\/cancel', \{ method: 'POST', data: \{ provider: id \} \}\)/);
-  assert.match(screen, /if \(ai !== id\) cancel\(\);\n    const mine = \+\+turn\.current;/, 'another AI stops the sign-in of the one before');
-  assert.match(screen, /put\(id, \{ state: 'checking' \}\);\n    await load\(\); if \(!still\(mine\)\) return;/, 'a pick looks again, and Back or another pick during the look wins');
+  assert.match(screen, /if \(ai !== id\) cancel\(\);\r?\n    const mine = \+\+turn\.current;/, 'another AI stops the sign-in of the one before');
+  assert.match(screen, /put\(id, \{ state: 'checking' \}\);\r?\n    await load\(\); if \(!still\(mine\)\) return;/, 'a pick looks again, and Back or another pick during the look wins');
   assert.match(screen, /catch \(error\) \{ if \(still\(mine\)\) merge\(\{ codeSent: false, sendError: \(error as Error\)\.message \}\); \}/, 'a failed Send keeps the running sign-in and shows the field with why');
   assert.match(screen, /if \(ai && SIGN_INS\.includes\(ai\) && job && !\['checking', 'saving', 'ok', 'failed'\]\.includes\(job\.state\)\) stopSignIn\(ai\);/, 'Back always stops a sign-in that runs on the server');
   assert.match(screen, /sendError: job\.codeSent \|\| job\.state !== 'signing-in' \? '' : now\.current\.job\?\.sendError/, 'the next look draws the server answer after a Send');
