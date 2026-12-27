@@ -103,7 +103,8 @@ test('another account on this computer never sees the kept messages, and signing
   await until(async () => { const text = await kept(page); return text.includes('Done for the first account') && text.includes('09:00 for the first account'); }, 'kept for the first account');
   await page.close();
 
-  await signUp('second@example.com');
+  // Somebody new would first see the welcome, which hides the desk.
+  await signUp('second@example.com'); app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   proxy.state.held = true;
   page = await context.newPage();
   // Every word this window ever draws, not only the last ones.
