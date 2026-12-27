@@ -1,6 +1,6 @@
 import { AI_PROVIDERS, aiProvider, providerTitle, profileKey } from './codex.js';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { resolveCommand, stopTree } from './processes.js';
@@ -121,26 +121,48 @@ export function discoverProfiles(provider, { configured = '', env = process.env,
   return [...found.values()];
 }
 
-// On a move to another account the conversation is copied first (never a sign-in), or it fails with "No conversation found".
-export function carrySession(sessionId, cwd, profile, { roots = { home, appData }, profiles } = {}) {
+const written = file => { try { return statSync(file, { bigint: true }); } catch { return null; } };
+// A copy keeps the time of its first file, some drives only to two seconds.
+const sameFile = (left, right) => (left.ino && left.ino === right.ino && left.dev === right.dev) || (left.size === right.size && Math.abs(Number(left.mtimeMs - right.mtimeMs)) < 2100);
+// The newer file takes the older one's place; the older one stays beside it, for it may hold steps the newer one lacks.
+// One file under two names: a talk of a gigabyte needs no wait and no space, and both accounts go on in the same one. A copy only where that is not possible, like on another drive.
+function bring(from, to, link) {
+  const source = written(from), there = written(to), fresh = `${to}.new`, aside = to.replace(/(\.[^.\\/]+)?$/, '.older$1');
+  if (!source || (there && (sameFile(source, there) || there.mtimeNs > source.mtimeNs))) return false;
+  mkdirSync(path.dirname(to), { recursive: true });
+  try {
+    rmSync(fresh, { force: true });
+    try { link(from, fresh); } catch { copyFileSync(from, fresh); utimesSync(fresh, new Date(Number(source.atimeMs)), new Date(Number(source.mtimeMs))); }
+    if (there) renameSync(to, aside);
+    renameSync(fresh, to);
+  } catch (error) {
+    rmSync(fresh, { force: true });
+    if (there && !written(to)) renameSync(aside, to);
+    throw error;
+  }
+  return true;
+}
+function bringAll(from, to, link) {
+  let files = []; try { files = readdirSync(from, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()); } catch { return; }
+  for (const { parentPath, name } of files) try { bring(path.join(parentPath, name), path.join(to, path.relative(from, parentPath), name), link); } catch { /* the talk itself is there */ }
+}
+
+// On a move to another account the conversation comes along (never a sign-in), or it fails with "No conversation found".
+// An account that had this conversation before still holds it as it was then: the one written last counts, or the agent forgets everything since.
+export function carrySession(sessionId, cwd, profile, { roots = { home, appData }, profiles, link = linkSync } = {}) {
   if (!sessionId || !cwd) return false;
   const projects = value => path.join(value || path.join(roots.home, '.claude'), 'projects');
-  const folder = path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-');
-  const target = path.join(projects(profile), folder, `${sessionId}.jsonl`);
-  if (existsSync(target)) return false;
+  const folder = path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-'), talk = value => path.join(projects(value), folder, sessionId), target = talk(profile);
   const all = profiles || discoverProfiles('claude', { roots });
+  const newest = talks => talks.map(item => ({ item, at: written(`${item}.jsonl`)?.mtimeNs })).filter(({ at }) => at !== undefined).sort((left, right) => Number(right.at - left.at))[0]?.item;
   // A moved data folder changes the chat's working folder, so the conversation sits under the old folder's name.
-  const elsewhere = item => { try { return readdirSync(projects(item.profile), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== folder).map(entry => path.join(projects(item.profile), entry.name, `${sessionId}.jsonl`)); } catch { return []; } };
-  const sources = [...all.map(item => path.join(projects(item.profile), folder, `${sessionId}.jsonl`)), ...all.flatMap(elsewhere)];
-  for (const source of sources) {
-    if (!existsSync(source) || canonical(source) === canonical(target)) continue;
-    mkdirSync(path.dirname(target), { recursive: true });
-    cpSync(source, target);
-    const extras = source.slice(0, -'.jsonl'.length);
-    if (directory(extras)) cpSync(extras, target.slice(0, -'.jsonl'.length), { recursive: true });
-    return true;
-  }
-  return false;
+  const elsewhere = item => { try { return readdirSync(projects(item.profile), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== folder).map(entry => path.join(projects(item.profile), entry.name, sessionId)); } catch { return []; } };
+  const source = newest(all.map(item => talk(item.profile))) || (written(`${target}.jsonl`) ? '' : newest(all.flatMap(elsewhere)));
+  const came = Boolean(source) && bring(`${source}.jsonl`, `${target}.jsonl`, link);
+  // The helpers of a chat write files of their own beside it. A new one moves the time of their folder.
+  const helpers = value => written(path.join(value, 'subagents'))?.mtimeNs ?? 0n, mine = helpers(target);
+  for (const from of new Set([...came ? [source] : [], ...all.map(item => talk(item.profile)).filter(value => helpers(value) > mine)])) bringAll(from, target, link);
+  return came;
 }
 
 export function conversationHere(sessionId, { roots = { home, appData }, profiles } = {}) {

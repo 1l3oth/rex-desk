@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { canonical, AgentProfiles, inheritedProfile } from '../src/agents.js';
+import { canonical, AgentProfiles, carrySession, inheritedProfile } from '../src/agents.js';
 import { temporary } from './helpers.js';
 
 test('a turn cut off by a usage limit moves to another signed-in Claude account and continues', async () => {
@@ -53,6 +53,69 @@ test('an agent moved to another Claude account takes its conversation along', as
   assert.equal(carrySession('abc', cwd, second, { profiles }), false, 'already there, nothing to copy');
   assert.equal(carrySession('missing', cwd, second, { profiles }), false);
   assert.ok(!existsSync(pathModule.join(second, 'projects', folder, 'missing.jsonl')));
+});
+
+// Two Claude accounts on one computer, each with its own folder of talks.
+function claudeAccounts() {
+  const root = temporary('carry'), cwd = path.join(root, 'work'), folder = path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-');
+  const first = path.join(root, 'first'), second = path.join(root, 'second'), file = (account, name = 'abc.jsonl') => path.join(account, 'projects', folder, name);
+  const write = (account, text, minutesAgo, name) => { const target = file(account, name), at = new Date(Date.now() - minutesAgo * 60000); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, text); utimesSync(target, at, at); };
+  return { first, second, file, write, read: (account, name) => readFileSync(file(account, name), 'utf8'), names: account => readdirSync(path.dirname(file(account))).sort(),
+    carry: (account, options) => carrySession('abc', cwd, account, { profiles: [{ profile: first }, { profile: second }], ...options }) };
+}
+
+test('an agent that comes back to an account it used before remembers what was said in between', () => {
+  const { first, second, file, write, read, names, carry } = claudeAccounts();
+  write(first, 'one\ntwo\nonly here\n', 600); write(second, 'one\ntwo\nthree\nfour\n', 1);
+  assert.equal(carry(first), true);
+  assert.equal(read(first), 'one\ntwo\nthree\nfour\n', 'the talk written last counts');
+  assert.equal(read(first, 'abc.older.jsonl'), 'one\ntwo\nonly here\n', 'nothing is thrown away');
+  assert.equal(read(second), 'one\ntwo\nthree\nfour\n');
+  appendFileSync(file(first), 'five\n');
+  assert.equal(carry(second), false, 'both accounts hold the same file, nothing to bring');
+  assert.equal(read(second), 'one\ntwo\nthree\nfour\nfive\n');
+  assert.deepEqual([names(first), names(second)], [['abc.jsonl', 'abc.older.jsonl'], ['abc.jsonl']]);
+});
+
+test('an account whose own talk is the newest keeps it', () => {
+  const { first, second, write, read, names, carry } = claudeAccounts();
+  write(first, 'one\n', 600); write(second, 'one\ntwo\n', 1);
+  assert.equal(carry(second), false);
+  assert.equal(read(second), 'one\ntwo\n');
+  assert.deepEqual(names(second), ['abc.jsonl']);
+});
+
+test('where one file cannot have two names the talk is copied, and the side written last still counts', () => {
+  const { first, second, write, read, carry } = claudeAccounts(), link = () => { throw Object.assign(new Error('cross-device link not permitted'), { code: 'EXDEV' }); };
+  write(first, 'one\n', 30.0001);
+  assert.equal(carry(second, { link }), true);
+  assert.equal(carry(second, { link }), false, 'the copy is as new as the first one');
+  assert.equal(carry(first, { link }), false);
+  write(second, 'one\ntwo\n', 5);
+  assert.equal(carry(first, { link }), true);
+  assert.equal(read(first), 'one\ntwo\n');
+  write(first, 'one\ntwo\nthree\n', 1);
+  assert.equal(carry(second, { link }), true);
+  assert.equal(read(second), 'one\ntwo\nthree\n');
+});
+
+test('when the newer talk cannot be brought, the one that was there stays in its place', () => {
+  const { first, second, write, read, names, carry } = claudeAccounts();
+  write(first, 'one\n', 600); write(second, 'one\ntwo\n', 1);
+  assert.throws(() => carry(first, { link: () => {} }));
+  assert.equal(read(first), 'one\n');
+  assert.deepEqual(names(first), ['abc.jsonl']);
+});
+
+test('the helpers of a chat come along, also one that started later on the other account', () => {
+  const { first, second, file, write, read, carry } = claudeAccounts(), one = 'abc/subagents/agent-1.jsonl', two = 'abc/subagents/agent-2.jsonl', output = 'abc/tool-results/long.txt';
+  write(first, 'talk\n', 5); write(first, 'helper one\n', 5, one); write(first, 'a long answer\n', 5, output);
+  assert.equal(carry(second), true);
+  assert.deepEqual([read(second, one), read(second, output)], ['helper one\n', 'a long answer\n']);
+  const later = new Date(Date.now() + 60000); write(second, 'helper two\n', 0, two); utimesSync(path.dirname(file(second, two)), later, later);
+  assert.equal(carry(first), false, 'the talk itself is the same file');
+  assert.equal(read(first, two), 'helper two\n');
+  assert.ok(!existsSync(file(first, 'abc/subagents/agent-1.older.jsonl')));
 });
 
 test('a Codex turn cut off by a usage limit moves to another signed-in Codex account and continues with a handoff', async () => {
