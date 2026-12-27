@@ -16,8 +16,8 @@ import { sleep, until } from './click-app/wait.mjs';
 const option = name => process.argv[process.argv.indexOf(`--${name}`) + 1];
 const built = path.resolve(option('built')), out = path.resolve(option('out')), stopIn = option('stop-in').split(',');
 const work = path.join(process.env.RUNNER_TEMP, 'held-update');
-for (const folder of [out, work]) mkdirSync(folder, { recursive: true });
 const data = path.join(process.env.APPDATA, 'Rex Desk'), install = path.join(process.env.LOCALAPPDATA, 'Rex Desk');
+for (const folder of [out, work, path.join(data, 'updates')]) mkdirSync(folder, { recursive: true });
 const app = path.join(install, 'rex-desk.exe'), payload = path.join(install, 'payload'), log = path.join(data, 'updates', 'install-update.log');
 
 const began = Date.now(), lines = [], wrong = [];

@@ -2810,9 +2810,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const agentId = run.roomAgent || run.specialistId || ''; const agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
       const toAgent = item => item.to.includes(agentId) || (agent && item.to.includes(agent.slug)) || (agent && new RegExp(`@${agent.slug}\\b`, 'i').test(item.text));
       const owner = item => !item.telegramSender || (String(item.telegramSender.id || '') !== '' && String(item.telegramSender.id) === String(this.agentBots?.record?.(item.telegramSender.agentId)?.ownerChatId ?? ''));
-      return this.rooms.messages(roomId).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && toAgent(item)).map(item => item.text);
+      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && toAgent(item)).map(item => item.text);
     }
-    return this.store.events(run.id, { visible: true, limit: 200 }).filter(event => event.kind === 'human-message' && event.person && !event.outside && Date.parse(event.createdAt) >= since).map(event => String(event.text || ''));
+    return this.store.eventsSince(run.id, 'human-message', new Date(since).toISOString()).filter(event => event.person && !event.outside).map(event => String(event.text || ''));
   }
   publishAsk(run) { const said = this.recentAsks(run).filter(text => publishWords.test(text)).at(-1); return said ? publishIntent(said) : ''; }
   personAskedToPublish(run) { return ['pr', 'direct'].includes(this.publishAsk(run)); }

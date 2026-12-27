@@ -215,11 +215,12 @@ test('an order typed after words from outside still counts when a tool answered 
   }
 });
 
-test('a group chat is held once for what the agent read in its own chat, not again at every turn', () => {
-  const s = setup(), { runId } = asked(s), turn = text => { s.store.event('work', 'agent-text', { text }, true); return s.desk.sessionDigest(s.store.get('run', runId)); };
-  assert.match(turn('More.'), /personal chat/); assert.equal(held(s.store, runId), true);
-  typed(s.store, runId, 'go on'); assert.match(turn('Even more.'), /personal chat/); assert.equal(held(s.store, runId), false);
-  mark(s.store, 'work', STRANGER); turn('Design wrote again.'); assert.equal(held(s.store, runId), true);
+test('a group chat is held once for what the agent read in its own chat, not again at every turn', async () => {
+  // What is new is told apart by its time, so two turns may not share a millisecond.
+  const s = setup(), { runId } = asked(s), turn = async text => { await new Promise(resolve => setTimeout(resolve, 5)); s.store.event('work', 'agent-text', { text }, true); return s.desk.sessionDigest(s.store.get('run', runId)); };
+  assert.match(await turn('More.'), /personal chat/); assert.equal(held(s.store, runId), true);
+  typed(s.store, runId, 'go on'); assert.match(await turn('Even more.'), /personal chat/); assert.equal(held(s.store, runId), false);
+  mark(s.store, 'work', STRANGER); await turn('Design wrote again.'); assert.equal(held(s.store, runId), true);
 });
 
 test('after the update a chat that waited for such a yes goes on by itself', async () => {

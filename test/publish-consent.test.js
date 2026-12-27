@@ -40,6 +40,28 @@ test('in its personal chat the latest word on publishing decides: "never push to
   } finally { store.close(); }
 });
 
+test('typed push words count for half an hour, however many lines came after them, in a chat and in a group chat', async () => {
+  const { store, desk } = setup();
+  try {
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', state: 'running', createdAt: now() });
+    const busy = () => { for (let line = 0; line < 250; line += 1) store.event('chat', 'agent-text', { text: `Step ${line}` }, true); };
+    said(store, 'chat', 'push to main'); busy();
+    assert.equal(desk.personAskedDirect(desk.run('chat')), true, 'after 250 lines');
+    said(store, 'chat', "wait, don't push yet"); busy();
+    assert.equal(desk.personAskedDirect(desk.run('chat')), false, 'a no holds as long');
+    said(store, 'chat', 'push to main');
+    store.db.prepare('UPDATE events SET created_at=? WHERE run_id=?').run(new Date(Date.now() - 31 * 60000).toISOString(), 'chat');
+    assert.equal(desk.personAskedDirect(desk.run('chat')), false, 'not after half an hour');
+
+    const agent = desk.specialists.create({ name: 'Builder', purpose: 'Tests' }), room = desk.rooms.create('Team', [agent.id]);
+    store.put('run', 'talk', { id: 'talk', role: 'specialist', specialistId: agent.id, roomAgent: agent.id, roomOf: room.id, state: 'running', createdAt: now() });
+    const line = (seq, from, text, extra = {}) => store.put('roommsg', `m${seq}`, { id: `m${seq}`, roomId: room.id, seq, at: now(), from, to: [agent.id], text, ...extra });
+    line(1, { type: 'human', id: 'person', label: 'You' }, 'push to main', { person: true });
+    for (let seq = 2; seq < 252; seq += 1) line(seq, { type: 'agent', id: agent.id, label: 'Builder' }, `Step ${seq}`);
+    assert.equal(desk.personAskedDirect(desk.run('talk')), true, 'a group chat after 250 messages');
+  } finally { store.close(); }
+});
+
 test('words marked as not the person (outside agent, Telegram member) never count as their yes', () => {
   const { store, desk } = setup();
   try {

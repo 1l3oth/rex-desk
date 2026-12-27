@@ -445,6 +445,11 @@ export class Store extends EventEmitter {
     return this.db.prepare(`SELECT * FROM events WHERE run_id=? AND sequence>? ${visible ? 'AND visible=1' : ''} ORDER BY sequence DESC LIMIT ?`)
       .all(runId, after, limit).reverse().map(row => ({ sequence: row.sequence, uid: row.uid, kind: row.kind, visible: Boolean(row.visible), ...JSON.parse(row.value), createdAt: row.created_at }));
   }
+  // Every line of one kind since a moment, however many other lines came in between.
+  eventsSince(runId, kind, since) {
+    return this.db.prepare('SELECT * FROM events INDEXED BY event_run_time WHERE run_id=? AND created_at>=? AND kind=? AND visible=1 ORDER BY sequence')
+      .all(runId, since, kind).map(row => ({ sequence: row.sequence, uid: row.uid, kind: row.kind, visible: true, ...JSON.parse(row.value), createdAt: row.created_at }));
+  }
   newestEventAt(runId) { return this.db.prepare('SELECT MAX(created_at) AS at FROM events INDEXED BY event_run_time WHERE run_id=?').get(runId)?.at || ''; }
   lastEvent(runId, kind, accept = () => true) {
     for (const row of this.db.prepare('SELECT * FROM events WHERE run_id=? AND kind=? ORDER BY sequence DESC').iterate(runId, kind)) {
