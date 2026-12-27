@@ -51,6 +51,8 @@ test('what somebody does, a first job and a sign-in: the answers are kept and th
   await page.getByLabel('Paste the code here').fill('CODE-1'); await press('Send');
   await over();
   assert.deepEqual(asked, [['agents/login', { provider: 'claude', profile: '', background: true }], ['agents/login/code', { provider: 'claude', code: 'CODE-1' }]]);
+  // The questions leave first, the answers are saved a moment later.
+  for (let i = 0; i < 100 && !app.store.config().tourDismissed; i++) await page.waitForTimeout(100);
   assert.equal(app.store.config().provider, 'claude'); assert.equal(app.store.config().tourDismissed, true);
   const kept = app.desk.snapshot().welcome;
   assert.equal(kept.work, 'marketing'); assert.equal(kept.job, 'Plan a month of content with me: dates, topics and who writes what.'); assert.ok(kept.began);
@@ -113,8 +115,10 @@ test('an answer that could not be kept is said above the welcome', { timeout: 24
 test('after a picked first job a phone opens on that job, never on the jobs to pick from', { timeout: 240000 }, async t => {
   const { page, errors, heading, press, row, over } = await desk(t);
   await page.setViewportSize({ width: 390, height: 844 });
-  // The start of the job takes a while, as on a slow computer. The page itself notes what shows once the desk can be seen.
-  await page.route('**/api/welcome/start', async route => { await new Promise(done => setTimeout(done, 1500)); await route.fallback(); });
+  // The start of the job takes longer than the opening waits, and its chat comes even later, as on a slow computer. The page itself notes what shows once the desk can be seen.
+  let begun = false; const wait = ms => new Promise(done => setTimeout(done, ms));
+  await page.route('**/api/welcome/start', async route => { await wait(5000); begun = true; await route.fallback(); });
+  await page.route('**/api/state*', async route => { if (begun) await wait(2000); await route.fallback().catch(() => {}); });
   await page.evaluate(() => {
     window.picks = 0;
     const look = () => { const jobs = document.querySelector('.starters'); if (jobs && jobs.checkVisibility() && !document.documentElement.classList.contains('wlc-on') && Number(getComputedStyle(document.querySelector('.chat-shell')).opacity) > 0.1) window.picks++; requestAnimationFrame(look); };

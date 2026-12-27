@@ -26,9 +26,11 @@ async function take(say: string, picked: Parameters<typeof beginFirstJob>[0]) {
 
 // The three jobs of the person's own kind of work, in the empty chat with Rex Agent.
 export function FirstJobs({ go, picked }: { go: (text: string) => void; picked?: () => Parameters<typeof beginFirstJob>[0] }) {
-  const welcome = useSnapshot().data?.welcome, say = useUi(state => state.say);
+  const snap = useSnapshot().data, welcome = snap?.welcome, say = useUi(state => state.say), { wait, error } = useFirstJob();
   const work = workOf(welcome?.work), first = Boolean(welcome?.began && !welcome.started && !welcome.list.job);
   const press = (text: string) => { if (first) void take(text, picked?.()).catch((error: Error) => say(error.message, true)); else go(text); };
+  // A picked job is on its way, or it started and its chat is not here yet: nothing to pick from, however long a slow computer needs.
+  if (welcome?.job && (first ? !wait && !error : welcome.started && !welcome.failed && !snap?.runs?.length)) return null;
   return <>
     <div className="starters" role="group" aria-label={t('Rex Agent')}>{work.jobs.map(job => <button key={job.label} type="button" className="starter" onClick={() => press(job.say)}>
       <span className="starter-icon"><Line d={work.icon} /></span><span className="starter-text"><b>{job.label}</b></span><Line className="starter-go" d="m9 6 6 6-6 6" size={16} /></button>)}</div>

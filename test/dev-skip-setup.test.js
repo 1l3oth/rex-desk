@@ -34,9 +34,10 @@ test('the page is told setup is skipped only while the switch is on, and nothing
 });
 
 test('the welcome stops before opening when the page says setup is skipped', () => {
-  const source = readFileSync(new URL('../ui/src/features/welcome/gate.tsx', import.meta.url), 'utf8'), fresh = { config: { tourDismissed: false } };
-  assert.equal(welcomeFor({ ...fresh, devSkipSetup: true }), '', 'the switch is checked before the welcome starts');
-  assert.equal(welcomeFor(fresh), 'all', 'without the switch a new desk is still welcomed');
-  assert.match(source, /const fresh = Boolean\(welcomeFor\(snap\)\)/);
+  const source = readFileSync(new URL('../ui/src/features/welcome/gate.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const fresh = Boolean\(welcomeFor\(snap\)\)/, 'one rule decides who is welcomed');
+  const config = { tourDismissed: false };
+  assert.equal(welcomeFor({ config, devSkipSetup: true }), '', 'the switch is checked before the welcome starts');
+  assert.equal(welcomeFor({ config }), 'all', 'without the switch a new desk is still welcomed');
   assert.match(source, /if \(snap\?\.devSkipSetup\) return <div className="dev-skip-note">/);
 });
