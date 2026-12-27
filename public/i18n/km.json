@@ -854,7 +854,7 @@
  "Name a task by its number: /assign @agent #49760": "ដាក់ឈ្មោះកិច្ចការតាមលេខរបស់វា: /assign @agent #49760",
  "Name an agent in this room: /assign @agent #task": "ដាក់ឈ្មោះភ្នាក់ងារក្នុងបន្ទប់នេះ: /assign @agent #task",
  "Name for the new account": "ឈ្មោះសម្រាប់គណនីថ្មី",
- "Name for the new account, like work or personal": "ឈ្មោះសម្រាប់គណនីថ្មី ដូចជាការងារ ឬផ្ទាល់ខ្លួន",
+ "Work, personal": "ការងារ, ផ្ទាល់ខ្លួន",
  "Name of this computer": "ឈ្មោះកុំព្យូទ័រនេះ",
  "Name the room.": "ដាក់ឈ្មោះបន្ទប់។",
  "Name this computer.": "ដាក់ឈ្មោះកុំព្យូទ័រនេះ។",

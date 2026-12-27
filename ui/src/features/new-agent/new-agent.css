@@ -11,7 +11,8 @@ html[data-theme=dark] :is(.na-back,.na-flight){--na-top:color-mix(in srgb,var(--
 .na-win{border-radius:32px}
 .na-win{background:var(--lg-sheen),linear-gradient(180deg,var(--na-top),var(--na-mid) 48%,var(--na-low))}
 .na-win{box-shadow:var(--lg-edge),var(--lg-pop-lift),0 0 0 1px var(--na-line)}
-.na-win button{padding:0;border:0;background:none;color:inherit}
+/* Not the buttons of the welcome's sign-in: those keep their own looks. */
+.na-win button:where(:not(.wlq-list *)){padding:0;border:0;background:none;color:inherit}
 .na-win header{position:relative;z-index:1;text-align:center}
 .na-win h2{margin:0;font-size:31px;line-height:1.18;font-weight:640;letter-spacing:-.024em;text-wrap:balance}
 .na-win h2+p{margin:4px 0 0;color:var(--na-soft);font-size:17px}
@@ -98,8 +99,7 @@ html[data-theme=dark] :is(.na-back,.na-flight){--na-top:color-mix(in srgb,var(--
 
 /* No AI yet: the sign-in of the welcome in the same window. A longer row scrolls inside. */
 .na-sign{display:flex;flex:1;flex-direction:column;align-items:center;width:600px;max-width:100%;min-height:0}
-.na-sign>.na-face{flex:none;margin-bottom:8px}
-.na-sign>p{text-align:center}
+.na-sign .na-face{margin:0 auto 8px}
 .na-sign .wlq-list{flex:1;align-self:stretch;min-height:0;margin:14px 0 6px;padding:2px;overflow-y:auto}
 /* Its "Go to my desk" is the welcome's: here the job starts by itself once the download is there. */
 .na-sign .wlq-progress~.wlq-actions{display:none}
@@ -113,6 +113,11 @@ html[data-theme=dark] :is(.na-back,.na-flight){--na-top:color-mix(in srgb,var(--
 
 html:is(:lang(km),:lang(ko)) .na-win :is(h2,.na-name){letter-spacing:0}
 html:lang(km) .na-win h2{line-height:1.4}
+/* Khmer letters stand two deep under the line: what cuts its words gets more room, and nothing around it moves. */
+html:lang(km) .na-name>span{padding-block:8px;margin-block:-8px}
+html:lang(km) .na-say input{height:38px;margin-block:-6px;line-height:38px}
+html:lang(km) .na-say input::placeholder{padding-block:8px}
+html:lang(km) .na-name>input{font-size:22px;line-height:36px}
 html:lang(ko) .na-win{word-break:keep-all}
 @keyframes na-breathe{50%{transform:translateY(-4px)}}
 @keyframes na-wait{0%,100%{opacity:.35}50%{opacity:.8}}
@@ -125,6 +130,7 @@ html:lang(ko) .na-win{word-break:keep-all}
   .na-win{border-radius:28px 28px 0 0}
   .na-grab{position:absolute;left:50%;top:8px;z-index:2;width:42px;height:5px;translate:-50% 0;border-radius:4px;background:var(--na-edge);pointer-events:none}
   .na-win header{align-self:stretch;padding:24px 40px 0;touch-action:none}
+  .na-sign header{padding-inline:0}
   .na-win h2{font-size:24px}
   .na-win h2+p{margin-top:2px;font-size:16px;text-wrap:balance}
   .na-win .na-close{right:12px;top:14px}
@@ -151,11 +157,12 @@ html:lang(ko) .na-win{word-break:keep-all}
   .na-win :is(.na-tune,.na-quiet){min-height:44px}
   .na-keys .na-jobs,.na-low header{display:none}
   .na-low .na-line{margin-top:20px}
+  .na-low .na-under:not(:has(.na-error)){display:none}
 }
 @media (max-width:760px) and (max-height:720px){
   .na-line{--na-stand:64px;height:128px}
   .na-win .na-job,.na-waiting>i{height:44px}
   .na-under{height:44px}
-  .na-sign>.na-face{display:none}
+  .na-sign .na-face{display:none}
 }
 @media (prefers-reduced-motion:reduce){.na-who>span>i,.na-waiting>i,.na-spin{animation:none}.na-logo>i,.na-win .na-job,.na-play,.na-win .na-send{transition:none}}

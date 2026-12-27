@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { devSkipSetup } from '../src/dev-setup.js';
 import { createApp } from '../src/server.js';
+import { welcomeFor } from '../ui/src/features/welcome/who.ts';
 
 test('REX_DEV_SKIP_SETUP is on only for a dev run, never for the installed app', () => {
   assert.equal(devSkipSetup({}), false, 'off by default');
@@ -33,9 +34,9 @@ test('the page is told setup is skipped only while the switch is on, and nothing
 });
 
 test('the welcome stops before opening when the page says setup is skipped', () => {
-  const source = readFileSync(new URL('../ui/src/features/welcome/gate.tsx', import.meta.url), 'utf8');
-  const rule = source.match(/const fresh = .*;/)?.[0] || '';
-  assert.match(rule, /!snap\?\.devSkipSetup/, 'the switch is checked before the welcome starts');
-  assert.match(rule, /tourDismissed/, 'without the switch a new desk is still welcomed');
+  const source = readFileSync(new URL('../ui/src/features/welcome/gate.tsx', import.meta.url), 'utf8'), fresh = { config: { tourDismissed: false } };
+  assert.equal(welcomeFor({ ...fresh, devSkipSetup: true }), '', 'the switch is checked before the welcome starts');
+  assert.equal(welcomeFor(fresh), 'all', 'without the switch a new desk is still welcomed');
+  assert.match(source, /const fresh = Boolean\(welcomeFor\(snap\)\)/);
   assert.match(source, /if \(snap\?\.devSkipSetup\) return <div className="dev-skip-note">/);
 });

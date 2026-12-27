@@ -32,9 +32,10 @@ test('New agent: a press on a job makes that agent with its face, and its chat o
   assert.ok(page.url().includes(writer.runId), page.url()); assert.equal(await page.locator('.chat-head .ch-name').innerText(), 'Writing Partner');
   assert.deepEqual((await mine.locator('p').allInnerTexts()).map(text => text.trim()), ['Turn my last video into five short posts, in my own words.']);
   assert.equal(await mine.evaluate(node => getComputedStyle(node).opacity), '1', 'the message is there once the flying words have landed');
+  assert.equal(await page.locator('.group-new, .sec .sub-sec').count(), 0, 'the first agent stands right under Agents, nothing about groups above it');
 
   await show(); await box.getByRole('button', { name: 'Just say hello' }).click(LONG); await over();
-  assert.equal(agents().length, 2);
+  assert.equal(agents().length, 2); await page.locator('.sec .group-new').waitFor(LONG);
   await page.waitForFunction(id => location.hash.includes(id), agents().find(item => item.id !== writer.id).runId, LONG);
   assert.equal(await page.locator('.feed-flow').getByText('Introduce yourself').count(), 0, 'what the desk asks a new agent is not shown as words of the person');
 });
@@ -42,6 +43,7 @@ test('New agent: a press on a job makes that agent with its face, and its chat o
 test('New agent: without an AI the sign-in stands in the window and nobody is made; an error is said there too, and the button works again', { skip: needsPage, timeout: 240000 }, async t => {
   const { page, box, ai, agents, over } = await open(t, 'new-agent-wrong', false), job = box.getByRole('button', { name: 'Write five posts for next week' });
   await job.click(LONG); const signIn = page.getByRole('dialog', { name: 'First, connect your AI' }); await signIn.waitFor(LONG); assert.equal(agents().length, 0);
+  assert.equal(await signIn.locator('.wlq-row').first().evaluate(row => getComputedStyle(row).paddingLeft), '16px', 'the rows of the welcome keep their own looks in this window');
   await signIn.getByRole('button', { name: 'Back', exact: true }).click(LONG); ai.in = true;
   await page.route('**/api/specialists', route => route.request().method() === 'POST' ? route.fulfill({ status: 400, json: { error: 'The disk is full.' } }) : route.fallback());
   await job.click(LONG); await box.getByRole('alert').getByText('The disk is full.').waitFor(LONG); assert.equal(agents().length, 0);

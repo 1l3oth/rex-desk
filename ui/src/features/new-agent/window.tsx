@@ -207,7 +207,7 @@ function Panel({ phone, keys, size, from, project: asked, close, start }: { phon
       onKeyDownCapture={event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }} onPointerDownCapture={event => { if (more && !(event.target as Element).closest('.na-more,.na-tune,.pop')) setMore(false); }}>
       {phone ? <i className="na-grab" aria-hidden="true" /> : null}
       <button type="button" className="na-close" aria-label={t('Close')} title={t('Close')} disabled={Boolean(busy)} onClick={close}><Icon d={CLOSE} size={18} /></button>
-      {signIn ? <Suspense fallback={null}><SignIn name={nameOf(signIn.who)} src={src(signIn.who)} away={gone} back={() => { if (!busy) setSignIn(null); }} done={() => void begin({ ...signIn, words: null })} /></Suspense> : <>
+      {signIn ? <Suspense fallback={null}><SignIn name={nameOf(signIn.who)} src={src(signIn.who)} away={gone} sheet={sheet} back={() => { if (!busy) setSignIn(null); }} done={() => void begin({ ...signIn, words: null })} /></Suspense> : <>
         <header {...sheet}><h2 id="na-title">{title}</h2><p>{none ? t('No AI is connected yet. Press a job, sign in once, and it starts.') : phone ? t('Pick one and give it a first job.') : t('Pick one and give it a first job. It starts right away.')}</p></header>
         <p className="na-sr" role="status">{who ? `${nameOf(who)}. ${who.line}` : ''}</p>
         <div className={`na-line${own.on || busy ? ' na-off' : ''}`} ref={line} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>

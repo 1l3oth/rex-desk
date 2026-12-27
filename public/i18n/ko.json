@@ -854,7 +854,7 @@
  "Name a task by its number: /assign @agent #49760": "작업 번호로 지정하세요: /assign @agent #49760",
  "Name an agent in this room: /assign @agent #task": "이 그룹 채팅의 에이전트를 지정하세요: /assign @agent #task",
  "Name for the new account": "새 계정 이름",
- "Name for the new account, like work or personal": "새 계정 이름(예: work, personal)",
+ "Work, personal": "업무, 개인",
  "Name of this computer": "이 컴퓨터 이름",
  "Name the room.": "그룹 채팅 이름을 입력하세요.",
  "Name this computer.": "이 컴퓨터 이름을 입력하세요.",
