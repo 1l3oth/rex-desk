@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { noteItems, whyUnreachable } from '../ui/src/lib/update.ts';
+import { failedText, noteItems, whyUnreachable } from '../ui/src/lib/update.ts';
 
 test('release notes become one list item per change, from a paragraph or from lines', () => {
   assert.deepEqual(noteItems('Faster start. The app shows why it stopped! Version 2 of sync.'), ['Faster start', 'The app shows why it stopped!', 'Version 2 of sync']);
@@ -17,6 +17,14 @@ test('an update press that cannot reach the server shows the reason the server g
   assert.equal(await whyUnreachable(answers, lost, { pause: 1 }), 'The C: drive is almost full (40 MB free).');
   assert.match(await whyUnreachable(async () => { throw lost; }, lost, { tries: 2, pause: 1 }), /^Rex Desk is not answering\. The drive may be full/);
   assert.equal(await whyUnreachable(answers, new Error('Rex Agent is still working.')), 'Rex Agent is still working.', 'other errors stay as they are');
+});
+
+test('the card names the program that kept a file of Rex Desk open and the one thing to do', () => {
+  const stopped = 'a file of Rex Desk is still open in another program', text = inTheWay => failedText({ version: '0.3.0', why: 'not-installed', stopped, inTheWay });
+  assert.equal(text({ name: 'Paper Notes', close: true }), 'A file of Rex Desk was still open in Paper Notes, so the update stopped. Close Paper Notes, then try again.');
+  assert.equal(text({ name: 'node.exe', close: false }), 'A file of Rex Desk was still open in node.exe, so the update stopped. Restart the computer, then try again.');
+  assert.equal(text({ name: '', close: false }), 'A file of Rex Desk was still open in another program, so the update stopped. Restart the computer, then try again.');
+  assert.equal(failedText({ version: '0.3.0', why: 'gone', inTheWay: { name: 'Paper Notes', close: true } }), 'The downloaded installer is gone, so the update could not run. Check for updates to download it again.');
 });
 
 test('the update card has a state for an install antivirus blocked, with a button to the installer folder', () => {

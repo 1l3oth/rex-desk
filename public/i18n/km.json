@@ -4696,5 +4696,8 @@
  "May {0} use a connected app?": "ឱ្យ {0} ប្រើកម្មវិធីដែលបានភ្ជាប់ឬ?",
  "May {0} do this?": "ឱ្យ {0} ធ្វើរឿងនេះឬ?",
  "Your agents can use {0} again": "ភ្នាក់ងាររបស់អ្នកអាចប្រើ {0} ម្ដងទៀត",
- "There are hidden characters in these files. Take them in only if you know why.": "ឯកសារទាំងនេះមានតួអក្សរលាក់។ យកវាចូល លុះត្រាតែអ្នកដឹងថាហេតុអ្វី។"
+ "There are hidden characters in these files. Take them in only if you know why.": "ឯកសារទាំងនេះមានតួអក្សរលាក់។ យកវាចូល លុះត្រាតែអ្នកដឹងថាហេតុអ្វី។",
+ "A file of Rex Desk was still open in another program, so the update stopped. Restart the computer, then try again.": "ឯកសាររបស់ Rex Desk នៅតែបើកក្នុងកម្មវិធីផ្សេង ដូច្នេះបច្ចុប្បន្នភាពបានឈប់។ សូមចាប់ផ្ដើមកុំព្យូទ័រឡើងវិញ រួចព្យាយាមម្ដងទៀត។",
+ "A file of Rex Desk was still open in {0}, so the update stopped. Close {1}, then try again.": "ឯកសាររបស់ Rex Desk នៅតែបើកក្នុង {0} ដូច្នេះបច្ចុប្បន្នភាពបានឈប់។ សូមបិទ {1} រួចព្យាយាមម្ដងទៀត។",
+ "A file of Rex Desk was still open in {0}, so the update stopped. Restart the computer, then try again.": "ឯកសាររបស់ Rex Desk នៅតែបើកក្នុង {0} ដូច្នេះបច្ចុប្បន្នភាពបានឈប់។ សូមចាប់ផ្ដើមកុំព្យូទ័រឡើងវិញ រួចព្យាយាមម្ដងទៀត។"
 }

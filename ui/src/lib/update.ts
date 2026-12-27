@@ -1,7 +1,7 @@
-import { t } from '../../../public/i18n.js';
+import { language, t } from '../../../public/i18n.js';
 
 // The update card's words and its small state (kept outside React, so a card redraw every few seconds never loses it).
-export type Failed = { version: string; helper?: string; stopped?: string; manual?: string; why?: string; reason?: string; installer?: boolean };
+export type Failed = { version: string; helper?: string; stopped?: string; manual?: string; why?: string; reason?: string; installer?: boolean; inTheWay?: { name: string; close: boolean } };
 export type Update = {
   supported?: boolean; current?: string; ready?: boolean; problem?: string; busy?: string[]; whenIdle?: boolean; stage?: string;
   available?: { version: string; notes?: string }; downloading?: { version: string; received?: number; total?: number }; installFailed?: Failed;
@@ -22,6 +22,11 @@ export function failedText(failed: Partial<Failed>) {
   if (failed.why === 'gone') return t('The downloaded installer is gone, so the update could not run. Check for updates to download it again.');
   if (failed.why === 'blocked') return t("This computer's security stopped the installer, so Rex Desk was not updated.");
   if (failed.why === 'not-started') return t('The installer did not start. Press Install manually to run it yourself.');
+  if (failed.inTheWay) {
+    const { name, close } = failed.inTheWay;
+    return !name ? t('A file of Rex Desk was still open in another program, so the update stopped. Restart the computer, then try again.')
+      : close ? t`A file of Rex Desk was still open in ${name}, so the update stopped. Close ${name}, then try again.` : t`A file of Rex Desk was still open in ${name}, so the update stopped. Restart the computer, then try again.`;
+  }
   if (failed.stopped) return t`The installer stopped: ${failed.stopped}`;
   if (failed.why === 'not-installed') return t('The update did not install. Press Install manually to run the installer yourself.');
   return failed.reason || '';
@@ -77,20 +82,20 @@ export async function revealInstaller(api: Api, { version, failed }: { version: 
 // Gives back what went wrong (empty once the restart is under way), so a button outside the card can say it too.
 export async function installUpdate(api: Api): Promise<string> {
   set({ installing: true, error: '' });
-  try { await api('/update/install', { method: 'POST', data: {} }); }
+  try { await api('/update/install', { method: 'POST', data: { language: language() } }); }
   catch (failure) {
     const message = (failure as Error).message;
     set({ installing: false, manual: state.manual || /installer did not start/i.test(message), error: message === MOVE_APP ? t('Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.') : await whyUnreachable(api, failure) });
     return state.error || message;
   }
   set({ restarting: true });
-  // The desk normally restarts and reloads this page; if it is still here after three minutes, the restart did not happen.
-  setTimeout(() => { if (state.restarting) set({ restarting: false, installing: false, error: t('Rex Desk did not restart to update. Press Update now again, or close Rex Desk and open it again.') }); }, 180_000);
+  // The desk normally restarts and reloads this page; the installer may wait two minutes for a program that still has a file open.
+  setTimeout(() => { if (state.restarting) set({ restarting: false, installing: false, error: t('Rex Desk did not restart to update. Press Update now again, or close Rex Desk and open it again.') }); }, 300_000);
   return '';
 }
 export async function updateWhenIdle(api: Api, wait = true) {
   set({ error: '' });
-  try { await api('/update/install', { method: 'POST', data: wait ? { whenIdle: true } : { cancel: true } }); }
+  try { await api('/update/install', { method: 'POST', data: wait ? { whenIdle: true, language: language() } : { cancel: true } }); }
   catch (failure) { set({ error: (failure as Error).message }); }
 }
 

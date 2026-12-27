@@ -4696,5 +4696,8 @@
  "May {0} change a file that gives orders or runs by itself?": "지시를 담거나 저절로 실행되는 파일을 바꾸도록 {0}에게 허락할까요?",
  "May {0} use a connected app?": "{0}에게 연결된 앱 사용을 허락할까요?",
  "May {0} do this?": "{0}에게 이 일을 허락할까요?",
- "Your agents can use {0} again": "에이전트가 {0} 앱을 다시 쓸 수 있어요"
+ "Your agents can use {0} again": "에이전트가 {0} 앱을 다시 쓸 수 있어요",
+ "A file of Rex Desk was still open in another program, so the update stopped. Restart the computer, then try again.": "다른 프로그램에서 Rex Desk 파일을 아직 열어 두고 있어서 업데이트가 멈췄어요. 컴퓨터를 다시 시작한 다음 다시 시도하세요.",
+ "A file of Rex Desk was still open in {0}, so the update stopped. Close {1}, then try again.": "{0}에서 Rex Desk 파일을 아직 열어 두고 있어서 업데이트가 멈췄어요. {1} 창을 닫은 다음 다시 시도하세요.",
+ "A file of Rex Desk was still open in {0}, so the update stopped. Restart the computer, then try again.": "{0}에서 Rex Desk 파일을 아직 열어 두고 있어서 업데이트가 멈췄어요. 컴퓨터를 다시 시작한 다음 다시 시도하세요."
 }
