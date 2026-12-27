@@ -9,8 +9,12 @@ const KEEP = 300;
 // HTTP headers carry ASCII only; anything else (Korean, emoji) goes in as RFC 2047, which ntfy reads.
 const header = text => /^[ -~]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
 export const TONES = ['chime', 'soft', 'pop', 'bell'];
-// Only these reach the phone: routine replies and room messages stay in the app, so a push always means something.
+// Only these reach the phone and count on the bell: routine replies and room messages stay in their chats, so a push always means something.
 const PHONE_KINDS = new Set(['ask', 'mention', 'failed', 'important', 'result']);
+// Several things that wait for the person are one call. After an hour a new one may call again.
+const CALL_MS = 60 * 60000;
+// A push, a release, money, deleting, a key or a sign-in: only the person can say yes, so it always calls by itself.
+export const needsOk = item => ['approval', 'file', 'terminal'].includes(item?.kind);
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false, replies: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
@@ -47,7 +51,7 @@ function macNotice(title, body, sound) {
 
 export class Notifier {
   constructor(store, { show = windowsToast, focused = () => false, viewing = () => '', enabled = () => true, minGapMs = 2500, copyWins = null } = {}) {
-    Object.assign(this, { store, show, focused, viewing, enabled, minGapMs, copyWins }); this.states = new Map(); this.seen = new Set(); this.lastAt = 0; this.roomToast = new Map(); this.importantAt = new Map(); this.started = false;
+    Object.assign(this, { store, show, focused, viewing, enabled, minGapMs, copyWins }); this.states = new Map(); this.seen = new Set(); this.lastAt = 0; this.roomToast = new Map(); this.importantAt = new Map(); this.asked = new Map(); this.started = false;
   }
   start() {
     if (this.started) return this; this.started = true;
@@ -56,7 +60,11 @@ export class Notifier {
     for (const item of this.store.list('roommsg')) this.seen.add(`msg:${item.id}`);
     // Only the ids of the questions in each chat copy. Reading the whole copies here (their last 400 messages each) took about
     // half a second on the server's own thread right after the window opened, and the window's next answer waited for it.
-    for (const { id } of this.store.db.prepare("SELECT json_extract(ask.value, '$.id') AS id FROM records, json_each(records.value, '$.asks') AS ask WHERE records.kind='chatcopy'").all()) if (id) this.seen.add(id);
+    for (const { chat, id } of this.store.db.prepare("SELECT records.id AS chat, json_extract(ask.value, '$.id') AS id FROM records, json_each(records.value, '$.asks') AS ask WHERE records.kind='chatcopy'").all()) if (id) { this.seen.add(id); this.asked.set(chat, [...(this.asked.get(chat) || []), id]); }
+    // Questions that ended while the desk was closed, or under an earlier version that let their notices count on for good.
+    const waits = id => { const item = this.store.get('interaction', id); return item ? item.state === 'pending' : this.seen.has(id); };
+    const over = this.store.list('notice').filter(item => !item.read && item.target?.type === 'inbox' && item.target.id && !waits(item.target.id));
+    if (over.length) this.store.putMany(over.map(item => ({ kind: 'notice', id: item.id, value: { ...item, read: true } })));
     this.store.on('change', event => { try { this.onChange(event); } catch {} });
     return this;
   }
@@ -112,21 +120,26 @@ export class Notifier {
   onChange({ kind, id }) {
     if (kind === 'interaction') {
       const item = this.store.get('interaction', id);
-      if (!item || item.state !== 'pending' || this.seen.has(id)) return;
+      // Answered, run out or taken back, here or on a phone: its notice is read, and the one that said its agent waits on the person.
+      if (item && item.state !== 'pending') return void this.read({ key: `inbox:${id}`, agentId: this.agentOfRun(this.store.get('run', item.runId || '')) });
+      if (!item || this.seen.has(id)) return;
       this.seen.add(id);
       // It has no run and its texts stay on this computer's screen.
-      if (item.kind === 'outside') return void this.notify({ kind: 'ask', title: 'Needs your OK', body: `${item.title} in Rex Desk.`, target: { type: 'inbox', id }, source: `ask:${id}` });
+      if (item.kind === 'outside') return void this.notify({ kind: 'ask', title: 'Needs your OK', body: `${item.title} in Rex Desk.`, target: { type: 'inbox', id }, source: `ask:${id}`, safety: true, alone: Date.parse(item.until) - Date.now() < CALL_MS });
       if (this.held?.(item)) return;
       const about = this.reports?.taskTitle(item.runId);
-      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, agentId: this.agentOfRun(this.store.get('run', item.runId)), about: [item.babysit?.agent], source: `ask:${item.id}` });
+      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, agentId: this.agentOfRun(this.store.get('run', item.runId)), about: [item.babysit?.agent], source: `ask:${item.id}`, alone: needsOk(item) });
     } else if (kind === 'chatcopy') {
-      const copy = this.store.get('chatcopy', id);
+      const copy = this.store.get('chatcopy', id), asks = (copy?.asks || []).filter(ask => ask?.id && (ask.state || 'pending') === 'pending');
+      // A question that left the copy was answered over there.
+      for (const gone of this.asked.get(id) || []) if (!asks.some(ask => ask.id === gone)) this.read({ key: `inbox:${gone}` });
+      this.asked.set(id, asks.map(ask => ask.id));
       if (!copy || !(this.copyWins ? this.copyWins(copy) : !this.store.get('run', id))) return;
-      for (const ask of copy.asks || []) {
-        if (!ask?.id || this.seen.has(ask.id) || (ask.state && ask.state !== 'pending') || this.store.get('interaction', ask.id)) continue;
+      for (const ask of asks) {
+        if (this.seen.has(ask.id) || this.store.get('interaction', ask.id)) continue;
         this.seen.add(ask.id);
         const agent = (copy.agentId && this.store.get('specialist', copy.agentId)?.name) || copy.run?.title || 'An agent';
-        this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(ask.kind) ? 'Needs your OK' : 'Needs your answer'} · ${agent}`, body: ask.title || 'An agent is waiting for you.', target: { type: 'inbox', id: ask.id }, from: agent, agentId: copy.agentId || '', source: `ask:${ask.id}` });
+        this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(ask.kind) ? 'Needs your OK' : 'Needs your answer'} · ${agent}`, body: ask.title || 'An agent is waiting for you.', target: { type: 'inbox', id: ask.id }, from: agent, agentId: copy.agentId || '', source: `ask:${ask.id}`, alone: needsOk(ask) });
       }
     } else if (kind === 'run') {
       const run = this.store.get('run', id); if (!run) return;
@@ -153,18 +166,27 @@ export class Notifier {
   }
   keyOf(target) { return `${target.type}:${target.id || ''}`; }
   wanted(kind) { const kinds = this.prefs().kinds; if (kind === 'room') return kinds.room === 'all'; if (kind === 'mention') return kinds.room !== 'off'; return kinds[kind] !== false; }
-  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', about = [], source = '', save = true }) {
+  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', about = [], source = '', save = true, alone = false, safety = false }) {
     const prefs = this.prefs(), key = this.keyOf(target), looking = this.focused() && this.viewing() === key, muted = this.muted(key), wanted = this.wanted(kind), quiet = this.quietNow();
-    const alert = toast && wanted && !muted && !quiet && !looking;
-    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, ...this.sender(agentId, about), read: looking || muted || !wanted, alert };
+    const once = ['ask', 'result'].includes(kind), joins = once && !alone && this.called(kind, safety);
+    const alert = toast && wanted && !muted && !quiet && !looking && !joins, away = alert && this.enabled() && (prefs.push.always || !this.focused());
+    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, ...this.sender(agentId, about), read: looking || muted || !wanted, alert, away, ...(alone ? { alone } : {}), ...(safety ? { safety } : {}), ...(source ? { source } : {}) };
     // Not saved (the database takes nothing now): then it is not in the app's list, so it shows on the screen also with the window in front.
     if (save) { this.store.put('notice', notice.id, notice); this.prune(); }
-    const phone = alert && (PHONE_KINDS.has(kind) || (prefs.push.replies && ['reply', 'room'].includes(kind))) && (prefs.push.always || !this.focused()) && this.enabled();
+    const phone = away && (PHONE_KINDS.has(kind) || (prefs.push.replies && ['reply', 'room'].includes(kind)));
     if (phone && prefs.push.on) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
     if (phone && this.webPush) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
     if (!alert || !prefs.windows || !this.enabled() || (save && this.focused())) return notice;
-    const now = Date.now(); if (save && now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
+    // What calls only once is never lost to another toast just before it.
+    const now = Date.now(); if (save && !once && now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
     this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { target, sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
+  }
+  // While a question that called is unread and less than an hour old, the next ones only join the list. A result never keeps a question quiet,
+  // and an ordinary question never keeps one about safety quiet.
+  // In front of the window a pop-up there was the call; away from it only one that went past the window.
+  called(kind, safety = false) {
+    const how = this.focused() ? 'alert' : 'away';
+    return this.store.list('notice').some(each => ['ask', kind].includes(each.kind) && each[how] && !each.alone && (!safety || each.safety) && !each.read && Date.now() - Date.parse(each.at) < CALL_MS);
   }
   // An agent marks one message as worth a phone push; at most one per chat every 5 minutes.
   important(run, text) {
@@ -202,14 +224,14 @@ export class Notifier {
   testWebPush(phone) { return this.webPush ? this.webPush.send({ source: `test:${phone}:${Date.now()}`, kind: 'reply', title: 'Rex Desk', body: 'Phone notifications work. You will get one when an agent replies or needs you.', target: { type: 'main', id: '' }, only: phone }) : Promise.resolve({ sent: 0, reason: 'off' }); }
   test() { return this.notify({ kind: 'reply', title: 'Rex Desk', body: 'This is how a notification looks and sounds.', target: { type: 'notices', id: '' } }); }
   prune() { const all = this.store.list('notice').sort((a, b) => String(b.at).localeCompare(String(a.at))); for (const old of all.slice(KEEP)) this.store.delete('notice', old.id); }
-  read({ key = '', all = false } = {}) {
-    let count = 0;
-    for (const notice of this.store.list('notice')) if (!notice.read && (all || notice.key === key)) { this.store.put('notice', notice.id, { ...notice, read: true }); count++; }
+  read({ key = '', all = false, source = '', agentId = '' } = {}) {
+    let count = 0; const over = notice => all || notice.key === key || (source && notice.source === source) || (agentId && notice.key === 'inbox:' && notice.agentId === agentId);
+    for (const notice of this.store.list('notice')) if (!notice.read && over(notice)) { this.store.put('notice', notice.id, { ...notice, read: true }); count++; }
     return { read: count };
   }
   summary() {
     const all = this.store.list('notice').sort((a, b) => String(b.at).localeCompare(String(a.at))), unread = all.filter(item => !item.read);
     const byKey = {}; for (const item of unread) byKey[item.key] = (byKey[item.key] || 0) + 1;
-    const prefs = this.prefs(); return { unread: unread.length, byKey, recent: all.slice(0, 60), mutes: prefs.mutes, prefs: { ...prefs, quietNow: this.quietNow(), pushError: this.pushError || '', webPushError: this.webPush?.status || '' } };
+    const prefs = this.prefs(); return { unread: unread.filter(item => PHONE_KINDS.has(item.kind)).length, byKey, recent: all.slice(0, 60), mutes: prefs.mutes, prefs: { ...prefs, quietNow: this.quietNow(), pushError: this.pushError || '', webPushError: this.webPush?.status || '' } };
   }
 }

@@ -146,3 +146,11 @@ test('The pill at the top leaves out a question that Babysit is on', { skip }, a
   state.interactions = [state.interactions[0]]; await page.reload(); await page.locator('.tk-list').getByText('Fix the cart').waitFor({ timeout: 20000 }); await settle(page);
   assert.equal(await page.getByText('needs you', { exact: false }).locator('visible=true').filter({ hasText: 'Builder' }).count(), 0);
 });
+
+test('The bell: replies nobody has read can be marked as read although the bell itself shows no number for them', { skip }, async t => {
+  const reply = (id, title, runId) => ({ id, kind: 'reply', title, body: 'It works again.', read: false, at: at(3), key: `run:${runId}`, target: { type: 'run', id: runId }, agentId: 'a1' });
+  const { page, waitSent } = await open(t, { state: desk({ notices: { unread: 0, byKey: {}, mutes: [], prefs: {}, recent: [reply('n1', 'Builder', 'r1'), reply('n2', 'Checker', 'r2')] } }) });
+  const bell = page.locator('.rail-bell'), pane = page.locator('.nt-pane');
+  await bell.click({ timeout: 20000 }); assert.equal(await bell.locator('.tb-badge').count(), 0); assert.equal(await pane.locator('.tcount').innerText(), '2', 'the tab counts its own list');
+  await pane.getByRole('button', { name: 'Mark all as read' }).click(); assert.deepEqual((await waitSent('POST', /\/notices\/read$/)).data, { all: true });
+});

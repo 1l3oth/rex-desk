@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { outsideText } from './outside.js';
 import { held } from './outside/mark.js';
+import { needsOk } from './notify.js';
 
 const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
@@ -31,6 +32,8 @@ export const LIMIT_WHY = {
 };
 const WATCH_EVENTS = new Set(['question', 'approval', 'needs-manager', 'stuck', 'idle', 'failed', 'done']);
 const SIGN_IN = new Set(['sign-in', 'edit-file', 'sealed-file']);
+// What waits for an answer. All else only tells something: a report that tells of a push asks for none.
+const isAsk = item => ['question', 'approval', 'needs-manager'].includes(item.event) || String(item.ref).startsWith('interaction:');
 const words = text => String(text || '').toLowerCase().match(/[a-z0-9]{3,}/g) || [];
 const STOP = new Set(['the', 'and', 'for', 'you', 'this', 'that', 'with', 'should', 'which', 'what', 'can', 'are', 'use', 'want', 'from', 'have', 'does', 'will', 'shall', 'into', 'your', 'our', 'its', 'now', 'there', 'here', 'then', 'how', 'why', 'who', 'when', 'where', 'please', 'okay']);
 const keyWords = text => [...new Set(words(text).filter(word => !STOP.has(word)))];
@@ -47,6 +50,7 @@ export class Babysit {
     this.queues = new Map(); this.timers = new Map(); this.seen = new Set(); this.spoke = new Map();
     for (const item of this.store.list('interaction')) this.seen.add(`interaction:${item.id}`);
     for (const task of this.store.list('team-task')) this.seen.add(`team:${task.id}:${task.state}`);
+    for (const run of this.store.list('run')) if (run.state === 'failed') this.seen.add(`run:${run.id}`);
     // A restart drops the unsent batch, so a question held for it would stay out of Needs you for good.
     for (const item of this.store.list('interaction').filter(entry => entry.heldBy && entry.state === 'pending')) {
       const record = this.record(item.heldBy);
@@ -59,7 +63,7 @@ export class Babysit {
   }
   // Each check runs even when the other fails. The same failure is written once, not every minute.
   checkMinute() {
-    for (const check of ['checkIdle', 'checkUndecided', 'sendHeld']) {
+    for (const check of ['checkIdle', 'checkUndecided', 'sendHeld', 'checkOver']) {
       try { this[check](); this.checkErrors.delete(check); } catch (error) {
         if (this.checkErrors.get(check) === error.message) continue;
         // The write can fail for the same reason (a full disk), and nothing above the timer would catch it. It is tried again next minute.
@@ -173,7 +177,7 @@ export class Babysit {
   release(sitterId, why, refs = null) {
     for (const item of this.store.list('interaction').filter(entry => entry.heldBy === sitterId && entry.state === 'pending' && (!refs || refs.includes(entry.id)))) {
       this.store.put('interaction', item.id, { ...item, heldBy: '' });
-      if (!refs) this.desk.notifier?.notify({ kind: 'ask', title: 'Needs you', body: clip(`${item.title || item.message || ''} (${why})`, 300), target: { type: 'inbox', id: item.id }, agentId: this.desk.notifier.agentOfRun(this.store.get('run', item.runId)), source: `babysit-release:${item.id}` });
+      if (!refs) this.desk.notifier?.notify({ kind: 'ask', title: 'Needs you', body: clip(`${item.title || item.message || ''} (${why})`, 300), target: { type: 'inbox', id: item.id }, agentId: this.desk.notifier.agentOfRun(this.store.get('run', item.runId)), source: `babysit-release:${item.id}`, alone: needsOk(item) });
     }
   }
   sitterRun(sitter) { return (sitter.kind === 'main' ? this.store.get('specialist', 'main')?.runId : sitter.runId) || ''; }
@@ -210,8 +214,10 @@ export class Babysit {
       if (event) return this.observe(task.workerId, { event, ref: `team:${id}`, text: event === 'needs-manager' ? task.question : `${task.title}: ${clip(task.answer, 600)}`, taskId: task.deskTaskId || '' });
     }
     if (kind === 'run') {
-      const run = this.store.get('run', id), agentId = run?.roomAgent || run?.specialistId || '', mark = run && `run:${id}:${run.state}:${run.updatedAt || ''}`;
-      if (!run || run.state !== 'failed' || this.seen.has(mark)) return; this.seen.add(mark);
+      const run = this.store.get('run', id), agentId = run?.roomAgent || run?.specialistId || '', mark = `run:${id}`;
+      if (run?.state !== 'failed') return void this.seen.delete(mark);
+      // One stop is one event: what is written on the stopped chat afterwards is no new one.
+      if (this.seen.has(mark)) return; this.seen.add(mark);
       return this.observe(agentId, { event: 'failed', ref: `run:${id}`, text: run.error || 'The run stopped with an error.', taskId: run.taskId || '' });
     }
   }
@@ -249,8 +255,11 @@ export class Babysit {
     const last = handed.sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt))).at(-1);
     return last?.state === 'done' && Date.parse(last.endedAt || 0) >= since;
   }
-  // An idle event is over once its agent works again.
-  worksAgain(event) { const agent = event.event === 'idle' && this.agent(event.agent); return Boolean(agent) && this.runsOf(agent).some(run => this.turnOn(run)); }
+  // A quiet, stuck or stopped agent is over it once it works again.
+  worksAgain(event) {
+    const agent = !isAsk(event) && this.agent(event.agent), runs = agent ? this.runsOf(agent) : [];
+    return (event.event === 'idle' && runs.some(run => this.turnOn(run))) || this.quietSince(runs) > Date.parse(event.at);
+  }
   known(record, event) { return [...this.pending(record.id), ...(record.open || [])].some(item => item.ref === event.ref && item.event === event.event) || this.done(record.id, event); }
 
   // Events the babysitter's turn ended on without a decision go to the person, so nothing waits silently.
@@ -265,8 +274,18 @@ export class Babysit {
   stillWaiting(event) {
     const [type, id] = String(event.ref).split(':');
     if (type === 'interaction') return this.store.get('interaction', id)?.state === 'pending';
+    // A checked result waits until the person has seen it.
+    if (event.action === 'proof') return this.store.list('notice').some(item => !item.read && item.source === `babysit:${event.id}`);
     if (type === 'team') return ['needs-manager', 'stalled', 'failed'].includes(this.store.get('team-task', id)?.state);
     return true;
+  }
+  // What is over leaves the person's list by itself: a team question with its answer, an agent that works again, a task that is done.
+  // A question of the agent's own leaves with its answer, a checked result once it was seen (stillWaiting).
+  checkOver() {
+    for (const { id } of this.sitters()) for (const entry of this.log(id).filter(item => item.left && !item.cleared && item.action !== 'proof' && !String(item.ref).startsWith('interaction:'))) {
+      const agent = this.agent(entry.agent), task = this.store.get('task', entry.taskId || '');
+      if (!agent || !this.stillWaiting(entry) || this.worksAgain(entry) || task?.status === 'done' || (entry.event === 'idle' && !this.tasksOf(agent).some(item => !entry.taskId || item.id === entry.taskId))) this.clear(id, entry.id);
+    }
   }
   observe(agentId, item) {
     if (!WATCH_EVENTS.has(item.event)) return null;
@@ -274,10 +293,10 @@ export class Babysit {
     if (this.paused(agentId) || this.learningOf(record.id, this.projectOf(this.agent(agentId)))) return null;
     if (item.event === 'idle' && this.known(record, item)) return null;
     const agent = this.agent(agentId), event = { id: randomUUID().slice(0, 8), agent: agentId, agentName: agent?.name || 'an agent', project: this.projectOf(agent), clone: Boolean(agent?.shadowOf), at: now(), node: this.store.nodeId, ...item, text: clip(item.text, 1200) };
+    if (item.event === 'failed' && this.done(record.id, event)) return null;
     const problem = this.problemKey(event), tries = this.log(record.id).filter(entry => entry.agent === agentId && entry.problem === problem && ['answered', 'acted'].includes(entry.action) && !entry.wrong).length;
     if (tries >= TRIES) return this.leave(record.id, event, `Tried ${tries} times on the same problem and it came back. Handing it to you instead of looping.`, { action: 'handed' });
-    // An idle event asks nothing: its text is only the task's title.
-    const limit = SIGN_IN.has(event.method) ? 'secrets or sign-in' : event.event === 'idle' ? '' : limitOf(event.text);
+    const limit = SIGN_IN.has(event.method) ? 'secrets or sign-in' : isAsk(event) ? limitOf(event.text) : '';
     if (limit && !this.allowingRule(event.project, limit, record.id)) return this.leave(record.id, event, LIMIT_WHY[limit], { limit });
     const [type, id] = event.ref.split(':'), held = type === 'interaction' && event.event !== 'done' && this.store.get('interaction', id);
     if (held) this.store.put('interaction', id, { ...held, heldBy: record.id });
@@ -317,7 +336,8 @@ export class Babysit {
     void Promise.resolve(this.desk.resume(runId, { prompt, silent: true })).catch(error => { for (const event of events) this.leave(sitterId, event, `The babysitter chat could not start (${clip(error.message, 160)}), so this waits for you.`); });
     return prompt;
   }
-  done(sitterId, event) { return this.log(sitterId).some(entry => entry.ref === event.ref && entry.event === event.event); }
+  // A chat can stop again: only a decision made since then, or a line that still stands, covers the new stop.
+  done(sitterId, event) { return this.log(sitterId).some(entry => entry.ref === event.ref && entry.event === event.event && (!String(event.ref).startsWith('run:') || !(entry.at < event.at) || (entry.left && !entry.cleared && !this.worksAgain(entry)))); }
 
   knowledge(sitterId, project) {
     const memory = this.desk.memory, sitter = this.sitterOf(sitterId), lessons = (sitter.lessons || []).map(item => item.text);
@@ -383,7 +403,7 @@ export class Babysit {
       if (!known.includes(probe.slice(0, 80))) throw new Error('That source is not in the saved rules, lessons, person notes or past answers. Quote it word for word, or decide "ask".');
       return probe;
     };
-    const about = event.event === 'idle' ? '' : event.text;
+    const about = isAsk(event) ? event.text : '';
     const guardLimit = (text, words) => {
       const limit = event.limit || limitOf(text); if (!limit) return;
       const pattern = LIMITS.find(([name]) => name === limit)[1];
@@ -402,7 +422,7 @@ export class Babysit {
       return this.write(sitterId, event, { action: 'acted', text: did, reason: `Rule: ${clip(source, 200)}`, source: { kind: 'rule', words: source } });
     }
     if (decision === 'ask') return this.ask(sitterId, event, input);
-    if (decision === 'leave') return this.leave(sitterId, event, clip(input.why, 400) || 'Needs the person.');
+    if (decision === 'leave') return this.leave(sitterId, event, clip(input.why, 400) || 'Needs the person.', { call: true });
     if (decision === 'proof') return this.proof(sitterId, event, clip(input.proof, 400));
     throw new Error('decision is answer, act, ask, leave or proof.');
   }
@@ -465,19 +485,20 @@ export class Babysit {
     if (!passed.length || failedAfter) throw new Error(`${event.agentName} has no passing proof on this task${failedAfter ? ' (the newest check failed)' : ''}. Send it back for proof (tests, screenshots, or the live version shared with desk_share_evidence) and decide "act".`);
     if (!checked) throw new Error('Say what proof you checked.');
     const entry = this.write(sitterId, event, { action: 'proof', text: checked, reason: `Proof: ${passed.slice(-3).map(item => item.title).join(', ')}`, evidence: passed.slice(-3).map(item => item.id), left: true });
-    this.desk.notifier?.notify({ kind: 'result', title: `Result ready to check · ${event.agentName}`, body: clip(`${event.text} Proof: ${checked}`, 300), target: this.target(sitterId), agentId: event.agent, source: `babysit:${entry.id}` });
+    this.desk.notifier?.notify({ kind: 'result', title: `Result ready to check · ${event.agentName}`, body: clip(`${event.text} Proof: ${checked}`, 300), target: this.target(sitterId, event.ref), agentId: event.agent, source: `babysit:${entry.id}` });
     return entry;
   }
 
-  leave(sitterId, event, why, { action = 'left', limit = '' } = {}) {
-    const entry = this.write(sitterId, event, { action, text: event.text, reason: why, left: true, ...(limit ? { limit } : {}) });
+  // What asks, what failed and what the babysitter itself hands over calls the person. A quiet agent only stands in the list.
+  leave(sitterId, event, why, { action = 'left', limit = '', call = isAsk(event) || ['stuck', 'failed'].includes(event.event) } = {}) {
+    const entry = this.write(sitterId, event, { action, text: event.text, reason: why, left: true, taskId: event.taskId || '', ...(limit ? { limit } : {}) });
     const [type, id] = String(event.ref).split(':');
     if (type === 'interaction') this.release(sitterId, why, [id]);
-    const target = type === 'interaction' ? { type: 'inbox', id } : this.target(sitterId);
-    this.desk.notifier?.notify({ kind: 'ask', title: `Left for you · ${event.agentName}`, body: clip(`${event.text} (${why})`, 300), target, agentId: event.agent, source: `babysit:${entry.id}` });
+    const alone = (Boolean(limit) && event.event !== 'done') || (type === 'interaction' && needsOk(this.store.get('interaction', id)));
+    if (call) this.desk.notifier?.notify({ kind: 'ask', title: `Left for you · ${event.agentName}`, body: clip(`${event.text} (${why})`, 300), target: this.target(sitterId, event.ref), agentId: event.agent, source: `babysit:${entry.id}`, alone });
     return entry;
   }
-  target(sitterId) { const runId = this.record(sitterId)?.runId; return sitterId === 'main' ? { type: 'main', id: '' } : { type: 'run', id: runId || '' }; }
+  target(sitterId, ref) { const [type, id] = String(ref).split(':'), runId = this.record(sitterId)?.runId; return type === 'interaction' ? { type: 'inbox', id } : sitterId === 'main' ? { type: 'main', id: '' } : { type: 'run', id: runId || '' }; }
 
   write(sitterId, event, fields) {
     const entry = { id: randomUUID(), sitter: sitterId, agent: event.agent, agentName: event.agentName, project: event.project, event: event.event, ref: event.ref, problem: event.problem || this.problemKey(event), at: now(), ...fields };
@@ -512,14 +533,14 @@ export class Babysit {
     }) : [];
     const log = this.log(sitterId);
     const asks = new Map(this.store.list('interaction').filter(item => item.babysit?.sitter === sitterId).map(item => [item.id, item]));
-    const left = log.filter(entry => entry.left && !entry.cleared && !(entry.ref.startsWith('interaction:') && this.store.get('interaction', entry.ref.slice(12))?.state !== 'pending' && entry.action !== 'proof'))
+    const left = log.filter(entry => entry.left && !entry.cleared && this.stillWaiting(entry))
       .concat(log.filter(entry => entry.action === 'asked' && !entry.settled && asks.get(entry.ask)?.state === 'pending'))
       .filter(entry => !record.on || this.covers(record, this.agent(entry.agent)))
       .map(entry => ({ id: entry.id, kind: entry.action === 'proof' ? 'result' : 'question', agent: entry.agentName, agentId: entry.agent, ...this.cloneOf(this.agent(entry.agent)), text: entry.text, reason: entry.reason, at: entry.at, open: this.openOf(entry), ref: entry.ref }));
     if (record.on) left.push(...this.askedDirectly(record, new Set(left.map(item => item.ref))));
     return { sitter: sitterId, on: Boolean(record.on), tipSeen: Boolean(record.tipSeen), agents: record.agents || [], projects: record.projects || [], since: record.since || '', watched, answered: this.answeredCount(log),
       learning: record.on ? (record.learning || []).map(item => ({ project: item.project, waiting: item.asks.filter(id => this.store.get('interaction', id)?.state === 'pending').length, asks: item.asks })) : [],
-      left: left.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(({ ref: _ref, ...item }) => item),
+      left: left.sort((a, b) => b.at.localeCompare(a.at)).map(({ ref: _ref, ...item }) => item),
       log: log.filter(entry => entry.action !== 'update').slice(-60).reverse().map(entry => ({ id: entry.id, at: entry.at, agent: entry.agentName, event: entry.event, action: entry.action, text: entry.text, reason: entry.reason, wrong: entry.wrong || null })) };
   }
   // A question the person has to answer although no decision was written for it: asked before Babysit was on, while it was paused, or while it learned.
@@ -619,5 +640,5 @@ export class Babysit {
     if (type === 'interaction') return { type: 'inbox', id };
     const runId = this.agent(entry.agent)?.runId; return runId ? { type: 'run', id: runId } : { type: 'inbox', id: '' };
   }
-  clear(sitterId, entryId) { const entry = this.store.get('babysit-log', entryId); if (!entry || entry.sitter !== sitterId) throw new Error('That item is not in this babysitter\'s list.'); this.store.put('babysit-log', entryId, { ...entry, cleared: now() }); return { cleared: true }; }
+  clear(sitterId, entryId) { const entry = this.store.get('babysit-log', entryId); if (!entry || entry.sitter !== sitterId) throw new Error('That item is not in this babysitter\'s list.'); this.store.put('babysit-log', entryId, { ...entry, cleared: now() }); this.desk.notifier?.read({ source: `babysit:${entryId}` }); return { cleared: true }; }
 }

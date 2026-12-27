@@ -51,7 +51,7 @@ const openItem = async (item: Notice) => { await read(item.key); await goTo(item
 const GEAR = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></svg>;
 function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
   const filter = useNotices(state => state.filter), box = useRef<HTMLDivElement>(null), [, setTick] = useState(0);
-  const prefs = data.prefs || {}, list = data.recent.filter(item => filter === 'all' || !item.read), dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
+  const prefs = data.prefs || {}, waiting = data.recent.filter(item => !item.read), list = filter === 'all' ? data.recent : waiting, dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
   // Under the window bar's bell, right-aligned; otherwise beside the list, level with the bell row, never past the bottom.
   useLayoutEffect(() => {
     const place = () => {
@@ -78,8 +78,8 @@ function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
         <button type="button" className="nt-gear" onClick={() => { closePane(); nav.open?.('settings', 'notify'); }} title={t`Notification settings`} aria-label={t`Notification settings`}>{GEAR}</button></div>
       <div className="nt-bar"><div className="pseg">
         <button type="button" className={`tab ${filter === 'all' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'all' })}>{t`All`}</button>
-        <button type="button" className={`tab ${filter === 'unread' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'unread' })}>{t('Unread')}{data.unread ? <span className="tcount">{data.unread}</span> : null}</button>
-      </div><span className="spacer" />{data.unread ? <button type="button" className="btn small quiet" onClick={() => void api('/notices/read', { method: 'POST', data: { all: true } }).then(refresh, (error: Error) => say(error.message, true))}>{t`Mark all as read`}</button> : null}</div>
+        <button type="button" className={`tab ${filter === 'unread' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'unread' })}>{t('Unread')}{waiting.length ? <span className="tcount">{waiting.length}</span> : null}</button>
+      </div><span className="spacer" />{waiting.length ? <button type="button" className="btn small quiet" onClick={() => void api('/notices/read', { method: 'POST', data: { all: true } }).then(refresh, (error: Error) => say(error.message, true))}>{t`Mark all as read`}</button> : null}</div>
       {list.length ? <ul className="nt-list">{list.map(item => { const kind = kindOf(item), from = noticeAgent(item, agents); return (
         <li key={item.id} className={`nt-row${item.read ? '' : ' unread'}`}><button type="button" className="nt-open" onClick={() => void openItem(item)}>
           <Av name={from.name} agent={from.agent} size="sm" /><span className="nt-text"><span className="nt-top"><b>{noticeTitle(item)}</b><span className={`nt-kind ${kind.tone}`}>{kind.label}</span></span>{from.project ? <span className="nt-project">{from.project}</span> : null}<small>{noticeBody(item)}</small></span><span className="nt-when">{when(item.at)}{item.read ? null : <i className="nt-dot" />}</span></button></li>

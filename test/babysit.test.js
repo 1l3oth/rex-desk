@@ -392,12 +392,12 @@ test('One quiet period gives one Babysit event, whether it is queued, open, left
 
     for (const later of HOUR_OF_CHECKS) { desk.babysit.checkUndecided(start + 11 * 60000 + later); desk.babysit.checkIdle(start + 11 * 60000 + later); }
     await wait(40);
-    assert.equal(idleLog(desk, manager.id).length, 1, 'one line for the person'); assert.equal(leftNotices(store).length, 1, 'and one notification');
+    assert.equal(idleLog(desk, manager.id).length, 1, 'one line for the person'); assert.equal(leftNotices(store).length, 0, 'and no call: a quiet agent asks nothing');
     // Housekeeping such as shortening an idle chat touches the run without the agent getting anywhere.
     desk.patchRun(app.chat, { compactedFor: 'x' });
     for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
     await wait(40);
-    assert.equal(prompts().length, 1); assert.equal(leftNotices(store).length, 1);
+    assert.equal(prompts().length, 1); assert.equal(leftNotices(store).length, 0);
 
     store.event(app.chat, 'agent-text', { text: 'The coupon fix is half done.' }, true); desk.patchRun(app.chat, { endedAt: new Date().toISOString() });
     for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
@@ -406,7 +406,7 @@ test('One quiet period gives one Babysit event, whether it is queued, open, left
     await desk.babysit.decide(manager.id, { event: openEvents(store, manager.id).at(-1).id, decision: 'act', did: 'Told it to rerun the test.', source: 'Flaky browser tests are rerun once before anything else' });
     for (const later of HOUR_OF_CHECKS) desk.babysit.checkIdle(start + later);
     await wait(40);
-    assert.equal(prompts().length, 2, 'decided: not raised again'); assert.equal(leftNotices(store).length, 1);
+    assert.equal(prompts().length, 2, 'decided: not raised again'); assert.equal(leftNotices(store).length, 0);
   } finally { await desk.shutdown(); store.close(); }
 });
 
@@ -512,5 +512,84 @@ test('What the agent did on another computer counts, although those messages do 
     desk.babysit.checkIdle(); assert.equal(idle().length, 0, 'at work over there five minutes ago');
     for (let minute = 0; minute < 5; minute++) desk.babysit.checkIdle(Date.now() + 35 * 60000);
     assert.equal(idle().length, 1, 'then quiet'); assert.match(idle()[0].text, /No progress for 40 minutes/);
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('An agent\'s report is no question, whatever words are in it; a real question about a push still calls the person, until it is answered', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    watchShop(desk, manager);
+    const handed = (agent, id, state, more = {}) => store.put('team-task', id, { id, managerId: manager.id, workerId: agent.id, workerName: agent.name, title: 'Coupon fix', createdAt: new Date().toISOString(), ...more, state });
+    const left = () => desk.babysit.view(manager.id).left.length, source = 'Flaky browser tests are rerun once before anything else';
+    handed(app, 'h-done', 'done', { answer: 'Pushed to dev, deleted the old token and the sign-in page works.', endedAt: new Date().toISOString() }); handed(web, 'h-failed', 'failed', { answer: 'The release build broke.' });
+    await wait(40); assert.equal(left(), 0); assert.equal(leftNotices(store).length, 0);
+    const event = openEvents(store, manager.id).find(item => item.ref === 'team:h-failed'); assert.equal(event.limit, undefined, 'the manager gets it');
+    assert.equal((await desk.babysit.decide(manager.id, { event: event.id, decision: 'act', did: 'Told it to rerun the test.', source })).action, 'acted');
+    handed(app, 'h-asks', 'needs-manager', { question: 'May I push it to master?' });
+    assert.equal(left(), 1); assert.equal(leftNotices(store).length, 1); assert.equal(leftNotices(store)[0].alone, true, 'a push always calls by itself');
+    handed(app, 'h-asks', 'working'); assert.equal(left(), 0, 'answered: off the list'); desk.babysit.checkMinute(); assert.ok(leftNotices(store).every(item => item.read), 'and off the bell');
+    const page = ask(desk, web, 'Is this sign-in page OK?', 'review'); assert.equal(leftNotices(store).find(item => item.target.id === page).alone, undefined, 'a picture to look at does not');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('A quiet, stopped or finished agent leaves the list once its task is over or it works again; what the manager hands over itself still calls', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    watchShop(desk, manager); await quiet(desk, store, app); desk.babysit.checkIdle(); await wait(40);
+    const left = () => desk.babysit.view(manager.id).left.length;
+    desk.babysit.checkUndecided(Date.now() + 11 * 60000); desk.babysit.checkOver(); assert.equal(left(), 1, 'it still sits there'); assert.equal(leftNotices(store).length, 0);
+    await wait(5); store.event(app.chat, 'agent-text', { text: 'Back on the coupon.' }, true); desk.babysit.checkOver(); assert.equal(left(), 0, 'it works again');
+
+    const review = ask(desk, web, 'Is this page OK?', 'review'), task = await desk.localTasks.create({ title: 'Menu icons', project: 'shop', assignee: web.id });
+    const line = (id, event, ref, more = {}) => store.put('babysit-log', id, { id, sitter: manager.id, agent: web.id, agentName: 'Web', project: 'shop', event, ref, action: 'left', left: true, text: id, at: new Date().toISOString(), ...more });
+    line('report', 'done', 'team:gone'); line('checked', 'done', `interaction:${review}`, { action: 'proof' }); line('idle', 'idle', `idle:${web.id}:1`, { action: 'handed', reason: 'Tried 2 times on the same problem and it came back.' }); line('stopped', 'failed', 'run:x', { taskId: task.id });
+    const lines = () => desk.babysit.view(manager.id).left.map(item => item.id).sort();
+    assert.deepEqual(lines(), ['checked', 'idle', 'stopped'], 'a finished report waits for nothing');
+    desk.babysit.checkMinute(); assert.deepEqual(lines(), ['checked', 'stopped'], 'no open task, so nothing is quiet');
+    store.put('task', task.id, { ...store.get('task', task.id), status: 'done' }); desk.answer(review, { action: 'accept', content: { answer: 'Yes' } }); desk.babysit.checkMinute();
+    assert.deepEqual(lines(), []); for (let index = 0; index < 35; index++) line(`more-${index}`, 'failed', `run:${index}`); assert.equal(left(), 35, 'the number is the real one');
+
+    await quiet(desk, store, web); desk.babysit.checkIdle(); await wait(40);
+    await desk.babysit.decide(manager.id, { event: openEvents(store, manager.id).at(-1).id, decision: 'leave', why: 'It waits for you without saying so.' }); assert.equal(leftNotices(store).length, 1);
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('A stopped or stuck agent that nobody got going again calls the person once; a new stop after it worked again calls anew', async () => {
+  const { store, desk, manager, app, web } = setup();
+  try {
+    watchShop(desk, manager);
+    const left = () => desk.babysit.view(manager.id).left.length, calls = () => leftNotices(store).length, late = () => desk.babysit.checkUndecided(Date.now() + 11 * 60000);
+    const stop = async () => { desk.patchRun(app.chat, { state: 'running' }); desk.patchRun(app.chat, { state: 'failed', error: 'Invalid API key. Please run /login.' }); await wait(2); desk.patchRun(app.chat, { host: undefined }); await wait(40); };
+    const works = async () => { await wait(5); store.event(app.chat, 'agent-text', { text: 'Back on it.' }, true); await wait(5); };
+    await stop(); assert.equal(openEvents(store, manager.id).length, 1, 'one stop, one event'); assert.equal(calls(), 0, 'the manager gets it first');
+    late(); late(); assert.equal(left(), 1); assert.equal(calls(), 1);
+    await stop(); late(); assert.equal(left(), 1, 'the same trouble, and it still stands in the list'); assert.equal(calls(), 1);
+    await works(); desk.babysit.checkOver(); assert.equal(left(), 0); assert.ok(leftNotices(store).every(item => item.read), 'over, and so is its notice');
+    await stop(); late(); assert.equal(calls(), 2, 'a new stop');
+    await works(); await stop(); await works(); late(); desk.babysit.checkOver(); assert.equal(left(), 0, 'the manager got it going again'); assert.equal(calls(), 2);
+
+    const act = () => desk.babysit.decide(manager.id, { event: openEvents(store, manager.id).at(-1).id, decision: 'act', did: 'Told it to go on.', source: 'Flaky browser tests are rerun once before anything else' });
+    await stop(); await act(); await stop(); await act(); assert.equal(calls(), 2); await stop();
+    assert.equal(desk.babysit.log(manager.id).at(-1).action, 'handed', 'told twice, and it stopped again'); assert.equal(calls(), 3);
+
+    desk.resume = async () => { throw new Error('No room.'); };
+    store.put('team-task', 'h-stuck', { id: 'h-stuck', managerId: manager.id, workerId: web.id, workerName: 'Web', title: 'Menu icons', state: 'stalled', answer: 'It ended without an answer.', createdAt: new Date().toISOString() }); await wait(40);
+    assert.equal(left(), 2, 'the manager could not be asked'); assert.equal(calls(), 4);
+    store.delete('team-task', 'h-stuck'); await quiet(desk, store, web); desk.babysit.checkIdle(); await wait(40); assert.equal(left(), 2); assert.equal(calls(), 4, 'a quiet agent calls nobody');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('A checked result stays in the list until the person has seen or answered it, also when its agent works on', async () => {
+  const { store, desk, manager, web } = setup();
+  try {
+    watchShop(desk, manager); desk.notifier.start();
+    store.put('artifact', 'shot', { id: 'shot', runId: web.chat, title: 'The menu on a phone', result: 'passed', createdAt: new Date().toISOString() });
+    const left = () => desk.babysit.view(manager.id).left.map(item => item.kind), works = async () => { await wait(5); store.event(web.chat, 'agent-text', { text: 'On to the next one.' }, true); desk.babysit.checkOver(); };
+    const result = async ref => { desk.babysit.proof(manager.id, { agent: web.id, agentName: 'Web', project: 'shop', event: 'done', ref, text: 'The menu is ready.' }, 'Looked at the picture.'); await works(); };
+    store.put('team-task', 'h-done', { id: 'h-done', managerId: manager.id, workerId: web.id, workerName: 'Web', title: 'Menu', state: 'done', createdAt: new Date().toISOString() });
+    await result('team:h-done'); assert.deepEqual(left(), ['result']); desk.notifier.read({ key: `run:${manager.chat}` }); assert.deepEqual(left(), [], 'seen');
+    const review = ask(desk, web, 'Is this menu OK?', 'review'); await wait(40); await result(`interaction:${review}`); assert.deepEqual(left(), ['result']);
+    const notice = store.list('notice').find(item => item.kind === 'result' && !item.read); assert.deepEqual(notice.target, { type: 'inbox', id: review }, 'it opens the question');
+    desk.answer(review, { action: 'accept', content: { answer: 'Yes' } }); assert.deepEqual(left(), []); assert.equal(store.get('notice', notice.id).read, true);
   } finally { await desk.shutdown(); store.close(); }
 });
