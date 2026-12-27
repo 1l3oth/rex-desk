@@ -153,7 +153,7 @@ export class Specialists {
       this.store.put('specialist', item.id, { ...this.store.get('specialist', item.id), avatar: this.firstAvatar(item.projectPath, item.id) });
   }
 
-  create({ name, projectSlug, purpose = '', rules = '', unsure = [], provider, model = '', by = 'you', cloneOf = '', folder = '' }) {
+  create({ name, projectSlug, purpose = '', rules = '', unsure = [], provider, model = '', by = 'you', cloneOf = '', folder = '', avatar = '' }) {
     const general = !String(projectSlug || '').trim();
     const project = general ? { slug: '', path: this.generalFolder(folder), purpose: '' } : this.memory.list().find(item => item.slug === String(projectSlug || '').toLowerCase());
     if (!project) throw new Error(`No project "${projectSlug}" in memory. Scan this computer first, then pick one of the projects.`);
@@ -162,7 +162,7 @@ export class Specialists {
     const repository = general ? null : this.store.config().repositories.find(item => path.resolve(item.path).toLowerCase() === path.resolve(project.path).toLowerCase());
     const item = { id: randomUUID(), name: clean, slug, projectSlug: project.slug, projectPath: project.path, repositoryId: repository?.id || '', purpose: String(purpose || '').trim().slice(0, 400) || project.purpose || '',
       rules: String(rules).slice(0, 4000), unsure: [].concat(unsure).map(text => String(text).trim().slice(0, 300)).filter(Boolean).slice(0, 12),
-      provider: aiProvider(provider || this.store.config().provider), model: this.cleanModel(model, { strict: true, provider: provider || this.store.config().provider }), createdBy: String(by).slice(0, 40), cloneOf, ...(general ? { general: true } : {}), runId: '', roomSeen: {}, loop: { ...LOOP_DEFAULT }, avatar: this.firstAvatar(project.path), createdAt: now(), updatedAt: now() };
+      provider: aiProvider(provider || this.store.config().provider), model: this.cleanModel(model, { strict: true, provider: provider || this.store.config().provider }), createdBy: String(by).slice(0, 40), cloneOf, ...(general ? { general: true } : {}), runId: '', roomSeen: {}, loop: { ...LOOP_DEFAULT }, avatar: this.cleanAvatar(avatar) || this.firstAvatar(project.path), createdAt: now(), updatedAt: now() };
     this.store.put('specialist', item.id, item); this.writeCard(item); return this.desk.projectRules?.inherit(this.store.get('specialist', item.id)) || item;
   }
   generalFolder(folder) {

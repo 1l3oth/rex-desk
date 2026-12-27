@@ -15,7 +15,7 @@ test('every per-agent and per-task picker shows its own saved value, and Assign 
   }
   const task = read('components/tasks/task.tsx');
   assert.match(task, /<Picker id="lt-block-add"[^\n]*value=""/, 'the add-a-blocker picker starts empty each time');
-  assert.match(read('features/agents/actions.tsx'), /<Picker id="newagent-project"[^\n]*value=\{project\}/);
+  assert.match(read('features/new-agent/window.tsx'), /<Picker id="newagent-project"[^\n]*value=\{project\}/);
   assert.match(task, /kept = assignPicks\[task\.id\] \|\| \{\}/, 'the pick is read for this task');
   assert.match(task, /assignPicks\[task\.id\] = \{ \.\.\.assignPicks\[task\.id\], \.\.\.change \}/, 'and saved for this task');
   assert.match(task, /useState\(\(kept\.agent && agents\.some\(item => item\.id === kept\.agent\) \? kept\.agent : ''\)/, 'a kept agent that is gone falls back');

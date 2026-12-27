@@ -35,6 +35,7 @@ export type ChatEvent = {
   read?: number;
   more?: boolean;
   before?: number;
+  greeting?: boolean;
 };
 
 export type Tokens = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
@@ -146,6 +147,8 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
     if (event.kind === 'subagent-done') { const sub = subs.get(event.id || ''); if (sub) Object.assign(sub, { done: true, failed: Boolean(event.failed), result: event.text, endedAt: when }); continue; }
     if (['command-output', 'dev-output'].includes(event.kind)) continue;
     const usage = typeof event.usage === 'object' && event.usage ? event.usage : null;
+    // Asked by the desk when a new chat opens, not by the person: only the agent's answer shows.
+    if (event.kind === 'human-message' && event.greeting) continue;
     if (event.kind === 'human-message') { const said = spokenText(event.text); items.push({ role: 'human', text: said.text, voice: said.voice, at: when, sequence: event.sequence }); }
     else if (event.kind === 'app-message') items.push({ role: 'human', text: event.text || '', voice: false, at: when, sequence: event.sequence });
     else if (event.kind === 'turn-start') items.push({ role: 'status', text: t`${event.resumed ? t('Resumed') : t('Started')} with ${provider(event.provider)}`, at: when });

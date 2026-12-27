@@ -1,12 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { queryClient } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 import { askConfirm } from '../../components/files/confirm';
-import { Picker } from '../../components/picker';
 import { nav } from '../../classic/open';
 import { setDraft } from '../../components/chat/composer';
 
@@ -17,13 +16,10 @@ const agentById = (id: string) => (snap().specialists || []).find((item: any) =>
 const runById = (id: string) => (snap().runs || []).find((run: any) => run.id === id);
 const open = (type: string, id = '') => nav.open?.(type, id);
 
-type Project = { slug: string; label?: string; hint?: string; selected?: boolean };
-
-function Dialog({ title, nameValue, projects, submit, close }: { title: string; nameValue: string; projects: Project[] | null; submit: (form: Record<string, string>) => Promise<void>; close: () => void }) {
+function Dialog({ title, nameValue, submit, close }: { title: string; nameValue: string; submit: (form: Record<string, string>) => Promise<void>; close: () => void }) {
   const name = useRef<HTMLInputElement>(null);
-  const [project, setProject] = useState((projects?.find(item => item.selected) || projects?.[0])?.slug || '');
   useEffect(() => { name.current?.select(); }, []);
-  // Escape cancels, like the other boxes; an open project list takes its own Escape first.
+  // Escape cancels, like the other boxes.
   useEffect(() => {
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); } };
     document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape);
@@ -31,44 +27,27 @@ function Dialog({ title, nameValue, projects, submit, close }: { title: string; 
   const send = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    try { await submit({ ...form, project }); close(); } catch (error) { toast((error as Error).message, true); }
+    try { await submit(form); close(); } catch (error) { toast((error as Error).message, true); }
   };
   return (
     <div className="dialog-back" onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <form className="dialog" onSubmit={event => void send(event)}>
         <h2>{title}</h2>
         <label>{t('Name')}<input ref={name} type="text" name="name" defaultValue={nameValue} maxLength={40} required /></label>
-        {projects ? <>
-          <label>{t('Project')}<Picker id="newagent-project" label={t('Project')} searchable={projects.length > 6} value={project} onChange={setProject} items={projects.map(item => ({ value: item.slug, label: item.label || item.slug, ...(item.hint ? { hint: item.hint } : {}) }))} /></label>
-          <label>{t('What is it for?')}<textarea name="purpose" rows={3} maxLength={400} placeholder={t('Like: tests my app and reports the bugs. Needed when there is no project.')} /></label>
-        </> : null}
         <div className="row"><button className="btn primary">{t('Create')}</button><button className="btn" type="button" onClick={close}>{t('Cancel')}</button></div>
       </form>
     </div>
   );
 }
 
-function dialog(props: { title: string; nameValue?: string; projects?: Project[] | null; submit: (form: Record<string, string>) => Promise<void> }) {
+function dialog(props: { title: string; nameValue: string; submit: (form: Record<string, string>) => Promise<void> }) {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host), close = () => { root.unmount(); host.remove(); };
-  root.render(<Dialog title={props.title} nameValue={props.nameValue || ''} projects={props.projects || null} submit={props.submit} close={close} />);
+  root.render(<Dialog {...props} close={close} />);
 }
 
-export async function newAgent() {
-  const memory = await queryClient.fetchQuery({ queryKey: ['memory'], queryFn: () => api<any>('/memory'), staleTime: 60_000 }).catch(() => null);
-  const added = (projects: any[]) => { const paths = new Set((snap().config?.repositories || []).map((item: any) => String(item.path || '').replace(/\/+$/, '').toLowerCase())); return (projects || []).filter((project: any) => paths.has(String(project.path || '').replace(/\/+$/, '').toLowerCase())); };
-  let projects = added(memory?.projects);
-  if (!projects.length) {
-    toast(t('Looking for your projects…'));
-    await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh();
-    projects = added((await queryClient.fetchQuery({ queryKey: ['memory'], queryFn: () => api<any>('/memory'), staleTime: 0 }).catch(() => null))?.projects);
-  }
-  const choices = [{ slug: '', label: t('No project'), hint: t('An agent for anything: writing, research, study, planning'), selected: true }, ...projects.map((project: any) => ({ slug: project.slug }))];
-  dialog({ title: t('New agent'), projects: choices, submit: async form => {
-    if (!form.project && !String(form.purpose || '').trim()) throw new Error(t('Say what this agent is for.'));
-    const created = await api<any>('/specialists', { method: 'POST', data: { name: form.name, projectSlug: form.project, purpose: form.purpose } }); await refresh(); open('specialist', created.id);
-  } });
-}
+/** The window for a new agent (features/new-agent). project: the one it is for, when that is known. */
+export const newAgent = (project = '') => import('../new-agent/open').then(module => module.openNewAgent(project));
 
 export function duplicateAgent(agent: any) {
   dialog({ title: t`Duplicate ${agent.name}`, nameValue: `${agent.name} 2`, submit: async form => {
@@ -89,6 +68,8 @@ export async function followAgent(agent: any) {
   toast(agent.follows !== false ? t('It stays on its own computer now.') : t('It now works on whichever computer you write to it from.')); await refresh();
 }
 
+// What an agent is asked when its chat opens for the first time. The chat does not show it: the person did not write it (lib/chat.ts).
+export const GREETING = 'Introduce yourself in one or two lines: who you are and which project you look after.';
 const starting = new Set<string>(), introduced = new Set<string>();
 export async function openAgentChat(agent: any) {
   if (agent.remote && agent.status?.state === 'offline' && !(agent.runId && runById(agent.runId))) { toast(t`${agent.name} is offline: ${agent.device} is off. Its chat opens when it is back; messages in rooms wait for it.`); return; }
@@ -97,7 +78,7 @@ export async function openAgentChat(agent: any) {
   if (!runId) {
     if (starting.has(agent.id) || introduced.has(agent.id)) { open('specialist', agent.id); return; }
     starting.add(agent.id); introduced.add(agent.id);
-    try { await api(`/specialists/${agent.id}/say`, { method: 'POST', data: { text: 'Introduce yourself in one or two lines: who you are and which project you look after.', greeting: true } }); await refresh(); }
+    try { await api(`/specialists/${agent.id}/say`, { method: 'POST', data: { text: GREETING, greeting: true } }); await refresh(); }
     catch (error) { toast(t`${agent.name} could not start a chat: ${(error as Error).message}`, true); open('specialist', agent.id); return; }
     finally { starting.delete(agent.id); }
     runId = agentById(agent.id)?.runId;

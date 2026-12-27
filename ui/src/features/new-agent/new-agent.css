@@ -1,0 +1,161 @@
+/* The window for a new agent: the team stands in an arc, the one in the middle shows its first jobs. A sheet from below on the phone.
+ * Every colour comes from the look's own; the few this window mixes are named here. */
+.na-back,.na-flight{--na-soft:color-mix(in srgb,var(--ink) 72%,var(--muted));--na-line:color-mix(in srgb,var(--ink) 14%,transparent);--na-edge:color-mix(in srgb,var(--ink) 30%,transparent);--na-hover:color-mix(in srgb,var(--ink) 8%,transparent);--na-top:color-mix(in srgb,var(--accent) 7%,var(--solid));--na-mid:var(--solid);--na-low:color-mix(in srgb,var(--ink) 4%,var(--solid));--na-card:color-mix(in srgb,var(--ink) 4%,transparent);--na-dim:rgb(34 44 66/.42);--na-white:#fff;--na-far:0 20px 36px -20px rgb(20 30 50/.6)}
+html[data-theme=dark] :is(.na-back,.na-flight){--na-top:color-mix(in srgb,var(--accent) 9%,color-mix(in srgb,var(--ink) 5%,var(--solid)));--na-mid:color-mix(in srgb,#000 14%,var(--solid));--na-low:color-mix(in srgb,#000 34%,var(--solid));--na-card:rgb(0 0 0/.24);--na-dim:rgb(4 6 11/.68);--na-far:0 20px 40px -18px rgb(0 0 0/.75)}
+/* No blur behind it: the whole desk would be blurred again for every picture of the flight. */
+:root .na-back.dialog-back{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.na-back.na-leaving{pointer-events:none}
+.na-dim{position:absolute;inset:calc(var(--note-h,0px) * -1) 0 0;background:var(--na-dim)}
+.na-fit{position:absolute;left:50%;top:50%;translate:-50% -50%}
+.na-win{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:24px;color:var(--ink);font-size:16px;line-height:1.4}
+.na-win{border-radius:32px}
+.na-win{background:var(--lg-sheen),linear-gradient(180deg,var(--na-top),var(--na-mid) 48%,var(--na-low))}
+.na-win{box-shadow:var(--lg-edge),var(--lg-pop-lift),0 0 0 1px var(--na-line)}
+.na-win button{padding:0;border:0;background:none;color:inherit}
+.na-win header{position:relative;z-index:1;text-align:center}
+.na-win h2{margin:0;font-size:31px;line-height:1.18;font-weight:640;letter-spacing:-.024em;text-wrap:balance}
+.na-win h2+p{margin:4px 0 0;color:var(--na-soft);font-size:17px}
+.na-win .na-close{position:absolute;right:16px;top:16px;z-index:3;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--na-line);border-radius:50%;background:var(--na-card);color:var(--na-soft)}
+.na-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.na-face{display:block;border-radius:50%;user-select:none;-webkit-user-drag:none}
+
+/* The arc. Everything in it stands on one point and is moved from there (lineup.tsx). */
+.na-line{--na-stand:92px;position:relative;isolation:isolate;flex:none;width:100%;height:178px;touch-action:pan-y;cursor:grab;user-select:none}
+.na-line:active{cursor:grabbing}
+.na-line.na-off{z-index:2;cursor:default}
+.na-off .na-who{pointer-events:none}
+.na-seat,.na-one{display:contents}
+.na-spot,.na-one>*,.na-maker{position:absolute;left:50%;top:var(--na-stand)}
+.na-spot,.na-one>.na-who{width:148px;height:148px;translate:-50% -50%}
+.na-win .na-who{border-radius:50%;outline-offset:6px;will-change:transform,opacity}
+.na-who>span,.na-who>span>i{display:block}
+.na-who>span>i{animation:na-breathe 5.2s ease-in-out infinite}
+.na-who .na-face,.na-flight .na-face{box-shadow:var(--na-far),0 0 0 1px var(--na-line)}
+.na-away{opacity:0!important}
+.na-glow{width:364px;height:364px;translate:-50% -50%;border-radius:50%;pointer-events:none;will-change:transform,opacity}
+.na-glow{background:radial-gradient(circle closest-side,var(--tint),color-mix(in srgb,var(--tint) 34%,transparent) 42%,transparent)}
+.na-name-of{width:116px;translate:-50% 0;color:var(--na-soft);font-size:14.5px;font-weight:560;line-height:1.2;text-align:center;text-wrap:balance;pointer-events:none;will-change:transform,opacity}
+.na-maker{width:0;height:0;pointer-events:none}
+.na-maker>*{position:absolute;left:0;top:0;translate:-50% -50%}
+.na-maker>b{width:148px;height:148px;background:url(../welcome/logo-tile.svg) center/100% 100% no-repeat}
+.na-square{width:74px;height:74px;background:var(--na-white);box-shadow:0 8px 20px -6px color-mix(in srgb,var(--accent) 70%,transparent);will-change:transform}
+.na-square>i{position:absolute;inset:0;border-radius:inherit;background:var(--tint)}
+
+/* Who stands in the middle */
+.na-about{position:relative;width:640px;max-width:100%;text-align:center}
+.na-win .na-step{position:absolute;top:0;z-index:3;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--na-line);border-radius:50%;background:var(--na-card);color:var(--na-soft)}
+.na-back-one{left:0}
+.na-next-one{right:0}
+.na-name{display:flex;align-items:center;justify-content:center;height:36px;margin:0;font-size:28px;line-height:36px;font-weight:640;letter-spacing:-.018em}
+.na-name>span{max-width:460px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.na-win .na-pen{display:grid;place-items:center;flex:none;width:34px;height:34px;margin:0 -40px 0 6px;border-radius:50%;color:var(--muted)}
+.na-name>input{width:340px;max-width:100%;height:38px;padding:0 12px;border:1px solid var(--accent);border-radius:12px;background:var(--bg);color:var(--ink);letter-spacing:inherit;text-align:center}
+.na-name>input:focus-visible{outline:0}
+.na-does{margin:0;color:var(--na-soft);font-size:16.5px;line-height:25px;text-wrap:balance}
+.na-jobs{display:grid;gap:8px;margin-top:14px}
+.na-win .na-job,.na-waiting>i{height:48px;border:1px solid var(--na-line);border-radius:14px;background:var(--na-card)}
+.na-win .na-job{display:flex;align-items:center;gap:14px;padding:0 8px 0 20px;text-align:start;transition:border-color .15s,background-color .15s}
+.na-job b{flex:1;min-width:0;font-size:17px;line-height:1.25;font-weight:570;overflow-wrap:anywhere}
+.na-play{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--accent) 16%,transparent);color:color-mix(in srgb,var(--accent) 70%,var(--ink));transition:background-color .15s,color .15s}
+.na-win .na-job:is(:focus-visible,[data-busy]){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--na-card));opacity:1}
+@media (hover:hover){
+  .na-win .na-job:hover:enabled{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--na-card))}
+  .na-job:hover:enabled .na-play{background:var(--accent);color:var(--accent-ink)}
+  .na-win :is(.na-close,.na-step):hover:enabled{border-color:var(--na-edge);background:var(--na-hover);color:var(--ink)}
+  .na-win :is(.na-pen,.na-quiet,.na-tune):hover:enabled{background:color-mix(in srgb,var(--ink) 13%,transparent);color:var(--ink)}
+}
+.na-waiting>i{display:block;animation:na-wait 1.3s ease-in-out infinite}
+.na-waiting>i:nth-child(2){animation-delay:.12s}
+.na-waiting>i:nth-child(3){animation-delay:.24s}
+
+/* Under the jobs: just say hello, or which project and AI, or what went wrong. */
+.na-under{position:relative;display:flex;flex:1 0 44px;align-items:center;justify-content:center;gap:10px;width:640px;max-width:100%}
+.na-win .na-quiet{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border-radius:10px;color:var(--na-soft);font-weight:530}
+.na-hint{color:var(--muted);font-size:15.5px}
+.na-error{margin:0;color:color-mix(in srgb,var(--bad) 72%,var(--ink));font-size:15px;line-height:20px;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+.na-more{display:flex;align-items:center;justify-content:center;gap:20px;max-width:100%;white-space:nowrap}
+.na-more>div{display:flex;align-items:center;gap:4px;min-width:0}
+.na-more>div>span:first-child{margin-right:6px;color:var(--muted);font-size:15px}
+.na-win .na-more .pick2-btn{max-width:210px;height:36px;padding:0 12px;border:1px solid var(--na-line);background:var(--na-card);font-size:15px}
+.na-win .na-more [role=group] button{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px;border:1px solid transparent;border-radius:10px;color:var(--na-soft);font-size:15px;font-weight:560}
+.na-win .na-more [role=group] .on{border-color:color-mix(in srgb,var(--accent) 50%,transparent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink)}
+.na-field{display:flex;flex:none;align-items:center;gap:12px;width:640px;max-width:100%;min-height:60px;padding:6px 10px 6px 14px;border:1px solid var(--na-edge);border-radius:16px;background:var(--na-card)}
+.na-field:has(input:focus){border-color:var(--accent)}
+.na-logo{--tile:var(--na-white);display:grid;grid-template-columns:1fr 1fr;flex:none;gap:2px;width:28px;height:28px;padding:6px;background:url(../welcome/logo-tile.svg) center/100% 100% no-repeat}
+.na-logo>i{border-radius:2px;background:var(--tile);transition:opacity .25s}
+.na-logo.na-empty>i{opacity:.28}
+.na-say{flex:1;min-width:0}
+.na-say label{display:block;color:var(--muted);font-size:14px;line-height:18px}
+.na-say input{width:100%;height:26px;padding:0;border:0;border-radius:4px;background:none;color:var(--ink);font-size:17px}
+.na-say input:focus-visible{outline:0}
+.na-win .na-tune{display:inline-flex;align-items:center;gap:8px;flex:none;max-width:230px;height:36px;padding:0 14px;border-radius:999px;background:var(--na-hover);color:var(--na-soft);font-size:15px;font-weight:540;white-space:nowrap}
+.na-win .na-tune.on{background:color-mix(in srgb,var(--ink) 13%,transparent);color:var(--ink)}
+.na-tune svg{flex:none}
+.na-tune span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.na-win .na-send{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--accent-ink);transition:background-color .2s,color .2s}
+.na-win .na-send:disabled:not(:has(.na-spin)){background:var(--na-hover);color:var(--muted);opacity:1}
+.na-spin{display:block;flex:none;width:16px;height:16px;border:2px solid color-mix(in srgb,currentColor 28%,transparent);border-top-color:currentColor;border-radius:50%;animation:na-turn .8s linear infinite}
+
+/* No AI yet: the sign-in of the welcome in the same window. A longer row scrolls inside. */
+.na-sign{display:flex;flex:1;flex-direction:column;align-items:center;width:600px;max-width:100%;min-height:0}
+.na-sign>.na-face{flex:none;margin-bottom:8px}
+.na-sign>p{text-align:center}
+.na-sign .wlq-list{flex:1;align-self:stretch;min-height:0;margin:14px 0 6px;padding:2px;overflow-y:auto}
+/* Its "Go to my desk" is the welcome's: here the job starts by itself once the download is there. */
+.na-sign .wlq-progress~.wlq-actions{display:none}
+
+/* On its way into the chat: the face, and the words that become the first message. */
+.na-flight{position:fixed;inset:0;z-index:86;overflow:clip;pointer-events:none}
+.na-flight>*{position:absolute;left:0;top:0;will-change:transform}
+.na-flight .na-face,.na-words{transform-origin:0 0;will-change:transform}
+.na-words>i{position:absolute;inset:0}
+.na-words>p{position:relative;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+
+html:is(:lang(km),:lang(ko)) .na-win :is(h2,.na-name){letter-spacing:0}
+html:lang(km) .na-win h2{line-height:1.4}
+html:lang(ko) .na-win{word-break:keep-all}
+@keyframes na-breathe{50%{transform:translateY(-4px)}}
+@keyframes na-wait{0%,100%{opacity:.35}50%{opacity:.8}}
+@keyframes na-turn{to{transform:rotate(360deg)}}
+
+@media (min-width:761px){html.has-win-bar .na-fit{top:calc(50% + 20px)}}
+@media (max-width:760px){
+  .na-fit{left:0;right:0;top:auto;bottom:0;height:min(780px,calc(100% - 14px - var(--sat,0px)));translate:none}
+  .na-win{justify-content:space-between;padding:0 16px calc(16px + env(safe-area-inset-bottom))}
+  .na-win{border-radius:28px 28px 0 0}
+  .na-grab{position:absolute;left:50%;top:8px;z-index:2;width:42px;height:5px;translate:-50% 0;border-radius:4px;background:var(--na-edge);pointer-events:none}
+  .na-win header{align-self:stretch;padding:24px 40px 0;touch-action:none}
+  .na-win h2{font-size:24px}
+  .na-win h2+p{margin-top:2px;font-size:16px;text-wrap:balance}
+  .na-win .na-close{right:12px;top:14px}
+  .na-line{--na-stand:80px;align-self:center;width:calc(100% + 32px);height:158px;overflow-x:clip}
+  .na-line.na-off{overflow-x:visible}
+  .na-name{height:32px;font-size:25px;line-height:32px}
+  .na-name>span{max-width:calc(100% - 80px)}
+  .na-does{font-size:16px;line-height:23px}
+  .na-win .na-job,.na-waiting>i{height:50px}
+  .na-win .na-job{padding-left:16px}
+  .na-job b{font-size:16.5px}
+  .na-under{flex:none;justify-content:space-between;width:100%;height:44px}
+  .na-under>*{flex:none}
+  .na-win .na-under>.na-tune{flex:0 1 auto;min-width:0}
+  .na-under>.na-error{flex:1;text-align:start}
+  .na-hint{padding-left:14px}
+  .na-more{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:6;display:grid;justify-content:stretch;gap:10px;padding:12px;border:1px solid var(--na-edge);border-radius:16px;background:var(--na-top);box-shadow:var(--lg-edge),var(--lg-pop-lift)}
+  .na-more>div{flex-wrap:wrap}
+  .na-more>div>span:first-child{flex:0 0 64px;margin:0}
+  .na-more .pick2{flex:1;min-width:0}
+  .na-win .na-more .pick2-btn{flex:1;max-width:none;height:44px;font-size:16px}
+  .na-win .na-more [role=group] button{height:44px}
+  .na-say input{font-size:16.5px}
+  .na-win :is(.na-tune,.na-quiet){min-height:44px}
+  .na-keys .na-jobs,.na-low header{display:none}
+  .na-low .na-line{margin-top:20px}
+}
+@media (max-width:760px) and (max-height:720px){
+  .na-line{--na-stand:64px;height:128px}
+  .na-win .na-job,.na-waiting>i{height:44px}
+  .na-under{height:44px}
+  .na-sign>.na-face{display:none}
+}
+@media (prefers-reduced-motion:reduce){.na-who>span>i,.na-waiting>i,.na-spin{animation:none}.na-logo>i,.na-win .na-job,.na-play,.na-win .na-send{transition:none}}

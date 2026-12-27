@@ -54,7 +54,7 @@ if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) { l
 router.subscribe('onResolved', ({ toLocation }) => rememberChat(toLocation.pathname));
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.
-const warm = () => { void loadSettings(); void loadAgent(); void loadMarket(); void import('./components/tasks/pages'); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
+const warm = () => { void loadSettings(); void loadAgent(); void loadMarket(); void import('./components/tasks/pages'); void import('./features/new-agent/open').then(module => module.warm()); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
 if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) addEventListener('load', () => setTimeout(() => (window.requestIdleCallback || ((run: () => void) => setTimeout(run, 0)))(warm), 3000), { once: true });
 
 const alone = location.pathname === '/files';

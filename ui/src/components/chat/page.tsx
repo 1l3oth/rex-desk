@@ -26,6 +26,7 @@ import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
 import { FirstJobs, HabitOffer } from '../../features/welcome/starters';
+import { AgentHabit } from '../../features/new-agent/habit';
 import { showWeek } from '../../features/welcome/week';
 import { beginFirstJob } from '../../features/welcome/first-job';
 import { PhoneCard } from '../webpush';
@@ -245,7 +246,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
           <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }}><CloneStrip snap={snap} run={run} /></span>
           {older ? <div ref={olderMark} className="load-earlier"><button type="button" className="btn small quiet" onClick={() => void near.run()}>{near.busy ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <LiveWait plan={planOf(headTask, book)} doing={live && activity?.verb ? nowText(activity) : ''} idle={doing ? nowText(doing) : ''} parentId={clone?.parent?.id} cloneId={clone ? agent?.id : undefined} /> : messages.isError && quietError(messages.error) ? <Waiting error={messages.error} retry={() => void messages.refetch({ cancelRefetch: false })} /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
-            : !rows.length && !waiting.length ? <div className="empty"><h2>{title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
+            : !rows.length && !waiting.length && !live && run.state !== 'queued' ? <div className="empty"><h2>{title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
           {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onSteps={rowSteps} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}
           {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="cleared"><span /><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}
           {waiting.map(item => {
@@ -256,7 +257,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
             return <div key={item.at} className={`msg mine sending${local && old ? ' stuck' : ''}`}><div className="avatar" /><div className="bubble"><div className="md"><span className="md-in" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /></div><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
           })}
           {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={((snap.tasks || []).find(task => task.id === (run as any).taskId) as any)?.titleEn as string || run.title || (run as any).branch || t`Run ${String(run.id).slice(0, 8)}`} note={item === pending.find(other => other.babysit?.learn) ? t('Your answers here become rules, so I can answer your agents the way you would.') : ''} onDone={() => void refresh()} /></div>)}
-          {run.main && !live && !liveText && !loading && !waiting.length && !pending.length ? <HabitOffer /> : null}
+          {live || liveText || loading || waiting.length || pending.length ? null : run.main ? <HabitOffer /> : agent ? <AgentHabit agent={agent} events={events} /> : null}
           <SplitCard run={run} />
           {liveText ? <Bubble name={typingName} html={markdown(liveText)} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span><span className="cap">{run.state === 'starting' ? t('Preparing…') : nowText((run as any).activity?.verb ? (run as any).activity : { verb: 'Thinking' })}</span></div></div>
             : !loading && ((run as any).waitingOn || run.state === 'queued') ? <div className="msg" aria-live="polite"><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="cap">{run.state === 'queued' ? t('Queued') : nowText({ wait: (run as any).waitingOn })}</span></div></div> : null}

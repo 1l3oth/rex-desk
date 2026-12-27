@@ -14,7 +14,7 @@ From a screenshot to the feature and its code, without searching.
 | Lists and shell | Sidebar, Chat list, Window bar and routes, Phone tab bar, More sheet, Files and Reconnecting in the bar, Phone offline bar, Island, Notifications, Command palette, Keyboard shortcuts, Update card, Support card, Guide, Errors and loading |
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
-| Agents and people | Agent page, Market, Knowledge (about you), Outside AIs |
+| Agents and people | New agent, Agent page, Market, Knowledge (about you), Outside AIs |
 | Computer | Your AIs, Devices, A new phone asks to come in, Monitor, Experimental, Files window |
 | Start | Sign-in, First visit, Welcome, Your first week, Is it you?, First run |
 | Settings | Settings window and its tabs |
@@ -263,9 +263,22 @@ From a screenshot to the feature and its code, without searching.
 
 ## Agents and people
 
+### New agent (`new-agent`)
+- **Words on screen:** "Who do you need?", "Pick one and give it a first job. It starts right away.", "Just say hello", "Project and AI", "Or in your own words", "Somebody new", "Go on, I am listening", "First, connect your AI".
+- **Where:** the + at Agents, "New agent" in the More sheet of the phone, "Create an agent" in the message box, "Create agent for this project" on a project page.
+- **UI:** `ui/src/features/new-agent/open.tsx` (opens it), `ui/src/features/new-agent/window.tsx` (the window and the sheet), `ui/src/features/new-agent/lineup.tsx` (the ring of faces), `ui/src/features/new-agent/team.ts` (who and which jobs), `ui/src/features/new-agent/own-words.ts`, `ui/src/features/new-agent/make.ts`, `ui/src/features/new-agent/sign-in.tsx` (no AI yet), `ui/src/features/new-agent/flight.tsx`; looks in `ui/src/features/new-agent/new-agent.css`.
+- **Server:** `create` in `src/specialists.js` (`/api/specialists`; the picked face is `avatar`), `/api/specialists/<id>/say`.
+- **Tests:** `test/new-agent.test.js`, `test/new-agent-window.test.js`.
+
+### The same again, by itself (`agent-habit`)
+- **Words on screen:** "Five new posts, every Monday at 9:00", "Not now", "Every Monday at 9:00, by itself".
+- **When:** under the answer of an agent from the ready team that did a first job, until something repeats or the person says no.
+- **UI:** `ui/src/features/new-agent/habit.tsx`.
+- **Server:** `src/schedules.js`, `/api/specialists/<id>/schedules`.
+
 ### Agent page (`agent-page`)
-- **Words on screen:** "Where and how it works", "Soul and memory", "Soul", "Memory", "Export", "Moves to the computer you write from.", "Once a day", "Weekdays", "New agent", "What is it for?".
-- **UI:** `ui/src/features/agents/page.tsx` (page and `ProfilePop`), `ui/src/features/agents/notes.tsx` (soul and memory), `ui/src/features/agents/actions.tsx` (new, duplicate, export), `ui/src/features/agents/schedule-form.tsx` (scheduled message repeat form and preview), `ui/src/features/agents/pop-host.tsx`, `ui/src/features/agents/store.ts`.
+- **Words on screen:** "Where and how it works", "Soul and memory", "Soul", "Memory", "Export", "Moves to the computer you write from.", "Once a day", "Weekdays".
+- **UI:** `ui/src/features/agents/page.tsx` (page and `ProfilePop`), `ui/src/features/agents/notes.tsx` (soul and memory), `ui/src/features/agents/actions.tsx` (duplicate, export), `ui/src/features/agents/schedule-form.tsx` (scheduled message repeat form and preview), `ui/src/features/agents/pop-host.tsx`, `ui/src/features/agents/store.ts`.
 - **Server:** `src/specialists.js`, `src/agent-notes.js`, `src/schedules.js`; store `specialist`.
 - **Tests:** `test/agent-profile-popup.test.js`, `test/agent-notes.test.js`, `test/specialists.test.js`, `test/remove-agent.test.js`, `test/schedules.test.js`.
 - **Shots:** ![desktop](feature-map/agent-page-desktop.png) ![phone](feature-map/agent-page-phone.png)
