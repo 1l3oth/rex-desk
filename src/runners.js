@@ -17,6 +17,8 @@ export const tokensOf = usage => usage ? { input: usage.input_tokens || 0, outpu
 // A config file that is half-written (Claude Code saves .claude.json while it runs) or broken is skipped, not fatal.
 const readJson = file => { try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null; } catch { return null; } };
 
+// Where a sign-in that pays for each token comes from; every other one is a plan.
+export const keySource = source => ['user', 'project', 'org', 'temporary'].includes(source);
 export function existingMcpConnections(sourcePath, configDirectory = process.env.CLAUDE_CONFIG_DIR) {
   let connections = {};
   const configs = [...new Set([path.join(os.homedir(), '.claude.json'), configDirectory ? path.join(configDirectory, '.claude.json') : ''].filter(Boolean))];
@@ -278,7 +280,7 @@ export class ClaudeRunner {
           // What a reply costs is known when it ends: at its start it has written nothing yet.
           if (this.run?.sealed) {
             if (part.type === 'message_start') this.asked = part.message?.usage || {};
-            if (part.type === 'message_delta' && part.usage) { const used = { ...this.asked, ...part.usage }; this.event('spent', { in: (used.input_tokens || 0) + (used.cache_creation_input_tokens || 0), stored: used.cache_read_input_tokens || 0, out: used.output_tokens || 0 }); }
+            if (part.type === 'message_delta' && part.usage) { const used = { ...this.asked, ...part.usage }; this.event('spent', { in: (used.input_tokens || 0) + (used.cache_creation_input_tokens || 0), written: used.cache_creation_input_tokens || 0, stored: used.cache_read_input_tokens || 0, out: used.output_tokens || 0 }); }
           }
           if (part.type === 'content_block_start') {
             this.partial = '';
@@ -350,8 +352,8 @@ export class ClaudeRunner {
         // The CLI reports a signed-out profile as an ordinary result: marked error from the start so it never reaches Telegram as the agent's words.
         const signedOut = /not logged in|please run \/login/i.test(String(message.result || ''));
         const total = message.usage;
-        if (this.run?.sealed && (total?.input_tokens || total?.output_tokens)) this.event('spent', { total: true, final: true, in: (total.input_tokens || 0) + (total.cache_creation_input_tokens || 0), stored: total.cache_read_input_tokens || 0, out: total.output_tokens || 0 });
-        this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
+        if (this.run?.sealed && (total?.input_tokens || total?.output_tokens)) this.event('spent', { total: true, final: true, in: (total.input_tokens || 0) + (total.cache_creation_input_tokens || 0), written: total.cache_creation_input_tokens || 0, stored: total.cache_read_input_tokens || 0, out: total.output_tokens || 0 });
+        this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: keySource(this.apiKeySource) });
         if (signedOut) throw new Error(`Claude Code profile ${env.CLAUDE_CONFIG_DIR || '~/.claude'} is not signed in. Open Setup, choose a signed-in Claude Code profile, then continue this run.`);
         if (message.is_error && !remote) throw new Error(message.errors?.join('\n') || message.result || `Claude ended with ${message.subtype}.`);
         // The agent gave up after one refused step: that step never ran, so its reply is not the end of the work.
@@ -362,7 +364,7 @@ export class ClaudeRunner {
       if (this.resting) this.closeInputSoon();
     }
     if (this.helpersQuiet?.length) this.event('helpers-stopped', { helpers: this.helpersQuiet });
-    if (skipped) this.event('agent-result', { result: '', subtype: skipped.subtype, cost: skipped.total_cost_usd, tokens: tokensOf(skipped.usage), steps: 0, durationMs: skipped.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
+    if (skipped) this.event('agent-result', { result: '', subtype: skipped.subtype, cost: skipped.total_cost_usd, tokens: tokensOf(skipped.usage), steps: 0, durationMs: skipped.duration_ms || 0, billedToApiKey: keySource(this.apiKeySource) });
     if (this.cancelPending && !this.signal?.aborted) this.requeue?.(this.takeCancelNote());
     return { status: 'completed', ...(this.stuck ? { stuck: true } : {}) };
   }

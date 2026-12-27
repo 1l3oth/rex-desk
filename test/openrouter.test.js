@@ -19,13 +19,24 @@ test('OpenRouter runs Claude Code against its Anthropic-compatible API with the 
 });
 
 test('a key is checked with GET /api/v1/key and a refused key says so plainly', async () => {
-  let asked = '';
-  const good = await checkOpenRouterKey('sk-or-v1-good', { fetcher: async (url, options) => { asked = `${url} ${options.headers.Authorization}`; return reply(200, { data: { label: 'sk-or-v1-go...', is_free_tier: false } })(); } });
-  assert.equal(asked, `${OPENROUTER_API}/v1/key Bearer sk-or-v1-good`);
-  assert.deepEqual(good, { ok: true, label: 'sk-or-v1-go...', freeTier: false, limitRemaining: null });
+  const asked = [];
+  const good = await checkOpenRouterKey('sk-or-v1-good', { fetcher: async (url, options) => { asked.push(`${url} ${options.headers.Authorization}`); return reply(200, { data: { label: 'sk-or-v1-go...', is_free_tier: false } })(); } });
+  assert.deepEqual(asked, [`${OPENROUTER_API}/v1/key Bearer sk-or-v1-good`, `${OPENROUTER_API}/v1/credits Bearer sk-or-v1-good`]);
+  assert.deepEqual(good, { ok: true, label: 'sk-or-v1-go...', freeTier: false, credit: null });
   const bad = await checkOpenRouterKey('sk-or-v1-bad', { fetcher: reply(401, { error: { code: 401, message: 'Invalid API key' } }) });
   assert.equal(bad.ok, false); assert.match(bad.error, /did not accept/);
   assert.equal((await checkOpenRouterKey('')).ok, false);
+});
+
+test('what is left on OpenRouter: the limit of the key or the credit, whichever ends first; not told is not known', async () => {
+  const left = async (key, credits) => (await checkOpenRouterKey('sk-or-v1-good', { fetcher: async url => url.endsWith('/v1/credits') ? credits() : reply(200, { data: key })() })).credit;
+  const credit = reply(200, { data: { total_credits: 20, total_usage: 12 } }), refused = reply(403, { error: { code: 403 } });
+  assert.deepEqual(await left({ limit: null, limit_remaining: null }, credit), { left: 8, of: 20 });
+  assert.deepEqual(await left({ limit: 5, limit_remaining: 3 }, credit), { left: 3, of: 5 });
+  assert.deepEqual(await left({ limit: 50, limit_remaining: 40 }, credit), { left: 8, of: 20 });
+  assert.deepEqual(await left({ limit: 5, limit_remaining: 3 }, refused), { left: 3, of: 5 });
+  assert.equal(await left({ limit: null, limit_remaining: null }, refused), null);
+  assert.equal(await left({ limit: null, limit_remaining: null }, async () => { throw new Error('offline'); }), null, 'the key itself still counts as good');
 });
 
 test('the model list keeps tool-capable models, Claude first', async () => {

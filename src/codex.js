@@ -257,7 +257,7 @@ export class CodexRunner {
         ...(locked ? { approvalPolicy: 'never', sandbox: 'read-only', environments: [], ephemeral: true, developerInstructions: undefined } : {}) };
       const session = this.run.sessionId;
       const result = await this.client.request(session ? 'thread/resume' : 'thread/start', { ...common, ...(session ? { threadId: session, excludeTurns: true } : {}) });
-      this.threadId = result.thread.id; this.event('session', { sessionId: this.threadId, apiKeySource: 'subscription' });
+      this.threadId = result.thread.id; this.event('session', { sessionId: this.threadId, apiKeySource: 'subscription', model: result.model || this.model || '' });
       // Send model, effort and permission every turn: a reopened thread keeps the old ones otherwise.
       const effort = codexEffort(this.run.effort, this.efforts);
       this.turnOptions = { approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(effort ? { effort } : {}),

@@ -67,7 +67,7 @@ const SCHEDULE_KINDS = ['schedmsg', 'schedgone'];
 const NOTE_KINDS = ['pin', 'agentnote', 'agentnotehist', 'memnote', 'memversion', 'memcheck'];
 // What each computer writes for itself about an agent's work. `node` says which computer wrote it, and only that one sends it back to the cloud.
 export const DESK_KINDS = new Set(['notice', 'team-task', 'team-report', 'movesend', 'delivery', 'wait', 'babysit-log', 'tginbox', 'report-state']);
-const KEPT_KINDS = [...NOTE_KINDS, 'chatsplit', 'handover', ...DESK_KINDS];
+const KEPT_KINDS = [...NOTE_KINDS, 'chatsplit', 'handover', 'aiday', ...DESK_KINDS];
 // A wait is saved under its key; its id is what it waits on.
 const nameOf = (kind, item) => (kind === 'wait' ? item.key : item.id);
 const KEEPS_ITS_OWN = '  ';

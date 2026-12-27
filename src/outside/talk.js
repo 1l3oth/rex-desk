@@ -95,8 +95,9 @@ export async function lockedTurn(desk, { agentId, ai = '', talk = {}, text, fold
   const agent = agentId === 'main' ? null : desk.store.get('specialist', agentId);
   const provider = ai || agent?.provider || desk.store.config().provider || 'claude';
   const used = { steps: 0, seconds: 0, in: 0, stored: 0, out: 0, usd: 0 };
-  let rate = PRICE;
+  let rate = PRICE, written = 0, named = '';
   const price = () => (used.in * rate.in + used.stored * rate.stored + used.out * rate.out) / 1e6;
+  const noteUse = () => desk.usage?.notes.used({ chat: '', agent: agentId, task: '', project: agent?.projectSlug || '', ai: provider, model: named, ...(provider === 'openrouter' ? { pay: 'key' } : {}) }, { input: used.in - written, output: used.out, cacheRead: used.stored, cacheWrite: written });
   const done = (end, extra = {}) => ({ end, text: '', ...extra, used: { ...used, seconds: Math.round((Date.now() - started) / 100) / 10, usd: provider === 'openrouter' ? price() || used.usd : used.usd || price() } });
   if (!['claude', 'openrouter', ...(task ? [] : ['codex'])].includes(provider)) return done('needs', { needs: 'other-ai' });
   if (signal?.aborted) return done('stopped');
@@ -110,10 +111,11 @@ export async function lockedTurn(desk, { agentId, ai = '', talk = {}, text, fold
   let calls = 0, runner, hidden;
   const event = (kind, data) => {
     if (kind === 'agent-text' && data.text) last = data.text;
+    if (data.model) named = String(data.model);
     // Claude counts each reply on its own, Codex gives the sum so far.
     if (kind === 'spent') {
       const add = data.total ? 0 : 1;
-      used.in = add * used.in + data.in; used.stored = add * used.stored + data.stored; used.out = add * used.out + data.out;
+      used.in = add * used.in + data.in; used.stored = add * used.stored + data.stored; used.out = add * used.out + data.out; written = add * written + (data.written || 0);
       // The last count of a finished answer is only written down.
       if (!data.final && (used.in + used.out > tokens || price() > most)) halt('limit');
     }
@@ -150,7 +152,7 @@ export async function lockedTurn(desk, { agentId, ai = '', talk = {}, text, fold
   } finally {
     clearTimeout(timer); signal?.removeEventListener('abort', stop);
     if (why) { try { runner?.close?.(); } catch {} if (runner?.childPid) void endProcessTree(runner.childPid); }
-    hidden?.close();
+    hidden?.close(); noteUse();
   }
   used.steps ||= calls;
   if (why) return done(why);

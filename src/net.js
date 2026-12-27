@@ -6,6 +6,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { outsideName, outsideText } from './outside.js';
 import { mark } from './outside/mark.js';
 import { Copies, lockedTurn } from './outside/talk.js';
+import { noted } from './ai-usage/notes.js';
 
 const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text ?? '').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
@@ -245,7 +246,7 @@ export class Net {
     if (this.judgeWith) return parseVerdict(await this.judgeWith(prompt, String(text || '').slice(0, 6000)));
     const { askSmallModel } = await import('./query.js');
     const desk = this.desk;
-    return parseVerdict(await askSmallModel(prompt, `The message:\n<<<\n${String(text || '').slice(0, 6000)}\n>>>`, { apiKey: desk.openRouterKey?.(), env: desk.agents?.environment?.(desk.store.config().provider), cwd: path.join(desk.store.directory, 'coordinator') }));
+    return parseVerdict(await askSmallModel(prompt, `The message:\n<<<\n${String(text || '').slice(0, 6000)}\n>>>`, { apiKey: desk.openRouterKey?.(), ...(desk.usage ? { fetcher: noted(fetch, desk.usage.notes) } : {}), env: desk.agents?.environment?.(desk.store.config().provider), cwd: path.join(desk.store.directory, 'coordinator') }));
   }
 
   // A question from another AI (Connect any AI): answered inside one folder, by an AI that can only read it.

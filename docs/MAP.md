@@ -160,6 +160,20 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/outside/read-tools.js`: the only tools Codex has in that talk: read, list and search inside its folder
 - `src/outside/mark.js`: marked chats. After words from an AI from outside or a connected tool, a chat asks before it sends, deletes, remembers, schedules, opens an untyped address or runs more than a look; what it hands on keeps the mark. The first time a connected tool makes an agent stop, the person is offered to skip the question for that tool
 - `src/outside/fixed.js`: a connected tool is held to what it said about itself; a change turns it off until the person allows it.
+
+**AI usage.** Every token of every AI and what it is worth in dollars, by day, agent, task, project, model, account and chat, in total and for each AI. The logs the AIs write anyway are the source; the desk keeps only sums. The page reads `/api/ai-usage`: every range in one answer.
+
+- `src/ai-usage/desk.js`: `AiUsage` (`desk.usage`): starts the counting process every ten minutes, saves its sums as one `aiday` record for each computer, day and agent (they sync, and follow an agent out of the cloud), and works out the report with names
+- `src/ai-usage/child.js`: the counting process: low priority, pauses four times as long as the disk was reading, ends when it is through. It never opens the desk's database
+- `src/ai-usage/count.js`: `Counter`: its own small database `ai-usage.sqlite` with how far each log was read, which answers were counted and the sums, saved together so a stop never counts twice
+- `src/ai-usage/read.js`: what is taken out of a log of Claude Code or Codex: numbers, the model and ids, never a word somebody wrote; `readOn` reads a log on in pieces
+- `src/ai-usage/files.js`: every log once, today's first, a chat before its helpers
+- `src/ai-usage/who.js`: `whose`: the agent, chat, task and project of an answer
+- `src/ai-usage/job.js`: what the counting process is given: `whoMap` (agents, chats, tasks, projects as plain data) and `logRoots` (where each account's logs are)
+- `src/ai-usage/notes.js`: what only the desk knows, in `ai-usage.jsonl`: whose chat a session is, and the tokens of AIs without a log (Gemini, the light AI on this computer, talks with AIs from outside, small OpenRouter calls)
+- `src/ai-usage/accounts.js`: `accountsHere`: which account folder an account in the sums is; the sums hold only a short hash
+- `src/ai-usage/prices.js`: `PriceBook`: OpenRouter's public price list with every change and its date in `ai-prices.json`; no price known gives no dollars
+- `src/ai-usage/report.js`: `report`: adds the day records up, total and per AI
 - `src/outside.js`: text from others is kept as plain text, and a tracker task is saved as it came; `saidBy` and `fromRequest` save who wrote a message
 - `src/net.js`: messages between two people's agents; its page is `ui/src/features/pages/net.tsx` with `ui/src/features/net/` (talks, panel, conversation, dialogs), looks in `ui/src/styles/online.css`; the same page shows the person's own other AIs (`ui/src/lib/outside.ts`, `ui/src/styles/outside.css`); what waits is `waiting()`, which `ui/src/lib/inbox.ts` counts once for every number
 - `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push

@@ -44,7 +44,7 @@ import { OrbitReporter } from './orbit-report.js';
 import { OrbitTriage } from './orbit-triage.js';
 import { Specialists, EVIDENCE_RULE, REPORT_RULE, LEAN_RULE, HANDOFF_RULE, ELI5_RULE, NOTICE_RULE, LEARN_RULE, WORKFLOW_RULE, inHours } from './specialists.js';
 import { PROTECT_RULE, APP_GUIDE } from './app-guard.js';
-import { ClaudeRunner, existingMcpConnections } from './runners.js';
+import { ClaudeRunner, existingMcpConnections, keySource } from './runners.js';
 import { Notifier } from './notify.js';
 import { WebPush } from './webpush.js';
 import { Reports } from './reports.js';
@@ -75,6 +75,8 @@ import { ProjectRules } from './project-rules.js';
 import { ChatSplits } from './chat-split.js';
 import { Pins } from './pins.js';
 import { Storage } from './storage.js';
+import { AiUsage } from './ai-usage/desk.js';
+import { noted } from './ai-usage/notes.js';
 import { lowDiskMessage, friendlyDiskError, watchDisk } from './disk.js';
 import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
@@ -270,7 +272,7 @@ export function stepNotYours(step, last) {
 
 export class Desk {
   constructor(store, { root, runnerFactory, fetcher, agentCommand, typesafeFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere, waitCheck } = {}) {
-    this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = namingFetcher; this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
+    this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = (...ask) => noted(namingFetcher || fetch, this.usage.notes)(...ask); this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
     this.agents = new AgentProfiles(store, agentCommand ? { run: agentCommand } : {});
     this.localAi = new LocalAi(store);
     this.modelLoads = new Map();
@@ -281,11 +283,11 @@ export class Desk {
     }
     // Until the copy is ready agents run from the app folder; it waits so the window opens on a quiet disk.
     if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void prepareRuntime(this.runtimeDirectory(), { onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).then(runtime => { if (this.closed) return; this.runtime = runtime; this.dropOldRuntime(); }, () => {}); }, RUNTIME_DELAY_MS).unref();
-    this.typesafeFetcher = typesafeFetcher || fetch;
+    this.typesafeFetcher = (...ask) => noted(typesafeFetcher || fetch, this.usage.notes)(...ask);
     this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [], onStep: task => this.followTracker(task) });
     this.idleCheck = new IdleCheck(this);
     this.sources = new Sources(store, { fetcher, onSynced: () => { void this.fillEnglishNames(); } }); this.live = new Map(); this.activity = new Map(); this.waiters = new Map(); this.tokens = new Map();
-    this.query = new TrackerQuery(store, this.sources, { apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
+    this.query = new TrackerQuery(store, this.sources, { fetcher: (...ask) => noted(fetch, this.usage.notes)(...ask), apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
     if (!runnerFactory && diskWatch) this.stopDiskWatch = watchDisk([store.directory, this.runtimeDirectory()], { notify: (title, body) => this.notifier.notify({ kind: 'failed', title, body, target: { type: 'notices', id: '' } }) });
     this.monitor = new Monitor(this); this.files = new Files(this); this.shownFile = null; this.worktrees = new Worktrees(this);
@@ -328,6 +330,7 @@ export class Desk {
     this.chatSplits = new ChatSplits(this);
     this.pins = new Pins(this.store);
     this.storage = new Storage(this);
+    this.usage = new AiUsage(this);
     this.notifier.pushClick = () => this.peers.settings().remote && this.port ? this.peers.addresses(this.port)[0] || '' : '';
     this.worktreeRoot = path.join(workFolder('', store.directory), 'worktrees');
     mkdirSync(this.worktreeRoot, { recursive: true });
@@ -1063,12 +1066,13 @@ export class Desk {
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
           if (kind === 'agent-tool' && !data.parent) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool));
-          if (kind === 'session') this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) });
+          if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
           if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { compactCheck: true, contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: this.store.get('run', runId)?.compactTurn === 'idle' ? COMPACTED_LINE : COMPACTED_NOW_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
           if (kind === 'link-lost') { this.patchRun(runId, { linkLost: true }); this.store.event(runId, kind, data); return; }
           if (kind === 'helpers-stopped') { if (data.helpers?.length) this.patchRun(runId, { helpers: data.helpers }); this.store.event(runId, 'helpers-stopped', { text: HELPERS_STOPPED_LINE, count: data.helpers?.length || 0 }, true); return; }
           if (kind === 'helpers') { this.patchRun(runId, { helpers: data.running?.length ? data.running : undefined }); return; }
+          if (kind === 'agent-result' && data.tokens && (run.provider === 'gemini' || runner instanceof LocalRunner)) this.usage.used(runId, options.model, data.tokens);
           if (kind === 'agent-result' && data.tokens) this.patchRun(runId, { lastTokens: { ...data.tokens, steps: data.steps || 0, at: now() }, cacheTtlSeen: cacheSeen(this.store.get('run', runId)?.cacheTtlSeen, data.tokens), tokensTotal: addTokens(this.store.get('run', runId)?.tokensTotal, data.tokens) });
           // A 1M-context model says so in its name.
           if (kind === 'context') { if (String(this.store.get('run', runId)?.contextResetAt || '') > turnAt || this.store.get('run', runId)?.compactTurn) return; const window = data.window || run.contextWindowReported || (/\[1m\]|-1m\b|1m-context/i.test(`${run.model || ''} ${data.model || ''}`) ? 1000000 : 200000); this.patchRun(runId, { contextUsed: data.used, contextWindow: window, contextAt: now(), ...(data.window ? { contextWindowReported: data.window } : {}) }); this.suggestHandoff(runId); this.noteCompactResult(runId); return; }
@@ -2397,6 +2401,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       if (tracked) return { inChat: false, agentId: agent.id, taskId, state: tracked.state };
     }
     this.store.put('task', taskId, { ...this.task(taskId), team: [...new Set([agent.id, ...(task.team || [])])], chatWork: { agentId: agent.id, at: now(), givenBy, ...(pick ? { pickedAt: now() } : {}) } });
+    if (this.live.has(agent.runId)) this.usage.turn(agent.runId, this.store.get('run', agent.runId)?.sessionId);
     this.enterTrack(taskId, `given to ${agent.name}`);
     this.applyStepSignal(giverRunId || '', 'handoff', { who: agent.name, toOwnerId: agent.id, taskId });
     if (callerRunId && callerRunId === agent.runId) return { inChat: true, agentId: agent.id, runId: callerRunId, taskId, note: 'The task is yours. Do it now, here in this chat; no separate run is started.' };
@@ -3039,5 +3044,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.memoryCopyNext = (this.memoryCopying || Promise.resolve()).then(start); this.memoryCopying = this.memoryCopyNext.catch(() => {});
     return this.memoryCopyNext;
   }
-  async shutdown() { this.closed = true; this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

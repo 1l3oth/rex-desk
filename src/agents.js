@@ -248,7 +248,7 @@ export class AgentProfiles {
       if (provider === 'openrouter') {
         const key = this.openrouterKey(), result = key ? await this.checkKey(key) : { ok: false, error: '' };
         const status = { provider, profile: '', label: 'OpenRouter key', checkedAt: new Date().toISOString(), checkedAtMs: Date.now(), installed: true, hasKey: Boolean(key), loggedIn: Boolean(result.ok),
-          method: 'API key', account: result.label || '', organization: '', plan: result.ok ? (result.freeTier ? 'Free tier' : 'Pay as you go') : '', error: key && !result.ok ? result.error : '' };
+          method: 'API key', account: result.label || '', organization: '', plan: result.ok ? (result.freeTier ? 'Free tier' : 'Pay as you go') : '', credit: result.credit || null, error: key && !result.ok ? result.error : '' };
         this.cache.set(`${provider}:`, status); return status;
       }
       const executable = cli(provider), env = profileEnvironment(provider, profile);

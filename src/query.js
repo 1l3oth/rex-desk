@@ -85,7 +85,7 @@ export function matchesIntent(task, intent, { me, today = new Date() } = {}) {
 
 const pageLimit = 30, resultLimit = 300;
 export class TrackerQuery {
-  constructor(store, sources, { model = askSmallModel, apiKey = () => '', env = () => process.env, cwd } = {}) { Object.assign(this, { store, sources, model, apiKey, env, cwd }); this.columns = new Map(); }
+  constructor(store, sources, { model = askSmallModel, apiKey = () => '', env = () => process.env, cwd, fetcher = fetch } = {}) { Object.assign(this, { store, sources, model, apiKey, env, cwd, fetcher }); this.columns = new Map(); }
   async definitions(source, projectId) {
     const key = `${source.id}:${projectId}`, hit = this.columns.get(key);
     if (hit && Date.now() - hit.at < 3600000) return hit.columns;
@@ -114,7 +114,7 @@ export class TrackerQuery {
       statuses: context.statuses, fields: context.fields, people: context.people.slice(0, 200).map(person => `${person.id}: ${person.name}`) };
     let answer = '';
     for (let attempt = 0; attempt < 2; attempt++) {
-      answer = await this.model(instructions, `Lists: ${JSON.stringify(lists)}\n\nRequest: ${String(text).slice(0, 500)}`, { apiKey: this.apiKey(), env: this.env(), cwd: this.cwd });
+      answer = await this.model(instructions, `Lists: ${JSON.stringify(lists)}\n\nRequest: ${String(text).slice(0, 500)}`, { apiKey: this.apiKey(), fetcher: this.fetcher, env: this.env(), cwd: this.cwd });
       try { return parseIntent(answer, context); } catch {}
     }
     this.store.event?.('', 'query-unreadable', { text: String(text).slice(0, 200), answer: String(answer).slice(0, 500) });
