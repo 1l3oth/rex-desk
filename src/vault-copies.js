@@ -39,7 +39,7 @@ export class VaultCopies {
   async* pages(kind, columns = 'value') {
     const read = new Map(); let after = '', size = 10;
     for (;;) {
-      const began = performance.now(); if (!read.has(size)) read.set(size, this.store.db.prepare(`SELECT id, ${columns} FROM records WHERE kind=? AND id>? ORDER BY id LIMIT ${size}`));
+      const began = performance.now(); if (!read.has(size)) read.set(size, this.store.placeOf(kind).prepare(`SELECT id, ${columns} FROM records WHERE kind=? AND id>? ORDER BY id LIMIT ${size}`));
       const rows = read.get(size).all(kind, after); if (!rows.length) return;
       size = nextSize(size, performance.now() - began); after = rows.at(-1).id; yield rows; await pause(Math.min(this.wait, 5));
     }

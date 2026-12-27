@@ -1,4 +1,5 @@
 import { TIDY_INDEXES, logMover } from './db-tidy.js';
+import { StartCopy } from './start-copy.js';
 import { ChatReads } from './chat-reads.js';
 import { aiProvider } from './codex.js';
 import { connector, defaultBase, currentBase } from './connectors.js';
@@ -111,7 +112,8 @@ export function openText(key, text) {
   return Buffer.concat([cipher.update(data), cipher.final()]).toString('utf8');
 }
 export class Store extends EventEmitter {
-  constructor(directory, { key, auth, cloud } = {}) {
+  // startCopy: the small file with the records a start reads was looked at and is good (start-copy.js).
+  constructor(directory, { key, auth, cloud, startCopy = false } = {}) {
     super(); this.setMaxListeners(30); // One for each part of the desk that follows changes.
     this.directory = path.resolve(directory);
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
@@ -131,6 +133,7 @@ export class Store extends EventEmitter {
       CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, kind TEXT, visible INTEGER, value TEXT, created_at TEXT);
       CREATE INDEX IF NOT EXISTS event_run ON events(run_id, sequence);
       CREATE INDEX IF NOT EXISTS event_run_time ON events(run_id, created_at);`);
+    this.start = startCopy ? StartCopy.open(this.db, path.join(this.directory, 'desk.sqlite')) : null;
     this.fresh = !this.get('config', 'main');
     if (this.fresh) this.put('config', 'main', defaults);
     let token = this.get('secret', 'mcp-token');
@@ -181,14 +184,19 @@ export class Store extends EventEmitter {
     }
   }
 
-  get(kind, key) {
-    const row = this.db.prepare('SELECT value FROM records WHERE kind=? AND id=?').get(kind, key);
-    return row ? JSON.parse(row.value) : undefined;
-  }
+  // A record as it was written.
+  text(kind, key) { return this.start?.has(kind) ? this.start.get(kind, key) : this.db.prepare('SELECT value FROM records WHERE kind=? AND id=?').get(kind, key)?.value; }
+  get(kind, key) { const text = this.text(kind, key); return text === undefined ? undefined : JSON.parse(text); }
+  // Every record of a kind as it was written: id to text.
+  texts(kind) { return this.start?.has(kind) ? this.start.list(kind) : { rows: new Map(this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind).map(row => [row.id, row.value])), more: false }; }
+  // Where a query of one kind finds all of its records: the small file, as long as none of them changed since.
+  placeOf(kind) { return this.start?.whole(kind) ? this.start.copy : this.db; }
+  // Every record there is, as "SELECT kind,id,value FROM records" gives them.
+  everyRecord() { return this.start ? this.start.kinds().flatMap(kind => [...this.texts(kind).rows].map(([id, value]) => ({ kind, id, value }))) : this.db.prepare('SELECT kind,id,value FROM records').all(); }
   list(kind) {
     this.lists ??= new Map();
     let cached = this.lists.get(kind);
-    if (!cached) { cached = { rows: new Map(this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind).map(row => [row.id, JSON.parse(row.value)])), sorted: true }; this.lists.set(kind, cached); }
+    if (!cached) { const { rows, more } = this.texts(kind); cached = { rows: new Map([...rows].map(([id, text]) => [id, JSON.parse(text)])), sorted: !more }; this.lists.set(kind, cached); }
     if (!cached.sorted) { cached.rows = new Map([...cached.rows].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))); cached.sorted = true; }
     return [...cached.rows.values()];
   }
@@ -201,7 +209,7 @@ export class Store extends EventEmitter {
   clearListCache() { this.lists?.clear(); }
   // After rows were written straight into the table: whoever keeps something worked out from memory notes works it out again.
   rewritten() { this.clearListCache(); this.chats?.clear(); for (const kind of ['memversion', 'memnote']) this.emit('change', { kind, id: '' }); }
-  listBy(kind, field, value) { return this.db.prepare(`SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`).all(kind, field, value).map(row => JSON.parse(row.value)); }
+  listBy(kind, field, value) { return this.placeOf(kind).prepare(`SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`).all(kind, field, value).map(row => JSON.parse(row.value)); }
   // Indexes db-tidy.js builds once in the background on an existing database; code uses them only when they are there.
   // One record from the kept list, for code that reads the same many records on every page request. Never change what it returns.
   peek(kind, key) { if (!this.lists?.has(kind)) this.list(kind); return this.lists.get(kind).rows.get(key); }
@@ -636,5 +644,5 @@ export class Store extends EventEmitter {
     return left.length === right.length && timingSafeEqual(left, right);
   }
   moveLogElsewhere(options) { this.mover ||= logMover(this.db, path.join(this.directory, 'desk.sqlite'), options); }
-  close() { this.closed = true; this.chats?.close(); this.mover?.stop(); this.mover = null; this.db.close(); }
+  close() { this.closed = true; this.chats?.close(); this.mover?.stop(); this.mover = null; this.start?.close(); this.start = null; this.db.close(); }
 }

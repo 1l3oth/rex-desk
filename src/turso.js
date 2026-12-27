@@ -395,7 +395,7 @@ export class TursoSync {
     const together = this.removedTogether();
     // What was read of a record without a stamp is not its version here while a change made here still waits.
     const remote = this.notOlder(read, row => { const { value } = readValue(row.value); return Boolean(value?._v) || !this.waitsHere(row.kind, row.id, undefined, together); });
-    const db = this.store.db, key = row => `${row.kind}\u0000${row.id}`, local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row), row]));
+    const db = this.store.db, key = row => `${row.kind}\u0000${row.id}`, local = new Map(this.store.everyRecord().map(row => [key(row), row]));
     const out = new Set([...this.store.list('cloudkept').map(item => item.id), ...this.store.privateOwners()]), schedules = []; let stopped = [];
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
@@ -926,7 +926,7 @@ export class TursoSync {
     const removals = locked ? await this.lockedRemovals(known) : off.size ? await this.cloudRemovals(['chatcopy', 'chatfile', 'artifact', ...KEPT_KINDS]) : new Map();
     const clear = off.size > 0 && (await this.olderComputers().catch(() => null))?.length === 0;
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
-    const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
+    const local = new Map(this.store.everyRecord().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
     // The same two rules as in applyRemote: vault copies taken out here stay out, and one that must stay here is not dropped.
     const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
@@ -1070,7 +1070,7 @@ export class TursoSync {
     doing('cloud sync: checking the cloud copy');
     await this.flush(); if (this.shut || this.halted) throw new Error(this.error);
     if (this.state !== 'connected') throw new Error('Turso is offline. Pending writes are safe in the local outbox.');
-    const local = this.store.db.prepare('SELECT kind,id,value FROM records ORDER BY kind,id').all().filter(row => { const value = JSON.parse(row.value); return row.kind !== FILE_KIND && !this.store.isPrivate(row.kind, value) && !this.theirs(row.kind, value); });
+    const local = this.store.everyRecord().filter(row => { const value = JSON.parse(row.value); return row.kind !== FILE_KIND && !this.store.isPrivate(row.kind, value) && !this.theirs(row.kind, value); });
     const privateRuns = new Set(this.store.list('run').filter(run => this.store.isPrivate('run', run)).map(run => run.id));
     const localEvents = this.store.backupOff('chats') ? [] : this.store.db.prepare('SELECT sequence,run_id FROM events WHERE visible=1').all().filter(row => !privateRuns.has(row.run_id));
     const remoteKeys = new Set(); let kind = '', id = '';

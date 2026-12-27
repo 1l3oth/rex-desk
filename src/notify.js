@@ -60,7 +60,7 @@ export class Notifier {
     for (const item of this.store.list('roommsg')) this.seen.add(`msg:${item.id}`);
     // Only the ids of the questions in each chat copy. Reading the whole copies here (their last 400 messages each) took about
     // half a second on the server's own thread right after the window opened, and the window's next answer waited for it.
-    for (const { chat, id } of this.store.db.prepare("SELECT records.id AS chat, json_extract(ask.value, '$.id') AS id FROM records, json_each(records.value, '$.asks') AS ask WHERE records.kind='chatcopy'").all()) if (id) { this.seen.add(id); this.asked.set(chat, [...(this.asked.get(chat) || []), id]); }
+    for (const { chat, id } of this.store.placeOf('chatcopy').prepare("SELECT records.id AS chat, json_extract(ask.value, '$.id') AS id FROM records, json_each(records.value, '$.asks') AS ask WHERE records.kind='chatcopy'").all()) if (id) { this.seen.add(id); this.asked.set(chat, [...(this.asked.get(chat) || []), id]); }
     // Questions that ended while the desk was closed, or under an earlier version that let their notices count on for good.
     const waits = id => { const item = this.store.get('interaction', id); return item ? item.state === 'pending' : this.seen.has(id); };
     const over = this.store.list('notice').filter(item => !item.read && item.target?.type === 'inbox' && item.target.id && !waits(item.target.id));

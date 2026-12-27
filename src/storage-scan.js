@@ -27,7 +27,7 @@ const withDatabase = (scope, use) => { const db = scope.db || openDatabase(scope
 
 export function usage(scope) {
   const file = name => { try { return statSync(path.join(scope.databaseDirectory, name)).size; } catch { return 0; } };
-  const database = file('desk.sqlite') + file('desk.sqlite-wal');
+  const database = file('desk.sqlite') + file('desk.sqlite-wal') + file('desk.sqlite.start');
   const rows = withDatabase(scope, db => db.prepare('SELECT visible, SUM(LENGTH(value)) AS bytes, COUNT(*) AS n FROM events GROUP BY visible').all());
   const chat = Number(rows.find(row => Number(row.visible) === 1)?.bytes || 0), raw = Number(rows.find(row => Number(row.visible) !== 1)?.bytes || 0);
   const places = scope.places.map(place => ({ id: place.id, label: place.label, ...sizeOf(place.directory) }));

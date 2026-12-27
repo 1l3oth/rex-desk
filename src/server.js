@@ -1,4 +1,5 @@
 import { readsAhead, tidyDatabase, warmDatabase } from './db-tidy.js';
+import { keepStartCopy, lookAtStartCopy } from './start-copy.js';
 import { watchStalls, watchAnswers, openRequests, doing, requestName } from './stall-watch.js';
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
@@ -349,18 +350,19 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     // Each step is timed and written to the log, so a slow start says where its time went (L701).
     const timing = [], began = Date.now(); let lap = began;
     const mark = name => { const at = Date.now(); timing.push(`${name} ${((at - lap) / 1000).toFixed(1)} s`); lap = at; };
-    const folder = accounts ? accounts.directory(entry) : dataRoot;
+    const folder = accounts ? accounts.directory(entry) : dataRoot, file = path.join(folder, 'desk.sqlite');
     doing('open session: database tidy');
-    await tidyDatabase(path.join(folder, 'desk.sqlite'), { stage: text => { if (bootStage) bootStage = text; }, log: line => console.error(`${new Date().toISOString()} ${line}`) });
+    await tidyDatabase(file, { stage: text => { if (bootStage) bootStage = text; }, log: line => console.error(`${new Date().toISOString()} ${line}`) });
     mark('tidy');
     if (bootStage) bootStage = 'Opening your chats and agents';
     doing('open session: read ahead');
-    await warmDatabase(path.join(folder, 'desk.sqlite'));
-    mark('read ahead');
+    const startCopy = await lookAtStartCopy(file);
+    if (!startCopy) await warmDatabase(file);
+    mark(startCopy ? 'start copy' : 'read ahead');
     // Between the steps the page's question "what are you doing?" gets its answer.
     const breathe = () => new Promise(resolve => { setImmediate(resolve); });
     doing('open session: database');
-    const store = accounts ? new Store(folder, { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud }) : new Store(dataRoot, { cloud });
+    const store = accounts ? new Store(folder, { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud, startCopy }) : new Store(dataRoot, { cloud, startCopy });
     mark('database');
     await breathe();
     doing('open session: agents and runs');
@@ -375,12 +377,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     // The rest is read ahead once the window has its chats (or after 30 s with no window, or when a chat or a memory tool needs
     // the notes first): read at once, it took the disk from the window's first page and the chats came later than before.
     // The copy of today's memory a little after start reads every note: it waits for this, so it never reads a cold disk itself.
+    // With the small file of the records a start reads, the notes are in memory already.
     let shown, reading = null; const asked = new Promise(resolve => { shown = resolve; }), noWindow = setTimeout(() => shown(), 30000); noWindow.unref?.();
-    desk.chatsShown = () => shown(); desk.notesPending = readsAhead(path.join(folder, 'desk.sqlite'));
+    desk.chatsShown = () => shown(); desk.notesPending = !store.start && readsAhead(file);
     desk.stopNotes = () => { clearTimeout(noWindow); shown(); return reading ? reading.stop() : Promise.resolve(); };
+    if (store.start) shown();
     desk.notesReady = asked.then(() => {
-      clearTimeout(noWindow); if (desk.closed) return;
-      const laterAt = Date.now(); reading = warmDatabase(path.join(folder, 'desk.sqlite'), { later: true });
+      clearTimeout(noWindow); if (desk.closed || store.start) return;
+      const laterAt = Date.now(); reading = warmDatabase(file, { later: true });
       return reading.then(read => { if (read) console.error(`${new Date().toISOString()} Read the notes ahead in ${((Date.now() - laterAt) / 1000).toFixed(1)} s`); }, () => {});
     });
     desk.notesHot = asked.then(() => reading?.notes).finally(() => { desk.notesPending = false; });
@@ -405,7 +409,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.onSigning = () => void signing.lookNow();
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
     if (store.cloud) joins.attach(store.cloud);
-    const opened = session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null, openedAt: began, startMs: Math.round(took * 1000) };
+    const keeper = keepStartCopy(store, file, { after: desk.notesReady, log: text => console.log(`${new Date().toISOString()} ${text}`) });
+    const opened = session = { keeper, id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null, openedAt: began, startMs: Math.round(took * 1000) };
     isOpen();
     if (accounts) {
       accounts.touch(entry.id); accounts.know(entry.id, { name: store.cloud.account?.saved?.user?.name });
@@ -478,10 +483,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let closing = Promise.resolve();
   function closeSession(options) { if (!session) return closing; const done = closeNow(options); closing = done.catch(() => {}); return done; }
   async function closeNow({ forget = false } = {}) {
-    const { desk, store, id } = session; session = null; joins.detach(); void signing.confirmStop();
+    const { desk, store, id, keeper } = session; session = null; joins.detach(); void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
-    desk.peers?.goodbye?.(); desk.outside?.stop(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
+    desk.peers?.goodbye?.(); desk.outside?.stop(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); await keeper.stop(); store.close(); notify();
   }
   const speakerOf = () => (session.speaker ||= new Speaker(session.store));
   // Which account's desk this is: a window shows the last desk it kept only for the same one (ui/src/lib/last-desk.ts).

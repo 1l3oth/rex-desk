@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createApp } from '../src/server.js';
+import { StartCopy, changedSince, keepStartCopy, lookAtStartCopy, startCopyOf } from '../src/start-copy.js';
+import { Store } from '../src/store.js';
+import { temporary } from './helpers.js';
+
+const KINDS = ['run', 'task', 'specialist', 'meta', 'chatcopy', 'memnote', 'chatfile'];
+// What the database itself says, asked past the store.
+const truth = file => { const db = new DatabaseSync(file, { readOnly: true }); try { return db.prepare('SELECT kind, id, value FROM records ORDER BY kind, id').all().map(row => ({ ...row })); } finally { db.close(); } };
+const sorted = rows => rows.map(({ kind, id, value }) => `${kind} ${id} ${value}`).sort();
+function same(store, file, what) {
+  const rows = truth(file); store.clearListCache();
+  assert.deepEqual(sorted(store.everyRecord()), sorted(rows), `${what}: all records`);
+  for (const kind of new Set([...KINDS, ...rows.map(row => row.kind)])) {
+    const mine = rows.filter(row => row.kind === kind);
+    assert.deepEqual(store.list(kind).map(value => JSON.stringify(value)).sort(), mine.map(row => row.value).sort(), `${what}: the list of ${kind}`);
+    for (const row of mine) assert.equal(store.text(kind, row.id), row.value, `${what}: ${kind} ${row.id}`);
+    assert.equal(store.get(kind, 'nobody'), undefined, what);
+  }
+}
+const keep = (store, file, more) => keepStartCopy(store, file, { first: 1e8, every: 1e8, fromBytes: 1, ...more });
+function desk(name) {
+  const directory = temporary(name), file = path.join(directory, 'desk.sqlite'), store = new Store(directory);
+  for (let n = 0; n < 300; n += 1) store.put(KINDS[n % KINDS.length], `r${n}`, { id: `r${n}`, n, text: 'x'.repeat(n * 7) });
+  return { directory, file, store };
+}
+const again = async (directory, file) => { const good = await lookAtStartCopy(file, { fromBytes: 1 }); return { good, store: new Store(directory, { startCopy: good }) }; };
+
+test('a start from the small copy finds what the database has, whatever was written since and by whom', async () => {
+  const { directory, file, store } = desk('start-same');
+  await keep(store, file).turn(); assert.ok(existsSync(startCopyOf(file)));
+  assert.equal(changedSince(store.db), 0);
+  assert.equal(new DatabaseSync(startCopyOf(file)).prepare("SELECT count(*) AS n FROM records WHERE kind='chatfile'").get().n, 0, 'the files of the chats stay where they are');
+  let seed = 11; const some = most => (seed = (seed * 1103515245 + 12345) % 2147483648) % most;
+  const write = at => {
+    const kind = KINDS[some(KINDS.length)], id = `r${some(360)}`, value = { id, at, text: 'y'.repeat(some(9000)) }, text = JSON.stringify(value);
+    [() => store.put(kind, id, value), () => store.delete(kind, id), () => store.putMany([{ kind, id, value }, { kind, id: `${id}b`, value: { ...value, id: `${id}b` } }]), () => store.deleteMany(kind, [id]), () => store.keepCopy(kind, id, value),
+      () => store.db.prepare('INSERT OR REPLACE INTO records(kind,id,value) VALUES(?,?,?)').run(kind, id, text), () => store.db.prepare('INSERT OR IGNORE INTO records(kind,id,value) VALUES(?,?,?)').run(kind, `${id}c`, text),
+      () => store.db.prepare('UPDATE records SET value=? WHERE kind=? AND id=?').run(text, kind, id), () => store.db.prepare('UPDATE OR IGNORE records SET id=? WHERE kind=? AND id=?').run(`${id}d`, kind, id),
+      () => { try { store.transaction(() => { store.put(kind, id, value); throw new Error('undone'); }); } catch { /* Meant. */ } }][some(10)]();
+  };
+  let open = store;
+  for (let round = 0; round < 5; round += 1) {
+    for (let at = 0; at < 60; at += 1) { write(at); store.clearListCache(); }
+    if (round % 2 === 1) await keep(store, file).turn();
+    const next = await again(directory, file); assert.equal(next.good, true); assert.ok(next.store.start);
+    same(next.store, file, `round ${round}`); next.store.close();
+  }
+  open.close();
+});
+
+test('a desk that reads from the copy reads right while the copy is brought up to date and it writes itself', async () => {
+  const { directory, file, store } = desk('start-meanwhile'); await keep(store, file).turn(); store.close();
+  const { store: open } = await again(directory, file), keeper = keep(open, file); assert.ok(open.start);
+  for (let round = 0; round < 5; round += 1) {
+    for (let n = 0; n < 40; n += 1) open.put('task', `r${(round * 37 + n * 11) % 300}`, { round, n, text: 'z'.repeat(n * 90) });
+    open.put('specialist', 'still', { round }); // Written before the step and not again: it moves into the copy while the desk reads it.
+    const busy = keeper.turn(); let wrote = 0;
+    for (let done = false; !done;) { done = await Promise.race([busy.then(() => true), new Promise(resolve => setTimeout(resolve, 1, false))]); open.put('task', `r${wrote % 90}`, { round, wrote }); open.delete('meta', `r${wrote % 60}`); wrote += 1; assert.equal(open.get('task', `r${(wrote - 1) % 90}`).wrote, wrote - 1); assert.equal(open.get('specialist', 'still').round, round); }
+    same(open, file, `round ${round}`);
+  }
+  open.close();
+  const next = await again(directory, file); assert.equal(next.good, true); same(next.store, file, 'the next start'); next.store.close();
+});
+
+test('a list that is read at the very moment the copy is brought up to date has every change', async () => {
+  const { directory, file, store } = desk('start-between'); await keep(store, file).turn(); store.close();
+  const { store: open } = await again(directory, file), keeper = keep(open, file), hold = new Int32Array(new SharedArrayBuffer(4));
+  // The whole step of the worker falls between the first and the second look into the two files.
+  const read = async what => {
+    const kept = {}; let busy = null;
+    const step = () => { if (busy) return; busy = keeper.turn(); const until = Date.now() + 20000; while (changedSince(open.db) && Date.now() < until) Atomics.wait(hold, 0, 0, 5); assert.equal(changedSince(open.db), 0, 'the step came in between'); };
+    for (const part of ['all', 'changed', 'newKinds', 'oldKinds']) { const real = kept[part] = open.start[part]; open.start[part] = { all: (...given) => { const rows = real.all(...given); step(); return rows; } }; }
+    try { return what(); } finally { Object.assign(open.start, kept); await busy; }
+  };
+  open.put('task', 'r1', { now: 1 }); open.delete('task', 'r8'); open.put('task', 'added', { now: 1 }); open.clearListCache();
+  const tasks = await read(() => open.texts('task').rows); assert.equal(tasks.get('r1'), '{"now":1}'); assert.equal(tasks.has('r8'), false); assert.equal(tasks.get('added'), '{"now":1}');
+  open.put('brandnew', 'b1', { now: 2 });
+  assert.deepEqual(sorted(await read(() => open.everyRecord())), sorted(truth(file)));
+  open.close();
+});
+
+test('an older version of Rex Desk that knows nothing of the copy cannot make it wrong', async () => {
+  const { directory, file, store } = desk('start-older'); await keep(store, file).turn(); store.close();
+  const older = new DatabaseSync(file);
+  older.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value').run('task', 'r1', '{"older":1}');
+  older.exec("DELETE FROM records WHERE kind='run'"); older.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)').run('newkind', 'n1', '{"new":1}'); older.close();
+  const next = await again(directory, file); assert.equal(next.good, true); same(next.store, file, 'after it');
+  assert.deepEqual(next.store.list('newkind'), [{ new: 1 }]); assert.deepEqual(next.store.list('run'), []); next.store.close();
+});
+
+test('a copy that is damaged, of another moment or of another desk is not used, and the desk opens as before', async () => {
+  const { directory, file, store } = desk('start-refused'), name = startCopyOf(file); await keep(store, file).turn(); store.close();
+  const good = readFileSync(name), refused = async why => { const next = await again(directory, file); assert.equal(next.good, false, why); assert.equal(next.store.start, null); same(next.store, file, why); next.store.close(); };
+  writeFileSync(name, good.subarray(0, good.length / 2)); await refused('cut off');
+  const bent = Buffer.from(good); bent.fill(7, 8192 * 2, 8192 * 4); writeFileSync(name, bent); await refused('damaged');
+  for (const page of [0.3, 0.6, 0.9].map(part => Math.floor(good.length / 8192 * part))) { const hurt = Buffer.from(good); hurt.fill(7, 8192 * page, 8192 * (page + 1)); writeFileSync(name, hurt); await refused(`page ${page} of the records is damaged`); }
+  writeFileSync(name, 'not a database'); await refused('something else');
+  const other = desk('start-other'); await keep(other.store, other.file).turn(); other.store.close();
+  writeFileSync(name, readFileSync(startCopyOf(other.file))); await refused('of another desk');
+  rmSync(name); await refused('gone');
+  writeFileSync(name, good); const next = await again(directory, file); assert.equal(next.good, true); next.store.close();
+});
+
+test('broken off after the copy and before the list: the open desk reads right, and the next start makes a new copy', async () => {
+  const { directory, file, store } = desk('start-broken'); await keep(store, file).turn(); store.close();
+  const { store: open } = await again(directory, file), said = []; open.put('task', 'r1', { now: 1 }); open.put('task', 'fresh', { now: 2 });
+  const copy = new DatabaseSync(startCopyOf(file)); copy.exec('BEGIN'); copy.prepare("INSERT INTO records VALUES('task','r1','{\"now\":1}') ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value").run(); copy.prepare("UPDATE start_copy SET mark='another'").run(); copy.exec('COMMIT'); copy.close();
+  same(open, file, 'the open desk'); await keep(open, file, { log: text => said.push(text) }).turn(); same(open, file, 'after a try'); assert.match(said.join(), /next start makes a new one/);
+  open.close();
+  const next = await again(directory, file); assert.equal(next.good, false); same(next.store, file, 'the next start');
+  await keep(next.store, file).turn(); next.store.close();
+  const last = await again(directory, file); assert.equal(last.good, true); same(last.store, file, 'and the one after'); last.store.close();
+});
+
+test('closing puts what changed last into the copy', async () => {
+  const { directory, file, store } = desk('start-closing'), keeper = keep(store, file); await keeper.turn();
+  store.put('task', 'last', { last: 1 }); assert.equal(changedSince(store.db), 1); await keeper.stop(); assert.equal(changedSince(store.db), 0); store.close();
+  const next = await again(directory, file); assert.equal(next.good, true); same(next.store, file, 'the next start'); next.store.close();
+});
+
+test('closing while the copy is being made leaves no half of it', async () => {
+  const { directory, file, store } = desk('start-stopped'), keeper = keep(store, file), making = keeper.turn();
+  await keeper.stop(); await making; store.close();
+  const next = await again(directory, file); same(next.store, file, 'after it'); next.store.close();
+  assert.equal(existsSync(`${startCopyOf(file)}.new`), false);
+});
+
+test('a big desk opens from the copy the second time, and shows the same', { timeout: 120000 }, async () => {
+  const directory = temporary('start-desk'), file = path.join(directory, 'desk.sqlite'), open = () => createApp({ dataDirectory: directory, port: 0, requireAccount: false, catchUp: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
+  const shown = async app => { const { agents, runs, tasks } = await (await fetch(`${app.address}/api/state`, { headers: { 'x-rex-desk': '1' } })).json(); return JSON.parse(JSON.stringify({ agents, runs, tasks })); };
+  let app = await open();
+  const agent = app.desk.specialists.create({ name: 'Builder', purpose: 'Tests' });
+  for (let n = 0; n < 40; n += 1) { app.store.put('run', `run${n}`, { id: `run${n}`, role: 'worker', specialistId: agent.id, title: `Run ${n}`, state: 'finished', createdAt: new Date(n * 1000).toISOString(), cwd: directory, taskIds: [] }); app.store.put('chatfile', `f${n}`, { id: `f${n}`, data: 'q'.repeat(1800000) }); }
+  assert.equal(app.store.start, null); const before = await shown(app); assert.equal(before.runs.length, 40);
+  await keepStartCopy(app.store, file, { first: 1e8 }).turn(); await app.close();
+  assert.ok(statSync(file).size > 64 * 1048576); assert.ok(statSync(startCopyOf(file)).size < 2 * 1048576);
+  app = await open();
+  try { assert.ok(app.store.start, 'from the copy'); assert.equal(app.desk.notesPending, false); assert.deepEqual(await shown(app), before); }
+  finally { await app.close(); }
+});

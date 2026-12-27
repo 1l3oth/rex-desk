@@ -83,6 +83,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/coordinator.js`: `Desk`: turns, queue, prompts, usage limits, steps, publishing
 - `src/store.js`: SQLite records, settings, encryption, versions
 - `src/db-tidy.js`: database compact (small ones only) and read-ahead before a desk opens, in a worker, with boot progress
+- `src/start-copy.js`: the records a start reads, in a small file beside a big database (`desk.sqlite.start`), so a hard disk opens the desk in seconds
 - `src/mcp.js`: the `desk_*` tools agents call
 - `src/tool-views.js`: short views of big tool results (`desk_runs`), so agents read less
 - `src/stdio.js`: MCP over stdin and stdout, passed on to the running desk
