@@ -19,6 +19,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   devices: lazy(() => import('../features/pages/devices')), monitor: lazy(() => import('../features/pages/monitor')),
   net: lazy(() => import('../features/pages/net')), exp: lazy(() => import('../features/pages/exp')),
   playbooks: lazy(() => import('../features/pages/playbooks')), babysit: lazy(() => import('../features/pages/babysit')), worktrees: lazy(() => import('../features/pages/worktrees')),
+  ais: lazy(() => import('../features/ais/page').then(module => ({ default: module.AisPage }))),
 };
 
 export const Route = createFileRoute('/$section')({

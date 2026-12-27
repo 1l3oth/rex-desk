@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { openAccounts } from '../lib/open-accounts';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
@@ -9,7 +8,7 @@ import { PF_CHEV, PF_ICON } from './icons';
 import { startTour } from '../features/welcome/store';
 
 // The classic account row and its menu (public/chat.js profileFoot and profileMenu): picture, name, plan,
-// the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
+// the version, and the menu with the account, plan, personalization, your AIs, settings, appearance, about and the tour.
 import { askConfirm } from '../../../public/confirm.js';
 import { signOutPhone } from '../lib/webpush';
 import { forgetDesk, showsLastDesk } from '../lib/last-desk';
@@ -73,7 +72,7 @@ export function Profile() {
         <div className="pf-div" />
         {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
         {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}
-        {item(() => { setOpen(false); void openAccounts(); }, PF_ICON.chip, t('AI provider'), null, false)}
+        {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'ais' } }); }, PF_ICON.chip, t('Your AIs'), null, false)}
         {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
         {item(() => { setOpen(false); useKeysHelp.setState({ open: true }); }, PF_ICON.keys, t('Keyboard shortcuts'), <span className="pf-ver">{modKey()}/</span>, false)}
         <div className="pf-div" />

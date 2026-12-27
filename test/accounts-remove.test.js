@@ -189,10 +189,9 @@ test('Gemini adds a second account in its own .gemini folder, and the rows say R
   const agents = new AgentProfiles({ config: () => ({}) }, { roots: { home: temporary('acct-gem') } });
   const added = agents.addProfile('gemini', 'work');
   assert.ok(existsSync(path.join(added.profile, '.gemini')));
-  const chat = readFileSync(new URL('../ui/src/components/accounts.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(chat, /acct-one muted/);
-  assert.match(chat, /signed \? <button type="button" className="or-link" onClick=\{event => \{ event\.preventDefault\(\); signOut\(item\.profile\); \}\}>/);
-  assert.match(chat, /item\.removable \? <button type="button" className="or-link bad" onClick=\{event => \{ event\.preventDefault\(\); remove\(item\.profile\); \}\}>/);
+  const read = name => readFileSync(new URL(`../ui/src/features/ais/${name}`, import.meta.url), 'utf8'), chat = read('acts.ts'), card = read('detail.tsx');
+  assert.match(card, /here \? <button type="button" className="ctl text" onClick=\{\(\) => desk\.signOut\(seat\)\}>/);
+  assert.match(card, /item\.removable \? <button type="button" className="ctl text" onClick=\{\(\) => desk\.remove\(seat\)\}>/);
   assert.match(chat, /Nothing on this computer is deleted: its folder, with its chats and sign-in, stays at \$\{profile\}\./);
   assert.match(chat, /signed \? t`To sign it out, press Sign out first\.`/);
   assert.match(chat, /Removed from Rex Desk only\. Nothing was deleted: its folder, with its chats and sign-in, stays at \$\{done\.folder \|\| profile\}\. To sign out now, add this account again, then choose Sign out\./);

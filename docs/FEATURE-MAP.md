@@ -15,7 +15,7 @@ From a screenshot to the feature and its code, without searching.
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | Agent page, Market, Knowledge (about you), Outside AIs |
-| Computer | Devices, A new phone asks to come in, Monitor, Experimental, Files window |
+| Computer | Your AIs, Devices, A new phone asks to come in, Monitor, Experimental, Files window |
 | Start | Sign-in, First visit, Welcome, Your first week, Is it you?, First run |
 | Settings | Settings window and its tabs |
 
@@ -146,7 +146,7 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/classic/rail.tsx` (`nav.m-tabs`), `ui/src/lib/full-height.ts` (screen height and keyboard gap), `ui/src/lib/stale-build.ts`, `public/glass.css`.
 - **Tests:** `test/full-height.test.js`, `test/service-worker.test.js`.
 ### More sheet (`more-sheet`)
-- **Words on screen:** "Learn Rex Desk", "New meeting room", "New agent", "New group", "AI usage", "Devices", "Playbooks", "Memory", "Experimental", "Sync tasks now".
+- **Words on screen:** "Learn Rex Desk", "New meeting room", "New agent", "New group", "Your AIs", "Devices", "Playbooks", "Memory", "Experimental", "Sync tasks now".
 - **UI:** `ui/src/components/more-sheet.tsx`.
 ### Files and Reconnecting in the bar (`bar-notes`)
 - **Words on screen:** "Files" with a number (hidden files), "Reconnecting…".
@@ -309,6 +309,13 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `/api/billing/offer`, `/api/billing/offer/close` in `src/server.js`; the rules and the prices are in `rex-desk-api`.
 - **Tests:** `test/first-month-offer.test.js`.
 
+### Your AIs (`your-ais`)
+- **Words on screen:** "Your AIs", "What is left", "What was used", "accounts have room", "Back to all four", "Use this one", "When one runs empty, go on with the next", "Where it went", "what it would cost without your plans", "No price known".
+- **Opens from:** the small logo with four squares at the bottom of the left bar (`ui/src/components/ai-mini.tsx`), "Your AIs" in the More sheet and in the menu of your name; address `#/ais`, one AI with `#/ais?id=claude`.
+- **UI:** `ui/src/features/ais/page.tsx`, `ui/src/features/ais/slab.tsx` (the big logo), `ui/src/features/ais/left.tsx`, `ui/src/features/ais/detail.tsx` (accounts, limits, OpenRouter key), `ui/src/features/ais/add.tsx`, `ui/src/features/ais/used.tsx`, `ui/src/features/ais/chart.tsx`, `ui/src/features/ais/acts.ts`, `ui/src/features/ais/data.ts`, `ui/src/features/ais/bits.tsx`, `ui/src/lib/ai-levels.ts` (how full each one is); looks in `ui/src/features/ais/ais.css`, colours `--ai-*` in `public/glass.css`.
+- **Server:** `/api/agents`, `/api/accounts/auto`, `/api/ai-usage`; `src/agents.js`, `src/openrouter.js`, `src/ai-usage/desk.js`, `src/ai-usage/report.js`.
+- **Tests:** `test/ai-levels.test.js`, `test/accounts-duplicate.test.js`, `test/accounts-remove.test.js`, `test/accounts-phone-relay-browser.test.js`, `test/ai-usage-desk.test.js`, `test/ai-usage-count.test.js`, `test/ai-usage-price.test.js`.
+
 ### Devices (`devices`)
 - **Words on screen:** "Computers", "Phone", "Checking Tailscale…", "Make https address", "Get Tailscale", "Came in", "Ask from now on"
 - **UI:** `ui/src/features/pages/devices.tsx`, `ui/src/features/pages/name-computer.ts`, `ui/src/lib/computers.ts` (the pictures).
@@ -409,7 +416,7 @@ From a screenshot to the feature and its code, without searching.
 
 ### First run (`first-run`)
 - **Words on screen:** "Connect your AI", "Pick your AI", "I use ChatGPT", "I use Claude", "Paste the code here", "Open Rex Agent".
-- **UI:** `ui/src/features/welcome/ai-step.tsx`, `ui/src/components/accounts.tsx` (AI accounts list).
+- **UI:** `ui/src/features/welcome/ai-step.tsx`.
 - **Server:** `src/accounts.js`, `src/providers.js`.
 - **Tests:** `test/accounts.test.js`, `test/setup.test.js`.
 

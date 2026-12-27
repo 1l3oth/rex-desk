@@ -61,10 +61,10 @@ html[data-theme=dark] {
 :root .composer .box2.float-box textarea { transition: height .18s var(--ease); }
 
 /* Hover-only buttons fade out a moment after the pointer leaves (coyote time), and show at once when it comes back. */
-:root :is(.unsend, .speak, .copy-reply, .cpin, .pin-btn, .acct-use, .tv-x, .kl-x, .rperson .x, .lessons li .x, .ravatar .cam) {
+:root :is(.unsend, .speak, .copy-reply, .cpin, .pin-btn, .tv-x, .kl-x, .rperson .x, .lessons li .x, .ravatar .cam) {
   transition: opacity .16s ease var(--coyote, .25s), background-color .12s ease, color .12s ease;
 }
-:root :is(.msg, .rmsg, .sh-cell, .drag-row, .acct-row, .tv-row, .kl-list li, .rperson, .lessons li, .ravatar):hover { --coyote: 0s; }
+:root :is(.msg, .rmsg, .sh-cell, .drag-row, .tv-row, .kl-list li, .rperson, .lessons li, .ravatar):hover { --coyote: 0s; }
 :root .rreply { transition: display 0s allow-discrete var(--coyote, .25s); }
 
 @media (prefers-reduced-transparency: reduce) {

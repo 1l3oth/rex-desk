@@ -128,12 +128,12 @@ test('the automatic switch remembers which account a folder was on when its stat
 });
 
 test('Sign in again starts the same visible sign-in as on master: never a sign-out, never a hidden sign-in', () => {
-  const page = readFileSync(new URL('../ui/src/components/accounts.tsx', import.meta.url), 'utf8');
-  const flow = page.slice(page.indexOf('const signIn = (loginProfile: string | null) =>'), page.indexOf('const pickProfile = '));
+  const page = readFileSync(new URL('../ui/src/features/ais/acts.ts', import.meta.url), 'utf8');
+  const flow = page.slice(page.indexOf('const signIn = (ai: AiId, folder: string | null'), page.indexOf('const saveKey = '));
   assert.ok(flow.length > 500);
   assert.ok(!flow.includes('/agents/signout'), 'nothing is signed out');
   assert.ok(!/background/.test(flow), 'no hidden sign-in');
-  assert.ok(flow.includes("api('/agents/login', { method: 'POST', data: { profile: loginProfile, provider: name } })"), 'the master call');
+  assert.ok(flow.includes("('/agents/login', { method: 'POST', data: { profile: folder, provider: ai } })"), 'the master call');
 });
 
 test('a sign-in counts as done only when the list shows a change: newly signed in, or another account', () => {

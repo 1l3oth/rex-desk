@@ -7,9 +7,8 @@ import { webkit, devices } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn } from './webkit-turn.js';
 
-// Rex's phone could not open More > AI usage: the dialog waited on /api/agents?refresh=1, which runs one sign-in check per
-// account and took 32 to 58 s on his desk, while the relay answers 504 after 30 s. The failed read was swallowed, so the
-// dialog sat on "Checking your AI accounts" with no close. Here the relay cuts off at 3 s and each sign-in check takes 6 s.
+// A full check runs one sign-in check per account and can take longer than the 30 s after which the phone relay answers 504.
+// Here the relay cuts off at 3 s and each sign-in check takes 6 s: the page must show at once and fill in behind.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const RELAY_MS = 3000, CHECK_MS = 6000;
 
@@ -27,7 +26,7 @@ function cuttingRelay(target) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
 }
 
-test('an iPhone over a relay that cuts off at 30 s opens AI usage at once, and the slow sign-in check follows behind', { timeout: 120000 }, async () => {
+test('an iPhone over a relay that cuts off at 30 s opens Your AIs at once, and the slow sign-in check follows behind', { timeout: 120000 }, async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-acct-phone-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const profileEnv = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(key => [key, process.env[key]]); for (const [key] of profileEnv) delete process.env[key];
@@ -54,19 +53,20 @@ test('an iPhone over a relay that cuts off at 30 s opens AI usage at once, and t
     await page.goto(`http://127.0.0.1:${relay.port}/#/chat`);
     await page.locator('[data-action="m-more"]').click({ timeout: 30000 });
     const shots = process.env.SHOTS_DIR, opened = Date.now();
-    await page.getByRole('button', { name: 'AI usage' }).click();
-    const dialog = page.locator('.acct-dialog');
-    const listed = await page.locator('.acct-dialog .acct-tabs').waitFor({ timeout: 2500 }).then(() => true, () => false);
+    await page.getByRole('button', { name: 'Your AIs' }).click();
+    const claude = page.locator('[data-feature="your-ais"] [data-ai="claude"] .ais-face-of');
+    const listed = await claude.waitFor({ timeout: 2500 }).then(() => true, () => false);
     if (shots) await page.screenshot({ path: path.join(shots, 'accounts-phone-open.png') });
     const early = await page.evaluate(() => document.body.innerText.slice(0, 400));
-    assert.ok(listed, `the account list shows within 2.5 s, before any sign-in check ends; the page showed: ${JSON.stringify(early)}`);
-    assert.ok(await page.getByRole('button', { name: 'Close' }).first().isVisible(), 'the dialog can be closed while it checks');
+    assert.ok(listed, `the AIs show within 2.5 s, before any sign-in check ends; the page showed: ${JSON.stringify(early)}`);
+    assert.doesNotMatch(await page.locator('[data-feature="your-ais"]').innerText(), /@/, 'no address in the big view');
+    await claude.click();
     await page.waitForFunction(() => document.body.innerText.includes('phone-test@example.com'), null, { timeout: 30000 });
     if (shots) await page.screenshot({ path: path.join(shots, 'accounts-phone-checked.png') });
     console.log('MEASURE', JSON.stringify({ checkedAfterMs: Date.now() - opened, checks, reads }));
-    assert.ok(!reads.some(read => read.status === 504) || await dialog.isVisible(), 'a cut-off read never leaves the dialog stuck');
-    await page.getByRole('button', { name: 'Done' }).click();
-    await dialog.waitFor({ state: 'detached', timeout: 3000 });
+    await page.getByRole('button', { name: 'Back to all four' }).click();
+    await page.locator('[data-ai="codex"] .ais-face-of').click({ trial: true, timeout: 5000 });
+    assert.doesNotMatch(await page.locator('[data-feature="your-ais"]').innerText(), /@/, 'back in the big view the address is gone again');
     await context.close();
   } finally {
     await browser?.close(); release?.(); relay.server.closeAllConnections?.(); relay.server.close(); await app.close?.();
@@ -76,7 +76,7 @@ test('an iPhone over a relay that cuts off at 30 s opens AI usage at once, and t
   }
 });
 
-test('when every account read fails, AI usage says so in plain words and can be closed', { timeout: 90000 }, async () => {
+test('when every account read fails, Your AIs says so in plain words and offers to check again', { timeout: 90000 }, async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-acct-fail-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
@@ -90,14 +90,13 @@ test('when every account read fails, AI usage says so in plain words and can be 
     const page = await context.newPage();
     await page.goto(`${app.address}/#/chat`);
     await page.locator('[data-action="m-more"]').click({ timeout: 30000 });
-    await page.getByRole('button', { name: 'AI usage' }).click();
-    const error = page.locator('.accounts [role="alert"]');
+    await page.getByRole('button', { name: 'Your AIs' }).click();
+    const error = page.locator('[data-feature="your-ais"] [role="alert"]', { hasText: 'could not read' });
     await error.waitFor({ timeout: 10000 });
-    assert.match(await error.innerText(), /could not/i);
-    await page.waitForFunction(() => [...document.querySelectorAll('.accounts button')].some(button => button.textContent === 'Check again' && !button.disabled), null, { timeout: 5000 });
+    const again = error.getByRole('button', { name: 'Check again' });
+    await again.click({ trial: true, timeout: 90000 });
     if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, 'accounts-phone-failed.png') });
-    await page.locator('.accounts').getByRole('button', { name: 'Close' }).first().click();
-    await page.locator('.accounts').waitFor({ state: 'detached', timeout: 3000 });
+    assert.doesNotMatch(await page.locator('[data-feature="your-ais"]').innerText(), /Checking your AI accounts/, 'it does not say it still checks once it gave up');
     await context.close();
   } finally {
     await browser?.close(); release?.(); await app.close?.();

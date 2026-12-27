@@ -552,15 +552,7 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 /* ---- Tasks: sources on the left, the list as columns on the right, using the whole width ---- */
 .src-mark.mini{width:20px;height:20px;border-radius:6px;font-size:10.5px}.src-mark.all{background:var(--raised);color:var(--muted)}
 
-/* ---- Claude account switcher ---- */
 .rail-foot{align-items:center}
-.acct-dialog{width:min(560px,94vw);max-width:560px}
-.acct-list{display:flex;flex-direction:column;gap:6px}
-.dialog .acct-list label{flex-direction:row;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:13.5px;cursor:pointer}
-.dialog .acct-list label:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.dialog .acct-list label.off{opacity:.55;cursor:default}
-.acct-list span{display:flex;flex-direction:column}.acct-list small{color:var(--muted);font-size:12px}.acct-list input{margin-top:3px;accent-color:var(--accent)}
-.dialog label.acct-auto{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:13px}
 
 /* ---- dialog fields: one look for text, password, address, number, date, lists and long text ---- */
 .dialog input:not([type=checkbox]):not([type=radio]):not([type=file]),.dialog select,.dialog textarea{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;line-height:1.4;transition:border-color .12s,box-shadow .12s}
@@ -580,10 +572,6 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 .warn-text{color:var(--warn,#c77d1a)}
 
 /* ---- a tracker task: the issue left, facts and work right ---- */
-
-.acct-list label{align-items:center}
-.acct-add{display:flex;gap:8px;align-items:center}.acct-add input{flex:1}
-.acct-wait{display:flex;gap:8px;align-items:center;margin:0;font-size:13px}
 
 /* ---- Devices: this computer and other computers on the left, the phone with its QR code on the right ---- */
 .page.dv{max-width:none;margin:0;padding:20px clamp(16px,2.5vw,36px) 40px;display:flex;flex-direction:column;gap:22px}
@@ -945,33 +933,6 @@ html.has-win-bar .page-view.pv .pv-bar{padding-top:10px}
 @keyframes nt-life{to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.nt-pop{animation:none}.nt-life{display:none}}
 
-/* AI accounts dialog */
-.acct-default{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px}
-.acct-tabs{width:100%}.acct-tabs .tab{flex:1;justify-content:center}
-
-/* AI accounts, redesigned */
-.acct-dialog{width:min(560px,94vw);max-width:560px;gap:14px}
-.acct-head{display:flex;align-items:center;justify-content:space-between}.acct-head h2{margin:0}
-.acct-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
-.acct-tab{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 10px;border:0;border-radius:9px;background:none;color:var(--muted);white-space:nowrap;font-size:14px}
-.acct-tab b{font-weight:600}.acct-tab.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.2)}
-.acct-default-badge{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
-.acct-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.acct-intro p{margin:0;flex:1 1 260px;color:var(--muted);font-size:13px}
-.acct-note{font-size:12.5px;color:var(--good)}
-.dialog .acct-list label.acct-row{display:flex;flex-direction:row;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);cursor:pointer}
-.dialog .acct-list label.acct-row.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent)}
-.acct-row input{position:absolute;opacity:0;pointer-events:none}
-.acct-row:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.acct-main{flex:1;display:flex;flex-direction:column;min-width:0}.acct-main b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acct-main small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.acct-badge{flex:none;font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;color:var(--accent-ink);background:var(--accent)}
-.acct-empty{margin:0;padding:12px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px}
-.acct-out summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}.acct-out summary span{font-size:12px;padding:0 6px;border-radius:999px;background:var(--raised)}
-.acct-out ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
-.acct-out li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px}.acct-out li:hover{background:var(--raised)}
-.acct-out .acct-main b{font-weight:500}
-.dialog label.acct-auto{flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);font-size:13px}
-.acct-foot{display:flex;justify-content:flex-end;gap:8px}
-
 /* Phone pushes */
 .nt-steps{margin:0;padding-left:20px;font-size:13px;display:flex;flex-direction:column;gap:3px}
 /* Phone notifications (web push): one quiet row, text on the left and its one button on the right, like iPhone settings. */
@@ -1048,17 +1009,6 @@ code.md-file{cursor:pointer;text-decoration:underline dotted;text-underline-offs
 .fw .cm-s-default .cm-property,.fw .cm-s-default .cm-attribute{color:#c45a1b}.fw .cm-s-default .cm-tag{color:#e45649}.fw .cm-s-default .cm-header{color:#4078f2}.fw .cm-s-default .cm-link{color:#0184bc}.fw .cm-s-default .cm-meta,.fw .cm-s-default .cm-qualifier{color:#0184bc}.fw .cm-s-default .cm-builtin{color:#c18401}.fw .cm-s-default .cm-operator,.fw .cm-s-default .cm-variable{color:inherit}
 :root[data-theme="dark"] .fw .cm-s-default .cm-keyword{color:#c678dd}:root[data-theme="dark"] .fw .cm-s-default .cm-def,:root[data-theme="dark"] .fw .cm-s-default .cm-header{color:#61afef}:root[data-theme="dark"] .fw .cm-s-default .cm-string,:root[data-theme="dark"] .fw .cm-s-default .cm-string-2{color:#98c379}:root[data-theme="dark"] .fw .cm-s-default .cm-number,:root[data-theme="dark"] .fw .cm-s-default .cm-atom{color:#d19a66}:root[data-theme="dark"] .fw .cm-s-default .cm-comment{color:#7f848e}:root[data-theme="dark"] .fw .cm-s-default .cm-property,:root[data-theme="dark"] .fw .cm-s-default .cm-attribute,:root[data-theme="dark"] .fw .cm-s-default .cm-variable-2,:root[data-theme="dark"] .fw .cm-s-default .cm-type,:root[data-theme="dark"] .fw .cm-s-default .cm-builtin{color:#e5c07b}:root[data-theme="dark"] .fw .cm-s-default .cm-tag{color:#e06c75}:root[data-theme="dark"] .fw .cm-s-default .cm-meta,:root[data-theme="dark"] .fw .cm-s-default .cm-link{color:#56b6c2}
 
-/* AI accounts: colored letter, email with a plan tag, plain profile name, a quiet In use mark */
-.acct-intro{flex-direction:column;align-items:flex-start;gap:6px}.acct-intro p{flex:none}
-.acct-note{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px;color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
-/* A folder-gone note (L119): a quiet amber attention mark, not the green In-use tone, and a full-width bar so the sentence reads on one line. */
-.acct-note.bad{display:flex;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
-.acct-name{display:flex;align-items:center;gap:8px;min-width:0}.acct-name b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.acct-plan{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:1px 7px;border-radius:6px;color:var(--muted);border:1px solid var(--line)}
-.acct-badge{display:inline-flex;align-items:center;gap:6px;color:var(--good);background:color-mix(in srgb,var(--good) 13%,transparent)}.acct-badge i{width:7px;height:7px;border-radius:50%;background:var(--good)}
-.acct-use{flex:none;font-size:12px;color:var(--muted);opacity:0;transition:opacity .15s}.acct-row:hover .acct-use{opacity:1}
-.dialog .acct-list label.acct-row.on{border-color:color-mix(in srgb,var(--good) 55%,var(--line));background:color-mix(in srgb,var(--good) 6%,transparent)}
-.acct-list .acct-name{flex-direction:row}.acct-list .acct-badge{flex-direction:row;align-self:center}.acct-list .acct-plan,.acct-list .acct-use{display:inline-block}
 .st-chips{display:flex;flex-wrap:wrap;gap:6px}.st-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;color:var(--ink)}.st-chip .ag-x{width:20px;height:20px}
 /* Moving and resizing the file window */
 .fw-head{cursor:grab;user-select:none}.fw.moving{user-select:none;transition:none}.fw.moving .fw-head{cursor:grabbing}.fw.moving iframe{pointer-events:none}
@@ -1077,11 +1027,6 @@ code.md-file{cursor:pointer;text-decoration:underline dotted;text-underline-offs
 
 .rreply.rdel:hover{color:var(--bad)}
 
-/* Account usage: a bar per limit with the share used and when it resets */
-.acct-list .acct-usage{display:flex;flex-direction:column;gap:3px;margin-top:6px}.acct-list .acct-usage.none{display:block;font-size:11.5px;color:var(--muted)}
-.acct-list .acct-limit{display:grid;grid-template-columns:86px minmax(80px,1fr) 42px auto;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-.acct-limit meter{width:100%;height:8px}.acct-lval{font-variant-numeric:tabular-nums;color:var(--ink);text-align:right}.acct-limit.hot .acct-lval{color:var(--bad);font-weight:700}
-.acct-lreset{font-size:11.5px;white-space:nowrap}
 
 /* Unsend your own message: a trash button that shows when you point at it */
 .msg.mine{position:relative}.msg.mine .unsend{position:absolute;left:-30px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:7px;background:none;color:var(--muted);opacity:0;cursor:pointer}
@@ -2263,39 +2208,9 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
   .pf-item{padding:11px 10px;font-size:14.5px}
   .pf-seg{padding:8px 2px;font-size:13px}
 }
-/* AI accounts: a settings-style list. Fixed usage columns so every row lines up, a list that scrolls inside a dialog that fits the window. */
-.acct-dialog{width:min(620px,94vw);max-width:620px;max-height:calc(100dvh - 88px);overflow:hidden}
-.acct-dialog .acct-list{flex:1 1 auto;min-height:96px;overflow-y:auto;gap:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-.dialog .acct-list label.acct-row{border:0;border-radius:0;padding:10px 14px;gap:12px;align-items:flex-start;background:transparent}
-.dialog .acct-list label.acct-row+label.acct-row{border-top:1px solid var(--line)}
-.dialog .acct-list label.acct-row:hover{background:var(--raised)}
-.dialog .acct-list label.acct-row.on{background:color-mix(in srgb,var(--good) 7%,transparent)}
-.acct-row .acct-badge,.acct-row .acct-use{align-self:flex-start;margin-top:3px}
-.acct-list .acct-usage{gap:4px;margin-top:8px}
-.acct-list .acct-limit{grid-template-columns:92px minmax(60px,1fr) 38px 148px;gap:10px}
-.acct-lreset{text-align:left;overflow:hidden;text-overflow:ellipsis}
-.acct-limit meter{height:6px}
-@media (max-width:560px){
-  .acct-list .acct-limit{grid-template-columns:78px minmax(40px,1fr) 38px;row-gap:1px}
-  .acct-lreset{grid-column:2 / 4}
-}
-/* No letter avatars: the email leads. "In use" is a small check next to it, not a pill. */
-.acct-name{gap:6px}
-.acct-list .acct-name .acct-badge{display:inline-flex;align-items:center;gap:3px;padding:0;background:none;border-radius:0;font-size:11.5px;font-weight:600;color:var(--good);margin:0 0 0 auto}
-.acct-list .acct-name .acct-use{margin:0 0 0 auto}
-.acct-row .acct-badge,.acct-row .acct-use{margin-top:0}
-.acct-list .acct-plan{font-size:10px;padding:0 5px;border-radius:4px}
-.acct-row .acct-main small{margin-top:1px}
-@media (max-width:560px){.acct-tab{padding:9px 4px;gap:4px;font-size:13px;min-width:0}.acct-default-badge{padding:0 5px;font-size:10px}}
-/* Four AIs do not fit one row on a phone: two rows of two. */
-@media (max-width:560px){.acct-dialog .acct-tabs{grid-auto-flow:row;grid-template-columns:1fr 1fr}}
-.acct-msg{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
-.acct-msg.bad{color:var(--warn)}
-.acct-intro .acct-note{padding:0;background:none;border-radius:0;font-size:12px;color:var(--muted)}
+
 /* The whole body between the fixed header and footer scrolls. */
-.acct-dialog .acct-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding-right:2px}
-.acct-dialog .acct-list{flex:none;overflow:visible;min-height:0}
-.acct-dialog .acct-head,.acct-dialog .acct-tabs,.acct-dialog .acct-foot{flex:none}
+
 /* The app's own confirm box (public/confirm.js): a small settings-style sheet above every other dialog. */
 .confirm-back{z-index:80}
 .dialog.confirm{box-sizing:border-box;width:min(380px,92vw);gap:8px;padding:16px 16px 14px;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
@@ -2531,43 +2446,14 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
 /* The context details popup stays readable on glass and neon themes: an opaque base under the panel tint, so text behind never shows through. */
 .ctx-panel{background:linear-gradient(var(--panel),var(--panel)),#fff}
 html[data-theme=dark] .ctx-panel{background:linear-gradient(var(--panel),var(--panel)),#10131a}
-/* AI accounts, OpenRouter: a native settings page. Grouped rows, label on the left, value or action on the right. */
-.acct-dialog .or-intro{margin:0;font-size:13px;color:var(--muted);line-height:1.45}
-.acct-dialog .or-title{margin:4px 0 -8px 12px;font-size:11.5px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
-.acct-dialog .or-group{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
-.acct-dialog .or-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:40px;margin:0;padding:6px 12px;box-sizing:border-box;font-size:13.5px;color:var(--ink);text-align:left}
-.acct-dialog .or-row+.or-row{border-top:1px solid var(--line)}
-.acct-dialog .or-row>span:first-child{flex:none}
-.acct-dialog .or-val{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);text-align:right}
-.acct-dialog .or-val.good{color:var(--good,#1f8f4e)}.acct-dialog .or-val.bad{color:var(--bad,#c0392b);white-space:normal}
-.acct-dialog .or-val.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px}
-.acct-dialog .or-link{flex:none;padding:4px 0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--accent);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer}
-.acct-dialog .or-link:disabled{color:var(--muted);cursor:default}.acct-dialog .or-link.bad{color:var(--bad,#c0392b)}
-.acct-dialog .or-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.acct-dialog .or-field input{flex:1;min-width:0;height:28px;padding:0;border:0;background:none;box-shadow:none;color:var(--ink);font:inherit;font-size:13.5px;outline:none}
-.acct-dialog .or-row select{flex:1;min-width:0;max-width:65%;height:28px;padding:0 4px;border:0;background:none;box-shadow:none;color:var(--muted);font:inherit;font-size:13.5px;text-align:right;text-align-last:right;cursor:pointer}
-.acct-dialog .or-note{margin:-8px 12px 0;font-size:12px;color:var(--muted);line-height:1.45}
-/* Phone: the AIs sit in one segmented row, like a native control, and the footer buttons share the width. */
-@media (max-width:560px){
-  .acct-dialog .acct-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:2px;border-radius:9px}
-  .acct-dialog .acct-tab{padding:7px 2px;border-radius:7px;font-size:12.5px}
-  .acct-dialog .acct-tab b{overflow:hidden;text-overflow:ellipsis}
-  .acct-dialog .acct-default-badge{display:none}
-  .acct-dialog .or-row{min-height:44px;font-size:15px}
-  .acct-dialog .or-field input,.acct-dialog .or-link,.acct-dialog .or-row select{font-size:15px}
-  .acct-dialog .acct-foot>.btn{flex:1}
-}
-.acct-dialog .acct-body>.or-group,.acct-dialog .acct-body>.or-title,.acct-dialog .acct-body>.or-note,.acct-dialog .acct-body>.or-intro{flex:none}
-.acct-dialog .or-group .or-field input[type=password]{border:0;border-radius:0;background:none;box-shadow:none;padding:0}
+
+
 /* Picture viewer on a phone: the whole picture fills the screen and nothing scrolls sideways. */
 .iv{overflow:hidden;overscroll-behavior:none;touch-action:none}
 html:has(.iv[open]){overflow:hidden}
 @media (max-width:700px){.iv-stage{padding:0}.iv-stage img{border-radius:0}}
 /* The key box fills its row; Check and save sits at the right of the section title, above the box. */
-.acct-dialog .or-title-act{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-right:12px;text-transform:none;letter-spacing:0}
-.acct-dialog .or-title-act h3{margin:0;font:inherit;font-size:11.5px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
-.acct-dialog .or-title-act .or-link{padding:0;font-size:13px}
-.acct-dialog .or-field input{width:100%}
+
 /* Connector logos: colour pictures for most brands; masks for dark brands and the folder (see logoHtml). */
 .cx-logo.cx-img{background:none;-webkit-mask:none;mask:none;object-fit:contain;border-radius:4px}
 .cx-logo[data-icon="vercel"]{-webkit-mask-image:url(/connectors/vercel.svg);mask-image:url(/connectors/vercel.svg)}
@@ -2741,17 +2627,8 @@ html:has(.iv[open]){overflow:hidden}
   .aps-row .cn-time{width:112px}
 }
 /* Sign out and Remove on each account row (L123): quiet links at the row end. */
-.acct-dialog .acct-acts{flex:none;display:inline-flex!important;flex-direction:row!important;flex-wrap:nowrap;align-items:center;gap:12px;margin-left:12px;white-space:nowrap}
-.acct-out li .acct-acts{align-self:center}
-.acct-dialog .acct-acts .or-link{font-size:12.5px;padding:1px 0;line-height:1.4}
-.acct-dialog .acct-one{margin:2px 2px 0;font-size:13px;line-height:1.45}
-.acct-list .acct-name .acct-badge,.acct-list .acct-name .acct-use{align-self:center}
 
 /* An account row that is the same account as another row: no Use, a quiet note, Sign in again and Remove. */
-.dialog .acct-list div.acct-dup{display:flex;padding:10px 14px;gap:12px;color:var(--ink);border-top:1px solid var(--line)}.dialog .acct-list div.acct-dup:first-child{border-top:0}
-.acct-dup .acct-main{flex:1;min-width:0}.acct-dup .acct-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acct-same{font-size:12px;color:var(--warn)}.acct-dup-act{display:flex;gap:4px;align-items:center;margin-top:8px;white-space:nowrap}.acct-dup .acct-acts{margin:0}.dialog .acct-dup small.acct-dup-help{white-space:normal;overflow:visible;text-overflow:clip}
-.dialog .acct-list div.acct-dup+label.acct-row{border-top:1px solid var(--line)}
-.dialog .acct-list .acct-dup .acct-dup-act{display:flex!important;flex-direction:row!important;align-self:flex-start;justify-content:flex-start;gap:12px;margin:8px 0 0}.dialog .acct-list .acct-dup .acct-acts{margin-left:0}
 
 /* The top inset (the status bar / Dynamic Island height) as a value JS and CSS can both read; 0 off a safe-area device. With the
    status bar set to black-translucent the page draws under the status bar, so every top-edge surface pads itself by this. */

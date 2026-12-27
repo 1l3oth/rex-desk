@@ -3,7 +3,7 @@ import { useHeld } from '../lib/held';
 import { inboxEntries } from '../lib/inbox';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { t, statusText, waitText } from '../lib/i18n';
 import { clonesAtWork, mainAtWork, workingCount } from '../lib/clones';
@@ -22,6 +22,8 @@ import { PhoneListCard } from '../components/webpush';
 import { ComputerChip } from '../components/computer-chip';
 import { OfferCard } from '../features/offer/side-card';
 import { useWeekShows, WeekCard } from '../features/welcome/week';
+import { AiMini } from '../components/ai-mini';
+import { levelsNow } from '../lib/ai-levels';
 import { detach, useDetached } from '../lib/detach';
 import { isMac } from '../lib/keyboard';
 
@@ -56,6 +58,8 @@ function arrange<T extends { id: string; name: string }>(items: T[], saved: { pi
 export function Rail() {
   const { data } = useSnapshot();
   const snap = (data || {}) as any;
+  // Filled by the page "Your AIs"; the left bar asks for nothing itself.
+  const { data: aiAccounts } = useQuery<any>({ queryKey: ['agents-accounts'], enabled: false });
   const go = useNavigate();
   const client = useQueryClient();
   const say = useUi(state => state.say);
@@ -308,6 +312,7 @@ export function Rail() {
         </>)}
       </div><WeekCard />{phoneTabs}{week ? null : <OfferCard />}
       <div className="rail-tools" role="toolbar" aria-label={t('Tools')}>
+        <button type="button" className="tool" data-open="ais" onClick={() => open('ais')} title={t('Your AIs: what is left and what was used')} aria-label={t('Your AIs')}><span className="av sm icon"><AiMini levels={levelsNow(snap, aiAccounts)} /></span></button>
         <button type="button" className="tool" onClick={() => open('playbooks')} title={tip('playbooks', t('Playbooks: the steps each kind of task goes through'))} aria-label={t('Playbooks')}><span className="av sm icon">{SVG.tasks}</span></button>
         <button type="button" className="tool" onClick={() => open('monitor')} title={tip('monitor', t('Memory and what uses it'))} aria-label={t('Memory')}><span className="av sm icon">{SVG.monitor}</span></button>
         <button type="button" className={`tool${snap.devices?.self?.named === false ? ' needs-name' : ''}`} data-spot="phone" onClick={() => open('devices')} title={tip('devices', snap.devices?.self?.named === false ? t('Name this computer') : t('Devices: your other computers and phone'))} aria-label={t('Devices')}><span className="av sm icon">{SVG.devices}</span></button>

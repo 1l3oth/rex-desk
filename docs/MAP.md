@@ -17,7 +17,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage); its settings chip (AI, model, effort, permission) is `ui/src/components/chat/settings-chip.tsx`, its context ring `ui/src/components/chat/context-ring.tsx` |
 | Live updates in open pages | `src/server.js` `notify` sends `change` on `/api/events` (with the chat's `runId` for a new message, `babysit` when Babysit changed); `ui/src/lib/query.ts` `listenForChanges` refetches |
 | Which chat opens on start or reload, and its scroll place | `ui/src/lib/last-chat.ts`; read in `ui/src/routes/index.tsx` and `ui/src/lib/follow-end.ts` |
-| AI accounts showing at once, then checked | `ui/src/classic/tour-ai.tsx` `seedTourAi`, `loadTourAi`; the accounts window in `ui/src/components/accounts.tsx` |
+| AI accounts showing at once, then checked | `ui/src/classic/tour-ai.tsx` `seedTourAi`, `loadTourAi`; the page "Your AIs" in `ui/src/features/ais/data.ts` and `left.tsx` |
 | What an agent is doing now (chat, sidebar, island, `desk_team`) | `src/coordinator.js` `liveStatus` (from `setActivity`, kept in memory and laid over the runs in `snapshot` and the chat copy, never saved on the run, and open waits; Claude's `agent-step` in `src/runners.js` reports a step as it starts); drawn with `nowText` in `ui/src/classic/rail.tsx` |
 | How a message looks | `ui/src/lib/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps (step lines in `ui/src/lib/tool-line.ts`), `public/chat.css` for style |
 | How any screen should look (rules every UI change follows) | `docs/DESIGN-RULES.md`, and for pages, screens, panels and modals `docs/LAYOUT-RULES.md`; tokens in `public/chat.css` `:root`; checked by `scripts/design-check.mjs` (known older breaks in `test/design-allowlist.json`) |
@@ -341,6 +341,9 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/detach.ts`: a chat in its own window (detach, bring back, see-through keys, `sideRoom`: the window grows to the right for the side panel, or the panel slides over as a sheet); the window itself is `detach` and its `grow` action in `desktop/src-tauri/src/main.rs`
 - `ui/src/lib/keep-on-top.ts`: "Keep on top" for the main window and each chat's own window, saved per window; the pin is `TopPin` in `ui/src/components/chat/head.tsx`, and the window itself is the `ontop` action in `desktop/src-tauri/src/main.rs` (file windows follow it)
 - `ui/src/components/groups.tsx`: sidebar folders
+- `ui/src/features/ais/page.tsx`: the page "Your AIs" (`/#/ais`): what is left and what was used, for one AI or all. `slab.tsx` the big logo with its four squares, `left.tsx` the side "What is left", `detail.tsx` one AI with its accounts and the OpenRouter key, `add.tsx` a new account, `used.tsx` and `chart.tsx` the side "What was used", `acts.ts` every call that changes something, `data.ts` accounts, limits and the report in the shape the page draws, `bits.tsx` small parts; looks in `ais.css`
+- `ui/src/lib/ai-levels.ts`: how full each AI account still is (`levelOf`, `levelsNow`), for the page "Your AIs" and the left bar
+- `ui/src/components/ai-mini.tsx`: the small logo whose four squares show those levels; colours are the `--ai-*` tokens in `public/glass.css`
 - `ui/src/components/tasks/lanes.tsx`: Tasks: Lanes and Tree (classic look)
 - `ui/src/components/playbook.tsx`: playbook step row and editor; `ui/src/features/pages/project.tsx`: project page
 - `ui/src/components/notices.tsx`: notifications
@@ -392,7 +395,6 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/pwa.js`: registers it
 - `ui/src/lib/webpush.ts`: turn on phone notifications
 - `public/install-guide.js`: install on a phone
-- `ui/src/lib/open-accounts.ts`: opens the AI accounts dialog (AI usage) from the phone menu, profile menu and setup links; a chunk that fails to load shows a plain error
 - `ui/src/lib/full-height.ts`: an installed iPhone app on iOS 26+ whose page stops above the home bar gets `ios-short` (no bottom inset added); `kb-open` while the on-screen keyboard is up (small bottom gap)
 - `ui/src/lib/stale-build.ts`: a phone page left open on an old desk build loads the new one, once per build
 - `public/presence.js`: is this window in front
