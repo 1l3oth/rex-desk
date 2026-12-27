@@ -29,6 +29,21 @@ test('a turn with nothing after the empty result still ends and shows it (a hook
   assert.equal(results.length, 1); assert.equal(results[0].steps, 0);
 });
 
+test('in full access a delete Claude Code cannot check is refused at once and nobody is asked; a rule of the person still asks', async () => {
+  const reason = 'Dangerous rm operation on possibly-empty variable path: "$A/$B" in `rm -rf "$A/$B"` (rewrite it as "${A:?}/${B:?}" or use a literal path)';
+  const step = async (permissionMode, context) => {
+    const asked = []; let answer;
+    const sdk = { query: ({ options }) => (async function* () { answer = await options.canUseTool('Bash', { command: 'rm -rf "$A/$B"' }, context); yield init; yield reply; yield done; })() };
+    await new ClaudeRunner({ sdk, run: { permissionMode }, cwd: os.tmpdir(), token: 't', mcpUrl: 'http://127.0.0.1:1/mcp', event: () => {}, ask: async question => { asked.push(question.title); return { action: 'accept' }; } }).start('Clean up');
+    return { asked, answer };
+  };
+  const stopped = await step('bypassPermissions', { decisionReason: reason });
+  assert.deepEqual([stopped.asked, stopped.answer.behavior], [[], 'deny']);
+  assert.ok(stopped.answer.message.startsWith(reason)); assert.match(stopped.answer.message, /Nothing ran, and the person was not asked/);
+  assert.deepEqual((await step('bypassPermissions', {})).asked, ['Approve Bash'], 'a question that comes from a rule of the person');
+  assert.deepEqual((await step('manual', { decisionReason: reason })).asked, ['Approve Bash'], 'a chat that asks about every step');
+});
+
 test('the reply ends the turn: nothing after it is read', async () => {
   const { read } = await run([init, reply, done, reply]);
   assert.equal(read.length, 3);

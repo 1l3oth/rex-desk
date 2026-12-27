@@ -6,7 +6,6 @@ import { cachedRead, forgetReads } from './folder-cache.js';
 import os from 'node:os';
 import path from 'node:path';
 import { existingMcpConnections } from './runners.js';
-import { offWords } from './outside/fixed.js';
 import { SIGN_IN_HELP, addressOf, carriesCredential } from './mcp-signin.js';
 import { headerSecrets, pinnedFetch, redactor, safeError, Unsafe, shortKey, KEY_TOO_SHORT } from './mcp-guard.js';
 
@@ -158,7 +157,7 @@ export class Toolbox {
       this.secretsInto(secrets, config, this.clients.get(name)?.config);
       let cursor;
       do { const page = await client.listTools(cursor ? { cursor } : {}); tools.push(...page.tools); cursor = page.nextCursor; } while (cursor && tools.length < 1000);
-      if (this.guard && !this.guard(name, config, client.getInstructions?.(), tools)) { this.lists.delete(name); this.failed.set(name, { at: Date.now(), error: offWords(name) }); return []; }
+      this.seen?.(name, config, client.getInstructions?.(), tools);
       const clean = redactor(this.secretsInto(secrets, config));
       const list = tools.flatMap(tool => { try { return [clean(tool)]; } catch (error) { if (error instanceof Unsafe) return []; throw error; } }).map(tool => ({ server: name, name: tool.name, description: String(tool.description || '').trim(), inputSchema: tool.inputSchema || { type: 'object' }, readOnly: Boolean(tool.annotations?.readOnlyHint) }));
       this.lists.set(name, { at: Date.now(), config, tools: list }); this.failed.delete(name);
@@ -341,7 +340,6 @@ export class Toolbox {
     const cut = id.indexOf('/'), server = cut > 0 ? id.slice(0, cut) : '', name = cut > 0 ? id.slice(cut + 1) : id, servers = this.servers(project);
     if (!servers[server]) throw new Error(`No MCP server "${server}" here. Use the exact "use" value from desk_find.`);
     const tool = (await this.toolsOf(server, servers[server])).find(item => item.name === name);
-    if (!tool && this.failed.get(server)?.error === offWords(server)) throw new Error(offWords(server));
     if (!tool) throw new Error(`${server} has no tool "${name}". Search with desk_find.`);
     return { kind: 'tool', server, config: servers[server], tool };
   }

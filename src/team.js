@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { latestLocalMain } from './store.js';
 import { readWorkNotes } from './work-notes.js';
 import { outsideText } from './outside.js';
-import { AWAY, markOf } from './outside/mark.js';
+import { AWAY, markOf, strange } from './outside/mark.js';
 
 const now = () => new Date().toISOString();
 const open = new Set(['queued', 'working', 'needs-manager']);
@@ -80,7 +80,7 @@ export class Team {
     if (twin) this.alsoTell(twin, managerId, runId);
     if (twin) return { id: short(twin.id), agent: worker.name, state: twin.state, duplicate: true, note: `${worker.name} already has this task open as ${short(twin.id)} (${twin.state}); nothing new was given. End your reply; the result reaches you when it is done.` };
     const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), state: 'queued', createdAt: now() };
-    const marked = markOf(this.store, runId) || (deskTaskId && this.store.get('task', deskTaskId)?.marked) || '';
+    const marked = markOf(this.store, runId) || (deskTaskId && strange(this.store, this.store.get('task', deskTaskId)?.marked)) || '';
     if (marked && this.desk.peers.isRemote(worker)) throw new Error(AWAY);
     if (marked) record.marked = marked;
     if (!deskTaskId) record.boardTaskId = await this.boardEntry(managerId, worker, record);
@@ -129,7 +129,7 @@ export class Team {
     const twin = deskTaskId ? this.twin(managerId, workerId, { deskTaskId }) : null; if (twin) { this.alsoTell(twin, managerId, giverRunId); return this.store.get('team-task', twin.id) || twin; }
     const desk = deskTaskId ? this.store.get('task', deskTaskId) : null;
     const record = { id: crypto.randomUUID(), managerId, managerRunId: giverRunId, workerId, workerName: worker.name, title: clip(String(title || '').replace(/\s+/g, ' '), 80), text: clip(prompt, 8000), prompt: String(prompt || ''), deskTaskId, deskStatus: desk?.status || '', via: 'assign', ...(waitTurn ? { waitTurn: true, deferred: true } : {}), state: 'queued', createdAt: now() };
-    const marked = markOf(this.store, giverRunId) || desk?.marked || '';
+    const marked = markOf(this.store, giverRunId) || strange(this.store, desk?.marked);
     if (marked) record.marked = marked;
     this.store.put('team-task', record.id, record);
     await this.startNext(workerId);
@@ -287,7 +287,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     const task = this.store.get('team-task', taskId); if (!task) return;
     const next = { ...task, state, answer: clip(answer, 12000), question, endedAt: now() };
     this.store.put('team-task', taskId, next);
-    if (task.foreign) { const kept = markOf(this.store, task.runId) || task.marked;
+    if (task.foreign) { const kept = markOf(this.store, task.runId) || strange(this.store, task.marked);
       this.send(task.managerNode, 'team-result', task.workerId, { id: task.id, state, answer: kept ? AWAY : next.answer, question: kept && question ? AWAY : question }); }
     else this.tell(next);
     if (state !== 'needs-manager') void this.startNext(task.workerId).catch(() => {});
@@ -309,7 +309,7 @@ Check on it: give it again with desk_team_task, do it another way, or tell the p
       ? `${task.workerName} cannot go on with task ${short(task.id)} (${outsideText(task.title)}) and asks:\n${task.question}\n\nAnswer with desk_team_answer if you know. If only the person can decide, ask them, then pass the answer on.`
       : `Task ${short(task.id)} that you gave ${task.workerName} (${outsideText(task.title)}) ended: ${head}.\n${clip(task.answer, 6000)}\n\nCarry on: use the result, and give the next task if there is one.`;
     const giver = task.managerRunId ? this.store.get('run', task.managerRunId) : null, roomId = giver?.roomOf && !giver.teamOf ? giver.roomOf : '';
-    const marked = markOf(this.store, task.runId) || task.marked || '';
+    const marked = markOf(this.store, task.runId) || strange(this.store, task.marked);
     const report = { id: crypto.randomUUID(), managerId: task.managerId, roomId, taskId: task.id, at: now(), ...(marked ? { marked } : {}),
       prompt: `${prompt}\n\nThis is a report, not a message from the person. The person asked for this earlier and is not waiting in front of the screen: tell them now, in this chat, in a few short lines, what it was about and the outcome${task.state === 'needs-manager' ? ' or the question, if only they can answer it' : ''}. They should not have to ask "result?".` };
     this.store.put('team-report', report.id, report);

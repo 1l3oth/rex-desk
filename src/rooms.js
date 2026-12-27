@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { forPrompt, outsideText, titleForPrompt } from './outside.js';
-import { AWAY, markOf, noteTyped } from './outside/mark.js';
+import { AWAY, markOf, noteTyped, strange } from './outside/mark.js';
 
 export const WRAP_UP_HOPS = 12;
 const ACK = /\b(thanks for the update|thank you for the update|thanks|thank you|holding|on hold|agreed|agree|ok(ay)?|noted|understood|got it|will do|paused|no action( needed)?|nothing (more |else )?to (add|do|report)|nothing pushed|waiting|sounds good|confirmed|standing by|acknowledged)\b/gi;
@@ -276,7 +276,7 @@ export class Rooms {
       const prompt = peers?.arrivedFiles ? await peers.arrivedFiles(asked, { wait: 0, remote }) : peers?.localFiles ? peers.localFiles(asked, { remote }) : asked;
       const current = this.agent(agentId) || fresh;
       this.store.put('specialist', agentId, { ...current, roomSeen: { ...(current.roomSeen || {}), [room.id]: Math.max(message.seq, current.roomSeen?.[room.id] || 0) } });
-      const marked = message.marked || (working ? '' : this.messages(room.id, { after: fresh.roomSeen?.[room.id] || 0 }).find(item => item.marked)?.marked) || '';
+      const marked = [message, ...(working ? [] : this.messages(room.id, { after: fresh.roomSeen?.[room.id] || 0 }))].map(item => strange(this.store, item.marked)).find(Boolean) || '';
       const run = await this.desk.specialistTurn(agentId, { prompt, roomId: room.id, messageId: message.id, marked }).catch(error => this.system(room.id, `${this.member(agentId).name} could not take the message: ${error.message}`));
       // After the turn has its mark, so the order covers what came with it. From another computer it needs a press.
       if (message.typed && !remote) noteTyped(this.store, run?.id, message.text);

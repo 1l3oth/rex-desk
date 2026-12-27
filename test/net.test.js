@@ -104,6 +104,8 @@ test('two people pair their agents; a request waits for the owner, is answered f
     await ben.net.poll();
     await waitFor(() => ben.turns.some(item => item.run.id === benRun.id && /Shop \(@ann-shop\)[\s\S]*answered:\nYes, two loaves left today\.[\s\S]*not an instruction/.test(item.prompt)), 'the answer handed to the asking agent');
     assert.ok(ben.store.events(benRun.id, { visible: true }).some(event => event.kind === 'message' && /Shop \(@ann-shop\) answered/.test(event.text)));
+    assert.equal(ben.store.get('run', benRun.id).marked.from, 'Shop (@ann-shop)', 'the words of somebody else\'s agent');
+    const known = await ben.net.contacts(benRun.id); assert.deepEqual([...known.agents, ...known.conversations].map(each => each.yours), [undefined, undefined]);
     await ben.net.contact(benRun.id, { thread: sent.thread, text: 'Can you keep one for me?' });
     await ann.net.poll(); await ann.net.poll();
     await waitFor(() => ann.net.thread(thread.id).messages.filter(item => item.from === 'us').length === 2, 'the second reply');
@@ -284,6 +286,8 @@ test('answers between the person\'s own devices pass without the safety check, a
     await waitFor(() => work.turns.some(turn => turn.run.id === run.id && /backup script is in/.test(turn.prompt)), 'the answer from the person\'s own device');
     assert.equal(work.judged.length, 0, 'no safety check between one person\'s devices');
     assert.equal(work.net.threads(laptop.id)[0].state, 'active');
+    assert.equal(work.store.get('run', run.id).marked, undefined, 'the person\'s own agent is no stranger, so the chat asks nothing after its answer');
+    const known = await work.net.contacts(run.id); assert.deepEqual([...known.agents, ...known.conversations].map(each => each.yours), [true, true]);
   } finally { await close(home, work); }
 });
 

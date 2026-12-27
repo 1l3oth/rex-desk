@@ -124,7 +124,7 @@ import { dropBugBot } from './bot-use.js';
 import { addressOf } from './mcp-signin.js';
 import { BRIDGE_PATH, handleBridge } from './mcp-bridge.js';
 import { bridgeOff, signFixed } from './outside/fixed.js';
-import { bridgeWatch, heard, held, signMarked, stepGate } from './outside/mark.js';
+import { bridgeWatch, held, signMarked, stepGate } from './outside/mark.js';
 import { removeJevAnywhere } from './anywhere.js';
 import { Awake, keepInMemory } from './awake.js';
 import { scanRoots } from './placement.js';
@@ -311,8 +311,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const awake = awakeFactory ? awakeFactory() : new Awake(dataDirectory ? { platform: 'none' } : {});
   const voice = voiceFactory ? voiceFactory() : new Voice(process.env.REX_VOICE_DIR || path.join(dataRoot, 'voice'));
   const clients = new Set();
-  // A new event names its chat, so open pages refetch only that chat's messages.
-  const notify = change => { const data = change?.kind === 'event' && change.runId ? JSON.stringify({ runId: change.runId }) : change?.kind === 'babysit' ? '{"babysit":true}' : '{}'; for (const client of clients) client.write(`event: change\ndata: ${data}\n\n`); };
+  // A new event names its chat, so open pages refetch only that chat's messages. What an agent is doing now is no message: no chat is read for it.
+  const notify = change => { const data = change?.kind === 'event' && change.runId ? JSON.stringify({ runId: change.runId }) : change?.kind === 'babysit' ? '{"babysit":true}' : change?.kind === 'activity' ? '{"activity":true}' : '{}'; for (const client of clients) client.write(`event: change\ndata: ${data}\n\n`); };
   let progressAt = 0;
   updates.onProgress = () => { if (Date.now() - progressAt > 500) { progressAt = Date.now(); notify(); } };
   let updateWhenIdle = false;
@@ -885,13 +885,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         // Its own connection per address, so projects that share a server name never swap connections.
         await handleBridge(work => desk.toolbox.signed(name, config, work, `signed ${name} ${config.url}`), name, request, response, request.method === 'POST' ? await body(request, 20 * 1024 * 1024) : undefined, bridgeWatch(desk, scope.runId, name, client => bridgeOff(desk, name, config, client))); return;
       }
-      // A step of a run's own tools, and what a connected tool said to it (src/outside/mark.js).
+      // A step of a run's own tools (src/outside/mark.js).
       if (url.pathname === '/mcp-step') {
         if (remoteSocket || request.method !== 'POST') return json(response, 403, { error: 'Agents connect on this computer only.' });
         const desk = session?.desk, scope = desk?.scope(request.headers.authorization?.replace(/^Bearer /i, ''));
         if (!scope?.runId) return json(response, 401, { error: 'Supply the Rex Desk run token.' });
         const asked = await body(request, 20 * 1024 * 1024);
-        if (asked.heard) heard(desk.store, scope.runId, String(asked.heard));
         const reason = asked.step ? await stepGate(desk, scope.runId, String(asked.folder || ''), String(asked.step), asked.input || {}) : '';
         return json(response, 200, { reason, held: held(desk.store, scope.runId) });
       }

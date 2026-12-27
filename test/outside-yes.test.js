@@ -16,9 +16,9 @@ import { outsideDesk, until } from './pretend-line.js';
 import { quietRunner, testFolder } from './test-desk.js';
 import { temporary } from './helpers.js';
 
-// Every action of CONTRACT section 7, with what a marked chat and a connected tool ask.
+// Every action of CONTRACT section 7, with what a marked chat asks.
 const EVERY = ['door.open', 'door.longer', 'connection.let-in', 'connection.more', 'connection.go-on', 'all.on', 'project.read', 'limits.raise',
-  'tool.skip', 'tool.changed', 'tool.allow', 'phone.new', 'task.start', 'task.take-in', 'answer.send', ...MARKED.map(what => `marked.${what}`)];
+  'phone.new', 'task.start', 'task.take-in', 'answer.send', ...MARKED.map(what => `marked.${what}`)];
 const WINDOW = { window: true }, PHONE = { phone: 'yes-phone' };
 
 function yesDesk(t, { dir = temporary('yes'), now } = {}) {
@@ -136,7 +136,7 @@ test('a long text is shown cut, and a yes counts only after the whole of it was 
 test('it runs out, and closing one connection leaves the others', async t => {
   let clock = Date.now();
   const { question, ask, state } = yesDesk(t, { now: () => clock });
-  const soon = await ask(), tool = await ask('tool.allow', { from: { cn: '', name: 'slack' }, hours: 24 });
+  const soon = await ask(), held = await ask('marked.command', { from: { cn: '', name: 'Design (@design-agent)' }, hours: 24 });
   const one = await ask('task.start', { then: { do: 'task.start', cn: 'cn_1', number: 'q-1' }, hours: 24 });
   const two = await ask('answer.send', { then: { do: 'answer.send', cn: 'cn_1', number: 'q-2' }, hours: 24 });
   const theirs = await ask('task.start', { from: { cn: 'cn_2', name: 'Codex' }, hours: 24 });
@@ -147,10 +147,10 @@ test('it runs out, and closing one connection leaves the others', async t => {
   question.close('cn_1', 'q-1');
   assert.deepEqual([state(one.id), state(two.id)], ['expired', 'pending']);
   question.close('cn_1');
-  assert.deepEqual([state(two.id), state(theirs.id), state(tool.id)], ['expired', 'pending', 'pending']);
+  assert.deepEqual([state(two.id), state(theirs.id), state(held.id)], ['expired', 'pending', 'pending']);
   const work = await ask('task.take-in', { then: { do: 'task.take-in', cn: 'cn_1', number: 'q-3' }, hours: 24 });
   question.close();
-  assert.deepEqual([state(theirs.id), state(tool.id), state(work.id)], ['expired', 'pending', 'pending'], 'what a tool asks stays, and finished work');
+  assert.deepEqual([state(theirs.id), state(held.id), state(work.id)], ['expired', 'pending', 'pending'], 'what a marked chat asks stays, and finished work');
   question.close('cn_1'); assert.equal(state(work.id), 'expired');
 });
 

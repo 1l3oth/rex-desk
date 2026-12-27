@@ -1,6 +1,7 @@
-// A marked chat: words from an AI from outside, or from a connected tool, are in it. Until the person types an order
-// after those words, it asks before it does anything that leaves this computer, stops or deletes something, changes
-// what runs or what is remembered. An agent can never take the mark away.
+// A marked chat: words from an AI from outside, or from an agent of somebody else, are in it. Until the person types an
+// order after those words, it asks before it does anything that leaves this computer, stops or deletes something, changes
+// what runs or what is remembered. An agent can never take the mark away. The person's own connected tools mark nothing:
+// an agent that asked after each of them could do no work while the person is away.
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -11,15 +12,25 @@ const WORDS = {
 };
 export const ACTIONS = Object.keys(WORDS).map(what => `marked.${what}`);
 
-export function mark(store, runId, from) {
-  const run = runId && store.get('run', runId);
-  if (!run) return;
+const SOMEBODY = 'an agent of somebody else', LONGEST = 80;
+// 0.1.0 marked for connected tools too, by the bare name of the tool. A mark from outside has a handle, is a phrase of ours, or
+// was cut to its longest.
+const ofTool = from => !/\(@|^an agent of |^outside$/.test(from) && from.length < LONGEST;
+// The person's own agents on another device are no strangers either.
+const ofOwn = (store, from) => { const named = store.list('net-thread').filter(({ peer }) => `${peer?.name} (@${peer?.handle})` === from); return named.length > 0 && named.every(({ peer }) => peer?.sameOwner); };
+// The mark of a chat, card or message, or '' when it holds nobody. Such old marks stay where they are: written anew at the start,
+// a card would go over what another computer changed in it meanwhile, and one that still has 0.1.0 can send more of them.
+export const strange = (store, from) => (from && !ofTool(from) && !ofOwn(store, from) ? from : '');
+
+export function mark(store, runId, by) {
+  const run = runId && store.get('run', runId), from = strange(store, String(by || 'outside').slice(0, LONGEST));
+  if (!run || !from) return;
   const seq = store.db.prepare('SELECT COALESCE(MAX(sequence), 0) AS seq FROM events').get().seq;
-  store.put('run', runId, { ...run, marked: { from: String(from || 'outside').slice(0, 80), seq } });
+  store.put('run', runId, { ...run, marked: { from, seq } });
 }
 
-// The mark a chat hands on with whatever it gives away, or ''.
-export const markOf = (store, runId) => (runId && store.get('run', runId)?.marked?.from) || '';
+// The mark a chat hands on with whatever it gives away, or ''. None once the person has typed an order.
+export const markOf = (store, runId) => (held(store, runId) ? store.get('run', runId).marked.from : '');
 export const carry = (store, runId, from) => { if (from) mark(store, runId, from); };
 const noteRead = (store, runId, source, version) => { const run = runId && store.get('run', runId); if (run) store.put('run', runId, { ...run, readMarks: { ...run.readMarks, [source]: version } }); };
 // Words of another chat, card or group chat: a chat is held for those it has not read yet, also after an order typed
@@ -38,38 +49,65 @@ export function markCard(store, taskId, from, writer) {
 // An app without this check would take the words as the person's, so nothing marked goes to another computer.
 export const AWAY = 'This chat has read words from outside, so nothing of it is handed to another computer. Use an agent on this computer, or ask the person to send it.';
 
-// A connected tool the person said may be trusted leaves no mark. It never takes one away.
-const skips = store => ({ servers: [], asked: [], heard: [], ...store.get('outside-skip', 'main') });
-const saveSkips = (store, patch) => store.put('outside-skip', 'main', { ...skips(store), ...patch, id: 'main', sealed: true });
-export const skipped = (store, server) => skips(store).servers.includes(server);
-export function heard(store, runId, server) {
-  if (skipped(store, server)) return;
-  mark(store, runId, server);
-  // Kept by name: a chat that was only handed the words has to know that they came from a tool.
-  const { heard: known } = skips(store); if (!known.includes(server)) saveSkips(store, { heard: [...known, server] });
-}
-// Offered once for each tool, the first time its words make an agent stop and ask. Until the answer, the tool asks.
-function askSkip(desk, server) {
-  const { servers, asked, heard: known } = skips(desk.store);
-  if (!known.includes(server) || servers.includes(server) || asked.includes(server)) return;
-  saveSkips(desk.store, { asked: [...asked, server] });
-  askAside(desk, {
-    action: 'tool.skip', from: { cn: '', name: server }, hours: 24 * 7,
-    facts: [`Other people can write in ${server}.`, 'Skip the question anyway?', `If you skip it, your agent no longer asks before it sends or changes something after reading ${server}.`],
-    details: [], choices: [{ id: 'yes', label: `Skip for ${server}` }, { id: 'no', label: 'Keep asking' }],
-    then: { do: 'tool.skip', cn: '', server },
-  });
-}
-// The press on "Skip for Slack" or "Keep asking".
-export function setSkip(store, server, yes) { const rest = skips(store).servers.filter(each => each !== server); saveSkips(store, { servers: yes ? [...rest, server] : rest }); }
-export const askAside = (desk, question) => { void Promise.resolve(desk.question?.askPerson(question)).catch(error => desk.store.event('', 'error', { message: `A question could not be asked: ${error.message}` }, false)); };
-
 // Typed: from the window here or a phone with a yes from this computer (src/server.js). Nothing an agent sends is.
 const typedSince = (store, run) => Boolean(store.db.prepare(
   "SELECT 1 FROM events WHERE run_id=? AND sequence>? AND kind IN ('human-message','typed') AND json_extract(value, '$.typed')=1 LIMIT 1").get(run.id, run.marked.seq));
 // A room's chat keeps no message of its own, so what the person typed there is noted.
 export const noteTyped = (store, runId, text) => { if (runId) store.event(runId, 'typed', { text: String(text || ''), typed: true }, false); };
 export const held = (store, runId) => { const run = runId && store.get('run', runId); return Boolean(run?.marked) && !typedSince(store, run); };
+
+// Where in the log of this chat the last words from outside came in since 0.1.0, the first version that marked, or -1 for
+// none: a chat has one mark, so that of a tool may lie over theirs. left: what else still tells of them. Words without a time
+// count as late as they can be, right below the mark of the tool.
+function lastOutside(store, run, left) {
+  const since = '2026-12-26T22:35', { id } = run, end = run.marked.seq ?? 0, read = run.readMarks || {};
+  const agentId = run.roomAgent || run.specialistId || (run.main ? 'main' : ''), agent = store.get('specialist', agentId) || {}, own = run.main || agent.runId === id;
+  const log = where => store.db.prepare(`SELECT sequence AS seq, json_extract(value, '$.net') AS net FROM events WHERE run_id=? AND created_at>? AND ${where}`).all(id, since);
+  const at = time => (time ? store.db.prepare('SELECT MAX(sequence) AS seq FROM events WHERE run_id=? AND created_at<=?').get(id, time).seq ?? 0 : end);
+  const seen = item => { const last = store.get('roommsg', read[`room:${item.roomId}`] || ''); return (last && !(last.seq < item.seq)) || (own && agent.personalRoomSeen?.[item.roomId] >= item.seq); };
+  const undated = [...Object.keys(read), `task:${run.taskId}`, `task:${agent.shadowTask}`].some(source => left.cards.has(source)) || left.roommsg.some(seen)
+    || left.schedmsg.some(item => own && item.agentId === agentId) || left['team-report'].some(item => item.managerId === agentId && (item.roomId || '') === (run.roomOf || ''));
+  return Math.max(undated ? end : -1,
+    ...log("kind='message' AND json_extract(value, '$.net')<>'' AND json_extract(value, '$.text') LIKE '%) answered:**%'").filter(row => !store.get('net-thread', row.net)?.peer?.sameOwner).map(row => row.seq),
+    ...(left.agents.has(agentId) ? log("kind='agent-tool' AND 'desk_net_contacts' IN (json_extract(value, '$.tool'), json_extract(value, '$.input.use'))").map(row => row.seq) : []),
+    ...store.list('a2a-task').filter(task => task.turn?.runId === id && task.createdAt > since).map(task => task.turn.after),
+    ...left['team-task'].map(item => (item.runId === id ? at(item.startedAt) : item.managerRunId === id ? at(item.endedAt || item.createdAt) : -1)),
+    ...left.roommsg.map(item => (run.roomOf && item.roomId === run.roomOf ? at(item.at) : -1)));
+}
+const CARRIED = ['task', 'roommsg', 'schedmsg', 'team-task', 'team-report'];
+const GO_ON = 'Rex Desk: that step no longer needs a yes of the person. If it is still wanted, do it now.';
+// At the start: a chat 0.1.0 had marked for a tool is free. The questions of a chat that is not held go away, and an agent that
+// waited for such an answer is told to go on: gives back those chats (resumeInterrupted wakes them).
+export function freeTools(desk) {
+  const { store } = desk, waited = new Set(), told = new Set(), free = from => Boolean(from) && !strange(store, from);
+  store.transaction(() => {
+    const runs = store.list('run'), chats = runs.filter(run => free(run.marked?.from)), left = Object.fromEntries(CARRIED.map(kind => [kind, store.list(kind).filter(item => strange(store, item.marked))]));
+    // A card has one mark too, so what the chats that read it noted of it counts as well.
+    left.cards = new Set([...left.task.map(item => `task:${item.id}`), ...runs.flatMap(run => Object.entries(run.readMarks || {}).filter(([source, from]) => source.startsWith('task:') && strange(store, from)).map(([source]) => source))]);
+    left.agents = new Set(store.list('net-thread').filter(each => !each.peer?.sameOwner).map(each => each.agentId));
+    const found = new Map(chats.map(run => [run.id, lastOutside(store, run, left)])), had = id => Boolean(id) && (found.get(id) >= 0 || Boolean(strange(store, store.get('run', id)?.marked?.from)));
+    // Words of another chat: one it has read, and the agent's own chat, whose news a group chat gets.
+    for (let more = true; more;) {
+      more = false;
+      for (const run of chats) {
+        const end = run.marked.seq ?? 0;
+        if (found.get(run.id) < end && [...Object.keys(run.readMarks || {}), run.roomAgent && store.get('specialist', run.roomAgent)?.runId].some(had)) { found.set(run.id, end); more = true; }
+      }
+    }
+    // Words from outside below the mark of a tool. On this computer only, with the stamp the card has: see strange.
+    for (const item of store.list('task')) if (free(item.marked) && left.cards.has(`task:${item.id}`)) store.keepCopy('task', item.id, { ...item, marked: SOMEBODY });
+    for (const run of chats) if (held(store, run.id) && run.state !== 'stopped') waited.add(run.id);
+    store.putMany(chats.map(run => ({ kind: 'run', id: run.id, value: { ...run, marked: found.get(run.id) >= 0 ? { from: SOMEBODY, seq: found.get(run.id) } : undefined } })));
+    for (const item of desk.question?.pending() || []) {
+      const runId = item.then?.runId;
+      if (!['tool.skip', 'tool.allow'].includes(item.action) && !(item.action.startsWith('marked.') && !held(store, runId))) continue;
+      desk.question.end(item);
+      const run = waited.delete(runId) && store.get('run', runId);
+      if (run) { store.put('run', runId, { ...run, queued: [...(run.queued || []), GO_ON], wokeAt: new Date().toISOString() }); told.add(runId); }
+    }
+  });
+  return told;
+}
 
 // ---------- what is free ----------
 
@@ -145,7 +183,7 @@ export function readerAsks(store, runId, use, input = {}) {
 
 const STEPS = { Bash: 'command', PowerShell: 'command', Monitor: 'command', Edit: 'file', Write: 'file', MultiEdit: 'file', NotebookEdit: 'file', WebFetch: 'web', Artifact: 'publish', SendMessage: 'send' };
 // Our own server is not a connected one: its tools are looked at where they run.
-export const connectedServer = name => /^mcp__(?!rex_desk__)(.+?)__/.exec(String(name ?? ''))?.[1] || '';
+const connectedServer = name => /^mcp__(?!rex_desk__)(.+?)__/.exec(String(name ?? ''))?.[1] || '';
 export const gatedStep = name => Boolean(STEPS[name] || connectedServer(name));
 
 // The bridge to a signed-in server. Claude Code asks before each step by itself, so only the others ask here.
@@ -154,7 +192,6 @@ export function bridgeWatch(desk, runId, server, off) {
   return {
     off,
     ask: params => (own ? '' : gate(desk, runId, 'tool', `${server}/${params?.name} ${JSON.stringify(params?.arguments || {})}`)),
-    heard: () => heard(desk.store, runId, server),
   };
 }
 
@@ -223,7 +260,6 @@ export async function gate(desk, runId, what, detail = '', same = detail, sent =
     });
     const now = store.get('run', runId);
     store.put('run', runId, { ...now, asking: [...(now.asking || []).filter(each => each.key !== key), { key, id: asked?.id }].slice(-20) });
-    askSkip(desk, from);
   }
   return `This chat has read words from ${from}, so the person was asked first. Do not try another way. You are told what they say; after a yes, do exactly this again.`;
 }

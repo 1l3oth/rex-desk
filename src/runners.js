@@ -10,7 +10,7 @@ import { guardTool } from './app-guard.js';
 import { outsideDoor } from './outside.js';
 import { insidePath, insidePattern } from './outside/text.js';
 import { keyName } from './outside/copy.js';
-import { connectedServer, gatedStep } from './outside/mark.js';
+import { gatedStep } from './outside/mark.js';
 export const tokensOf = usage => usage ? { input: usage.input_tokens || 0, output: usage.output_tokens || 0, cacheRead: usage.cache_read_input_tokens || 0, cacheWrite: usage.cache_creation_input_tokens || 0,
   cacheTtl: usage.cache_creation?.ephemeral_1h_input_tokens > 0 ? 3600 : (usage.cache_read_input_tokens || usage.cache_creation_input_tokens) ? 300 : 0 } : null;
 
@@ -121,6 +121,9 @@ export function trimTestCommand(name, input = {}) {
   if (name !== 'Bash' || !TEST_COMMAND.test(command) || /[|>]|&&|;|\n/.test(command)) return null;
   return { ...input, command: `set -o pipefail; ${command} 2>&1 | tail -n 100` };
 }
+// Claude Code stops a delete whose target it cannot check in full access too. PowerShell it refuses by itself, for Bash it asks here.
+// Nobody has to answer that: nothing runs, and its own words tell the agent how to write it safely.
+const uncheckedDelete = reason => /^Dangerous rm(dir)?\b|\b(catastrophic|dangerous) removals\b/.test(String(reason || ''));
 export function lockedDenial(name, input = {}, cwd = '', task = false) {
   if (!(task ? LOCKED_TASK : LOCKED_READS).has(name)) return `This agent is answering an outside agent and cannot use ${name}. It can only ${task ? 'read and edit the files of its own copy' : 'read the files in its public folder'}.`;
   const given = value => value !== undefined && value !== '';
@@ -231,9 +234,7 @@ export class ClaudeRunner {
           this.event('agent-tool', { tool: 'Blocked by Rex Desk', failed: true, text: reason });
           return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
         })] }],
-        PostToolUseFailure: [{ hooks: [this.held(async input => { await this.cameBack(input?.tool_name); return {}; })] }],
-        PostToolUse: [{ hooks: [this.held(async input => {
-        await this.cameBack(input?.tool_name);
+        PostToolUse: [{ hooks: [this.held(async () => {
         const news = this.inbox?.() || '', note = this.takeCancelNote();
         if (news) this.acceptedSaid = false;
         const text = [note, news ? `New messages arrived while you were working. Read them now; they may change what you are doing. Answer them in your reply.\n\n${news}` : ''].filter(Boolean).join('\n\n');
@@ -252,6 +253,7 @@ export class ClaudeRunner {
         // A locked talk never asks the person: what is not on its list is refused here.
         if (this.run?.locked) { const reason = lockedDenial(name, input, this.cwd, this.run.task); return reason ? { behavior: 'deny', message: reason } : { behavior: 'allow', updatedInput: input }; }
         if (quietRexTool(name) || allowedTools.has(name) || mainLooks(this.run, name)) return { behavior: 'allow', updatedInput: input };
+        if (mode === 'bypassPermissions' && name === 'Bash' && uncheckedDelete(context?.decisionReason)) return { behavior: 'deny', message: `${context.decisionReason}\nNothing ran, and the person was not asked. Name what to delete by its full path, or put the script in a file with your file tool and run that file, then go on.` };
         const answer = await this.ask({ kind: 'approval', title: `Approve ${name}`, request: { tool: name, input, suggestions: context.suggestions, allowAlways: true }, method: 'claude-permission' });
         if (answer.action === 'accept' && answer.content?.always) allowedTools.add(name);
         return answer.action === 'accept' ? { behavior: 'allow', updatedInput: input }
@@ -394,8 +396,6 @@ export class ClaudeRunner {
     this.inputTimer = setTimeout(() => { if (this.resting) this.query?.close?.(); }, this.inputEndMs ?? INPUT_END_MS); this.inputTimer.unref?.();
   }
   // A question to Rex Desk that is still open keeps the input open: its answer goes back through it.
-  // What a connected tool said is in this chat now.
-  async cameBack(name) { const server = connectedServer(name); if (server && !this.run?.locked) { this.marked = true; await this.askDesk({ heard: server }); } }
   // A marked chat asks Rex Desk before a step of the AI's own tools (src/outside/mark.js). Rex Desk may be restarting
   // while this run goes on: then a chat that was marked takes no such step, and any other goes on.
   async askDesk(body) {

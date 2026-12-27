@@ -28,7 +28,7 @@ import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { chatCaller } from './agent-control.js';
 import { forPrompt, outsideText, saidBy, titleForPrompt } from './outside.js';
-import { AWAY, carry, heard, held, mark, markCard, markOf, readMarked } from './outside/mark.js';
+import { AWAY, carry, freeTools, held, mark, markCard, markOf, readMarked, strange } from './outside/mark.js';
 import { answerHeldA2a, beginA2aTurn, endA2aTurn, deferA2a, deliverWaitingA2a, promptFor } from './a2a.js';
 import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
@@ -1026,7 +1026,7 @@ export class Desk {
       const remoteOn = Boolean(this.store.get('run', runId)?.inApp?.on) && (run.provider || 'claude') === 'claude';
       const ownEffort = !run.effort && this.store.get('specialist', run.roomAgent || run.specialistId || '')?.effort, ran = ownEffort && effortsFor(run.provider || 'claude').includes(ownEffort) ? { ...run, effort: ownEffort } : run;
       // Codex and Gemini have no check before each step: a marked chat asks first there, whatever mode was picked.
-      const careful = ['codex', 'gemini'].includes(run.provider) && held(this.store, runId) ? { permissionMode: 'default' } : {};
+      const careful = ['codex', 'gemini'].includes(run.provider) && held(this.store, runId) ? { permissionMode: 'manual' } : {};
       const options = { run: { ...(ran.permissionMode ? ran : { ...ran, permissionMode: defaultModeFor(run.provider || 'claude', this.store.config().defaultMode) }), ...careful }, cwd,
         ...(remoteOn ? { remote: this.remoteName(runId) } : {}),
         guard: { data: process.env.REX_DATA_DIR || this.store.directory, install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : '', serverPid: process.pid }, projectDirectory: run.projectPath && existsSync(run.projectPath) ? run.projectPath : projectHere, token,
@@ -1055,7 +1055,8 @@ export class Desk {
           const hushed = Boolean(this.store.get('run', runId)?.memoryNudge);
           if (hushed && ['agent-text-partial', 'agent-text', 'agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'app-message'].includes(kind)) { this.store.event(runId, kind, data, false); return; }
           if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking'); } return; }
-          if (kind === 'agent-heard') { heard(this.store, runId, String(data.server)); return; }
+          // What a connected tool said marks nothing, also for an agent that 0.1.0 started and that still runs.
+          if (kind === 'agent-heard') return;
           if (kind === 'agent-step') { this.setActivity(runId, data.tool ? activityVerb(data.tool) : 'Thinking', toolName(data.tool)); return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
@@ -1884,14 +1885,18 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return { shown: true, worktree: this.worktrees.summary(fresh), where: this.sayInChat(runId, this.worktrees.card(fresh, note), task) };
   }
   async resumeInterrupted() {
+    let told = new Set();
+    try { told = freeTools(this); } catch (error) { this.store.event('', 'error', { message: `Freeing what connected tools had marked: ${error.message}` }); }
     for (const run of this.store.list('run')) {
       if (run.execution !== 'headless' || run.state !== 'interrupted' || !/Server restarted/.test(run.error || '') || Date.now() - Date.parse(run.endedAt || 0) > 120000) continue;
       this.store.event(run.id, 'phase', { text: 'Rex Desk restarted; the agent is picking up where it stopped' }, true);
       await this.resume(run.id, { prompt: 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true })
         .catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
-    // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now.
-    for (const run of this.store.list('run').filter(item => item.queued?.length && item.wokeAt && Date.now() - Date.parse(item.wokeAt) < 86400000 && ['finished', 'needs_evidence'].includes(item.state) && !item.external && !this.live.has(item.id))) this.resumeQueued(run.id, run);
+    // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now. One that is told to go on goes
+    // on however its chat ended, as after an answer of the person; at a usage limit it does so with the limit.
+    const goesOn = item => ['finished', 'needs_evidence'].includes(item.state) || (told.has(item.id) && terminalStates.has(item.state) && item.state !== 'stopped' && !item.resumeAt);
+    for (const run of this.store.list('run').filter(item => item.queued?.length && item.wokeAt && Date.now() - Date.parse(item.wokeAt) < 86400000 && goesOn(item) && !item.external && !this.live.has(item.id))) this.resumeQueued(run.id, run);
   }
   async englishName(taskId) {
     const task = this.task(taskId);
@@ -1977,7 +1982,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     }
     const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = (runId ? this.store.get('run', runId) : null) || (!roomId && agent.kind !== 'main' ? this.peers?.chatOf?.(agent.id) : null);
     // An agent on another computer has its chat there: making one here would point it at a chat its own computer never gets.
-    if (!run && !roomId && agent.kind !== 'main' && this.peers?.isRemote?.(agent)) { if (marked) throw new Error(AWAY); return this.peers.command(agent, 'say', { text: prompt, ...who }); }
+    if (!run && !roomId && agent.kind !== 'main' && this.peers?.isRemote?.(agent)) { if (strange(this.store, marked)) throw new Error(AWAY); return this.peers.command(agent, 'say', { text: prompt, ...who }); }
     if (!run) {
       const home = agent.kind === 'main' ? path.join(this.store.directory, 'coordinator') : this.specialists.homeDirectory(agent); mkdirSync(home, { recursive: true });
       const model = this.specialists.cleanModel(agent.model, { provider: agent.provider });
@@ -2028,15 +2033,15 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const agent = this.store.get('specialist', agentId); if (!agent) return '';
     const clip = text => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > 300 ? `${value.slice(0, 299)}…` : value; };
     if (run.roomAgent) {
-      const seenAt = run.teamOf ? 'seenPersonalTeamAt' : 'seenPersonalAt', since = agent[seenAt] || '', news = this.personalChat(agentId, 40).filter(item => item.at > since).slice(-10);
-      if (news.length) { this.store.put('specialist', agentId, { ...this.store.get('specialist', agentId), [seenAt]: news.at(-1).at }); carry(this.store, run.id, markOf(this.store, agent.runId)); }
+      const seenAt = run.teamOf ? 'seenPersonalTeamAt' : 'seenPersonalAt', since = agent[seenAt] || '', theirs = this.store.get('run', agent.runId || '')?.marked, news = this.personalChat(agentId, 40).filter(item => item.at > since).slice(-10);
+      if (news.length) { this.store.put('specialist', agentId, { ...this.store.get('specialist', agentId), [seenAt]: news.at(-1).at }); readMarked(this.store, run.id, agent.runId, theirs?.seq, theirs?.from); }
       return news.length ? `Meanwhile in your personal chat with the person:\n${news.map(item => `- ${item.from}: ${clip(item.text)}`).join('\n')}` : '';
     }
     const missed = this.missedElsewhere(run, clip);
     const seen = { ...(agent.personalRoomSeen || {}) }, lines = [];
     for (const room of this.rooms.roomsOf(agentId)) {
       const news = this.rooms.messages(room.id, { after: seen[room.id] || 0 }).filter(item => item.from.type !== 'system').slice(-6);
-      carry(this.store, run.id, news.find(item => item.marked)?.marked);
+      carry(this.store, run.id, news.map(item => strange(this.store, item.marked)).find(Boolean));
       if (news.length) { seen[room.id] = news.at(-1).seq; lines.push(`[${room.name}]`, ...news.map(item => `- ${item.from.type === 'human' ? 'The person' : item.from.label}: ${clip(item.text)}`)); }
     }
     if (lines.length) this.store.put('specialist', agentId, { ...this.store.get('specialist', agentId), personalRoomSeen: seen });
@@ -2161,7 +2166,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   withActivity(run) { const { activity, ...rest } = run, act = this.activityOf(run.id); return act ? { ...rest, activity: { verb: act.verb, ...(act.tool ? { tool: act.tool } : {}), at: act.at } } : rest; }
   activityOf(runId) {
-    const run = this.store.get('run', runId), act = this.activity.get(runId); if (!run || !act?.verb) return null;
+    // Every chat is asked at each page load and most do nothing: only one that does is read from the database.
+    const act = this.activity.get(runId), run = act?.verb ? this.store.get('run', runId) : null; if (!run) return null;
     if (['finished', 'failed', 'stopped', 'interrupted', 'published'].includes(run.state)) return null;
     return { verb: act.verb, tool: act.tool || '', at: act.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(act.at || now())) / 1000)) };
   }
@@ -2363,7 +2369,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false, wait = false }) {
     const agent = this.specialists.get(specialistId);
     if (wait && this.peers.isRemote(agent)) throw new Error(this.team.remoteWait(agent));
-    const mine = markOf(this.store, giverRunId || callerRunId), marked = mine || this.store.get('task', taskId)?.marked || '';
+    const mine = markOf(this.store, giverRunId || callerRunId), marked = mine || strange(this.store, this.store.get('task', taskId)?.marked);
     if (marked && this.peers.isRemote(agent)) throw new Error(AWAY);
     markCard(this.store, taskId, marked, mine && (giverRunId || callerRunId));
     const card = this.store.get('task', taskId)?.marked;
