@@ -12,6 +12,7 @@ const shots = process.env.SHOTS_DIR;
 
 async function open(t, name, { count = 300, ...options } = {}) {
   const app = await createApp({ dataDirectory: temporary(name), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), { linked, vaultCopies } = app.desk;
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
   for (let n = 0; n < count; n++) linked.save({ layer: 'user', name: `Page ${n}`, body: `Text ${n}`, source: 'vault' }, { by: 'Rex Desk' });
   const show = async (look = {}) => { const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 }, ...options, ...look }); await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); }); const page = await context.newPage(); await page.goto(`${app.address}/#/settings?tab=storage`); const card = page.locator('section[aria-labelledby="sg-copies"]'); await card.waitFor({ timeout: 30000 }); return { page, card }; };
@@ -37,6 +38,7 @@ test('the backup is told in words; the link that shows it is only on the compute
 
 test('Settings, Storage: the card for copied notes asks first, takes them out, can stop, and puts them back', { skip: !built && 'npm run build:ui first' }, async t => {
   const app = await createApp({ dataDirectory: temporary('copies-card'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), { linked, vaultCopies } = app.desk;
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); });
   const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
