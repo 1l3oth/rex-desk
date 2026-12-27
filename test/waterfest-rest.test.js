@@ -11,6 +11,8 @@ import { quietRunner, testFolder } from './test-desk.js';
 test('the Water Festival scene stops drawing while nobody uses the window, and moves again on input', async t => {
   const { dir, remove } = testFolder('waterfest-rest');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
+  // The welcome for somebody new draws frames of its own.
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   // A CI machine has no GPU: software WebGL lets the scene draw there too, in a tiny window: at 800x240 it still took the whole processor and the test beside it timed out.
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
