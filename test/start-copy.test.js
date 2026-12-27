@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/server.js';
-import { StartCopy, changedSince, keepStartCopy, lookAtStartCopy, startCopyOf } from '../src/start-copy.js';
+import { changedSince, keepStartCopy, lookAtStartCopy, startCopyOf } from '../src/start-copy.js';
 import { Store } from '../src/store.js';
+import { VaultCopies } from '../src/vault-copies.js';
 import { temporary } from './helpers.js';
 
 const KINDS = ['run', 'task', 'specialist', 'meta', 'chatcopy', 'memnote', 'chatfile'];
@@ -115,6 +117,41 @@ test('broken off after the copy and before the list: the open desk reads right, 
   const next = await again(directory, file); assert.equal(next.good, false); same(next.store, file, 'the next start');
   await keep(next.store, file).turn(); next.store.close();
   const last = await again(directory, file); assert.equal(last.good, true); same(last.store, file, 'and the one after'); last.store.close();
+});
+
+test('notes read page by page are the ones of that moment, also when one changes between two pages', async () => {
+  const { directory, file, store } = desk('start-pages'); store.putMany(Array.from({ length: 700 }, (_, n) => ({ kind: 'memnote', id: `s${n}`, value: { id: `s${n}` } }))); await keep(store, file).turn(); store.close();
+  const { store: open } = await again(directory, file), read = new Map(); let page = 0;
+  for await (const rows of VaultCopies.prototype.pages.call({ store: open, wait: 0 }, 'memnote')) {
+    for (const row of rows) read.set(row.id, row.value);
+    if (++page === 6) { const last = open.list('memnote').map(note => note.id).sort(); open.put('memnote', last.at(-1), { id: last.at(-1), now: 1 }); open.delete('memnote', last.at(-2)); }
+  }
+  assert.ok(page > 7); assert.deepEqual([...read].sort(), truth(file).filter(row => row.kind === 'memnote').map(row => [row.id, row.value]).sort());
+  open.close();
+});
+
+test('a record with an empty id, or one that became a chat file, is there once like every other', async () => {
+  const { directory, file, store } = desk('start-odd'); store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)').run('task', '', '{"odd":1}');
+  await keep(store, file).turn(); store.db.exec("UPDATE records SET kind='chatfile' WHERE kind='task' AND id='r1'"); store.close();
+  const next = await again(directory, file); assert.equal(next.good, true); same(next.store, file, 'the next start'); next.store.close();
+});
+
+test('a step that was held up is made up for later, and not only by the next start', { timeout: 60000 }, async () => {
+  const { directory, file, store } = desk('start-held'); await keep(store, file).turn(); store.close();
+  const { store: open } = await again(directory, file), said = [], until = async (what, done) => { for (let n = 0; !done(); n += 1) { assert.ok(n < 1500, what); await new Promise(resolve => setTimeout(resolve, 20)); } }; open.put('task', 'r1', { now: 1 });
+  const holder = new DatabaseSync(startCopyOf(file)); holder.exec('BEGIN IMMEDIATE'); const keeper = keep(open, file, { first: 1, every: 50, log: text => said.push(text) });
+  await until('it says why', () => said.length); assert.match(said[0], /locked/); assert.equal(changedSince(open.db), 1);
+  holder.exec('ROLLBACK'); holder.close(); await until('it is made up for', () => changedSince(open.db) === 0); await keeper.stop(); same(open, file, 'after it'); open.close();
+});
+
+test('a program that waits for the copy does not end before it is done', () => {
+  const file = path.join(temporary('start-wait'), 'desk.sqlite'), program = `${file}.mjs`, copy = new URL('../src/start-copy.js', import.meta.url).href;
+  const code = `import { DatabaseSync } from 'node:sqlite'; import { keepStartCopy, lookAtStartCopy } from ${JSON.stringify(copy)};
+    const file = ${JSON.stringify(file)}, db = new DatabaseSync(file); db.exec("CREATE TABLE records (kind TEXT, id TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,id)); INSERT INTO records VALUES('task','a','1')");
+    const keeper = keepStartCopy({ db }, file, { fromBytes: 1, first: 1e8 }), hold = setTimeout(() => {}, 1e8); await keeper.turn(); clearTimeout(hold);
+    console.log('good', await lookAtStartCopy(file, { fromBytes: 1 })); db.exec("UPDATE records SET value='2'"); await keeper.stop(); console.log('closed');`;
+  writeFileSync(program, code); const { stdout, stderr, status } = spawnSync(process.execPath, [program], { encoding: 'utf8' });
+  assert.match(stdout, /good true\s+closed/, stderr); assert.equal(status, 0);
 });
 
 test('closing puts what changed last into the copy', async () => {

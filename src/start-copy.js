@@ -58,7 +58,7 @@ export class StartCopy {
     return { rows, more };
   }
   // The kinds there are, those of the chats' files too.
-  kinds() { return [...new Set([...this.newKinds.all(), ...this.oldKinds.all()].map(row => row.kind)), BIG]; }
+  kinds() { return [...new Set([...this.newKinds.all(), ...this.oldKinds.all()].map(row => row.kind).concat(BIG))]; }
   // Whether the copy alone says everything about a kind, for a query of its own.
   whole(kind) { return this.has(kind) && !this.changed.get(kind); }
   close() { this.copy.close(); }
@@ -92,7 +92,7 @@ function agree(db, mark, upto) {
 }
 // A new copy of everything, in small steps. A record that changes meanwhile is on the list with a later number.
 function make(db, file, flags) {
-  const name = startCopyOf(file), next = `${name}.new`, step = db.prepare('SELECT id, value FROM records WHERE kind=? AND id>? ORDER BY id LIMIT 128');
+  const name = startCopyOf(file), next = `${name}.new`, step = db.prepare('SELECT id, value FROM records WHERE kind=? AND id>=? ORDER BY id LIMIT 128');
   for (const part of parts(next)) rmSync(part, { force: true });
   db.exec(SETUP);
   if (db.prepare('SELECT 1 FROM records WHERE kind IS NULL OR id IS NULL LIMIT 1').get()) throw new Error('a record without a name');
@@ -101,12 +101,12 @@ function make(db, file, flags) {
   try {
     copy.exec('PRAGMA page_size=8192; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; CREATE TABLE records (kind TEXT, id TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,id)) WITHOUT ROWID; CREATE TABLE start_copy (one INTEGER PRIMARY KEY CHECK (one=1), mark TEXT);');
     const add = copy.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)');
-    for (const kind of kinds) for (let after = '', rows; ;) {
+    for (const kind of kinds) for (let last, rows; ;) {
       if (stopped(flags)) return false;
-      const at = performance.now(); rows = step.all(kind, after); if (!rows.length) break;
+      const at = performance.now(); rows = step.all(kind, last ?? '').filter(row => row.id !== last); if (!rows.length) break;
       const room = statfsSync(path.dirname(file)); if (Number(room.bavail) * Number(room.bsize) < 256 * MB) throw new Error('not enough free disk space');
       copy.exec('BEGIN'); for (const row of rows) add.run(kind, row.id, row.value); copy.exec('COMMIT');
-      after = rows.at(-1).id; rest(flags, at);
+      last = rows.at(-1).id; rest(flags, at);
     }
     copy.prepare('INSERT INTO start_copy(one,mark) VALUES(1,?)').run(mark);
     copy.close(); copy = null;
@@ -152,16 +152,18 @@ function run(startCopy) {
     worker.once('error', problem => { error = problem.message; }); worker.once('exit', () => resolve({ good, error }));
   });
   worker.unref();
-  return { ...startCopy, done, stop() { Atomics.store(flags, 0, 1); Atomics.notify(flags, 0); return done; } };
+  // Somebody waits for it now, so the program must not end before it.
+  const ended = () => { worker.ref(); return done; };
+  return { ...startCopy, done, ended, stop() { Atomics.store(flags, 0, 1); Atomics.notify(flags, 0); return ended(); } };
 }
 const bigEnough = (file, fromBytes) => { try { return statSync(file).size >= fromBytes; } catch { return false; } };
 // Before a desk opens: true when its copy is good, and then it is in memory.
-export const lookAtStartCopy = async (file, { fromBytes = 64 * MB } = {}) => bigEnough(file, fromBytes) && existsSync(startCopyOf(file)) && (await run({ task: 'look', file }).done).good;
+export const lookAtStartCopy = async (file, { fromBytes = 64 * MB } = {}) => bigEnough(file, fromBytes) && existsSync(startCopyOf(file)) && (await run({ task: 'look', file }).ended()).good;
 
 // Keeps the copy of an open desk: made when there is none, then brought up to date every few minutes while something changes.
 // `store.start` is the copy the desk reads from now; it cannot be replaced then, only brought up to date.
 export function keepStartCopy(store, file, { after = Promise.resolve(), first = 90000, every = 120000, fromBytes = 64 * MB, log = () => {} } = {}) {
-  let timer = null, job = null, over = false, off = false;
+  let timer = null, job = null, over = false, off = false, told = '';
   const again = wait => { if (over || off) return; timer = setTimeout(() => void turn().catch(error => log(`Start copy: ${error.message}`)), wait); timer.unref?.(); };
   async function turn() {
     timer = null; if (over || store.closed) return;
@@ -170,8 +172,8 @@ export function keepStartCopy(store, file, { after = Promise.resolve(), first = 
     const at = Date.now(); job = run({ task: anew ? 'make' : 'refresh', file }); const { good, error } = await job.done; job = null;
     if (over) return;
     if (anew && good) log(`Start copy: made in ${((Date.now() - at) / 1000).toFixed(1)} s, ${Math.round(statSync(startCopyOf(file)).size / MB)} MB`);
-    // It did not work: the desk goes on as it is, and the next start tries again.
-    if (!good) { off = true; log(`Start copy: ${error || 'it does not fit this database any more'}. The next start makes a new one.`); }
+    // It did not work: the desk goes on as it is. A step that was held up is tried again, everything else by the next start.
+    if (!good) { off = anew || !error; const why = `Start copy: ${error || 'it does not fit this database any more'}. ${off ? 'The next start makes a new one' : 'It is tried again in a while'}.`; if (why !== told) log(why); told = why; }
     again(every);
   }
   void after.then(() => again(first));
