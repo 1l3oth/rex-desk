@@ -164,3 +164,37 @@ test('an agent in its own process gets every setting it needs, the toolbox switc
   assert.equal(spec.options.gateway, true, 'without it the agent loaded every MCP tool again');
   await runner.interrupt?.().catch(() => {}); void started;
 });
+
+test('every setting worked out for a turn is handed to the agent process', async () => {
+  const { HostRunner } = await import('../src/hosts.js');
+  const { readFileSync } = await import('node:fs');
+  const directory = path.join(temporary('host-all'), 'data'), store = new Store(directory), turns = [];
+  const desk = new Desk(store, { root: path.dirname(directory), runnerFactory: options => { turns.push(options); return { async start() {}, async interrupt() {}, close() {} }; } });
+  desk.mcpUrl = 'http://127.0.0.1:9/mcp';
+  try {
+    const helper = desk.specialists.create({ name: 'Helper', purpose: 'Tests' });
+    await desk.specialistTurn(helper.id, { prompt: 'hello' });
+    await waitFor(() => turns.length, 'the turn');
+    // The parts that work only inside the desk; the agent process has its own of each.
+    const live = ['controller', 'signal'], given = Object.fromEntries(Object.entries(turns[0]).filter(([name, value]) => !live.includes(name) && typeof value !== 'function').map(([name, value]) => [name, value ?? 'set']));
+    assert.ok('mcpOff' in given && 'teamHooks' in given, Object.keys(given).join(', '));
+    let spec = null;
+    const runner = new HostRunner(given, { directory: temporary('host-all-spec'), onState: () => {}, spawner: (node, args) => { spec = JSON.parse(readFileSync(args[1], 'utf8')); return { unref() {}, pid: 1 }; } });
+    runner.follow = () => Promise.resolve();
+    await runner.start('hello');
+    assert.deepEqual(Object.keys(given).filter(name => !(name in spec.options)), [], 'worked out for the turn, but not handed on');
+    assert.deepEqual(spec.options, JSON.parse(JSON.stringify(given)));
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test("a team's hooks run in its agent's turn, and a locked talk gets none", async () => {
+  const { HostRunner } = await import('../src/hosts.js');
+  const teamHooks = { Stop: [{ hooks: [{ type: 'command', command: 'echo done' }] }] }, folder = temporary('host-hooks');
+  const seen = async locked => {
+    const texts = [], runner = new HostRunner({ run: { id: locked ? 'locked' : 'open', provider: 'claude', ...(locked ? { locked: true } : {}) }, cwd: folder, mcpUrl: 'http://127.0.0.1:9/mcp', token: 'made-up', agentEnv: { CLAUDE_CONFIG_DIR: folder }, teamHooks, event: (kind, data) => { if (kind === 'agent-text') texts.push(data.text); } }, { directory: folder, onState: () => {}, pollMs: 50, sdkModule });
+    await runner.start('show-hooks');
+    return texts.find(line => line.startsWith('hooks '));
+  };
+  assert.equal(await seen(false), `hooks ${JSON.stringify(teamHooks)}`);
+  assert.equal(await seen(true), 'hooks null');
+});
