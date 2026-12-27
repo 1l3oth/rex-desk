@@ -8,6 +8,7 @@ import { freshen } from './freshen';
 import { staleBuild } from './stale-build';
 import { sawDesk } from './last-desk';
 import { outsideQuery, watchOutside } from './outside';
+import { besideTheDesk } from './waits-there';
 export { freshen };
 
 export const queryClient = new QueryClient({
@@ -27,7 +28,7 @@ const QUIET = { retry: 4, retryDelay: (tries: number) => Math.min(1000 * 2 ** tr
 // The whole desk in one answer (the same /api/state the classic page reads), with an ETag so an unchanged desk costs a 304.
 export const stateQuery = queryOptions({
   queryKey: ['state'],
-  queryFn: () => api<Snapshot>('/state', { etag: true, timeout: 20_000 }).then(async snap => { staleBuild(snap?.build); whole(snap, Array.isArray(snap?.runs)); await sawDesk(snap); return { ...snap, outside: queryClient.getQueryData(outsideQuery.queryKey)?.waiting }; }),
+  queryFn: () => api<Snapshot>('/state', { etag: true, timeout: 20_000 }).then(async snap => { staleBuild(snap?.build); whole(snap, Array.isArray(snap?.runs)); await sawDesk(snap); return { ...snap, ...besideTheDesk(queryClient.getQueryData(outsideQuery.queryKey)) }; }),
   ...QUIET,
 });
 

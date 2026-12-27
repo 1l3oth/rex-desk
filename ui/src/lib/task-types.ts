@@ -1,6 +1,7 @@
 import type { MemoryCheckItem } from './chat';
 import type { LostWait, SignInAsk } from './signing';
 import type { OutsideAsk } from './outside';
+import type { WaitsThere } from './waits-there';
 import type { Agent as BaseAgent, Run as BaseRun, Snapshot as BaseSnapshot } from './types';
 
 // The /api/state fields the Tasks and Needs you pages read, kept here so the shared types stay small.
@@ -64,7 +65,7 @@ export type Interaction = {
   request?: { command?: unknown; input?: unknown; allowAlways?: boolean; questions?: unknown[]; pictures?: Picture[]; requestedSchema?: { properties?: Record<string, Field>; required?: string[] } };
 };
 export type Wake = { id: string; runId?: string; roomId?: string; from?: string; text?: string; at?: string; createdAt?: string };
-export type PhoneAsk = { id: string; name: string; place?: string; code?: string; createdAt?: string };
+export type PhoneAsk = { id: string; name: string; place?: string; code?: string; createdAt?: string; /** In use here before phones needed a yes. */ known?: boolean; since?: string };
 /** A computer that asks an old one for the key of the locked cloud copy. number: six digits that stand on its screen. */
 export type ComputerAsk = { id: string; name: string; place?: string; number: string; at?: string };
 export type Expired = { id: string; name: string; label?: string; at?: string; elsewhere?: boolean };
@@ -97,6 +98,8 @@ export type Snapshot = Omit<BaseSnapshot, 'tasks' | 'interactions' | 'specialist
   netWaiting?: NetWaiting[];
   /** What the person's other AIs, or a chat that read outside words, wait for (lib/outside.ts adds it). */
   outside?: OutsideAsk[];
+  /** The same on a phone without a yes from the computer, which gets no words of it. */
+  waitsThere?: WaitsThere | null;
   /** The person's other computers. outsideWaiting: a question waits there that only that computer can take an answer for. */
   devices?: { peers?: { id: string; name: string; online?: boolean; outsideWaiting?: boolean }[] };
   /** Our agents that other people can reach now. */

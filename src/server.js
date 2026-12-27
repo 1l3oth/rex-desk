@@ -1331,7 +1331,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         // Who is asking, as this request came in, never as the message says: the window here, or a phone with a yes from this computer.
         const phone = desk.phoneRelay.isRelayed(request) ? desk.phoneRelay.device(request).id : '';
         const by = !response.rexRemote ? { window: true } : phone && desk.phoneRelay.approved(phone) ? { phone } : null;
-        if (url.pathname === '/api/outside' && request.method === 'GET') return json(response, 200, { ...outsideView(desk.outside, by), ...(!by && desk.phoneRelay.cameBefore(request) ? { mayAsk: true } : {}) });
+        if (url.pathname === '/api/outside' && request.method === 'GET') return json(response, 200, { ...outsideView(desk.outside, by), ...(by ? {} : { mayAsk: desk.phoneRelay.cameBefore(request)?.ref }) });
         if (request.method === 'POST') return json(response, 200, await outsideAct(desk.outside, url.pathname.slice('/api/outside/'.length), await body(request), by));
       }
       if (url.pathname === '/api/net' && request.method === 'GET') return json(response, 200, desk.net.overview());

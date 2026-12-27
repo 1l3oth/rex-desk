@@ -14,7 +14,7 @@ import { DecisionCard } from '../chat/decision';
 import { answerComputer, answerPhone, digits, phoneLine } from '../../lib/phones';
 import { dayTime, inWords, near, signing } from '../../lib/signing';
 import { useDesk } from './bits';
-import { OutsideQuestion } from './desk-outside';
+import { OutsideQuestion, WaitsThereCard } from './desk-outside';
 import { PicturesPaper } from './desk-pictures';
 import { CommandPaper, NoteEditor, Sheet, useDeskLine, type SheetProps, type Tile } from './desk-sheet';
 
@@ -247,7 +247,7 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
   const call = (method: string, path: string, data?: unknown) => async () => { try { await api(path, { method, data }); await refresh(); return true; } catch (error) { say((error as Error).message, true); return false; } };
   if (entry.phone) {
     const { phone } = entry, send = (yes: boolean) => async () => { try { await answerPhone(phone, yes); await refresh(); return true; } catch (error) { say((error as Error).message, true); void refresh(); return false; } };
-    return <Sheet {...sheet} text={t('Let this phone in?')} more={<><p className="yd-code">{digits(phone.code)}</p>{t('Is it in your hand and shows this same number?')}<br />{phoneLine(phone)}</>}
+    return <Sheet {...sheet} text={t('Let this phone in?')} more={<><p className="yd-code">{digits(phone.code)}</p>{t('Is it in your hand and shows this same number?')}<br />{phoneLine(phone)}{phone.known ? <><br />{t('Then it can also answer other AIs for you.')}</> : null}</>}
       tiles={[{ key: 'yes', hand: true, label: t('Let it in'), note: t('It shows the same number'), press: from => desk.answer({ from, said: t('Let it in'), now: true, send: send(true) }) },
         { key: 'no', label: t('Not my phone'), note: t('It is signed out'), press: from => desk.answer({ from, said: t('Not my phone'), now: true, send: send(false) }) }]} />;
   }
@@ -283,6 +283,7 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
     return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), note: t('The sign-in page opens next'), press: () => void again() }]} />;
   }
   if (entry.outside) return <OutsideQuestion entry={entry} ask={entry.outside} />;
+  if (entry.there) return <WaitsThereCard entry={entry} there={entry.there} />;
   if (entry.net) {
     const { net } = entry;
     return <Sheet {...sheet} more={net.kind === 'talk' && net.text && net.reason !== 'agent-asked' ? <q>{net.text}</q> : null} tiles={[{ key: 'open', yes: true, label: t('Open'), note: t('You answer it on Outside AIs'), press: () => open('net', net.kind === 'talk' ? net.id : '') }]} />;

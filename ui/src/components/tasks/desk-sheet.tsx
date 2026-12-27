@@ -64,7 +64,7 @@ export type SheetProps = {
 // One question: big words beside the agent, and on the desk what it is about, the answers as tiles, and a box for your own words.
 export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, label = '', row = null, skip = null, send = null, lead = null, children = null }: SheetProps) {
   const desk = useDeskLine(), named = useId(), { head, rest } = splitAsk(text), device = deviceOf(entry);
-  const later = desk.count > 1 ? <button type="button" className="yd-quiet" onClick={() => { if (!desk.busy()) desk.later(); }} title={t('Let this one wait and take the next')}>{t('Later')}</button> : null;
+  const later = desk.count > 1 && !entry.there ? <button type="button" className="yd-quiet" onClick={() => { if (!desk.busy()) desk.later(); }} title={t('Let this one wait and take the next')}>{t('Later')}</button> : null;
   const facts = [waited(entry.at), step].filter(Boolean);
   return (
     <>

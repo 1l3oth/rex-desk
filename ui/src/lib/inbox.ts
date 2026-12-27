@@ -3,6 +3,7 @@ import { netWords } from './net-words';
 import type { LostWait, SignInAsk } from './signing';
 import { askWords } from './outside-words';
 import type { OutsideAsk } from './outside';
+import { OWN, type WaitsThere } from './waits-there';
 import type { Agent, ComputerAsk, Expired, Interaction, NetWaiting, PhoneAsk, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
 
 export type Who = { name: string; project: string; agent: Agent | null };
@@ -23,6 +24,7 @@ export type Entry = {
   tg?: TelegramRow;
   net?: NetWaiting;
   outside?: OutsideAsk;
+  there?: WaitsThere;
 };
 
 const plain = (text = '') => String(text).replace(/mcp__[a-z0-9_]+?__/gi, '');
@@ -45,12 +47,17 @@ export const netEntries = (snap: Snapshot): Entry[] => (snap.netWaiting || []).m
   return { id: `net:${net.id}`, kind: 'net' as const, net, who: { name: agent?.name || net.agent, project: agent?.projectSlug || '', agent }, at: net.at, text: netWords(net), sub: t('Outside AIs') };
 });
 
-// The person pressed something wider and answers it in that same window, so it never joins the line.
-const OWN = new Set(['door.open', 'door.longer', 'connection.more', 'connection.go-on', 'all.on', 'limits.raise']);
 /** What the person's own other AIs wait for, and an agent that has read outside words. */
 export const outsideEntries = (snap: Snapshot): Entry[] => (snap.outside || []).filter(ask => !OWN.has(ask.action)).map(outside => ({
   id: outside.id, kind: 'outside' as const, outside, who: { name: outside.from?.name || t('Outside AIs'), project: '', agent: null }, at: outside.at || '', text: askWords(outside).title, sub: outside.from?.name ? t('Outside AIs') : '',
 }));
+
+// A phone without a yes from the computer gets no words of what waits there, so it stands in line once, however much it is.
+export const thereEntries = (snap: Snapshot): Entry[] => {
+  const there = snap.waitsThere; if (!there) return [];
+  const { name, ids } = there, text = ids.length === 1 ? t`A question waits for you on ${name}` : t`${ids.length} questions wait for you on ${name}`;
+  return [{ id: 'there', kind: 'outside', there, who: { name: t('Outside AIs'), project: '', agent: null }, at: '', text, sub: '' }];
+};
 
 // Everything waiting on the person, newest first: questions and approvals, room wake-ups, phones, expired sign-ins, Telegram, and what comes in online.
 // Every number of what needs the person is the length of this list.
@@ -62,7 +69,7 @@ export function inboxEntries(snap: Snapshot): Entry[] {
       const who = asker(snap, wake.runId), room = (snap.rooms || []).find(item => item.id === wake.roomId);
       return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || t('a room')}` };
     }),
-    ...(snap.phones?.pending || []).map(phone => ({ id: `phone:${phone.id}`, kind: 'phone' as const, phone, who: desk, at: phone.createdAt || '', text: t`${phone.name} wants to open your desk`, sub: t('Phone') })),
+    ...(snap.phones?.pending || []).map(phone => ({ id: `phone:${phone.id}`, kind: 'phone' as const, phone, who: desk, at: phone.createdAt || '', text: phone.known ? t`${phone.name} asks for your yes` : t`${phone.name} wants to open your desk`, sub: t('Phone') })),
     ...(snap.signing?.asks || []).map(signin => ({ id: `signin:${signin.id}`, kind: 'signin' as const, signin, who: desk, at: signin.at, text: t('Someone wants to come in'), sub: t('Signing in') })),
     ...(snap.signing?.waits || []).map(lost => ({ id: `lost:${lost.id}`, kind: 'lost' as const, lost, who: desk, at: lost.since, text: t('Someone says your phone is lost'), sub: t('Signing in') })),
     ...(snap.computerAsks || []).map(computer => ({ id: `computer:${computer.id}`, kind: 'computer' as const, computer, who: desk, at: computer.at || '', text: t`${computer.name} wants to open your desk`, sub: t('Computer') })),
@@ -70,6 +77,7 @@ export function inboxEntries(snap: Snapshot): Entry[] {
     ...(snap.telegramInbox || []).filter(row => !row.read).map(row => ({ id: `tg:${row.id}`, kind: 'telegram' as const, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram') })),
     ...netEntries(snap),
     ...outsideEntries(snap),
+    ...thereEntries(snap),
   ];
   return entries.sort((left, right) => String(right.at).localeCompare(String(left.at)));
 }

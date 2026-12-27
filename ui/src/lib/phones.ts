@@ -1,4 +1,4 @@
-import { locale, t } from './i18n';
+import { dateText, locale, t } from './i18n';
 import { api } from './api';
 import type { ComputerAsk, PhoneAsk } from './task-types';
 
@@ -10,7 +10,8 @@ export function placeName(place = '') {
   if (parts.length) return parts.join(', ');
   try { return (country && new Intl.DisplayNames([locale()], { type: 'region' }).of(country)) || ''; } catch { return ''; }
 }
-export function phoneLine({ name, place, createdAt = '' }: Pick<PhoneAsk, 'name' | 'place' | 'createdAt'>) {
+export function phoneLine({ name, place, createdAt = '', known, since }: Pick<PhoneAsk, 'name' | 'place' | 'createdAt' | 'known' | 'since'>) {
+  if (known) return since ? t`${name}, in use here since ${dateText(new Date(since), { month: 'short', day: 'numeric' })}` : t`${name}, in use here before`;
   const minutes = Math.floor((Date.now() - Date.parse(createdAt)) / 60000);
   const near = placeName(place);
   return [name, near && t`near ${near}`, minutes >= 1 ? t`${minutes} min ago` : t('just now')].filter(Boolean).join(', ');

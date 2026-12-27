@@ -7,6 +7,8 @@ import { Stage } from '../../classic/stage';
 import { useClassicOpen } from '../../classic/open';
 import { api, refresh, snapNow, toast } from '../settings/ctx';
 import { digits, phoneLine } from '../../lib/phones';
+import { useOutside } from '../../lib/outside';
+import { letThisPhoneIn } from '../../components/phone-yes';
 import { again, money, openClaim, priced, useBilling, useClaim } from '../offer/offer';
 
 const Laptop = () => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>;
@@ -44,8 +46,14 @@ export function PhoneAsk({ item }: { item: any }) {
   return <div className="dv-ask"><div className="dv-ask-text"><b>{t('Let this phone in?')}</b><small>{phoneLine(item)}</small><small>{t('Is it in your hand and shows this same number?')}</small></div><span className="dv-code">{digits(item.code)}</span><div className="dv-ask-act"><button className="btn small" data-action="dev-phone-deny" data-device={item.id}>{t('Not my phone')}</button><button className="btn small primary" data-action="dev-phone-approve" data-device={item.id} data-code={item.code}>{t('Let it in')}</button></div></div>;
 }
 
+// In use before phones needed a yes: what that means, and the way to a yes. home: this is that very phone, and it asks there.
+function Came({ home }: { home: string }) {
+  return <><small>{t('Can read your chats and write to your agents.')}</small><small>{t('Cannot yet answer what other AIs ask, or see their codes.')}</small>{home ? <button type="button" className="btn small primary dv-yes" onClick={() => letThisPhoneIn(home)}>{t('Let this phone in')}</button> : <small>{t('To change that, press “Let this phone in” on the phone.')}</small>}</>;
+}
+
 function Relay({ relay }: { relay: any }) {
   const state = ({ online: ['good', t('Connected. Open the link below on your phone.')], connecting: ['warn', t('Connecting')], offline: ['warn', relay.problem?.reason === 'unreachable' ? t('Cannot reach the Rex Desk server, trying again') : relay.problem?.detail ? t`Could not connect (${relay.problem.detail}), trying again` : t('Not reachable, trying again')], 'signed-out': ['off', t('Sign in to your Rex Desk account first')], 'not-paid': ['off', t('Your plan does not include this. Upgrade on rexdesk.app.')], replaced: ['off', t('Rex Desk on another computer took over this connection')] } as Record<string, string[]>)[relay.state];
+  const told = useOutside(false).data;
   const link = 'https://app.rexdesk.dev', open = useClassicOpen(), billing = useBilling(), offer = priced(billing?.offer), space = billing?.space;
   const free = Boolean(billing?.signedIn && space && !space.paid && relay.state !== 'online'), full = offer?.state === 'full', month = offer?.month ?? space?.offer?.launch.month;
   const asking = useClaim(state => state.busy), still = useClaim(state => state.still);
@@ -57,7 +65,7 @@ function Relay({ relay }: { relay: any }) {
     <li className="dv-row"><span className="dv-ic"><Phone /></span><div className="dv-who"><b>{t('Use Rex Desk on your phone')}</b><small>{free ? t('Your whole team, in your pocket.') : t('Needs a paid Rex Desk plan.')}</small>{free ? full ? <span className="dv-state" role="status">{still ? t('Still full. Try again tomorrow.') : t('Rex Desk Plus is full right now')}</span> : null : relay.enabled && state ? <span className="dv-state"><span className={`dot ${state[0]}`}></span>{state[1]}</span> : null}</div>{buy}{!free && relay.enabled && relay.state === 'signed-out' ? <button className="btn small primary" data-action="account-open">{t('Sign in')}</button> : null}{free ? null : <label className="dv-switch bare"><input type="checkbox" data-action="dev-phone-relay" defaultChecked={relay.enabled} key={String(relay.enabled)} aria-label={t('Use Rex Desk on your phone')} /><span className="dv-track" aria-hidden="true"></span></label>}</li>
     <li className="dv-row dv-guide"><span className="dv-ic"><Phone /></span><div className="dv-who"><b>{t('How to connect your phone')}</b><ol className="dv-steps"><li>{free ? full ? t('Rex Desk Plus is full right now. Try again tomorrow.') : t`Press "${label}" above.` : t('Turn on the switch above.')}</li><li>{t('On your phone, open this link and sign in with the same account:')} <span className="dv-link"><code>{link}</code><button className="btn small" data-action="dev-copy-link" data-link={link}>{t('Copy')}</button></span></li><li>{t('This computer shows the same number as the phone. Press “Let it in” here.')}</li><li>{t('Keep this computer on and awake while you use the phone.')}</li></ol><small>{t('No paid plan? Use Tailscale under Advanced instead.')}</small></div></li>
     {relay.pending.map((item: any) => <li className="dv-row" key={item.id}><PhoneAsk item={item} /></li>)}
-    {relay.devices.map((item: any) => <li className="dv-row" key={item.id}><span className="dv-ic"><Phone /></span><div className="dv-who"><b>{item.name}</b></div><span className="dv-state">{item.how === 'came' ? t`Came in ${when(item.at)}` : t`Approved ${when(item.at)}`}</span><button className="ag-x" data-action="dev-phone-forget" data-device={item.id} title={t('Sign this phone out')} aria-label={t`Sign ${item.name} out`}><X /></button></li>)}
+    {relay.devices.map((item: any) => <li className={`dv-row${item.how === 'came' ? ' dv-came' : ''}`} key={item.id}><span className="dv-ic"><Phone /></span><div className="dv-who"><b>{item.name}</b>{item.how === 'came' ? <Came home={told?.mayAsk === item.id ? told!.home.name : ''} /> : null}</div><span className="dv-state">{item.how === 'came' ? t`Came in ${when(item.at)}` : t`Approved ${when(item.at)}`}</span><button className="ag-x" data-action="dev-phone-forget" data-device={item.id} title={t('Sign this phone out')} aria-label={t`Sign ${item.name} out`}><X /></button></li>)}
   </ul><div className="dv-ask-agent"><button className="btn small" data-action="dev-ask-phone">{t('Ask Rex Agent to set up my phone')}</button><small className="dv-foot">{t('Rex Agent checks what is done, does what it can, and walks you through the rest. No terminal.')}</small></div></section>;
 }
 

@@ -4,6 +4,8 @@ import { appName, askWords } from '../../lib/outside-words';
 import { outsideEntries } from '../../lib/inbox';
 import { useTaskUi } from '../../lib/task-store';
 import type { Outside, OutsideAi, OutsideAsk } from '../../lib/outside';
+import { waitsThere } from '../../lib/waits-there';
+import { letThisPhoneIn } from '../../components/phone-yes';
 import type { Snapshot } from '../../lib/task-types';
 import { useSnapshot } from '../../lib/query';
 import { ICONS } from '../../components/controls';
@@ -18,8 +20,8 @@ import { openLimits } from './limits';
 import { pausedWhy } from './one-ai';
 
 export const openQuestion = (id: string) => { useTaskUi.getState().set({ picked: id, nyOpen: true }); nav.open?.('inbox'); };
-/** Everybody who waits for a yes, the risky ones on top. */
-const asksOf = (data?: Outside) => outsideEntries({ outside: data?.waiting } as Parameters<typeof outsideEntries>[0]).map(entry => entry.outside!);
+/** Everybody who waits for a yes, the risky ones on top. A device that gets no words has nothing to open here: Notes says it. */
+const asksOf = (data?: Outside) => outsideEntries({ outside: data?.locked ? [] : data?.waiting } as Parameters<typeof outsideEntries>[0]).map(entry => entry.outside!);
 export const waitCount = (net: Net, data?: Outside) => net.waiting.length + asksOf(data).length;
 
 function AskRow({ ask, data }: { ask: OutsideAsk; data: Outside }) {
@@ -64,6 +66,13 @@ export function MyAis({ data, signedIn }: { data: Outside; signedIn: boolean }) 
   );
 }
 
+// A device without the computer's yes: one quiet line, also after "Later" in Needs you, and the way in.
+function LockedNote({ data }: { data: Outside }) {
+  const { name } = data.home, count = waitsThere(data)?.ids.length || 0;
+  const text = !data.mayAsk ? t('Open Rex Desk there, or on a phone it let in.') : count === 1 ? t('It cannot show on this phone yet.') : count ? t('They cannot show on this phone yet.') : null;
+  return <Note title={count === 1 ? t`A question waits on ${name}` : count ? t`${count} questions wait on ${name}` : t`Answers and codes show only on ${name}`} text={text}>{data.mayAsk ? <button type="button" className="ctl main" onClick={() => letThisPhoneIn(name)}>{t('Let this phone in')}</button> : null}</Note>;
+}
+
 function DoorNote({ data }: { data: Outside }) {
   const door = data.door!, left = useMinutes(door.until), { busy, once } = useOnce(), name = appName(door.app);
   const title = door.state === 'asks' ? t`${name} wants to come in` : door.state === 'code' ? t`${name} waits for your code` : t`The door is open for ${name}`;
@@ -80,7 +89,7 @@ export function Notes({ data, net, elsewhere }: { data?: Outside; net: Net; else
   if (!data) return null;
   return <>
     {elsewhere.map(name => <Note key={name} title={t`Something waits for you on ${name}`} text={t('Answer it there, or on your phone. For your safety it cannot be answered from this computer.')} />)}
-    {data.locked ? <Note title={t`Answers and codes show only on ${data.home.name}`} text={t('Open Rex Desk there, or let this phone in on that computer.')} /> : null}
+    {data.locked ? <LockedNote data={data} /> : null}
     {data.door && data.door.state !== 'off' ? <DoorNote data={data} /> : null}
     {!data.on ? <Note title={still.length ? t('Only your other AIs are off') : t('Everything is off')} text={[...(still.length ? still : [t('No other AI can come in.')]), t('What came in and went out before is still here.')].join(' ')} />
       : limitOut(data) && data.mine.length ? <Note warn title={t("Today's limit is reached")} text={t('Outside AIs can ask again at midnight. Your own agents work as always.')}><button type="button" className="ctl" onClick={() => openLimits(data)}>{t('Change limits')}</button></Note> : null}</>;

@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { t } from '../../lib/i18n';
 import type { Entry } from '../../lib/inbox';
-import { outside, useOutside, type OutsideAsk } from '../../lib/outside';
+import { later, outside, useOutside, type OutsideAsk } from '../../lib/outside';
+import { queryClient } from '../../lib/query';
+import type { WaitsThere } from '../../lib/waits-there';
+import { letThisPhoneIn } from '../phone-yes';
 import { askWords } from '../../lib/outside-words';
 import { ICONS } from '../controls';
 import { again, dayClock, press, tell, Warn } from '../../features/net/ai-bits';
@@ -11,12 +14,20 @@ import { Changes, useLook } from './outside-changes';
 
 const CUT = 300;
 
+// A device without the computer's yes gets no words of what waits there. All of it is one card, and "Later" puts it away here.
+export function WaitsThereCard({ entry, there }: { entry: Entry; there: WaitsThere }) {
+  const desk = useDeskLine(), { name, ids, mayAsk } = there;
+  const wait: Tile = { key: 'later', label: t('Later'), note: t('Gone here until something new comes'), press: () => { desk.pause(); later(queryClient, ids); } };
+  const come: Tile = { key: 'in', yes: true, hand: true, label: t('Let this phone in'), note: t`Once, with a press on ${name}`, press: () => letThisPhoneIn(name) };
+  return <Sheet entry={entry} text={entry.text} tiles={mayAsk ? [come, wait] : [wait]} more={!mayAsk ? t('Open Rex Desk there, or on a phone it let in.') : ids.length === 1 ? t`${name} has not said yes to this phone yet, so it cannot show here.` : t`${name} has not said yes to this phone yet, so they cannot show here.`} />;
+}
+
 // What another AI, or an agent that read outside words, wants a yes for. Only a press here counts, so it goes out at once: there is no Undo to wait for.
 export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk }) {
   const desk = useDeskLine(), { data } = useOutside(false), [open, setOpen] = useState(false), [whole, setWhole] = useState<OutsideAsk | null>(null), [reading, setReading] = useState(false);
   const words = askWords(whole || ask), cut = Boolean(ask.long && !whole), ai = data?.mine.find(item => item.id === ask.from?.cn);
   const work = Boolean(words.work && ask.once), looked = useLook(ask, work), look = looked.data, moved = Boolean(look?.files.some(file => file.moved));
-  if (!ask.once) return <Sheet entry={entry} text={data ? t`Something waits for you on ${data.home.name}` : entry.text} more={t('Answer it there, or on a phone that computer let in. For your safety it cannot be answered here.')} />;
+  if (!ask.once) return <Sheet entry={entry} text={entry.text} />;
   const read = async () => { if (reading) return; setReading(true); try { const answer = await outside('read', { id: ask.id }); if (answer.ask) setWhole(answer.ask); else tell(answer); } finally { setReading(false); } };
   const send = (choice: 'yes' | 'no') => async () => {
     const answer = await press(whole || ask, choice).catch(() => ({ why: 'failed' }));

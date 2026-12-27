@@ -29,7 +29,7 @@ export function AiTile({ app = '', name = '', size = 40 }: { app?: string; name?
 
 // The names our server gives to the apps it knows. A name an app gave itself has no address of ours behind it.
 const APPS: Record<string, string> = { ChatGPT: 'chatgpt', Claude: 'claude', Codex: 'codex', 'Claude Code': 'claude-code' };
-export const AskTile = ({ ask, size }: { ask: OutsideAsk; size?: number }) => <AiTile name={ask.from?.name} app={ask.from?.cn ? APPS[ask.from.name] : ''} size={size} />;
+export const AskTile = ({ ask, size }: { ask?: OutsideAsk; size?: number }) => <AiTile name={ask?.from?.name} app={ask?.from?.cn ? APPS[ask.from.name] : ''} size={size} />;
 
 // The three parts of the way in, the same three the empty page lists.
 export const Steps = ({ at }: { at: 1 | 2 | 3 }) => <span className="oai-step" role="img" aria-label={t`Step ${at} of 3`}>{[1, 2, 3].map(part => <i key={part} className={part <= at ? 'on' : ''} />)}</span>;

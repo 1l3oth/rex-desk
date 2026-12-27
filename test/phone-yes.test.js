@@ -27,7 +27,7 @@ async function desk(t, label) {
 test('a phone that came in without a yes asks from inside, sees the number of the question on the computer, and after the press has all the words', async t => {
   const { relay, as, call, mine, wait } = await desk(t, 'phone-yes'); for (let i = 0; i < 3; i++) await wait();
   const before = await call('GET', '/api/outside', as('old'));
-  assert.equal(before.locked, true); assert.equal(before.mayAsk, true); assert.equal(before.waiting.length, 3); assert.ok(!JSON.stringify(before).includes('MARKERWORDS'));
+  assert.equal(before.locked, true); assert.equal(before.mayAsk, 'ref-old', 'its own row in Devices'); assert.equal(before.waiting.length, 3); assert.ok(!JSON.stringify(before).includes('MARKERWORDS'));
   assert.deepEqual(await mine(as('old')), { status: 200, state: 'came', computer: 'Home PC' }); assert.deepEqual(relay.pending(), [], 'looking asks nothing');
   const asked = await mine(as('old'), 'ask'), [question] = relay.pending();
   assert.equal(asked.state, 'asks'); assert.match(asked.number, /^\d{6}$/); assert.equal(question.code, asked.number);

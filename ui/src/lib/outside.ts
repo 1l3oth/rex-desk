@@ -2,6 +2,7 @@ import { QueryObserver, queryOptions, useQuery, type QueryClient } from '@tansta
 import { api, ApiError } from './api';
 import { t } from './i18n';
 import type { Snapshot } from './task-types';
+import { besideTheDesk, putAway } from './waits-there';
 
 // The person's other AIs (ChatGPT, Claude, Codex) that may talk with the agents here. The rules live in src/outside; this only asks and shows.
 export type Rights = { ask: boolean; task: boolean; project: string | null };
@@ -15,7 +16,7 @@ export type OutsideAgent = { id: string; name: string; ready: boolean; why?: str
 export type LookFile = { name: string; what: 'added' | 'changed' | 'deleted'; runs: boolean; hidden?: boolean; moved?: boolean; before: string | null; after: string | null };
 export type Look = { number: string; agent: string; task: string; answer: string; asks: string; limit: boolean; files: LookFile[]; notTaken: string[]; leftOut: string[] };
 export type Outside = {
-  on: boolean; home: { id: string; name: string; here: boolean }; locked?: boolean;
+  on: boolean; home: { id: string; name: string; here: boolean }; locked?: boolean; /** This phone is in without a yes and can ask for it: its row in Devices. */ mayAsk?: string;
   waiting: OutsideAsk[]; mine: OutsideAi[]; door: Door | null;
   limit: { usd: number; used: number; questions: [number, number]; tasks: [number, number]; share: number } | null;
   agents: OutsideAgent[]; projects: { id: string; name: string }[];
@@ -31,8 +32,13 @@ export const useOutside = (every: number | false = 5000) => useQuery({ ...outsid
 // that this device keeps is written before this is added.
 export function watchOutside(client: QueryClient) {
   return new QueryObserver(client, outsideQuery).subscribe(({ data }) => {
-    if (data) client.setQueryData<Snapshot>(['state'], snap => (snap ? { ...snap, outside: data.waiting } : snap));
+    if (data) lay(client, data);
   });
+}
+const lay = (client: QueryClient, data: Outside) => client.setQueryData<Snapshot>(['state'], snap => (snap ? { ...snap, ...besideTheDesk(data) } : snap));
+/** "Later" on a phone that cannot answer: what waits now leaves the line here until something new waits. */
+export function later(client: QueryClient, ids: string[]) {
+  putAway(ids); const data = client.getQueryData(outsideQuery.queryKey); if (data) lay(client, data);
 }
 
 /** One call. "Is it you?" comes back as the error the box for it knows (components/prove.tsx). */

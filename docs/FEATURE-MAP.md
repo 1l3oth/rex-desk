@@ -335,9 +335,15 @@ From a screenshot to the feature and its code, without searching.
 
 ### A new phone asks to come in (`phone-door`)
 - **Words on screen:** on the computer "Let this phone in?", "Is it in your hand and shows this same number?", "Let it in", "Not my phone"; on the phone "Now say yes on your computer", "Your computer said no".
-- **UI:** `ui/src/components/phone-door.tsx` the question that opens by itself, `ui/src/lib/phones.ts` its words and answers, shared with `ui/src/components/tasks/desk-asks.tsx` (Needs you) and `ui/src/features/pages/devices.tsx`; looks in `ui/src/styles/phone-door.css`. The page on the phone: `src/phone-door.js`, `public/phone-door.js`, `public/phone-door.css`.
+- **UI:** `ui/src/components/phone-door.tsx` the question that opens by itself, `ui/src/lib/in-front.ts` how it holds the keys, `ui/src/lib/phones.ts` its words and answers, shared with `ui/src/components/tasks/desk-asks.tsx` (Needs you) and `ui/src/features/pages/devices.tsx`; looks in `ui/src/styles/phone-door.css`. The page on the phone: `src/phone-door.js`, `public/phone-door.js`, `public/phone-door.css`.
 - **Server:** `src/phone-relay.js` (`admit`, `door`), `src/phone-list.js`, `/api/phone-door` (the phone), `/api/phone-relay` (this computer only).
 - **Tests:** `test/phone-door.test.js`, `test/phone-door-browser.test.js`, `test/phone-relay.test.js`.
+
+### A phone in use before asks for its yes (`phone-yes`)
+- **Words on screen:** "Now say yes on Home PC", "Waiting for Home PC", "Cancel"; the way to it "Let this phone in" in Needs you ("3 questions wait for you on Home PC"), on Outside AIs ("They cannot show on this phone yet.") and in Devices ("Cannot yet answer what other AIs ask, or see their codes."); on the computer "in use here since".
+- **UI:** `ui/src/components/phone-yes.tsx` the number on the phone; `ui/src/lib/waits-there.ts` what waits on the computer without its words, and "Later" on this device; its card in `ui/src/components/tasks/desk-outside.tsx`, its line in `ui/src/features/net/ais.tsx`, its row in `ui/src/features/pages/devices.tsx`. The question on the computer is `phone-door`.
+- **Server:** `/api/phone-yes`, `ownYes` in `src/phone-relay.js`.
+- **Tests:** `test/phone-yes.test.js`, `test/waits-there.test.js`, `test/phone-yes-browser.test.js`.
 
 ### Monitor (`monitor`)
 - **Words on screen:** "Agents working now", "Previews", "Test browsers", "Left behind", "Free memory now", "Claude Code windows", "Other programs", "Freed lately".
