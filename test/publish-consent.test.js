@@ -20,6 +20,8 @@ test('what a message says about publishing: a no, a not yet or a never is never 
   for (const text of ['push', 'open the pr', 'push it', 'publish it']) assert.equal(publishIntent(text), 'pr', text);
   for (const text of ['never push to main', 'do not push to main', "don't push directly", 'Do NOT push to main', 'there is no PR yet', 'no PR yet', 'do not open a PR yet',
     'hold off on the PR', 'not now, don\'t push', 'we have no pull request yet', 'no push today', 'please never push without asking']) assert.equal(publishIntent(text), 'no', text);
+  for (const text of ['don\u2019t push', 'wait until I say push', 'wait for the tests before you push']) assert.equal(publishIntent(text), 'no', text);
+  for (const text of ['No, push to main', 'wait, push to main']) assert.equal(publishIntent(text), 'direct', text);
   for (const text of ['WTF?', 'ship it', 'looks good']) assert.equal(publishIntent(text), '', text);
 });
 
@@ -37,6 +39,36 @@ test('in its personal chat the latest word on publishing decides: "never push to
     assert.equal(desk.personAskedDirect(desk.run('chat')), false); assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
     said(store, 'chat', 'there is no PR yet');
     assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
+  } finally { store.close(); }
+});
+
+const CALLED_OFF = ['stop', 'STOP!!', 'stoppp', 'wait', 'Wait.', 'waittt', 'no', 'No!', 'nooo', 'nope', 'not yet', "don't", 'don\u2019t', 'do not do it', 'ok wait', 'please stop', 'hey, wait a moment', 'no, the colour is wrong', 'no leave it',
+  'stop, fix the colour first', 'The colour is wrong. Stop.', 'look at this\nwait', '\u{1F6D1} stop', 'ឈប់', 'ឈប់សិន', 'ចាំសិន', 'រង់ចាំបន្តិច', 'ទេ', 'អត់ទេ', 'កុំ', 'មិនទាន់ទេ', '멈춰', '잠깐만요', '기다려', '아니요', '안 돼', '하지 마세요', '아직'];
+const KEPT = ['yooo', 'fix the colour too', 'WTF?', 'now', 'nothing else', 'note the colour', 'I know', 'no problem', 'No worries!', 'no need to ask me again', 'no rush', "don't forget the colour", "don't worry", 'the waiting room looks good', "I can't wait", 'nonstop music', 'stopwatch looks nice', 'non-stop',
+  'រូបនេះស្អាត', 'អត់បញ្ហាទេ', 'កុំភ្លេចពណ៌', '좋아요', '아니면 파란색으로', '아직도 색이 이상해'];
+test('after a push order a stop, wait or no takes it back, in English, Khmer and Korean; other words keep it; a new order counts again', () => {
+  const { store, desk } = setup();
+  try {
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', state: 'running', createdAt: now() });
+    const asked = () => desk.personAskedDirect(desk.run('chat')), wrong = [];
+    for (const text of CALLED_OFF) { said(store, 'chat', 'push to main'); said(store, 'chat', text); if (asked()) wrong.push(`still a yes after: ${text}`); said(store, 'chat', 'yooo'); if (asked()) wrong.push(`a yes again after: ${text}, yooo`); }
+    for (const text of KEPT) { said(store, 'chat', 'push to main'); said(store, 'chat', text); if (!asked()) wrong.push(`no yes any more after: ${text}`); }
+    assert.deepEqual(wrong, []);
+    said(store, 'chat', 'stop'); assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
+    said(store, 'chat', 'stop', { outside: true }); said(store, 'chat', 'push to main'); assert.equal(asked(), true, 'a new order');
+    said(store, 'chat', 'stop', { outside: true }); assert.equal(asked(), true, 'only the person takes it back');
+  } finally { store.close(); }
+});
+
+test('an order from the other computer that arrives late does not beat a stop typed after it', () => {
+  const { store, desk } = setup();
+  try {
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', state: 'running', createdAt: now() });
+    said(store, 'chat', 'stop'); said(store, 'chat', 'push to main');
+    const [stop, order] = store.events('chat').filter(event => event.kind === 'human-message');
+    store.db.prepare('UPDATE events SET created_at=? WHERE sequence=?').run(new Date(Date.now() - 60000).toISOString(), stop.sequence);
+    store.db.prepare('UPDATE events SET created_at=? WHERE sequence=?').run(new Date(Date.now() - 120000).toISOString(), order.sequence);
+    assert.equal(desk.personAskedDirect(desk.run('chat')), false);
   } finally { store.close(); }
 });
 
