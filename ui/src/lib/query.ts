@@ -25,10 +25,15 @@ const whole = <T,>(value: T, ok: boolean): T => { if (!ok) throw new ApiError(t(
 // about 11 s (1, 2, 4 and 4 s apart) before the page calls the computer unreachable, so a short drop is never seen.
 const QUIET = { retry: 4, retryDelay: (tries: number) => Math.min(1000 * 2 ** tries, 4000) };
 
+// How long the last answer with the whole desk took.
+let deskTook = 0;
 // The whole desk in one answer (the same /api/state the classic page reads), with an ETag so an unchanged desk costs a 304.
 export const stateQuery = queryOptions({
   queryKey: ['state'],
-  queryFn: () => api<Snapshot>('/state', { etag: true, timeout: 20_000 }).then(async snap => { staleBuild(snap?.build); whole(snap, Array.isArray(snap?.runs)); await sawDesk(snap); return { ...snap, ...besideTheDesk(queryClient.getQueryData(outsideQuery.queryKey)) }; }),
+  queryFn: async () => {
+    const asked = performance.now(), snap = await api<Snapshot>('/state', { etag: true, timeout: 20_000 }); deskTook = performance.now() - asked;
+    staleBuild(snap?.build); whole(snap, Array.isArray(snap?.runs)); await sawDesk(snap); return { ...snap, ...besideTheDesk(queryClient.getQueryData(outsideQuery.queryKey)) };
+  },
   ...QUIET,
 });
 
@@ -81,7 +86,15 @@ export type LivePart = { runId?: string; text?: string; done?: boolean; tool?: s
 const partialListeners = new Set<(data: LivePart) => void>();
 export function onPartial(listener: (data: LivePart) => void) { partialListeners.add(listener); return () => { partialListeners.delete(listener); }; }
 
-// The server pings "change" on every edit; the cache refreshes at most a few times a second, and at once after a reconnect.
+// Voice mode is on screen somewhere (its body writes this every two seconds): no pop-ups, no sounds, and no slow pace, for the person hears it without seeing it.
+export const voiceOnScreen = () => { try { return Date.now() - Number(localStorage.getItem('rex-voice-live') || 0) < 5000; } catch { return false; } };
+// Nobody sees this window: a hidden tab, or a desktop window that is minimized, in the tray or behind others (that one still calls itself visible, see lib/rest.ts).
+const unseen = () => (document.hidden || Boolean((globalThis as { __rexOutOfSight?: boolean }).__rexOutOfSight)) && !voiceOnScreen();
+
+// The server pings "change" on every edit; the cache refreshes at most about once a second, and at once after a reconnect.
+// The whole desk is one big answer that the server works out anew each time, so it comes at most a quarter of the time: four times as far apart
+// as the last one took, up to 3 s. The open chats' messages are small and keep the quick pace. While nobody sees the window all of it comes
+// every 10 s, which is enough for the notice sounds, and at once when the window is back.
 // A refused stream (401 or 503 while the desk is still opening, a relay with no desktop) is closed for good by the browser, so it is opened again here.
 // After sleep or a network change the old connection can look open and carry nothing, so it is replaced; the reopen refetches what was missed.
 export function listenForChanges(client: QueryClient) {
@@ -89,22 +102,26 @@ export function listenForChanges(client: QueryClient) {
   let stream: EventSource, timer = 0, retry = 0, last = 0, wait = 1000, stopped = false;
   // The chats named since the last refresh; null means every open chat (a change that names none, or a reconnect).
   let chats: Set<string> | null = null, pending = false;
-  const refresh = () => {
-    last = performance.now();
+  let desk = 0, deskAt = -Infinity;
+  const readDesk = () => { clearTimeout(desk); desk = 0; deskAt = performance.now(); void freshen(client, ['state']); };
+  const refresh = (atOnce = false) => {
+    clearTimeout(timer); last = performance.now();
     const only = chats; chats = null; pending = false;
-    void freshen(client, ['state']);
+    const rest = atOnce ? 0 : deskAt + Math.min(3000, 4 * deskTook) - last;
+    if (rest <= 0) readDesk(); else desk ||= window.setTimeout(readDesk, rest);
     if (!only) void freshen(client, ['outside']);
     if (only) for (const runId of only) void freshen(client, ['messages', runId]);
     else void freshen(client, ['messages']);
   };
   const onChange = (event: Event) => {
-    let runId = ''; try { const data = JSON.parse((event as MessageEvent).data); runId = String(data?.runId || ''); if (data?.babysit) void freshen(client, ['babysit']); } catch { /* no body */ }
-    if (!pending) { chats = runId ? new Set([runId]) : null; pending = true; }
-    else if (chats) { if (runId) chats.add(runId); else chats = null; }
-    const since = performance.now() - last;
-    if (since > 900) return refresh();
+    // What an agent is doing now ("activity") shows in the desk only: no chat is read for it.
+    let runId = '', doing = false; try { const data = JSON.parse((event as MessageEvent).data); runId = String(data?.runId || ''); doing = Boolean(data?.activity); if (data?.babysit) void freshen(client, ['babysit']); } catch { /* no body */ }
+    if (!pending) { chats = runId ? new Set([runId]) : doing ? new Set() : null; pending = true; }
+    else if (chats) { if (runId) chats.add(runId); else if (!doing) chats = null; }
+    const since = performance.now() - last, gap = unseen() ? 10_000 : 900;
+    if (since > gap) return refresh();
     clearTimeout(timer);
-    timer = window.setTimeout(refresh, Math.max(120, 900 - since));
+    timer = window.setTimeout(refresh, Math.max(120, gap - since));
   };
   const onPartialEvent = (event: Event) => {
     let data: LivePart; try { data = JSON.parse((event as MessageEvent).data); } catch { return; }
@@ -113,7 +130,7 @@ export function listenForChanges(client: QueryClient) {
   const open = () => {
     stream = new EventSource('/api/events');
     stream.addEventListener('change', onChange);
-    stream.addEventListener('open', () => { wait = 1000; chats = null; refresh(); void freshen(client, ['babysit']); });
+    stream.addEventListener('open', () => { wait = 1000; chats = null; refresh(true); void freshen(client, ['babysit']); });
     stream.addEventListener('partial', onPartialEvent);
     stream.addEventListener('error', () => {
       if (stopped || stream.readyState !== EventSource.CLOSED) return;
@@ -123,8 +140,9 @@ export function listenForChanges(client: QueryClient) {
   const reopen = () => { if (stopped) return; clearTimeout(retry); stream.close(); wait = 1000; open(); };
   let hiddenAt = 0;
   const unwatch = watchOutside(client);
-  const onVisible = () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (stream.readyState !== EventSource.OPEN || Date.now() - hiddenAt > 30_000) reopen(); };
+  const onSight = () => { if (pending && !unseen()) refresh(true); };
+  const onVisible = () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (stream.readyState !== EventSource.OPEN || Date.now() - hiddenAt > 30_000) reopen(); else onSight(); };
   open();
-  addEventListener('online', reopen); document.addEventListener('visibilitychange', onVisible);
-  return () => { stopped = true; unwatch(); clearTimeout(timer); clearTimeout(retry); stream.close(); removeEventListener('online', reopen); document.removeEventListener('visibilitychange', onVisible); };
+  addEventListener('online', reopen); addEventListener('rex-sight', onSight); document.addEventListener('visibilitychange', onVisible);
+  return () => { stopped = true; unwatch(); clearTimeout(timer); clearTimeout(desk); clearTimeout(retry); stream.close(); removeEventListener('online', reopen); removeEventListener('rex-sight', onSight); document.removeEventListener('visibilitychange', onVisible); };
 }

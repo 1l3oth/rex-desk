@@ -12,6 +12,7 @@ import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
 import { wireXmas } from './classic/xmas';
 import { wireRest } from './lib/rest';
+import { wireGlass } from './lib/glass';
 import { wireLive } from './classic/live';
 import { wireFullHeight } from './lib/full-height';
 import { FilesAlone } from './components/files/window';
@@ -60,6 +61,7 @@ const alone = location.pathname === '/files';
 if (!alone) wireNameComputer((type, id) => nav.open?.(type, id));
 wireXmas();
 wireRest();
+wireGlass();
 wireSkins();
 if (!alone && !location.hash.startsWith('#/signin')) wireLive();
 

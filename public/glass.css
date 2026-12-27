@@ -286,14 +286,25 @@ html.has-win-bar .chat-shell{height:100dvh;padding-top:34px}
 
 .dialog.ra-dialog .ra-search input[type=search]:not([type=checkbox]):not([type=radio]):not([type=file]),.dialog.ra-dialog .ra-search input[type=search]:focus{border:0;background:none;box-shadow:none;outline:0;padding:0 12px 0 0;min-height:0;height:38px;border-radius:0}
 
-.item.is-working .avwrap::before{content:"";position:absolute;inset:-4px;border-radius:50%;pointer-events:none;z-index:0;box-sizing:border-box;
+/* What moves here never stops while an agent works, so nothing in it may be drawn anew for a frame: only finished pictures turn or fade.
+   The ring turns with its glow already drawn inside it; a glow on the turning part itself is worked out again for every frame. */
+.halo{display:none}
+.item.is-working .avwrap>.halo{display:block;position:absolute;inset:-4px;pointer-events:none;z-index:0;animation:halo-turn 1.1s linear infinite;will-change:transform}
+.halo::before{content:"";position:absolute;inset:0;border-radius:50%;box-sizing:border-box;
   border:2px solid color-mix(in srgb,var(--accent) 22%,transparent);border-top-color:var(--accent);border-right-color:color-mix(in srgb,var(--accent) 70%,#b07cff);
-  filter:drop-shadow(0 0 3px color-mix(in srgb,var(--accent) 70%,transparent));animation:halo-turn 1.1s linear infinite;will-change:transform}
+  filter:drop-shadow(0 0 3px color-mix(in srgb,var(--accent) 70%,transparent))}
 .item.is-working .avwrap>*{position:relative;z-index:1}
 .item.is-working .avwrap .sdot{display:none}
-.item.is-working .sub{background:linear-gradient(90deg,var(--muted) 0 35%,var(--ink) 50%,var(--muted) 65% 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sub-shine 2.2s linear infinite}
+/* The light that runs over a working agent's line: five still copies of the line in the bright colour, each seen around its own place only,
+   fade in and out one after the other. All of it is colour seen through the letters: plain letters under a copy would look bold.
+   --p is a copy's place, --at when the light gets there. */
+.item.is-working .sub{position:relative;background:linear-gradient(var(--muted),var(--muted));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub .lit{position:absolute;inset:0;font-style:normal;pointer-events:none;opacity:0;animation:sub-lit 1.4667s linear infinite;animation-delay:calc(var(--at)*1s - 1.4667s)}
+.sub .lit::before{content:attr(data-t);position:absolute;inset:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:linear-gradient(90deg,transparent calc(var(--p) - 25%),var(--ink) var(--p),transparent calc(var(--p) + 25%));-webkit-background-clip:text;background-clip:text}
+.sub .lit:nth-of-type(1){--p:0%;--at:0}.sub .lit:nth-of-type(2){--p:25%;--at:.1467}.sub .lit:nth-of-type(3){--p:50%;--at:.2933}.sub .lit:nth-of-type(4){--p:75%;--at:.44}.sub .lit:nth-of-type(5){--p:100%;--at:.5867}
 @keyframes halo-turn{to{transform:rotate(360deg)}}
-@keyframes sub-shine{from{background-position:150% 0}to{background-position:-100% 0}}
+@keyframes sub-lit{0%,30%,to{opacity:0}10%,20%{opacity:.65}}
 .item.is-waiting .avwrap::before{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--warn);opacity:.9;animation:wait-breathe 2s ease-in-out infinite}
 @keyframes wait-breathe{50%{opacity:.25;transform:scale(1.08)}}
 .item.is-asleep .avwrap>.av{filter:grayscale(.55) brightness(.8);opacity:.85;transition:filter .3s,opacity .3s}
@@ -306,14 +317,19 @@ html.has-win-bar .chat-shell{height:100dvh;padding-top:34px}
 .item.is-asleep[data-warm] .avwrap::after{background:conic-gradient(#f59e0b calc(var(--warm,1)*360deg),color-mix(in srgb,var(--ink) 12%,transparent) 0);
   -webkit-mask:radial-gradient(closest-side,transparent 55%,#000 58%);mask:radial-gradient(closest-side,transparent 55%,#000 58%);box-shadow:none}
 .item.is-asleep[data-warm] .sub{color:#d9902a;font-variant-numeric:tabular-nums}
-@media (prefers-reduced-motion:reduce){html[data-skin=cyberpunk] .item.is-working .avwrap::before,.item.is-working .avwrap::before,.item.is-working .sub,.item.is-waiting .avwrap::before{animation:none}}
-html.fx-rest .item .avwrap::before,html.fx-rest .item.is-working .sub{animation-play-state:paused}
-html[data-skin=cyberpunk] .item.is-working .avwrap::before{border-radius:8px;border-width:2px;border-color:#00e5ff #ff2bd6 #00e5ff #ff2bd6;filter:drop-shadow(0 0 3px #00e5ff);animation:cyber-pulse 1.4s ease-in-out infinite;will-change:opacity}
+@media (prefers-reduced-motion:reduce){html[data-skin=cyberpunk] .item.is-working .avwrap>.halo,.item.is-working .avwrap>.halo,html[data-skin=cyberpunk] .halo::before,html[data-skin=cyberpunk] .halo::after,.item.is-waiting .avwrap::before{animation:none}.sub .lit{display:none}}
+html.fx-rest .item .avwrap::before,html.fx-rest .item :is(.halo,.lit),html.fx-rest .item .halo::before,html.fx-rest .item .halo::after{animation-play-state:paused}
+/* Its ring does not turn: it glows blue, then faintly pink. Two finished rings fade into each other. */
+html[data-skin=cyberpunk] .item.is-working .avwrap>.halo{animation:none;will-change:auto}
+html[data-skin=cyberpunk] .halo::before,html[data-skin=cyberpunk] .halo::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:2px solid;border-radius:8px;border-color:#00e5ff #ff2bd6 #00e5ff #ff2bd6;filter:drop-shadow(0 0 4px #00e5ff);animation:cyber-blue 1.4s infinite;will-change:opacity}
+html[data-skin=cyberpunk] .halo::after{opacity:0;filter:drop-shadow(0 0 1px #ff2bd6);animation-name:cyber-pink}
 html[data-skin=cyberpunk] .item.is-working .avwrap::after{border-radius:8px;inset:-5px}
-@keyframes cyber-pulse{0%,100%{opacity:1;filter:drop-shadow(0 0 4px #00e5ff)}50%{opacity:.45;filter:drop-shadow(0 0 1px #ff2bd6)}}
-html[data-skin=crayon] .item.is-working .avwrap::before{border:2.5px dashed #e4572e;filter:none;animation-duration:4s}
-html[data-skin=sakura] .item.is-working .avwrap::before{border-color:rgba(255,154,201,.3);border-top-color:#ff7ab8;border-right-color:#c4a8ff}
-html[data-skin=gojo] .item.is-working .avwrap::before{border-color:rgba(160,210,255,.25);border-top-color:#cfe6ff;border-right-color:#59b4ff;filter:drop-shadow(0 0 5px #59b4ff)}
+@keyframes cyber-blue{0%,to{opacity:1;animation-timing-function:ease-in}25%,75%{opacity:.6;animation-timing-function:ease-out}50%{opacity:0;animation-timing-function:ease-in}}
+@keyframes cyber-pink{0%,to{opacity:0;animation-timing-function:ease-in}25%,75%{opacity:.3;animation-timing-function:ease-out}50%{opacity:.45;animation-timing-function:ease-in}}
+html[data-skin=crayon] .item.is-working .avwrap>.halo{animation-duration:4s}
+html[data-skin=crayon] .halo::before{border:2.5px dashed #e4572e;filter:none}
+html[data-skin=sakura] .halo::before{border-color:rgba(255,154,201,.3);border-top-color:#ff7ab8;border-right-color:#c4a8ff}
+html[data-skin=gojo] .halo::before{border-color:rgba(160,210,255,.25);border-top-color:#cfe6ff;border-right-color:#59b4ff;filter:drop-shadow(0 0 5px #59b4ff)}
 
 .avwrap{line-height:0}.item.is-working .avwrap::after{content:"";position:absolute;inset:-6px;border-radius:50%;z-index:-1;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 35%,transparent),transparent);animation:wait-breathe 2s ease-in-out infinite}
 
@@ -325,7 +341,7 @@ html[data-skin=gojo] .item.is-working .avwrap::before{border-color:rgba(160,210,
 .switch input:checked+span::after{transform:translateX(18px)}
 .switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 
-@keyframes lp-ping{to{box-shadow:0 0 0 7px transparent}}
+@keyframes lp-ping{from{transform:scale(.33333)}to{opacity:0}}
 
 .tl-bar{display:flex;align-items:center;gap:4px;padding:7px 10px;border-bottom:1px solid var(--line)}
 .tl-bar button{padding:3px 10px;border:1px solid transparent;border-radius:999px;background:none;color:var(--muted);font-size:12px}
@@ -413,7 +429,8 @@ html,body{height:100%;overflow:hidden}
 .win-working[hidden]{display:none}
 .win-update{display:flex;align-items:center;gap:6px;height:26px;padding:0 11px;margin-right:4px;border:0;border-radius:999px;background:var(--accent);color:#fff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .win-update:hover{filter:brightness(1.08)}.win-update[hidden]{display:none}
-.win-working i{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:lp-ping 1.6s ease-out infinite;box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 60%,transparent)}
+.win-working i{position:relative;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.win-working i::after{content:"";position:absolute;inset:-7px;border-radius:50%;background:color-mix(in srgb,var(--accent) 60%,transparent);animation:lp-ping 1.6s ease-out infinite}
 .win-bell{position:relative;display:grid;place-items:center;width:34px;height:28px;margin-right:6px;border:1px solid transparent;border-radius:8px;background:none;color:var(--muted)}
 .win-bell:hover,.win-bell.active{background:var(--raised);border-color:var(--line);color:var(--ink)}
 .win-bell b{position:absolute;top:0;right:1px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:var(--warn);color:#1a1200;font-size:9.5px;line-height:15px;text-align:center}

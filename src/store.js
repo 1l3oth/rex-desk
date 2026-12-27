@@ -25,7 +25,10 @@ export const now = () => new Date().toISOString();
 const notTypedHere = text => { const { typed, ...value } = JSON.parse(text) || {}; return typed === undefined ? text : JSON.stringify(value); };
 // The computer that wrote a copy last is in its stamp: time.count.computer.
 const savedBy = copy => String(copy._v || '').split('.')[2] || copy.node || '';
-export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname();
+// Windows is slow to tell the computer's name and its network cards, and one page load asks hundreds of times: an answer holds for 10 s.
+const held = ask => { let answer, at = -Infinity; return () => { if (performance.now() - at >= 10_000) { answer = ask(); at = performance.now(); } return answer; }; };
+export const hostName = held(() => os.hostname()), networkCards = held(() => os.networkInterfaces());
+export const thisComputer = () => process.env.REX_COMPUTER_NAME || hostName();
 const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
@@ -185,7 +188,7 @@ export class Store extends EventEmitter {
   }
 
   // A record as it was written.
-  text(kind, key) { return this.start?.has(kind) ? this.start.get(kind, key) : this.db.prepare('SELECT value FROM records WHERE kind=? AND id=?').get(kind, key)?.value; }
+  text(kind, key) { return this.start?.has(kind) ? this.start.get(kind, key) : (this.readOne ||= this.db.prepare('SELECT value FROM records WHERE kind=? AND id=?')).get(kind, key)?.value; }
   get(kind, key) { const text = this.text(kind, key); return text === undefined ? undefined : JSON.parse(text); }
   // Every record of a kind as it was written: id to text.
   texts(kind) { return this.start?.has(kind) ? this.start.list(kind) : { rows: new Map(this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind).map(row => [row.id, row.value])), more: false }; }
@@ -644,5 +647,5 @@ export class Store extends EventEmitter {
     return left.length === right.length && timingSafeEqual(left, right);
   }
   moveLogElsewhere(options) { this.mover ||= logMover(this.db, path.join(this.directory, 'desk.sqlite'), options); }
-  close() { this.closed = true; this.chats?.close(); this.mover?.stop(); this.mover = null; this.start?.close(); this.start = null; this.db.close(); }
+  close() { this.closed = true; this.chats?.close(); this.mover?.stop(); this.mover = null; this.start?.close(); this.start = null; this.readOne = null; this.db.close(); }
 }

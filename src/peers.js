@@ -1,13 +1,12 @@
 import { saidBy } from './outside.js';
 import { seal } from './sealed.js';
 import { doing, step, waitStep } from './stall-watch.js';
-import os from 'node:os';
 import path from 'node:path';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { HUMAN } from './rooms.js';
-import { keepLines, savesLater } from './store.js';
+import { hostName, keepLines, networkCards, savesLater } from './store.js';
 import { UnsavedNotice, NONE_LEFT, errorText, plainError, whyUnread, READ_FAILED } from './unsaved-notice.js';
 import { effortsFor, modesFor, offeredModel } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
@@ -49,7 +48,7 @@ const uploadOf = item => /[\\/]uploads[\\/]([0-9a-f-]{36})[\\/][^\\/]+$/i.exec(S
 const uploadName = item => path.basename(String(item.name || '')).replace(/[^\p{L}\p{N}._ -]+/gu, '_') || 'file';
 export const evidenceId = (runId, file) => createHash('sha1').update(`evidence:${runId}/${path.basename(String(file))}`).digest('hex');
 // Tailscale gives every device an address in 100.64.0.0/10.
-export const tailscaleAddresses = (interfaces = os.networkInterfaces()) => Object.values(interfaces).flat().filter(item => item && item.family === 'IPv4' && !item.internal)
+export const tailscaleAddresses = (interfaces = networkCards()) => Object.values(interfaces).flat().filter(item => item && item.family === 'IPv4' && !item.internal)
   .map(item => item.address).filter(address => { const [first, second] = address.split('.').map(Number); return first === 100 && second >= 64 && second <= 127; });
 const same = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
 const cleanUrl = value => { const text = String(value || '').trim().replace(/\/+$/, ''); const url = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`); if (!url.port) url.port = '4317'; return `${url.protocol}//${url.host}`; };
@@ -60,7 +59,8 @@ export class Peers {
     this.transport = transport || ((peer, method, route, data) => this.http(peer, method, route, data));
     this.https = new PhoneHttps({ store: this.store, port: () => this.port, ...(tailscale ? { run: tailscale } : {}), onAddress: url => { this.secure = url; } });
   }
-  get self() { return { id: this.store.nodeId, name: this.settings().name || os.hostname() }; }
+  // Asked for every agent and chat at each page load, so its name comes from the kept list, not from the database.
+  get self() { return { id: this.store.nodeId, name: this.store.peek('peers', 'main')?.name || hostName() }; }
   settings() { return this.store.get('peers', 'main') || { name: '', remote: false, peers: [], cursors: {}, files: {} }; }
   save(patch) { return this.store.put('peers', 'main', { ...this.settings(), ...patch }); }
   key() {

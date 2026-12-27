@@ -41,6 +41,8 @@ const teamName = (slug: string) => String(slug || '').split(/[-_\s]+/).filter(Bo
 const here = (agent: any) => agent.status?.state !== 'offline' && !agent.remote;
 
 const COLLAPSED = 'rex-desk-collapsed';
+// The light over a working agent's line: five copies of it that fade one after the other (glass.css).
+const LIT = [0, 1, 2, 3, 4];
 const DETACHED = <svg className="dt-mark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2.5" /><path d="M10 3h9a2 2 0 0 1 2 2v9" /></svg>;
 const readCollapsed = () => { try { return new Set<string>(JSON.parse(localStorage.getItem(COLLAPSED) || '[]')); } catch { return new Set<string>(); } };
 
@@ -123,7 +125,7 @@ export function Rail() {
     if (key && detached.has(key)) return <button type="button" className="item is-detached" onClick={() => detach(key)} title={t('In its own window. Click to bring it to the front.')}>{avatar}<span className="name">{name}<span className="sub">{t('In its own window')}</span></span>{badge ? <span className="badge ">{badge}</span> : null}{DETACHED}</button>;
     const mood = isStopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.watching || live.online ? '' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
     // The warm countdown (skins.ts) writes its own title on the button, so a watcher or an agent online gets a fresh one.
-    return <button key={live?.watching || live?.online ? 'watching' : 'row'} type="button" className={`item ${active ? 'active' : ''} ${mood}`} onClick={() => open(type, id)} data-spot={type === 'main' ? 'rex' : undefined} data-warm={mood === 'is-asleep' && live?.warmUntil ? live.warmUntil : undefined} data-ttl={mood === 'is-asleep' && live?.warmUntil ? Number(live.warmTtl) || 300 : undefined} title={tip(type, title) || undefined}>{avatar}<span className="name">{name}{sub ? <span className="sub">{sub}</span> : null}</span>{badge ? <span className="badge ">{badge}</span> : null}</button>;
+    return <button key={live?.watching || live?.online ? 'watching' : 'row'} type="button" className={`item ${active ? 'active' : ''} ${mood}`} onClick={() => open(type, id)} data-spot={type === 'main' ? 'rex' : undefined} data-warm={mood === 'is-asleep' && live?.warmUntil ? live.warmUntil : undefined} data-ttl={mood === 'is-asleep' && live?.warmUntil ? Number(live.warmTtl) || 300 : undefined} title={tip(type, title) || undefined}>{avatar}<span className="name">{name}{sub ? <span className="sub">{sub}{mood === 'is-working' ? LIT.map(at => <i key={at} className="lit" data-t={sub} aria-hidden="true" />) : null}</span> : null}</span>{badge ? <span className="badge ">{badge}</span> : null}</button>;
   };
   const place = (type: string, icon: string, name: string, count = 0, warn = false, hint = '', sub = '') => {
     const active = path === `/${type}`;

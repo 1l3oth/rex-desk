@@ -7,6 +7,8 @@ mod holders;
 #[cfg(windows)]
 mod native;
 mod payload_swap;
+#[cfg(windows)]
+mod sight;
 
 use std::{
     fs,
@@ -24,19 +26,34 @@ use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 
-// A minimized window, or one closed to the tray, still says "visible" to its page in WebView2, so the page is told here: the
-// motion that shows who is working stops then (ui/src/lib/rest.ts). Asked again after every page load, which forgets it.
+// A window that is minimized, closed to the tray or fully behind other windows still says "visible" to its page in WebView2, so the
+// page is told here: the motion that shows who is working stops then (ui/src/lib/rest.ts). Asked again after every page load, which forgets it.
 static OUT_OF_SIGHT: Mutex<Vec<String>> = Mutex::new(Vec::new());
 fn tell_sight(window: &tauri::WebviewWindow, loaded: bool) {
-    let out = window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(true);
-    let label = window.label().to_string();
-    let changed = {
+    let here = window.clone();
+    // Always on the main thread: what another thread tells the page waits in a line and could come after something newer, and the page
+    // must hear last what was found last.
+    let _ = window.run_on_main_thread(move || {
+        let out = here.is_minimized().unwrap_or(false) || !here.is_visible().unwrap_or(true) || behind(&here);
+        let label = here.label().to_string();
         let mut list = OUT_OF_SIGHT.lock().unwrap_or_else(|e| e.into_inner());
         let was = list.contains(&label);
         if out && !was { list.push(label) } else if !out && was { list.retain(|item| *item != label) }
-        was != out
-    };
-    if changed || loaded { let _ = window.eval(&sight_script(out)); }
+        if was != out || loaded { let _ = here.eval(&sight_script(out)); }
+    });
+}
+#[cfg(windows)]
+fn behind(window: &tauri::WebviewWindow) -> bool { window.hwnd().is_ok_and(|handle| sight::covered(handle.0 as _)) }
+// macOS holds a page that nobody can see by itself.
+#[cfg(not(windows))]
+fn behind(_window: &tauri::WebviewWindow) -> bool { false }
+// No event says that another window came to lie over this one or went away.
+#[cfg(windows)]
+fn watch_sight(app: tauri::AppHandle) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_millis(400));
+        for window in app.webview_windows().values() { tell_sight(window, false); }
+    });
 }
 fn sight_script(out: bool) -> String { format!("window.__rexOutOfSight={out};window.dispatchEvent(new Event('rex-sight'))") }
 fn sight_event(window: &tauri::WebviewWindow, event: &WindowEvent) {
@@ -982,6 +999,8 @@ fn main() {
             let window = builder.build()?;
             #[cfg(windows)]
             allow_own_microphone(&window);
+            #[cfg(windows)]
+            watch_sight(app.handle().clone());
             #[cfg(windows)]
             if let Ok(runtime) = runtime() { heal::watch_failures(&window, runtime.data); }
             let open = MenuItem::with_id(app, "open", "Open Rex Desk", true, None::<&str>)?;

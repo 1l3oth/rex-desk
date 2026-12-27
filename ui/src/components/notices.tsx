@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { t } from '../lib/i18n';
 import { api } from '../lib/api';
-import { queryClient, useSnapshot } from '../lib/query';
+import { queryClient, useSnapshot, voiceOnScreen } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { readOtherReply } from '../lib/speak';
 import { kindOf, noticeAgent, noticeBody, noticeKey, noticeTitle, playTone, when, who, type Notice } from '../lib/notices';
@@ -115,8 +115,6 @@ function PopUp({ pop, data }: { pop: Pop; data: Snap }) {
   );
 }
 
-// Voice mode is on screen somewhere in this window (its body writes this every few seconds): no pop-ups, no sounds.
-const voiceOnScreen = () => { try { return Date.now() - Number(localStorage.getItem('rex-voice-live') || 0) < 5000; } catch { return false; } };
 const embedded = typeof location !== 'undefined' && new URLSearchParams(location.search).has('embed');
 // The notice holds only the start of the reply: the whole of it is read, from the chat's own messages.
 function readOther(item: Notice) {

@@ -282,7 +282,14 @@ test('the floating pieces share one see-through glass with readable text, and ho
         if (!seen.edge || !seen.sheen) failed.push(`${theme}: ${name} has no edge light or sheen`);
         if (seen.worst < 4.5) failed.push(`${theme}: ${name} text contrast ${seen.worst.toFixed(2)} over busy content`);
       };
+      // On a computer the two at the top are glass only while a picture lies behind them: a blur is paid for with every drawn frame.
+      const solid = async when => { for (const [selector, name] of [['.ch-left', 'name pill'], ['.ch-actions', 'button pill']]) { const seen = await page.evaluate(look, selector); if (seen?.alpha !== 1 || seen.filter !== 'none') failed.push(`${theme}: ${name} is not solid ${when} (${seen?.filter}, alpha ${seen?.alpha})`); } };
+      await page.waitForFunction(() => !document.documentElement.classList.contains('see-through')); await solid('over text');
+      await page.evaluate(() => { const feed = document.querySelector('#feed'), picture = document.createElement('img'); picture.id = 'behind'; picture.style.cssText = `position:absolute;left:0;top:${feed.scrollTop}px;width:100%;height:220px`; picture.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="220"><rect width="600" height="220" fill="red"/></svg>'; feed.append(picture); });
+      await page.waitForFunction(() => document.documentElement.classList.contains('see-through'), null, { timeout: 5000 }).catch(() => failed.push(`${theme}: a picture behind the head is not noticed`));
       await check('.ch-left', 'name pill'); await check('.ch-actions', 'button pill'); await check('.composer .box2.float-box', 'message box');
+      await page.locator('#behind').evaluate(picture => { picture.style.top = '-900px'; });
+      await page.waitForFunction(() => !document.documentElement.classList.contains('see-through'), null, { timeout: 5000 }).catch(() => failed.push(`${theme}: a picture that is gone still counts`)); await solid('once the picture is gone');
 
       await page.locator('.head-more').hover(); await page.waitForTimeout(160);
       if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu waits too long to open`);
@@ -317,8 +324,8 @@ test('the floating pieces share one see-through glass with readable text, and ho
 
       const cdp = await context.newCDPSession(page);
       await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
-      const solid = await page.evaluate(look, '.ch-left');
-      if (solid?.alpha !== 1) failed.push(`${theme}: reduce transparency still shows see-through glass (alpha ${solid?.alpha})`);
+      await page.evaluate(() => document.documentElement.classList.add('see-through')); const less = await page.evaluate(look, '.ch-left');
+      if (less?.alpha !== 1) failed.push(`${theme}: reduce transparency still shows see-through glass (alpha ${less?.alpha})`);
       await context.close();
     }
   } finally {

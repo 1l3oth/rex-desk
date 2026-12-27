@@ -38,9 +38,19 @@ html[data-theme=dark] {
 :root .composer .box2.float-box:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--lg-line)); }
 
 /* The island keeps its dark body (white text on it), now as smoked glass. */
-:root .island-dock { --isl-bg: color-mix(in srgb, #000 86%, transparent); }
-:root:not([data-theme=dark]) .island-dock { --isl-bg: color-mix(in srgb, color-mix(in oklab, var(--accent) 12%, color-mix(in oklab, var(--ink) 45%, #000)) 88%, transparent); }
+:root .island-dock { --isl-thru: transparent; --isl-bg: color-mix(in srgb, #000 86%, var(--isl-thru)); }
+:root:not([data-theme=dark]) .island-dock { --isl-bg: color-mix(in srgb, color-mix(in oklab, var(--accent) 12%, color-mix(in oklab, var(--ink) 45%, #000)) 88%, var(--isl-thru)); }
 :root .island { background-image: linear-gradient(180deg, rgb(255 255 255 / 9%), rgb(255 255 255 / 0%) 60%); -webkit-backdrop-filter: var(--lg-filter); backdrop-filter: var(--lg-filter); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 12%), 0 12px 28px -12px rgb(0 0 0 / 55%); }
+
+/* On the computer the small ones at the top and the closed island are solid while no picture lies behind them (lib/glass.ts says when). Over text
+   nobody can tell a blurred fifth of the page from solid, and a blur is worked out again for every drawn frame while anything in the window
+   moves: a third of its whole work. */
+@media (min-width: 761px) {
+  /* The colour the glass has over the plain page. */
+  :root:not(.see-through) :is(.chat-head > .pane-toggle, .ch-stop, .stage-main.float > .float-top #members > .members), :root:not(.see-through) .ch-pill::before { --lg-tint: color-mix(in srgb, var(--solid, #fff) calc(var(--lg-a) * 100%), var(--canvas, var(--bg))); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root:not(.see-through) .island-dock:not(:has(> .island.open)) { --isl-thru: var(--canvas, var(--bg)); }
+  :root:not(.see-through) .island:not(.open) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 /* Popups grow from their button. */
 :root .ch-trail { transform-origin: top center; animation: lg-in-x .2s var(--spring) both; }
@@ -59,7 +69,7 @@ html[data-theme=dark] {
 
 @media (prefers-reduced-transparency: reduce) {
   :root, html[data-theme=dark] { --lg-a: 1; }
-  :root :is(.ch-pill::before, .ch-stop, .ch-trail, .ch-menu, .composer .box2.float-box, .float-pop, .island) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root :is(.ch-stop, .ch-trail, .ch-menu, .composer .box2.float-box, .float-pop, .island), :root .ch-pill::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root, html[data-theme=dark] { --lg-a: 1; } }
 @media (prefers-reduced-motion: reduce) {

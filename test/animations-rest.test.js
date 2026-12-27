@@ -19,7 +19,7 @@ async function withPage(run, skin = 'midnight') {
     }, skin);
     await page.goto(`http://127.0.0.1:${app.server.address().port}/`);
     await page.waitForFunction(() => document.documentElement.dataset.skin && document.querySelector('.rail'), null, { timeout: 30_000 });
-    await run(page);
+    await run(page, app);
   } finally {
     await browser.close(); await app.close();
     remove();
@@ -30,7 +30,7 @@ async function withPage(run, skin = 'midnight') {
 // window. They run by themselves, at the screen's own rate and normal speed, for as long as the window can be seen.
 const setUp = page => page.evaluate(() => {
   const box = document.createElement('div'); box.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
-  box.innerHTML = '<div class="item is-working" id="t-row"><span class="avwrap"><span class="av">A</span></span><span class="sub">Working</span></div><div class="item is-waiting"><span class="avwrap"></span></div><button class="win-working"><i></i></button><span class="ch-badge think"><svg></svg></span>'
+  box.innerHTML = '<div class="item is-working" id="t-row"><span class="avwrap"><span class="av">A</span><i class="halo"></i></span><span class="sub">Working<i class="lit" data-t="Working"></i><i class="lit" data-t="Working"></i></span></div><div class="item is-waiting"><span class="avwrap"></span></div><button class="win-working"><i></i></button><span class="ch-badge think"><svg></svg></span>'
     + '<span class="bubble typing"><span class="dots"><i></i></span></span><i class="mini on"></i><i class="spin"></i>';
   document.body.append(box);
   // Every endless animation on the page (a sleeping agent's ring is still on purpose): does it run by itself at normal speed, and
@@ -91,4 +91,44 @@ test('motion stops while nobody can see the window and with reduced motion, and 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForTimeout(1700);
   assert.equal(await running(), 0, 'with reduced motion nothing moves');
+}));
+
+// The lights never stop while an agent works, so each drawn frame of them must cost next to nothing: only finished pictures move or fade
+// (one that draws anew, or carries a filter, costs its whole work 60 to 120 times a second), and no round of theirs wakes the page.
+test('what moves all the time while agents work is only turned and faded, and no round wakes the page', () => withPage(async page => {
+  await setUp(page);
+  await page.evaluate(() => {
+    const more = document.createElement('div'); more.innerHTML = '<section id="update-card"><span class="uc-wait"></span></section><i class="tm-dot live"></i>'; document.body.append(more);
+    globalThis.rounds = 0; addEventListener('animationiteration', () => { globalThis.rounds++; }, true);
+  });
+  const costly = await page.evaluate(() => document.getAnimations().filter(a => a.effect.getTiming().iterations === Infinity).map(a => {
+    const { target, pseudoElement } = a.effect, style = getComputedStyle(target, pseudoElement || undefined);
+    const moves = [...new Set(a.effect.getKeyframes().flatMap(frame => Object.keys(frame)))].filter(key => !['offset', 'computedOffset', 'easing', 'composite', 'transform', 'opacity'].includes(key));
+    return { name: a.animationName, moves, filter: style.filter, behind: style.backdropFilter };
+  }).filter(one => one.moves.length || one.filter !== 'none' || one.behind !== 'none'));
+  assert.deepEqual(costly, []);
+  await page.waitForTimeout(3000);
+  assert.equal(await page.evaluate(() => globalThis.rounds), 0);
+}));
+
+test('the small buttons at the top and the closed island are solid on a computer: a blur behind them is worked out again for every frame', () => withPage(async page => {
+  const got = await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.innerHTML = '<div class="chat-head"><div class="ch-pill ch-left"></div><button class="ch-stop"></button><button class="pane-toggle"></button></div><div class="island-dock"><div class="island" id="t-shut"></div></div><div class="island-dock"><div class="island open" id="t-open"></div></div>'; document.body.append(box);
+    const look = (pick, pseudo) => { const style = getComputedStyle(box.querySelector(pick), pseudo); return { blur: style.backdropFilter !== 'none', seeThrough: /rgba\(.*, 0?\.\d+\)|\/ 0?\.\d+\)/.test(style.backgroundColor) }; };
+    return { pill: look('.ch-pill', '::before'), stop: look('.ch-stop'), toggle: look('.pane-toggle'), shut: look('#t-shut'), open: look('#t-open').blur };
+  });
+  const solid = { blur: false, seeThrough: false };
+  assert.deepEqual(got, { pill: solid, stop: solid, toggle: solid, shut: solid, open: true });
+}));
+
+test('a window nobody can see leaves the desk alone while agents work, and reads it at once when it is back', () => withPage(async (page, app) => {
+  let reads = 0; page.on('request', request => { if (new URL(request.url()).pathname === '/api/state') reads++; });
+  const sight = out => page.evaluate(out => { globalThis.__rexOutOfSight = out; dispatchEvent(new Event('rex-sight')); }, out);
+  const work = async seconds => { reads = 0; for (let step = 0; step < seconds * 10; step++) { app.store.emit('change', { kind: 'activity', id: 'x' }); await page.waitForTimeout(100); } return reads; };
+  assert.ok(await work(4) >= 1, 'in sight it follows the agents');
+  await sight(true); await work(1);
+  assert.equal(await work(3), 0, 'out of sight it does not');
+  reads = 0; await sight(false); await page.waitForTimeout(800);
+  assert.ok(reads >= 1, 'back in sight it is up to date at once');
 }));

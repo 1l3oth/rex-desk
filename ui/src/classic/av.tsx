@@ -52,7 +52,7 @@ export function RexCore({ size = 'sm', agents = 3 }: { size?: string; agents?: n
   );
 }
 
-export const WithDot = ({ children, dot }: { children: React.ReactNode; dot?: string }) => <span className="avwrap">{children}{dot ? <span className={`sdot ${dot}`} /> : null}</span>;
+export const WithDot = ({ children, dot }: { children: React.ReactNode; dot?: string }) => <span className="avwrap">{children}{dot ? <span className={`sdot ${dot}`} /> : null}<i className="halo" aria-hidden="true" /></span>;
 
 // The same pictures as HTML, for the classic helpers that take an avatar function (ctx.avatar).
 export function avatarHtml({ name, agent = null, size = '' }: { name: string; agent?: Partial<Agent> | null; size?: string }, faces?: string[]) {

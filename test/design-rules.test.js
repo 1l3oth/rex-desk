@@ -23,6 +23,7 @@ test('the check catches each kind of break, and leaves good code alone', () => {
   assert.deepEqual(rulesOf("const s = { color: '#ff00aa' };"), ['raw-color']);
   assert.deepEqual(rulesOf('.x{background:linear-gradient(90deg,var(--a),var(--b))}', 'ui/src/x.css'), ['decoration']);
   assert.deepEqual(rulesOf('.x{backdrop-filter:blur(12px)}', 'ui/src/x.css'), ['decoration']);
+  assert.deepEqual(rulesOf('.x{-webkit-backdrop-filter:none;backdrop-filter: none}', 'ui/src/x.css'), [], 'taking an effect away is no effect');
   assert.deepEqual(rulesOf('.x{padding:7px 12px}', 'ui/src/x.css'), ['spacing']);
   assert.deepEqual(rulesOf('.x{border-radius:28px}', 'ui/src/x.css'), ['radius']);
   assert.deepEqual(rulesOf('<input placeholder={t("Search")} value={q} />'), ['placeholder-label']);

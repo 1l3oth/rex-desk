@@ -1,7 +1,7 @@
 // Never-ending animations run at the screen's own rate for as long as the window can be seen: in front or behind another
 // window, in use or not. The browser runs them; no timer here moves them (Rex: stepped or held motion looks frozen).
-// They hold still only when nobody can see them (hidden, minimized or closed to the tray) and with reduced motion. A minimized
-// desktop window still calls itself visible, so the shell says when it is out of sight (tell_sight in desktop main.rs).
+// They hold still only when nobody can see them (hidden, minimized, closed to the tray or fully behind other windows) and with reduced
+// motion. Such a desktop window still calls itself visible, so the shell says when it is out of sight (tell_sight in desktop main.rs).
 // They are held by a style rule, never by pause() and play(): an animation the page code has paused or played stops
 // listening to the page's own styles, so a sleeping agent's still ring would start turning. The rule marks only elements that
 // carry an endless animation; one-shot ones (a panel sliding in, a toast) always finish.
@@ -40,9 +40,20 @@ function look() {
   }
 }
 
+// React listens for every kind of event there is. Once anything listens for "animationiteration", the browser wakes the page at the end of
+// each round of each animation, 25 times a second while four agents work, only to find that nobody wants to know. Nothing here uses it.
+function ignoreRounds() {
+  const listen = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: [EventListenerOrEventListenerObject | null, (boolean | AddEventListenerOptions)?]) {
+    if (type !== 'animationiteration') listen.call(this, type, ...rest);
+  };
+}
+
 let wired = false;
+// Before the first React root: a listener that was there once counts for as long as the page lives.
 export function wireRest() {
   if (wired) return; wired = true;
+  ignoreRounds();
   addRule();
   document.addEventListener('visibilitychange', look);
   addEventListener('rex-sight', look);
