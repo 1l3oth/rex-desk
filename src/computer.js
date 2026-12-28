@@ -322,7 +322,7 @@ export const actions = [
       const player = (await osa('tell application "System Events" to (name of processes) contains "Spotify"')) === 'true' ? 'Spotify' : 'Music';
       await osa(`tell application ${asString(player)} to ${verb}`); return { player, did: p.key }; } },
   { id: 'speak', group: 'Sound & media', title: 'Say something aloud', does: 'Read a sentence out loud with the computer voice', params: { text: { type: 'string', required: true } },
-    win: (p, c) => c.ps(ps.speak, { text: String(p.text).slice(0, 2000) }), mac: async p => { spawn('say', [String(p.text).slice(0, 2000)], { detached: true, stdio: 'ignore' }).unref(); return { speaking: true }; } },
+    win: (p, c) => c.ps(ps.speak, { text: String(p.text).slice(0, 2000) }), mac: async p => { spawn('say', [String(p.text).slice(0, 2000)], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); return { speaking: true }; } },
 
   { id: 'brightness_set', group: 'Screen', title: 'Set screen brightness', does: 'Make the screen brighter or dimmer, set brightness from 0 to 100 percent', params: { level: { type: 'number', min: 0, max: 100, required: true } },
     win: (p, c) => c.ps(ps.brightness, { level: clamp(p.level, 0, 100) }).catch(error => { throw new Error(`Brightness works only on a laptop's built-in screen (${error.message}).`); }),

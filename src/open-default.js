@@ -18,7 +18,8 @@ export function openCommand(target, { platform = process.platform, url = false }
 }
 export function openDefault(target, { platform = process.platform, url = false, spawner = spawn } = {}) {
   const [command, args, options] = openCommand(target, { platform, url });
-  spawner(command, args, { detached: true, stdio: 'ignore', windowsHide: true, ...options }).unref();
+  const child = spawner(command, args, { detached: true, stdio: 'ignore', windowsHide: true, ...options });
+  child.on?.('error', error => console.error('open:', error.message)); child.unref();
   return { opened: true };
 }
 // Explorer takes /select and the path in quotes as one word, passed as written: quotes around all of it lose a path with a space.

@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const specPath = process.argv[2];
 const spec = JSON.parse(readFileSync(specPath, 'utf8'));
@@ -9,8 +9,13 @@ try { unlinkSync(specPath); } catch {}
 
 let seq = 0;
 const write = entry => appendFileSync(spec.journal, `${JSON.stringify({ seq: ++seq, at: Date.now(), ...entry })}\n`);
+const APP = fileURLToPath(new URL('..', import.meta.url));
+// missing: a file of Rex Desk itself is gone, a part of the program or one that it reads.
+const failure = error => ({ type: 'error', message: String(error?.message || error), ...(/^(ERR_)?MODULE_NOT_FOUND$/.test(error?.code) || (error?.code === 'ENOENT' && String(error.path || '').startsWith(APP)) ? { missing: true } : {}) });
 const asks = new Map(), inbox = [], controller = new AbortController();
 let finished = false;
+// An error nobody caught ends this program: the chat is told why.
+process.on('uncaughtExceptionMonitor', error => { if (!finished) try { handBack(); write(failure(error)); } catch { /* nothing left to write to */ } });
 const keyOk = value => { const a = Buffer.from(String(value || '')), b = Buffer.from(spec.key); return a.length === b.length && timingSafeEqual(a, b); };
 const body = request => new Promise(resolve => { let text = ''; request.setEncoding('utf8'); request.on('data', chunk => { text += chunk; }); request.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
 let runner = null, go = null;
@@ -56,6 +61,8 @@ async function leave() {
   controller.abort();
   for (const file of [spec.journal, spec.stateFile]) { try { unlinkSync(file); } catch { /* gone already */ } }
 }
+// What came for this program and it never read goes back to the chat, also when a part of it is missing.
+const handBack = () => { finished = true; if (inbox.length) { const items = inbox.splice(0); write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items }); } };
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const tell = more => writeFileSync(spec.stateFile, JSON.stringify({ pid: process.pid, port: server.address().port, ...more }), { mode: 0o600 });
@@ -73,7 +80,6 @@ async function main() {
       return withId ? { text, handover: items.length ? items.map(item => item.handover ?? { entries: [item.text], tickets: [] }) : null } : text;
     },
     requeue: (text, handover = null) => { if (String(text || '').trim()) inbox.push({ text: String(text), handover }); } });
-  const handBack = () => { finished = true; if (inbox.length) { const items = inbox.splice(0); write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items }); } };
   let prompt = spec.prompt;
   if (spec.ready) {
     const turn = await waitForTurn(tell);
@@ -81,7 +87,7 @@ async function main() {
     prompt = turn.prompt; runner.run = turn.options.run;
   }
   try { await runner.start(prompt); handBack(); write({ type: 'done' }); }
-  catch (error) { handBack(); write({ type: 'error', message: String(error?.message || error), aborted: controller.signal.aborted }); }
+  catch (error) { handBack(); write({ ...failure(error), aborted: controller.signal.aborted }); }
 }
-main().catch(error => { try { write({ type: 'error', message: String(error?.message || error) }); } catch {} })
+main().catch(error => { try { handBack(); write(failure(error)); } catch {} })
   .finally(() => { server.close(); setTimeout(() => process.exit(0), 200).unref(); });

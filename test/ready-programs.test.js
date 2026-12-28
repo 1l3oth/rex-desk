@@ -12,6 +12,7 @@ const home = temporary('ready-home'); process.env.USERPROFILE = home; process.en
 const config = path.join(home, '.claude'); mkdirSync(config); process.env.CLAUDE_CONFIG_DIR = config;
 const { Store } = await import('../src/store.js');
 const { Desk } = await import('../src/coordinator.js');
+const { deliverWaitingA2a, taskView } = await import('../src/a2a.js');
 const { HostRunner, hostAlive } = await import('../src/hosts.js');
 const { changed, keyOf, onlyHello, readyPlaces, ReadyPrograms } = await import('../src/ready-programs.js');
 const { pretendMemory } = await import('../src/free-memory.js');
@@ -269,14 +270,14 @@ test('an update of Claude Code waits until the ready program is gone', async t =
 });
 
 // Opens the same data again, as the Rex Desk that starts after this one is gone.
-async function again(t, app) {
+async function again(t, app, id = app.id) {
   const directory = path.join(app.base, 'again'); cpSync(app.directory, directory, { recursive: true });
   const store = new Store(directory), desk = new Desk(store, { root: app.base });
   desk.hostOptions = { sdkModule, pollMs: 40 }; desk.agents.ensureSignedIn = async () => {}; desk.mcpUrl = 'http://127.0.0.1:9/mcp';
   const real = desk.agents.environmentOn.bind(desk.agents); desk.agents.environmentOn = (...input) => ({ ...real(...input), ...app.account.env });
   t.after(async () => { await desk.shutdown(); store.close(); });
   desk.reattachHosts(); await desk.resumeInterrupted();
-  await until(() => !desk.live.has(app.id) && store.get('run', app.id).state === 'finished', 'the answer after the start');
+  await until(() => !desk.live.has(id) && store.get('run', id).state === 'finished', 'the answer after the start');
   return { store, desk };
 }
 const ASK = 'PLEASE-ANSWER-THIS', asked = app => app.lines().filter(line => line.kind === 'message' && line.prompt.includes(ASK));
@@ -291,16 +292,38 @@ for (const how of ['ready', 'new']) test(`Rex Desk is gone before the message re
   await send(app, ASK); await until(() => how === 'new' ? app.store.get('run', app.id).host?.pid : held.calls, 'the moment');
   const { pid, message } = app.store.get('run', app.id).host; held.free();
   if (how === 'ready') { process.kill(pid, 'SIGKILL'); await until(() => !hostAlive(pid), 'the program to end'); }
+  // The first Rex Desk is gone: it follows nothing any more, and clears nothing.
+  else app.desk.live.get(app.id).runner.detach();
   const next = await again(t, app);
   assert.equal(asked(app).length, 1, 'read once'); assert.ok(!nudged(app)); assert.notEqual(next.store.get('delivery', 'd1')?.state, 'lost', 'what sent it does not send it again');
   if (how === 'ready') assert.ok(!existsSync(message), 'nothing is left beside the program');
+});
+
+// Rex Desk ended because the agent's program was not there: nobody has read the message, and only its file is left.
+for (const who of ['the person', 'another agent', 'an outside agent', 'the person, as the first message']) test(`the program of the agent was not there and Rex Desk ended: a message from ${who} is given once after the start`, { timeout: 60000 }, async t => {
+  const app = await open(t), { desk, store } = app, first = who.endsWith('first message'); desk.readyPrograms.pausedUntil = Date.now() + 1e6; desk.readyPrograms.dropAll('test');
+  const worker = desk.specialists.create({ name: 'Dev', purpose: 'Builds' }), workerRun = () => store.get('specialist', worker.id).runId;
+  if (who === 'another agent') { await desk.specialistTurn(worker.id, { prompt: 'hello' }); await until(() => store.get('run', workerRun())?.state === 'finished' && !desk.live.has(workerRun()), 'its first answer'); }
+  desk.hostOptions.spawner = () => ({ on() {}, unref() {} });
+  if (who === 'the person') await send(app, ASK);
+  else if (first) await desk.specialistTurn(worker.id, { prompt: ASK });
+  else if (who === 'another agent') await desk.team.delegate(app.id, { agent: 'Dev', task: ASK, title: 'Shop' });
+  else { store.put('a2a-task', 'a1', { id: 'a1', contextId: 'c', agentId: 'main', agentName: 'Rex Agent', from: 'Design', text: ASK, waiting: true, createdAt: new Date().toISOString() }); await deliverWaitingA2a(desk); }
+  const runId = first || who === 'another agent' ? workerRun() : app.id, { journal } = await until(() => store.get('run', runId).host, 'the start');
+  assert.equal(asked(app).length, 0);
+  const next = await again(t, app, runId); if (who === 'an outside agent') { await until(() => asked(app).length, 'its own turn'); await until(() => !next.desk.live.has(runId), 'its end'); }
+  assert.equal(asked(app).length, 1, 'read once'); if (!first && who !== 'an outside agent') assert.ok(!nudged(app), 'and not only told to go on');
+  if (who === 'another agent') assert.deepEqual(next.store.list('team-task').map(item => [item.state, item.answer]), [['done', 'reply from new']], 'who gave the work gets the answer');
+  if (who === 'an outside agent') assert.equal(taskView(next.desk, next.store.get('a2a-task', 'a1')).status.state, 'completed');
+  assert.deepEqual(readdirSync(path.dirname(journal)).filter(name => name.startsWith(path.basename(journal, '.jsonl'))), [], 'nothing of the first try is left');
 });
 
 for (const how of ['ready', 'new']) test(`Rex Desk closes while the ready program is compared (${how}): the turn is written down and followed after the start`, async t => {
   const app = await open(t); await app.ready(); if (how === 'new') app.desk.readyPrograms.dropAll('test');
   await send(app, ASK); await until(() => app.desk.live.get(app.id)?.runner, 'the turn');
   app.desk.closed = true; await app.desk.shutdown();
-  assert.ok(app.store.get('run', app.id).host?.pid, 'the program is written down');
+  // On a quick computer the answer is there before Rex Desk has closed.
+  const closed = app.store.get('run', app.id); assert.ok(closed.host?.pid || closed.state === 'finished', 'the program is written down');
   const next = await again(t, app);
   assert.equal(asked(app).length, 1, 'read once'); assert.ok(!nudged(app), 'and nobody is asked twice');
   assert.equal(next.store.events(app.id, { visible: true }).filter(event => event.kind === 'agent-text').length, 2);
