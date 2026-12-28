@@ -1654,6 +1654,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, openDefault(address, { url: true }));
       }
       if (url.pathname === '/api/files/open' && request.method === 'GET') return json(response, 200, await desk.files.openFetched(url.searchParams.get('path'), url.searchParams.get('run') || '', url.searchParams.get('room') || ''));
+      if (url.pathname === '/api/files/projects' && request.method === 'GET') return json(response, 200, { projects: desk.projectFiles.projects() });
+      if (url.pathname === '/api/files/folder' && request.method === 'GET') { try { return json(response, 200, await desk.projectFiles.folder(url.searchParams.get('project') || '', url.searchParams.get('path') || '')); } catch (error) { return json(response, error.status || 400, { error: error.message }); } }
+      if (url.pathname === '/api/files/there' && request.method === 'POST') { const input = await body(request); return json(response, 200, { there: await desk.projectFiles.there(input.paths) }); }
       if (url.pathname === '/api/files/raw' && request.method === 'GET') {
         const file = desk.files.check(url.searchParams.get('path') || ''), kind = kindOf(file);
         if (!existsSync(file)) await desk.files.fetchMissing(file);

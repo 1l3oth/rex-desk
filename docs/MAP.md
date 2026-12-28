@@ -216,6 +216,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/live-checkout.js`: pulls the checkout the desk runs from
 - `src/feedback.js`: words and files the person sends with a Needs you answer, put into what each agent reads
 - `src/files.js`: file window: open, save, preview
+- `src/project-files.js`: folders of the person's projects for the list in the file window: one folder at a time, read only, never outside a project, no keys
 - `src/downloads.js`: Download in the desktop app: saves into Downloads, Show in folder
 - `src/file-edit.js`: safe edits of text and `.env` files
 - `src/images.js`: picture types and cached task images

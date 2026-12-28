@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { FOLDER_MAX, ProjectFiles } from '../src/project-files.js';
+
+function setup() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'rex-project-')), shop = path.join(root, 'shop'), other = path.join(root, 'shop-secret'), data = path.join(shop, 'data');
+  for (const dir of ['src/parts', 'docs', 'node_modules/x', '.git', 'empty', 'data/artifacts']) mkdirSync(path.join(shop, dir), { recursive: true });
+  mkdirSync(other);
+  for (const file of ['README.md', 'b10.js', 'b9.js', '.env', '.env.local', '.env.example', 'server.pem', 'id_rsa', '.npmrc', 'src/app.js', '.DS_Store', 'data/secrets.json']) writeFileSync(path.join(shop, file), 'x');
+  writeFileSync(path.join(other, 'plan.md'), 'x');
+  const store = { directory: data, media: name => path.join(data, name), config: () => ({ repositories: [{ id: 'r1', name: 'Shop', path: shop }] }), list: kind => kind === 'specialist' ? [{ projectPath: shop, projectSlug: 'shop' }, { projectPath: other, projectSlug: 'shop', shadowOf: 'a1' }, { projectPath: path.join(root, 'elsewhere'), projectSlug: 'Zebra' }] : [] };
+  return { root, shop, other, files: new ProjectFiles({ store }) };
+}
+const names = result => result.entries.map(item => item.name);
+
+test('a project shows its folders first, without heavy folders and keys', async () => {
+  const { files, shop } = setup(), top = await files.folder(shop);
+  assert.deepEqual(files.projects().map(item => [item.id, item.name, item.here]), [['r1', 'Shop', true], ['', 'Zebra', false]], 'the project of its agent is the same one, a clone folder is none');
+  assert.deepEqual(names(top), ['docs', 'empty', 'src', '.env.example', 'b9.js', 'b10.js', 'README.md']);
+  assert.equal(top.keys, 5); assert.equal(top.more, 0);
+  assert.deepEqual((await files.folder(shop, 'src')).entries, [{ name: 'parts', dir: true }, { name: 'app.js', dir: false }]);
+  assert.deepEqual((await files.folder(shop, 'empty')).entries, []);
+});
+
+test('nothing outside the project opens, by dots, a full path, a hidden folder or another project', async () => {
+  const { files, shop, other } = setup();
+  for (const bad of ['..', '../shop-secret', 'src/../../shop-secret', other, 'node_modules', '.git', 'src/../.git', 'data', 'data/artifacts/..']) await assert.rejects(files.folder(shop, bad), /does not open here/, bad);
+  for (const bad of ['', other, path.dirname(shop), undefined]) await assert.rejects(files.folder(bad), /not in Rex Desk/);
+  await assert.rejects(files.folder(path.join(path.dirname(shop), 'elsewhere')), /not on this computer/);
+  await assert.rejects(files.folder(shop, 'gone'), { status: 404 });
+  await assert.rejects(files.folder(shop, 'README.md'), /a file, not a folder/);
+});
+
+test('a link that leads out of the project, or to a key folder, is left out and refused', async () => {
+  const { files, shop, other } = setup();
+  symlinkSync(other, path.join(shop, 'out'), 'junction'); symlinkSync(path.join(shop, '.git'), path.join(shop, 'inner'), 'junction'); symlinkSync(path.join(shop, 'docs'), path.join(shop, 'manual'), 'junction');
+  const list = names(await files.folder(shop));
+  assert.ok(!list.includes('out')); assert.ok(!list.includes('inner')); assert.ok(list.includes('manual'));
+  await assert.rejects(files.folder(shop, 'out'), /does not open here/); await assert.rejects(files.folder(shop, 'inner'), /does not open here/);
+  assert.deepEqual(await files.folder(shop, 'manual').then(names), []);
+});
+
+test('a very full folder shows the first 400 and says how many are left', async () => {
+  const { files, shop } = setup();
+  for (let at = 0; at < FOLDER_MAX + 7; at++) writeFileSync(path.join(shop, 'docs', `${at}.txt`), '');
+  const full = await files.folder(shop, 'docs');
+  assert.equal(full.entries.length, FOLDER_MAX); assert.equal(full.more, 7);
+});
+
+test('there tells which references still exist, and nothing about files outside', async () => {
+  const { files, shop, other } = setup(), at = (...parts) => path.join(shop, ...parts), folder = `${at('src')}/`;
+  assert.deepEqual(await files.there([at('src', 'app.js'), folder, at('gone.js'), at('.env'), path.join(other, 'plan.md'), 7]),
+    { [at('src', 'app.js')]: true, [folder]: true, [at('gone.js')]: false, [at('.env')]: false, [path.join(other, 'plan.md')]: false });
+});
