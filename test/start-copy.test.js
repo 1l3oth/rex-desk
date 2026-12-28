@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/server.js';
@@ -150,6 +150,16 @@ test('a copy of the old layout still opens the desk, then a new one is made', as
   const { good, store: open } = await again(directory, file); assert.equal(good, true); assert.equal(open.start.old, true); same(open, file, 'the old layout');
   const keeper = keep(open, file); await keeper.turn(); assert.equal(open.start, null, 'it is left'); same(open, file, 'after it was left'); await keeper.stop(); open.close();
   const next = await again(directory, file); assert.equal(next.good, true); assert.equal(next.store.start.old, false); same(next.store, file, 'the new layout'); next.store.close();
+});
+
+test('a copy of the old layout stays when no new one can be made: the next start is quick too', async () => {
+  const { directory, file, store } = desk('start-layout-stays'); await keep(store, file).turn(); store.close(); madeOld(file);
+  // A folder in the way of the new one, as good as a full disk.
+  const wall = `${startCopyOf(file)}.new`; mkdirSync(path.join(wall, 'in'), { recursive: true });
+  const { store: open } = await again(directory, file), keeper = keep(open, file); await keeper.turn(); assert.equal(open.start, null, 'it is left'); open.put('task', 'late', { id: 'late' }); await keeper.stop(); open.close();
+  const next = await again(directory, file); assert.equal(next.good, true, 'the good copy is still there'); same(next.store, file, 'the next start');
+  rmSync(wall, { recursive: true }); const later = keep(next.store, file); await later.turn(); await later.stop(); next.store.close();
+  const last = await again(directory, file); assert.equal(last.good, true); assert.equal(last.store.start.old, false, 'made anew once there is room'); same(last.store, file, 'the new layout'); last.store.close();
 });
 
 test('a copy that gets damaged while the desk is open: every reading goes on from the database, and a new copy is made', async () => {

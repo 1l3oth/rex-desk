@@ -189,7 +189,7 @@ export async function lookAtStartCopy(file, { fromBytes = 64 * MB } = {}) {
 // Keeps the copy of an open desk: made when there is none, then brought up to date every few minutes while something changes.
 // `store.start` is the copy the desk reads from now; it cannot be replaced then, only brought up to date or left (leaveStart).
 export function keepStartCopy(store, file, { after = Promise.resolve(), first = 90000, every = 120000, fromBytes = 64 * MB, log = () => {} } = {}) {
-  let timer = null, job = null, over = false, off = false, made = false, told = '';
+  let timer = null, job = null, over = false, off = false, made = false, left = false, told = '';
   // Only a copy that was found good before the desk opened, or that was made since, is brought up to date.
   const have = () => Boolean(store.start) || (made && existsSync(startCopyOf(file)));
   const again = wait => { if (over || off) return; timer = setTimeout(() => void turn().catch(error => log(`Start copy: ${error.message}`)), wait); timer.unref?.(); };
@@ -198,7 +198,7 @@ export function keepStartCopy(store, file, { after = Promise.resolve(), first = 
     try {
       if (!bigEnough(file, fromBytes)) { if (made) clear(file); made = false; return; }
       // One of the old layout is good for a quick start and too slow to work with: it is left, and made anew in the new one.
-      if (store.start?.old) store.leaveStart('it has the old layout');
+      if (store.start?.old) { store.leaveStart('it has the old layout'); left = true; }
       const anew = !have(); if (!anew && !changedSince(store.db)) return;
       const at = Date.now(); job = run({ task: anew ? 'make' : 'refresh', file }); const { good, error, damaged } = await job.done; job = null;
       if (over) return;
@@ -206,7 +206,8 @@ export function keepStartCopy(store, file, { after = Promise.resolve(), first = 
       // The next turn makes a new one, once: a disk that spoils that one too is not written to all day.
       if (damaged && store.start) { store.leaveStart(error); return; }
       // It did not work: the desk goes on as it is. A step that was held up is tried again, everything else by the next start.
-      off = anew || damaged || !error; if (off && !store.start) clear(file);
+      // The one of the old layout stays then: it is slow to work with, and still a quick start.
+      off = anew || damaged || !error; if (off && !store.start && !left) clear(file);
       const why = `Start copy: ${error || 'it does not fit this database any more'}. ${off ? 'The next start makes a new one' : 'It is tried again in a while'}.`; if (why !== told) log(why); told = why;
     } finally { again(every); }
   }
