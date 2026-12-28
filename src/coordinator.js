@@ -97,7 +97,7 @@ import { pushProblem } from './push-problem.js';
 import { publishIntent } from './push-words.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
-import { hideTelegramTag, TURN_FAILED } from './telegram.js';
+import { hideTelegramTag, typedWords, TURN_FAILED } from './telegram.js';
 const RUNTIME_DELAY_MS = 60000;
 
 const exec = promisify(execFile);
@@ -2890,9 +2890,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const owner = item => !item.telegramSender || (String(item.telegramSender.id || '') !== '' && String(item.telegramSender.id) === String(this.agentBots?.record?.(item.telegramSender.agentId)?.ownerChatId ?? ''));
       // A line that names nobody goes to the main agent alone, but a stop in it is meant for everyone in the room.
       const toNobody = item => item.to.join() === 'main' && !/@(rex|main)(?![\p{L}\p{N}_-])/iu.test(item.text) && this.store.get('roommsg', item.replyTo || '')?.from?.type !== 'agent';
-      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && (toAgent(item) || (toNobody(item) && publishIntent(item.text, { deploy }) === 'no'))).map(item => item.text);
+      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && (toAgent(item) || (toNobody(item) && publishIntent(typedWords(item.text), { deploy }) === 'no'))).map(item => typedWords(item.text));
     }
-    return this.store.eventsSince(run.id, 'human-message', new Date(since).toISOString()).filter(event => event.person && !event.outside).map(event => String(event.text || ''));
+    return this.store.eventsSince(run.id, 'human-message', new Date(since).toISOString()).filter(event => event.person && !event.outside).map(event => typedWords(event.text));
   }
   publishAsk(run, deploy = false) { return this.recentAsks(run, deploy).map(text => publishIntent(text, { deploy })).filter(Boolean).at(-1) || ''; }
   personAskedToPublish(run) { return ['pr', 'direct'].includes(this.publishAsk(run)); }
@@ -2946,6 +2946,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const session = this.run(runId), project = this.store.config().repositories.find(item => item.id === session.repositoryId), byProject = project?.push === 'direct';
     // A chat can hand in work of another project than its own: what "deploy" means is up to the project of the work.
     const workProject = !session.worktree && options.worktree ? await this.repositoryOfFolder(path.resolve(options.worktree)).catch(() => null) : project;
+    // His last word comes before the setting of the project and before every kind of push.
+    if (this.publishAsk(session, this.goesOutDirect(workProject || null)) === 'no') throw new Error('The person said not to push. Ask them first. An order they type in the chat counts again.');
     const asked = this.personAskedDirect(session, workProject || null);
     if (options.direct || byProject || asked) {
       if (!byProject && !asked) throw new Error('A direct push needs the person to say so (like "no PR" or "push to main"). Open a draft pull request instead, or ask them.');

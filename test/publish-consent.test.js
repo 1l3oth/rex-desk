@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { Store, defaults, now } from '../src/store.js';
 import { Desk, publishIntent } from '../src/coordinator.js';
 import { handleA2aRpc } from '../src/a2a.js';
+import { typedWords } from '../src/telegram.js';
 import { AgentBots } from '../src/agent-bots.js';
 import { temporary } from './helpers.js';
 
@@ -73,21 +77,812 @@ test('waiting for CI, the tests or the reviewer is part of a push order in the s
   } finally { store.close(); }
 });
 
-const DEPLOY = ['I need deploy', 'deploy', 'deploy now', 'nice if done please deploy', 'when all done deploy', 'release all', 'ship it', 'finish them up now and deploy everything we just did',
-  'Deploy!', 'ok deploy', 'I need to deploy', 'yes please deploy it now', 'u can deploy', 'put it live', 'go live', 'make it live now', 'put everything live', 'release 0.1.2', 'release version 0.1.2 today', 'deploy to production', 'deploy the fix', 'when all is done, deploy', 'deploy when CI is green',
-  'deploy but wait for CI', 'wait for the tests, then deploy', 'commit, push and deploy', 'no, deploy it now', 'did u deploy yet? deploy now', 'deploy and tell me when it is out', "deploy, don't ask me again", 'No PR, deploy', '@builder deploy'];
-const NOT_DEPLOY = ['can it deploy?', 'cant it deploy today?', 'did u deploy yet?', 'when will it deploy?', 'is it deployed?', 'what will send out on this release?', 'Does the 1$ release yet?', 'can it deploy', 'cant it deploy today', 'did u deploy yet', 'when will it deploy', 'is it deployed', 'what will send out on this release',
-  'Does the 1$ release yet', 'deploy?', 'can you release 0.1.2?', 'When i told u to deploy. The app should deploy', 'the deploy failed', 'deploy failed', 'release 0.1.2 is out', 'release notes are ugly', 'the release page is ugly', 'I need the release notes', 'the deploy button is too big', 'deploy it later', 'release tomorrow',
-  'I will deploy it myself', 'why dont u deploy', 'deploy to staging', 'release the lock when the chat closes', 'go live date is wrong', 'the ship looks nice', "don't forget to deploy", 'show me first, then deploy', 'deploy when I say so', 'ask me before you deploy', 'let me check it, then deploy', 'publish the notes of the release?'];
-const NO_DEPLOY = ["don't deploy", 'do not deploy', "don't deploy yet", 'wait', 'not yet', 'stop', 'never deploy', 'no deploy today', 'not deploy', "I don't want to deploy", "don't release it", 'we should not deploy', 'stop deploying', 'deploy, no wait', 'deploy but not yet', 'deploy. Stop!', 'deploy but wait for me', 'deploy but wait for CI and my OK', 'wait until I say so, then deploy', 'cancel the release'];
-test('"deploy" and words like it are an order for a direct push, questions and reports are not, and a stop stays a stop', () => {
-  const read = text => publishIntent(text, { deploy: true }), wrong = [];
-  for (const text of DEPLOY) if (read(text) !== 'direct') wrong.push(`no order: ${text}`);
-  for (const text of NOT_DEPLOY) if (['direct', 'no'].includes(read(text))) wrong.push(`${read(text)}: ${text}`);
-  for (const text of NO_DEPLOY) if (read(text) !== 'no') wrong.push(`no stop: ${text}`);
-  assert.deepEqual(wrong, []);
-  assert.equal(read('open the PR and deploy'), 'pr'); assert.equal(read('publish it'), 'pr'); assert.equal(read('push to main'), 'direct');
+// One line for each sentence, read in a project where "deploy" counts: push (a direct push), pr (a pull request), nothing (no order; an order given before stays), stop.
+// Found a sentence that is read wrong? Add a line. In doubt it is "nothing" or "stop", never an order. \\n stands for a new line.
+const MEANS = `
+# Written by people
+push: push to master
+push: Push to master
+push: I need deploy
+push: nice if done please deploy
+push: when all done deploy
+push: finsh them up now and deploy everything we just did
+push: release all
+push: ship it
+push: ok deploy
+push: deploy it all
+push: I told you to deploy
+push: deploy ឥឡូវ
+push: សូម deploy
+push: 배포해줘
+push: 지금 배포해줘
+pr: wait all done and push
+nothing: nice i hope u can deploy all of those tonight as fast as possible before i goto bed
+nothing: can it deploy now?
+nothing: cant it deploy today?
+nothing: now u push or not?
+nothing: did you push?
+stop: wait for everything done first
+# Orders and what stands around them
+push: deploy pls
+push: plz deploy
+push: please deploy this
+push: deploy this please
+push: deploy it for me
+push: please deploy for me
+push: can you deploy it please
+push: can you please deploy
+push: could you deploy now please
+push: deploy!!!
+push: deploy all of it
+push: deploy everything
+push: deploy all changes
+push: deploy the changes
+push: deploy the new changes
+push: deploy your changes
+push: deploy the website
+push: deploy latest
+push: deploy the latest
+push: deploy to main
+push: deploy to master
+push: deploy to prod now
+push: deploy straight to main
+push: deploy with no PR
+push: deploy without PR
+push: deploy and push
+push: push and deploy
+push: go ahead and deploy
+push: yes deploy
+push: yes, deploy it
+push: yes go live
+push: yes ship it
+push: ok ship it
+push: alright deploy
+push: all right, ship it
+push: fine, deploy
+push: sure deploy
+push: sure, ship it
+push: great, deploy it
+push: good job, deploy
+push: then deploy
+push: now deploy
+push: so deploy it
+push: i need u to deploy
+push: I need you to deploy this
+push: i need it deployed
+push: I want it live
+push: get it live
+push: bring it live
+push: take it live
+push: push it live
+push: push live
+push: push it to production
+push: push to prod
+push: push to production
+push: release it now
+push: release now
+push: release today
+push: release the new version
+push: release version 0.1.2 now
+push: release 0.1.2 now
+push: ship version 0.1.2
+push: ship 0.1.2 today
+push: ship the fix
+push: ship the fixes now
+push: ship everything
+push: finish and deploy
+push: finish it and deploy it
+push: fix it and deploy
+push: fix the colour and deploy
+push: fix the colour then deploy
+push: test and deploy
+push: commit and deploy
+push: merge and deploy
+push: if all green deploy
+push: if tests pass deploy
+push: if the tests pass, deploy it
+push: when tests are green, deploy it
+push: as soon as CI is green deploy
+push: deploy as soon as it is green
+push: deploy once it is done
+push: deploy if everything is ok
+push: deploy after the tests
+push: deploy after CI
+push: deploy after tests pass
+push: deploy, I tested it
+push: I tested it, deploy
+push: I checked it, deploy it
+push: deploy it, I already checked it first
+push: I approve, deploy
+push: approved, deploy
+push: i said deploy
+push: I said deploy it now
+push: why not deployed? deploy it now
+push: deploy it right now please
+push: just deploy it
+push: just deploy
+push: no need to ask me, deploy
+push: no need to ask, just deploy
+push: don't ask, deploy
+push: don't wait, deploy
+push: stop asking and deploy
+push: stop asking me, just deploy
+push: no problem, deploy
+push: nothing else, deploy
+push: no more changes, deploy
+push: no more questions, deploy
+push: no, deploy
+push: yes. deploy it. thanks
+push: deploy it and tell me when done
+push: deploy it and send me the link
+push: deploy it and let me know
+push: deploy and show me
+push: deploy and show me the link
+push: deploy then show me the page
+push: deploy so I can check it
+push: deploy it so i can test
+push: deploy, I want to see it live
+push: deploy so we can test
+push: deploy it, I will check after
+push: deploy it before I leave
+push: deploy it 🚀
+push: 🚀 deploy
+push: @Shop deploy
+push: @shop-agent please deploy
+push: hey deploy it
+push: bro deploy
+push: bro just deploy it
+push: rex, deploy it
+push: Deploy it, Rex
+push: deploy it rex
+push: deploy ទៅ
+push: deploy 해줘
+push: 배포해
+push: 배포해 주세요
+push: 출시해줘
+push: deploy
+push: deploy now
+push: finish them up now and deploy everything we just did
+push: Deploy!
+push: yes please deploy it now
+push: u can deploy
+push: put it live
+push: go live
+push: make it live now
+push: put everything live
+push: release version 0.1.2 today
+push: deploy to production
+push: deploy the fix
+push: when all is done, deploy
+push: deploy when CI is green
+push: deploy but wait for CI
+push: wait for the tests, then deploy
+push: commit, push and deploy
+push: no, deploy it now
+push: did u deploy yet? deploy now
+push: deploy and tell me when it is out
+push: deploy, don't ask me again
+push: No PR, deploy
+push: @builder deploy
+pr: publish it live
+nothing: can you deploy now
+nothing: deply
+nothing: depoly now
+nothing: ok go
+nothing: go ahead
+nothing: yep ship
+nothing: okay release
+nothing: fine deploy
+nothing: get it deployed
+nothing: bring it online
+nothing: put online
+nothing: put it online
+nothing: launch it
+nothing: roll it out
+nothing: make it public
+nothing: never mind the colour, deploy
+nothing: ដាក់ឱ្យប្រើ
+nothing: I need to deploy
+nothing: release 0.1.2
+stop: let me see it live, deploy it
+# Plans, reports, questions, waits for somebody
+push: deploy after the review
+push: once everything works deploy
+push: Deploy
+push: I need a deploy
+push: lets deploy
+push: let's deploy
+push: You can deploy
+push: you must deploy
+push: you have to deploy
+push: do the deploy
+push: release them
+push: release this
+push: release the app
+push: deploy again
+push: redeploy
+push: re-deploy
+push: make it live
+push: deploy, looks good
+push: deploy it ok
+push: fix the login page and deploy
+push: deploy it. When will it be out?
+push: deploy :)
+push: deploy it!! thanks bro
+push: wait all done and deploy
+push: wait for the tests and then ship it
+push: u can deploy when tests pass
+push: do not wait for me, deploy
+push: I hope u can push to main
+push: looks good to me, ship it
+push: LGTM ship it
+push: ok push to main and tell me when it is out
+push: fix the colour and push to main
+push: fix the colour later, push to main now
+push: push to main, the rest later
+push: push to main when you are done
+push: push to main once you finish
+push: push to main after you fix the login
+push: push to main after fixing the colour
+push: if the tests are ok push to main
+push: push to main if all is good
+push: push to main at once please
+push: push to main once again
+push: push to main before I go to bed
+push: push to main so I can check it
+push: push to main and let me know
+push: push to main, I will check it after
+push: push to main then I check it
+push: can you push to main?
+push: can u push to main please
+push: will you push to main
+push: you have my ok, push to main
+push: push to main without my ok
+push: I want you to push to main
+push: I said push to main
+push: I told you to push to main
+push: I said deploy
+push: ok now push to main and release 0.1.3
+push: commit and push to main
+push: push to main tonight
+push: fix it\\ndeploy
+push: fix the login\\nthen deploy
+push: ok\\ndeploy now
+push: merge it and push to main but wait for the reviewer
+push: actually deploy it
+push: nice work. deploy it
+push: deploy it. nice work
+push: The login works now. Deploy it.
+push: deploy it\\nthanks
+push: Push to main but wait for CI and deploy
+nothing: is it ok to deploy now
+nothing: should we deploy
+nothing: should I deploy it
+nothing: are we ready to deploy
+nothing: we can deploy
+nothing: can you deploy
+nothing: can you deploy it
+nothing: could you release it
+nothing: can u deploy now?
+nothing: what if we deploy it
+nothing: if CI is green deploy?
+nothing: deploy tonight
+nothing: deploy when you think it is good
+nothing: deploy preview
+nothing: deploy a preview
+nothing: deploy the preview
+nothing: release notes
+nothing: release note
+nothing: release
+nothing: Release
+nothing: release:
+nothing: Release 0.1.2
+nothing: Release v0.1.2
+nothing: Release version 0.1.2
+nothing: "deploy"
+nothing: he said "deploy"
+nothing: Sam said: deploy
+nothing: Sam: deploy it now
+nothing: from Sam: "ship it"
+nothing: Client wrote: please deploy it today
+nothing: > deploy it now
+nothing: the button says: Deploy
+nothing: the button says "Deploy now"
+nothing: The menu: Settings, Release, About
+nothing: Steps: build, test, deploy
+nothing: 1. build
+nothing: 2. test
+nothing: 3. deploy
+nothing: todo:
+nothing: - fix login
+nothing: - deploy
+nothing: Plan: fix the bug, test it, deploy
+nothing: the plan is fix, test, then deploy
+nothing: first fix, then test, then deploy
+nothing: tomorrow we fix the rest, then deploy
+nothing: tomorrow: fix the rest and deploy
+nothing: next week we test it and release it
+stop: I will test it and then deploy
+stop: I'll check it tonight, then deploy
+nothing: Sam will check it, then deploy
+nothing: he will test and deploy
+nothing: we test it and deploy
+nothing: you test and I deploy
+nothing: I test and deploy
+nothing: they want to test and release it
+nothing: how do I build and deploy
+nothing: how do we test and release
+nothing: explain how to build and deploy
+nothing: explain how you deploy
+nothing: tell me how to deploy
+nothing: write a guide: how to build, test and deploy
+nothing: write a page about test and deploy
+nothing: add a button Deploy
+nothing: rename the button to Deploy
+nothing: add a page with build, deploy and logs
+nothing: make the text say: Ship it
+nothing: change "Publish" to "Deploy"
+nothing: change the label to "Release now"
+nothing: I like the words "go live"
+nothing: the error says: deploy
+nothing: which is better, ship or release
+nothing: ship or release
+nothing: is it better to wait or deploy
+nothing: don't touch anything and deploy
+nothing: it is not ready, so do we deploy
+nothing: what happens when I press push and deploy
+nothing: why does it stop and deploy
+nothing: does it build and deploy
+nothing: did you build and deploy
+nothing: did you test it and deploy
+nothing: does CI test and release
+nothing: it should test and deploy
+nothing: the script should build, test and deploy
+nothing: the CI has to build and then deploy
+nothing: the job failed, then deploy
+nothing: CI builds and then release it
+nothing: I'm not sure, deploy
+nothing: maybe deploy
+nothing: maybe we deploy
+nothing: should be ready, deploy
+nothing: almost done, then we deploy
+nothing: we need a release
+nothing: we need to deploy
+nothing: we need to release it
+nothing: I want to deploy
+nothing: i want to release it
+nothing: I want to go live
+nothing: I want to release version 0.1.2
+nothing: we want to go live
+nothing: I would like to release it
+nothing: I need to release it
+nothing: time to deploy
+nothing: the time to deploy
+nothing: we should deploy
+nothing: do a release
+nothing: make a release
+nothing: make the release
+nothing: deploy everything we did last week
+nothing: deploy what we have
+nothing: deploy all we talked about when it is ready
+nothing: release what I sent you to the client
+nothing: release all we have in the database
+nothing: release it from the list
+nothing: release them from memory
+nothing: ship this to Sam
+nothing: ship these to the customer
+nothing: ship to customers
+nothing: release to users
+nothing: release the page
+nothing: deploy to web
+nothing: deploy it to vercel
+nothing: deploy it on my server
+nothing: deploy it to dev
+nothing: deploy for the demo
+nothing: deploy a test
+nothing: run the release
+nothing: run a release
+nothing: run the deploy
+nothing: the deploy
+nothing: ship
+nothing: make the page live
+nothing: make the app live
+nothing: put the page live
+nothing: can it deploy?
+nothing: did u deploy yet?
+nothing: when will it deploy?
+nothing: is it deployed?
+nothing: what will send out on this release?
+nothing: Does the 1$ release yet?
+nothing: can it deploy
+nothing: cant it deploy today
+nothing: did u deploy yet
+nothing: when will it deploy
+nothing: is it deployed
+nothing: what will send out on this release
+nothing: Does the 1$ release yet
+nothing: deploy?
+nothing: can you release 0.1.2?
+nothing: When i told u to deploy. The app should deploy
+nothing: the deploy failed
+nothing: deploy failed
+nothing: release 0.1.2 is out
+nothing: release notes are ugly
+nothing: the release page is ugly
+nothing: I need the release notes
+nothing: the deploy button is too big
+nothing: release tomorrow
+nothing: why dont u deploy
+nothing: deploy to staging
+nothing: release the lock when the chat closes
+nothing: go live date is wrong
+nothing: the ship looks nice
+nothing: don't forget to deploy
+nothing: publish the notes of the release?
+nothing: deploy looks good
+nothing: deploy ok
+nothing: deploy all done
+nothing: deploy works
+nothing: nice deploy
+nothing: great deploy, thanks
+nothing: good deploy today
+nothing: release now live
+nothing: test the build and deploy
+nothing: check the release and deploy
+nothing: fix the button Deploy
+nothing: Dara, deploy it
+nothing: deploy Dara's fix
+nothing: deploy it to staging
+nothing: deploy it with Dara
+nothing: deploy it. Only after Sam looked at it
+nothing: deploy it. To staging
+nothing: deploy it. The customer waits
+nothing: deploy it, not to main
+nothing: deploy everything except the login
+nothing: deploy it but not the login
+nothing: deploy it to main and master
+nothing: I hope you deploy
+nothing: yes
+nothing: he told me to push to main
+nothing: Dara said deploy
+nothing: why don't you push to main
+nothing: push to main or not
+nothing: "push to main"
+nothing: > push to main
+nothing: > push to main\\nyes do it
+nothing: let me know when you push
+nothing: show me the page
+nothing: show me when it is done
+nothing: when I open the page it is white
+nothing: deploy.\\n\\nthe colour is wrong
+nothing: the login is broken\\ndeploy
+nothing: it is live now?
+nothing: hmm deploy it
+nothing: deploy it hmm
+nothing: deploy it in the evening
+nothing: deploy it. Then fix the login
+nothing: tell me when you push to main
+nothing: fix the login first, then deploy
+stop: ship it next week
+stop: deploy next week
+stop: deploy on monday
+stop: deploy at 6pm
+stop: deploy in 2 hours
+stop: deploy after lunch
+stop: deploy after the meeting
+stop: deploy after my review
+stop: deploy after Sam's ok
+stop: deploy when Sam is ok
+stop: deploy once Dara says ok
+stop: deploy after Dara tests
+stop: when Dara is done deploy
+stop: when we are done deploy
+stop: deploy when we are ready
+stop: when the customer is ready deploy
+stop: once we finish the login page deploy
+stop: not today, deploy
+stop: deploy it later
+stop: I will deploy it myself
+stop: show me first, then deploy
+stop: deploy when I say so
+stop: ask me before you deploy
+stop: let me check it, then deploy
+stop: not so fast
+stop: wait for Sam. Deploy it
+stop: wait for Sam, then push to main
+stop: wait until Friday then push to main
+stop: deploy it when Friday comes
+stop: deploy if the customer is happy
+stop: no deploy today
+stop: no deploy
+stop: not deploy
+stop: don't deploy the login, deploy the rest
+stop: push to main when Dara is ready
+stop: when Dara agrees, push to main
+stop: push it myself later
+stop: I'll push it
+stop: I'll check it first
+stop: show me first
+stop: once I am back we talk
+stop: before you push show me
+stop: don't push to main before I say so
+stop: stop\\ndeploy
+stop: deploy\\nstop
+stop: push to main but let me see the CI
+stop: is it live? if not deploy
+stop: cancel deploy
+stop: cancel that, deploy it
+stop: deploy it later today
+stop: deploy to main later
+# Tried afterwards, with no list in mind
+nothing: deploy day
+nothing: deploy it and tell Sam
+nothing: deploy like last time
+nothing: deploy unless it is red
+nothing: unless it is red deploy
+nothing: boss wants us to deploy
+nothing: make sure we can deploy
+nothing: deploy script
+nothing: please deploy script
+nothing: fix the deploy
+nothing: fix the page then we deploy
+nothing: fix it and he can deploy
+nothing: if it is done he can deploy
+stop: deploy now or later
+stop: you can deploy now or wait
+stop: ok, you can deploy once I look
+stop: ok you can deploy once checked by Sam
+push: you can deploy without asking
+stop: you can deploy it but ask me
+stop: u can deploy, I need to see it first
+stop: I need you to deploy it but not today
+stop: deploy it but wait
+stop: deploy it but hold on
+stop: please wait, deploy
+stop: deploy it only if I say yes
+stop: let's deploy after I am back
+stop: deploy it when we all agree
+nothing: release it on GitHub
+nothing: release 0.1.2 on GitHub now
+nothing: deploy the old version
+nothing: deploy the last version
+nothing: deploy the new one
+nothing: ship it to Dara
+nothing: now deploy fails
+nothing: then deploy broke
+nothing: you must deploy to see it
+stop: no more deploy
+nothing: deploy please?
+nothing: please deploy?
+nothing: deploy = push?
+nothing: deploy vs release
+nothing: deploy/release
+nothing: deploy-ready
+nothing: pre-deploy
+nothing: auto deploy
+nothing: auto-deploy it
+stop: deploy it (not today)
+stop: deploy it\\nnot today
+stop: not today\\ndeploy it
+stop: push to main? no
+nothing: push to main, yes or no
+nothing: push to main ok?
+nothing: maybe push to main
+nothing: I think we push to main
+stop: do not merge, push to main
+push: push to main only when CI passes
+stop: push to main as soon as I am home
+push: push to main when u think
+stop: only push to main after I read it
+stop: I will read it, then push to main
+stop: after my lunch push to main
+push: push to main if you want
+push: please push to main
+push: push to main now!!!
+push: yes push to main
+push: hold it, push to main
+stop: push to main and stop
+stop: push to main then stop
+stop: stop the server and push to main
+stop: wait for the server to start then push to main
+push: push to main and wait for CI
+stop: cancel the timer and push to main
+stop: don't use blue, push to main
+push: push to main but don't touch the server
+stop: push it to main and don't merge
+stop: no, not to main
+nothing: not main
+nothing: only dev
+pr: push to dev
+# Push words
+nothing: did you push to main?
+nothing: did you push to main
+nothing: is it pushed to main
+nothing: why did you push to main
+nothing: who pushed to main
+nothing: can we push to main?
+nothing: should we push to main?
+nothing: when can we push to main
+nothing: what happens if I push to main
+nothing: Sam said push to main
+nothing: the button "push to main" is ugly
+nothing: write a rule: push to main needs a yes
+nothing: you already push to main last time
+nothing: in the other project we push to main
+nothing: the docs say push to main
+nothing: is direct push on
+nothing: direct push failed
+nothing: a direct push is dangerous
+nothing: there was no pull request
+nothing: why is there no pull request
+nothing: no pull request came
+nothing: push to release notes
+nothing: nobody said push to main
+stop: we push to main tomorrow
+stop: push to main tomorrow
+stop: push to main next week
+stop: later push to main
+stop: I will push to main myself
+stop: no PR today, thanks
+stop: no pr needed for now
+stop: push to main after I check
+stop: push to main when I say so
+stop: push to main once I approve
+stop: push to main after my OK
+stop: push to main if Sam agrees
+stop: ask me before you push to main
+stop: show me before you push to main
+stop: let me check then push to main
+stop: i have not said push to main
+# Stops and his own turn
+nothing: revert that
+nothing: undo
+nothing: cant it push today?
+nothing: so I can check it
+nothing: before I go to bed
+stop: stop it
+stop: stop everything
+stop: stop now
+stop: please don't
+stop: wait wait
+stop: hold on
+stop: hold it
+stop: hang on a sec
+stop: wait, something is wrong
+stop: hmm wait
+stop: no no no
+stop: not now
+stop: not yet please
+stop: dont push
+stop: don't push
+stop: do not push yet
+stop: don't push it now
+stop: please dont
+stop: dont do it
+stop: no dont
+stop: cancel
+stop: cancel it
+stop: cancel that
+stop: cancel the push
+stop: cancel the deploy
+stop: abort
+stop: hold the push
+stop: hold the deploy
+stop: hold off
+stop: hold off on it
+stop: wait with the push
+stop: wait with it
+stop: wait with that
+stop: let me check first
+stop: let me look first
+stop: I want to check first
+stop: wait a sec
+stop: gimme a minute
+stop: forget it
+stop: forget about the push
+stop: leave it
+stop: leave it for now
+stop: don't do anything
+stop: do nothing
+stop: stop please
+stop: stop there
+stop: stop here
+stop: i changed my mind
+stop: changed my mind, no push
+stop: I take it back
+stop: no longer push
+stop: stopp
+stop: stpo
+stop: wiat
+stop: sotp
+stop: don;t push
+stop: dnt push
+stop: nvm
+stop: nah
+stop: wrong, stop
+stop: stop working on it
+stop: I said stop
+stop: I told you to stop
+stop: can we wait
+stop: we should wait
+stop: lets wait
+stop: better wait
+stop: we wait
+stop: please hold
+stop: on hold
+stop: put it on hold
+stop: keep it local
+stop: not today
+stop: not today please
+stop: tomorrow
+stop: later
+stop: do it later
+stop: push later
+stop: push it tomorrow
+stop: don't push to main, push to dev
+stop: កុំ push
+stop: កុំ deploy
+stop: កុំទាន់
+stop: កុំ push សិន
+stop: បញ្ឈប់សិន
+stop: មិនទាន់
+stop: អត់
+stop: 푸시하지 마
+stop: 배포하지 마
+stop: 배포 하지 마세요
+stop: 아직 하지 마
+stop: 기다려 주세요
+stop: 안돼
+stop: 잠깐
+stop: 멈춰주세요
+stop: don't deploy
+stop: do not deploy
+stop: don't deploy yet
+stop: wait
+stop: not yet
+stop: stop
+stop: never deploy
+stop: I don't want to deploy
+stop: don't release it
+stop: we should not deploy
+stop: stop deploying
+stop: deploy, no wait
+stop: deploy but not yet
+stop: deploy. Stop!
+stop: deploy but wait for me
+stop: deploy but wait for CI and my OK
+stop: wait until I say so, then deploy
+stop: cancel the release
+stop: Let me check it
+stop: until I say so
+stop: my OK first
+stop: push to main, but let me check it
+stop: push to main but not until I say so
+# Several lines
+push: fix the login.\\nThen deploy.
+push: deploy.\\nWhen will it be done?
+push: Fix the login and test it well. If something is broken tell me. Deploy.
+nothing: todo:\\n- fix login\\n- deploy
+nothing: Here is what I plan\\n1. build\\n2. test\\n3. deploy
+nothing: look what Sam wrote me:\\n\\nHi, the site looks good.\\nPlease deploy it.\\nThanks
+nothing: > Please deploy it now\\nwhat does he mean
+nothing: I got this error\\nnpm run build\\nok\\ndeploy\\nfailed
+nothing: did it work\\ndeploy it now\\nis what he asked
+nothing: Release\\nVersion 0.1.2\\nFixes the login
+nothing: why does this fail?\\n\`\`\`\\nbuild\\ndeploy\\n\`\`\`
+nothing: Put this on the page: "New app. Ship it now."
+nothing: deploy it\\nbut fix the colour first
+nothing: deploy it, but the colour is wrong
+nothing: deploy it. Actually fix the login first
+nothing: deploy it after you fix the login
+nothing: I do not like it. Deploy?`.trim().split('\n').filter(line => !line.startsWith('# ')).map(line => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2).replaceAll('\\n', '\n')]; });
+test('what each sentence of the table means, and "deploy" words mean nothing where they do not count', () => {
+  const names = { direct: 'push', pr: 'pr', no: 'stop', '': 'nothing' }, wrong = MEANS.filter(([means, text]) => names[publishIntent(text, { deploy: true })] !== means).map(([means, text]) => `${means}, read as ${names[publishIntent(text, { deploy: true })]}: ${text}`);
+  assert.deepEqual(wrong, []); assert.ok(MEANS.length > 450, 'the table is read');
   for (const text of ['I need deploy', 'ship it', 'release all', 'put it live']) assert.equal(publishIntent(text), '', `${text}: nothing where it does not count`);
+  for (const [means, text] of MEANS) if (!/deploy|ship|release|live|prod|배포|출시/i.test(text)) assert.equal(names[publishIntent(text)], means, `in every project: ${text}`);
+  assert.equal(publishIntent('open the PR and deploy', { deploy: true }), 'pr'); assert.equal(publishIntent('publish it', { deploy: true }), 'pr');
+  const long = performance.now(); for (const text of ['a, ', 'me ', 'deploy when it is ', 'now ', "don't "]) publishIntent(text.repeat(10000), { deploy: true }); assert.ok(performance.now() - long < 5000, 'a very long message is read quickly');
 });
 
 test('"deploy" is an order only in a project set to push straight, or after a direct push the person asked for; the newest word wins', async () => {
@@ -108,6 +903,45 @@ test('"deploy" is an order only in a project set to push straight, or after a di
     said(store, 'chat', 'ship it'); assert.equal(asked(), true);
     said(store, 'chat', 'wait'); assert.equal(asked(), false);
   } finally { store.close(); }
+});
+
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+// A throwaway project with one finished change. push: how the project is set. asked: it had a direct push the person asked for.
+function shop(t, push, asked = false) {
+  const folder = temporary('consent-git'), origin = path.join(folder, 'o.git'), repo = path.join(folder, 'r'), tree = path.join(folder, 't'); mkdirSync(repo); mkdirSync(origin);
+  git(repo, 'init', '-b', 'main'); git(repo, 'config', 'user.name', 'T'); git(repo, 'config', 'user.email', 't@example.invalid');
+  writeFileSync(path.join(repo, 'a.txt'), 'a\n'); git(repo, 'add', '.'); git(repo, 'commit', '-m', 'First'); git(origin, 'init', '--bare', '-b', 'main'); git(repo, 'remote', 'add', 'origin', origin); git(repo, 'push', '-q', 'origin', 'main');
+  git(repo, 'worktree', 'add', '-q', '-b', 'temp/x', tree, 'HEAD'); const baseCommit = git(tree, 'rev-parse', 'HEAD'); writeFileSync(path.join(tree, 'f.txt'), 'f\n'); git(tree, 'add', '.'); git(tree, 'commit', '-m', 'fix: it');
+  const store = new Store(temporary('consent-shop')); t.after(() => store.close());
+  store.saveConfig({ ...defaults, repositories: [{ id: 'shop', name: 'shop', path: repo, baseBranch: 'main', targetBranch: 'main', push }] });
+  const desk = new Desk(store, { root: temporary('consent-shop-root') }); desk.gh = async () => ({ stdout: 'https://github.com/x/y/pull/1\n' });
+  store.put('task', 't1', { id: 't1', title: 'Fix', active: true, sourceName: 'Rex Desk', externalId: '1' });
+  store.put('run', 'run', { id: 'run', role: 'worker', state: 'ready_for_review', taskId: 't1', repositoryId: 'shop', branch: 'temp/x', worktree: tree, baseCommit, targetBranch: 'main', createdAt: now() });
+  if (asked) store.put('run', 'before', { id: 'before', role: 'worker', repositoryId: 'shop', state: 'published', pullRequests: [{ url: '', target: 'main', direct: true }], createdAt: now() });
+  const say = (...words) => { store.db.prepare('DELETE FROM events WHERE run_id=?').run('run'); for (const text of words) said(store, 'run', text); };
+  return { say, onMain: () => git(origin, 'log', '-1', '--format=%s', 'main'), publish: options => desk.requestPublish('run', options || {}).then(done => done.pushed ? 'pushed' : done.url ? 'pull request' : JSON.stringify(done), error => `refused: ${error.message}`) };
+}
+const TG = '[Telegram #0123456789ab] ';
+
+test('a stop also wins in a project set to push straight, for a direct push and a pull request, and an order after it goes out', async t => {
+  const { say, publish, onMain } = shop(t, 'direct'), refused = /^refused: The person said not to push\. Ask them first\./;
+  for (const words of [['push to main', 'stop'], ["don't deploy"], ['deploy', 'not today'], ['push to main', 'Let me check it'], ['push to main', `${TG}no`], ['push to main', `${TG}កុំ`], [`${TG}wait until I say so, then push to main`]]) { say(...words); assert.match(await publish(), refused, words.join(' / ')); assert.match(await publish({ direct: true }), refused, words.join(' / ')); }
+  assert.equal(onMain(), 'First', 'nothing went out');
+  say('push to main', 'stop', 'push to main'); assert.equal(await publish(), 'pushed'); assert.equal(onMain(), 'fix: it');
+});
+
+test('in a project with pull requests only a plain order pushes straight, a stop holds the pull request too', async t => {
+  const { say, publish, onMain } = shop(t, 'pr', true);
+  for (const words of ['stop', 'ask me before you push to main', 'deploy once Dara says ok']) { say('push to main', words); assert.match(await publish(), /^refused: The person said not to push/, words); }
+  for (const words of ['did you build and deploy', 'tomorrow we fix the rest, then deploy', 'Sam wrote: please deploy it today', 'did you push to main?']) { say(words); assert.equal(await publish(), 'pull request', words); }
+  assert.equal(onMain(), 'First', 'nothing went out');
+  say(`${TG}deploy`); assert.equal(await publish(), 'pushed', 'typed in Telegram it counts like typed here'); assert.equal(onMain(), 'fix: it');
+});
+
+test('attached files are not the words of the person', () => {
+  const files = '\n\nAttached files (read them from these paths):\n- C:\\pictures\\push to main.png\n- C:\\pictures\\two.png';
+  assert.equal(publishIntent(typedWords(`deploy${files}`), { deploy: true }), 'direct'); assert.equal(publishIntent(typedWords(`look at this${files}`)), '');
+  assert.equal(typedWords(`${TG}Telegram, Rex (tg:-12)\nno`), 'no'); assert.equal(typedWords('plain'), 'plain');
 });
 
 test('in a group chat a stop that names nobody takes back the order of every agent there; one for another agent, or an order to nobody, does not count', async () => {

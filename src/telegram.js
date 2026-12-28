@@ -29,6 +29,8 @@ export const ANSWER_FAILED = 'I could not use that answer. Please answer it in R
 export const TURN_FAILED = "I couldn't answer just now. Please send your message again in a little while.";
 export const fromTelegram = (text, key, source = '') => source ? `[Telegram #${key}] ${source}\n${text}` : `[Telegram #${key}] ${text}`;
 export const hideTelegramTag = text => String(text ?? '').replace(/^(\[Telegram #[0-9a-f]{12}\]) Telegram, [^\n]*\(tg:\d+\)\n/gm, '$1 ');
+// Only what the person typed: without the tag of Telegram in front and without the list of attached files.
+export const typedWords = text => String(text ?? '').replace(/^\[Telegram #[0-9a-f]{12}\] ?(?:Telegram, [^\n]*\([^()\n]*\)\n)?/gm, '').replace(/\n\nAttached files \(read them from these paths\):(?:\n- [^\n]*)+/g, '');
 export const relayed = message => Boolean(message?.forward_origin || message?.forward_date || message?.forward_from);
 export const telegramKey = entry => String(entry ?? '').match(/^\[Telegram #([0-9a-f]{12})\]/)?.[1] || '';
 // Telegram lets a bot download files up to 20 MB.
