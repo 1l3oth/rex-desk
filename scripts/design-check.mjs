@@ -37,7 +37,7 @@ const CAPPED = /max-width\s*:\s*(?!none\b)|maxWidth\s*:\s*(?!['"]none)|\bmax-w-/
 const SIDES_AUTO = /margin\s*:\s*['"]?(?:auto|[^;'"}\n]*?\s+auto(?:\s+[^;'"}\s]+)?)\s*['"]?\s*(?:[;,}\n]|$)|margin-?[iI]nline\s*:\s*['"]?auto\b|\bmx-auto\b/;
 const BOTH_SIDES = /margin-?(?:left|Left)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:right|Right)\s*:\s*['"]?auto\b|margin-?(?:right|Right)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:left|Left)\s*:\s*['"]?auto\b/;
 const LAYOUT_REASON = /(?:\/\/|\/\*)\s*layout:\s*\S.{8,}/;
-const LAYOUT_CSS = ['public/chat.css', 'public/chat-groups.css', 'public/glass.css', 'public/playbook.css', 'public/themes.css'];
+const LAYOUT_CSS = ['public/chat.css', 'public/chat-groups.css', 'public/glass.css', 'public/playbook.css', 'public/sidebar.css', 'public/themes.css'];
 
 const id = (file, rule, text) => createHash('sha1').update(`${file}|${rule}|${text.replace(/\s+/g, ' ').trim()}`).digest('hex').slice(0, 10);
 const files = (directory, out = []) => {
