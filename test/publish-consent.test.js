@@ -57,6 +57,22 @@ test('a new order after a stop in the same message counts, a push word about som
   for (const text of ['Stop! The PR is wrong', 'Wait! Show me the PR first', 'STOP. I will push it myself', 'push to main, no wait', 'push to main. Stop!', 'wait until I say so, then push to main', 'wait for me, then push', 'Stop! The push button is ugly', 'Wait. Push it later', 'stop pushing', 'no pushing', 'no more pushing']) assert.equal(publishIntent(text), 'no', text);
 });
 
+test('waiting for CI, the tests or the reviewer is part of a push order in the same message; waiting for the person is a stop', () => {
+  for (const text of ['Push to main but wait for CI', 'push to main, wait for the tests', 'push to main but wait for the test run', 'push to main. Wait for the checks.', 'push to main but wait for the build to finish', 'push to main but please wait for green',
+    'push to main but wait until CI is green', "push to main but wait until it's green", 'push to main but wait for the reviewer', "push to main but wait for the reviewer's OK", 'push to main but wait for CI and the reviewer', 'wait for CI, push to main', 'wait for the reviewer and then push to main',
+    'push to main after CI', 'push to main once the tests are green', 'push to main when the build is done', 'after the checks push to main', 'push to main but wait for CI and tell me when it is out', "push to main but wait for CI, don't wait for me"]) assert.equal(publishIntent(text), 'direct', text);
+  for (const text of ['push but wait for CI', 'open the PR but wait for the tests']) assert.equal(publishIntent(text), 'pr', text);
+  for (const text of ['wait for CI', 'wait for the tests', 'wait for the reviewer', 'push to main but wait', 'push to main but wait for me', 'push to main but wait until I say so', 'push to main but wait for my OK', 'push to main but wait for CI and my OK', 'push to main but wait for CI and for me',
+    'push to main but wait for CI and ask me first', 'push to main but wait for CI, tell me before it goes out', 'push to main but wait for CI. Stop!', 'push to main but wait for my tests', 'push to main but wait for Sam', 'push to main, no wait, wait for CI', 'push to main failed, wait for CI', 'Stop! Wait for CI']) assert.equal(publishIntent(text), 'no', text);
+  const { store, desk } = setup();
+  try {
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', state: 'running', createdAt: now() });
+    const asked = () => desk.personAskedDirect(desk.run('chat'));
+    said(store, 'chat', 'Push to main but wait for CI'); assert.equal(asked(), true);
+    said(store, 'chat', 'wait for CI'); assert.equal(asked(), false, 'in a message of its own it holds the order back');
+  } finally { store.close(); }
+});
+
 test('in a group chat a stop that names nobody takes back the order of every agent there; one for another agent, or an order to nobody, does not count', async () => {
   const { store, desk } = setup();
   try {

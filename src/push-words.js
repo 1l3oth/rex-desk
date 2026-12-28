@@ -37,6 +37,14 @@ const keepGoing = /(?:멈추|중단하|중지하|취소하|기다리|그만하)�
 const praise = /^(?:(?:oh|wow|ok|yes)\s+)*(?:i (?:really )?(?:love|like)|(?:(?:it|this|that)(?:'s| is| looks)|looks)? ?(?:so |really |very )?(?:good|great|nice|perfect|beautiful|amazing|cool|awesome|wow))(?![\p{L}'-])/iu;
 const order = /^(?:push|publish|merge|(?:open|create|make|send|raise|submit)(?![\p{L}'-]).*(?<![\p{L}'-])(?:pr|pull request))(?![\p{L}'-])(?!.*(?<![\p{L}'-])(?:later|tomorrow|yet|myself)(?![\p{L}'-]))/iu;
 
+// "Push to main but wait for CI" names what the agent waits for by itself, so it is part of the order. As soon as the person is in it ("and my OK", "ask me first") it is a stop.
+const condition = new RegExp(`^${WAIT}\\s+(?:for|until|till|on)\\s+(?:(?:the|all|a|your|our|its|it|it's|is|everything|full|whole|code|github)\\s+)*(?:ci|tests?|test runs?|checks?|builds?|green|reviewers?)(?:'s)?${END}`, 'iu');
+const person = /(?<![\p{L}'-])(?:i|me|my|mine|we|us)(?![\p{L}-])/iu;
+const report = /(?<![\p{L}'-])(?:(?:tell|ping|message|let) me(?!.*(?:before|first))|(?:don'?t|do not|no need to) (?:wait for|ask) me)(?![\p{L}'-])/giu;
+const isOrder = part => order.test(part) && !about.test(part.replace(/^\S+/, ''));
+const isCondition = (part, index, parts) => condition.test(part) && parts.some(other => isOrder(other) && !/(?:failed|fails|was|broke|went)(?!\p{L})/iu.test(other))
+  && !parts.slice(index).some(next => person.test(next.replace(report, '')));
+
 function isStop(part, later) {
   if (keepGoing.test(part)) return false;
   for (const [kind, pattern] of Object.entries(opens)) {
@@ -52,8 +60,9 @@ function afterStop(said) {
   const parts = said.split(partBreak).map(part => part.replace(/^[^\p{L}\p{N}@]+|[^\p{L}\p{M}\p{N}]+$/gu, '').replace(leadIn, '')).filter(Boolean);
   let result = '', held = false;
   parts.forEach((part, index) => {
+    if (isCondition(part, index, parts)) return;
     if (isStop(part, parts.slice(index + 1))) { result = 'no'; held ||= /^wa+i+t+\s.*(?<![\p{L}'-])(?:i|me|my|we|us)(?![\p{L}-])/iu.test(part); } // "wait until I say so, then push": it is still the person's word that counts
-    else if (result && !held && order.test(part) && !about.test(part.replace(/^\S+/, ''))) result = publishDirect.test(part) ? 'direct' : 'pr';
+    else if (result && !held && isOrder(part)) result = publishDirect.test(part) ? 'direct' : 'pr';
   });
   return result;
 }
