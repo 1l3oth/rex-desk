@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Store, now } from '../src/store.js';
+import { Store, defaults, now } from '../src/store.js';
 import { Desk, publishIntent } from '../src/coordinator.js';
 import { handleA2aRpc } from '../src/a2a.js';
 import { AgentBots } from '../src/agent-bots.js';
@@ -63,13 +63,50 @@ test('waiting for CI, the tests or the reviewer is part of a push order in the s
     'push to main after CI', 'push to main once the tests are green', 'push to main when the build is done', 'after the checks push to main', 'push to main but wait for CI and tell me when it is out', "push to main but wait for CI, don't wait for me"]) assert.equal(publishIntent(text), 'direct', text);
   for (const text of ['push but wait for CI', 'open the PR but wait for the tests']) assert.equal(publishIntent(text), 'pr', text);
   for (const text of ['wait for CI', 'wait for the tests', 'wait for the reviewer', 'push to main but wait', 'push to main but wait for me', 'push to main but wait until I say so', 'push to main but wait for my OK', 'push to main but wait for CI and my OK', 'push to main but wait for CI and for me',
-    'push to main but wait for CI and ask me first', 'push to main but wait for CI, tell me before it goes out', 'push to main but wait for CI. Stop!', 'push to main but wait for my tests', 'push to main but wait for Sam', 'push to main, no wait, wait for CI', 'push to main failed, wait for CI', 'Stop! Wait for CI']) assert.equal(publishIntent(text), 'no', text);
+    'push to main but wait for CI and ask me first', 'push to main but wait for CI and let me check it', 'push to main but wait for CI, tell me before it goes out', 'push to main but wait for CI. Stop!', 'push to main but wait for my tests', 'push to main but wait for Sam', 'push to main, no wait, wait for CI', 'push to main failed, wait for CI', 'Stop! Wait for CI']) assert.equal(publishIntent(text), 'no', text);
   const { store, desk } = setup();
   try {
     store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', state: 'running', createdAt: now() });
     const asked = () => desk.personAskedDirect(desk.run('chat'));
     said(store, 'chat', 'Push to main but wait for CI'); assert.equal(asked(), true);
     said(store, 'chat', 'wait for CI'); assert.equal(asked(), false, 'in a message of its own it holds the order back');
+  } finally { store.close(); }
+});
+
+const DEPLOY = ['I need deploy', 'deploy', 'deploy now', 'nice if done please deploy', 'when all done deploy', 'release all', 'ship it', 'finish them up now and deploy everything we just did',
+  'Deploy!', 'ok deploy', 'I need to deploy', 'yes please deploy it now', 'u can deploy', 'put it live', 'go live', 'make it live now', 'put everything live', 'release 0.1.2', 'release version 0.1.2 today', 'deploy to production', 'deploy the fix', 'when all is done, deploy', 'deploy when CI is green',
+  'deploy but wait for CI', 'wait for the tests, then deploy', 'commit, push and deploy', 'no, deploy it now', 'did u deploy yet? deploy now', 'deploy and tell me when it is out', "deploy, don't ask me again", 'No PR, deploy', '@builder deploy'];
+const NOT_DEPLOY = ['can it deploy?', 'cant it deploy today?', 'did u deploy yet?', 'when will it deploy?', 'is it deployed?', 'what will send out on this release?', 'Does the 1$ release yet?', 'can it deploy', 'cant it deploy today', 'did u deploy yet', 'when will it deploy', 'is it deployed', 'what will send out on this release',
+  'Does the 1$ release yet', 'deploy?', 'can you release 0.1.2?', 'When i told u to deploy. The app should deploy', 'the deploy failed', 'deploy failed', 'release 0.1.2 is out', 'release notes are ugly', 'the release page is ugly', 'I need the release notes', 'the deploy button is too big', 'deploy it later', 'release tomorrow',
+  'I will deploy it myself', 'why dont u deploy', 'deploy to staging', 'release the lock when the chat closes', 'go live date is wrong', 'the ship looks nice', "don't forget to deploy", 'show me first, then deploy', 'deploy when I say so', 'ask me before you deploy', 'let me check it, then deploy', 'publish the notes of the release?'];
+const NO_DEPLOY = ["don't deploy", 'do not deploy', "don't deploy yet", 'wait', 'not yet', 'stop', 'never deploy', 'no deploy today', 'not deploy', "I don't want to deploy", "don't release it", 'we should not deploy', 'stop deploying', 'deploy, no wait', 'deploy but not yet', 'deploy. Stop!', 'deploy but wait for me', 'deploy but wait for CI and my OK', 'wait until I say so, then deploy', 'cancel the release'];
+test('"deploy" and words like it are an order for a direct push, questions and reports are not, and a stop stays a stop', () => {
+  const read = text => publishIntent(text, { deploy: true }), wrong = [];
+  for (const text of DEPLOY) if (read(text) !== 'direct') wrong.push(`no order: ${text}`);
+  for (const text of NOT_DEPLOY) if (['direct', 'no'].includes(read(text))) wrong.push(`${read(text)}: ${text}`);
+  for (const text of NO_DEPLOY) if (read(text) !== 'no') wrong.push(`no stop: ${text}`);
+  assert.deepEqual(wrong, []);
+  assert.equal(read('open the PR and deploy'), 'pr'); assert.equal(read('publish it'), 'pr'); assert.equal(read('push to main'), 'direct');
+  for (const text of ['I need deploy', 'ship it', 'release all', 'put it live']) assert.equal(publishIntent(text), '', `${text}: nothing where it does not count`);
+});
+
+test('"deploy" is an order only in a project set to push straight, or after a direct push the person asked for; the newest word wins', async () => {
+  const { store, desk } = setup();
+  try {
+    const project = push => ({ id: 'shop', name: 'shop', path: temporary('consent-shop'), baseBranch: 'main', targetBranch: 'main', push }), set = push => store.saveConfig({ ...defaults, repositories: [project(push), { ...project('pr'), id: 'other', name: 'other' }] });
+    set('pr'); store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', repositoryId: 'shop', state: 'running', createdAt: now() });
+    const asked = () => desk.personAskedDirect(desk.run('chat')), work = (id, repositoryId, entry) => store.put('run', id, { id, role: 'worker', repositoryId, state: 'published', pullRequests: [entry], createdAt: now() });
+    said(store, 'chat', 'I need deploy');
+    assert.equal(asked(), false, 'a project that never had a direct push'); assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
+    work('w1', 'shop', { url: 'https://github.com/x/y/pull/1', target: 'main' }); assert.equal(asked(), false, 'a pull request is not a direct push');
+    work('w2', 'other', { url: '', target: 'main', direct: true }); assert.equal(asked(), false, 'a direct push of another project');
+    work('w3', 'shop', { url: '', target: 'main', direct: true, byProject: true }); assert.equal(asked(), false, 'a direct push only the old setting made');
+    set('direct'); assert.equal(asked(), true, 'the project is set to push straight'); set('pr'); assert.equal(asked(), false);
+    work('w4', 'shop', { url: '', target: 'main', direct: true }); assert.equal(asked(), true, 'after a direct push the person asked for');
+    said(store, 'chat', 'did u deploy yet?'); assert.equal(asked(), true, 'a question changes nothing');
+    said(store, 'chat', "don't deploy"); assert.equal(asked(), false);
+    said(store, 'chat', 'ship it'); assert.equal(asked(), true);
+    said(store, 'chat', 'wait'); assert.equal(asked(), false);
   } finally { store.close(); }
 });
 

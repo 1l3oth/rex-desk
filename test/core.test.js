@@ -469,6 +469,16 @@ test('a project set to push straight, or the person saying "no PR", pushes the c
   store.saveConfig({ ...store.config(), repositories: [{ ...store.config().repositories[0], push: 'pr' }] });
   assert.equal(store.config().repositories[0].push, 'pr');
   await assert.rejects(desk.requestPublish('run-1', { direct: true }), /needs the person to say so/);
+
+  // "Deploy" typed in a chat of no project: the project of the handed-in folder decides.
+  const chat = { id: 'chat-1', role: 'specialist', specialistId: 'main', state: 'running', createdAt: now() }; store.put('run', 'chat-1', chat);
+  const deploy = async name => { writeFileSync(path.join(tree, name), 'more\n'); await git(tree, ['add', '.']); await git(tree, ['commit', '-m', `fix: ${name}`]); store.event('chat-1', 'human-message', { text: 'I need deploy', via: 'rex', person: true }, true); return desk.requestPublish('chat-1', { worktree: tree, taskId: 'task-1' }); };
+  assert.equal((await deploy('one.txt')).url, 'https://github.com/x/y/pull/1', 'only the setting pushed straight before, so this is a pull request');
+  assert.equal(await git(origin, ['log', '-1', '--format=%s', 'main']), 'fix: it');
+  store.event('chat-1', 'human-message', { text: 'push to main', via: 'rex', person: true }, true); assert.equal((await desk.requestPublish('chat-1', { worktree: tree, taskId: 'task-1' })).pushed, true);
+  store.db.prepare('DELETE FROM events WHERE run_id=?').run('chat-1');
+  assert.equal((await deploy('two.txt')).pushed, true, 'after a push he asked for, "deploy" is enough');
+  assert.equal(await git(origin, ['log', '-1', '--format=%s', 'main']), 'fix: two.txt');
   store.close();
 });
 

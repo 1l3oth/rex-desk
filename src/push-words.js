@@ -40,10 +40,23 @@ const order = /^(?:push|publish|merge|(?:open|create|make|send|raise|submit)(?![
 // "Push to main but wait for CI" names what the agent waits for by itself, so it is part of the order. As soon as the person is in it ("and my OK", "ask me first") it is a stop.
 const condition = new RegExp(`^${WAIT}\\s+(?:for|until|till|on)\\s+(?:(?:the|all|a|your|our|its|it|it's|is|everything|full|whole|code|github)\\s+)*(?:ci|tests?|test runs?|checks?|builds?|green|reviewers?)(?:'s)?${END}`, 'iu');
 const person = /(?<![\p{L}'-])(?:i|me|my|mine|we|us)(?![\p{L}-])/iu;
-const report = /(?<![\p{L}'-])(?:(?:tell|ping|message|let) me(?!.*(?:before|first))|(?:don'?t|do not|no need to) (?:wait for|ask) me)(?![\p{L}'-])/giu;
+const report = /(?<![\p{L}'-])(?:(?:(?:tell|ping|message) me|let me know)(?!.*(?:before|first))|(?:don'?t|do not|no need to) (?:wait for|ask) me)(?![\p{L}'-])/giu;
 const isOrder = part => order.test(part) && !about.test(part.replace(/^\S+/, ''));
-const isCondition = (part, index, parts) => condition.test(part) && parts.some(other => isOrder(other) && !/(?:failed|fails|was|broke|went)(?!\p{L})/iu.test(other))
+const isCondition = (part, index, parts, deploys) => condition.test(part) && parts.some((other, at) => deploys[at] || (isOrder(other) && !/(?:failed|fails|was|broke|went)(?!\p{L})/iu.test(other)))
   && !parts.slice(index).some(next => person.test(next.replace(report, '')));
+
+// "Deploy", "ship it", "put it live": an order only where the caller says the project goes out by direct pushes. These words are also nouns and stand in reports ("the release notes", "deploy failed"),
+// so the whole part has to read as an order; anything else is no order, and the agent asks.
+const THINGS = "(?:it|this|that|them|these|those|(?:(?:all|everything)(?:\\s+of (?:it|them|this))?)|(?:all\\s+)?(?:the|our|my|these|those)(?:\\s+(?:new|whole|latest|last|next|current|finished))*\\s+(?:apps?|site|website|page|web|desktop|server|api|version|updates?|fix|fixes|changes?|features?|build|work|rest|stuff|code|release|commits?|branch|project)|(?:the\\s+)?(?:version\\s+)?v?\\d[\\d·]*)";
+const WHEN = "(?:when|once|if|after|as soon as)\\s+(?:(?!(?:i|me|my|not)\\s)[\\p{L}']+\\s+){0,6}?(?:done|finish(?:ed|es)?|ready|green|pass(?:ed|es)?|completed?|good|ok(?:ay)?|works?|working|merged|ci|tests?|checks?|builds?|review(?:ed|ers?)?)";
+const MORE = `(?:now|today|please|pls|plz|asap|again|right away|right now|immediately|at once|bro|man|dude|ok(?:ay)?|already|live|straight|directly|out|too|also|as well|thanks|thank you|thx|u|you|lol|@\\S+|without asking(?: me)?|(?:to|for|on)\\s+(?:the\\s+)?(?:master|main|production|prod|live|everyone|all|users|customers|server|web|website|real)|${WHEN})`;
+const ALL_WE_DID = "(?:all|everything|what)\\s+(?:that\\s+)?(?:we|you|u|i)\\s+(?!.*(?<![\\p{L}'-])(?:is|was|are|were|not|failed|broken?|except|before|first|later|tomorrow|tonight|yet|myself)(?![\\p{L}'-])).*";
+const deployOrder = new RegExp(`^(?:(?:nice|good|great|perfect|cool|awesome|super|lgtm|done|all good|looks good)\\s+)*(?:${WHEN}\\s+)?(?:(?:please|pls|plz|just|now|also)\\s+)*`
+  + "(?:(?:i|we)\\s+(?:need|want|would like)\\s+(?:(?:you|u|it|this|that|all|everything)\\s+)?(?:to\\s+)?(?:(?:a|the)\\s+)?|need\\s+(?:(?:to|a)\\s+)?|(?:(?:you|u)\\s+(?:can|may|must|should|have to|need to)|(?:can|could)\\s+(?:you|u)|time to|lets|go|(?:do|make|run|start)\\s+(?:a|the)(?:\\s+new)?)\\s+(?:(?:now|please|pls|just)\\s+)*)?"
+  + `(?:(?:(?:re-?)?deploy|ship|release)(?:\\s+(?:${ALL_WE_DID}|${THINGS}(?!\\S)))?|(?:put|make)\\s+${THINGS}\\s+live|go live)(?:\\s+${MORE})*$`, 'iu');
+const deployNo = new RegExp(`^(?!(?:why|how|if|when)\\s)(?:(?:.*\\s)?(?:don'?t|do not|shouldn'?t|should not|must not|mustn'?t|never|stop)\\s+(?:(?!(?:forget|wait|worry|stop|ask)\\s)\\S+\\s+){0,2}|(?:no|not|no more|no need to|avoid|hold off(?: on)?)\\s+(?:(?:the|a|to)\\s+)?)(?:deploy|deploying|ship|shipping|release|releasing|go(?:ing)? live|(?:put|make) (?:it|this|that) live)(?=$|\\s+(?:yet|now|today|tonight|it|this|that|them|any\\w*|every\\w*|all|please|pls|until|before|without|for|to|the)${END})`, 'iu');
+// "Show me first, then deploy", "deploy when I say so": his turn comes before it.
+const hisTurn = /(?<![\p{L}'-])(?:(?:ask|show) me|let me(?! know)|(?:before|until|till|when|once|after|if) i|(?:me|i)(?![\p{L}'-]).*(?:first|before))(?![\p{L}-])/iu;
 
 function isStop(part, later) {
   if (keepGoing.test(part)) return false;
@@ -56,18 +69,26 @@ function isStop(part, later) {
   return ends.some(({ word, not }) => { const found = word.exec(part); return found && found.index > 0 && !not.test(part.slice(0, found.index)); });
 }
 // 'no' for a stop, the new order when one follows it in the same message, '' without a stop.
-function afterStop(said) {
-  const parts = said.split(partBreak).map(part => part.replace(/^[^\p{L}\p{N}@]+|[^\p{L}\p{M}\p{N}]+$/gu, '').replace(leadIn, '')).filter(Boolean);
+function afterStop(said, deploy) {
+  const parts = [], questions = [];
+  for (const sentence of said.replace(/(\d)\.(?=\d)/g, '$1·').split(/(?<=[.!?\n])/)) for (const piece of sentence.split(partBreak)) {
+    const part = piece.replace(/^[^\p{L}\p{N}@]+|[^\p{L}\p{M}\p{N}]+$/gu, '').replace(leadIn, ''); if (part) { parts.push(part); questions.push(sentence.endsWith('?')); }
+  }
+  const waits = !deploy || parts.some(part => hisTurn.test(part.replace(report, ''))), deploys = parts.map((part, index) => !waits && !questions[index] && deployOrder.test(part));
   let result = '', held = false;
   parts.forEach((part, index) => {
-    if (isCondition(part, index, parts)) return;
-    if (isStop(part, parts.slice(index + 1))) { result = 'no'; held ||= /^wa+i+t+\s.*(?<![\p{L}'-])(?:i|me|my|we|us)(?![\p{L}-])/iu.test(part); } // "wait until I say so, then push": it is still the person's word that counts
+    if (isCondition(part, index, parts, deploys)) return;
+    if (isStop(part, parts.slice(index + 1)) || (deploy && !questions[index] && deployNo.test(part))) { result = 'no'; held ||= /^wa+i+t+\s.*(?<![\p{L}'-])(?:i|me|my|we|us)(?![\p{L}-])/iu.test(part); } // "wait until I say so, then push": it is still the person's word that counts
+    else if (!held && deploys[index]) result = 'direct';
     else if (result && !held && isOrder(part)) result = publishDirect.test(part) ? 'direct' : 'pr';
   });
   return result;
 }
-export function publishIntent(text) {
+// deploy: true when "deploy", "ship it" and the like count as an order for a direct push in this project.
+export function publishIntent(text, { deploy = false } = {}) {
   const said = String(text || '').replace(/[\u2018\u2019]/g, "'"), publishing = publishWords.test(said);
   if (publishing && publishNo.some(pattern => pattern.test(said))) return 'no';
-  return afterStop(said) || (!publishing ? '' : publishDirect.test(said) ? 'direct' : 'pr');
+  const result = afterStop(said, deploy);
+  if (result === 'direct' && publishing && /\b(?:pr|prs|pull request)\b/i.test(said) && !publishDirect.test(said)) return 'pr'; // "open the PR and deploy"
+  return result || (!publishing ? '' : publishDirect.test(said) ? 'direct' : 'pr');
 }

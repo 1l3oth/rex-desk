@@ -2765,14 +2765,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async removeWorktree(run, directory) {
     try { await safeRemoveWorktree(this.repositoryFor(run).path, directory, { force: true }); } catch {}
   }
-  async publish(runId, { title, body, targetBranch, approved = false, direct = false } = {}) {
+  async publish(runId, { title, body, targetBranch, approved = false, direct = false, byProject = false } = {}) {
     let run = this.run(runId);
     if (!approved) throw new Error('Publishing requires explicit approval from the dashboard.');
     const plan = await this.publishChecks(run, targetBranch); run = this.run(runId);
     if (direct) {
       try { await git(run.worktree, ['push', 'origin', `HEAD:refs/heads/${plan.target}`]); }
       catch (error) { throw new Error(pushProblem(error, plan.target)); }
-      const pushed = { url: '', target: plan.target, head: plan.target, direct: true, commits: plan.commits.length, fingerprint: plan.fingerprint, createdAt: now() };
+      const pushed = { url: '', target: plan.target, head: plan.target, direct: true, ...(byProject ? { byProject: true } : {}), commits: plan.commits.length, fingerprint: plan.fingerprint, createdAt: now() };
       this.patchRun(runId, { state: 'published', targetBranch: plan.target, pullRequests: [...this.pullRequests(run), pushed] });
       this.message(runId, `Pushed ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'} straight to ${plan.target}, without a pull request.`);
       const live = await pullLiveCheckout({ root: this.root, repositoryPath: this.repositoryFor(run)?.path, target: plan.target });
@@ -2804,7 +2804,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.message(runId, `Draft pull request created: ${url} (${head.branch} into ${plan.target})`); return { url };
     } finally { if (head.temporary) await this.removeWorktree(run, head.worktree); }
   }
-  recentAsks(run) {
+  recentAsks(run, deploy = false) {
     const since = Date.now() - 30 * 60000, roomId = run.roomTurn?.roomId || run.roomOf || '';
     if (roomId) {
       const agentId = run.roomAgent || run.specialistId || ''; const agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
@@ -2812,13 +2812,21 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const owner = item => !item.telegramSender || (String(item.telegramSender.id || '') !== '' && String(item.telegramSender.id) === String(this.agentBots?.record?.(item.telegramSender.agentId)?.ownerChatId ?? ''));
       // A line that names nobody goes to the main agent alone, but a stop in it is meant for everyone in the room.
       const toNobody = item => item.to.join() === 'main' && !/@(rex|main)(?![\p{L}\p{N}_-])/iu.test(item.text) && this.store.get('roommsg', item.replyTo || '')?.from?.type !== 'agent';
-      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && (toAgent(item) || (toNobody(item) && publishIntent(item.text) === 'no'))).map(item => item.text);
+      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && (toAgent(item) || (toNobody(item) && publishIntent(item.text, { deploy }) === 'no'))).map(item => item.text);
     }
     return this.store.eventsSince(run.id, 'human-message', new Date(since).toISOString()).filter(event => event.person && !event.outside).map(event => String(event.text || ''));
   }
-  publishAsk(run) { return this.recentAsks(run).map(publishIntent).filter(Boolean).at(-1) || ''; }
+  publishAsk(run, deploy = false) { return this.recentAsks(run, deploy).map(text => publishIntent(text, { deploy })).filter(Boolean).at(-1) || ''; }
   personAskedToPublish(run) { return ['pr', 'direct'].includes(this.publishAsk(run)); }
-  personAskedDirect(run) { return this.publishAsk(run) === 'direct'; }
+  personAskedDirect(run, project = this.store.config().repositories.find(item => item.id === run.repositoryId)) { return this.publishAsk(run, this.goesOutDirect(project)) === 'direct'; }
+  // "Deploy" alone is an order only in a project that is set to push straight, or had a direct push the person asked for; elsewhere it must not go around the pull requests.
+  goesOutDirect(project) {
+    return Boolean(project) && (project.push === 'direct' || this.store.list('run').some(item => item.repositoryId === project.id && this.pullRequests(item).some(entry => entry.direct && !entry.byProject)));
+  }
+  async repositoryOfFolder(folder) {
+    const common = longPath(path.resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim())).toLowerCase();
+    return this.store.config().repositories.find(item => [path.join(longPath(item.path), '.git').toLowerCase(), longPath(item.path).toLowerCase()].includes(common));
+  }
   async adoptRoomWork(runId, { worktree, taskId = '', targetBranch = '' } = {}) {
     const session = this.run(runId), agentId = session.roomAgent || session.specialistId || '';
     if (!worktree) throw new Error('This chat has no Rex Desk run. Pass worktree: the folder of the git worktree you worked in.');
@@ -2826,15 +2834,13 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const folder = path.resolve(worktree); if (!existsSync(folder)) throw new Error(`${folder} does not exist.`);
     const branch = (await git(folder, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
     if (!branch || branch === 'HEAD') throw new Error(`${folder} is not on a branch. Check out the work branch first.`);
-    const common = longPath(path.resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim())).toLowerCase();
-    const known = () => this.store.config().repositories.find(item => [path.join(longPath(item.path), '.git').toLowerCase(), longPath(item.path).toLowerCase()].includes(common));
-    let repository = known();
+    let repository = await this.repositoryOfFolder(folder);
     if (!repository) {
       const gitFolder = path.resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim());
       const checkout = path.basename(gitFolder).toLowerCase() === '.git' ? path.dirname(gitFolder) : '';
       if (!checkout) throw new Error(`${folder} belongs to a bare git folder (${gitFolder}), so Rex Desk cannot tell which project it is. Tell the person.`);
       await this.addProject(checkout, { by: (agentId && agentId !== 'main' ? this.store.get('specialist', agentId)?.name : '') || 'Rex Agent', change: false });
-      repository = known();
+      repository = await this.repositoryOfFolder(folder);
       if (!repository) throw new Error(`${folder} is a worktree of ${checkout}, which Rex Desk could not add as a project.`);
     }
     const roomId = session.roomTurn?.roomId || session.roomOf || '';
@@ -2859,13 +2865,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return record.id;
   }
   async requestPublish(runId, options = {}) {
-    const project = this.store.config().repositories.find(item => item.id === this.run(runId).repositoryId);
-    if (project?.push === 'direct' || (!options.direct && this.personAskedDirect(this.run(runId)))) options = { ...options, direct: true, byProject: project?.push === 'direct' };
-    if (options.direct) {
-      const session = this.run(runId);
-      if (!options.byProject && !this.personAskedDirect(session)) throw new Error('A direct push needs the person to say so (like "no PR" or "push to main"). Open a draft pull request instead, or ask them.');
+    const session = this.run(runId), project = this.store.config().repositories.find(item => item.id === session.repositoryId), byProject = project?.push === 'direct';
+    // A chat can hand in work of another project than its own: what "deploy" means is up to the project of the work.
+    const workProject = !session.worktree && options.worktree ? await this.repositoryOfFolder(path.resolve(options.worktree)).catch(() => null) : project;
+    const asked = this.personAskedDirect(session, workProject || null);
+    if (options.direct || byProject || asked) {
+      if (!byProject && !asked) throw new Error('A direct push needs the person to say so (like "no PR" or "push to main"). Open a draft pull request instead, or ask them.');
       const target = session.worktree ? runId : await this.adoptRoomWork(runId, options);
-      return this.publish(target, { ...options, approved: true, direct: true });
+      return this.publish(target, { ...options, approved: true, direct: true, byProject: !asked });
     }
     if (!this.run(runId).worktree) {
       const session = this.run(runId), asked = this.personAskedToPublish(session);
