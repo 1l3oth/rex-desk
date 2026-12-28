@@ -1325,6 +1325,7 @@ ${message}` : message;
         const waiting = this.store.get('run', runId);
         if (this.closed) return;
         if (waiting?.queued?.length) { this.resumeQueued(runId, waiting); return; }
+        if (this.team.wakeKept(runId)) return;
         this.team.chatFree(runId);
         const agentId = this.team.agentOf(runId); if (agentId) void this.team.startNext(agentId).catch(() => {});
         return;

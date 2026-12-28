@@ -344,3 +344,26 @@ test('a name means the agent itself, never one of its clones: for a task, a card
     await waitFor(() => idle(store, desk), 'everything to settle');
   } finally { await desk.shutdown?.(); store.close(); }
 });
+
+test('a wake-up for an open task that comes while the chat is tidied is read as soon as the tidying ends', async () => {
+  const store = new Store(temporary('team-wake')); let tidied;
+  const desk = new Desk(store, { root: temporary('team-wake-root'), memoryDirectory: temporary('team-wake-memory'), runnerFactory: options => ({ async start(prompt) {
+    options.event('session', { sessionId: options.run.sessionId || crypto.randomUUID() });
+    if (prompt === '/compact') { await new Promise(resolve => { tidied = resolve; }); options.event('compacted', { before: 140000 }); return; }
+    options.event('agent-text', { text: /The build ended/.test(prompt) ? 'The build is good.' : 'Hello.' });
+  }, async interrupt() {} }) });
+  try {
+    const dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds features' }), rex = await desk.startMain({ prompt: 'hi' });
+    await desk.specialistTurn(dev.id, { prompt: 'hello', quiet: true });
+    await waitFor(() => idle(store, desk) && store.list('run').every(run => run.state === 'finished'), 'both chats');
+    const chat = store.get('specialist', dev.id).runId, at = new Date().toISOString();
+    store.put('team-task', 'open', { id: 'open', managerId: 'main', managerRunId: rex.id, workerId: dev.id, workerName: 'Dev', title: 'Waits for a build', text: 'Build it', state: 'working', ownTurn: true, runId: chat, startedAt: at, createdAt: at });
+    store.put('run', chat, { ...store.get('run', chat), compactTurn: 'idle' });
+    void desk.resume(chat, { prompt: '/compact', silent: true });
+    await waitFor(() => tidied, 'the tidying');
+    assert.equal(desk.team.wakeTurn(chat, 'The build ended'), true); tidied();
+    await waitFor(() => store.get('team-task', 'open').state === 'done', 'the task that waited for the build');
+    assert.equal(store.get('team-task', 'open').answer, 'The build is good.'); assert.ok(!store.get('run', chat).teamWake?.length);
+    await waitFor(() => idle(store, desk), 'everything to settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});

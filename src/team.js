@@ -240,13 +240,20 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     return true;
   }
 
+  // A wake-up for an open task that came while its chat was busy with something else.
+  wakeKept(runId) {
+    const run = this.store.get('run', runId), [first, ...rest] = run?.teamWake || [];
+    if (!first || !this.tasks(item => item.runId === runId && item.state === 'working' && item.ownTurn).length) return false;
+    this.store.put('run', runId, { ...run, teamWake: rest.length ? rest : undefined });
+    return this.wakeTurn(runId, first);
+  }
+
   turnEnded(runId, failure = '') {
     const run = this.store.get('run', runId), mark = run?.teamTurn || '';
     if (mark || run?.reportTurn) this.store.put('run', runId, { ...run, teamTurn: undefined, reportTurn: undefined });
     const task = this.tasks(item => item.runId === runId && item.state === 'working')[0];
     if (!task || (task.ownTurn && mark !== task.id)) {
-      const waiting = this.store.get('run', runId)?.teamWake;
-      if (task && waiting?.length) { const [first, ...rest] = waiting; this.store.put('run', runId, { ...this.store.get('run', runId), teamWake: rest.length ? rest : undefined }); this.wakeTurn(runId, first); return; }
+      if (this.wakeKept(runId)) return;
       const agentId = this.agentOf(runId); if (agentId) void this.startNext(agentId).catch(() => {}); return;
     }
     const said = this.store.events(runId, { visible: true, limit: 80 }).filter(event => event.kind === 'agent-text' && event.text && String(event.createdAt || '') >= task.startedAt).map(event => String(event.text).trim());
