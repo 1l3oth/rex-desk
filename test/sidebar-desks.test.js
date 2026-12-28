@@ -118,11 +118,12 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
 
   await t.test('every button of the sidebar is big enough to hit', async () => {
     await desk(page, 'Notes App').locator('.plate').click();
-    const small = await page.evaluate(() => [...document.querySelectorAll('#rail .rail-desk button')].filter(button => button.getClientRects().length && !button.matches('.seat,.pin-btn')).flatMap(button => {
+    await page.getByRole('button', { name: 'Show agents' }).click();
+    const small = await page.evaluate(() => [...document.querySelectorAll('#rail .rail-desk button')].filter(button => button.getClientRects().length && !button.matches('.pin-btn,.cl-line')).flatMap(button => {
       const box = button.getBoundingClientRect(), more = getComputedStyle(button, '::after'), grow = more.content !== 'none' && more.position === 'absolute' ? Math.max(0, -parseFloat(more.top) || 0) * 2 : 0, scale = box.width / button.offsetWidth;
-      return box.width < 24 || box.height + grow * scale < 24 ? [`${button.className} ${Math.round(box.width)}x${Math.round(box.height)}`] : [];
+      return box.width < 32 || box.height + grow * scale < 32 ? [`${button.className} ${Math.round(box.width)}x${Math.round(box.height)}`] : [];
     }));
-    assert.deepEqual(small, []); await desk(page, 'Notes App').locator('.plate').click();
+    assert.deepEqual(small, []); await page.getByRole('button', { name: 'Show agents' }).click(); await desk(page, 'Notes App').locator('.plate').click();
   });
 
   await t.test('when the last one that matches is done, the filter says so and offers Clear', async () => {
