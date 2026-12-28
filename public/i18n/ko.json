@@ -5089,6 +5089,7 @@
  "You pressed {0}.": "“{0}”를 누르셨어요.",
  "The old sign-in ends, and it leaves My AIs until you press {0}. Handing in tasks and reading a project are off again.": "예전 로그인은 끝나고, “{0}”을 누를 때까지 “내 AI”에서 빠져요. 작업 맡기기와 프로젝트 읽기는 다시 꺼져요.",
  "Attach a folder": "폴더 첨부",
+ "in project {0}": "{0} 프로젝트",
  "Attach from the project": "프로젝트에서 첨부",
  "Your agent reads the saved file. Save it first.": "에이전트는 저장된 파일을 읽습니다. 먼저 저장하세요.",
  "Drop it here to add it to your message": "여기에 놓으면 메시지에 추가됩니다",

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { t } from './i18n';
 import type { Agent, Run, Snapshot } from './types';
 
 // Files and folders of a project that wait in the message box of a chat. The agent gets their path, never a copy.
@@ -24,7 +25,7 @@ export const refPath = (ref: Ref) => ref.dir ? `${ref.path.replace(/[\\/]+$/, ''
 const parts = (path: string) => path.split(/[\\/]/).filter(Boolean);
 /** What tells two references with one name apart: the project when it is another one, else the folder it is in. */
 export function refTag(ref: Ref, list: Ref[], home: string) {
-  if (ref.project && home && ref.project !== home) return ref.projectName;
+  if (ref.project && home && ref.project !== home) return t`in project ${ref.projectName}`;
   if (!list.some(item => item !== ref && item.name === ref.name)) return '';
   if (!ref.project) return parts(ref.path).at(-2) || '';
   const inside = parts(ref.path).slice(parts(ref.project).length, -1);

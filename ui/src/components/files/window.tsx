@@ -443,7 +443,7 @@ export function FilesButton() {
 
 export function FileWindow() {
   const { tabs, active, second, shown, big } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null), [, setAway] = useState(0);
-  const list = useList(), [small, setSmall] = useState(narrow), onList = small ? list.cover : list.open, any = tabs.length > 0 || (shown && (list.open || list.cover));
+  const list = useList(), [small, setSmall] = useState(narrow), [tight, setTight] = useState(narrow), onList = small ? list.cover : list.open, any = tabs.length > 0 || (shown && (list.open || list.cover));
   const { chat, away: far, own, shown: project, projects } = useProject(any && shown), refs = useRefsOf(chat), onPhone = usePhone();
   const home = tab ? projects?.filter(item => item.here && within(item.path, tab.path) !== null).sort((left, right) => right.path.length - left.path.length)[0] : undefined;
   const tabPath = tab?.path;
@@ -455,9 +455,9 @@ export function FileWindow() {
   const inMessage = Boolean(tab && refs.some(ref => ref.path === tab.path)), ownPath = tab && project && home === project && (own || onList) ? within(project.path, tab.path) : null;
   useLayoutEffect(() => {
     const section = node.current; if (!section) return;
-    const look = () => { if (!section.offsetWidth) return; narrow = section.offsetWidth < 560; setSmall(narrow); };
+    const look = () => { if (!section.offsetWidth) return; narrow = section.offsetWidth < 560; setSmall(narrow); const { open, width } = useList.getState(); setTight(narrow || (open && section.offsetWidth - width < 600)); };
     look(); const size = new ResizeObserver(look); size.observe(section); return () => size.disconnect();
-  }, [any]);
+  }, [any, list.open, list.width]);
   // Follows the message box while the file is open. Opening another chat brings another box, so it is looked up again when the page changes.
   useLayoutEffect(() => {
     if (!shown || !any) return;
@@ -481,7 +481,7 @@ export function FileWindow() {
   // On the page body, not in the app frame: the frame is zoomed by the text size, and the window is placed in screen pixels.
   return createPortal(
     <>
-      <section ref={node} data-feature="files-window" className={`fw${big ? ' big' : ''}${onList ? ' listed' : ''}${small ? ' narrow' : ''}${shown && any ? '' : ' hidden'}`} style={{ '--list-w': `${list.width}px` } as React.CSSProperties} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
+      <section ref={node} data-feature="files-window" className={`fw${big ? ' big' : ''}${onList ? ' listed' : ''}${tight ? ' tight' : ''}${small ? ' narrow' : ''}${shown && any ? '' : ' hidden'}`} style={{ '--list-w': `${list.width}px` } as React.CSSProperties} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
         {onList && shown ? <ProjectList narrow={small} alone={alone} /> : null}
         <div className="fw-head">
           {onList && !small ? null : <button type="button" className="fl-toggle" aria-pressed={onList} title={onList ? t('Hide the list') : t('Show the files of the project')} onClick={() => { if (small) useList.setState({ cover: !list.cover }); else setList({ open: true }); }}><PanelIcon /><span>{small ? t('Files') : t('Project files')}</span></button>}
@@ -510,14 +510,16 @@ export function FileWindow() {
           <div className="fw-bar">
             <button type="button" className="fw-path" title={t('Copy the path')} onClick={act(async () => { await navigator.clipboard.writeText(tab.path); toast(t('Path copied.')); })}>{ownPath ?? tab.path}</button>
             <span className="muted small">{size(tab.size)}</span><span className="spacer" />
-            {home && (chat || alone) && !KEYS.test(tab.path) ? <button type="button" className="btn small quiet fl-put" aria-pressed={inMessage} onClick={act(() => toggleRef(home, { path: tab.path, name: tab.name, dir: false }, far))}>{inMessage ? small ? t('Added') : t('In your message') : small ? t('Add') : t('Add to message')}</button> : null}
+            {home && (chat || alone) && !KEYS.test(tab.path) ? <button type="button" className="btn small fl-put" title={inMessage ? t('Take it out of your message') : t('Add to message')} aria-pressed={inMessage} onClick={act(() => toggleRef(home, { path: tab.path, name: tab.name, dir: false }, far))}>{inMessage ? tight ? t('Added') : t('In your message') : tight ? t('Add') : t('Add to message')}</button> : null}
             {PREVIEW.has(tab.kind) && tab.editable ? <div className="pseg fw-views">
               {(['code', 'preview', ...(tab.kind !== 'csv' ? ['split'] : [])] as Mode[]).map(view => <button key={view} type="button" className={`tab ${tab.view === view ? 'on' : ''}`} onClick={() => { tab.view = view; redraw(); }}>{view === 'code' ? t('Code') : view === 'preview' ? t('Preview') : t('Both')}</button>)}
             </div> : null}
             {tabs.length > 1 ? <button type="button" className="btn small quiet" title={second >= 0 ? t('Back to one file') : t('Two files side by side (or drag a tab to the right)')} onClick={() => { if (second >= 0) { put({ second: -1, focusRight: false }); remember(); } else split(); }}>{second >= 0 ? t('One pane') : t('Split')}</button> : null}
-            {tab.editable && tab.formattable ? <button type="button" className="btn small" title={t('Format with Prettier (Shift+Alt+F)')} onClick={act(() => format(tab))}>{t('Format')}</button> : null}
+            {tab.editable && tab.formattable && !(tight && onList) ? <button type="button" className="btn small" title={t('Format with Prettier (Shift+Alt+F)')} onClick={act(() => format(tab))}>{t('Format')}</button> : null}
             {tab.editable ? <button type="button" className={`btn small ${dirty(tab) ? 'primary' : ''}`} title={t('Save (Ctrl+S)')} onClick={act(() => save(tab))}>{dirty(tab) ? t('Save') : t('Saved')}</button> : null}
             <details className="fw-more"><summary className="btn small" aria-label={t('More')}>&#8943;</summary><div className="fw-menu">
+              {tight && onList ? <button type="button" onClick={event => { closeMenu(event); act(async () => { await navigator.clipboard.writeText(tab.path); toast(t('Path copied.')); })(); }}>{t('Copy the path')}</button> : null}
+              {tight && onList && tab.editable && tab.formattable ? <button type="button" title={t('Format with Prettier (Shift+Alt+F)')} onClick={event => { closeMenu(event); act(() => format(tab))(); }}>{t('Format')}</button> : null}
               <button type="button" onClick={event => { closeMenu(event); act(() => reload(tab))(); }}>{t('Load again from disk')}</button>
               <button type="button" onClick={event => { closeMenu(event); void reveal(tab, 'app'); }}>{t('Open in its program')}</button>
               <button type="button" onClick={event => { closeMenu(event); void reveal(tab, 'folder'); }}>{t('Show in folder')}</button>
@@ -526,7 +528,7 @@ export function FileWindow() {
           </div>
           <Body />
         </> : <Body />}
-        {onPhone && refs.length && !alone ? <div className="fl-back"><span>{t`${refs.length} in your message`}</span><button type="button" className="btn primary" onClick={() => { put({ shown: false }); remember(); }}>{t('Back to chat')}</button></div> : null}
+        {onPhone && refs.length && !alone ? <div className="fl-back" role="status"><span>{t`${refs.length} in your message`}</span><button type="button" className="btn primary" onClick={() => { put({ shown: false }); remember(); }}>{t('Back to chat')}</button></div> : null}
         {['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(edge => <div key={edge} className={`fw-rs fw-rs-${edge}`} data-edge={edge} aria-hidden="true" />)}
       </section>
     </>,

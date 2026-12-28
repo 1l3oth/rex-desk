@@ -5,7 +5,9 @@
 .fw.listed > .fw-bar { grid-area: bar; min-width: 0; }
 /* The path gives way first; the buttons go to a second row only when they truly do not fit. */
 .fw.listed:not(.narrow) > .fw-bar > .fw-path { flex: 1 1 56px; min-width: 56px; max-width: none; }
-.fw.listed:not(.narrow) > .fw-bar > .spacer { display: none; }
+.fw.listed:not(.narrow, .tight) > .fw-bar > .spacer { display: none; }
+/* The list and the tab already say which file it is. */
+.fw.listed.tight > .fw-bar > .fw-path { display: none; }
 .fw.listed > .fw-body { grid-area: body; min-width: 0; }
 .fw.narrow.listed:not(.hidden) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "head" "list" "back"; }
 .fw.narrow.listed > :is(.fw-bar, .fw-body) { display: none; }
@@ -43,7 +45,7 @@
 .fl-add { display: grid; place-items: center; flex: none; width: 24px; height: 28px; margin-left: -4px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); opacity: 0; cursor: pointer; }
 .fl-row:hover .fl-add, .fl-row:focus .fl-add, .fl-add:focus-visible, .fl-add.done { opacity: 1; }
 .fl-add:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
-.fl-add.done { color: var(--accent); }
+.fl-add.done { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
 .fl-note { margin: 0; padding: 6px 10px 6px calc(28px + var(--d, 0) * 16px); color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 .fl-away { padding: 14px 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .fl-away b { display: block; color: var(--ink); }

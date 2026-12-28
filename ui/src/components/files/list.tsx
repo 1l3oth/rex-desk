@@ -75,9 +75,8 @@ export async function toggleRef(project: Project, item: { path: string; name: st
     // The path means nothing on another computer, so a file goes along as a copy, as with Attach.
     if (item.dir) { say(t('The agent works on another computer, so a folder cannot be added. Add its files instead.'), true); return; }
     const answer = await fetch(`/api/files/raw?path=${encodeURIComponent(item.path)}`); if (!answer.ok) { say(t`${item.name} could not be read.`, true); return; }
-    await box.add([new File([await answer.blob()], item.name)]);
+    await box.add([new File([await answer.blob()], item.name)]); if (phone()) say(t`${item.name} is in your message.`);
   } else addRef(box.chat, ref);
-  if (phone()) say(t`${item.name} is in your message.`);
 }
 
 /** Shows a folder in the list: its parents unfold and it gets the focus. */

@@ -55,6 +55,7 @@ test('the project list opens from the chat, shows files, and files and folders g
     assert.equal(await page.locator('.fw-path').textContent(), 'src/colors.js');
 
     assert.ok(await page.locator('.fw-bar').evaluate(bar => [...bar.querySelectorAll('button, summary')].filter(node => node.offsetWidth && !node.closest('.fw-menu')).every(node => node.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 1)), 'every button of the file is in sight beside the list');
+    assert.ok(await page.locator('.fw-bar').evaluate(bar => bar.offsetHeight < 60), 'the buttons stand on one row beside the list');
     await drag(page, 'src/colors.js', middle(page), () => shot('drag'));
     await chips(page).first().waitFor(); assert.equal(await page.locator('.fw-tab').count(), 1);
     await drag(page, 'src/editor', middle(page)); assert.equal(await chips(page).count(), 2); assert.equal(await row(page, 'src/editor/index.js').count(), 0, 'a dragged folder stays closed');
@@ -88,7 +89,7 @@ test('same names, another project, a file that is gone, keys, a small window and
     for (const rel of ['src/editor/index.js', 'src/sync/index.js']) { await row(page, rel).hover(); await row(page, rel).locator('.fl-add').click(); }
     assert.deepEqual(await page.locator('.ref-tag').allTextContents(), ['src/editor', 'src/sync']);
     await page.locator('.fl-project').click(); await page.locator('.fl-menu [role=option]', { hasText: 'Videos' }).click();
-    await row(page, 'ideas.md').hover(); await row(page, 'ideas.md').locator('.fl-add').click(); assert.match(await chips(page).nth(2).textContent(), /ideas\.mdVideos/);
+    await row(page, 'ideas.md').hover(); await row(page, 'ideas.md').locator('.fl-add').click(); assert.match(await chips(page).nth(2).textContent(), /ideas\.mdin project Videos/);
     await page.locator('.fl-project').click(); await page.locator('.fl-menu [role=option]', { hasText: 'Notes App' }).click();
 
     rmSync(path.join(shop, 'src/sync/index.js')); await page.locator('#draft').fill('Look'); await page.locator('[data-action=send]').click();
@@ -102,7 +103,7 @@ test('same names, another project, a file that is gone, keys, a small window and
     assert.deepEqual(name, { text: 'when-two-computers-change-one-note.md', lines: 2, cut: false }, 'a long name stands whole on two lines'); assert.match(await row(page, LONG).getAttribute('title'), /when-two-computers-change-one-note\.md/);
     await row(page, LONG).click(); await page.locator('.fw-tab.on').waitFor(); await shot('long-name');
     const tab = await page.locator('.fw-tab.on .fw-tab-text').evaluate(node => ({ text: node.textContent, end: getComputedStyle(node).textOverflow, cut: node.scrollWidth > node.clientWidth, title: node.parentElement.title }));
-    assert.equal(tab.text, 'when-two-computers-change-one-note.md'); assert.equal(tab.end, 'ellipsis'); assert.ok(tab.cut); assert.match(tab.title, /when-two-computers-change-one-note\.md$/);
+    assert.ok(await page.locator('.fw-bar').evaluate(bar => bar.offsetHeight < 60), 'one row for a Markdown file too'); assert.equal(tab.text, 'when-two-computers-change-one-note.md'); assert.equal(tab.end, 'ellipsis'); assert.ok(tab.cut); assert.match(tab.title, /when-two-computers-change-one-note\.md$/);
     await page.locator('.fw-tab.on .fw-tab-x').click(); await row(page, 'docs').click();
 
     await row(page, 'docs').focus(); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500); await page.keyboard.press('ArrowDown');
@@ -128,7 +129,7 @@ test('on a phone the list fills the screen, + adds, and a bar leads back to the 
     assert.match(await page.locator('.fl-back').textContent(), /2 in your message/); assert.ok(await page.locator('#toast').evaluate(node => Number(getComputedStyle(node).zIndex) > 55)); await shot('phone-list');
     assert.ok((await row(page, 'src').boundingBox()).height >= 44);
     await row(page, 'README.md').tap(); await page.locator('.fw-md').waitFor(); await shot('phone-file');
-    await page.locator('.fl-back button').tap(); await chips(page).nth(1).waitFor(); assert.ok(await chips(page).first().isVisible()); await shot('phone-chat');
+    await page.locator('.fl-back button').tap(); await chips(page).nth(1).waitFor(); assert.ok(await chips(page).first().isVisible()); assert.equal(await page.locator('#toast.on').count(), 0, 'no note over the references'); await shot('phone-chat');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await close(app); }
 });

@@ -5089,6 +5089,7 @@
  "You pressed {0}.": "អ្នកបានចុច «{0}»។",
  "The old sign-in ends, and it leaves My AIs until you press {0}. Handing in tasks and reading a project are off again.": "ការចូលចាស់នឹងបញ្ចប់ ហើយវាចេញពី «AI របស់ខ្ញុំ» រហូតដល់អ្នកចុច «{0}»។ ការប្រគល់ភារកិច្ច និងការអានគម្រោង ត្រូវបិទវិញ។",
  "Attach a folder": "ភ្ជាប់ថត",
+ "in project {0}": "ក្នុងគម្រោង {0}",
  "Attach from the project": "ភ្ជាប់ពីគម្រោង",
  "Your agent reads the saved file. Save it first.": "ភ្នាក់ងាររបស់អ្នកអានឯកសារដែលបានរក្សាទុក។ សូមរក្សាទុកវាជាមុនសិន។",
  "Drop it here to add it to your message": "ទម្លាក់នៅទីនេះ ដើម្បីបន្ថែមទៅសាររបស់អ្នក",
