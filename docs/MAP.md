@@ -103,6 +103,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/window-key.js`: the key a window of this computer needs for "stay signed in", in the app's own folder; the desktop app sends it in the address (`desktop/src-tauri/src/window_key.rs`)
 - `src/terminal-door.js`: the one entrance to the terminals: every `/api/door/` address, who gets in, and what ends at sign-out
 - `src/door-key.js`: the key of that entrance, new at every start, in a folder of this person alone; with it the server also proves itself to the desktop app
+  - In the desktop app: `desktop/src-tauri/src/door.rs` checks the server and, on Windows, writes the key file; `opening.rs` is the one way the desk is opened in a window (prove, clear, load); `leftovers.rs` clears what an earlier page left. The start page (`desktop/loading/index.html`) only asks for it
 - `src/exit-log.js`: logs why the server exits, or that the last one was stopped from outside
 - `src/app-guard.js`: stops agents from harming Rex Desk itself
 

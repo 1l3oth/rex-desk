@@ -23,6 +23,7 @@ pub fn run(args: &[String]) -> Option<i32> {
         "--rex-seal" => seal(false),
         "--rex-unseal" => seal(true),
         "--rex-awake" => match number(2) { Some(pid) => awake(pid as u32), None => 2 },
+        "--rex-door-key" => match args.get(2) { Some(file) => crate::door::run(file), None => 2 },
         "--rex-holders" => crate::holders::run(&args[2..]),
         "--rex-memory" => match (number(2), number(3)) { (Some(pid), Some(bytes)) => memory(pid as u32, bytes as usize), _ => 2 },
         _ => return None,

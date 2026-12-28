@@ -16,6 +16,7 @@
   button { margin-top: 16px; padding: 8px 18px; border: 0; border-radius: 999px; background: #4c8dff; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .6; cursor: default; }
   button[hidden] { display: none; }
+  #anyway { margin-top: 8px; background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
   .rex-build{--s:104px;--t:6s;position:relative;display:block;width:var(--s);height:var(--s);flex:none}
   .rex-build i{position:absolute;display:block}
   .rb-base{inset:3.1%;border-radius:23.3%;background:linear-gradient(150deg,#78a8ff 0%,#4c8dff 42%,#3170e6 100%);box-shadow:inset 0 calc(var(--s)*.008) 0 rgba(255,255,255,.45),0 calc(var(--s)*.06) calc(var(--s)*.16) rgba(40,90,220,.4);overflow:hidden}
@@ -60,6 +61,7 @@
   <h1>Rex Desk</h1>
   <p id="status">Starting the local server…</p>
   <button type="button" id="restart" hidden>Restart Rex Desk</button>
+  <button type="button" id="anyway" hidden>Open without terminal</button>
 </main>
 <script>
   (() => {
@@ -84,7 +86,7 @@
   })();
 </script>
 <script>
-  const status = document.getElementById('status'), button = document.getElementById('restart');
+  const status = document.getElementById('status'), button = document.getElementById('restart'), anyway = document.getElementById('anyway');
   function showError(message) {
     status.textContent = message;
     status.className = 'error';
@@ -98,21 +100,30 @@
     status.textContent = 'Rex Desk is busy. It opens again as soon as it answers; your agents keep working.';
     button.hidden = false;
   }
-  // An opaque no-cors reply means it is up; a refused connection rejects.
-  const server = 'http://127.0.0.1:' + (window.__REX_PORT || 4317) + '/';
+  const ask = (name, given) => window.__TAURI_INTERNALS__.invoke(name, given);
   // With a note (busy, down) the program put this page here and it alone opens the desk again: it knows which chat the window
   // showed, and two of them moving one window could reload a desk the person is already working in.
   const noted = /[?&](busy|down)\b/.test(location.search);
-  async function openRexDesk() { try { await fetch(server + 'api/boot', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) }); if (!noted) location.replace(server); return true; } catch { return false; } }
-  let shown = '';
-  async function lastError() {
-    try { const message = await window.__TAURI_INTERNALS__.invoke('startup_error'); if (message && message !== shown && !button.disabled) { shown = message; showError(message); } } catch {}
+  // The program opens the desk, never this page: it first makes sure that Rex Desk itself answers, and no other program in its place.
+  async function openRexDesk() { if (noted) return false; try { return await ask('open_desk', { anyway: false }); } catch { return false; } }
+  async function whoAnswers() {
+    try {
+      if (restarting || !anyway.hidden || !(await ask('not_proven'))) return;
+      showError('Another program may be using Rex Desk\'s place on this computer, so nothing was opened. Restart Rex Desk. If this stays, you can open it without the terminal.');
+      anyway.hidden = false;
+    } catch {}
   }
-  setInterval(() => { if (!noted) openRexDesk(); lastError(); }, 2000);
+  let shown = '', restarting = false;
+  async function lastError() {
+    try { const message = await ask('startup_error'); if (message && message !== shown && !button.disabled) { shown = message; showError(message); } } catch {}
+  }
+  setInterval(() => { if (!noted) openRexDesk(); lastError(); whoAnswers(); }, 2000);
+  anyway.addEventListener('click', () => { anyway.disabled = true; ask('open_desk', { anyway: true }).catch(() => false).then(opens => { if (!opens) anyway.disabled = false; }); });
   button.addEventListener('click', async () => {
-    button.disabled = true; status.className = ''; status.textContent = 'Restarting Rex Desk…';
-    try { await window.__TAURI_INTERNALS__.invoke('restart_server'); status.textContent = 'Rex Desk is back. Opening it…'; openRexDesk(); }
+    button.disabled = true; anyway.hidden = true; restarting = true; status.className = ''; status.textContent = 'Restarting Rex Desk…';
+    try { await ask('restart_server'); status.textContent = 'Rex Desk is back. Opening it…'; openRexDesk(); }
     catch (error) { if (!(await openRexDesk())) showError(String(error)); }
+    finally { restarting = false; }
   });
 </script>
 </body>
