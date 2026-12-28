@@ -72,3 +72,11 @@ for (const role of ['coordinator', 'specialist']) test(`messages kept while the 
   assert.ok(read.includes(`${long}\nNo, leave it.`), read);
   assert.equal(store.events('run-1', { visible: true }).filter(event => event.text === 'No, leave it.').length, 1);
 });
+
+for (const [role, silent] of [['specialist', false], ['specialist', true], ['coordinator', false], ['coordinator', true]]) test(`the message that comes when another AI was picked is read by it, once (${role}, ${silent ? 'from another agent' : 'typed'})`, async () => {
+  const { store, desk } = setup(role);
+  await desk.resume('run-1', { prompt: 'Paint the shop blue.', provider: 'claude', silent });
+  const run = store.get('run', 'run-1'), read = role === 'coordinator' ? run.prompt : run.instructions;
+  assert.equal(read.split('Paint the shop blue.').length - 1, 1, read);
+  assert.equal(store.events('run-1', { visible: true }).filter(event => event.text === 'Paint the shop blue.').length, silent ? 0 : 1);
+});

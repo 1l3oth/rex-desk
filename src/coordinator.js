@@ -2677,8 +2677,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!sameProvider) this.store.event(runId, 'provider-switch', { text: `Switched from ${providerLabel(run.provider)} to ${providerLabel(provider)}. The earlier conversation was handed over.`, from: run.provider, to: provider, ...(carriedTokens ? { usage: { input: carriedTokens } } : {}) }, true);
     if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
     const batchDone = { triedAgain: again ? run.error || '' : undefined, ...(onward ? {} : { signInTold: undefined }), ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
-    // Another AI knows nothing of messages that were kept: they go along whole.
-    const unread = next && !sameProvider ? `\nWhat was not read yet, in the order it was written:\n${prompt}` : '';
+    // Another AI starts from the first text of the chat, so what it has to read now goes along with that, whole.
+    const unread = !sameProvider && String(prompt).trim() && String(prompt).trim() !== '/compact' && (run.role === 'specialist' || silent) ? `\nWhat was not read yet, in the order it was written:\n${prompt}` : '';
     if (run.handoffFile && !run.sessionId) {
       this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null), ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}), endedAt: null, ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), execution: 'headless' });
       void this.drain(); return this.run(runId);
