@@ -5,7 +5,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { LineRpcClient } from './line-rpc.js';
 import { SESSION_TIMER, TIMER_HINT } from './app-guard.js';
-import { fromServer } from './doing-line.js';
+import { aiPlan, fromServer } from './doing-line.js';
 
 // Windows: agy's background updater runs "agy --version" with no console, which opens a terminal window; skip it.
 if (process.platform === 'win32') process.env.AGY_CLI_DISABLE_AUTO_UPDATE ||= 'true';
@@ -128,6 +128,7 @@ export class AntigravityRunner {
       this.text += update.content.text; this.pendingText += update.content.text;
       if (Date.now() - (this.partialAt || 0) > 120) { this.partialAt = Date.now(); this.event('agent-text-partial', { text: this.pendingText }); }
     }
+    if (update.sessionUpdate === 'plan') { const plan = aiPlan((update.entries || []).map(entry => ({ text: entry.content, status: entry.status }))); if (plan) this.event('agent-plan', plan); }
     if (update.sessionUpdate === 'tool_call') {
       this.flush();
       this.event('agent-tool', { id: update.toolCallId, ...antigravityTool(update.name || update.kind || 'tool', update.rawInput || update.args || {}) });

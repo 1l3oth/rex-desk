@@ -5171,5 +5171,12 @@
  "Show the files of the project": "프로젝트의 파일 보기",
  "In your message": "메시지에 있음",
  "Back to chat": "채팅으로 돌아가기",
- "{0} in your message": "메시지에 {0}개"
+ "{0} in your message": "메시지에 {0}개",
+ "Lively: your teams sit at their desks. Calm: the same in plain lists, and nothing moves.": "생동감: 팀이 각자 책상에 앉아 있어요. 차분함: 같은 내용을 간단한 목록으로 보여 주고, 아무것도 움직이지 않아요.",
+  "{0} of {1} tests failed": "테스트 {1}개 중 {0}개 실패",
+  "The tests failed": "테스트 실패",
+  "All {0} tests passed": "테스트 {0}개 모두 통과",
+  "The tests passed": "테스트 통과",
+  "Changed {0}": "{0} 변경함",
+  "Changed {0} files": "파일 {0}개 변경함"
 }

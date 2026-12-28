@@ -5171,5 +5171,12 @@
  "Show the files of the project": "បង្ហាញឯកសាររបស់គម្រោង",
  "In your message": "ក្នុងសាររបស់អ្នក",
  "Back to chat": "ត្រឡប់ទៅការជជែក",
- "{0} in your message": "{0} ក្នុងសាររបស់អ្នក"
+ "{0} in your message": "{0} ក្នុងសាររបស់អ្នក",
+ "Lively: your teams sit at their desks. Calm: the same in plain lists, and nothing moves.": "រស់រវើក៖ ក្រុមរបស់អ្នកអង្គុយនៅតុរបស់ពួកគេ។ ស្ងប់៖ ដូចគ្នា តែជាបញ្ជីធម្មតា ហើយគ្មានអ្វីផ្លាស់ទីទេ។",
+  "{0} of {1} tests failed": "តេស្ត {0} ក្នុងចំណោម {1} បរាជ័យ",
+  "The tests failed": "តេស្តបរាជ័យ",
+  "All {0} tests passed": "តេស្តទាំង {0} ជោគជ័យ",
+  "The tests passed": "តេស្តជោគជ័យ",
+  "Changed {0}": "បានកែ {0}",
+  "Changed {0} files": "បានកែ {0} ឯកសារ"
 }

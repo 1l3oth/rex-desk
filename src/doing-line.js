@@ -3,7 +3,7 @@ import { hideSecrets } from './hide-secrets.js';
 // The one sentence that says what an agent does, for the server and the page. It comes out as { text }, words that are finished
 // (the agent's own, a task title), or as { key, parts }, our words: the page translates the key and puts the parts in.
 export const SAID_MAX = 90;
-const say = (strings, ...parts) => ({ key: strings.reduce((out, part, index) => `${out}{${index - 1}}${part}`), ...(parts.length ? { parts } : {}) });
+export const say = (strings, ...parts) => ({ key: strings.reduce((out, part, index) => `${out}{${index - 1}}${part}`), ...(parts.length ? { parts } : {}) });
 const own = text => ({ text });
 
 // An address can carry a key in any of its parts, and nobody reads a long one: only the site is named.
@@ -144,3 +144,11 @@ export function doingLine({ said = '', call = null, step = '', title = '' } = {}
 
 // The same in English, for texts that go to an AI or a log.
 export const plainLine = line => !line ? '' : line.text ?? String(line.key || '').replace(/\{(\d+)\}/g, (whole, index) => line.parts?.[index] ?? whole);
+
+// The list an AI keeps of its own steps, the same shape for every AI: at is the step it is on, one more than the last when all are done.
+export function aiPlan(entries) {
+  const list = (Array.isArray(entries) ? entries : []).map(entry => ({ text: clip(entry?.text, 80), status: String(entry?.status || '').replace('_', '').toLowerCase() })).filter(entry => entry.text).slice(0, 20);
+  if (!list.length) return null;
+  const doing = list.findIndex(entry => entry.status === 'inprogress'), open = list.findIndex(entry => entry.status !== 'completed');
+  return { steps: list.map(entry => entry.text), at: (doing >= 0 ? doing : open >= 0 ? open : list.length) + 1 };
+}

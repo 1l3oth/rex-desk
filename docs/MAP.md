@@ -134,6 +134,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/team.js`: tasks one agent gives another
 - `src/rooms.js`: group chats, mentions, meetings (a room with a host; the meeting tools never touch an ordinary group chat); `writing` marks a member only while its run writes in that room
 - `src/waits.js`: waits on CI, processes, and files; background jobs
+- `src/doings.js`: what an agent did in a chat, as short rows with its steps, for the right side (`/api/runs/<id>/doing`)
 - `src/doing-line.js`: the plain sentence for what an agent does now, and for one tool call
 - `src/schedules.js`: scheduled messages
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work

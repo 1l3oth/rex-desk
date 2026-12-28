@@ -19,12 +19,12 @@ function walk(node, visit) {
 }
 
 // Every text a page script gives to t(): { "Moves to {0} on restart.": ["chat-tour.js:31"], ... }
-// src/doing-line.js writes its sentences as say`...`, and the page gives them to t().
+// src/doing-line.js and src/doings.js write their sentences as say`...`, and the page gives them to t().
 export function collectKeys(directory = path.join(root, 'public')) {
   const whole = directory === path.join(root, 'public');
   const keys = new Map();
   const add = (key, file, line) => { key = squash(key); if (!key) return; if (!keys.has(key)) keys.set(key, []); keys.get(key).push(`${file}:${line}`); };
-  for (const file of [...readdirSync(directory).filter(name => name.endsWith('.js')), ...(whole ? ['../src/doing-line.js'] : [])]) {
+  for (const file of [...readdirSync(directory).filter(name => name.endsWith('.js')), ...(whole ? ['../src/doing-line.js', '../src/doings.js'] : [])]) {
     const source = readFileSync(path.join(directory, file), 'utf8'), tags = file.startsWith('../') ? ['say'] : ['t'];
     if (!/\bt\b/.test(source) && !tags.includes('say')) continue;
     let ast;

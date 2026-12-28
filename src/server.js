@@ -216,6 +216,7 @@ async function body(request, limit = 2 * 1024 * 1024) {
   try { return input ? JSON.parse(input) : {}; } catch { throw new Error('Request body must be JSON.'); }
 }
 // ?talk=1 is a page counted in messages (chat-page.js); without it the newest rows of any kind, as older windows ask.
+const doingFrom = url => ({ after: Number(url.searchParams.get('after')) || 0, list: url.searchParams.get('list') || '' });
 const chatRows = (store, runId, url) => {
   const number = name => Math.max(0, Math.floor(Number(url.searchParams.get(name)) || 0));
   if (number('to')) return chatSteps(store.db, runId, number('from'), number('to'));
@@ -1583,7 +1584,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (interactionMatch && request.method === 'POST') { if (store.get('interaction', interactionMatch[1])?.kind === 'outside') return json(response, 200, { refused: desk.question.words() }); const owner = !store.get('interaction', interactionMatch[1]) && desk.peers.interactionOwner(interactionMatch[1]); return json(response, 200, owner ? await desk.peers.forward(owner, 'POST', url.pathname, await body(request)) : desk.answer(interactionMatch[1], await body(request))); }
       const unsendMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/messages\/(\d+)$/);
       if (unsendMatch && request.method === 'DELETE') return json(response, 200, desk.unsend(unsendMatch[1], unsendMatch[2]));
-      const runMatch = url.pathname.match(/^\/api\/runs\/([^/]+)(?:\/(messages|links|stop|resume|verify|publish|say|fresh|handoff-hint|app|voice|continue))?$/);
+      const runMatch = url.pathname.match(/^\/api\/runs\/([^/]+)(?:\/(messages|links|doing|stop|resume|verify|publish|say|fresh|handoff-hint|app|voice|continue))?$/);
       if (runMatch) {
         const [, runId, action] = runMatch;
         if (request.method === 'POST' && ['say', 'resume'].includes(action)) {
@@ -1598,12 +1599,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           // An agent's chat is in full on every computer (rex_chat); the copy's own short list is only for older versions.
           const shared = action === 'messages' && store.syncedChat(runId) ? chatRows(store, runId, url) : [];
           if (request.method === 'GET' && action === 'links') return json(response, 200, await copiedLinks(store, copy));
+          if (request.method === 'GET' && action === 'doing') return json(response, 200, desk.doings.read(runId, { ...doingFrom(url), run: copy.run, events: copy.events || [] }));
           if (request.method === 'GET') return json(response, 200, action === 'messages' ? (shared.some(row => row.kind !== 'page') || url.searchParams.has('before') || url.searchParams.has('to') ? shared : copy.events || []) : { ...copy.run, remote: copy.node, cloudCopy: true });
           if (request.method === 'POST') return json(response, 200, await desk.peers.chatAction(copy, action, fromRequest(request, await body(request))));
         }
         if (request.method === 'GET') {
           if (action === 'messages') return json(response, 200, chatRows(store, runId, url));
           if (action === 'links') return json(response, 200, await allChatLinks(store, runId));
+          if (action === 'doing') { desk.run(runId); return json(response, 200, desk.doings.read(runId, doingFrom(url))); }
           return json(response, 200, desk.run(runId));
         }
         if (request.method === 'POST') {

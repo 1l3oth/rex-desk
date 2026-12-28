@@ -7,7 +7,7 @@ import os from 'node:os';
 import { resolveCommand } from './processes.js';
 import { carrySession } from './agents.js';
 import { guardTool } from './app-guard.js';
-import { fromServer } from './doing-line.js';
+import { aiPlan, fromServer } from './doing-line.js';
 import { outsideDoor } from './outside.js';
 import { insidePath, insidePattern } from './outside/text.js';
 import { keyName } from './outside/copy.js';
@@ -164,6 +164,24 @@ export async function endProcessTree(pid, { platform = process.platform, run = e
 export class ClaudeRunner {
   constructor(options) { Object.assign(this, options); }
   // A cancel while a helper sub-agent runs is Claude Code making room for its finish notice: it never counts toward STUCK_AFTER.
+  // Claude's own list of steps: written whole by one tool, or step by step by two others, where the answer names the step's number.
+  notePlan(block) {
+    const input = block.input || {}, entry = (text, status) => ({ text: String(text || ''), status: String(status || 'pending') });
+    if (block.name === 'TodoWrite') this.tellPlan((Array.isArray(input.todos) ? input.todos : []).map(item => entry(item?.content, item?.status)));
+    if (block.name === 'TaskCreate') (this.newSteps ||= new Map()).set(block.id, entry(input.subject));
+    const step = block.name === 'TaskUpdate' && this.ownSteps?.get(String(input.taskId));
+    if (!step) return;
+    if (input.subject) step.text = String(input.subject);
+    if (input.status === 'deleted') this.ownSteps.delete(String(input.taskId)); else if (input.status) step.status = String(input.status);
+    this.tellPlan([...this.ownSteps.values()]);
+  }
+  planMade(block) {
+    const step = this.newSteps.get(block.tool_use_id), said = Array.isArray(block.content) ? block.content.map(part => part.text || '').join(' ') : String(block.content || ''), number = /#(\d+)/.exec(said)?.[1];
+    this.newSteps.delete(block.tool_use_id);
+    if (block.is_error || !number) return;
+    (this.ownSteps ||= new Map()).set(number, step); this.tellPlan([...this.ownSteps.values()]);
+  }
+  tellPlan(entries) { const plan = aiPlan(entries); if (plan) this.event('agent-plan', plan); }
   noteCancelled() { this.cancelCount = (this.cancelCount || 0) + 1; if (!this.agentsWorking()) this.cancelStreak = (this.cancelStreak || 0) + 1; this.cancelPending = true; }
   helpersRunning() {
     const list = [...(this.tasks?.values() || [])];
@@ -333,6 +351,7 @@ export class ClaudeRunner {
         for (const block of content || []) if (block.type === 'tool_use') {
           if (isShell(block.name)) (this.terminals ||= new Set()).add(block.id);
           if (/^(Task|Agent)$/.test(block.name)) { (this.subagents ||= new Set()).add(block.id); (this.agentsOpen ||= new Map()).set(block.id, { id: block.id, toolUseId: block.id, type: 'agent', description: String(block.input?.description || '').slice(0, 200), outputFile: '' }); this.event('agent-tool', { id: block.id, tool: 'Agent', ...(parent ? { parent } : {}), input: { description: String(block.input?.description || '').slice(0, 200), type: String(block.input?.subagent_type || 'general-purpose'), model: String(block.input?.model || ''), prompt: String(block.input?.prompt || '').slice(0, 1500) } }); continue; }
+          if (!parent) this.notePlan(block);
           const change = fileChange(block.name, block.input); if (change) (this.edits ||= new Map()).set(block.id, change.file);
           this.event('agent-tool', { id: block.id, tool: String(block.name).replace(/^mcp__[a-z0-9_]+?__/i, ''), ...fromServer(block.name), ...(parent ? { parent } : {}), input: toolInput(block.input), ...(change ? { change } : {}) });
         }
@@ -346,6 +365,7 @@ export class ClaudeRunner {
       if (message.type === 'user') {
         for (const block of Array.isArray(message.message?.content) ? message.message.content : []) {
           if (block.type !== 'tool_result') continue;
+          if (this.newSteps?.has(block.tool_use_id)) this.planMade(block);
           const said = block.is_error ? (Array.isArray(block.content) ? block.content.map(part => part.text || '').join(' ') : String(block.content || '')) : '';
           this.linkRefused = LINK_LOST.test(said) ? (this.linkRefused || 0) + 1 : 0;
           if (this.subagents?.has(block.tool_use_id)) { const opened = this.agentsOpen?.get(block.tool_use_id); this.agentsOpen?.delete(block.tool_use_id); const said = Array.isArray(block.content) ? block.content.map(part => part.text || '').join('\n') : String(block.content || ''); this.agentLaunched(block.tool_use_id, said, opened?.description || ''); this.event('subagent-done', { id: block.tool_use_id, failed: Boolean(block.is_error), text: said.slice(0, 3000) }); continue; }

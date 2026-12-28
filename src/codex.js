@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveCommand } from './processes.js';
 import { LineRpcClient } from './line-rpc.js';
 import { outsideDoor } from './outside.js';
-import { fromServer } from './doing-line.js';
+import { aiPlan, fromServer } from './doing-line.js';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -179,6 +179,7 @@ export class CodexRunner {
   notification(method, params) {
     if (params.threadId && this.threadId && params.threadId !== this.threadId) return;
     if (method === 'turn/started') { this.turnId = params.turn.id; this.turnTools = 0; this.lastMessage = ''; }
+    if (method === 'turn/plan/updated') { const plan = aiPlan((params.plan || []).map(entry => ({ text: entry.step, status: entry.status }))); if (plan) this.event('agent-plan', plan); }
     if (method === 'item/started' && TOOL_ITEMS.includes(params.item?.type)) {
       this.turnTools = (this.turnTools || 0) + 1;
       const item = params.item;
