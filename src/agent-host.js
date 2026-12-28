@@ -57,6 +57,8 @@ async function leave() {
   controller.abort();
   for (const file of [spec.journal, spec.stateFile]) { try { unlinkSync(file); } catch { /* gone already */ } }
 }
+// What came for this program and it never read goes back to the chat, also when a part of it is missing.
+const handBack = () => { finished = true; if (inbox.length) { const items = inbox.splice(0); write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items }); } };
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const tell = more => writeFileSync(spec.stateFile, JSON.stringify({ pid: process.pid, port: server.address().port, ...more }), { mode: 0o600 });
@@ -74,7 +76,6 @@ async function main() {
       return withId ? { text, handover: items.length ? items.map(item => item.handover ?? { entries: [item.text], tickets: [] }) : null } : text;
     },
     requeue: (text, handover = null) => { if (String(text || '').trim()) inbox.push({ text: String(text), handover }); } });
-  const handBack = () => { finished = true; if (inbox.length) { const items = inbox.splice(0); write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items }); } };
   let prompt = spec.prompt;
   if (spec.ready) {
     const turn = await waitForTurn(tell);
@@ -84,5 +85,5 @@ async function main() {
   try { await runner.start(prompt); handBack(); write({ type: 'done' }); }
   catch (error) { handBack(); write({ ...failure(error), aborted: controller.signal.aborted }); }
 }
-main().catch(error => { try { write(failure(error)); } catch {} })
+main().catch(error => { try { handBack(); write(failure(error)); } catch {} })
   .finally(() => { server.close(); setTimeout(() => process.exit(0), 200).unref(); });

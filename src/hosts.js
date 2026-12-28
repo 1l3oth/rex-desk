@@ -35,6 +35,8 @@ const lacking = (folder, target, skip, found = []) => {
 };
 // Written by the installer when it has finished, so it is another one after every install, also of the same version.
 const installOf = appRoot => { try { return String(Math.round(statSync(path.join(appRoot, '..', '.rex-desk-complete')).mtimeMs)); } catch { return ''; } };
+// While the installer works, the folder is moved away under a server that still runs from it, and its files come back one by one.
+const installing = appRoot => !installOf(appRoot) && existsSync(path.join(appRoot, '..', '..', 'payload.pending'));
 const readyOf = file => { try { return readFileSync(file, 'utf8').split(' '); } catch { return null; } };
 // The two files no agent starts without. A file that only cannot be read right now is not missing.
 export const missingOf = place => [place.node, place.script].filter(file => { try { const info = statSync(file); return !info.isFile() || !info.size; } catch (error) { return ['ENOENT', 'ENOTDIR'].includes(error.code); } });
@@ -47,10 +49,11 @@ const COPIER = fileURLToPath(new URL('./runtime-copy.js', import.meta.url));
 // Runs in its own process (src/runtime-copy.js): ~140 MB of walks, copies and checks on a slow disk froze the server for minutes after each update.
 export async function makeRuntime({ directory, version, execPath, appRoot, left, reserve }) {
   const { driveName } = await import('./disk.js');
-  const target = path.join(directory, version), nodeFrom = path.dirname(execPath), ready = path.join(target, 'ready');
+  const target = path.join(directory, version), nodeFrom = path.dirname(execPath), ready = path.join(target, 'ready'), install = installOf(appRoot);
+  if (installing(appRoot)) return { busy: true };
   const missing = missingOf({ node: execPath, script: path.join(appRoot, 'src', 'agent-host.js') }); if (missing.length) return { missing };
   mkdirSync(directory, { recursive: true });
-  const install = installOf(appRoot), files = [...lacking(nodeFrom, path.join(target, 'node'), nodeSkip(nodeFrom)), ...lacking(appRoot, path.join(target, 'app'), runtimeSkip(appRoot))], size = files.reduce((sum, file) => sum + file.size, 0);
+  const files = [...lacking(nodeFrom, path.join(target, 'node'), nodeSkip(nodeFrom)), ...lacking(appRoot, path.join(target, 'app'), runtimeSkip(appRoot))], size = files.reduce((sum, file) => sum + file.size, 0);
   if (files.length && left - size < reserve) {
     const gb = bytes => (Math.max(0, bytes) / 2 ** 30).toFixed(1);
     return { low: `${driveName(directory)} has only ${gb(left)} GB free, so Rex Desk did not make its private copy for agents (${gb(size)} GB); it keeps at least ${gb(reserve)} GB free. Agents still work, but an update will stop them while it installs. Free some space or move Rex Desk's files to another drive in Settings, Folders.` };
@@ -61,7 +64,10 @@ export async function makeRuntime({ directory, version, execPath, appRoot, left,
     const part = `${to}.new-${process.pid}`;
     try { await copyFile(from, part); if (statSync(part).size !== whole) throw new Error(`${to} was not copied whole.`); await rename(part, to); } catch (error) { rmSync(part, { force: true }); throw error; }
   }
-  mkdirSync(target, { recursive: true });
+  // Files of two installs make no copy, and the copy itself is looked at before it counts.
+  if (installing(appRoot) || installOf(appRoot) !== install) { rmSync(ready, { force: true }); return { busy: true }; }
+  const short = missingOf({ node: path.join(target, 'node', path.basename(execPath)), script: path.join(target, 'app', 'src', 'agent-host.js') });
+  if (short.length) { rmSync(ready, { force: true }); return { missing: short }; }
   writeFileSync(ready, `${new Date().toISOString()} ${process.pid} ${install}`.trimEnd());
   return { ok: true };
 }
@@ -104,9 +110,16 @@ export async function prepareRuntime(directory, { version = process.env.REX_DESK
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const gone = file => { try { if (file) unlinkSync(file); } catch { /* it was not there */ } };
-// The message a ready program never took. While its file is there, nobody has begun with it.
-export function untaken(state) { try { return state?.message && !state.offset ? String(JSON.parse(readFileSync(state.message, 'utf8')).prompt || '') : ''; } catch { return ''; } }
-export const forgetUntaken = state => gone(state?.message);
+// What a program is started with. It deletes that file before it does anything else.
+const specOf = state => state?.journal?.endsWith('.jsonl') ? state.journal.replace(/\.jsonl$/, '.spec.json') : '';
+// The message no program ever took. While its file is there, nobody has begun with it.
+export function untaken(state) {
+  const read = file => { try { const kept = JSON.parse(readFileSync(file, 'utf8')); return String(kept.said ?? kept.prompt ?? ''); } catch { return ''; } };
+  if (!state || state.offset) return '';
+  return (state.message && read(state.message)) || (specOf(state) && !existsSync(state.stateFile) ? read(specOf(state)) : '');
+}
+// For a program that has ended: nothing of it is read any more.
+export const forgetUntaken = state => { for (const file of [state?.message, specOf(state), state?.journal, state?.stateFile]) gone(file); };
 const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway', 'mcpOff', 'teamHooks'];
 
 export class HostRunner {
@@ -114,11 +127,12 @@ export class HostRunner {
     Object.assign(this, { options, directory, onState, spawner, own: { node, script, cwd: path.dirname(script) }, copy: runtime, onDamaged, pollMs, sdkModule, state: null, stopped: false, detached: false });
   }
   save(patch) { this.state = { ...this.state, ...patch }; this.onState?.(this.state); }
-  async start(prompt) {
+  // said: what to send again when no program took it, where that is not the whole prompt.
+  async start(prompt, { said } = {}) {
     if (this.detached || (this.ready && await this.useReady(prompt))) return this.follow();
     const old = this.state;
     if (this.stopped) { forgetUntaken(old); throw new Error('Run stopped.'); }
-    this.launch({ prompt }); forgetUntaken(old);
+    this.launch({ prompt, said }); forgetUntaken(old);
     return this.follow();
   }
   // Starts the program without a message. It ends by itself after limitMs, when the computer slept, or when Rex Desk is gone.
@@ -245,7 +259,7 @@ export class HostRunner {
   }
   cleanup() { for (const file of [this.specFile, this.state?.journal, this.state?.stateFile, this.state?.message]) gone(file); }
   async interrupt() {
-    this.stopped = true; forgetUntaken(this.state);
+    this.stopped = true; gone(this.state?.message);
     const asked = await this.post('/stop').then(() => true, () => false), pid = Number(this.state?.pid);
     if (!pid) return;
     const end = () => {

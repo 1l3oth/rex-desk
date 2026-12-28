@@ -108,8 +108,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/local-runner.js`: short-prompt runner for local models
 - `src/local-ai.js`: local models through Ollama and the API bridge
 - `src/openrouter.js`: OpenRouter keys and models
-- `src/hosts.js`: runs an agent in its own process; a message for a program that waits lies in a file beside it until the program takes it (`untaken`). An agent starts from the private copy while that is whole (`missingOf`), else from the installed files; a start that failed before the message was begun is tried once more there, and the copy is mended (`Desk.copyDamaged`)
-- `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start. Only missing or changed files are copied; an older copy goes only when nobody works in it (`dropCopy`)
+- `src/hosts.js`: runs an agent in its own process; a message lies in a file beside its program until that takes it, so one that nobody took is sent again after a restart (`untaken`). An agent starts from the private copy while that is whole (`missingOf`), else from the installed files; a start that failed before the message was begun is tried once more there, and the copy is mended (`Desk.copyDamaged`)
+- `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start. Only missing or changed files are copied; an older copy goes only when nobody works in it (`dropCopy`). No copy is made while the installer works, and it counts only when its two main files are really there
 - `src/agent-host.js`: that separate process
 - `src/ready-programs.js`: starts the next Claude Code of the chat in use before the message comes, when it may be used, and when it is thrown away. The person's own SessionStart and SessionEnd steps of Claude Code run for such a program too, also when no message comes: that is meant to be
 - `src/claude-files.js`: the files Claude Code reads when it starts (settings, rules, skills, helpers, commands, what CLAUDE.md takes in), looked at by size and time

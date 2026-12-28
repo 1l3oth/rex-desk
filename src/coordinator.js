@@ -767,7 +767,9 @@ export class Desk {
     for (const run of this.store.list('run').filter(item => item.reattach === 'host')) {
       const unread = run.host?.journal && existsSync(run.host.journal) && statSync(run.host.journal).size > (run.host.offset || 0);
       if (!run.host || (!hostAlive(run.host.pid) && !unread)) {
-        const message = untaken(run.host);
+        const kept = untaken(run.host), message = run.a2aTurn ? '' : kept;
+        // A message from outside gets a turn of its own again, so its sender gets the answer.
+        if (kept && run.a2aTurn) deferA2a(this, run.a2aTurn);
         if (message) for (const item of this.store.list('delivery')) if (item.runId === run.id && item.state === 'turn' && !item.handedOver) this.setDelivery(item.id, { state: 'waiting' });
         this.patchRun(run.id, { ...(message ? { followUp: message } : {}), reattach: undefined, host: undefined, state: 'interrupted', endedAt: now(), error: 'Server restarted. Resume this run to continue.' });
         forgetUntaken(run.host); continue;
@@ -1228,7 +1230,9 @@ export class Desk {
 ${message}` : message;
       if (!remoteOn) bind(String(sending || ''));
       begun = true;
-      await runner.start(sending);
+      // A talk that had begun gets the whole text again. A new one makes its first text anew, and a turn of Rex Desk's own is not repeated.
+      const own = this.store.get('run', runId);
+      await runner.start(sending, { said: compacting || own?.memoryNudge ? '' : reopened ? undefined : run.followUp || '' });
       markLaunched(null, { final: true });
       if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
       if (run.handoffFile && !reopened) this.patchRun(runId, { handoffFile: undefined });
@@ -3079,7 +3083,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   tellMissing([file] = []) {
     if (!file || this.missingTold) return; this.missingTold = true; console.error(`${now()} A file of Rex Desk is missing: ${file}`);
-    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk is missing', body: `${file} is gone. A protection program (antivirus) may have removed it. Rex Desk puts its own copy back by itself. If this comes again, allow Rex Desk in that program.`, target: { type: 'notices', id: '' } });
+    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk is missing', body: `${file} is gone. A protection program (antivirus) may have removed it. ${path.resolve(file).startsWith(path.resolve(this.runtimeDirectory()) + path.sep) ? 'Rex Desk puts its own copy back by itself. If this comes again, allow Rex Desk in that program.' : 'Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.'}`, target: { type: 'notices', id: '' } });
   }
   dropOldRuntime() {
     const old = path.join(this.store.directory, 'runtime'), aside = `${old}.gone`;

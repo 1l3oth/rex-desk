@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { HostRunner, prepareRuntime } from '../src/hosts.js';
+import { HostRunner, makeRuntime, prepareRuntime } from '../src/hosts.js';
 import { temporary } from './helpers.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), sdkModule = fileURLToPath(new URL('./fixtures/fake-sdk.mjs', import.meta.url));
@@ -43,6 +43,15 @@ for (const [what, damage] of [
   assert.equal(app.store.events(run.id, { visible: true }).filter(event => event.kind === 'error').length, 0);
   assert.equal(app.desk.runtime, null); assert.deepEqual(app.mended, [{ check: true }]);
   assert.deepEqual(readdirSync(app.desk.workFolderOf('') + '/runs'), [], 'nothing of the first try is left, its message neither');
+});
+
+test('a message that came while a damaged program was starting is not lost', { timeout: 30000 }, async () => {
+  const copy = copyOf(temporary('copy')), src = path.join(copy.cwd, 'src'), back = [];
+  // It hears messages, and only then finds that a part of it is missing.
+  writeFileSync(copy.script, readFileSync(new URL('../src/agent-host.js', import.meta.url))); put(path.join(src, 'runners.js'), 'await new Promise(done => setTimeout(done, 1500)); await import("./gone.js");');
+  const own = path.join(temporary('own'), 'agent-host.js'); put(own, "import { appendFileSync, readFileSync } from 'node:fs'; const spec = JSON.parse(readFileSync(process.argv[2], 'utf8')); appendFileSync(spec.journal, JSON.stringify({ type: 'done' }) + '\\n');");
+  let news = 'and the phone too'; const made = new HostRunner({ run: { id: 'r' }, event() {}, requeue: text => back.push(text), inbox: () => { const text = news; news = ''; return text; } }, { directory: temporary('copy-runs'), pollMs: 20, runtime: copy, onDamaged() {}, script: own });
+  await made.start('Go'); assert.deepEqual(back, ['and the phone too']);
 });
 
 test('a whole copy is used, and nothing is mended', { timeout: 60000 }, async t => {
@@ -100,6 +109,26 @@ test('installed files that are damaged make no copy, and a whole copy stays in u
   const place = installed(), file = path.join(place.app, 'src', 'agent-host.js'); rmSync(file);
   assert.equal(await place.make(), null); assert.deepEqual(place.told, [file]); assert.ok(!existsSync(path.join(place.runtime, '1.0.0')));
   put(file, 'host'); const copy = await place.make(); rmSync(file); place.reinstall(); assert.deepEqual(await place.make(), copy);
+});
+
+test('a copy made while node.exe was away is not used, not then and not when it is back', async () => {
+  const place = installed(), file = path.join(place.folder, 'node', 'node.exe'), target = path.join(place.runtime, '1.0.0'), job = { directory: place.runtime, version: '1.0.0', execPath: file, appRoot: place.app, left: 1e12, reserve: 0 };
+  rmSync(file); const made = await makeRuntime(job); assert.ok(!existsSync(path.join(target, 'ready')), 'an empty copy never says "ready"'); assert.ok(!made.ok);
+  // What such a computer has today.
+  mkdirSync(path.join(target, 'node'), { recursive: true }); put(path.join(target, 'app', 'src', 'agent-host.js'), 'host'); put(path.join(target, 'ready'), `${new Date().toISOString()} 1`);
+  put(file, 'node'); const copy = await place.make(); assert.equal(readFileSync(copy.node, 'utf8'), 'node');
+});
+
+test('no copy is made while the installer works, and none of two installs', async () => {
+  const place = installed(), base = temporary('copy-swap'), app = path.join(base, 'payload', 'app'), mark = path.join(base, 'payload', '.rex-desk-complete'), pending = path.join(base, 'payload.pending'), file = path.join(base, 'payload', 'node', 'node.exe');
+  const job = { directory: place.runtime, version: '2.0.0', execPath: file, appRoot: app, left: 1e12, reserve: 0 }, ready = path.join(place.runtime, '2.0.0', 'ready');
+  put(file, 'node'); put(path.join(app, 'src', 'agent-host.js'), 'host'); for (let at = 0; at < 300; at++) put(path.join(app, 'src', `part-${at}.js`)); put(path.join(app, 'package.json'), '{}');
+  // The installer has put back only these files so far.
+  put(pending, 'installing'); assert.ok(!(await makeRuntime(job)).ok); assert.ok(!existsSync(ready));
+  put(mark, 'complete'); rmSync(pending);
+  // It starts in the middle of a copy: the finished mark is gone with the old folder.
+  const making = makeRuntime(job); await until(() => existsSync(path.join(place.runtime, '2.0.0', 'node', 'node.exe')), 'the copy to begin'); put(pending, 'installing'); rmSync(mark);
+  assert.ok(!(await making).ok); assert.ok(!existsSync(ready)); put(mark, 'complete'); rmSync(pending); assert.ok((await makeRuntime(job)).ok); assert.ok(existsSync(ready));
 });
 
 test('after an update an older copy stays whole while an agent works in it, and goes when it has ended', { skip: process.platform !== 'win32', timeout: 60000 }, async t => {
