@@ -429,7 +429,7 @@ nothing: which is better, ship or release
 nothing: ship or release
 nothing: is it better to wait or deploy
 nothing: don't touch anything and deploy
-nothing: it is not ready, so do we deploy
+stop: it is not ready, so do we deploy
 nothing: what happens when I press push and deploy
 nothing: why does it stop and deploy
 nothing: does it build and deploy
@@ -875,7 +875,90 @@ nothing: deploy it\\nbut fix the colour first
 nothing: deploy it, but the colour is wrong
 nothing: deploy it. Actually fix the login first
 nothing: deploy it after you fix the login
-nothing: I do not like it. Deploy?`.trim().split('\n').filter(line => !line.startsWith('# ')).map(line => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2).replaceAll('\\n', '\n')]; });
+nothing: I do not like it. Deploy?
+stop: push to main កុំទាន់
+stop: push to main ស្អែក
+stop: push to main, tomorrow
+stop: push to main, later
+stop: push to main. Tomorrow
+stop: push to main... later
+stop: push to main. It's not ready yet
+stop: push to main\\nit is not ready
+stop: push to main. Too early
+stop: too early to push to main
+stop: push to main but first show me
+stop: push to main only with my ok
+stop: push to main with my approval
+stop: push to main with my permission
+stop: nobody should push to main
+stop: no one may push to main
+stop: disable push to main
+stop: please disable the push to main
+stop: skip the push
+stop: postpone the deploy
+stop: delay the push
+stop: wait 10 minutes then push to main
+stop: wait an hour, then push to main
+stop: push to main 내가 확인하고 해
+stop: 내가 먼저 볼게, push to main
+stop: push to main 내일 해줘
+stop: push to main 나중에
+stop: push to main when I tell you
+stop: push to main when I wake up
+stop: push to main once I'm done
+stop: push to main if I agree
+stop: I'll tell you when to push to main
+stop: push to main at 9
+stop: push to main, not to master
+stop: let me push to main myself
+stop: it's not ready yet
+stop: the login is not ready
+stop: not ready
+stop: it's too early
+stop: don't touch main
+stop: keep main as it is
+stop: not to main
+stop: 나중에
+stop: 나중에 하자
+stop: 내일
+stop: ស្អែក
+stop: ពេលក្រោយ
+stop: បោះបង់
+stop: មិនមែនឥឡូវទេ
+stop: ខ្ញុំមើលសិន
+stop: 내가 확인할게
+stop: drop it
+stop: skip it
+stop: maybe not
+stop: open the PR, later
+stop: make the box save when I check it, then push to main
+nothing: push to main: monday
+nothing: push to main but not the server
+nothing: push to main. The colour is wrong
+nothing: push to main, but Dara must see it
+nothing: push to main with Dara
+nothing: push to main and make the button blue
+nothing: my review of the page is good
+nothing: when I see the page it is slow
+nothing: my review is good
+nothing: don't touch the main page
+nothing: the main page is not blue
+nothing: show the text when it is ready
+push: push to main like last time
+push: push to main and check it
+push: push to master. Thanks!
+push: push to master. Let me know when it is live
+push: push to main. No need to ask me.
+push: push to main, both the app and the server
+push: push to master for the app
+push: push to master of rex-desk-api
+push: push to main 👍
+push: push to main 해줘
+push: push to main ឥឡូវ
+push: push to main ហើយប្រាប់ខ្ញុំ
+push: push to main and then deploy it
+push: push to master, i approve
+push: finish it then push to master`.trim().split('\n').filter(line => !line.startsWith('# ')).map(line => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2).replaceAll('\\n', '\n')]; });
 test('what each sentence of the table means, and "deploy" words mean nothing where they do not count', () => {
   const names = { direct: 'push', pr: 'pr', no: 'stop', '': 'nothing' }, wrong = MEANS.filter(([means, text]) => names[publishIntent(text, { deploy: true })] !== means).map(([means, text]) => `${means}, read as ${names[publishIntent(text, { deploy: true })]}: ${text}`);
   assert.deepEqual(wrong, []); assert.ok(MEANS.length > 450, 'the table is read');
@@ -936,6 +1019,14 @@ test('in a project with pull requests only a plain order pushes straight, a stop
   for (const words of ['did you build and deploy', 'tomorrow we fix the rest, then deploy', 'Sam wrote: please deploy it today', 'did you push to main?']) { say(words); assert.equal(await publish(), 'pull request', words); }
   assert.equal(onMain(), 'First', 'nothing went out');
   say(`${TG}deploy`); assert.equal(await publish(), 'pushed', 'typed in Telegram it counts like typed here'); assert.equal(onMain(), 'fix: it');
+});
+
+test('"push to main" with a no, a later, his own turn or anything unknown beside it pushes nothing straight; with a stop nothing goes out', async t => {
+  const { say, publish, onMain } = shop(t, 'pr');
+  for (const words of [['push to main កុំទាន់'], ['push to main ស្អែក'], ['push to main, tomorrow'], ['push to main, later'], ["push to main. It's not ready yet"], ['push to main', "it's not ready yet"], ['push to main', 'skip the push'], ['push to main but first show me'], ['push to main only with my ok'], ['push to main with my approval'], ['nobody should push to main'], ['disable push to main'], ['wait 10 minutes then push to main'], ['push to main 내가 확인하고 해'], ['push to main', '나중에'], ['push to main', "don't touch main"], ['push to main', 'no deploy']]) { say(...words); assert.match(await publish(), /^refused: The person said not to push/, words.join(' / ')); }
+  assert.equal(onMain(), 'First', 'nothing went out');
+  say('push to main. The colour is wrong'); assert.notEqual(await publish(), 'pushed'); assert.equal(onMain(), 'First');
+  say('push to main', "it's not ready yet", 'push to master. Thanks!', 'my review of the page is good', 'when I see the page it is slow'); assert.equal(await publish(), 'pushed'); assert.equal(onMain(), 'fix: it');
 });
 
 test('attached files are not the words of the person', () => {
