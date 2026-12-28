@@ -10,6 +10,7 @@ mod native;
 mod payload_swap;
 #[cfg(windows)]
 mod sight;
+mod takeover;
 
 use std::{
     fs,
@@ -876,27 +877,31 @@ fn crash_reason(runtime: &Runtime) -> String {
 
 const NO_ANSWER: &str = "Rex Desk is already running, but it does not answer yet. Wait a moment: it opens by itself. If nothing changes, press Restart Rex Desk. If that does not help, restart the computer.";
 
-fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64) -> Result<(), String> {
-    let deadline = Instant::now() + Duration::from_secs(seconds);
-    loop {
-        if server_running() {
-            return Ok(());
-        }
-        if let Ok(Some(_)) = child.try_wait() {
-            if crash_log(runtime).contains("already running") {
-                // One that is still starting answers soon. After a while the start page says what is going on, and the wait goes on.
-                let left = || deadline.saturating_duration_since(Instant::now()).as_secs().max(2);
-                if wait_for_server(left().min(30)) { return Ok(()); }
-                set_error(NO_ANSWER);
-                if wait_for_server(left()) { set_error(""); return Ok(()); }
-                return Err(NO_ANSWER.into());
-            }
-            return if wait_for_server(2) { Ok(()) } else { Err(crash_reason(runtime)) };
-        }
-        if Instant::now() > deadline {
-            return Err(format!("Rex Desk did not start. See {}", runtime.data.join("server-error.log").display()));
-        }
-        thread::sleep(Duration::from_millis(250));
+struct Start<'a> { runtime: &'a Runtime, child: &'a mut Child, for_good: bool }
+impl takeover::Desk for Start<'_> {
+    fn answers(&mut self) -> bool { server_running() }
+    fn ended(&mut self) -> bool { matches!(self.child.try_wait(), Ok(Some(_))) }
+    fn refused(&mut self) -> bool { crash_log(self.runtime).contains("already running") }
+    // The Restart button, pressed meanwhile, starts the new one itself.
+    fn held(&mut self) -> bool { (self.for_good && RESTARTING.load(Ordering::SeqCst)) || server_process_alive(self.runtime) }
+    fn start(&mut self) -> Result<(), String> {
+        *self.child = start_server(self.runtime).map_err(|error| format!("Could not start Rex Desk: {error}"))?;
+        Ok(())
+    }
+    fn say(&mut self, text: &str) { set_error(text) }
+}
+
+// seconds: for a server that starts. for_good: an old server that is still closing is waited for as long as it takes.
+fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64, for_good: bool) -> Result<(), String> {
+    let start = Duration::from_secs(seconds);
+    // One that is still starting answers soon. After a while the start page says what is going on, and the wait goes on.
+    let waits = takeover::Waits { start, old: (!for_good).then_some(start), quiet: Duration::from_secs(30), look: Duration::from_millis(250) };
+    match takeover::wait(&mut Start { runtime, child, for_good }, &waits, NO_ANSWER) {
+        takeover::End::Open => Ok(()),
+        takeover::End::Crashed => if wait_for_server(2) { Ok(()) } else { Err(crash_reason(runtime)) },
+        takeover::End::TooLong => Err(format!("Rex Desk did not start. See {}", runtime.data.join("server-error.log").display())),
+        takeover::End::StillHeld => Err(NO_ANSWER.into()),
+        takeover::End::NotStarted(why) => Err(why),
     }
 }
 
@@ -937,7 +942,7 @@ fn restart(runtime: &Runtime) -> Result<(), String> {
             thread::sleep(Duration::from_millis(200));
         }
         let mut child = start_server(runtime).map_err(|error| format!("Could not start Rex Desk: {error}"))?;
-        wait_for_start(runtime, &mut child, 360)
+        wait_for_start(runtime, &mut child, 360, false)
     })();
     RESTARTING.store(false, Ordering::SeqCst);
     set_error(result.as_ref().err().map(String::as_str).unwrap_or(""));
@@ -1080,7 +1085,7 @@ fn main() {
                         Err(error) => return fail(format!("Could not start Rex Desk: {error}")),
                     };
                     ensure_browser(&runtime);
-                    if let Err(error) = wait_for_start(&runtime, &mut child, 360) {
+                    if let Err(error) = wait_for_start(&runtime, &mut child, 360, true) {
                         return fail(error);
                     }
                 }
