@@ -62,3 +62,13 @@ test('a Codex run resumes as Codex and keeps its own session', async () => {
   assert.equal(run.provider, 'codex');
   assert.equal(run.sessionId, '019a0000-0000-7000-8000-000000000001');
 });
+
+for (const role of ['coordinator', 'specialist']) test(`messages kept while the AI could not start go whole to another AI, in the order written (${role})`, async () => {
+  const { store, desk } = setup(role), long = `Delete the old folder. ${'x'.repeat(7000)} THE-END`;
+  store.put('run', 'run-1', { ...store.get('run', 'run-1'), state: 'failed', queued: [long], queueRetried: true });
+  await desk.resume('run-1', { prompt: 'No, leave it.', provider: 'claude' });
+  const run = store.get('run', 'run-1'), read = role === 'coordinator' ? run.prompt : run.instructions;
+  assert.equal(run.provider, 'claude'); assert.deepEqual(run.queued, []);
+  assert.ok(read.includes(`${long}\nNo, leave it.`), read);
+  assert.equal(store.events('run-1', { visible: true }).filter(event => event.text === 'No, leave it.').length, 1);
+});

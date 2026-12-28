@@ -346,20 +346,21 @@ test('a message written while the program is missing is kept, also when a queued
   const app = await outage(t); app.desk.hostOptions.script = failing(app, 'the network broke');
   app.desk.wake(app.id, 'OLD-ONE'); await until(() => app.errors().length === 2, 'both failures'); await app.over();
   await app.missing('NEW-ONE'); assert.deepEqual(app.kept(), ['NEW-ONE']);
-  assert.deepEqual(await app.read('LAST-ONE', ['NEW-ONE', 'LAST-ONE']), ['LAST-ONE', 'NEW-ONE'], 'each once');
+  assert.deepEqual(await app.read('LAST-ONE', ['NEW-ONE', 'LAST-ONE']), ['NEW-ONE', 'LAST-ONE'], 'each once, in the order written');
 });
 
 test('a message written while the program is missing is kept, also after a queued one met a usage limit', { timeout: 60000 }, async t => {
   const app = await outage(t); app.desk.hostOptions.script = failing(app, 'Claude AI usage limit reached|4102444800');
   app.desk.wake(app.id, 'OLD-ONE'); await until(() => app.store.get('run', app.id).resumeAt, 'the wait for the limit'); await app.over();
   await app.missing('NEW-ONE'); assert.deepEqual(app.kept(), ['NEW-ONE']);
-  assert.deepEqual(await app.read('LAST-ONE', ['NEW-ONE', 'LAST-ONE']), ['LAST-ONE', 'NEW-ONE'], 'each once');
+  assert.deepEqual(await app.read('LAST-ONE', ['NEW-ONE', 'LAST-ONE']), ['NEW-ONE', 'LAST-ONE'], 'each once, in the order written');
 });
 
 test('several messages of one outage are read in the order they were written', { timeout: 60000 }, async t => {
   const app = await outage(t); for (const text of ['NO-1', 'NO-2', 'NO-3']) await app.missing(text);
   assert.deepEqual(app.kept(), ['NO-1', 'NO-2', 'NO-3']);
-  assert.deepEqual((await app.read('LAST-ONE', ['NO-1', 'NO-2', 'NO-3'])), ['NO-1', 'NO-2', 'NO-3'], 'each once');
+  assert.deepEqual(await app.read('LAST-ONE', ['NO-1', 'NO-2', 'NO-3', 'LAST-ONE']), ['NO-1', 'NO-2', 'NO-3', 'LAST-ONE'], 'each once, and the one that got through last');
+  const said = app.store.events(app.id, { visible: true }).filter(event => event.kind === 'human-message').map(event => event.text); assert.equal(said.filter(text => text === 'LAST-ONE').length, 1, 'and it stands in the chat once');
 });
 
 test('a queued batch whose program is missing goes back whole, in front of what came later', { timeout: 60000 }, async t => {
