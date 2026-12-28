@@ -559,7 +559,8 @@ test('A stopped or stuck agent that nobody got going again calls the person once
   try {
     watchShop(desk, manager);
     const left = () => desk.babysit.view(manager.id).left.length, calls = () => leftNotices(store).length, late = () => desk.babysit.checkUndecided(Date.now() + 11 * 60000);
-    const stop = async () => { desk.patchRun(app.chat, { state: 'running' }); desk.patchRun(app.chat, { state: 'failed', error: 'Invalid API key. Please run /login.' }); await wait(2); desk.patchRun(app.chat, { host: undefined }); await wait(40); };
+    // Every stop comes later than what was decided before it, also where the clock moves in steps of 16 ms.
+    const stop = async () => { await wait(20); desk.patchRun(app.chat, { state: 'running' }); desk.patchRun(app.chat, { state: 'failed', error: 'Invalid API key. Please run /login.' }); await wait(2); desk.patchRun(app.chat, { host: undefined }); await wait(40); };
     const works = async () => { await wait(5); store.event(app.chat, 'agent-text', { text: 'Back on it.' }, true); await wait(5); };
     await stop(); assert.equal(openEvents(store, manager.id).length, 1, 'one stop, one event'); assert.equal(calls(), 0, 'the manager gets it first');
     late(); late(); assert.equal(left(), 1); assert.equal(calls(), 1);
