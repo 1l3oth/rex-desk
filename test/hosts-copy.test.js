@@ -1,0 +1,120 @@
+// A missing or damaged private copy: no crash, the message is answered once from the installed files, and the copy is mended. Made-up agents only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Store } from '../src/store.js';
+import { Desk } from '../src/coordinator.js';
+import { HostRunner, prepareRuntime } from '../src/hosts.js';
+import { temporary } from './helpers.js';
+
+const root = fileURLToPath(new URL('..', import.meta.url)), sdkModule = fileURLToPath(new URL('./fixtures/fake-sdk.mjs', import.meta.url));
+const until = async (check, what, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { const value = check(); if (value) return value; await new Promise(done => setTimeout(done, 30)); } throw new Error(`Timed out waiting for ${what}`); };
+const put = (file, text = 'x') => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); };
+// Tests may run while others use a lot of the drive: a hard link is the same program without its 80 MB.
+const program = file => { mkdirSync(path.dirname(file), { recursive: true }); try { linkSync(process.execPath, file); } catch { copyFileSync(process.execPath, file); } };
+const NODE = path.basename(process.execPath);
+
+// A copy whose agent program is the real one, reached through one line.
+function copyOf(directory, { host = `await import(${JSON.stringify(new URL('../src/agent-host.js', import.meta.url).href)});` } = {}) {
+  const copy = { node: path.join(directory, 'node', NODE), script: path.join(directory, 'app', 'src', 'agent-host.js'), cwd: path.join(directory, 'app') };
+  program(copy.node); put(path.join(copy.cwd, 'package.json'), '{"type":"module"}'); put(copy.script, host); return copy;
+}
+function open(t, copy) {
+  const directory = path.join(temporary('copy-desk'), 'data'), store = new Store(directory), desk = new Desk(store, { root, memoryDirectory: temporary('copy-memory') }), mended = [], notices = [];
+  desk.hostOptions = { sdkModule, pollMs: 50 }; desk.agents.ensureSignedIn = async () => {}; desk.mcpUrl = 'http://127.0.0.1:9/mcp';
+  desk.runtime = copy; desk.prepareCopy = async more => { mended.push(more); }; desk.notifier.notify = note => { notices.push(note); };
+  t.after(async () => { await desk.shutdown(); store.close(); });
+  const release = path.join(path.dirname(directory), 'release'); writeFileSync(release, 'go');
+  const said = id => store.events(id, { visible: true }).filter(event => event.kind === 'agent-text').map(event => event.text);
+  return { store, desk, mended, notices, said, ask: async () => { const run = await desk.startMain({ prompt: `compare prices release=${release}` }); await until(() => ['finished', 'failed'].includes(store.get('run', run.id).state), 'the turn to end'); return store.get('run', run.id); } };
+}
+
+for (const [what, damage] of [
+  ['the program is gone', copy => rmSync(copy.node)],
+  ['the agent file is gone', copy => rmSync(copy.script)],
+  ['a part of the agent is gone', copy => writeFileSync(copy.script, readFileSync(new URL('../src/agent-host.js', import.meta.url)))],
+]) test(`${what} in the private copy: the message is answered once from the installed files, and the copy is mended`, { timeout: 60000 }, async t => {
+  const copy = copyOf(temporary('copy')); damage(copy);
+  const app = open(t, copy), run = await app.ask();
+  assert.equal(run.state, 'finished', run.error); assert.deepEqual(app.said(run.id).filter(text => text.startsWith('step')), ['step one', 'step two']);
+  assert.equal(app.store.events(run.id, { visible: true }).filter(event => event.kind === 'error').length, 0);
+  assert.equal(app.desk.runtime, null); assert.deepEqual(app.mended, [{ check: true }]);
+  assert.deepEqual(readdirSync(app.desk.workFolderOf('') + '/runs'), [], 'nothing of the first try is left, its message neither');
+});
+
+test('a whole copy is used, and nothing is mended', { timeout: 60000 }, async t => {
+  const app = open(t, copyOf(temporary('copy'))), run = await app.ask();
+  assert.equal(run.state, 'finished', run.error); assert.ok(app.desk.runtime); assert.deepEqual([app.mended, app.notices], [[], []]);
+});
+
+const runner = (place, more = {}) => new HostRunner({ run: { id: 'r' }, event() {}, requeue() {} }, { directory: temporary('copy-runs'), pollMs: 20, ...place, ...more });
+test('a program that vanishes at the start is no crash: once more from the installed files, then a plain error', { timeout: 30000 }, async () => {
+  const none = path.join(temporary('none'), NODE), starts = [], damaged = [], script = path.join(root, 'src', 'agent-host.js');
+  // Whole when looked at, gone when started.
+  const copy = copyOf(temporary('copy')), start = (node, args, options) => { starts.push(node); return spawn(none, args, options); };
+  await assert.rejects(runner({ runtime: copy, onDamaged: files => damaged.push(files), spawner: start, script }).start('Go'), /could not start the agent \(ENOENT\)\. A protection program/);
+  assert.deepEqual(starts, [copy.node, process.execPath]); assert.deepEqual(damaged, [[]]);
+  const refused = () => { throw Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN' }); };
+  await assert.rejects(runner({ spawner: refused }).start('Go'), /could not start the agent \(UNKNOWN\)/);
+});
+
+test('without a copy the missing file is named, and what may have removed it', async () => {
+  const folder = temporary('payload'), script = path.join(folder, 'agent-host.js');
+  await assert.rejects(runner({ script }).start('Go'), error => error.message.includes(`${script} is missing`) && /protection program \(antivirus\).*install Rex Desk again/.test(error.message));
+  const node = path.join(folder, NODE); await assert.rejects(runner({ node }).start('Go'), error => error.message.includes(`${node} is missing`));
+});
+
+test('a program that had begun is never started again', { timeout: 30000 }, async () => {
+  const copy = copyOf(temporary('copy'), { host: "import { readFileSync, writeFileSync } from 'node:fs'; const spec = JSON.parse(readFileSync(process.argv[2], 'utf8')); writeFileSync(spec.stateFile, '{}');" }), starts = [];
+  await assert.rejects(runner({ runtime: copy, onDamaged() {}, spawner: (node, ...rest) => { starts.push(node); return spawn(node, ...rest); } }).start('Go'), /ended without finishing/);
+  assert.deepEqual(starts, [copy.node]);
+});
+
+function installed() {
+  const folder = temporary('copy-install'), app = path.join(folder, 'app'), runtime = path.join(temporary('copy-data'), 'runtime');
+  put(path.join(folder, 'node', 'node.exe'), 'node'); put(path.join(app, 'src', 'agent-host.js'), 'host'); put(path.join(app, 'src', 'runners.js'), 'runners'); put(path.join(app, 'package.json'), '{}');
+  const mark = path.join(folder, '.rex-desk-complete'); put(mark, 'complete');
+  const told = [], make = (more = {}) => prepareRuntime(runtime, { execPath: path.join(folder, 'node', 'node.exe'), appRoot: app, platform: 'win32', version: '1.0.0', free: () => Infinity, onMissing: files => told.push(...files), ...more });
+  return { folder, app, runtime, mark, told, make, reinstall: () => { const at = new Date(Date.now() + 60000); utimesSync(mark, at, at); } };
+}
+
+for (const name of ['node/node.exe', 'app/src/agent-host.js']) test(`a copy that says "ready" but lacks ${name} is mended at the next start`, async () => {
+  const place = installed(), copy = await place.make(), file = path.join(place.runtime, '1.0.0', name); assert.ok(copy); rmSync(file);
+  assert.deepEqual(await place.make(), copy); assert.ok(existsSync(file)); assert.deepEqual(place.told, [file.split('/').join(path.sep)]);
+});
+
+test('a new install of the same version checks the whole copy; so does a start that failed', async () => {
+  const place = installed(), copy = await place.make(), part = path.join(copy.cwd, 'src', 'runners.js');
+  rmSync(part); assert.ok(await place.make()); assert.ok(!existsSync(part), 'an ordinary start looks at two files only');
+  place.reinstall(); assert.ok(await place.make()); assert.equal(readFileSync(part, 'utf8'), 'runners');
+  writeFileSync(part, 'cut'); assert.ok(await place.make({ check: true })); assert.equal(readFileSync(part, 'utf8'), 'runners');
+  put(path.join(place.app, 'src', 'runners.js'), 'RUNNERS'); const later = new Date(Date.now() + 90000); utimesSync(path.join(place.app, 'src', 'runners.js'), later, later);
+  place.reinstall(); assert.ok(await place.make({ check: true })); assert.equal(readFileSync(part, 'utf8'), 'RUNNERS', 'also a changed file of the same size');
+  assert.deepEqual(readdirSync(path.join(copy.cwd, 'src')).sort(), ['agent-host.js', 'runners.js']);
+});
+
+test('installed files that are damaged make no copy, and a whole copy stays in use', async () => {
+  const place = installed(), file = path.join(place.app, 'src', 'agent-host.js'); rmSync(file);
+  assert.equal(await place.make(), null); assert.deepEqual(place.told, [file]); assert.ok(!existsSync(path.join(place.runtime, '1.0.0')));
+  put(file, 'host'); const copy = await place.make(); rmSync(file); place.reinstall(); assert.deepEqual(await place.make(), copy);
+});
+
+test('after an update an older copy stays whole while an agent works in it, and goes when it has ended', { skip: process.platform !== 'win32', timeout: 60000 }, async t => {
+  const place = installed(), old = copyOf(path.join(place.runtime, '0.9.0'), { host: 'setInterval(() => {}, 1000);' }); put(path.join(place.runtime, '0.9.0', 'ready'), 'x'); put(path.join(old.cwd, 'node_modules', 'later.js'));
+  const agent = spawn(old.node, [old.script], { cwd: old.cwd, stdio: 'ignore', windowsHide: true }); t.after(() => agent.kill()); await new Promise(done => agent.once('spawn', done)); await new Promise(done => setTimeout(done, 500));
+  assert.ok(await place.make()); for (const file of [old.node, old.script, path.join(old.cwd, 'node_modules', 'later.js'), path.join(place.runtime, '0.9.0', 'ready')]) assert.ok(existsSync(file), `${file} is still there`);
+  const ended = new Promise(done => agent.once('exit', done)); agent.kill(); await ended; await new Promise(done => setTimeout(done, 300));
+  assert.ok(await place.make()); assert.deepEqual(readdirSync(place.runtime), ['1.0.0']);
+});
+
+test('the copy left in the data folder stays whole while anybody works in it, also somebody this Rex Desk does not know', { skip: process.platform !== 'win32', timeout: 60000 }, async t => {
+  const app = open(t, null), folder = path.join(app.store.directory, 'runtime'), old = copyOf(path.join(folder, '0.9.0'), { host: 'setInterval(() => {}, 1000);' }); put(path.join(folder, '0.9.0', 'ready'));
+  app.desk.runtimeAt = path.join(temporary('copy-elsewhere'), 'runtime'); app.desk.runtime = copyOf(path.join(app.desk.runtimeAt, '1.0.0'));
+  const agent = spawn(old.node, [old.script], { cwd: old.cwd, stdio: 'ignore', windowsHide: true }); t.after(() => agent.kill()); await new Promise(done => agent.once('spawn', done)); await new Promise(done => setTimeout(done, 500));
+  assert.equal(app.desk.dropOldRuntime(), false); assert.ok(existsSync(old.script)); assert.ok(existsSync(path.join(old.cwd, 'package.json')));
+  const ended = new Promise(done => agent.once('exit', done)); agent.kill(); await ended; await new Promise(done => setTimeout(done, 300));
+  assert.equal(app.desk.dropOldRuntime(), true); assert.deepEqual(readdirSync(app.store.directory).filter(name => name.startsWith('runtime')), []);
+});

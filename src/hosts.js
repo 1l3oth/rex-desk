@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
-import { rm } from 'node:fs/promises';
+import { copyFile, rename, rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -23,33 +23,46 @@ export function runtimeSkip(appRoot) {
   };
 }
 const nodeSkip = from => source => path.dirname(source) !== from || statSync(source).isDirectory();
-const sizeOf = (folder, skip) => {
-  let bytes = 0;
+// The files of folder that the copy in target lacks, or has in another size or from an older install.
+const lacking = (folder, target, skip, found = []) => {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
-    const source = path.join(folder, entry.name);
-    if (skip(source)) continue;
-    if (entry.isDirectory()) bytes += sizeOf(source, skip); else if (entry.isFile()) bytes += statSync(source).size;
+    const from = path.join(folder, entry.name), to = path.join(target, entry.name);
+    if (skip(from)) continue;
+    if (entry.isDirectory()) lacking(from, to, skip, found);
+    else if (entry.isFile()) { const { size, mtimeMs } = statSync(from), now = statSync(to, { throwIfNoEntry: false }); if (!now || now.size !== size || now.mtimeMs + 2000 < mtimeMs) found.push({ from, to, size }); }
   }
-  return bytes;
+  return found;
 };
+// Written by the installer when it has finished, so it is another one after every install, also of the same version.
+const installOf = appRoot => { try { return String(Math.round(statSync(path.join(appRoot, '..', '.rex-desk-complete')).mtimeMs)); } catch { return ''; } };
+const readyOf = file => { try { return readFileSync(file, 'utf8').split(' '); } catch { return null; } };
+// The two files no agent starts without. A file that only cannot be read right now is not missing.
+export const missingOf = place => [place.node, place.script].filter(file => { try { const info = statSync(file); return !info.isFile() || !info.size; } catch (error) { return ['ENOENT', 'ENOTDIR'].includes(error.code); } });
+export const missingText = file => `Rex Desk cannot start the agent: the file ${file} is missing. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.`;
+const startText = (error, file) => `Rex Desk could not start the agent (${error.code || error.message}). A protection program (antivirus) may be holding back ${file}. Allow Rex Desk in that program, then send your message again.`;
 export const RUNTIME_RESERVE = 5 * 2 ** 30;
 const COPIER = fileURLToPath(new URL('./runtime-copy.js', import.meta.url));
 
+// Only what is missing or changed is copied, so a damaged copy is mended while agents still work from it.
 // Runs in its own process (src/runtime-copy.js): ~140 MB of walks, copies and checks on a slow disk froze the server for minutes after each update.
 export async function makeRuntime({ directory, version, execPath, appRoot, left, reserve }) {
-  const { copyAll } = await import('./folders.js');
   const { driveName } = await import('./disk.js');
-  const target = path.join(directory, version), nodeFrom = path.dirname(execPath), appSkip = runtimeSkip(appRoot), onlyNode = nodeSkip(nodeFrom);
-  rmSync(target, { recursive: true, force: true });
+  const target = path.join(directory, version), nodeFrom = path.dirname(execPath), ready = path.join(target, 'ready');
+  const missing = missingOf({ node: execPath, script: path.join(appRoot, 'src', 'agent-host.js') }); if (missing.length) return { missing };
   mkdirSync(directory, { recursive: true });
-  const size = sizeOf(nodeFrom, onlyNode) + sizeOf(appRoot, appSkip);
-  if (left - size < reserve) {
+  const install = installOf(appRoot), files = [...lacking(nodeFrom, path.join(target, 'node'), nodeSkip(nodeFrom)), ...lacking(appRoot, path.join(target, 'app'), runtimeSkip(appRoot))], size = files.reduce((sum, file) => sum + file.size, 0);
+  if (files.length && left - size < reserve) {
     const gb = bytes => (Math.max(0, bytes) / 2 ** 30).toFixed(1);
     return { low: `${driveName(directory)} has only ${gb(left)} GB free, so Rex Desk did not make its private copy for agents (${gb(size)} GB); it keeps at least ${gb(reserve)} GB free. Agents still work, but an update will stop them while it installs. Free some space or move Rex Desk's files to another drive in Settings, Folders.` };
   }
-  await copyAll(nodeFrom, path.join(target, 'node'), onlyNode);
-  await copyAll(appRoot, path.join(target, 'app'), appSkip);
-  writeFileSync(path.join(target, 'ready'), `${new Date().toISOString()} ${process.pid}`);
+  if (files.length) rmSync(ready, { force: true });
+  for (const folder of new Set(files.map(file => path.dirname(file.to)))) mkdirSync(folder, { recursive: true });
+  for (const { from, to, size: whole } of files) {
+    const part = `${to}.new-${process.pid}`;
+    try { await copyFile(from, part); if (statSync(part).size !== whole) throw new Error(`${to} was not copied whole.`); await rename(part, to); } catch (error) { rmSync(part, { force: true }); throw error; }
+  }
+  mkdirSync(target, { recursive: true });
+  writeFileSync(ready, `${new Date().toISOString()} ${process.pid} ${install}`.trimEnd());
   return { ok: true };
 }
 
@@ -64,18 +77,29 @@ function copyInChild(job) {
   });
 }
 
+// Windows renames a folder only when nobody works in it, whichever Rex Desk started them. Deleting straight away took the files from under a working agent.
+export async function dropCopy(folder) {
+  const name = path.basename(folder), aside = name.startsWith('gone-') ? folder : path.join(path.dirname(folder), `gone-${Date.now()}-${name}`);
+  try { if (aside !== folder) renameSync(folder, aside); } catch { return false; }
+  await rm(aside, { recursive: true, force: true }).catch(() => {}); return true;
+}
+
 // Windows cannot replace a running program, so agents run from a private copy of this version; skipped under 5 GB free.
-export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {} } = {}) {
+// check: look at every file again, also when the copy says it is ready.
+export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {}, onMissing = () => {}, check = false } = {}) {
   if (!version || platform !== 'win32' || !/^[\w.-]+$/.test(version)) return null;
   const { freeBytes } = await import('./disk.js');
   const target = path.join(directory, version), ready = path.join(target, 'ready');
   const paths = { node: path.join(target, 'node', path.basename(execPath)), script: path.join(target, 'app', 'src', 'agent-host.js'), cwd: path.join(target, 'app') };
-  if (!existsSync(ready)) {
+  const whole = () => existsSync(ready) && !missingOf(paths).length, known = readyOf(ready), gone = known ? missingOf(paths) : [];
+  if (gone.length) onMissing(gone);
+  if (check || !known || gone.length || (known[2] || '') !== installOf(appRoot)) {
     const left = (free || freeBytes)(directory), result = await copyInChild({ directory, version, execPath, appRoot, left: Number.isFinite(left) ? left : Number.MAX_SAFE_INTEGER, reserve });
     if (result.low) { onLowSpace(result.low); return null; }
-    if (!result.ok || !existsSync(ready)) return null;
+    if (result.missing) onMissing(result.missing);
+    if (!whole()) return null;
   }
-  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) await rm(path.join(directory, name), { recursive: true }).catch(() => {});
+  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) await dropCopy(path.join(directory, name));
   return paths;
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
@@ -86,8 +110,8 @@ export const forgetUntaken = state => gone(state?.message);
 const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway', 'mcpOff', 'teamHooks'];
 
 export class HostRunner {
-  constructor(options, { directory, onState, spawner = spawn, node = process.execPath, pollMs = 250, sdkModule = '', runtime = null }) {
-    Object.assign(this, { options, directory, onState, spawner, node: runtime?.node || node, script: runtime?.script || HOST_SCRIPT, cwd: runtime?.cwd || path.dirname(HOST_SCRIPT), outside: Boolean(runtime), pollMs, sdkModule, state: null, stopped: false, detached: false });
+  constructor(options, { directory, onState, spawner = spawn, node = process.execPath, pollMs = 250, sdkModule = '', runtime = null, script = HOST_SCRIPT, onDamaged = null }) {
+    Object.assign(this, { options, directory, onState, spawner, own: { node, script, cwd: path.dirname(script) }, copy: runtime, onDamaged, pollMs, sdkModule, state: null, stopped: false, detached: false });
   }
   save(patch) { this.state = { ...this.state, ...patch }; this.onState?.(this.state); }
   async start(prompt) {
@@ -119,7 +143,20 @@ export class HostRunner {
     return false;
   }
   plain() { return Object.fromEntries(PLAIN.filter(name => this.options[name] !== undefined).map(name => [name, this.options[name]])); }
+  // Where the agent starts from: the private copy while it is whole, else the installed files.
+  place() {
+    if (this.copy) { const gone = missingOf(this.copy); if (!gone.length) return this.copy; this.leaveCopy(gone); }
+    const [gone] = missingOf(this.own); if (gone) throw new Error(missingText(gone));
+    return this.own;
+  }
+  leaveCopy(gone = missingOf(this.copy)) { this.copy = null; this.onDamaged?.(gone); }
+  // Once more from the installed files, only while it is certain that no program began with the message.
+  again() {
+    if (!this.copy || !this.what || this.what.ready || this.stopped || this.detached) return false;
+    this.cleanup(); this.leaveCopy(); this.launch(this.what); return true;
+  }
   launch(what) {
+    const at = this.place();
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     const runId = this.options.run.id, stamp = Date.now(), base = path.join(this.directory, `${runId}-${stamp}`);
     const key = randomBytes(24).toString('base64url'), journal = `${base}.jsonl`, stateFile = `${base}.state.json`, specFile = `${base}.spec.json`;
@@ -127,9 +164,13 @@ export class HostRunner {
     writeFileSync(journal, '', { mode: 0o600 });
     const options = this.plain();
     writeFileSync(specFile, JSON.stringify({ key, journal, stateFile, message, ...what, options, ...(this.sdkModule ? { sdkModule: this.sdkModule } : {}) }), { mode: 0o600 });
-    const child = this.spawner(this.node, [this.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: this.cwd });
-    child.unref?.();
-    this.save({ pid: child.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], ...(message ? { message } : {}), ...(this.outside ? { outside: true } : {}) });
+    Object.assign(this, { what, specFile, startError: null, heard: false });
+    const failed = error => { if (this.specFile !== specFile) return; gone(specFile); this.startError = error; if (what.ready && this.copy) this.leaveCopy(); };
+    let child = null;
+    // Without a listener a program that is not there ends all of Rex Desk.
+    try { child = this.spawner(at.node, [at.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: at.cwd }); child.on?.('error', error => { if (!child.pid) failed(error); }); } catch (error) { failed(error); }
+    child?.unref?.();
+    this.save({ pid: child?.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], ...(message ? { message } : {}), outside: at === this.own ? undefined : true });
   }
   attach(state) {
     this.state = { asks: [], ...state };
@@ -169,7 +210,9 @@ export class HostRunner {
       };
       const read = () => {
         if (this.detached) { clearInterval(this.timer); return; }
+        const anew = () => { if (!this.again()) return false; quiet = 0; seen = 0; return true; };
         try {
+          if (this.startError) { const error = this.startError; this.startError = null; if (anew()) return; return finish(reject, new Error(startText(error, this.own.node))); }
           if (Date.now() - inboxAt > 1000) { inboxAt = Date.now(); const got = this.options.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null; if (news) handOver(news, handover); }
           const size = existsSync(this.state.journal) ? statSync(this.state.journal).size : 0;
           // Only new bytes are news: a half written line stays behind the offset, also when nobody is left to end it.
@@ -181,14 +224,18 @@ export class HostRunner {
             for (const line of chunk.toString('utf8', 0, end).split('\n')) {
               if (!line.trim()) continue;
               const entry = JSON.parse(line);
+              if (entry.type === 'error' && entry.missing && !this.heard && anew()) return;
+              if (entry.type !== 'unread') this.heard = true;
               if (entry.type === 'event') this.options.event(entry.kind, entry.data);
               else if (entry.type === 'unread') { if (Array.isArray(entry.items)) for (const item of entry.items) this.options.requeue?.(item.text, item.handover ?? null); else this.options.requeue?.(entry.text); }
               else if (entry.type === 'ask' && !(this.state.asks || []).some(item => item.id === entry.id)) { this.save({ asks: [...(this.state.asks || []), { id: entry.id, request: entry.request }] }); this.answer(entry.id, entry.request); }
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
-              else if (entry.type === 'error') { this.save({ offset }); return finish(reject, new Error(entry.message)); }
+              else if (entry.type === 'error') { this.save({ offset }); return finish(reject, new Error((entry.missing && missingText(/'([^']+)'/.exec(entry.message)?.[1] || 'of Rex Desk')) || entry.message)); }
             }
             this.save({ offset });
           } else if (++quiet * this.pollMs > 3000 && this.state.pid && !alive(this.state.pid)) {
+            // It writes its state file before anything else, so without one the message was never begun.
+            if (!size && !this.state.offset && !this.state.port && !existsSync(this.state.stateFile) && anew()) return;
             return finish(reject, new Error('The agent process ended without finishing its reply.'));
           }
         } catch (error) { finish(reject, error); }
@@ -196,7 +243,7 @@ export class HostRunner {
       this.timer = setInterval(read, this.pollMs); read();
     });
   }
-  cleanup() { for (const file of [this.state?.journal, this.state?.stateFile, this.state?.message]) gone(file); }
+  cleanup() { for (const file of [this.specFile, this.state?.journal, this.state?.stateFile, this.state?.message]) gone(file); }
   async interrupt() {
     this.stopped = true; forgetUntaken(this.state);
     const asked = await this.post('/stop').then(() => true, () => false), pid = Number(this.state?.pid);

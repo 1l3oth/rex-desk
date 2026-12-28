@@ -1218,7 +1218,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const status = folderStatus({ dataRoot, store, memory: memoryFolder() }), folder = { data: status.data, memory: status.memory, files: status.files }[(await body(request)).kind];
         if (!folder) throw new Error('Unknown folder.');
         mkdirSync(folder, { recursive: true });
-        spawn(process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open', [folder], { detached: true, stdio: 'ignore' }).unref();
+        spawn(process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open', [folder], { detached: true, stdio: 'ignore' }).on('error', error => console.error('open folder:', error.message)).unref();
         return json(response, 200, { opened: folder });
       }
       if (url.pathname === '/api/schedule/run' && request.method === 'POST') return json(response, 200, await desk.runSchedule());
@@ -2088,7 +2088,7 @@ async function startReplacement(port) {
     return;
   }
   let out = 'ignore'; try { out = openSync(log, 'a'); } catch {}
-  spawn(process.execPath, ['src/server.js'], { cwd: root, detached: true, stdio: ['ignore', out, out], env: { ...process.env, REX_RESTART_AFTER: String(process.pid), PORT: String(port) } }).unref();
+  spawn(process.execPath, ['src/server.js'], { cwd: root, detached: true, stdio: ['ignore', out, out], env: { ...process.env, REX_RESTART_AFTER: String(process.pid), PORT: String(port) } }).on('error', error => console.error('restart:', error.message)).unref();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

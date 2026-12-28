@@ -94,11 +94,13 @@ export class Voice {
       const child = entry.child = spawn(executable, ['-m', path.join(this.modelDirectory, files.model), '--mmproj', path.join(this.modelDirectory, files.mmproj),
         '--host', '127.0.0.1', '--port', String(port), '-c', '4096', '--threads', threads, '--threads-batch', threads, '--load-mode', 'none', '--no-webui'], { cwd: path.dirname(executable), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       child.stderr.on('data', chunk => { entry.log = (entry.log + chunk).slice(-3000); });
+      let refused = ''; child.on('error', error => { refused = error.message; });
       child.on('exit', () => { if (this.servers.get(key) === entry) this.servers.delete(key); });
       if (entry.stopped) child.kill();
       const deadline = Date.now() + 240000;
       while (Date.now() < deadline) {
         if (entry.stopped) throw new Error('The voice engine was stopped.');
+        if (refused) throw new Error(`The voice engine on this computer could not start: ${refused}`);
         if (child.exitCode !== null) { tail(4); throw new Error('The voice engine on this computer stopped while starting.'); }
         try { if ((await this.fetcher(`${entry.url}/health`, { signal: AbortSignal.timeout(1000) })).ok) { entry.up = true; return entry; } } catch {}
         await new Promise(resolve => setTimeout(resolve, 300));

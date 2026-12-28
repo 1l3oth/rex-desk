@@ -41,6 +41,7 @@ test('after an update the copy for agents is made by a separate process, so the 
     mkdirSync(path.join(install, 'app', 'src', `part${folder}`), { recursive: true });
     for (let file = 0; file < 50; file++) writeFileSync(path.join(install, 'app', 'src', `part${folder}`, `f${file}.js`), 'x'.repeat(2000));
   }
+  writeFileSync(path.join(install, 'app', 'src', 'agent-host.js'), 'host');
   let ticks = 0, longest = 0, last = performance.now();
   const ticker = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; ticks++; }, 5);
   const copy = await prepareRuntime(runtime, { execPath: path.join(install, 'node', 'node.exe'), appRoot: path.join(install, 'app'), platform: 'win32', version: '4.0.0', free: () => Infinity });

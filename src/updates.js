@@ -192,14 +192,14 @@ export class Updates {
       this.remember(version, app);
       const helper = path.join(this.directory, 'install-update.sh');
       writeFileSync(helper, macInstallScript({ serverPid: process.pid, archive: this.file, app, log: path.join(this.directory, 'install-update.log') }));
-      (this.spawner || spawn)('/bin/sh', [helper], { detached: true, stdio: 'ignore' }).unref();
+      const child = (this.spawner || spawn)('/bin/sh', [helper], { detached: true, stdio: 'ignore' }); child.on?.('error', error => this.note(`the installer did not start: ${error.message}`)); child.unref();
       return 'helper';
     }
     if (this.platform.startsWith('linux')) {
       this.remember(version, this.executable);
       const helper = path.join(this.directory, 'install-update.sh');
       writeFileSync(helper, appImageInstallScript({ serverPid: process.pid, update: this.file, appImage: this.executable, log: path.join(this.directory, 'install-update.log') }));
-      (this.spawner || spawn)('/bin/sh', [helper], { detached: true, stdio: 'ignore' }).unref();
+      const child = (this.spawner || spawn)('/bin/sh', [helper], { detached: true, stdio: 'ignore' }); child.on?.('error', error => this.note(`the installer did not start: ${error.message}`)); child.unref();
       return 'helper';
     }
     const folder = path.dirname(this.executable);

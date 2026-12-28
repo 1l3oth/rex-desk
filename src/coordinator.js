@@ -53,7 +53,7 @@ import { fetchModels, newestFirst } from './models.js';
 import { CliUpdates } from './cli-updates.js';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, renameSync, rmSync, realpathSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -274,7 +274,7 @@ export class Desk {
       this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) this.dropOldRuntime(); }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.tidyWhenQuiet().catch(() => {}), 10 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
     }
     // Until the copy is ready agents run from the app folder; it waits so the window opens on a quiet disk.
-    if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void prepareRuntime(this.runtimeDirectory(), { onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).then(runtime => { if (this.closed) return; this.runtime = runtime; this.dropOldRuntime(); }, () => {}); }, RUNTIME_DELAY_MS).unref();
+    if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void this.prepareCopy(); }, RUNTIME_DELAY_MS).unref();
     this.typesafeFetcher = (...ask) => noted(typesafeFetcher || fetch, this.usage.notes)(...ask);
     this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [], onStep: task => this.followTracker(task) });
     this.idleCheck = new IdleCheck(this);
@@ -1164,7 +1164,7 @@ export class Desk {
       }
       const hosted = !light && (attach || (!this.runnerFactory && this.store.config().agentHost !== false));
       const runner = light ? new LocalRunner({ ...options, ...this.lightTurn(run, localModel) })
-        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed || !runner.detached) this.patchRun(runId, { host: state }); written(); }, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) })
+        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed || !runner.detached) this.patchRun(runId, { host: state }); written(); }, ...this.copyPlace(), ...(this.hostOptions || {}) })
         : this.runnerFactory ? this.runnerFactory(options)
         : new (run.provider === 'codex' ? CodexRunner : run.provider === 'gemini' ? AntigravityRunner : ClaudeRunner)({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) });
       const entry = this.live.get(runId);
@@ -1180,7 +1180,7 @@ export class Desk {
         if (controller.signal.aborted) { ready?.failed(); throw new Error('Run stopped.'); }
         if (ready) runner.ready = { ...ready, used: () => { this.forgetToken(token); token = ready.token; ready.used(); } };
         const { run: started, ...rest } = runner.options, { ask, inbox, requeue, event, controller: ending, signal, ...kept } = rest;
-        this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) } : null);
+        this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...this.copyPlace(), ...(this.hostOptions || {}) } : null);
       } else this.readyPrograms.drop(runId, 'this turn is of another kind');
       if (attach) {
         this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
@@ -1508,9 +1508,11 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const { command, cwd } = item.request;
     // The person's own terminal: no AI-agent or build-server markers, which make tools like the Supabase CLI refuse to prompt.
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_AGENT.*|CLAUDE_CONFIG_DIR|ANTHROPIC_.*|REX_.*|AI_AGENT|AGENT|CURSOR_.*|CODEX_.*|CI|CONTINUOUS_INTEGRATION|BUILD_NUMBER|GITHUB_ACTIONS|NODE_TEST_CONTEXT)$/i.test(key)));
-    if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', item.request.purpose === 'run' ? 'Rex Desk' : 'Rex Desk sign-in', 'cmd.exe', '/k', item.request.purpose === 'run' ? `echo Rex Desk is running this for your agent. When it is finished, go back to Rex Desk and press Done. && echo. && ${command}` : `echo Rex Desk: sign in below, then go back to Rex Desk and press I'm signed in. && echo. && ${command}`], { cwd, env, detached: true, stdio: 'ignore', windowsHide: false }).unref();
-    else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell application "Terminal" to do script "cd ${JSON.stringify(cwd).slice(1, -1)} && ${command.replace(/"/g, '\\"')}"`, '-e', 'tell application "Terminal" to activate'], { env, detached: true, stdio: 'ignore' }).unref();
-    else spawn('x-terminal-emulator', ['-e', `bash -lc "${command}; exec bash"`], { cwd, env, detached: true, stdio: 'ignore' }).unref();
+    let child;
+    if (process.platform === 'win32') child = spawn('cmd.exe', ['/c', 'start', item.request.purpose === 'run' ? 'Rex Desk' : 'Rex Desk sign-in', 'cmd.exe', '/k', item.request.purpose === 'run' ? `echo Rex Desk is running this for your agent. When it is finished, go back to Rex Desk and press Done. && echo. && ${command}` : `echo Rex Desk: sign in below, then go back to Rex Desk and press I'm signed in. && echo. && ${command}`], { cwd, env, detached: true, stdio: 'ignore', windowsHide: false });
+    else if (process.platform === 'darwin') child = spawn('osascript', ['-e', `tell application "Terminal" to do script "cd ${JSON.stringify(cwd).slice(1, -1)} && ${command.replace(/"/g, '\\"')}"`, '-e', 'tell application "Terminal" to activate'], { env, detached: true, stdio: 'ignore' });
+    else child = spawn('x-terminal-emulator', ['-e', `bash -lc "${command}; exec bash"`], { cwd, env, detached: true, stdio: 'ignore' });
+    child.on('error', error => this.store.event(item.runId, 'error', { message: `Rex Desk could not open the terminal window: ${error.message}` }, true)); child.unref();
     this.store.event(item.runId, 'sign-in-terminal', { command });
     return { opened: true };
   }
@@ -3063,11 +3065,29 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (results.some(result => result.removed.length)) void this.worktrees.scan({ force: true }).catch(() => {});
     return results;
   }
+  copyPlace() { return this.runtime ? { runtime: this.runtime, onDamaged: files => this.copyDamaged(files) } : {}; }
+  async prepareCopy(more = {}) {
+    const runtime = await prepareRuntime(this.runtimeDirectory(), { ...more, onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);
+    if (this.closed) return; this.runtime = runtime; this.dropOldRuntime();
+  }
+  // Agents start from the installed files until the copy is whole again. A copy damaged once more after that is left alone until the next start.
+  copyDamaged(files = []) {
+    this.runtime = null; if (this.closed) return;
+    this.tellMissing(files);
+    if (this.copyMended) return; this.copyMended = true;
+    void this.prepareCopy({ check: true });
+  }
+  tellMissing([file] = []) {
+    if (!file || this.missingTold) return; this.missingTold = true; console.error(`${now()} A file of Rex Desk is missing: ${file}`);
+    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk is missing', body: `${file} is gone. A protection program (antivirus) may have removed it. Rex Desk puts its own copy back by itself. If this comes again, allow Rex Desk in that program.`, target: { type: 'notices', id: '' } });
+  }
   dropOldRuntime() {
-    const old = path.join(this.store.directory, 'runtime');
+    const old = path.join(this.store.directory, 'runtime'), aside = `${old}.gone`;
+    if (this.runtime && existsSync(aside)) { try { rmSync(aside, { recursive: true, force: true }); } catch { return false; } }
     if (!this.runtime || !existsSync(old) || path.resolve(this.runtimeDirectory()) === path.resolve(old)) return false;
     if (this.store.list('run').some(run => run.host?.outside && run.host.pid && hostAlive(run.host.pid))) return false;
-    try { rmSync(old, { recursive: true, force: true }); return true; } catch { return false; }
+    // Moved first: Windows refuses that while anybody still works in it.
+    try { renameSync(old, aside); rmSync(aside, { recursive: true, force: true }); return true; } catch { return false; }
   }
   workTemp(project) {
     const folder = path.join(this.workFolderOf(project), 'tmp');

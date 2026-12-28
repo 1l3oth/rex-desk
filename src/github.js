@@ -41,7 +41,7 @@ export function startGithubLogin() {
       const code = current.output.match(/one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})/), url = current.output.match(/https:\/\/github\.com\/login\/device\S*/);
       if (code && current.state === 'starting') {
         Object.assign(current, { state: 'waiting', code: code[1], url: url?.[0] || 'https://github.com/login/device' });
-        spawn('cmd.exe', ['/c', 'start', '', current.url], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+        spawn('cmd.exe', ['/c', 'start', '', current.url], { windowsHide: true, detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
         resolve(loginState());
       }
     };

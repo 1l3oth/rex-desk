@@ -9,6 +9,7 @@ try { unlinkSync(specPath); } catch {}
 
 let seq = 0;
 const write = entry => appendFileSync(spec.journal, `${JSON.stringify({ seq: ++seq, at: Date.now(), ...entry })}\n`);
+const failure = error => ({ type: 'error', message: String(error?.message || error), ...(/^(ERR_)?MODULE_NOT_FOUND$/.test(error?.code) ? { missing: true } : {}) });
 const asks = new Map(), inbox = [], controller = new AbortController();
 let finished = false;
 const keyOk = value => { const a = Buffer.from(String(value || '')), b = Buffer.from(spec.key); return a.length === b.length && timingSafeEqual(a, b); };
@@ -81,7 +82,7 @@ async function main() {
     prompt = turn.prompt; runner.run = turn.options.run;
   }
   try { await runner.start(prompt); handBack(); write({ type: 'done' }); }
-  catch (error) { handBack(); write({ type: 'error', message: String(error?.message || error), aborted: controller.signal.aborted }); }
+  catch (error) { handBack(); write({ ...failure(error), aborted: controller.signal.aborted }); }
 }
-main().catch(error => { try { write({ type: 'error', message: String(error?.message || error) }); } catch {} })
+main().catch(error => { try { write(failure(error)); } catch {} })
   .finally(() => { server.close(); setTimeout(() => process.exit(0), 200).unref(); });
