@@ -34,7 +34,7 @@ const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
 const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || item || '', item?.label || '', item?.runId || '', item?.taskId || '']));
-const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024, MOVE_BYTES = 1024 * 1024, TURN_MS = 25;
+const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024, MOVE_BYTES = 1024 * 1024, TURN_MS = 25, CHAT_BIT = 5;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 // What a chat shared (names, not the files) rides with its copy, so the chat info lists on another computer show every shared
@@ -222,13 +222,21 @@ export class Peers {
     try { this.store.transaction(() => { this.store.put('meta', 'sync-damaged', { keys: [...known, key].slice(-500) }); this.store.event('', 'error', { message }); }); }
     catch (error) { if (savesLater(error) || this.stopped || this.store.closed) throw error; console.error(`${now()} ${message}`); }
   }
-  takeChat(rows) {
-    const damaged = [];
-    try {
-      const total = this.store.applyChatEvents(rows, { damaged: row => { damaged.push(row); } });
-      for (const row of damaged) this.leaveOut({ kind: 'chat', id: row.uid, v: row.v });
-      this.unsavedNotice.came(rows); return total;
-    } catch (error) { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed('chat', error, Date.now(), rows); } throw error; }
+  // A few messages at a time, so the desk answers in between: on a busy hard disk one page took 9 seconds. One packet after the other.
+  takeChat(rows, name = 'sync chat: messages') {
+    const job = (this.takingChat || Promise.resolve()).then(async () => {
+      const told = new Set(), groups = []; for (let at = 0; at < rows.length; at += CHAT_BIT) groups.push(rows.slice(at, at + CHAT_BIT));
+      try {
+        await this.inTurns(name, groups, group => {
+          const damaged = [];
+          this.store.applyChatEvents(group, { told, damaged: row => { damaged.push(row); } });
+          for (const row of damaged) this.leaveOut({ kind: 'chat', id: row.uid, v: row.v });
+        });
+        this.unsavedNotice.came(rows); return told.size;
+      } catch (error) { if (savesLater(error)) { this.unsaved = true; this.unsavedNotice.failed('chat', error, Date.now(), rows); } throw error; }
+      finally { if (!this.store.closed) for (const runId of told) this.store.emit('change', { kind: 'event', runId }); }
+    });
+    this.takingChat = job.catch(() => {}); return job;
   }
   // While saving fails, each look at the same place waits longer, up to a minute.
   saveWait(part) {
@@ -476,21 +484,28 @@ export class Peers {
     else if (since && !settled) { const time = parseInt(since.split('.')[0], 36) || 0; since = Math.max(0, time - (deep ? CHAT_DEEP_SPAN : overlap)).toString(36).padStart(9, '0'); }
     if (from && since && from <= since) since = justBelow(from);
     if (after) since = String(after);
-    let finished = false;
-    for (let page = 0; page < 40; page++) {
-      const rows = await waitStep(`sync chat: cloud page ${page + 1}`, () => this.store.cloud.pullChat(since));
-      if (!Array.isArray(rows)) return false;
+    let finished = false, failed = null, away = false, pages = 0;
+    for (; pages < 40; pages++) {
+      let rows;
+      try {
+        rows = await waitStep(`sync chat: cloud page ${pages + 1}`, () => this.store.cloud.pullChat(since));
+        if (Array.isArray(rows) && rows.length) total += await this.takeChat(rows, `sync chat: messages of page ${pages + 1}`);
+      } catch (error) { failed = error; break; }
+      if (!Array.isArray(rows)) { away = true; break; }
       const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : ''), sure = rows?.sure ?? last;
       if (!count) { finished = true; break; }
-      if (rows.length) total += step(`sync chat: applyChatEvents (${rows.length} rows, page ${page + 1})`, () => this.takeChat(rows));
       step('sync chat: mark computers heard', () => { for (const row of rows) { const [time, , ...node] = String(row.v).split('.'); if (String(row.v) <= read || Date.now() - (parseInt(time, 36) || 0) > CLOUD_MS) continue; this.hear(node.join('.')); } });
       newest = sure > newest ? sure : newest; since = last;
       if (count < 500) { finished = true; break; }
     }
+    // What was read before a page failed counts: without that, one lost answer sent the next look back to the first page.
+    if ((failed || away) && (!pages || this.stopped || this.store.closed)) { if (failed) throw failed; return false; }
     const begin = after || from, through = !deep && finished && begin && settings.chatDeepFrom && begin <= String(settings.chatDeepFrom);
     const look = deep && !finished ? { chatDeepFrom: since } : again || deep || through ? { chatDeepAt: Date.now(), chatDeepFrom: '' } : {};
     const calm = safety ? { chatSettled: newest && Date.now() >= (parseInt(newest.split('.')[0], 36) || 0) + overlap + SETTLE_MS ? newest : '' } : {};
     if (again || deep || newest !== String(settings.chatAt || '') || (safety && calm.chatSettled !== String(settings.chatSettled || ''))) step('sync chat: save read position', () => this.save({ chatAt: newest, chatNode: this.self.id, chatRead: 2, ...look, ...calm }));
+    if (failed) throw failed;
+    if (away) return false;
     if (finished) this.unsavedNotice.saved('chat', start);
     return finished ? { done: true, total } : { done: false, next: since, total };
   }
@@ -944,7 +959,7 @@ export class Peers {
       this.applyAll(body.records).then(() => { this.store.cloud?.tookIn?.(body.records.map(item => ({ kind: item.kind, id: item.id, read: item.v }))); }, () => { if (body.shared && !this.stopped) this.hint('shared', String(body.shared)); });
     }
     if (Array.isArray(body.rows) && body.rows.length) {
-      try { step('sync note: chat messages', () => this.takeChat(body.rows)); } catch { if (body.chat) this.hint('chat', String(body.chat)); }
+      this.takeChat(body.rows, 'sync note: chat messages').catch(() => { if (body.chat && !this.stopped) this.hint('chat', String(body.chat)); });
     }
     if (body.shared && (body.more || !Array.isArray(body.records))) this.hint('shared', String(body.shared));
     if (body.chat && (body.more || !Array.isArray(body.rows))) this.hint('chat', String(body.chat));
@@ -976,12 +991,14 @@ export class Peers {
       this.desk.phoneRelay?.ensure?.();
       const linked = this.linked(), safety = linked && !this.quietPeer() ? SAFETY_MS : FALLBACK_MS, due = this.due ||= {}, catchUp = this.catchUp; this.catchUp = false;
       for (const [part, pull] of [['shared', options => this.pullTurso(options)], ['chat', options => this.pullChats(options).catch(error => { this.logCause('chat', 'Reading chat messages from the cloud failed', error); throw error; })]]) {
+        // A look that takes longer than this loop waits for it goes on by itself. A second one beside it would read the same pages.
+        const looks = this.looks ||= {}; if (part === 'chat' && looks.chat) continue;
         const timer = part === 'shared' ? 'turso' : 'chat', from = due[part], more = this.more ||= {}, cursor = this.cursor ||= {}, after = cursor[part];
         const read = async options => {
           const reading = this.reading ||= {}, late = this.lateHint ||= {};
           reading[part] = true; delete late[part];
           let result;
-          try { result = await bounded(async () => { const answer = await pull(options); return answer === false ? null : answer && typeof answer === 'object' ? answer : { done: true }; }); }
+          try { result = await bounded(async () => { looks[part] = Promise.resolve(pull(options)); const answer = await looks[part].finally(() => { delete looks[part]; }); return answer === false ? null : answer && typeof answer === 'object' ? answer : { done: true }; }); }
           finally { reading[part] = false; doing(''); }
           const later = late[part], wait = this.saveWait(part); delete late[part];
           if (result?.done) { delete cursor[part]; if (due[part] === from) delete due[part]; }

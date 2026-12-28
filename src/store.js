@@ -487,15 +487,21 @@ export class Store extends EventEmitter {
     return fresh;
   }
   // damaged(row): told of each message that can never be saved, and the others still come in. Without it such a message fails them all.
-  applyChatEvents(rows, { damaged = null } = {}) {
+  // told: a set that takes the chats that changed, for a caller that says so itself at the end.
+  applyChatEvents(rows, { damaged = null, told = null } = {}) {
     for (const row of rows) this.sawStamp(row.v);
-    const touched = new Set();
+    const touched = told || new Set();
     this.transaction(() => {
       const known = this.db.prepare('SELECT 1 FROM events WHERE run_id=? AND created_at=? AND kind=? AND value=? LIMIT 1');
       const add = this.db.prepare('INSERT OR IGNORE INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)');
       const taken = this.db.prepare('SELECT run_id, created_at, kind FROM events WHERE uid=?');
-      const ownId = (runId, kind, createdAt, uid) => { const other = taken.get(uid); return other && (other.run_id !== runId || other.created_at !== createdAt || other.kind !== kind) ? `${uid}~${createHash('sha1').update(`${runId}|${createdAt}|${kind}`).digest('hex').slice(0, 10)}` : uid; };
-      const insert = { run: (runId, kind, visible, value, createdAt, uid) => known.get(runId, createdAt, kind, value) ? { changes: 0 } : add.run(runId, kind, visible, value, createdAt, ownId(runId, kind, createdAt, uid)) };
+      const ownId = (runId, kind, createdAt, uid, other) => { return other ? `${uid}~${createHash('sha1').update(`${runId}|${createdAt}|${kind}`).digest('hex').slice(0, 10)}` : uid; };
+      // Most rows of a second look are here under their own id: that is one search instead of two.
+      const insert = { run: (runId, kind, visible, value, createdAt, uid) => {
+        const other = taken.get(uid);
+        if (other && other.run_id === runId && other.created_at === createdAt && other.kind === kind) return { changes: 0 };
+        return known.get(runId, createdAt, kind, value) ? { changes: 0 } : add.run(runId, kind, visible, value, createdAt, ownId(runId, kind, createdAt, uid, other));
+      } };
       const remove = this.db.prepare('DELETE FROM events WHERE uid=?');
       for (const row of rows) {
         try {
@@ -505,7 +511,7 @@ export class Store extends EventEmitter {
         } catch (error) { if (!damaged || savesLater(error)) throw error; damaged(row); }
       }
     });
-    for (const runId of touched) this.emit('change', { kind: 'event', runId });
+    if (!told) for (const runId of touched) this.emit('change', { kind: 'event', runId });
     return touched.size;
   }
   unsentEvents(runId, limit = 2000) {

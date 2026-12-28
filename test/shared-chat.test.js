@@ -434,3 +434,49 @@ test('an agent waits for a file attached on the other computer before it starts,
   const gone = windows('F:', 'nowhere', 'uploads', '0e1d2c3b-4a59-4687-9a8b-7c6d5e4f3a21', 'gone.png');
   assert.equal(await b.desk.peers.arrivedFiles(`- ${gone}`, { wait: 60, step: 20 }), `- ${gone} (this file did not arrive from the other computer)`);
 });
+
+function longRead(count, fails) {
+  const { b } = account(), peers = b.desk.peers, start = Date.now() - 20 * 3600000, asked = [];
+  const stamp = i => `${(start + i * 1000).toString(36).padStart(9, '0')}.0000.other`;
+  const rows = Array.from({ length: count }, (_, i) => ({ uid: `u${i}`, v: stamp(i) }));
+  b.store.applyChatEvents = list => list.length;
+  b.store.cloud.pullChat = async since => { asked.push(since); if (fails(asked.length)) throw new Error('The operation was aborted due to timeout'); return rows.filter(row => row.v > since).slice(0, 500); };
+  peers.save({ chatNode: peers.self.id, chatRead: 2, chatAt: stamp(count - 1), chatDeepAt: 0, chatDeepFrom: '' });
+  return { peers, asked, stamp };
+}
+
+test('a page of the cloud that gets no answer costs only that page: the next look goes on after the last one read', async () => {
+  const { peers, asked, stamp } = longRead(5000, call => call === 4);
+  await assert.rejects(peers.pullChats(), /timeout/);
+  assert.equal(peers.settings().chatDeepFrom, stamp(1499), 'three pages were read, and they count');
+  asked.length = 3; await assert.rejects(peers.pullChats(), /timeout/);
+  assert.equal(peers.settings().chatDeepFrom, stamp(1499), 'nothing read, nothing lost');
+  await peers.pullChats();
+  assert.equal(asked[4], stamp(1499)); assert.equal(asked.length, 4 + 8, 'seven more pages and the empty end');
+  assert.equal(peers.settings().chatDeepFrom, ''); assert.ok(peers.settings().chatDeepAt > 0, 'the look at the last day is done');
+});
+
+test('a page of chat messages is taken in small bits, and the desk answers in between', async () => {
+  const { b } = account(), take = b.store.applyChatEvents, start = Date.now() - 60000, runId = 'run-of-a-slow-disk';
+  const rows = Array.from({ length: 120 }, (_, i) => ({ uid: `other.${i}`, run_id: runId, kind: 'agent-text', visible: 1, value: JSON.stringify({ text: `line ${i}` }), created_at: new Date(start + i).toISOString(), v: `${(start + i).toString(36).padStart(9, '0')}.0000.other`, deleted: 0 }));
+  // A slow disk: 4 ms for each message.
+  b.store.applyChatEvents = function slow(list, options) { const until = performance.now() + list.length * 4; while (performance.now() < until) { /* busy */ } return take.call(this, list, options); };
+  b.store.cloud.pullChat = async since => rows.filter(row => row.v > since);
+  let longest = 0, last = performance.now(), changes = 0; const beat = setInterval(() => { const at = performance.now(); longest = Math.max(longest, at - last); last = at; }, 1);
+  b.store.on('change', item => { if (item.kind === 'event' && item.runId === runId) changes++; });
+  last = performance.now(); await b.desk.peers.pullChats(); await new Promise(resolve => { setTimeout(resolve, 5); }); clearInterval(beat);
+  assert.equal(b.store.events(runId).length, 120); assert.equal(b.store.events(runId)[119].text, 'line 119');
+  assert.ok(longest < 240, `the desk stood still for ${Math.round(longest)} ms`);
+  assert.equal(changes, 1, 'the page tells the window once');
+});
+
+test('a look at the cloud that takes long is not joined by a second one', async () => {
+  const { b } = account(), peers = b.desk.peers; let running = 0, most = 0, free = () => {}; const gate = new Promise(resolve => { free = resolve; });
+  peers.pullChats = async () => { running++; most = Math.max(most, running); await gate; running--; return { done: true }; };
+  peers.stepMs = 30; peers.start();
+  try {
+    await waitFor(() => running === 1); for (let i = 0; i < 3; i++) { peers.timers.set('chat', 0); await new Promise(resolve => { setTimeout(resolve, 1100); }); }
+    assert.equal(most, 1); free(); await waitFor(() => running === 0);
+    let again = 0; peers.pullChats = async () => { again++; return { done: true }; }; peers.timers.set('chat', 0); await waitFor(() => again > 0);
+  } finally { free(); peers.stop(); }
+});
