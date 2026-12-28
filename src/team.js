@@ -3,6 +3,7 @@ import { latestLocalMain } from './store.js';
 import { readWorkNotes } from './work-notes.js';
 import { outsideText } from './outside.js';
 import { AWAY, markOf, strange } from './outside/mark.js';
+import { agentNamed } from './shadow-clone.js';
 
 const now = () => new Date().toISOString();
 const open = new Set(['queued', 'working', 'needs-manager']);
@@ -29,8 +30,7 @@ export class Team {
   agentOf(runId) { const run = this.store.get('run', runId); return run ? run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '') : ''; }
   nameOf(agentId) { return agentId === 'main' ? 'Rex Agent' : this.store.get('specialist', agentId)?.name || 'an agent'; }
   find(wanted) {
-    const key = String(wanted || '').trim().toLowerCase().replace(/^@/, '');
-    return this.store.list('specialist').find(agent => agent.id !== 'main' && agent.kind !== 'main' && [agent.id, agent.name, agent.handle].some(value => String(value || '').toLowerCase() === key)) || null;
+    return agentNamed(this.store.list('specialist').filter(agent => agent.id !== 'main' && agent.kind !== 'main'), wanted, ['name', 'slug', 'handle']) || null;
   }
   tasks(filter = () => true) { return this.store.list('team-task').filter(filter).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
   get(managerId, taskId) {

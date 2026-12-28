@@ -137,7 +137,7 @@ export async function handleA2aRpc(desk, payload, { waitMs = 120000, pollMs = 10
     if (!text) return rpcError(id, -32602, 'The message needs a text part.');
     const earlier = message.contextId ? desk.store.list('a2a-task').find(item => item.contextId === message.contextId) : null;
     const wanted = String(params.metadata?.skillId || message.metadata?.skillId || params.metadata?.agent || message.metadata?.agent || earlier?.agentId || 'main').toLowerCase();
-    const agent = agents(desk).find(item => item.id.toLowerCase() === wanted || item.name.toLowerCase() === wanted);
+    const agent = agents(desk).find(item => item.id.toLowerCase() === wanted) || agents(desk).find(item => item.name.toLowerCase() === wanted && !desk.store.get('specialist', item.id)?.shadowOf);
     if (!agent) return rpcError(id, -32602, `No agent "${wanted}" here. Read the agent card for the skill ids.`);
     const from = outsideName(params.metadata?.from || message.metadata?.from) || 'another agent';
     const task = { id: crypto.randomUUID(), contextId: message.contextId || crypto.randomUUID(), agentId: agent.id, agentName: agent.name, from, text: outsideText(text.slice(0, 8000)), createdAt: now() };

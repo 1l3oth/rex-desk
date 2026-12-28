@@ -32,6 +32,12 @@ export function taskKind(task = {}) {
   return read(task.title) || read(String(task.description || '').slice(0, 600)) || 'task';
 }
 
+// The agent somebody means by an id, a name or a handle. A clone carries the name of its agent, so it answers to its id only.
+export function agentNamed(agents, text, fields = ['name', 'slug']) {
+  const key = String(text || '').trim().replace(/^@/, '').toLowerCase(); if (!key) return undefined;
+  return agents.find(agent => String(agent.id).toLowerCase() === key) || agents.find(agent => !agent.shadowOf && fields.some(field => String(agent[field] || '').toLowerCase() === key));
+}
+
 export class ShadowClones {
   constructor(desk) {
     this.desk = desk; this.store = desk.store; this.sweepTimer = null;

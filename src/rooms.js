@@ -3,6 +3,7 @@ import { readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { forPrompt, outsideText, titleForPrompt } from './outside.js';
 import { AWAY, markOf, noteTyped, strange } from './outside/mark.js';
+import { agentNamed } from './shadow-clone.js';
 
 export const WRAP_UP_HOPS = 12;
 const ACK = /\b(thanks for the update|thank you for the update|thanks|thank you|holding|on hold|agreed|agree|ok(ay)?|noted|understood|got it|will do|paused|no action( needed)?|nothing (more |else )?to (add|do|report)|nothing pushed|waiting|sounds good|confirmed|standing by|acknowledged)\b/gi;
@@ -155,7 +156,7 @@ export class Rooms {
   }
   outsidersIn(room, text) {
     const members = new Set(room.members), names = [...String(text).matchAll(/(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu)].map(match => match[1].toLowerCase());
-    return [...new Set(names)].map(name => this.store.list('specialist').find(agent => agent.id !== 'main' && (String(agent.slug).toLowerCase() === name || String(agent.name).toLowerCase() === name))).filter(agent => agent && !members.has(agent.id));
+    return [...new Set(names)].map(name => agentNamed(this.store.list('specialist').filter(agent => agent.id !== 'main'), name)).filter(agent => agent && !members.has(agent.id));
   }
   tasksIn(text) {
     const wanted = [...String(text).matchAll(/(^|\s)#(L\d+|\d{2,})/gi)].map(match => match[2].toUpperCase());

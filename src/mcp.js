@@ -21,6 +21,7 @@ import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 import { findView, runsView } from './tool-views.js';
 import { carry, gate, markCard, markOf, readMarked, readerAsks, sending, strange, toolAsks } from './outside/mark.js';
+import { agentNamed } from './shadow-clone.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -402,7 +403,7 @@ export function createMcp(desk, scope) {
       const run = scope.runId ? desk.store.get('run', scope.runId) : null, roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || '';
       mayChangeRoom(desk.store, scope.runId, roomId ? desk.rooms.room(roomId) : null);
       if (!roomId) throw new Error('Pass roomId (see desk_rooms).');
-      const find = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); if (['rex', 'rex agent', 'main'].includes(key)) return 'main'; const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent.id; };
+      const find = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); if (['rex', 'rex agent', 'main'].includes(key)) return 'main'; const agent = agentNamed(desk.specialists.list(), key); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent.id; };
       const added = (input.add || []).map(find), removed = (input.remove || []).map(find);
       for (const id of added) if (!desk.rooms.room(roomId).members.includes(id)) desk.rooms.addMember(roomId, id);
       for (const id of removed) if (desk.rooms.room(roomId).members.includes(id)) desk.rooms.removeMember(roomId, id);
@@ -426,8 +427,7 @@ export function createMcp(desk, scope) {
       onlyOnItsComputer: z.boolean().optional().describe('true: the whole project of the agent runs only on the computer its agents work on (after moveHere, this one); false: it may move again. A project setting: every agent of that project follows it.'),
       manager: z.boolean().optional().describe('Rex Agent only, when the person asks: true marks the agent as a manager that may set the task order (desk_lane), false takes the mark away.') },
     async input => {
-      const key = String(input.agent || '').replace(/^@/, '').toLowerCase();
-      const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key));
+      const agent = agentNamed(desk.specialists.list(), input.agent);
       if (!agent) throw new Error(`No agent "${input.agent}". Read desk_specialists.`);
       if (input.manager !== undefined && orderCaller() !== 'main') throw new Error('Only Rex Agent, when the person asks, marks an agent as a manager. The person can also do it on the agent\'s card.');
       mayChange(desk.store, scope.runId, agent, { project: input.onlyOnItsComputer !== undefined });
@@ -492,7 +492,7 @@ export function createMcp(desk, scope) {
     { agent: z.string().optional().describe('Agent name or handle. Omit for yourself.'), sources: z.array(z.string()).min(1) },
     input => {
       const self = agentOf(), key = String(input.agent || '').replace(/^@/, '').toLowerCase();
-      const target = key ? desk.specialists.list().find(item => [item.id, item.name, item.slug].some(field => String(field || '').toLowerCase() === key)) : self;
+      const target = key ? agentNamed(desk.specialists.list(), key) : self;
       mayUse(desk.store, scope.runId, 'set where any agent takes its tasks from', 'Any other agent only its own. The person can also do it on the agent\'s card.', caller => caller.id === target?.id);
       if (!target) throw new Error(key ? `No agent "${input.agent}".` : 'Name the agent.');
       if (target.id !== self?.id) mayChange(desk.store, scope.runId, target);
@@ -575,7 +575,7 @@ export function createMcp(desk, scope) {
   tool('desk_workflow', 'Read how the person wants work done on a project: the rules agents learned from them.', { project: z.string().min(1) }, input => ({ text: desk.memory.workflow(input.project) || 'Nothing learned yet for this project.' }));
   tool('desk_playbook', 'Read a project\'s playbook steps: the ordered row of steps a task moves through (name, owner, "done when"). A project with none gets a default track. Read them here when you need them instead of keeping them in your prompt.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), kind: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook: task (everyday, the default), bug (bug fix) or feature (plan or new feature). Only code projects have bug and feature.') }, input => { const run = scope.runId && desk.run(scope.runId); return desk.memory.playbook(input.project || (run && desk.projectOf(run)) || '', input.kind); }, true);
   tool('desk_set_playbook', 'Set or replace a project\'s playbook steps (3 to 8; each a name, an optional owner ("you" is the person) and a "done when" line). The person and manager agents set these; other agents only read them.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), steps: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(60), owner: z.string().max(60).optional(), doneWhen: z.string().max(120).optional() })).min(3).max(8), kind: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook: task (everyday, the default), bug or feature.') }, input => { desk.authorize(scope, null, { coordinator: true }); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const saved = desk.memory.setPlaybook(project, input.steps, { by: 'Rex Agent', kind: input.kind || 'task' }); return saved; });
-  const findAgent = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent; };
+  const findAgent = text => { const agent = agentNamed(desk.specialists.list(), text); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent; };
   const findTask = text => { const task = findAnyTask(desk.store, text); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
   tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { mainOnly(desk.store, scope.runId, 'stop a run', 'The person can also do it on its screen.'); return desk.stop(desk.run(input.runId).id); });
   tool('desk_assign_task', 'Give a task to an agent (yourself included), as the person asked. With roomId, the agent does the task right there in the room, in its room session, and reports in the room (no separate run). Without a room, the agent does it in its personal chat (no separate run).', { agent: z.string().describe('Agent name, handle or id.'), task: z.string().describe('Task number (like 49760) or id.'), roomId: z.string().optional().describe('Room to report in.'), instructions: z.string().max(4000).optional() }, async input => whole(async () => { const caller = scope.runId ? desk.store.get('run', scope.runId) : null;

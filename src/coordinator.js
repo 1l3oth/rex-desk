@@ -1,7 +1,7 @@
 import { feedbackText, declineNote } from './feedback.js';
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, codexEffort, providerTitle } from './codex.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
-import { ShadowClones, brainOf } from './shadow-clone.js';
+import { ShadowClones, agentNamed, brainOf } from './shadow-clone.js';
 import { Babysit } from './babysit.js';
 import { Improve } from './improve.js';
 import { IdleCheck } from './idle-check.js';
@@ -902,7 +902,7 @@ export class Desk {
     if (!caller || (caller.kind !== 'main' && !caller.manager)) throw new Error('Only Rex Agent or a manager agent can remove an agent, and only when the person asks. The person can also press Remove on the agent\'s card.');
     const wanted = String(key || '').replace(/^@/, '').trim().toLowerCase();
     if (['main', 'rex agent', 'rex-agent', 'rexagent'].includes(wanted)) throw new Error('Rex Agent cannot be removed.');
-    const agent = this.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === wanted));
+    const agent = agentNamed(this.specialists.list(), wanted);
     if (!agent) throw new Error(`No agent "${key}". Read desk_specialists.`);
     if (agent.kind === 'main' || agent.id === 'main') throw new Error('Rex Agent cannot be removed.');
     if (agent.id === caller.id) throw new Error('An agent cannot remove itself. Ask Rex Agent or the person.');
@@ -2409,7 +2409,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   // Who may give the verdict on a review step: the agent the step names, or else any reviewer of the project (L488).
   reviewersForStep(step, task) {
     const role = String(step?.owner || '').trim().toLowerCase();
-    if (role && !['reviewer', 'agent', 'you'].includes(role)) { const named = this.store.list('specialist').find(agent => [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role)); return named ? [named] : []; }
+    if (role && !['reviewer', 'agent', 'you'].includes(role)) { const named = agentNamed(this.store.list('specialist'), role); return named ? [named] : []; }
     return this.store.list('specialist').filter(agent => agent.projectSlug === (task.projectSlug || '') && /review/i.test(`${agent.name} ${agent.purpose || ''}`)).sort((left, right) => left.name.localeCompare(right.name));
   }
   // taskId: a manager of the task's project (or Rex Agent) records the verdict of a reviewer that is not a Rex Desk agent (a qa-reviewer

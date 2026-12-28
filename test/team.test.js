@@ -326,3 +326,21 @@ test('a message that cannot be saved in the chat starts no turn and waits in no 
     free(); await waitFor(() => prompts.length === 2 && idle(store, desk), 'the second turn'); assert.match(prompts[1], /push to master/);
   } finally { free(); store.event = event; await desk.shutdown?.(); store.close(); }
 });
+
+test('a name means the agent itself, never one of its clones: for a task, a card and a review; a clone is reached by its id', async () => {
+  const { store, desk } = setup(() => 'Done.');
+  try {
+    const dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds features' });
+    // Its id sorts first, so a plain search finds the clone before its agent.
+    const clone = { ...store.get('specialist', dev.id), id: '00000000-clone', slug: 'dev-2', shadowOf: dev.id, shadowTask: 'none', runId: '' };
+    store.put('specialist', clone.id, clone);
+    const rex = await desk.startMain({ prompt: 'hi' });
+    await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
+    await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Build the login page.', title: 'Login page' });
+    assert.equal(desk.team.tasks()[0].workerId, dev.id, 'the task went to the agent');
+    assert.equal(desk.team.find('@Dev').id, dev.id); assert.equal(desk.team.find(clone.id).id, clone.id); assert.equal(desk.team.find('dev-2'), null);
+    assert.equal(desk.localTasks.agentId('dev'), dev.id); assert.equal(desk.localTasks.agentId(clone.id), clone.id);
+    assert.deepEqual(desk.reviewersForStep({ owner: 'Dev' }, {}).map(agent => agent.id), [dev.id]);
+    await waitFor(() => idle(store, desk), 'everything to settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
