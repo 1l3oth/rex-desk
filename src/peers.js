@@ -26,7 +26,10 @@ let sent = 0;
 const sendOrder = () => (sent = Math.max(sent + 1, Date.now() * 1000));
 const byTime = commands => commands.filter(Boolean).sort((left, right) => String(left.at || '').localeCompare(String(right.at || '')) || (Number(left.n) || 0) - (Number(right.n) || 0));
 const CHAT_DEEP_MS = 6 * 3600000, CHAT_DEEP_SPAN = 24 * 3600000;
-const SAFETY_MS = 5 * 60000, SAVE_WAIT_MS = 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_BYTES = 16000;
+const SAFETY_MS = 5 * 60000, SAVE_WAIT_MS = 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_MS = 5000;
+// The server drops a note over 64 KB, and sealing makes a text a third longer.
+const NOTE_BYTES = 48000;
+const emptyNote = () => ({ shared: '', chat: '', rows: [], records: new Map(), size: 0 });
 const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
@@ -874,24 +877,51 @@ export class Peers {
 
   linked() { return Boolean(this.store.cloud?.ready && this.desk.phoneRelay?.online); }
   note(extra = {}) {
-    const cloud = this.store.cloud; if (!cloud?.ready || !this.desk.phoneRelay?.online) return false;
+    const cloud = this.store.cloud; if (this.left || !cloud?.ready || !this.desk.phoneRelay?.online) return false;
     const body = { w: cloud.workspace, n: this.self.id, at: Date.now(), ...extra };
     let text = JSON.stringify(body);
-    if (text.length > NOTE_BYTES) { delete body.rows; delete body.records; body.more = true; text = JSON.stringify(body); }
-    return this.desk.phoneRelay.sync(this.store.encrypt(text));
+    if (Buffer.byteLength(text) > NOTE_BYTES) { delete body.rows; delete body.records; body.more = true; text = JSON.stringify(body); }
+    if (!this.desk.phoneRelay.sync(this.store.encrypt(text))) return false;
+    clearTimeout(this.noteTimer);
+    this.noteTimer = setTimeout(() => { this.noteTimer = null; this.sendWaiting(); }, this.noteMs ?? NOTE_MS); this.noteTimer.unref?.();
+    return true;
   }
+  // Every note costs the server calls: the first change after a quiet moment goes at once, what follows within NOTE_MS goes together.
   uploaded({ shared = '', chat = '', rows = [], records = [] } = {}) {
     if (!shared && !chat) return;
-    if (this.note({ shared, chat, rows, records })) return;
-    const kept = this.unsent || {};
-    this.unsent = { shared: older(kept.shared, shared), chat: older(kept.chat, chat) };
+    const wait = this.waiting ||= emptyNote();
+    wait.shared = older(wait.shared, shared); wait.chat = older(wait.chat, chat);
+    for (const [list, keep] of [[records, item => {
+      const key = JSON.stringify([item.kind, item.id]), had = wait.records.get(key);
+      if (had && item.v < had.v) return;
+      wait.records.delete(key); wait.records.set(key, item);
+    }], [rows, item => wait.rows.push(item)]]) for (const item of list) {
+      if (wait.size > NOTE_BYTES) break;
+      wait.size += Buffer.byteLength(JSON.stringify(item)); keep(item);
+    }
+    // What a person sent to an agent on another computer does not wait.
+    if (!this.noteTimer || !this.linked() || records.some(item => item.kind === 'peercmd' && !item.deleted)) this.sendWaiting();
   }
+  beat(p) {
+    if (!this.linked()) return false;
+    if (!this.noteTimer) return this.note({ p });
+    (this.waiting ||= emptyNote()).p = p;
+    return true;
+  }
+  sendWaiting() {
+    const wait = this.waiting; this.waiting = null; if (!wait) return;
+    const { shared, chat, rows, records, size, p } = wait, changes = !shared && !chat ? {} : size > NOTE_BYTES ? { shared, chat, more: true } : { shared, chat, rows, records: [...records.values()] };
+    if (!this.note({ ...changes, ...(p ? { p } : {}) })) this.keepUnsent(wait);
+  }
+  keepUnsent({ shared, chat }) { if (shared || chat) this.unsent = { shared: older(this.unsent?.shared, shared), chat: older(this.unsent?.chat, chat) }; }
   relayUp() {
-    const kept = this.unsent || {}; this.unsent = null;
-    this.note({ shared: kept.shared || '', chat: kept.chat || '', p: { name: this.self.name, agents: this.mineStatus() } });
+    if (this.waiting) this.keepUnsent(this.waiting);
+    const kept = this.unsent || {}; this.waiting = this.unsent = null;
+    if (!this.note({ shared: kept.shared || '', chat: kept.chat || '', p: { name: this.self.name, agents: this.mineStatus() } })) this.keepUnsent(kept);
     this.catchUp = true; this.kick?.();
   }
-  goodbye() { try { this.note({ bye: true }); } catch {} }
+  // What waits goes before the goodbye: a computer that hears the goodbye reads nothing else in that note.
+  goodbye() { try { this.sendWaiting(); this.note({ bye: true }); } catch {} this.left = true; clearTimeout(this.noteTimer); }
   onSync(text) {
     let body; try { body = JSON.parse(this.store.decrypt(String(text))); } catch { return; }
     if (!body || body.w !== this.store.cloud?.workspace || !body.n || body.n === this.self.id) return;
@@ -965,7 +995,7 @@ export class Peers {
       if ((this.timers.get('commands') || 0) <= Date.now()) { this.timers.set('commands', Date.now() + 3000); this.pendingCommands(); }
       if (this.store.cloud?.ready && (this.timers.get('sweep') || 0) <= Date.now()) { this.timers.set('sweep', Date.now() + SWEEP_MS); await bounded(() => this.sweepCommands().catch(error => this.logCause('commands', 'Looking for messages from the cloud failed', error))); }
       const cloud = this.store.cloud?.ready, changed = cloud && this.sentStatus !== undefined && statusKey(this.mineStatus()) !== this.sentStatus;
-      if (linked && (changed || (this.timers.get('beat') || 0) <= Date.now())) { this.timers.set('beat', Date.now() + BEAT_MS); const agents = this.mineStatus(); if (this.note({ p: { name: this.self.name, agents } })) this.sentStatus = statusKey(agents); }
+      if (linked && (changed || (this.timers.get('beat') || 0) <= Date.now())) { this.timers.set('beat', Date.now() + BEAT_MS); const agents = this.mineStatus(); if (this.beat({ name: this.self.name, agents })) this.sentStatus = statusKey(agents); }
       if (changed || catchUp || (this.timers.get('presence') || 0) <= Date.now()) {
         const read = !linked || catchUp || this.quietPeer() || (this.timers.get('presence') || 0) <= Date.now();
         this.timers.set('presence', Date.now() + (linked ? CLOUD_BEAT_MS : 30000)); this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence({ read }));
@@ -980,7 +1010,7 @@ export class Peers {
     this.loop = setInterval(run, 1000);
     this.loop.unref?.();
   }
-  stop() { clearInterval(this.loop); this.stopped = true; if (this.store.cloud?.onUploaded) this.store.cloud.onUploaded = null; }
+  stop() { clearInterval(this.loop); clearTimeout(this.noteTimer); this.stopped = true; if (this.store.cloud?.onUploaded) this.store.cloud.onUploaded = null; }
   selfUrl() { return this.port ? this.addresses(this.port).find(address => address.startsWith('http://')) || '' : ''; }
   async http(peer, method, route, data) {
     const response = await fetch(`${peer.url}${route}`, { method, signal: AbortSignal.timeout(6000),

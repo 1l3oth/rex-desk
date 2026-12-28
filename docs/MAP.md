@@ -258,7 +258,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/file-backup.js`: cloud copy of files
 - `src/file-names.js`: the files of a locked cloud copy: hidden names, the entry that says which file each one is, renaming and cleaning up
 - `src/notes-merge.js`: merges notes from two computers
-- `src/peers.js`: sync between the person's computers; a chat's shared files are looked at and read off the main thread, one look per chat at a time; synced records are applied in short turns, one packet at a time
+- `src/peers.js`: sync between the person's computers; a chat's shared files are looked at and read off the main thread, one look per chat at a time; synced records are applied in short turns, one packet at a time; the notes that tell the other computers what changed go at most once every `NOTE_MS`, what comes in between goes together
 - `src/peer-files.js`: files that are on another computer
 - `src/chat-split.js`: two copies of one chat after a move
 - `src/chat-links.js`: every link a chat shared, for the chat info Links list

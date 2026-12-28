@@ -306,6 +306,8 @@ test('a page an agent on another computer shared is unpacked here when opened', 
 
 function linkByRelay(a, b) {
   b.desk.store.key = a.desk.store.key;
+  // How notes are spaced has its own tests (note-pace.test.js).
+  a.desk.peers.noteMs = b.desk.peers.noteMs = 50;
   const lines = { a: { up: true }, b: { up: true } }, notes = [];
   for (const [name, from, to] of [['a', a, b], ['b', b, a]]) from.desk.phoneRelay = { get online() { return lines[name].up; }, ensure() {}, sync: text => { if (!lines[name].up) return false; notes.push({ from: name, text }); setTimeout(() => to.desk.peers.onSync(text), 5); return true; } };
   return { lines, notes };
@@ -368,7 +370,7 @@ test('a note too big to carry its rows, or one the line could not send, makes th
   b.desk.peers.start();
   try {
     await within(5000, () => asked.length >= 2); asked.length = 0;
-    const big = Array.from({ length: 40 }, (_, i) => ({ uid: `u${i}`, run_id: 'r', kind: 'agent-text', visible: 1, value: 'x'.repeat(1000), created_at: '', v: `00000000${i}.0000.n`, deleted: 0 }));
+    const big = Array.from({ length: 60 }, (_, i) => ({ uid: `u${i}`, run_id: 'r', kind: 'agent-text', visible: 1, value: 'x'.repeat(1000), created_at: '', v: `00000000${i}.0000.n`, deleted: 0 }));
     a.desk.peers.uploaded({ chat: '000000005.0000.n', rows: big });
     await within(1000, () => asked.some(([part]) => part === 'chat'));
     assert.deepEqual(asked.find(([part]) => part === 'chat')[1], { from: '000000005.0000.n', overlap: 0 }, 'read from the oldest version in it, with no look back');
@@ -389,7 +391,7 @@ test("a note's hint goes with a safety look too, and stays until a look has read
   b.desk.peers.start();
   try {
     await within(5000, () => asked.length >= 1); asked.length = 0;
-    const big = Array.from({ length: 40 }, (_, i) => ({ uid: `u${i}`, run_id: 'r', kind: 'agent-text', visible: 1, value: 'x'.repeat(1000), created_at: '', v: `00000000${i}.0000.n`, deleted: 0 }));
+    const big = Array.from({ length: 60 }, (_, i) => ({ uid: `u${i}`, run_id: 'r', kind: 'agent-text', visible: 1, value: 'x'.repeat(1000), created_at: '', v: `00000000${i}.0000.n`, deleted: 0 }));
     a.desk.peers.uploaded({ chat: '000000005.0000.n', rows: big });
     await within(4000, () => asked.filter(options => options?.from).length >= 2);
     assert.deepEqual(asked.filter(options => options?.from).slice(0, 2).map(options => options.from), ['000000005.0000.n', '000000005.0000.n'], 'the look failed, so the next one starts there again');
