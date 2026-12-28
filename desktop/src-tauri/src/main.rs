@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod owner;
 mod heal;
 mod link;
 #[cfg(windows)]
@@ -658,16 +659,7 @@ fn show_start_if_empty(app: &tauri::AppHandle, note: &str) {
 fn server_process_alive(runtime: &Runtime) -> bool {
     let Ok(text) = fs::read_to_string(runtime.data.join("runtime.lock")) else { return false };
     let Ok(pid) = text.trim().parse::<u32>() else { return false };
-    #[cfg(windows)]
-    {
-        let mut command = Command::new("tasklist");
-        command.args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"]);
-        hidden(&mut command).output().map(|out| String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))).unwrap_or(false)
-    }
-    #[cfg(not(windows))]
-    {
-        Command::new("kill").args(["-0", &pid.to_string()]).status().map(|status| status.success()).unwrap_or(false)
-    }
+    owner::is_server(pid)
 }
 
 #[cfg(windows)]
@@ -876,6 +868,8 @@ fn crash_reason(runtime: &Runtime) -> String {
     if reason.is_empty() { format!("Rex Desk stopped while starting. See {}", runtime.data.join("server-error.log").display()) } else { format!("Rex Desk stopped while starting:\n{reason}") }
 }
 
+const NO_ANSWER: &str = "Rex Desk is already running, but it does not answer yet. Wait a moment: it opens by itself. If nothing changes, press Restart Rex Desk. If that does not help, restart the computer.";
+
 fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(seconds);
     loop {
@@ -884,7 +878,12 @@ fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64) -> Result<
         }
         if let Ok(Some(_)) = child.try_wait() {
             if crash_log(runtime).contains("already running") {
-                return if wait_for_server(deadline.saturating_duration_since(Instant::now()).as_secs().max(2)) { Ok(()) } else { Err(crash_reason(runtime)) };
+                // One that is still starting answers soon. After a while the start page says what is going on, and the wait goes on.
+                let left = || deadline.saturating_duration_since(Instant::now()).as_secs().max(2);
+                if wait_for_server(left().min(30)) { return Ok(()); }
+                set_error(NO_ANSWER);
+                if wait_for_server(left()) { set_error(""); return Ok(()); }
+                return Err(NO_ANSWER.into());
             }
             return if wait_for_server(2) { Ok(()) } else { Err(crash_reason(runtime)) };
         }
@@ -898,6 +897,7 @@ fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64) -> Result<
 fn stop_server(runtime: &Runtime) {
     let Ok(text) = fs::read_to_string(runtime.data.join("runtime.lock")) else { return };
     let Ok(pid) = text.trim().parse::<u32>() else { return };
+    if !owner::is_server(pid) { return; }
     #[cfg(windows)]
     let mut command = { let mut command = Command::new("taskkill"); command.args(["/PID", &pid.to_string(), "/T", "/F"]); command };
     #[cfg(not(windows))]

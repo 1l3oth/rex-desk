@@ -4,6 +4,7 @@ import { watchStalls, watchAnswers, openRequests, doing, requestName } from './s
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
+import { takeFolder } from './one-desk.js';
 import { nodeAdvice, unsafeNode } from './node-version.js';
 import { prepareNetwork } from './reach.js';
 import { openDefault } from './open-default.js';
@@ -298,17 +299,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   if (freshInstall) mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
   const newInstallMarker = path.join(dataRoot, 'new-install');
   if (freshInstall) { try { writeFileSync(newInstallMarker, '1', { mode: 0o600 }); } catch {} }
-  const lockPath = path.join(dataRoot, 'runtime.lock');
-  if (existsSync(lockPath)) {
-    const owner = Number(readFileSync(lockPath, 'utf8'));
-    let alive = false;
-    const isAlive = () => { try { process.kill(owner, 0); return true; } catch { return false; } };
-    if (Number.isInteger(owner) && owner > 0 && owner === Number(process.env.REX_RESTART_AFTER)) { for (let i = 0; i < 240 && isAlive(); i++) await new Promise(resolve => setTimeout(resolve, 250)); }
-    if (Number.isInteger(owner) && owner > 0) alive = isAlive();
-    if (alive) throw new Error('Rex Desk is already running with this data folder. Open its existing dashboard.');
-    unlinkSync(lockPath);
-  }
-  writeFileSync(lockPath, String(process.pid), { flag: 'wx', mode: 0o600 });
+  const leaveFolder = await takeFolder(dataRoot, { restartAfter: Number(process.env.REX_RESTART_AFTER) });
   const accounts = dataDirectory ? null : new Accounts(dataRoot, dpapi === undefined ? {} : { dpapi });
   // A copy with its own data folder never self-updates: agents' shells carry the installed app's version, copies took themselves for the app and filled drive C: with 31 MB installers.
   const updates = new Updates(dataRoot, updateOptions || (dataDirectory ? { version: '' } : undefined));
@@ -1987,7 +1978,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     }
-  } catch (error) { await closeSession(); unlinkSync(lockPath); throw error; }
+  } catch (error) { await closeSession(); leaveFolder(); throw error; }
   address = `http://127.0.0.1:${server.address().port}`;
   listenPort = server.address().port;
   // The first web call of the server (the model lists at start) made Node build its HTTP reader first: 0.4 s with nothing
@@ -2057,7 +2048,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   updateTimer?.unref(); firstCheck?.unref();
   const handle = { server, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
     awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); await closeSession(); for (const client of clients) client.end();
-    server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); unlinkSync(lockPath);
+    server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); leaveFolder();
   } };
   return handle;
 }

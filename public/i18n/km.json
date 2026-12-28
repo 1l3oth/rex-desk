@@ -1193,7 +1193,7 @@
  "Rex Desk data": "ទិន្នន័យ Rex Desk",
  "Rex Desk found your cloud backup. Enter its password and your agents, chats, pictures and settings come back.": "Rex Desk បានរកឃើញការបម្រុងទុកលើពពករបស់អ្នក។ បញ្ចូលពាក្យសម្ងាត់របស់វា នោះភ្នាក់ងារ ការជជែក រូបភាព និងការកំណត់របស់អ្នកនឹងត្រឡប់មកវិញ។",
  "Rex Desk frees memory by itself when it runs low.": "Rex Desk ដោះលែងអង្គចងចាំដោយខ្លួនឯងនៅពេលវាជិតអស់។",
- "Rex Desk is already running with this data folder. Open its existing dashboard.": "Rex Desk កំពុងដំណើរការរួចហើយជាមួយថតទិន្នន័យនេះ។ បើកផ្ទាំងគ្រប់គ្រងដែលមានស្រាប់របស់វា។",
+ "Rex Desk is already running with this data folder. Use the window that is open. If none opens, restart the computer and open Rex Desk again.": "Rex Desk កំពុងដំណើរការរួចហើយជាមួយថតទិន្នន័យនេះ។ សូមប្រើផ្ទាំងដែលបើករួចហើយ។ បើគ្មានផ្ទាំងណាបើកទេ សូមបិទបើកកុំព្យូទ័រឡើងវិញ រួចបើក Rex Desk ម្ដងទៀត។",
  "Rex Desk is locked. Sign in to the dashboard first.": "Rex Desk ត្រូវបានចាក់សោ។ ចូលទៅផ្ទាំងគ្រប់គ្រងជាមុនសិន។",
  "Rex Desk is restarting. This page opens again by itself.": "Rex Desk កំពុងចាប់ផ្ដើមឡើងវិញ។ ទំព័រនេះនឹងបើកម្ដងទៀតដោយខ្លួនឯង។",
  "Rex Desk is up to date.": "Rex Desk ទាន់សម័យ។",
