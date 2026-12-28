@@ -942,7 +942,9 @@ fn restart(runtime: &Runtime) -> Result<(), String> {
             thread::sleep(Duration::from_millis(200));
         }
         let mut child = start_server(runtime).map_err(|error| format!("Could not start Rex Desk: {error}"))?;
-        wait_for_start(runtime, &mut child, 360, false)
+        let started = wait_for_start(runtime, &mut child, 360, false);
+        owner::collect(child);
+        started
     })();
     RESTARTING.store(false, Ordering::SeqCst);
     set_error(result.as_ref().err().map(String::as_str).unwrap_or(""));
@@ -1085,19 +1087,21 @@ fn main() {
                         Err(error) => return fail(format!("Could not start Rex Desk: {error}")),
                     };
                     ensure_browser(&runtime);
-                    if let Err(error) = wait_for_start(&runtime, &mut child, 360, true) {
+                    let started = wait_for_start(&runtime, &mut child, 360, true);
+                    owner::collect(child);
+                    if let Err(error) = started {
                         return fail(error);
                     }
                 }
                 let _ = window.navigate(home_url(&runtime));
-                let mut down = 0u32;
+                let mut silence = takeover::Silence::default();
                 // Its process ended, so the page needs a fresh load once it is back; a server that was only frozen needs none.
                 let mut gone = false;
                 let mut away = false;
                 loop {
                     thread::sleep(Duration::from_secs(2));
                     if server_running() {
-                        down = 0;
+                        silence = takeover::Silence::default();
                         let opened = open_desk_again(window.app_handle(), &runtime);
                         if gone {
                             gone = false;
@@ -1106,18 +1110,18 @@ fn main() {
                         }
                         continue;
                     }
-                    down += 1;
+                    let counts = silence.counts();
                     show_start_if_empty(window.app_handle(), "busy=1");
-                    if down < 4 || RESTARTING.load(Ordering::SeqCst) {
+                    if !counts || RESTARTING.load(Ordering::SeqCst) {
                         continue;
                     }
                     let alive = server_process_alive(&runtime);
                     // The window keeps what it shows: the page itself says it is reconnecting (public/boot-watch.js).
-                    if alive && down < 150 {
+                    if alive && !silence.long() {
                         continue;
                     }
                     gone = true;
-                    if (!alive && (down == 4 || down % 30 == 0)) || (alive && down % 150 == 0) {
+                    if silence.start(alive) {
                         // It cannot start again by itself: the start page says why (startup_error) and has the Restart button.
                         if restart(&runtime).is_err() && !away {
                             away = true;

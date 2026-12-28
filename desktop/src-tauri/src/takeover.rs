@@ -63,6 +63,21 @@ pub fn wait(desk: &mut impl Desk, waits: &Waits, held_text: &str) -> End {
     }
 }
 
+// An open window looks every two seconds whether its server answers. This counts the looks without an answer.
+#[derive(Default)]
+pub struct Silence { looks: u32, was_gone: bool }
+impl Silence {
+    // A short silence means nothing.
+    pub fn counts(&mut self) -> bool { self.looks += 1; self.looks >= 4 }
+    pub fn long(&self) -> bool { self.looks >= 150 }
+    // Whether to start the server now: as soon as it is gone, however long it took to close, and then once a minute.
+    // One that is there and says nothing is started again after five minutes.
+    pub fn start(&mut self, there: bool) -> bool {
+        if there { return self.looks % 150 == 0; }
+        !std::mem::replace(&mut self.was_gone, true) || self.looks % 30 == 0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +137,19 @@ mod tests {
         let mut desk = Pretend { refuses: u32::MAX, ..Default::default() };
         assert!(matches!(wait(&mut desk, &waits(60000, None, 60000), "held"), End::StillHeld));
         assert_eq!(desk.starts, TRIES);
+    }
+
+    // The looks at which the server is started, when it is gone from this look on.
+    fn starts(gone_from: u32, looks: u32) -> Vec<u32> {
+        let mut silence = Silence::default();
+        (1..=looks).filter(|&look| silence.counts() && silence.start(look < gone_from)).collect()
+    }
+
+    #[test]
+    fn an_open_window_starts_its_server_as_soon_as_it_is_gone() {
+        assert_eq!(starts(1, 65), [4, 30, 60], "gone at once");
+        assert_eq!(starts(7, 65), [7, 30, 60], "closed slowly: not only at the 30th look");
+        assert_eq!(starts(u32::MAX, 310), [150, 300], "there, and says nothing");
     }
 
     #[test]

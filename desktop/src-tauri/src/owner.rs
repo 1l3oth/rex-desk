@@ -39,9 +39,28 @@ pub fn is_server(pid: u32) -> bool {
     can_be_server(&name)
 }
 
+// Waits in the background for the end of a server this window started. On Mac and Linux an ended program that nobody waited for keeps
+// its number, and would count as running for as long as the window is open.
+pub fn collect(mut child: std::process::Child) {
+    std::thread::spawn(move || { let _ = child.wait(); });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_this_window_started_does_not_count_once_it_has_ended() {
+        let child = Command::new("sleep").arg("60").spawn().unwrap();
+        let pid = child.id().to_string();
+        let there = || Command::new("kill").args(["-0", &pid]).status().unwrap().success();
+        collect(child);
+        assert!(there());
+        assert!(Command::new("kill").args(["-9", &pid]).status().unwrap().success());
+        let gone = (0..100).any(|_| { std::thread::sleep(std::time::Duration::from_millis(50)); !there() });
+        assert!(gone, "its number is still taken");
+    }
 
     #[test]
     fn only_a_node_program_can_be_the_server() {
