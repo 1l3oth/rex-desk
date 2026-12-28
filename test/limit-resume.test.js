@@ -219,3 +219,77 @@ test('a wait survives a restart: a new desk on the same data resumes it', async 
     assert.match(again.turns[0].prompt, /Continue exactly where you left off/);
   } finally { await close(again); }
 });
+
+// An agent with a chat that is tidied. What the first tidying does is up to the test; every later one works.
+const SID = '11111111-2222-4333-8444-555555555555', OLD_LINE = "Error during compaction: You've hit your 5-hour limit";
+async function tidiedChat(tidy) {
+  const store = new Store(temporary('tidy')), turns = []; let tidied = 0;
+  const desk = new Desk(store, { root: temporary('tidy-root'), memoryDirectory: temporary('tidy-memory'), runnerFactory: options => ({ async start(prompt) {
+    turns.push(prompt); options.event('session', { sessionId: SID }); await new Promise(resolve => setTimeout(resolve, 20));
+    if (prompt === '/compact') { if (++tidied === 1) return tidy(options); options.event('compacted', { before: 150000 }); return; }
+    options.event('agent-text', { text: 'Read.' }); options.event('agent-result', { result: 'Read.' });
+  }, async interrupt() {}, close() {} }) });
+  desk.agents.alternative = async () => null;
+  const dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds features' }), rex = await desk.startMain({ prompt: 'hi' });
+  await desk.specialistTurn(dev.id, { prompt: 'hello', quiet: true });
+  await waitFor(() => settled(store, desk), 'both chats');
+  const chat = store.get('specialist', dev.id).runId, from = turns.length;
+  const start = () => { store.put('run', chat, { ...store.get('run', chat), compactTurn: 'idle' }); return desk.resume(chat, { prompt: '/compact', silent: true }); };
+  const read = () => turns.slice(from), order = () => read().flatMap(prompt => prompt.match(/WORD-\w+/g) || []);
+  return { store, desk, turns, rex, dev, chat, start, read, order, run: () => store.get('run', chat), limits: () => store.events(chat, { limit: 200 }).filter(event => event.kind === 'account-limit').length };
+}
+const cutOff = async options => { options.event('agent-text', { text: LIMITED }); };
+
+test('a tidying cut off by the usage limit throws no message away: they are read in the order written', async () => {
+  let go; const gate = new Promise(resolve => { go = resolve; }), made = await tidiedChat(async options => { await gate; await cutOff(options); });
+  try {
+    await made.start(); await waitFor(() => made.read().length === 1, 'the tidying');
+    await made.desk.say(made.chat, 'WORD-ONE'); go();
+    await waitFor(() => waiting(made.store, made.chat) && settled(made.store, made.desk), 'the limit wait');
+    await made.desk.say(made.chat, 'WORD-TWO');
+    await waitFor(() => made.order().length >= 2 && settled(made.store, made.desk), `both messages, read: ${made.read()}`);
+    assert.deepEqual(made.order(), ['WORD-ONE', 'WORD-TWO'], 'each once'); assert.ok(!made.run().compactTurn, 'the tidying is over');
+  } finally { await close(made); }
+});
+
+test('a task of another agent is read after a tidying that the usage limit cut off', async () => {
+  const made = await tidiedChat(cutOff);
+  try {
+    await made.start(); await waitFor(() => waiting(made.store, made.chat) && settled(made.store, made.desk), 'the limit wait');
+    await made.desk.team.delegate(made.rex.id, { agent: 'Dev', task: 'Do WORD-TASK', title: 'Shop' });
+    await waitFor(() => made.desk.team.tasks()[0].state === 'done', `the task, read: ${made.read()}`);
+    assert.deepEqual(made.order(), ['WORD-TASK']);
+  } finally { await close(made); }
+});
+
+test('a tidying that the usage limit cut off is done after the reset, and the agent is not told to go on with work it did not have', async () => {
+  const made = await tidiedChat(cutOff);
+  try {
+    await made.start(); await waitFor(() => waiting(made.store, made.chat) && settled(made.store, made.desk), 'the limit wait');
+    await made.desk.resumeTick(due(made.store, made.chat)); await waitFor(() => made.read().length === 2 && settled(made.store, made.desk), 'the second try');
+    assert.deepEqual(made.read(), ['/compact', '/compact']); assert.ok(!made.run().compactTurn);
+  } finally { await close(made); }
+});
+
+for (const [how, left, picked] of [['left by an older version', {}, {}], ['and another AI is picked', {}, { provider: 'codex' }], ['and the sign-in had ended', { signInWait: { text: '/compact', account: '' }, resumeAt: '9999-01-01T00:00:00.000Z' }, {}]])
+  test(`a chat that still carries the mark of a tidying reads its next message (${how})`, async () => {
+    const made = await tidiedChat(cutOff);
+    try {
+      made.store.put('run', made.chat, { ...made.run(), compactTurn: 'limit', ...left });
+      await made.desk.say(made.chat, 'WORD-NEXT', picked);
+      await waitFor(() => made.read().length && settled(made.store, made.desk), 'the turn');
+      assert.equal(made.order().filter(word => word === 'WORD-NEXT').length, 1, String(made.read()));
+      assert.ok(!made.read()[0].startsWith('/compact'), 'Claude Code would take the message for a part of the command'); assert.ok(!made.run().compactTurn);
+    } finally { await close(made); }
+  });
+
+for (const how of ['said', 'thrown']) test(`old limit lines that come once more after a tidying that worked are no new limit (${how})`, async () => {
+  let go; const gate = new Promise(resolve => { go = resolve; });
+  const made = await tidiedChat(async options => { options.event('compacted', { before: 150000 }); for (let n = 0; n < 4; n += 1) options.event('agent-text', { text: OLD_LINE }); options.event('agent-result', { result: OLD_LINE }); await gate; if (how === 'thrown') throw new Error(OLD_LINE); });
+  try {
+    await made.start(); await waitFor(() => made.read().length === 1, 'the tidying'); await made.desk.say(made.chat, 'WORD-ONE'); go();
+    await waitFor(() => made.order().length && settled(made.store, made.desk), `the message, read: ${made.read()}`);
+    assert.equal(made.limits(), 0, 'no limit is told'); assert.ok(!waiting(made.store, made.chat)); assert.equal(made.run().state, 'finished'); assert.deepEqual(made.order(), ['WORD-ONE']);
+    assert.ok(!made.store.events(made.chat, { visible: true }).some(event => event.kind === 'error'), 'and no error');
+  } finally { await close(made); }
+});

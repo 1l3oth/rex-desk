@@ -235,6 +235,7 @@ const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browse
 // Follows the prompt cache the chat really writes (cacheTtl, src/runners.js): the 1-hour one stays warm 50 minutes, the 5-minute one or none seen, 6.
 const IDLE_CACHE_MS = 6 * 60000, IDLE_CACHE_1H_MS = 50 * 60000;
 const COMPACT_AFTER_MS = 55 * 60000, COMPACT_BEFORE_MS = 60 * 60000, COMPACT_MIN_TOKENS = 100000;
+const TIDY = '/compact';
 const COMPACTED_LINE = 'Compacted to save tokens while you were away.';
 export const COMPACTED_NOW_LINE = 'Compacted to save tokens.';
 // Antigravity (Gemini) documents no compact call, and none of the three can clear old tool results, so Rex Desk does neither.
@@ -660,11 +661,15 @@ export class Desk {
       if (this.store.events(run.id, { limit: 40 }).some(event => event.kind === 'human-message' && event.createdAt >= (run.resumeSetAt || '~'))) continue;
       if (this.live.has(run.id) || ['starting', 'running', 'queued', 'verifying'].includes(run.state)) continue;
       this.store.event(run.id, 'limit-resumed', { text: 'The usage limit reset. Carrying on where it stopped.' }, true);
-      await this.resume(run.id, { prompt: 'You were cut off by a usage limit. Continue exactly where you left off.', silent: true, onward: true, telegram: run.limitReplyTo || undefined }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
+      await this.resume(run.id, { prompt: run.compactTurn ? TIDY : 'You were cut off by a usage limit. Continue exactly where you left off.', silent: true, onward: true, telegram: run.limitReplyTo || undefined }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
   }
+  // This turn only tidies the chat, and it has. Claude Code then says once more what cut off an earlier try.
+  hasTidied(runId) { const run = this.store.get('run', runId); return Boolean(run?.compactTurn && run.compactedAt && run.turnStartedAt && run.compactedAt >= run.turnStartedAt); }
   async switchIfLimited(runId, message = '', turnKey = '') {
     const run = this.store.get('run', runId), provider = run?.provider || 'claude'; if (!run || !['claude', 'codex', 'gemini'].includes(provider)) return false;
+    // Those lines are old. A limit that is there now shows with the next message.
+    if (this.hasTidied(runId)) { this.patchRun(runId, { limitSeenAt: now() }); return false; }
     const title = providerTitle(provider);
     if (provider === 'gemini') {
       const since = Date.parse(run.turnStartedAt || 0) || 0;
@@ -697,7 +702,7 @@ export class Desk {
     // Only Claude accounts share history; Codex keeps it per account, so the chat moves over as a handoff.
     if (provider !== 'claude') { this.live.delete(runId); await this.freshStart(runId, { reason: `because the ${title} account hit its usage limit and the chat moved to another account`, notice: `${title} account hit its usage limit. Switched to ${next.account || next.label}${next.plan ? ` (${next.plan})` : ''} and continuing.` }); }
     const replyBack = turnKey ? this.telegram?.onTurnEnd?.(runId, turnKey) : null;
-    this.patchRun(runId, { accountSwitchedAt: now(), state: 'queued', ...(replyBack ? { replyTo: replyBack } : {}), followUp: 'You were cut off by a usage limit. Continue exactly where you left off.' });
+    this.patchRun(runId, { accountSwitchedAt: now(), state: 'queued', ...(replyBack ? { replyTo: replyBack } : {}), followUp: run.compactTurn ? TIDY : 'You were cut off by a usage limit. Continue exactly where you left off.' });
     this.live.delete(runId); void this.drain(); return true;
   }
   startHelper(parentRunId, { task, title = '', model = 'haiku' }) {
@@ -1006,7 +1011,7 @@ export class Desk {
       const noRoom = lowDiskMessage([this.store.directory, os.tmpdir()], { min: this.minFreeBytes }); if (noRoom) throw new Error(noRoom);
       if (run.signInWait && !attach) {
         const { text } = run.signInWait, newer = run.followUp || '';
-        run = this.patchRun(runId, { signInWait: undefined, signInTold: undefined, resumeAt: '', followUp: newer.includes(text) ? newer : [text, newer].filter(Boolean).join('\n\n') });
+        run = this.patchRun(runId, { signInWait: undefined, signInTold: undefined, resumeAt: '', followUp: newer.includes(text) || (newer && text === TIDY) ? newer : [text, newer].filter(Boolean).join('\n\n') });
       }
       // A chat that goes on by itself does not try an ended sign-in: only a message does.
       if (!attach && !this.usesLocalModel(run) && (!this.runnerFactory || this.agents.signInEnded(run.provider || 'claude', this.agents.here(this.accountFor(run)) || this.agents.selected(run.provider || 'claude')))) await this.agents.ensureSignedIn(run.provider || 'claude', this.accountFor(run) || this.agents.selected(run.provider || 'claude'), { attempt: !run.signInTold });
@@ -1246,7 +1251,7 @@ ${message}` : message;
       if (limited === true) { handedOn = true; return; }
       if (limited?.gaveUp) throw Object.assign(new Error(limited.gaveUp), { limitGaveUp: true });
       limitWait = Boolean(limited?.wait);
-      turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult);
+      turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult) && !this.hasTidied(runId);
       if (!limitWait && !turnFailed && this.store.get('run', runId)?.limitTries) this.patchRun(runId, { limitTries: undefined });
       if (this.store.get('run', runId)?.signInRetried) this.patchRun(runId, { signInRetried: undefined });
       if (this.store.get('run', runId)?.sessionLostRetry) this.patchRun(runId, { sessionLostRetry: undefined });
@@ -1265,6 +1270,7 @@ ${message}` : message;
       if (limited === true) { handedOn = true; return; }
       if (limited?.wait) { limitWait = true; this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
       if (limited?.gaveUp) error.message = limited.gaveUp;
+      if (!controller.signal.aborted && LIMIT.test(error.message) && this.hasTidied(runId)) { this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
       if (!controller.signal.aborted && MODEL_MISSING.test(error.message) && !run.modelFallback && !isLocalModel(run.model)) {
         const agentId = run.roomAgent || run.specialistId, agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
         if (agent?.model) this.store.put('specialist', agentId, { ...agent, model: '' });
@@ -2007,7 +2013,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       if (run.execution !== 'headless' || run.state !== 'interrupted' || !/Server restarted/.test(run.error || '') || Date.now() - Date.parse(run.endedAt || 0) > 120000) continue;
       this.store.event(run.id, 'phase', { text: 'Rex Desk restarted; the agent is picking up where it stopped' }, true);
       // A followUp is taken off when its turn starts. One that is still there was never sent; a message from outside goes back by itself.
-      await this.resume(run.id, { prompt: run.followUp && !run.a2aNext ? run.followUp : 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true, onward: true })
+      await this.resume(run.id, { prompt: run.followUp && !run.a2aNext ? run.followUp : run.compactTurn && !run.a2aNext ? TIDY : 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true, onward: true })
         .catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
     // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now. One that is told to go on goes
@@ -2640,8 +2646,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       prompt = [...(run.queued || []), String(prompt).trim()].filter(Boolean).join('\n'); silent = true;
       this.patchRun(runId, { queued: [], freshRetry: undefined, threadUnchecked: undefined, freshBatch: [prompt], ...this.sentMark(runId, sendId) }); run = this.run(runId);
     }
-    // Messages kept because the agent could not start were written before this one, so they are read before it.
-    if (!starting && run.state === 'failed' && run.queued?.length && String(prompt).trim() && !next && !again && !onward && !a2a && !run.teamTurn && !run.compactTurn && !run.memoryNudge) {
+    // Messages kept because the agent could not start, or because its tidying was cut off, were written before this one, so they are read before it.
+    if (!starting && (run.state === 'failed' || run.compactTurn) && run.queued?.length && String(prompt).trim() && String(prompt).trim() !== TIDY && !next && !again && !onward && !a2a && !run.teamTurn && !run.memoryNudge) {
       const text = String(prompt).trim(), entry = skillCall(text, text.startsWith('/') ? this.slashTools(run) : null);
       this.store.transaction(() => {
         if (!silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
@@ -2676,7 +2682,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const carriedTokens = carried ? Math.round(carried.length / 4) : 0;
     if (!sameProvider) this.store.event(runId, 'provider-switch', { text: `Switched from ${providerLabel(run.provider)} to ${providerLabel(provider)}. The earlier conversation was handed over.`, from: run.provider, to: provider, ...(carriedTokens ? { usage: { input: carriedTokens } } : {}) }, true);
     if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
-    const batchDone = { triedAgain: again ? run.error || '' : undefined, ...(onward ? {} : { signInTold: undefined }), ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
+    // The mark of a tidying that was cut off ends with the next message: with it, /compact would go out in the place of the message.
+    const words = String(prompt).trim(), batchDone = { ...(words && words !== TIDY ? { compactTurn: undefined } : {}), triedAgain: again ? run.error || '' : undefined, ...(onward ? {} : { signInTold: undefined }), ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
     // Another AI starts from the first text of the chat, so what it has to read now goes along with that, whole.
     const unread = !sameProvider && String(prompt).trim() && String(prompt).trim() !== '/compact' && (run.role === 'specialist' || silent) ? `\nWhat was not read yet, in the order it was written:\n${prompt}` : '';
     if (run.handoffFile && !run.sessionId) {
