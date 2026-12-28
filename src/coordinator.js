@@ -82,7 +82,7 @@ import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, forgetUntaken, hostAlive, prepareRuntime, untaken } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, installKey, prepareRuntime, untaken } from './hosts.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
@@ -100,6 +100,7 @@ import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghComma
 import { ghProblem } from './github.js';
 import { hideTelegramTag, typedWords, TURN_FAILED, TURN_WAITS } from './telegram.js';
 const RUNTIME_DELAY_MS = 60000;
+const COPY_AGAIN_MS = 10 * 60000;
 
 const exec = promisify(execFile);
 const EVIDENCE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.pdf': 'application/pdf', '.txt': 'text/plain', '.log': 'text/plain', '.json': 'application/json', '.html': 'text/html', '.zip': 'application/zip' };
@@ -3070,20 +3071,32 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return results;
   }
   copyPlace() { return this.runtime ? { runtime: this.runtime, onDamaged: files => this.copyDamaged(files) } : {}; }
-  async prepareCopy(more = {}) {
-    const runtime = await prepareRuntime(this.runtimeDirectory(), { ...more, onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);
-    if (this.closed) return; this.runtime = runtime; this.dropOldRuntime();
+  prepareCopy(more = {}) {
+    return this.copyMaking ||= (async () => {
+      const lost = this.store.get('meta', 'copy-lost'), left = lost?.stopped && lost.key === installKey();
+      const runtime = left ? null : await prepareRuntime(this.runtimeDirectory(), { ...more, onLost: ([file]) => this.copyLost(file), onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);
+      if (this.closed) return; this.runtime = runtime; this.dropOldRuntime();
+    })().finally(() => { this.copyMaking = null; this.copyMadeAt = Date.now(); });
   }
-  // Agents start from the installed files until the copy is whole again. A copy damaged once more after that is left alone until the next start.
-  copyDamaged(files = []) {
-    this.runtime = null; if (this.closed) return;
-    this.tellMissing(files);
-    if (this.copyMended) return; this.copyMended = true;
-    void this.prepareCopy({ check: true });
+  // Agents start from the installed files until the copy is whole again.
+  copyDamaged([file] = []) {
+    this.runtime = null; if (this.closed || this.copyMaking) return;
+    if (file && !this.copyLost(file)) return;
+    // Nothing is gone, only a start that failed: looked at again, but not after each one.
+    const wait = file ? 0 : Math.max(0, (this.copyMadeAt || 0) + COPY_AGAIN_MS - Date.now());
+    clearTimeout(this.copyTimer); if (wait) { this.copyTimer = setTimeout(() => { if (!this.closed) void this.prepareCopy({ check: true }); }, wait); this.copyTimer.unref(); } else void this.prepareCopy({ check: true });
+  }
+  // Whether the copy may be made again. Files that go a second time within a day are taken by something: then it is left alone until Rex Desk is installed anew.
+  copyLost(file) {
+    const last = this.store.get('meta', 'copy-lost') || {}, key = installKey(), stopped = last.key === key && (Boolean(last.stopped) || Date.now() - last.at < 24 * 3600000);
+    console.error(`${now()} A file of the agents' copy is gone${stopped ? ' again, so it is not made anew' : ''}: ${file}`);
+    this.store.put('meta', 'copy-lost', { key, at: Date.now(), stopped, file });
+    if (stopped && !last.stopped) this.notifier.notify({ kind: 'failed', title: "A protection program probably removes Rex Desk's files", body: `${file} was gone from the agents' copy of Rex Desk again. Your agents go on from the installed files. Allow Rex Desk in your protection program (antivirus), then install Rex Desk again.`, target: { type: 'notices', id: '' } });
+    return !stopped;
   }
   tellMissing([file] = []) {
     if (!file || this.missingTold) return; this.missingTold = true; console.error(`${now()} A file of Rex Desk is missing: ${file}`);
-    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk is missing', body: `${file} is gone. A protection program (antivirus) may have removed it. ${path.resolve(file).startsWith(path.resolve(this.runtimeDirectory()) + path.sep) ? 'Rex Desk puts its own copy back by itself. If this comes again, allow Rex Desk in that program.' : 'Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.'}`, target: { type: 'notices', id: '' } });
+    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk is missing', body: `${file} is gone. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.`, target: { type: 'notices', id: '' } });
   }
   dropOldRuntime() {
     const old = path.join(this.store.directory, 'runtime'), aside = `${old}.gone`;
@@ -3166,5 +3179,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (starts.length) await Promise.race([Promise.all(starts), new Promise(done => { timer = setTimeout(done, ms); })]);
     clearTimeout(timer);
   }
-  async shutdown() { this.closed = true; await this.startsWritten(); await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; await this.startsWritten(); await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.copyTimer); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

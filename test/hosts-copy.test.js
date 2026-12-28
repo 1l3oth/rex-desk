@@ -86,7 +86,7 @@ function installed() {
   const folder = temporary('copy-install'), app = path.join(folder, 'app'), runtime = path.join(temporary('copy-data'), 'runtime');
   put(path.join(folder, 'node', 'node.exe'), 'node'); put(path.join(app, 'src', 'agent-host.js'), 'host'); put(path.join(app, 'src', 'runners.js'), 'runners'); put(path.join(app, 'package.json'), '{}');
   const mark = path.join(folder, '.rex-desk-complete'); put(mark, 'complete');
-  const told = [], make = (more = {}) => prepareRuntime(runtime, { execPath: path.join(folder, 'node', 'node.exe'), appRoot: app, platform: 'win32', version: '1.0.0', free: () => Infinity, onMissing: files => told.push(...files), ...more });
+  const told = [], make = (more = {}) => prepareRuntime(runtime, { execPath: path.join(folder, 'node', 'node.exe'), appRoot: app, platform: 'win32', version: '1.0.0', free: () => Infinity, onMissing: files => told.push(...files), onLost: files => told.push(...files), ...more });
   return { folder, app, runtime, mark, told, make, reinstall: () => { const at = new Date(Date.now() + 60000); utimesSync(mark, at, at); } };
 }
 
@@ -117,6 +117,44 @@ test('a copy made while node.exe was away is not used, not then and not when it 
   // What such a computer has today.
   mkdirSync(path.join(target, 'node'), { recursive: true }); put(path.join(target, 'app', 'src', 'agent-host.js'), 'host'); put(path.join(target, 'ready'), `${new Date().toISOString()} 1`);
   put(file, 'node'); const copy = await place.make(); assert.equal(readFileSync(copy.node, 'utf8'), 'node');
+});
+
+// A protection program takes files at its own times: from a good copy, and again from the new one.
+for (const first of ['node/node.exe', 'app/src/agent-host.js', 'app/src/runners.js']) test(`${first} vanishes from a good copy: it is made anew once, then left alone, and the person is told once`, { skip: process.platform !== 'win32', timeout: 60000 }, async t => {
+  const place = installed(), app = open(t, null), { desk, notices, store } = app, gone = name => { const file = path.join(place.runtime, '1.0.0', ...name.split('/')); rmSync(file); return file; };
+  const real = Object.getPrototypeOf(desk).prepareCopy, made = [], settle = async () => { while (desk.copyMaking) await desk.copyMaking; }, from = { execPath: path.join(place.folder, 'node', 'node.exe'), appRoot: place.app, platform: 'win32', version: '1.0.0', free: () => Infinity };
+  desk.runtimeAt = place.runtime; desk.prepareCopy = more => { made.push(more); return real.call(desk, { ...from, ...more }); };
+  await desk.prepareCopy(); assert.ok(desk.runtime);
+  const file = gone(first), { onDamaged } = desk.copyPlace(); onDamaged([file]); assert.equal(desk.runtime, null, 'the installed files at once');
+  // A second agent finds the same while the copy is being made.
+  onDamaged([file]); await settle(); assert.ok(desk.runtime && existsSync(file), 'made again'); assert.equal(made.length, 2); assert.deepEqual(notices, []);
+  const later = gone('node/node.exe'); desk.copyPlace().onDamaged([later]); await settle();
+  assert.equal(desk.runtime, null); assert.equal(made.length, 2, 'not again and again'); assert.equal(notices.length, 1); assert.ok(notices[0].body.includes(later) && /protection program/i.test(notices[0].title));
+  // Also after Rex Desk opened again.
+  await desk.prepareCopy(); assert.equal(desk.runtime, null); assert.ok(!existsSync(later)); assert.equal(notices.length, 1);
+  store.put('meta', 'copy-lost', { ...store.get('meta', 'copy-lost'), key: 'the install before' }); await desk.prepareCopy({ check: true }); assert.ok(desk.runtime && existsSync(later), 'a new install tries again');
+});
+
+test('a start that failed though nothing is gone is no loss: the copy is looked at again later', async t => {
+  const app = open(t, copyOf(temporary('copy'))), { desk } = app; desk.copyMadeAt = Date.now();
+  for (let at = 0; at < 3; at++) desk.copyDamaged([]);
+  assert.deepEqual([app.mended, app.notices, desk.store.get('meta', 'copy-lost') || null], [[], [], null]); assert.ok(desk.copyTimer); clearTimeout(desk.copyTimer);
+  desk.copyMadeAt = 0; desk.copyDamaged([]); assert.deepEqual(app.mended, [{ check: true }]);
+});
+
+test('a part that is gone in the middle of an answer ends it with a plain error, and no second program begins', { timeout: 30000 }, async () => {
+  const copy = copyOf(temporary('copy'), { host: "import { appendFileSync, readFileSync } from 'node:fs'; const spec = JSON.parse(readFileSync(process.argv[2], 'utf8')); for (const line of [{ type: 'event', kind: 'agent-text', data: {} }, { type: 'error', missing: true, message: \"Cannot find module 'C:/x/later.js' imported from y\" }]) appendFileSync(spec.journal, JSON.stringify(line) + '\\n');" }), starts = [], damaged = [];
+  await assert.rejects(runner({ runtime: copy, onDamaged: files => damaged.push(files), spawner: (node, ...rest) => { starts.push(node); return spawn(node, ...rest); } }).start('Go'), /agents' copy of Rex Desk is gone: C:\/x\/later\.js.*protection program.*Send your message again/);
+  assert.deepEqual([starts, damaged], [[copy.node], [['C:/x/later.js']]]);
+});
+
+test('no end without a word: an error nobody caught, and a file it only reads', { timeout: 60000 }, async () => {
+  const host = readFileSync(new URL('../src/agent-host.js', import.meta.url)), made = async runners => {
+    const copy = copyOf(temporary('copy'), { host }), src = path.join(copy.cwd, 'src'); put(path.join(src, 'codex.js'), 'export class CodexRunner {}'); put(path.join(src, 'antigravity.js'), 'export class AntigravityRunner {}'); put(path.join(src, 'runners.js'), runners);
+    return runner({ node: copy.node, script: copy.script }).start('Go');
+  };
+  await assert.rejects(made("export class ClaudeRunner { start() { setTimeout(() => { throw new Error('it broke apart'); }, 100); return new Promise(() => {}); } }"), /it broke apart/);
+  await assert.rejects(made("import { readFileSync } from 'node:fs'; export class ClaudeRunner { async start() { readFileSync(new URL('../words.json', import.meta.url)); } }"), /words\.json is missing\. A protection program/);
 });
 
 test('no copy is made while the installer works, and none of two installs', async () => {

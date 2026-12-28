@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const specPath = process.argv[2];
 const spec = JSON.parse(readFileSync(specPath, 'utf8'));
@@ -9,9 +9,13 @@ try { unlinkSync(specPath); } catch {}
 
 let seq = 0;
 const write = entry => appendFileSync(spec.journal, `${JSON.stringify({ seq: ++seq, at: Date.now(), ...entry })}\n`);
-const failure = error => ({ type: 'error', message: String(error?.message || error), ...(/^(ERR_)?MODULE_NOT_FOUND$/.test(error?.code) ? { missing: true } : {}) });
+const APP = fileURLToPath(new URL('..', import.meta.url));
+// missing: a file of Rex Desk itself is gone, a part of the program or one that it reads.
+const failure = error => ({ type: 'error', message: String(error?.message || error), ...(/^(ERR_)?MODULE_NOT_FOUND$/.test(error?.code) || (error?.code === 'ENOENT' && String(error.path || '').startsWith(APP)) ? { missing: true } : {}) });
 const asks = new Map(), inbox = [], controller = new AbortController();
 let finished = false;
+// An error nobody caught ends this program: the chat is told why.
+process.on('uncaughtExceptionMonitor', error => { if (!finished) try { handBack(); write(failure(error)); } catch { /* nothing left to write to */ } });
 const keyOk = value => { const a = Buffer.from(String(value || '')), b = Buffer.from(spec.key); return a.length === b.length && timingSafeEqual(a, b); };
 const body = request => new Promise(resolve => { let text = ''; request.setEncoding('utf8'); request.on('data', chunk => { text += chunk; }); request.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
 let runner = null, go = null;

@@ -292,6 +292,8 @@ for (const how of ['ready', 'new']) test(`Rex Desk is gone before the message re
   await send(app, ASK); await until(() => how === 'new' ? app.store.get('run', app.id).host?.pid : held.calls, 'the moment');
   const { pid, message } = app.store.get('run', app.id).host; held.free();
   if (how === 'ready') { process.kill(pid, 'SIGKILL'); await until(() => !hostAlive(pid), 'the program to end'); }
+  // The first Rex Desk is gone: it follows nothing any more, and clears nothing.
+  else app.desk.live.get(app.id).runner.detach();
   const next = await again(t, app);
   assert.equal(asked(app).length, 1, 'read once'); assert.ok(!nudged(app)); assert.notEqual(next.store.get('delivery', 'd1')?.state, 'lost', 'what sent it does not send it again');
   if (how === 'ready') assert.ok(!existsSync(message), 'nothing is left beside the program');
