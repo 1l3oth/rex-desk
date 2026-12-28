@@ -7,7 +7,7 @@ import { createApp } from '../src/server.js';
 
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
-const AGENTS = [['ana', 'Ana', 'shop'], ['ben', 'Ben', 'shop'], ['cam', 'Cam', 'blog'], ['dee', 'Dee', 'blog'], ['eli', 'Eli', '']];
+const AGENTS = [['ana', 'Ana', 'orbit'], ['ben', 'Ben', 'orbit'], ['cam', 'Cam', 'blog'], ['dee', 'Dee', 'blog'], ['eli', 'Eli', '']];
 const shots = process.env.GROUP_SHOTS || '';
 const json = (base, url, data) => fetch(`${base}${url}`, { method: data ? 'POST' : 'GET', headers: { 'x-rex-desk': '1', 'content-type': 'application/json' }, body: data ? JSON.stringify(data) : undefined }).then(response => response.json());
 
@@ -18,8 +18,8 @@ test('the server keeps groups clean: one group per agent, names cut, bad ids dro
   try {
     const base = `http://127.0.0.1:${app.server.address().port}`;
     await json(base, '/api/sidebar', { kind: 'agents', order: ['ana'], pins: [] });
-    const saved = await json(base, '/api/sidebar/groups', { groups: [{ id: 'g1', name: '  Shop  ', agents: ['ana', 'ben', 'bad id!'] }, { id: 'g2', name: 'x'.repeat(90), agents: ['ana', 'cam'] }, { id: 'g1', name: 'Again', agents: [] }, { id: '', name: 'No id' }] });
-    assert.deepEqual(saved.groups, [{ id: 'g1', name: 'Shop', agents: ['ana', 'ben'] }, { id: 'g2', name: 'x'.repeat(60), agents: ['cam'] }]);
+    const saved = await json(base, '/api/sidebar/groups', { groups: [{ id: 'g1', name: '  Orbit  ', agents: ['ana', 'ben', 'bad id!'] }, { id: 'g2', name: 'x'.repeat(90), agents: ['ana', 'cam'] }, { id: 'g1', name: 'Again', agents: [] }, { id: '', name: 'No id' }] });
+    assert.deepEqual(saved.groups, [{ id: 'g1', name: 'Orbit', agents: ['ana', 'ben'] }, { id: 'g2', name: 'x'.repeat(60), agents: ['cam'] }]);
     assert.deepEqual(saved.agents.order, ['ana'], 'the order and pins stay');
     assert.deepEqual((await json(base, '/api/sidebar', { kind: 'agents', pins: ['cam'] })).groups.length, 2, 'saving pins keeps the groups');
   } finally {
@@ -45,7 +45,7 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
   try {
     let base = `http://127.0.0.1:${app.server.address().port}`;
     const desk = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
-    await desk.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.clear(); localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-desk-open', JSON.stringify(['team-shop', 'team-blog', 'team-none'])); } });
+    await desk.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.clear(); localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-desk-open', JSON.stringify(['team-orbit', 'team-blog', 'team-none'])); } });
     const page = await desk.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${base}/`);
     const rail = page.locator('#rail-pane'), add = page.locator('[data-spot=add]'), group = name => rail.locator('.desk', { has: page.locator('.plate b', { hasText: name }) });
@@ -56,14 +56,14 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
       for (const id of ids) await dialog.locator(`[data-pick="${id}"]`).click();
       await dialog.locator('[data-gd-go]').click(); await dialog.waitFor({ state: 'detached' });
     };
-    await make('Marketing', ['ana', 'cam']); await make('Shop', ['ben']); await make('Study', []);
+    await make('Marketing', ['ana', 'cam']); await make('Orbit', ['ben']); await make('Study', []);
     await page.waitForFunction(() => document.querySelectorAll('.desk[data-desk^=group-]').length >= 3);
     const moveVia = async (id, group) => { await rail.locator(`.drag-row[data-drag-id="${id}"]`).click({ button: 'right' }); await page.locator('.group-menu .m-sheet-item', { hasText: group }).first().click(); };
     await moveVia('eli', 'Study'); await moveVia('dee', 'Study');
     for (const name of ['Eli', 'Dee']) await group('Study').locator(`.seat[aria-label^="${name}"]`).waitFor();
-    assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Marketing:ana,cam', 'Shop:ben', 'Study:eli,dee']);
+    assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Marketing:ana,cam', 'Orbit:ben', 'Study:eli,dee']);
     const groupMenu = async name => { await group(name).hover(); await group(name).locator('.desk-more').click(); };
-    await groupMenu('Shop'); await page.locator('.group-menu .m-sheet-item', { hasText: 'Edit group' }).click();
+    await groupMenu('Orbit'); await page.locator('.group-menu .m-sheet-item', { hasText: 'Edit group' }).click();
     await page.locator('.group-dialog input[name="name"]').fill('Store'); await page.locator('.group-dialog [data-gd-go]').click();
     await page.locator('.group-dialog').waitFor({ state: 'detached' });
     if (shots) await page.screenshot({ path: path.join(shots, 'desktop-groups.png') });
