@@ -206,8 +206,10 @@ async function rawBody(request, limit = 20 * 1024 * 1024) {
   return Buffer.concat(chunks);
 }
 async function body(request, limit = 2 * 1024 * 1024) {
-  let input = '';
-  for await (const chunk of request) { input += chunk; if (Buffer.byteLength(input) > limit) throw new Error(`Request exceeds ${Math.round(limit / 1048576)} MB.`); }
+  // Put together as bytes first: a letter of Khmer or Korean can lie on the border of two chunks.
+  const chunks = []; let size = 0;
+  for await (const chunk of request) { size += chunk.length; if (size > limit) throw new Error(`Request exceeds ${Math.round(limit / 1048576)} MB.`); chunks.push(chunk); }
+  const input = Buffer.concat(chunks).toString('utf8');
   try { return input ? JSON.parse(input) : {}; } catch { throw new Error('Request body must be JSON.'); }
 }
 // ?talk=1 is a page counted in messages (chat-page.js); without it the newest rows of any kind, as older windows ask.

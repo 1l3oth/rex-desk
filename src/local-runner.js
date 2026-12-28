@@ -80,9 +80,9 @@ export class LocalRunner {
       const response = await fetch(`${server.url}/api/chat`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, messages, ...(tools.length ? { tools } : {}), stream: true, think: false, options: { num_ctx: CONTEXT } }) });
       if (!response.ok) throw new Error(`The model on this computer answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
-      let text = '', rawCalls = [], inputTokens = 0, outputTokens = 0, buffer = '', last = 0;
+      let text = '', rawCalls = [], inputTokens = 0, outputTokens = 0, buffer = '', last = 0; const decoder = new TextDecoder();
       for await (const chunk of response.body) {
-        buffer += Buffer.from(chunk).toString('utf8');
+        buffer += decoder.decode(chunk, { stream: true });
         let line; while ((line = buffer.indexOf('\n')) >= 0) {
           const part = buffer.slice(0, line).trim(); buffer = buffer.slice(line + 1); if (!part) continue;
           const data = JSON.parse(part);

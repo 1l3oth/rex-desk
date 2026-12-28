@@ -12,7 +12,7 @@ const write = entry => appendFileSync(spec.journal, `${JSON.stringify({ seq: ++s
 const asks = new Map(), inbox = [], controller = new AbortController();
 let finished = false;
 const keyOk = value => { const a = Buffer.from(String(value || '')), b = Buffer.from(spec.key); return a.length === b.length && timingSafeEqual(a, b); };
-const body = request => new Promise(resolve => { let text = ''; request.on('data', chunk => { text += chunk; }); request.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
+const body = request => new Promise(resolve => { let text = ''; request.setEncoding('utf8'); request.on('data', chunk => { text += chunk; }); request.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
 let runner = null;
 
 const server = http.createServer(async (request, response) => {

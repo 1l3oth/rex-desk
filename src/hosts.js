@@ -121,7 +121,7 @@ export class HostRunner {
   }
   follow() {
     return new Promise((resolve, reject) => {
-      let buffer = '', quiet = 0, inboxAt = 0;
+      let quiet = 0, inboxAt = 0;
       const sending = new Set();
       const finish = (fn, value) => { clearInterval(this.timer); this.timer = null; void Promise.allSettled([...sending]).then(() => { this.cleanup(); fn(value); }); };
       const handOver = (news, handover) => {
@@ -139,10 +139,9 @@ export class HostRunner {
           if (size > this.state.offset) {
             const fd = openSync(this.state.journal, 'r'), chunk = Buffer.alloc(size - this.state.offset);
             try { readSync(fd, chunk, 0, chunk.length, this.state.offset); } finally { closeSync(fd); }
-            buffer += chunk.toString('utf8'); let offset = this.state.offset + chunk.length; quiet = 0;
-            const lines = buffer.split('\n'); buffer = lines.pop();
-            offset -= Buffer.byteLength(buffer);
-            for (const line of lines) {
+            // Only whole lines, counted in bytes: the last one may still be half written, even in the middle of a letter.
+            const end = chunk.lastIndexOf(10) + 1, offset = this.state.offset + end; quiet = 0;
+            for (const line of chunk.toString('utf8', 0, end).split('\n')) {
               if (!line.trim()) continue;
               const entry = JSON.parse(line);
               if (entry.type === 'event') this.options.event(entry.kind, entry.data);
@@ -151,7 +150,7 @@ export class HostRunner {
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
               else if (entry.type === 'error') { this.save({ offset }); return finish(reject, new Error(entry.message)); }
             }
-            this.save({ offset }); buffer = '';
+            this.save({ offset });
           } else if (++quiet * this.pollMs > 3000 && this.state.pid && !alive(this.state.pid)) {
             return finish(reject, new Error('The agent process ended without finishing its reply.'));
           }

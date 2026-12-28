@@ -92,7 +92,8 @@ export function shellCommand(command, { cwd, env = {}, onData = () => {}, timeou
   const child = spawn(shell, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   let timedOut = false;
-  const receive = data => { const chunk = data.toString(); output = (output + chunk).slice(-2000000); onData(chunk); };
+  child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+  const receive = chunk => { output = (output + chunk).slice(-2000000); onData(chunk); };
   child.stdout.on('data', receive); child.stderr.on('data', receive);
   const timer = timeout ? setTimeout(() => { timedOut = true; stopTree(child); }, timeout) : undefined;
   const abort = () => stopTree(child);
