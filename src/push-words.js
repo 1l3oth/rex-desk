@@ -1,6 +1,7 @@
 // What a message of the person says about publishing: 'direct' (push it), 'pr' (open a pull request), 'no', or '' for a message about something else.
 // The rule for a stop: a stop word counts when it opens or ends a sentence, or a part of one after a comma or "but", unless it is about something else
 // ("Stop button is ugly", "no bugs found"). After it only a new order in the same message counts ("wait for CI, then push to main").
+// "Push to main" is an order when what follows it is known too: the list is MAIN_TAIL.
 // A missed stop pushes against the person's word; a stop too many only makes the agent ask once more. So in doubt it is a stop.
 const publishWords = /\b(pr|prs|pull request|push|publish)\b/i;
 const publishNo = [
@@ -8,15 +9,24 @@ const publishNo = [
   /\b(no|not a|without a?)\s*(pr|pull request|push)\b[^.!?\n]{0,15}\b(yet|for now|now|today)\b/i,
   /\bthere('?s| is| are) no (pr|pull request)/i,
   /\b(no|nope|not|no longer)\s+(push|pushing|publish|publishing)\b/i,
+  /\b(nobody|no[ -]?one|none of \w+)\s+(should|shall|may|can|must|gets? to|is allowed to|are allowed to|needs? to)\b[^.!?\n]{0,30}\b(push|publish|merge)/i,
+  /\b(disable|block|forbid|prevent|turn off|switch off|freeze|skip|postpone|delay|undo|revert|roll back)\s+((the|that|this|any|all|every|last|my|your)\s+)*push(es|ing)?\b(?! (button|icon|text|word|label|rule|step|code|test|message|note|page|script|notification)s?\b)/i,
+  /\btoo (early|soon) (to|for)\b[^.!?\n]{0,30}\b(push|publish|merge)/i,
 ];
+const mainNo = /^(?:(?:please|just) )*(?:(?:don'?t|do not|never) (?:touch|change|use|update|break) (?:the )?(?:main|master)|(?:leave|keep) (?:the )?(?:main|master)(?: branch)?(?: alone| as (?:it )?is| like (?:it is|that)| clean)|hands off (?:the )?(?:main|master))(?: branch)?(?: yet| now| please| for now)*$/iu;
 const publishDirect = /\b(no (need (for |of )?)?(a )?pr|without (a )?(pr|pull request)|no pull request|push (it )?(straight|directly|direct)|direct push|push (it )?(in)?to (main|master|develop|release(?! (?:notes?|pages?)\b)|global\/\S+))\b/i;
 
 const END = "(?![\\p{L}\\p{M}\\p{N}'-])";
 const STOP = "st+o+p+|stpo|sotp|cancel|abort|halt|pause|hold (?:on|off|up|it|(?:the|that|this) (?:deploy|push|release|pr))|hang on|never ?mind|nvm|not (?:yet|now|today|so fast)|(?:i )?changed my mind";
 const WAIT = '(?:wa+i+t+|wiat)';
 // Words that call it off only when they are all that is said.
-const wholeStop = /^(?:(?:(?:put|keep) (?:it|this|that|everything) )?on hold|hold|leave it|do nothing|keep it local|i take it back|(?:(?:can|could|should) )?we wait|(?:give me|gimme) a (?:sec|second|minute|moment)|forget (?:about )?(?:it|that|the (?:push|deploy|release|pr)))(?: please| for now| now)?$/iu;
-const laterStop = /^(?:(?:do it|maybe|a bit|not now|please) )*(?:later|tomorrow)$/iu;
+const wholeStop = /^(?:(?:(?:put|keep) (?:it|this|that|everything) )?on hold|hold|leave it|do nothing|keep it local|i take it back|(?:(?:can|could|should) )?we wait|(?:give me|gimme) a (?:sec|second|minute|moment)|(?:forget (?:about )?|skip |postpone |delay |drop )(?:it|this|that|the (?:push|deploy|release|pr))|take it back|(?:better|rather|maybe) not|(?:stay|keep it) (?:local|on this computer)|i (?:don'?t|do not) want (?:it|this|that)(?: live)?|i did(?:n'?t| not) say that)(?: please| for now| now| yet)?$/iu;
+const notThere = /^(?:please )?not (?:in)?(?:to|on) (?:the )?(?:main|master)(?: branch)?(?: yet| now| please)*$/iu;
+const notReady = /(?<![\p{L}'-])(?:(?:not|isn'?t|aren'?t) (?:(?:really|quite|all|yet) )?(?:ready|done|finished)|too (?:early|soon))(?: yet| now| enough| for (?:it|this|that|main|now))*$/iu;
+const notReadyAsked = /^(?:why|where|how|if|when|is|isn'?t|are|was|does|did)(?![\p{L}'-])|(?<![\p{L}'-])(?:says?|said|show(?:s|ing)?)\s*$/iu;
+const laterStop = /^(?:(?:(?:(?:let'?s |we )?do it|maybe|a bit|not now|please) )*(?:later|tomorrow|next week|another (?:day|time))(?: please)?|(?:나중에|내일|다음에)(?:요|\s?(?:하자|해요?|해\s?줘|할게요?|합시다|push\s?해\s?줘))?|(?:ចាំ\s?)?(?:ស្អែក|ពេលក្រោយ|លើកក្រោយ|ថ្ងៃក្រោយ|បន្តិចទៀត)(?:ទៀត|សិន|ចុះ|វិញ|\s)*)$/iu;
+// "Wait 10 minutes, then push": nobody can say that the time is over but the person.
+const timedWait = /^wa+i+t+ (?:(?:for|another|about) )*(?:\d+|a few|a couple of|half an|an) ?(?:more )?(?:min(?:ute)?s?|hours?|hrs?|h|days?)(?![\p{L}'-])/iu;
 const partBreak = /[.!?។,;:\n…]+|\s[-–—]+\s|(?<![\p{L}\p{M}'-])(?:but|and|then|because|so(?! fast))(?![\p{L}\p{M}'-])|ប៉ុន្តែ|하지만|그런데|근데/iu;
 // Words before the one that matters: "ok, can you please ...", "@App ...".
 const leadIn = new RegExp(`^(?:(?:ok(?:ay)?|oh|hey|hmm+|uh+|yo+|lol|bro|yes|yeah|yep|actually|sorry|please|pls|just|now|rex agent|go ahead|(?:can|could|would|will) you|you (?:should|must|need to|have to)|i want you to|we (?:should|need to)|let'?s|i said|@[\\p{L}\\p{N}_-]+)${END}\\s*|សូម\\s*)+`, 'iu');
@@ -26,7 +36,7 @@ const opens = {
   // "No" and "don't" mostly begin a sentence about something else, so here what may follow is named instead.
   no: /^(?:no+)+(?=$|\s+(?:leave|keep|wait|stop|please|way|no|not|don'?t|i|you|it|it's|that|that's|this|the|thanks?|(?:more )?push\w*)(?![\p{L}\p{M}'-]))/iu,
   dont: /^(?:don'?t|do not)(?=$|\s+(?:do (?:it|that|this|anything)|go|start|send|ship|release|deploy|merge|continue|yet|now|please)(?![\p{L}\p{M}'-]))/iu,
-  khmer: /^(?:ឈប់|បញ្ឈប់|រង់ចាំ|ចាំ(?!បាច់)|អត់ទេ|អត់$|ទេ(?!ស)|មិនទាន់|នៅមិនទាន់|កុំ(?=$|\s|ទាន់|ធ្វើ|អី|សិន))/u,
+  khmer: /^(?:ឈប់|បញ្ឈប់|រង់ចាំ|ចាំ(?!បាច់)|អត់ទេ|អត់$|ទេ(?!ស)|មិនទាន់|នៅមិនទាន់|មិនមែនឥឡូវ|បោះបង់|កុំ(?=$|\s|ទាន់|ធ្វើ|អី|សិន))/u,
   korean: /^(?:멈춰|멈추|그만|중지|중단|정지|보류|취소|스톱|스탑|잠깐|잠시만|기다려|기다리|안\s?돼|하지\s?마|아니(?!면)|아직(?!\p{L}))/u,
 };
 const about = /^\s*(?:(?:the|a|my|your)\s+)?(?:button|icon|sign|word|label|text|colou?r|key|link|symbol|light|screen|page|menu|state|time|asking|is|are|was|were|looks?|feels?|seems?|sounds?|works?|worked|does|did|should|could|would|has|had|버튼|아이콘|글자|글씨|단어|색|화면|표시|메뉴|기능)s?(?![a-z])/iu;
@@ -64,7 +74,16 @@ const hisTurn = [
   new RegExp(`(?<![\\p{L}'-])(?:i|i'll|i'd)\\s+(?:(?!already|just)[\\p{L}']+\\s+){0,4}${LOOK}(?:\\s+[\\p{L}']+){0,3}\\s+first${END}`, 'iu'),
   new RegExp(`(?<![\\p{L}'-])(?:when|until|till|once|after|if)\\s+(?:i'?m|i am|(?:i|i've|i have)\\s+(?:(?:have|had|also|really|say|did)\\s+)?(?:say|says|approved?|agreed?|confirm(?:ed)?|like|${LOOK}(?:ed)?|looked|tried|seen|saw))${END}`, 'iu'),
   new RegExp(`(?<![\\p{L}'-])(?:i will|i'll) ${LOOK}[^.!?\\n]{0,30}(?<![\\p{L}'-])then[^.!?\\n]{0,20}(?:push|publish|deploy|ship|release)${END}`, 'iu'),
-  /(?<![\p{L}'-])(?<!(?:have|got|has|given|with) )my (?:ok|okay|yes|approval|review|go|word|sign|confirmation)(?![\p{L}'-])/iu,
+  /(?<![\p{L}'-])(?<!(?:have|got|has|given|with) )my (?:ok|okay|yes|approval|permission|review|go|word|sign|confirmation)(?![\p{L}'-])/iu,
+  /(?<![\p{L}'-])with my (?:ok|okay|yes|approval|permission|sign|confirmation)(?![\p{L}'-])/iu,
+  /(?<![\p{L}'-])first,? (?:show|tell|ask|ping|message) me(?![\p{L}'-])/iu,
+  /(?<![\p{L}'-])(?:i'll|i will) (?:tell (?:you|u)|say|let (?:you|u) know) when(?![\p{L}'-])|(?<![\p{L}'-])i (?:say|decide) when\s*[.!]*$/iu,
+  /내가\s?(?:먼저\s?|직접\s?)*(?:볼게|보고|본\s|(?:확인|테스트|검토)(?!했))/u, /ខ្ញុំ[^.!?\n]{0,12}(?:មើល|ពិនិត្យ|សាក|តេស្ត|ឆែក)[^.!?\n]{0,12}(?:សិន|មុន)/u,
+];
+// The same words in plain talk about the work: "my review of the page is good", "when I see the page it is slow". Only these two whole sentences; anything else keeps the push waiting.
+const workTalk = [
+  /^my (?:review|approval)(?: of (?:the |this |that )?[\p{L}\p{N} -]{1,30})? (?:is|was) (?:very |all )?(?:good|great|fine|ok(?:ay)?|positive)[.!\s]*$/iu,
+  /^(?:when|if|after|once) i (?:see|look at|check|test|try|read|open) (?:the |this |that )[\p{L}\p{N} -]{1,30}?,? (?:it|this|that) (?:is|was|looks|feels) (?:too |very |so |still |really )*(?:slow|broken|wrong|empty|ugly|blank|white|black|small|big|bad|stuck|old)[.!\s]*$/iu,
 ];
 const lead = "^(?:(?:and|so|but|ok|okay|hey|now|then|also|oh|bro|rex|@\\S+)[\\s,]+)*";
 const asksAbout = new RegExp(`${lead}(?:did|didn'?t|does|doesn'?t|do (?:i|we|you|u|they)|is|isn'?t|are|was|were|am|has|have (?:i|we|you|u|they)|should|shall|can|could|can'?t|would|will|why|how|what|who|where|which|when (?:can|will|do|did|does|is|are|should|would))${END}`, 'iu');
@@ -77,7 +96,7 @@ const DAY = "(?:later|tomorrow|next (?:week|month|time|year)|on (?:mon|tues|wedn
 const PUSHING = '(?:push|publish|(?:re-?)?deploy|(?:ship|release) (?:it|this|that|them|all|everything)|(?:put|make) (?:it|this|that|everything) live|go live)';
 const has = (words, flags = 'iu') => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}'-])${words}${END}`, flags);
 const pushing = has(PUSHING), otherDay = has(DAY), startsLater = new RegExp(`^${DAY}${END}`, 'iu');
-const hisOwn = has(`(?:i will|i'll|i'm going to|i am going to)\\s+(?:[\\p{L}']+\\s+)?${PUSHING}`);
+const hisOwn = has(`(?:i will|i'll|i'm going to|i am going to|let me)\\s+(?:[\\p{L}']+\\s+)?${PUSHING}`);
 // A wait for something that is not on the list: "you" is the agent and its own work.
 const otherWait = has(`(?<!at )(?:when|once|after|if|as soon as|unless)\\s+(?!(?:${WORK}|you|u|it|that|this|all|everything|more|again|please|i (?:told|said|asked)|(?:fix|finish|merg|test|commit|build)\\p{L}*)${END})\\S+`);
 // Somebody else's words, somebody else who pushes, or a sentence about the push.
@@ -121,7 +140,26 @@ function walk(words, starts, list) {
   }
   return reached;
 }
+// What may follow "push to main": the same list, what else people ask for in that breath, and which part it is about. Anything unknown is no order, so the agent asks once.
+const NOUN = '(?:the|this|that|your|our) (?:(?!(?:first|before|later|tomorrow|tonight|when|if|after|until|once|main|master|not|but|only|unless|and|then)(?:\\s|$))[\\p{L}\\p{N}_-]+ ?){1,2}(?<! )(?=\\s+(?:,|and|then|but)(?:\\s|$)|\\s*$)';
+const MAIN_TAIL = [...TAIL, ...CORE, ...phrases(['yes', 'yeah', 'yep', 'ok(?:ay)?(?=\\s+(?:,|and|then))', 'go', 'do it', 'tonight', 'once (?:again|more)', 'and the rest later', '(?<=, )the rest later', '(?:only|but) ' + WHEN,
+  '(?:push|merge) (?:(?:it|all|everything) )?(?:in)?to (?:the )?(?:main|master)', '(?:ship|release|deploy) (?:the )?(?:new )?(?:version )?v?\\d[\\d·]*',
+  '(?:when|once|after|as soon as|if) (?:you|u) (?:(?:are|have) )?(?:done|finish(?:ed)?|ready|think|want|can|like)(?: (?:it|everything|so))?', '(?:when|once|after) (?:you|u) (?:have )?(?:fix|finish|merge|test|commit)(?:ed)? (?:it|all|everything|' + NOUN + ')', 'after (?:fixing|finishing|merging|testing|committing) (?:it|all|everything|' + NOUN + ')',
+  '(?<=then )i (?:will |can )?(?:check|test|look)(?: at)?(?: it)?', 'without my (?:ok|okay|yes|approval)', 'no need for my (?:ok|okay|yes|approval)', "(?:but )?(?:don'?t|do not) (?:touch|change|break) " + NOUN,
+  '(?:but )?(?:please )?' + WAITS + ' to (?:finish|pass|end|be (?:done|green|ready))', '(?<=and )(?:for )?' + MACHINE, '(?<=test )runs?', '(?:like|as) (?:last time|before|always|usual|(?:you|i) said)',
+  '(?:check|test|verify|close|update) (?:it|all|everything|' + NOUN + ')', '(?:(?:for|of|in|with|both) )*(?:the )?(?:app|server|site|website|api|repo|project|rex[- ]desk\\S*)',
+  '해 ?주세요|해 ?줘|해요|하세요|해', '(?:ហើយ ?)?ប្រាប់ខ្ញុំ(?:ផង)?', 'ផង', 'បង'])];
+const toMain = /(?<![\p{L}\p{M}\p{N}'-])(?:in)?to (?:the )?(?:main|master)(?: branch)?(?![\p{Script=Latin}\p{N}_])/iu;
+const notYetMine = has("(?:when|until|till|once|after|if|as soon as|unless) (?:i|we|my|our)(?! (?:said|told|asked))");
 const spaced = sentence => sentence.replace(/:-?[)D](?=\s|$)/g, ' ').replace(/[.!?។…]+\s*$/u, '').replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, ' ').replace(/&/g, ' and ').replace(/[,;]+|\s[-–—]+(?=\s|$)/g, ' , ').replace(/\s+/g, ' ').trim().toLowerCase();
+const plainly = sentence => spaced(sentence).replace(/[^\p{L}\p{M}\p{N}\s'@_·,-]+/gu, ' , ').replace(/\s+/g, ' ').trim();
+// The order and everything after it. 'no' when that calls it off, '' when something in it is unknown.
+function afterMain(sentences, at) {
+  const found = toMain.exec(sentences[at].text), rest = plainly(sentences[at].text.slice(found.index + found[0].length)), part = rest.split(/ ?, ?/)[0].replace(/^(?:but|and|then) /, '');
+  if (notYetMine.test(rest) || (part && !condition.test(part) && !workWait.test(part) && (isStop(part, []) || laterStop.test(part)))) return 'no';
+  const words = `main ${rest}`; if (words.length > 400 || (rest && !walk(words, [5], MAIN_TAIL).has(words.length))) return '';
+  return sentences.slice(at + 1).every(item => /\?\s*$/.test(item.text) || isKnown(plainly(item.text), MAIN_TAIL)) ? 'direct' : '';
+}
 const isKnown = (sentence, list) => { const words = `, ${spaced(sentence)}`; return words.length < 400 && walk(words, [0], list).has(words.length); };
 function ordersDeploy(sentence) {
   const words = spaced(sentence); if (!words || words.length > 400) return false;
@@ -147,7 +185,8 @@ const deployNo = new RegExp(`^(?!(?:why|how|if|when)\\s)(?:(?:.*\\s)?(?:don'?t|d
 
 function isStop(part, later) {
   if (keepGoing.test(part)) return false;
-  if (wholeStop.test(part)) return true;
+  if (wholeStop.test(part) || mainNo.test(part)) return true;
+  const early = notReady.exec(part); if (early && !notReadyAsked.test(part.slice(0, early.index))) return true;
   for (const [kind, pattern] of Object.entries(opens)) {
     const found = pattern.exec(part); if (!found || about.test(part.slice(found[0].length))) continue;
     // "Wait, I love it" is joy, not a stop.
@@ -161,7 +200,7 @@ export function publishIntent(text, { deploy = false } = {}) {
   const said = String(text || '').replace(/[\u2018\u2019]/g, "'").replace(/\bdon;t\b/gi, "don't").replace(/(\d)\.(?=\d)/g, '$1·'), sentences = [];
   said.split('\n').forEach((line, at) => { for (const piece of line.split(/(?<=[.!?។])/u)) if (piece.trim()) sentences.push({ text: piece.trim(), line: at }); });
   if (sentences.some(({ text: sentence }) => publishWords.test(sentence) && !plainQuestion.test(sentence) && publishNo.some(pattern => pattern.test(sentence)))) return 'no';
-  if (sentences.some(({ text: sentence }) => { const rest = sentence.replace(report, ' '); return !new RegExp(`${lead}(?:did|does|why|how|what|who)${END}`, 'iu').test(rest) && hisTurn.some(pattern => pattern.test(rest)); })) return 'no';
+  if (sentences.some(({ text: sentence }) => { const rest = sentence.replace(report, ' '); return !new RegExp(`${lead}(?:did|does|why|how|what|who)${END}`, 'iu').test(rest) && !workTalk.some(pattern => pattern.test(rest)) && hisTurn.some(pattern => pattern.test(rest)); })) return 'no';
 
   const deploys = deploy ? deployAt(said, sentences) : -1, parts = [];
   sentences.forEach(({ text: sentence }, index) => {
@@ -172,7 +211,7 @@ export function publishIntent(text, { deploy = false } = {}) {
       if (part) parts.push({ text: part, plain, clean: clean === sentence ? plain : clean, question, deploys: index === deploys, sentence: index, blocked: blocked || elsewhere.test(plain) });
     }
   });
-  if (parts.length === 1 && laterStop.test(parts[0].text)) return 'no';
+  if (parts.length === 1 && (laterStop.test(parts[0].text) || notThere.test(parts[0].text) || (!deploy && !parts[0].question && deployNo.test(parts[0].text)))) return 'no';
   const texts = parts.map(part => part.text), orders = parts.map(part => part.deploys || (!part.blocked && isOrder(part.text)));
   const isWait = (part, index) => (condition.test(part.text) || workWait.test(part.text)) && orders.some((yes, at) => yes && at !== index) && (person.lastIndex = 0, !texts.slice(index).some(next => person.test(next.replace(report, ''))));
   let result = '', held = false;
@@ -181,10 +220,14 @@ export function publishIntent(text, { deploy = false } = {}) {
     if (isWait(part, index)) return;
     const pushes = pushing.test(part.text) && !part.question && (deploy || publishWords.test(part.text));
     const waits = pushes && (otherDay.test(part.text) || hisOwn.test(part.plain) || otherWait.test(part.plain) || (index > 0 && parts[index - 1].sentence === part.sentence && /^(?:when|once|after|if|as soon as|unless)\s/iu.test(parts[index - 1].text) && otherWait.test(parts[index - 1].text)));
-    if (waits || isStop(part.text, texts.slice(index + 1)) || (deploy && !part.question && deployNo.test(part.text))) { result = 'no'; held ||= new RegExp(`^${WAIT}\\s+(?:for|until|till|on)\\s`, 'iu').test(part.text) || /^wa+i+t+\s.*(?<![\p{L}'-])(?:i|me|my|we|us)(?![\p{L}-])/iu.test(part.text); } // "wait until I say so, then push": it is still the person's word that counts
+    const putOff = index > 0 && orders[index - 1] && (laterStop.test(part.text) || notThere.test(part.text));
+    if (waits || putOff || isStop(part.text, texts.slice(index + 1)) || (deploy && !part.question && deployNo.test(part.text))) { result = 'no'; held ||= timedWait.test(part.text) || new RegExp(`^${WAIT}\\s+(?:for|until|till|on)\\s`, 'iu').test(part.text) || /^wa+i+t+\s.*(?<![\p{L}'-])(?:i|me|my|we|us)(?![\p{L}-])/iu.test(part.text); } // "wait until I say so, then push": it is still the person's word that counts
     else if (result && !held && orders[index]) result = publishDirect.test(part.text) ? 'direct' : 'pr';
   });
   const kept = parts.filter(part => !part.blocked && !part.deploys).map(part => part.clean).join(' | '), publishing = publishWords.test(kept);
   if (result === 'direct' && publishing && deploys >= 0 && /\b(?:pr|prs|pull request)\b/i.test(kept) && !publishDirect.test(kept)) return 'pr';
-  return result || (!publishing ? '' : publishDirect.test(kept) ? 'direct' : 'pr');
+  const means = result || (!publishing ? '' : publishDirect.test(kept) ? 'direct' : 'pr');
+  if (means !== 'direct' || deploys >= 0) return means;
+  const main = parts.findLast((part, index) => toMain.test(part.plain) && (orders[index] || (!part.blocked && publishWords.test(part.plain))));
+  return main ? afterMain(sentences, main.sentence) : means;
 }
