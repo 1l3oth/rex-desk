@@ -7,8 +7,8 @@ import { RAIL } from './icons';
 import type { Act } from './rows';
 
 const SLIDE = 'cubic-bezier(.35,.1,.2,1)', SOFT = 'cubic-bezier(.22,1,.36,1)';
-// A drop of glass on its way: it stretches between two places. percent of its own width.
-const slide = (drop: HTMLElement, from: number, to: number, [wide, flat]: [number, number], duration: number) => drop.animate([{ transform: `translateX(${from}%)` }, { transform: `translateX(${(from + to) / 2}%) scale(${wide},${flat})`, offset: 0.4 }, { transform: `translateX(${to}%)` }], { duration, easing: SLIDE });
+// A drop of glass on its way: it stretches between two places. from and to in percent of its own width, grow: how wide it was before.
+const slide = (drop: HTMLElement, from: number, to: number, [wide, flat]: [number, number], duration: number, grow = 1) => drop.animate([{ transform: `translateX(${from}%) scaleX(${grow})` }, { transform: `translateX(${(from + to) / 2}%) scale(${wide},${flat})`, offset: 0.4 }, { transform: `translateX(${to}%)` }], { duration, easing: SLIDE });
 // Left, Right, Home and End inside one row of buttons.
 function step(event: KeyboardEvent, count: number, at: number) {
   const next = ({ ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 } as Record<string, number>)[event.key];
@@ -91,16 +91,18 @@ export type Tool = { type: string; name: string; word: string; hint: string; ico
 /** The bottom row: a word under every picture, and a drop of glass that runs to the one you point at and rests on the open page. */
 export function Dock({ tools, path, act }: { tools: Tool[]; path: string; act: Act }) {
   const [point, setPoint] = useState(-1), home = tools.findIndex(tool => path === `/${tool.type}`), at = point < 0 ? home : point;
-  const drop = useRef<HTMLElement>(null), was = useRef(-1), row = useRef<HTMLDivElement>(null);
+  const drop = useRef<HTMLElement>(null), was = useRef<{ at: number; middle: number; wide: number } | null>(null), row = useRef<HTMLDivElement>(null);
+  // The drop lies in the column of its word, so it is as wide as that word needs.
   useLayoutEffect(() => {
-    const from = was.current; was.current = at; if (!drop.current || from === at || at < 0 || still()) return;
-    if (from >= 0) slide(drop.current, from * 100, at * 100, [1 + Math.min(0.6, Math.abs(at - from) * 0.3), 0.84], 380);
-    else drop.current.animate([{ transform: `translateX(${at * 100}%) scale(.6)`, opacity: 0 }, { transform: `translateX(${at * 100}%)`, opacity: 1 }], { duration: 240, easing: SOFT });
+    const node = drop.current, from = was.current; if (!node || from?.at === at) return;
+    const wide = node.offsetWidth, middle = node.offsetLeft + wide / 2; was.current = at < 0 ? null : { at, middle, wide }; if (at < 0 || still()) return;
+    if (from) slide(node, (from.middle - middle) / wide * 100, 0, [1 + Math.min(0.6, Math.abs(at - from.at) * 0.3), 0.84], 380, from.wide / wide);
+    else node.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: SOFT });
   }, [at]);
   const button = (index: number) => row.current?.querySelectorAll<HTMLElement>('.tool')[index];
   return <div ref={row} className="rail-tools rail-glass" role="toolbar" aria-label={t('Tools')} onPointerLeave={() => setPoint(-1)} onBlur={() => setPoint(-1)}
     onKeyDown={event => { const now = tools.findIndex((_, index) => button(index) === event.target), next = step(event, tools.length, now); if (next >= 0) button(next)?.focus(); }}>
-    <i ref={drop} className="drop" style={{ opacity: at < 0 ? 0 : 1, transform: `translateX(${Math.max(0, at) * 100}%)` }} aria-hidden="true" />
+    <i ref={drop} className="drop" style={{ opacity: at < 0 ? 0 : 1, gridColumn: Math.max(0, at) + 1 }} aria-hidden="true" />
     {tools.map((tool, index) => <button key={tool.type} type="button" className={`tool${index === at ? ' up' : ''}${tool.mark ? ' needs-name' : ''}`} data-open={tool.type} data-spot={tool.type === 'devices' ? 'phone' : undefined} tabIndex={index === Math.max(0, home) ? 0 : -1} aria-current={index === home ? 'page' : undefined} aria-label={tool.name} title={tool.hint} onClick={() => act.open(tool.type)} onPointerEnter={() => setPoint(index)} onFocus={() => setPoint(index)}><span className="ico">{tool.icon}</span><span className="word">{tool.word}</span></button>)}
   </div>;
 }

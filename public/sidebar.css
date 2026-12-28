@@ -6,7 +6,7 @@
   --well:rgba(3,5,10,.34);--well-edge:inset 0 1px 4px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.045);
   --board:color-mix(in srgb,var(--ink) 27%,var(--solid));--pane:linear-gradient(180deg,color-mix(in srgb,var(--ink) 15%,var(--solid)),color-mix(in srgb,var(--ink) 6%,var(--solid)));
   --pane-glare:linear-gradient(103deg,rgba(255,255,255,.1) 0,rgba(255,255,255,.03) 34%,transparent 35%),linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 60%);--pane-edge:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.075);
-  --under:rgba(0,0,0,.55);--ask:color-mix(in srgb,var(--warn) 78%,var(--ink));--busy:color-mix(in srgb,var(--accent) 62%,var(--ink));
+  --under:rgba(0,0,0,.55);--name:color-mix(in srgb,var(--ink) 90%,var(--solid));--ask:color-mix(in srgb,var(--warn) 78%,var(--ink));--busy:color-mix(in srgb,var(--accent) 62%,var(--ink));
   --spring:cubic-bezier(.3,1.4,.45,1);--soft:cubic-bezier(.22,1,.36,1)}
 html[data-theme=light] .rail{
   --sheet:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.55));--sheet-edge:inset 0 1px 0 #fff,inset 0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent),0 8px 18px -14px color-mix(in srgb,var(--ink) 60%,transparent);
@@ -14,7 +14,9 @@ html[data-theme=light] .rail{
   --well:color-mix(in srgb,var(--ink) 7%,transparent);--well-edge:inset 0 1px 3px color-mix(in srgb,var(--ink) 12%,transparent);
   --board:color-mix(in srgb,var(--ink) 15%,var(--solid));--pane:linear-gradient(180deg,color-mix(in srgb,var(--solid) 55%,#fff),color-mix(in srgb,var(--ink) 5%,var(--solid)));
   --pane-glare:linear-gradient(103deg,rgba(255,255,255,.55) 0,rgba(255,255,255,.2) 34%,transparent 35%);--pane-edge:inset 0 1px 0 #fff,inset 0 0 0 1px color-mix(in srgb,var(--ink) 11%,transparent);
-  --under:color-mix(in srgb,var(--ink) 26%,transparent);--ask:color-mix(in srgb,var(--warn) 62%,var(--ink));--busy:color-mix(in srgb,var(--accent) 78%,var(--ink))}
+  --under:color-mix(in srgb,var(--ink) 26%,transparent);--name:color-mix(in srgb,var(--ink) 80%,var(--solid));--ask:color-mix(in srgb,var(--warn) 62%,var(--ink));--busy:color-mix(in srgb,var(--accent) 78%,var(--ink))}
+/* Their orange is so bright that it needs more ink on a light desk. */
+html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) .rail{--ask:color-mix(in srgb,var(--warn) 38%,var(--ink))}
 .rail .rail-glass{background:var(--sheet);box-shadow:var(--sheet-edge)}
 .rail .rail-desk{flex:none;min-width:0}.rail .rail-top{padding:0 8px}.rail .rail-end{padding:4px 8px 6px}
 .rail .tint{fill:currentColor;stroke:none;opacity:.2}
@@ -54,7 +56,7 @@ html[data-theme=light] .rail{
 /* 3. The list. The label of a face stands on the whole sidebar, so this edge never cuts it. */
 .rail .rail-edge{display:block;height:1px;margin-bottom:-1px;pointer-events:none}
 @media (min-width:761px){
-  .rail .rail-scroll{position:relative;margin-top:4px;padding:8px 8px 14px;scrollbar-width:thin}
+  .rail .rail-scroll{position:relative;margin:4px 0 6px;padding:8px 8px 14px;scrollbar-width:thin}
   .rail .rail-scroll.more-above{-webkit-mask:linear-gradient(transparent,#000 14px);mask:linear-gradient(transparent,#000 14px)}
   .rail .rail-scroll.more-below{-webkit-mask:linear-gradient(#000 calc(100% - 30px),transparent);mask:linear-gradient(#000 calc(100% - 30px),transparent)}
   .rail .rail-scroll.more-above.more-below{-webkit-mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 30px),transparent);mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 30px),transparent)}
@@ -63,16 +65,16 @@ html[data-theme=light] .rail{
 @keyframes pane-in{from{opacity:0;transform:translateX(var(--from,-26px))}}
 .rail .rail-clones{display:flex;align-items:center;gap:8px;height:28px;padding:0 2px 0 4px;color:var(--muted);font-size:12px}
 .rail .rail-clones>i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent)}.rail .rail-clones>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
-.rail .rail-clones button{position:relative;flex:none;margin-left:auto;padding:4px 8px;border:0;border-radius:8px;background:none;color:color-mix(in srgb,var(--bad) 74%,var(--ink));font:inherit;font-size:12px;font-weight:550;cursor:pointer}
-.rail .rail-clones button::after{content:"";position:absolute;inset:-6px 0}.rail .rail-clones button:hover{background:color-mix(in srgb,var(--bad) 13%,transparent)}
-.rail .rail-clones.going{color:var(--ink)}.rail .rail-clones.going>i{background:var(--bad)}.rail .rail-clones.going button{color:var(--busy)}.rail .rail-clones.going button:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.rail .rail-clones button{position:relative;flex:none;margin-left:auto;padding:4px 8px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:550;cursor:pointer;transition:color .15s}
+.rail .rail-clones button::after{content:"";position:absolute;inset:-6px 0}.rail .rail-clones button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--bad) 13%,transparent);color:color-mix(in srgb,var(--bad) 74%,var(--ink))}
+.rail .rail-clones.going{color:var(--ink)}.rail .rail-clones.going>i{background:var(--bad)}.rail .rail-clones.going button{color:var(--busy)}.rail .rail-clones.going button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--busy)}
 
 /* A team is a glass desk. The faces stand behind it: up at work, sunk asleep, hand up when one needs the person. The desk is opaque and in front, so it hides what is below its edge. */
 .rail .floor{--big:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 9px;padding-top:12px}
-.rail .desk{--top:calc(var(--big)*.84);--face:min(var(--big),calc((100cqw - 12px)/var(--n) - 6.5px));position:relative;grid-column:1/-1;min-width:0;container-type:inline-size}.rail .desk.half{grid-column:auto}
+.rail .desk{--top:calc(var(--big)*.84);--face:min(var(--big),calc((100cqw - 12px)/var(--n) - 14px));position:relative;grid-column:1/-1;min-width:0;container-type:inline-size}.rail .desk.half{grid-column:auto}
 .rail .seats{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));padding:0 6px}
 .rail .seat{position:relative;height:var(--top);padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;outline:0!important}
-.rail .desk.deep .seats{row-gap:calc(var(--big)*.46)}
+.rail .deep .seats{row-gap:calc(var(--face)*.42 + 22px)}.rail .deep .seats:has(.echo){row-gap:calc(var(--face)*.42 + 34px)}
 .rail .face{--y:calc(var(--top) - var(--face)*.7);position:absolute;left:50%;top:0;width:var(--face);height:var(--face);margin-left:calc(var(--face)/-2);transform:translateY(var(--y));transition:transform .55s var(--spring)}
 .rail .is-asleep>.face,.rail .is-away>.face,.rail .ghost{--y:calc(var(--top) - var(--face)*.6)}.rail .is-working>.face,.rail .ghost.is-working{--y:calc(var(--top) - var(--face)*.8)}.rail .is-waiting>.face,.rail .ghost.is-waiting{--y:calc(var(--top) - var(--face)*.84)}
 .rail .seat:is(:hover,:focus-visible){z-index:3}.rail .seat:is(:hover,:focus-visible)>.face{--y:calc(var(--top) - var(--face)*.94)}
@@ -107,13 +109,15 @@ html[data-theme=light] .rail{
 .rail .ghost:is(.is-working,.is-waiting){opacity:.6}.rail .ghost.is-away{opacity:.1}.rail .ghost .av{filter:blur(5px) saturate(1.5)}html[data-theme=light] .ghost{opacity:.2}html[data-theme=light] .ghost:is(.is-working,.is-waiting){opacity:.5}
 .rail .lamp{--light:var(--accent);justify-self:center;width:calc(var(--face) + 14px);max-width:calc(100% + 14px);height:7px;margin:0 -7px;background:radial-gradient(50% 130% at 50% 0,color-mix(in srgb,var(--light) 72%,#fff),color-mix(in srgb,var(--light) 55%,transparent) 48%,transparent);opacity:0;transition:opacity .5s}
 .rail .lamp.is-waiting{--light:var(--warn)}.rail .lamp:is(.is-working,.is-waiting){opacity:1}
-.rail :is(.names,.under){display:none}.rail .floor.named .desk:not(.open) .plate:has(.names){height:51px;padding-top:23px}
-.rail .floor.named .names{position:absolute;left:0;right:0;top:10px;display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));height:15px;padding:0 6px}
-.rail :is(.names i,.under){min-width:0;padding:0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-style:normal;font-size:11px;font-weight:550;line-height:15px;letter-spacing:-.02em;color:var(--muted);text-shadow:0 0 3px var(--solid),0 0 5px var(--solid)}
-.rail :is(.names,.seat) .is-working{color:var(--ink)}.rail :is(.names,.seat) .is-waiting{color:var(--ask)}.rail :is(.names,.seat) .active{color:var(--ink);font-weight:750}
-.rail .floor.named .deep .seats{row-gap:calc(var(--face)*.42 + 18px)}.rail .floor.named .under{position:absolute;left:0;right:0;top:calc(var(--top) + var(--face)*.42);display:block;text-shadow:none}
+.rail .desk:not(.open) .plate:has(.names){height:51px;padding-top:23px}
+.rail .names{position:absolute;left:0;right:0;top:10px;display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));height:15px;padding:0 6px}
+.rail :is(.names i,.under){min-width:0;padding:0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-style:normal;font-size:11px;font-weight:550;line-height:15px;letter-spacing:-.02em;color:var(--name);text-shadow:0 0 3px var(--solid),0 0 5px var(--solid)}
+.rail :is(.names,.seat) .is-working{color:var(--ink);font-weight:650}.rail :is(.names,.seat) .is-waiting{color:var(--ask)}.rail :is(.names,.seat) .active{color:var(--ink);font-weight:700}
+.rail .under{position:absolute;left:0;right:0;top:calc(var(--top) + var(--face)*.42);display:block;text-shadow:none}
 .rail .plate>svg{flex:none;width:14px;height:14px;margin-right:-3px;color:var(--muted)}
-.rail .plate b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
+/* A name is cut between two words, never inside one. On half a desk the count drops to a line nobody sees when both do not fit: the faces say it too. */
+.rail .sign{flex:1;min-width:0;display:flex;align-items:center;gap:0 8px}.rail .half .sign{flex-wrap:wrap;gap:0 5px;height:20px;overflow:hidden}.rail .sign>*{line-height:20px}
+.rail .plate b{flex:0 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;font-size:13px;font-weight:600}
 .rail .plate small{flex:0 0 auto;margin-left:auto;max-width:66%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px;transition:opacity .15s}.rail .plate small em{font-style:normal;font-weight:600;color:var(--ask)}.rail .plate small u{text-decoration:none;color:var(--busy)}
 .rail .desk.half .plate{padding-left:9px;padding-right:9px;gap:5px}
 .rail .desk-more{position:absolute;right:6px;bottom:0;z-index:1;display:grid;place-items:center;width:var(--hit);height:var(--hit);padding:0;border:0;border-radius:9px;background:none;color:var(--muted);cursor:pointer;opacity:0;transition:opacity .15s}.rail .desk-more svg{width:16px;height:16px}
@@ -123,10 +127,10 @@ html[data-theme=light] .rail{
 .rail .seat.is-free>.face{display:grid;place-items:center;border:1.5px dashed color-mix(in srgb,var(--ink) 34%,transparent);border-radius:50%;background:var(--well);color:var(--muted)}.rail .seat.is-free svg{width:18px;height:18px}.rail .seat.is-free:is(:hover,:focus-visible)>.face{color:var(--accent);border-color:var(--accent)}
 .rail div.plate{cursor:default}
 /* The one you point at: its name and what it does, over its face. */
-.rail .desk-tag{position:absolute;z-index:20;left:8px;display:flex;align-items:baseline;gap:7px;max-width:calc(100% - 16px);padding:5px 10px 6px;border-radius:10px;background:color-mix(in srgb,var(--ink) 20%,var(--solid));color:var(--ink);white-space:nowrap;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent),0 8px 18px -6px var(--under);pointer-events:none;transform:translateY(-100%);animation:tag-in .16s var(--soft)}
+.rail .desk-tag{position:absolute;z-index:20;left:8px;display:flex;align-items:baseline;gap:7px;width:max-content;max-width:calc(100% - 16px);padding:5px 10px 6px;border-radius:10px;background:color-mix(in srgb,var(--ink) 20%,var(--solid));color:var(--ink);white-space:nowrap;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent),0 8px 18px -6px var(--under);pointer-events:none;transform:translateY(-100%);animation:tag-in .16s var(--soft)}
 html[data-theme=light] .desk-tag{background:color-mix(in srgb,var(--solid) 40%,#fff)}
 @keyframes tag-in{from{opacity:0;transform:translateY(calc(-100% + 5px))}}
-.rail .desk-tag b{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:600}.rail .desk-tag small{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px}.rail .desk-tag.ask small{color:var(--ask)}
+.rail .desk-tag b{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:600}.rail .desk-tag small{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px}.rail .desk-tag.ask small{color:var(--ask)}
 .rail .desk-tag::after{content:"";position:absolute;left:calc(var(--tip,20px) - 5px);bottom:-4px;width:10px;height:10px;border-radius:0 0 3px 0;background:inherit;transform:rotate(45deg);z-index:-1}
 /* Open: the faces walk down into the rows. */
 .rail .desk.open{border-radius:13px;background:color-mix(in srgb,var(--ink) 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 7%,transparent)}
@@ -156,9 +160,9 @@ html[data-theme=light] .desk-tag{background:color-mix(in srgb,var(--solid) 40%,#
 .rail .meet-none{display:grid;justify-items:center;gap:10px;padding:22px 12px}.rail .meet-none .table{width:100%}.rail .meet-none p{margin:0;color:var(--muted);font-size:13px}
 
 /* 5. The tools: a word under every picture, and a drop of glass that runs along. */
-.rail .rail-tools{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:50px;border-radius:15px}
-.rail .rail-tools .drop{position:absolute;top:-4px;bottom:-4px;left:0;width:calc(100%/6);pointer-events:none;transition:opacity .2s}.rail .rail-tools .drop::before{content:"";position:absolute;inset:0 -1px;border-radius:15px;background:var(--drop);box-shadow:var(--drop-edge)}
-.rail .tool{position:relative;display:grid;justify-items:center;align-content:center;gap:4px;min-width:0;padding:0;border:0;border-radius:13px;background:none;color:var(--muted);font:inherit;cursor:pointer;transition:color .15s}.rail .rail-tools .tool:focus-visible{outline-offset:-3px}
+.rail .rail-tools{position:relative;display:grid;grid-template-columns:repeat(6,minmax(36px,auto));height:50px;border-radius:15px}
+.rail .rail-tools .drop{position:absolute;inset:-4px 0;pointer-events:none;transition:opacity .2s}.rail .rail-tools .drop::before{content:"";position:absolute;inset:0 -1px;border-radius:15px;background:var(--drop);box-shadow:var(--drop-edge)}
+.rail .tool{position:relative;display:grid;justify-items:center;align-content:center;gap:4px;min-width:0;padding:0 5px;border:0;border-radius:13px;background:none;color:var(--muted);font:inherit;cursor:pointer;transition:color .15s}.rail .rail-tools .tool:focus-visible{outline-offset:-3px}
 .rail .tool .ico{position:relative;display:grid;place-items:center;width:20px;height:20px;transition:transform .32s var(--spring)}.rail .tool svg{width:19px;height:19px}.rail .tool .word{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:550;line-height:1.2;letter-spacing:-.03em}
 .rail .tool.up{color:var(--ink)}.rail .tool.up .ico{transform:translateY(-2px) scale(1.2)}
 .rail .tool.needs-name .ico::after{content:"";position:absolute;top:-3px;right:-4px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--solid)}

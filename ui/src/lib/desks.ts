@@ -47,44 +47,54 @@ export function shortName(name: string) {
   return /^\p{N}+$/u.test(last) ? `${own.at(-2)} ${last}` : last;
 }
 
-// Up to this many share a row with another small desk.
-const SMALL = 3;
+type Crowd = { key: string; list: { name: string }[] };
+// Five in a line at most. SIDE is the edge left and right of the faces, SEAT the least room for a face with its ring, RING what of it the ring takes, SEAM the gap between two small desks.
+const LINE = 5, SIDE = 12, SEAM = 9, RING = 14, SEAT = 44;
+/** How many fit side by side on a desk this wide, so that every short name is whole. word: how wide a name is drawn. */
+const fitting = (list: { name: string }[], wide: number, word: (name: string) => number) => Math.min(LINE, Math.floor((wide - SIDE) / list.reduce((most, one) => Math.max(most, word(shortName(one.name)) + 3), SEAT)));
 /** Small desks stand two and two: one that would stand alone takes the next small one beside it. */
-export function pairUp<D extends { list: unknown[] }>(desks: D[]): D[] {
+function pairUp<D>(desks: D[], small: (desk: D) => boolean): D[] {
   const left = [...desks], out: D[] = [];
   while (left.length) {
     const desk = left.shift()!; out.push(desk);
-    if (desk.list.length > SMALL) continue;
-    const next = left.findIndex(other => other.list.length <= SMALL);
+    if (!small(desk)) continue;
+    const next = left.findIndex(small);
     if (next >= 0) out.push(...left.splice(next, 1));
   }
   return out;
 }
 /** Which desks are half as wide: a small one beside a small one, both closed. Reads what pairUp gave. */
-export function halves<D extends { key: string; list: unknown[] }>(desks: D[], open: (key: string) => boolean): Set<string> {
+function halves<D extends { key: string }>(desks: D[], small: (desk: D) => boolean, open: (key: string) => boolean): Set<string> {
   const half = new Set<string>();
   for (let at = 0; at < desks.length; at++) {
-    const [one, two] = [desks[at], desks[at + 1]]; if (one.list.length > SMALL || !two || two.list.length > SMALL) continue;
+    const [one, two] = [desks[at], desks[at + 1]]; if (!small(one) || !two || !small(two)) continue;
     if (!open(one.key) && !open(two.key)) half.add(one.key).add(two.key);
     at++;
   }
   return half;
 }
 
-// A bigger team stands in lines behind its desk, so a face never gets smaller than about 30 px.
-const LINE = 7;
-export const linesOf = (count: number) => Math.max(1, Math.ceil(count / LINE));
-export const perLine = (count: number) => Math.max(1, Math.ceil(count / linesOf(count)));
-
 const between = (low: number, value: number, high: number) => Math.round(Math.max(low, Math.min(high, value)));
-// A desk front with names and without, how much of a face stands above it, and what each further line of faces adds (and its names).
-const FRONT = { named: 51, plain: 36 }, ABOVE = 0.84, LINE_STEP = 1.3, LINE_NAMES = 16;
-/** Few desks, big faces and names; many desks, small faces. Counted as if every desk were closed, so opening one never changes the others. */
-export function sizesFor(height: number, desks: { key: string; list: unknown[] }[], taken = 0) {
-  const rows = Math.max(1, desks.length - halves(desks, () => false).size / 2), lines = desks.reduce((sum, desk) => sum + linesOf(desk.list.length) - 1, 0), weight = rows * ABOVE + lines * LINE_STEP;
-  const room = height - taken - (rows - 1) * 15, forFaces = (named: boolean) => room - rows * (named ? FRONT.named : FRONT.plain) - (named ? lines * LINE_NAMES : 0), named = forFaces(true) / weight >= 36, left = forFaces(named);
-  const face = between(34, left / weight, 48);
-  return { face, named, gap: between(13, 13 + (left - face * weight) / rows / 2, 24) };
+// The front of a desk with its names, how much of a face stands above it, and what each further line of faces adds with its names.
+const FRONT = 51, ABOVE = 0.84, LINE_STEP = 1.3, LINE_NAMES = 16;
+type Room = { wide: number; height: number; taken?: number; word: (name: string) => number; open: (key: string) => boolean };
+/** Where every desk stands and how big the faces are: few desks, big faces; many desks, small ones, and the list scrolls. Sizes are counted as if every desk were closed, so opening one never changes the others. */
+export function seating<D extends Crowd>(desks: D[], { wide, height, taken = 0, word, open }: Room) {
+  const slim = (wide - SEAM) / 2, few = new Set(desks.filter(desk => desk.list.length <= fitting(desk.list, slim, word)).map(desk => desk.key)), small = (desk: D) => few.has(desk.key);
+  // A team in more than one line has lines of the same length, and never one face to a line because of one endless name.
+  const line = new Map(desks.map(({ key, list }) => { const fit = Math.max(2, fitting(list, wide, word)); return [key, Math.max(1, Math.ceil(list.length / Math.max(1, Math.ceil(list.length / fit))))]; }));
+  const shown = pairUp(desks, small), half = halves(shown, small, open), rows = Math.max(1, desks.length - halves(shown, small, () => false).size / 2);
+  const lines = desks.reduce((sum, desk) => sum + Math.max(1, Math.ceil(desk.list.length / line.get(desk.key)!)) - 1, 0), weight = rows * ABOVE + lines * LINE_STEP;
+  const left = height - taken - (rows - 1) * 15 - rows * FRONT - lines * LINE_NAMES, face = between(34, left / weight, 48);
+  return { shown, half, line, face, gap: between(13, 13 + (left - face * weight) / rows / 2, 24), cell: (key: string) => ((half.has(key) ? slim : wide) - SIDE) / line.get(key)! };
+}
+
+// A small copy with its ring, measured from its middle, and how far from the edge of the face that middle stands.
+const COPY = 11.5, OFF = 7;
+/** How far to the left and right the small copies around a head may stand, in degrees, before one would cover the neighbour. */
+export function reach(cell: number, big: number) {
+  const face = Math.min(big, cell - RING), room = (cell / 2 - COPY) / (face / 2 + OFF);
+  return room >= 1 ? 90 : Math.max(0, Math.floor(Math.asin(Math.max(0, room)) * 180 / Math.PI));
 }
 
 /** What a desk says on its front, most urgent first. Clones count as their agent's work. */

@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../lib/i18n';
 import { calm as calmNow, useCalm } from '../lib/calm';
 import type { Agent } from '../lib/types';
-import { countsOf, halves, linesOf, pairUp, perLine, sameDesk, shortName, sizesFor, type CloneLook, type Desk, type Mood, type SeatLook } from '../lib/desks';
+import { countsOf, reach, sameDesk, seating, shortName, type CloneLook, type Desk, type Mood, type SeatLook } from '../lib/desks';
 import { Av, WithDot } from './av';
 import { CloneLines } from './clone-lines';
 import { MORE, PIN, RAIL } from './icons';
@@ -22,23 +22,23 @@ export const still = () => calmNow() || typeof matchMedia === 'function' && matc
 // The page can be drawn smaller (Settings, text size): a place on the screen is not a place in the list.
 const scaleOf = (node: HTMLElement) => node.getBoundingClientRect().width / node.offsetWidth || 1;
 
-// Small copies of an agent around its head: three at most, close together when the desk is full.
-const COPIES = 3;
+// Small copies of an agent around its head, over nobody else: side is how far they may stand to the left and right. Three at most, two where three would lie on each other.
+const APART = 74, CLOSE = 14;
 const CLONE_RANK: Partial<Record<Mood, number>> = { waiting: 0, working: 1 };
-function Copies({ clones, crowd }: { clones: CloneLook<Agent>[]; crowd: number }) {
+function Copies({ clones, side }: { clones: CloneLook<Agent>[]; side: number }) {
   if (!clones.length) return null;
-  const list = [...clones].sort((left, right) => (CLONE_RANK[left.mood] ?? 2) - (CLONE_RANK[right.mood] ?? 2)), more = list.length > COPIES ? list.length - COPIES + 1 : 0, shown = more ? list.slice(0, COPIES - 1) : list;
-  const step = crowd > 5 ? 38 : crowd > 3 ? 52 : 74, count = shown.length + (more ? 1 : 0), at = (index: number) => ({ '--a': `${(index - (count - 1) / 2) * step}deg` }) as CSSProperties;
+  const list = [...clones].sort((left, right) => (CLONE_RANK[left.mood] ?? 2) - (CLONE_RANK[right.mood] ?? 2)), most = side < CLOSE * 2 ? 2 : 3, more = list.length > most ? list.length - most + 1 : 0, shown = more ? list.slice(0, most - 1) : list;
+  const count = shown.length + (more ? 1 : 0), step = Math.min(APART, 2 * side / Math.max(1, count - 1)), at = (index: number) => ({ '--a': `${(index - (count - 1) / 2) * step}deg` }) as CSSProperties;
   return <>{shown.map((clone, index) => <span key={clone.id} className={`echo is-${clone.mood}`} data-clone={clone.id} style={at(index)}><Av name={clone.agent.name} agent={clone.agent} size="xs" /></span>)}{more ? <span className="echo more" style={at(count - 1)}>+{more}</span> : null}</>;
 }
 
 // under: this line stands behind another one, so the name is under the face and not on the desk.
-function Face({ look, first, crowd, under, act }: { look: Seat; first: boolean; crowd: number; under: boolean; act: Act }) {
+function Face({ look, first, side, under, act }: { look: Seat; first: boolean; side: number; under: boolean; act: Act }) {
   const { id, name, mood, unread } = look, label = [name, look.apart ? t('In its own window') : look.text, unread ? t`${unread} unread` : ''].filter(Boolean).join(', ');
   const open = (event: SyntheticEvent) => { const copy = (event.target as Element).closest<HTMLElement>('[data-clone]')?.dataset.clone; if (copy) act.open('specialist', copy); else if (look.apart) act.front(look.apart); else act.open('specialist', id); };
   return <button type="button" className={`seat is-${mood}${look.active ? ' active' : ''}${look.apart ? ' is-apart' : ''}`} data-drag-kind="agents" data-drag-id={id} tabIndex={first ? 0 : -1} aria-label={label} aria-current={look.active ? 'page' : undefined} data-warm={mood === 'asleep' && look.warm ? look.warm : undefined} data-ttl={mood === 'asleep' && look.warm ? look.ttl : undefined} onClick={open}>
     <span className="face"><WithDot dot={look.dot === 'good' ? 'good' : mood === 'stopped' ? 'warn' : ''}><Av name={name} agent={look.agent} size="sm" /></WithDot>
-      {mood === 'waiting' ? <i className="hand">{RAIL.hand}</i> : null}{unread ? <b className="new">{unread > 99 ? '99+' : unread}</b> : null}<Copies clones={look.clones} crowd={crowd} /></span>{under ? <span className={`under is-${mood}${look.active ? ' active' : ''}`} aria-hidden="true">{shortName(name)}</span> : null}
+      {mood === 'waiting' ? <i className="hand">{RAIL.hand}</i> : null}{unread ? <b className="new">{unread > 99 ? '99+' : unread}</b> : null}<Copies clones={look.clones} side={side} /></span>{under ? <span className={`under is-${mood}${look.active ? ' active' : ''}`} aria-hidden="true">{shortName(name)}</span> : null}
   </button>;
 }
 
@@ -57,24 +57,24 @@ function Counts({ seats, short }: { seats: Seat[]; short: boolean }) {
 }
 
 const nameOf = (desk: Team) => desk.kind === 'pinned' ? t('Pinned') : desk.kind === 'other' ? t('Other agents') : desk.kind === 'away' ? desk.name || t('On other computers') : desk.name;
-type TableProps = { desk: Team; name: string; half: boolean; open: boolean; calm: boolean; toggle: (key: string) => void; act: Act };
+type TableProps = { desk: Team; name: string; /** Faces in one line, and how far the small copies may stand to the side. */ per: number; side: number; half: boolean; open: boolean; calm: boolean; toggle: (key: string) => void; act: Act };
 // One team at its desk. Closed it draws only faces, open only rows, and it is drawn again only when somebody at it changed. In Calm there is no desk, only a heading over the rows.
-const Table = memo(function Table({ desk, name, half, open, calm, toggle, act }: TableProps) {
-  const seats = desk.list, per = perLine(seats.length), lines = linesOf(seats.length), front = seats.slice((lines - 1) * per), columns = { '--n': per } as CSSProperties;
+const Table = memo(function Table({ desk, name, per, side, half, open, calm, toggle, act }: TableProps) {
+  const seats = desk.list, lines = Math.max(1, Math.ceil(seats.length / per)), front = seats.slice((lines - 1) * per), columns = { '--n': per } as CSSProperties;
   return <section className={`desk${half ? ' half' : ''}${open ? ' open' : ''}${lines > 1 && !calm ? ' deep' : ''}`} data-desk={desk.key} style={columns} aria-label={name || t('Agents')}>
-    {open || calm ? null : <div className="seats">{seats.map((look, index) => <Face key={look.id} look={look} first={!index} crowd={per} under={index < (lines - 1) * per} act={act} />)}{seats.length ? null : <i className="nobody" aria-hidden="true" />}</div>}
+    {open || calm ? null : <div className="seats">{seats.map((look, index) => <Face key={look.id} look={look} first={!index} side={side} under={index < (lines - 1) * per} act={act} />)}{seats.length ? null : <i className="nobody" aria-hidden="true" />}</div>}
     {calm && !name ? null : <div className="front">
       <button type="button" className="plate" aria-expanded={open} title={name || undefined} aria-label={name ? undefined : t('Agents')} onClick={() => toggle(desk.key)}>
         {calm ? null : <><span className="board" aria-hidden="true">{open ? null : front.map(look => <i key={look.id} className={`lamp is-${look.mood}${look.active ? ' active' : ''}`} />)}</span>
         <span className="pane" aria-hidden="true">{open ? null : front.map(look => <span key={look.id} className={`ghost is-${look.mood}`}><Av name={look.name} agent={look.agent} size="sm" /></span>)}</span></>}
         {open || calm || !seats.length ? null : <span className="names" aria-hidden="true">{front.map(look => <i key={look.id} className={`is-${look.mood}${look.active ? ' active' : ''}`}>{shortName(look.name)}</i>)}</span>}
-        {desk.kind === 'away' ? RAIL.devices : desk.kind === 'pinned' && !half ? PIN : null}{name ? <b>{name}</b> : null}{calm ? RAIL.down : null}<Counts seats={seats} short={half} />
+        {desk.kind === 'away' ? RAIL.devices : desk.kind === 'pinned' && !half ? PIN : null}<span className="sign">{name ? <b>{name}</b> : null}{calm ? RAIL.down : null}<Counts seats={seats} short={half} /></span>
       </button>
       {desk.kind === 'group' ? <button type="button" className="desk-more" data-action="group-menu" data-group={desk.id} title={t('Group options')} aria-label={t`Options for the group ${desk.name}`}>{MORE}</button> : null}
     </div>}
     {open ? <div className={`desk-rows${desk.kind === 'away' ? ' away' : ''}`}>{seats.length ? seats.map(look => <Row key={look.id} look={look} pinned={desk.kind === 'pinned'} act={act} />) : <p className="rail-empty">{t("No agents in this group yet. Use Move to group in an agent's menu, or Edit group.")}</p>}</div> : null}
   </section>;
-}, (one, two) => one.name === two.name && one.half === two.half && one.open === two.open && one.calm === two.calm && one.toggle === two.toggle && one.act === two.act && sameDesk(one.desk, two.desk));
+}, (one, two) => one.name === two.name && one.per === two.per && one.side === two.side && one.half === two.half && one.open === two.open && one.calm === two.calm && one.toggle === two.toggle && one.act === two.act && sameDesk(one.desk, two.desk));
 
 type Shot = { key: string; scale: number; desks: Map<string, DOMRect>; faces: Map<string, DOMRect> };
 const facesIn = (desk: Element) => [...desk.querySelectorAll<HTMLElement>('[data-drag-id]')].flatMap(one => { const face = one.querySelector<HTMLElement>('.avwrap'); return face ? [[one, face] as const] : []; });
@@ -99,7 +99,20 @@ function play(floor: HTMLElement, { key, scale, desks, faces }: Shot) {
   for (const move of moves) move();
 }
 
-const NONE = new Set<string>();
+// How wide a short name is drawn. The letters change with the look and the language, and load after the page.
+function useWord(box: RefObject<HTMLElement | null>) {
+  const [letters, setLetters] = useState({ font: 'sans-serif' });
+  useLayoutEffect(() => {
+    const read = () => { if (box.current) setLetters({ font: getComputedStyle(box.current).fontFamily }); }, watch = new MutationObserver(read); read();
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'lang'] }); document.fonts.addEventListener('loadingdone', read);
+    return () => { watch.disconnect(); document.fonts.removeEventListener('loadingdone', read); };
+  }, [box]);
+  return useMemo(() => {
+    const pen = document.createElement('canvas').getContext('2d'), known = new Map<string, number>(); if (pen) { pen.font = `700 11px ${letters.font}`; if ('letterSpacing' in pen) pen.letterSpacing = '-.22px'; }
+    return (name: string) => { let wide = known.get(name); if (wide === undefined) known.set(name, wide = pen ? pen.measureText(name).width : name.length * 6); return wide; };
+  }, [letters]);
+}
+
 type Point = { id: string; clone: string; x: number; y: number };
 /** The label over the face you point at. It stands on the whole list, so the edge of the scrolling part never cuts it. */
 function Tag({ point, desks }: { point: Point; desks: Team[] }) {
@@ -116,15 +129,14 @@ function Tag({ point, desks }: { point: Point; desks: Team[] }) {
   return createPortal(<span ref={box} className={`desk-tag${(clone || look).mood === 'waiting' ? ' ask' : ''}`} style={{ top: point.y }} aria-hidden="true"><b>{clone ? t('Clone') : look.name}</b>{says ? <small>{says}</small> : null}</span>, rail);
 }
 
-/** All desks: they share the height of the list, so few teams get big faces and names, many teams small ones. */
+/** All desks: they share the height of the list, so few teams get big faces and many teams small ones. The names are always there. */
 export function Floor({ desks, sifting, above, act }: { desks: Team[]; sifting: boolean; /** Height already used above the desks. */ above: number; act: Act }) {
-  const box = useRef<HTMLDivElement>(null), before = useRef<Shot | null>(null), calm = useCalm();
-  const [open, setOpen] = useState(() => readKeys(OPEN)), [shut, setShut] = useState(() => readKeys(SHUT)), [height, setHeight] = useState(0), [point, setPoint] = useState<Point | null>(null);
+  const box = useRef<HTMLDivElement>(null), before = useRef<Shot | null>(null), calm = useCalm(), word = useWord(box);
+  const [open, setOpen] = useState(() => readKeys(OPEN)), [shut, setShut] = useState(() => readKeys(SHUT)), [room, setRoom] = useState({ wide: 0, height: 0 }), [point, setPoint] = useState<Point | null>(null);
   const some = sifting ? desks.filter(desk => desk.list.some(look => !look.hidden)) : desks, isOpen = (key: string) => sifting || (calm ? !shut.has(key) : open.has(key));
-  const shown = calm ? some : pairUp(some), half = calm ? NONE : halves(shown, isOpen);
-  const { face, named, gap } = sizesFor(height, shown, above + 26);
+  const { shown, half, line, face, gap, cell } = seating(some, { ...room, taken: above + 26, word, open: isOpen }), list = calm ? some : shown;
   // "Other agents" only means something next to somebody else.
-  const alone = shown.length === 1 && shown[0].kind === 'other';
+  const alone = list.length === 1 && list[0].kind === 'other';
 
   const toggle = useCallback((key: string) => {
     const floor = box.current; if (floor && !still()) before.current = shoot(floor, key);
@@ -134,7 +146,7 @@ export function Floor({ desks, sifting, above, act }: { desks: Team[]; sifting: 
   useLayoutEffect(() => { const shot = before.current, floor = box.current; before.current = null; if (shot && floor) play(floor, shot); }, [open]);
   useLayoutEffect(() => {
     const list = box.current?.closest<HTMLElement>('.rail-scroll'); if (!list) return;
-    const read = () => setHeight(list.clientHeight), watch = new ResizeObserver(read); read(); watch.observe(list);
+    const read = () => { const height = list.clientHeight, wide = box.current?.clientWidth || 0; setRoom(now => now.height === height && now.wide === wide ? now : { wide, height }); }, watch = new ResizeObserver(read); read(); watch.observe(list);
     return () => watch.disconnect();
   }, []);
   const pointing = Boolean(point);
@@ -163,16 +175,16 @@ export function Floor({ desks, sifting, above, act }: { desks: Team[]; sifting: 
     const faces = [...desk.querySelectorAll<HTMLElement>('.seat')], next = faces[faces.indexOf(target) + (event.key === 'ArrowRight' ? 1 : -1)];
     event.preventDefault(); next?.focus();
   };
-  return <div ref={box} className={`floor${named && !calm ? ' named' : ''}`} style={calm ? undefined : { '--big': `${face}px`, rowGap: gap } as CSSProperties} onPointerOver={over} onPointerLeave={() => setPoint(null)} onFocus={over} onBlur={() => setPoint(null)} onKeyDown={keys}>
-    {shown.map(desk => <Table key={desk.key} desk={desk} name={alone ? '' : nameOf(desk)} half={half.has(desk.key)} open={isOpen(desk.key)} calm={calm} toggle={toggle} act={act} />)}
-    {point ? <Tag point={point} desks={shown} /> : null}
+  return <div ref={box} className="floor" style={calm ? undefined : { '--big': `${face}px`, rowGap: gap } as CSSProperties} onPointerOver={over} onPointerLeave={() => setPoint(null)} onFocus={over} onBlur={() => setPoint(null)} onKeyDown={keys}>
+    {list.map(desk => <Table key={desk.key} desk={desk} name={alone ? '' : nameOf(desk)} per={line.get(desk.key)!} side={reach(cell(desk.key), face)} half={!calm && half.has(desk.key)} open={isOpen(desk.key)} calm={calm} toggle={toggle} act={act} />)}
+    {point ? <Tag point={point} desks={list} /> : null}
   </div>;
 }
 
 /** Nobody works here yet: one desk with a free seat. */
 export function FreeDesk({ act }: { act: Act }) {
   if (useCalm()) return <div className="meet-none"><p>{t('No agents yet.')}</p><button type="button" className="btn small" onClick={() => act.open('agents')}>{t('New agent')}</button></div>;
-  return <div className="floor named" style={{ '--big': '48px' } as CSSProperties}><section className="desk" style={{ '--n': 1 } as CSSProperties} aria-label={t('Agents')}>
+  return <div className="floor" style={{ '--big': '48px' } as CSSProperties}><section className="desk" style={{ '--n': 1 } as CSSProperties} aria-label={t('Agents')}>
     <div className="seats"><button type="button" className="seat is-free" onClick={() => act.open('agents')} aria-label={t('New agent')}><span className="face">{RAIL.plus}</span></button></div>
     <div className="front"><div className="plate"><span className="board" /><span className="pane" /><span className="names" aria-hidden="true"><i>{t('New agent')}</i></span><small>{t('No agents yet.')}</small></div></div>
   </section></div>;

@@ -341,7 +341,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
-- `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how big the faces are for the height there is (`sizesFor`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
+- `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how many faces fit in a line with their whole names and how big they are (`seating`), where small copies may stand (`reach`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
 - `ui/src/classic/desks.tsx`: `Floor`, all desks: a closed one shows faces, an open one the rows (kept in this browser as `rex-desk-open`), the walk between them, the label over a face, and the keys; `FreeDesk` for a desk with no agents yet
 - `ui/src/classic/meetings.tsx`: the Meetings tab: a round table for the room where somebody writes, rows for the others, the ended ones folded
 - `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones, and the row of tools at the bottom

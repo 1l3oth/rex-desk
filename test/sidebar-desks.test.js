@@ -40,6 +40,19 @@ async function withDesk(t, label, job) {
   await job({ app, rooms, open }); assert.deepEqual(wrong, []);
 }
 const desk = (page, name) => page.locator('#rail .desk', { has: page.locator('.plate b', { hasText: new RegExp(`^${name}$`) }) });
+// What is cut, lies on something else or stands under the row of tools.
+const crowded = page => page.evaluate(() => {
+  const all = name => [...document.querySelectorAll(`#rail ${name}`)], wrong = [], list = document.querySelector('.rail-scroll').getBoundingClientRect(), tools = document.querySelector('.rail-tools').getBoundingClientRect();
+  for (const name of all(':is(.names i, .under, .plate b, .tool .word)')) if (name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight + 3) wrong.push(`cut: ${name.textContent}`);
+  for (const desk of all('.desk')) {
+    const seats = [...desk.querySelectorAll('.seat')], heads = seats.map(seat => seat.querySelector('.avwrap').getBoundingClientRect()), copies = seats.map(seat => [...seat.querySelectorAll('.echo')].map(copy => copy.getBoundingClientRect()));
+    // A ring stands 4 px outside its face, on a page drawn at nine tenths.
+    heads.forEach((head, at) => heads.forEach((other, to) => { if (to > at && head.top < other.bottom && other.top < head.bottom && head.right + 7 > other.left && other.right + 7 > head.left) wrong.push(`rings touch: ${seats[at].ariaLabel} and ${seats[to].ariaLabel}`); }));
+    copies.forEach((list, at) => list.forEach(copy => heads.forEach((head, to) => { if (to !== at && copy.right > head.left && copy.left < head.right && copy.bottom > head.top && copy.top < head.bottom) wrong.push(`a clone of ${seats[at].ariaLabel} over ${seats[to].ariaLabel}`); })));
+  }
+  if (list.bottom > tools.top - 4) wrong.push('the list runs under the tools');
+  return wrong;
+});
 const face = (page, name) => page.locator(`#rail .seat[aria-label^="${name}"]`);
 const at = (page, id) => page.waitForFunction(id => location.hash.includes(id), id);
 
@@ -57,6 +70,13 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
     assert.match(await desk(page, 'Rex Desk').locator('small').innerText(), /1 needs you.*2 working/, 'a clone counts as work');
     assert.equal(await desk(page, 'Notes App').locator('small').innerText(), 'Asleep'); assert.equal(await desk(page, 'Blog').locator('small').innerText(), '1 stopped');
     assert.equal(await face(page, 'App Agent').locator('.echo').count(), 2, 'one small copy per clone');
+  });
+
+  await t.test('every face has its name in whole words, and room of its own', async () => {
+    assert.deepEqual(await desk(page, 'Rex Desk').locator('.names i').allInnerTexts(), ['App', 'Reviewer', 'Docs', 'Release']);
+    assert.deepEqual(await crowded(page), []);
+    await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForFunction(() => document.querySelector('.rail-scroll').clientHeight < 400); assert.deepEqual(await crowded(page), [], 'also in a small window');
+    assert.equal(await page.locator('#rail .names i').count(), PEOPLE.length); await page.setViewportSize({ width: 1280, height: 900 });
   });
 
   await t.test('a press on a face opens the chat, one on a small copy the chat of that clone, and pointing shows a label', async () => {

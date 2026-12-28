@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { around, countsOf, desksOf, halves, linesOf, pairUp, perLine, sameDesk, shortName, sizesFor } from '../ui/src/lib/desks.ts';
+import { around, countsOf, desksOf, reach, sameDesk, seating, shortName } from '../ui/src/lib/desks.ts';
 
 const agent = (id, more = {}) => ({ id, name: `${id} Agent`, projectSlug: 'notes-app', status: { state: 'idle' }, ...more });
-const team = (key, count) => ({ key, list: Array.from({ length: count }, (_, at) => at) });
+const team = (key, count, name = 'Tester') => ({ key, list: Array.from({ length: count }, () => ({ name })) });
+// A list as wide as the real one, with letters of 6 px.
+const sit = (desks, more = {}) => seating(desks, { wide: 274, height: 560, word: text => text.length * 6, open: () => false, ...more });
 const seat = (id, more = {}) => ({ id, name: id, agent: {}, mood: 'asleep', text: '', dot: '', unread: 0, active: false, apart: '', hidden: false, warm: '', ttl: 0, clones: [], ...more });
 
 test('every agent has one seat: pinned first, then groups, teams by name, agents of no project, other computers', () => {
@@ -21,21 +23,32 @@ test('the short name under a face is its last word without Agent or Bot', () => 
 });
 
 test('small desks stand two and two, and an open one takes the whole width', () => {
-  const desks = pairUp([team('a', 2), team('b', 5), team('c', 3), team('d', 0), team('e', 8), team('f', 1), team('g', 1)]);
-  assert.equal(desks.map(desk => desk.key).join(''), 'acbdfeg');
-  assert.equal([...halves(desks, () => false)].join(''), 'acdf', 'one without a neighbour is wide');
-  assert.equal([...halves(desks, key => key === 'c')].join(''), 'df');
+  const desks = [team('a', 2), team('b', 5), team('c', 2), team('d', 0), team('e', 8), team('f', 1), team('g', 1)], { shown, half } = sit(desks);
+  assert.equal(shown.map(desk => desk.key).join(''), 'acbdfeg');
+  assert.equal([...half].join(''), 'acdf', 'one without a neighbour is wide');
+  assert.equal([...sit(desks, { open: key => key === 'c' }).half].join(''), 'df');
+  assert.equal(sit([team('a', 2, 'Coordinator'), team('b', 2)]).half.size, 0, 'a name that would be cut on half a desk gets a whole one');
 });
 
-test('a big team stands in lines', () => {
-  assert.deepEqual([0, 1, 7, 8, 12, 20].map(count => [linesOf(count), perLine(count)]), [[1, 1], [1, 1], [1, 7], [2, 4], [2, 6], [3, 7]]);
+test('every name is whole: a team stands in as many lines as its names need, five in a line at most', () => {
+  const per = (count, name) => sit([team('a', count, name)]).line.get('a');
+  assert.deepEqual([0, 1, 5, 6, 8, 12, 20].map(count => per(count)), [1, 1, 5, 3, 4, 4, 5]);
+  assert.deepEqual(['Coordinator', 'TemplateDesigner'].map(name => per(5, name)), [3, 2]);
+  assert.equal(per(5, 'x'.repeat(80)), 2, 'one endless name does not put everybody in a line of their own');
+  for (const name of ['Tester', 'Reviewer', 'Coordinator']) for (const count of [1, 2, 3, 5, 9]) { const seats = sit([team('a', count, name), team('b', 1)]); assert.ok(seats.cell('a') >= name.length * 6, `${count} x ${name}`); }
 });
 
-test('few desks get big faces with names, many get small ones, and never smaller than 34 px', () => {
-  const few = sizesFor(560, [team('a', 5), team('b', 4)]), some = sizesFor(560, [1, 2, 3, 4, 5, 6, 7].map(key => team(`${key}`, 5))), many = sizesFor(400, [...Array(12).keys()].map(key => team(`${key}`, 5)));
-  assert.deepEqual([few.face, few.named], [48, true]); assert.ok(few.gap > 13);
-  assert.ok(some.face >= 34 && some.face < 48); assert.deepEqual([many.face, many.named, many.gap], [34, false, 13]);
-  assert.deepEqual([sizesFor(560, [team('a', 20)]).named, sizesFor(190, [team('a', 20)]).named], [true, false], 'lines of faces need room for their names too'); assert.equal(sizesFor(0, []).face, 34);
+test('few desks get big faces, many get small ones and the list scrolls, but never smaller than 34 px', () => {
+  const few = sit([team('a', 5), team('b', 4)]), some = sit([1, 2, 3, 4, 5, 6].map(key => team(`${key}`, 5))), many = sit([...Array(12).keys()].map(key => team(`${key}`, 5)), { height: 400 });
+  assert.equal(few.face, 48); assert.ok(few.gap > 13); assert.ok(some.face >= 34 && some.face < 48); assert.deepEqual([many.face, many.gap], [34, 13]);
+  assert.equal(sit([], { height: 0, wide: 0 }).face, 34); assert.equal(sit([team('a', 3)], { wide: 0 }).half.size, 0, 'before anything is measured');
+});
+
+test('the small copies around a head never stand over the face beside it', () => {
+  for (const [cell, big] of [[52.4, 48], [59.6, 48], [59.6, 34], [87, 48], [131, 48], [262, 40]]) {
+    const side = reach(cell, big), face = Math.min(big, cell - 14); assert.ok(side >= 20 && side <= 90, `${cell}: ${side}`);
+    if (side < 90) assert.ok(Math.sin(side * Math.PI / 180) * (face / 2 + 7) + 11.5 <= cell / 2, `${cell} ${big}`);
+  }
 });
 
 test('the front of a desk counts clones as work and says the most urgent things', () => {
