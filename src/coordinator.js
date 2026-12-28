@@ -750,13 +750,13 @@ export class Desk {
     const spoken = picked.voice ? this.spoken(runId, line) : '';
     const busy = this.live.has(runId) || Boolean(picked.echoed && run.state === 'queued');
     if (spoken) {
-      if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...saidBy(picked) }, true); return { queued: true }; }
+      if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], signInTold: undefined, ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...saidBy(picked) }, true); return { queued: true }; }
       if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', ...saidBy(picked) }, true);
       await this.resume(runId, { provider: picked.provider || run.provider, prompt: spoken, silent: true, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId, ...saidBy(picked) });
       return { sent: true };
     }
     if (busy) {
-      this.store.put('run', runId, { ...run, ...runOptions({ provider: run.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(run.queued || []), skillCall(line, line.startsWith('/') ? this.slashTools(run) : null)], ...this.sentMark(runId, picked.sendId), updatedAt: now() });
+      this.store.put('run', runId, { ...run, ...runOptions({ provider: run.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(run.queued || []), skillCall(line, line.startsWith('/') ? this.slashTools(run) : null)], signInTold: undefined, ...this.sentMark(runId, picked.sendId), updatedAt: now() });
       if (!picked.echoed) this.store.event(runId, 'human-message', { text: hideTelegramTag(line), via: 'rex', queued: true, ...saidBy(picked) }, true);
       return { queued: true };
     }

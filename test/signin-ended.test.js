@@ -151,6 +151,16 @@ test('3. where no file shows a new sign-in, tasks that wait do not set each othe
   assert.ok(app.turns.slice(before[0], last).some(turn => /chat 0[^]*Hello\?/.test(turn.text))); assert.ok(app.turns.slice(last).some(turn => /Hello\?/.test(turn.text))); assert.ok(ids.every(id => !app.desk.run(id).signInWait));
 });
 
+test('3. a message written while the chat tries by itself gets its card once, and is kept', async t => {
+  let slow = false; const app = open(t, ['one'], { reply: ({ account }) => slow && app.over.has(account) ? (async function* () { await new Promise(done => setTimeout(done, 300)); yield* [init, ...failed(OVER, 'authentication_failed')]; })() : null });
+  const run = await app.desk.startMain({ prompt: 'First' }), cards = () => app.events(run.id, 'error').filter(event => event.why === 'signin-ended').length; await app.settled(run.id); assert.equal(cards(), 1);
+  const again = async () => { const count = app.turns.length; app.desk.agents.clearEnded('claude', app.folder('one')); app.desk.signInLooks?.clear(); await app.desk.resumeTick(); await until(() => app.turns.length > count, 'the next try'); };
+  slow = true; await again(); assert.deepEqual(await app.desk.say(run.id, 'Written meanwhile'), { queued: true }); await until(() => cards() === 2, 'the card for it'); await app.settled(run.id);
+  await again(); await app.settled(run.id); assert.equal(cards(), 2, 'not again by itself');
+  app.over.delete('one'); await again(); await until(() => app.said(run.id).length, 'the answer'); await app.settled(run.id);
+  assert.equal(app.turns.filter(turn => /Written meanwhile/.test(turn.text) && turn === app.turns.at(-1)).length, 1);
+});
+
 // A try the chat makes by itself, that ends in another way than with the ended sign-in.
 const LIMITED = 'Claude AI usage limit reached|4102444800';
 for (const [what, turn] of [['the person stops', async function* () { yield init; await new Promise(done => setTimeout(done, 400)); }], ['fails for another reason', () => { throw new Error('The network is down'); }]]) test(`3. after a try that ${what}, the next message shows the card again, and Telegram says it once for that message`, async t => {
