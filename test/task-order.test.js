@@ -359,3 +359,17 @@ test('a clone gives the whole card it works on to the agent whose line it stands
     assert.deepEqual(w.teamOf('QA').map(item => item.state), ['working'], 'the clone is gone');
   } finally { await w.done(); }
 });
+
+test('work that waits for its turn in a line starts when it is given again and need not wait any more', async () => {
+  const w = await world();
+  try {
+    const card = await w.make('A card in the line of the reviewer', { assignee: 'qa' });
+    w.store.put('specialist', 'clone-1', { id: 'clone-1', name: 'Builder', slug: 'builder-clone-1', shadowOf: w.agents.Builder.id, shadowTask: card.id, projectSlug: 'shop' });
+    w.store.put('run', 'clone-run', { id: 'clone-run', role: 'specialist', specialistId: 'clone-1', state: 'finished', createdAt: new Date().toISOString() });
+    // As versions up to 0.1.4 left it: the clone is on the card, so its turn never comes.
+    w.store.put('team-task', 'stuck', { id: 'stuck', managerId: 'clone-1', managerRunId: 'clone-run', workerId: w.agents.QA.id, workerName: 'QA', title: 'Review it', text: 'Review it', deskTaskId: card.id, waitTurn: true, state: 'queued', createdAt: new Date().toISOString() });
+    await w.desk.team.startNext(w.agents.QA.id); assert.equal(w.store.get('team-task', 'stuck').state, 'queued');
+    const given = await w.call({ role: 'specialist', runId: 'clone-run' }, 'desk_team_task', { agent: 'QA', task: 'Review it', taskId: card.taskNumber });
+    assert.equal(given.data?.state, 'working', JSON.stringify(given)); assert.deepEqual(w.teamOf('QA').map(item => [item.id, item.state]), [['stuck', 'working']], 'the same work, once');
+  } finally { await w.done(); }
+});

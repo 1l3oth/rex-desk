@@ -77,8 +77,10 @@ export class Team {
     const worker = this.find(agent); if (!worker) throw new Error(`No agent "${agent}" here. See your team with desk_team.`);
     this.precheck(managerId, worker, { waitTurn });
     const twin = this.twin(managerId, worker.id, { deskTaskId, text, title });
-    if (twin) this.alsoTell(twin, managerId, runId);
-    if (twin) return { id: short(twin.id), agent: worker.name, state: twin.state, duplicate: true, note: `${worker.name} already has this task open as ${short(twin.id)} (${twin.state}); nothing new was given. End your reply; the result reaches you when it is done.` };
+    if (twin) {
+      this.alsoTell(twin, managerId, runId); const { state } = await this.maybeNow(twin, waitTurn, '');
+      return { id: short(twin.id), agent: worker.name, state, duplicate: true, note: `${worker.name} already has this task open as ${short(twin.id)} (${state}); nothing new was given. End your reply; the result reaches you when it is done.` };
+    }
     const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), state: 'queued', createdAt: now() };
     const marked = markOf(this.store, runId) || (deskTaskId && strange(this.store, this.store.get('task', deskTaskId)?.marked)) || '';
     if (marked && this.desk.peers.isRemote(worker)) throw new Error(AWAY);
@@ -121,12 +123,20 @@ export class Team {
     if (!managerId || task.managerId === managerId || (task.alsoTo || []).some(item => item.managerId === managerId)) return;
     this.store.put('team-task', task.id, { ...task, alsoTo: [...(task.alsoTo || []), { managerId, managerRunId: runId || '' }] });
   }
+  // Given again, and this time it need not wait for its turn in the line: it does not go on waiting because it once had to.
+  async maybeNow(task, waitTurn, via) {
+    const kept = this.store.get('team-task', task.id) || task;
+    if (kept.state !== 'queued' || !kept.waitTurn || waitTurn || (kept.via || '') !== via) return kept;
+    this.store.put('team-task', kept.id, { ...kept, waitTurn: undefined });
+    await this.startNext(kept.workerId);
+    return this.store.get('team-task', kept.id);
+  }
   remoteWait(worker) { return `${worker.name} works on ${this.desk.peers.deviceName(worker.node)}, and this task is not its turn yet. A waiting handoff cannot travel to another computer; ask Rex Agent or a manager to move it up ${worker.name}'s line, or give it when it reaches the front.`; }
 
   async handOver(giverRunId, { workerId, title, prompt, deskTaskId = '', waitTurn = false }) {
     const managerId = this.agentOf(giverRunId), worker = this.store.get('specialist', workerId);
     if (!managerId || !worker || managerId === workerId || this.desk.peers.isRemote(worker)) return null;
-    const twin = deskTaskId ? this.twin(managerId, workerId, { deskTaskId }) : null; if (twin) { this.alsoTell(twin, managerId, giverRunId); return this.store.get('team-task', twin.id) || twin; }
+    const twin = deskTaskId ? this.twin(managerId, workerId, { deskTaskId }) : null; if (twin) { this.alsoTell(twin, managerId, giverRunId); return this.maybeNow(twin, waitTurn, 'assign'); }
     const desk = deskTaskId ? this.store.get('task', deskTaskId) : null;
     const record = { id: crypto.randomUUID(), managerId, managerRunId: giverRunId, workerId, workerName: worker.name, title: clip(String(title || '').replace(/\s+/g, ' '), 80), text: clip(prompt, 8000), prompt: String(prompt || ''), deskTaskId, deskStatus: desk?.status || '', via: 'assign', ...(waitTurn ? { waitTurn: true, deferred: true } : {}), state: 'queued', createdAt: now() };
     const marked = markOf(this.store, giverRunId) || strange(this.store, desk?.marked);
