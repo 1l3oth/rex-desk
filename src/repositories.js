@@ -85,6 +85,11 @@ export async function inspectRepository(directory, { execute = run } = {}) {
 let pending = null;
 export async function pickRepositoryFolder() {
   if (process.platform !== 'win32') throw new Error('Paste the full path of the project folder on this computer.');
+  try { return await pickFolder('Choose the source code Git repository for Rex Desk'); }
+  catch (error) { throw new Error(`${error.message} Paste the absolute repository path instead.`); }
+}
+/** Opens the folder window of this computer and gives the path the person chose, or '' when they closed it. */
+export async function pickFolder(title, { platform = process.platform, start = exec } = {}) {
   if (pending) { pending.cancelled = true; try { pending.child.kill(); } catch {} pending = null; }
   const script = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName System.Windows.Forms
@@ -100,19 +105,23 @@ $owner.Location = New-Object System.Drawing.Point(($area.X + [int]($area.Width /
 $owner.Size = New-Object System.Drawing.Size(1, 1)
 $owner.Show(); $owner.Activate(); $owner.BringToFront()
 $picker = New-Object System.Windows.Forms.FolderBrowserDialog
-$picker.Description = 'Choose the source code Git repository for Rex Desk'
+$picker.Description = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(String(title)).toString('base64')}'))
 $picker.ShowNewFolderButton = $false
 try { if ($picker.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($picker.SelectedPath) } }
 finally { $picker.Dispose(); $owner.Dispose() }`;
-  const running = exec('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout: 300000 });
+  const [command, args] = platform === 'win32' ? ['powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]]
+    : platform === 'darwin' ? ['osascript', ['-e', 'on run argv', '-e', 'POSIX path of (choose folder with prompt (item 1 of argv))', '-e', 'end run', String(title)]]
+      : ['zenity', ['--file-selection', '--directory', `--title=${title}`]];
+  const running = start(command, args, { windowsHide: true, timeout: 300000 });
   const state = { child: running.child, cancelled: false };
   pending = state;
   try {
     const { stdout } = await running;
     return { path: stdout.trim() };
   } catch (error) {
-    if (state.cancelled) return { path: '' };
-    throw new Error(`The folder picker could not open: ${String(error.stderr || error.message).trim().split('\n').at(-1)}. Paste the absolute repository path instead.`);
+    // A Mac answers a closed window with error -128, zenity with exit code 1 and no words.
+    if (state.cancelled || (platform === 'darwin' && /-128/.test(error.stderr || '')) || (platform === 'linux' && error.code === 1)) return { path: '' };
+    throw new Error(`The folder picker could not open: ${String(error.stderr || error.message).trim().split('\n').at(-1)}.`);
   } finally { if (pending === state) pending = null; }
 }
 
