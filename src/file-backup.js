@@ -7,6 +7,11 @@ const starter = file => { const name = path.basename(file); if (!['user.md', 'ch
 
 const FILE_LIMIT = 25 * 1024 * 1024;
 const MAX_FILES = 2000;
+// A file the server refused waits 5 minutes, then twice as long each time. After this many in a row it is the server and not the file, so everything waits.
+const IN_A_ROW = 5, FIRST_WAIT = 5 * 60000, FILE_WAIT = 6 * 3600000, PAUSE = 3600000;
+const waitFor = (tries, most) => Math.min(FIRST_WAIT * 2 ** Math.min(tries - 1, 20), most);
+// A clock that was set back must not make it wait for longer than it ever would.
+const waits = (until, most) => until > Date.now() && until <= Date.now() + most;
 const EVIDENCE = /\.(png|jpe?g|webp|gif|svg|bmp|mp3|mp4|webm|wav|ogg|m4a|mov|html?|txt|md|json|pdf|log|csv)$/i;
 const SKIP = new Set(['node_modules', '.git', '.cache', 'cache', 'worktrees', 'tmp', 'temp', '__pycache__', '.venv', 'venv', 'dist', 'build']);
 const DATA_FOLDERS = ['uploads', 'room-images', 'artifacts'];
@@ -176,11 +181,13 @@ export class FileBackup {
     const { store } = this.sync;
     const index = this.index() || { files: {} }; let uploaded = 0;
     if (this.full) return { uploaded: 0, skipped: 'Your cloud space is full; files wait here until there is room.' };
+    if (waits(index.pause?.until, PAUSE)) return { uploaded: 0, skipped: index.pause.why };
+    this.inRow = 0;
     if (this.sync.lock) return this.names.send(index);
     const signIn = this.sync.account.saved, moved = () => this.sync.account.saved !== signIn;
-    for (const item of this.walk()) {
+    for (const item of this.unsent(index)) {
       if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
-      if (index.files[item.key] === item.stamp || index.skipped?.[item.key] === item.stamp) continue;
+      if (this.rests(index, item.key)) continue;
       let data; try { data = readFileSync(item.file); } catch { continue; }
       try { await this.sync.account.putFile(this.remoteKey(item.key), Buffer.from(store.encryptBytes(data), 'base64')); }
       catch (error) {
@@ -189,16 +196,31 @@ export class FileBackup {
         this.saveIndex(index); return end;
       }
       if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
-      index.files[item.key] = item.stamp; uploaded += 1;
-      if (uploaded % 20 === 0) this.saveIndex(index);
+      // Saved after every file: whatever ends this round, none of them goes up a second time.
+      index.files[item.key] = item.stamp; uploaded += 1; this.took(index, item.key); this.saveIndex(index);
     }
     this.saveIndex(index);
     return { uploaded };
   }
+  unsent(index) {
+    const items = this.walk().filter(item => index.files[item.key] !== item.stamp && index.skipped?.[item.key] !== item.stamp), here = new Set(items.map(item => item.key));
+    for (const key of Object.keys(index.later || {})) if (!here.has(key)) delete index.later[key];
+    if (!items.length) delete index.pause;
+    return items;
+  }
+  rests(index, key) { return waits(index.later?.[key]?.until, FILE_WAIT); }
+  took(index, key) { this.inRow = 0; delete index.later?.[key]; delete index.pause; }
   // The account did not take a file: null goes on with the next one, anything else ends this round.
   refused(error, item, index, uploaded) {
     if (error.code === 'too_big') { (index.skipped ||= {})[item.key] = item.stamp; return null; }
     if (this.unpaidIf(error)) return { uploaded, skipped: 'Files are backed up with Rex Desk Plus.' };
+    const slower = error.status === 429;
+    if (slower || error.status >= 500 || [400, 404, 408].includes(error.status)) {
+      const why = String(error.message || error).slice(0, 200), next = (old, most) => { const tries = (old?.tries || 0) + 1; return { tries, until: Date.now() + waitFor(tries, most), why }; };
+      if (!slower) (index.later ||= {})[item.key] = next(index.later?.[item.key], FILE_WAIT);
+      this.inRow += 1; const all = slower || this.inRow >= IN_A_ROW; if (all) index.pause = next(index.pause, PAUSE);
+      this.saveIndex(index); return all ? { uploaded, skipped: why } : null;
+    }
     if (error.code !== 'quota' && error.status !== 413) throw error;
     this.full = true; this.error = error.message; this.sync.notify?.(); return { uploaded, skipped: error.message };
   }
@@ -229,7 +251,7 @@ export class FileBackup {
         if (!this.index()) { const result = await this.restoreMissing(); this.lastRestored = result.restored; if (result.restored) this.sync.notify(); }
         if (this.hosted() && !this.index()?.inFolder) await this.moveToFolder(this.index() || { files: {} });
         if (this.hosted() && (this.recheck || this.names.due())) await this.findLost(this.index());
-        await this.backup(); this.error = '';
+        await this.backup(); const kept = this.index(); this.error = kept?.pause?.why || Object.values(kept?.later || {})[0]?.why || '';
       } catch (error) { this.error = String(error.message || error); }
       finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } }
     })();

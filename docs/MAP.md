@@ -255,7 +255,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/upload-queue.js`: changes waiting for the cloud, sent in steps that fit
 - `src/unsaved-notice.js`: says once that changes from the other computers cannot be saved here, and when that works again
 - `src/turso-setup.js`: one-click Turso sign-in
-- `src/file-backup.js`: cloud copy of files
+- `src/file-backup.js`: cloud copy of files; a refused file waits and the others go on (`refused`, `rests`), many in a row pause the round
 - `src/file-names.js`: the files of a locked cloud copy: hidden names, the entry that says which file each one is, renaming and cleaning up
 - `src/notes-merge.js`: merges notes from two computers
 - `src/peers.js`: sync between the person's computers; a chat's shared files are looked at and read off the main thread, one look per chat at a time; synced records are applied in short turns, one packet at a time; the notes that tell the other computers what changed go at most once every `NOTE_MS`, what comes in between goes together

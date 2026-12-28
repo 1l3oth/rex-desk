@@ -93,10 +93,10 @@ test('the newest version is gone from the folder: a computer with an older one l
 });
 test('stopped before the new entry was saved, and then no room: the readable file the entry still means stays', async t => {
   const { account, list: [a] } = await desk(t, ['Home PC']); account.points['files:move'] = () => { throw new Error('fetch failed'); }; account.since = account.asked.length; await (await lockIt(a)).done; await a.cloud.files.running; assert.ok(account.folder.has(MINE + PLAN));
-  save(a, PLAN, 'the plan, changed'); const put = a.store.putMany.bind(a.store); a.store.putMany = items => { if (items.some(item => item.kind === 'filename')) { a.who.down = true; throw new Error('fetch failed'); } return put(items); }; await a.cloud.files.run(); await a.die();
+  save(a, PLAN, 'the plan, changed'); const put = a.store.putMany.bind(a.store); a.store.putMany = items => { if (items.some(item => item.kind === 'filename')) { a.who.down = true; throw new Error('fetch failed'); } return put(items); }; await a.cloud.files.run(); await a.die(); save(a, PLAN, 'the plan, changed again');
   account.points['files:put'] = () => { throw Object.assign(new Error('Your cloud space is full.'), { code: 'quota', status: 413 }); }; const now = await restart(a); await now.cloud.files.running; await now.cloud.files.run(); assert.ok(now.cloud.files.index().loose?.[PLAN]);
   const one = await fresh(t, account, now); await one.cloud.files.running; assert.equal(textAt(one, PLAN), 'the plan'); await one.close();
-  assert.ok(!now.cloud.files.recheck, 'it is there, so nothing has to be looked for'); for (const point of ['files:move', 'files:put']) delete account.points[point]; now.cloud.files.full = false; now.cloud.files.names.lookAt = 0; await settle([now]); await whole(t, account, now, { ...FILES, [PLAN]: 'the plan, changed' });
+  assert.ok(!now.cloud.files.recheck, 'it is there, so nothing has to be looked for'); for (const point of ['files:move', 'files:put']) delete account.points[point]; now.cloud.files.full = false; now.cloud.files.names.lookAt = 0; await settle([now]); await whole(t, account, now, { ...FILES, [PLAN]: 'the plan, changed again' });
 });
 test('an entry that waited over a week names a file another computer took for a leftover: the one before stays until it is sent again', async t => {
   const { account, list: [a, b] } = await locked(t, ['Home PC', 'Laptop']), old = MINE + entryOf(a, PLAN).at; b.who.hook = async (when, sqls) => { if (when === 'before' && sqls.some(sql => sql.startsWith('INSERT INTO rex_records'))) throw new Error('not now'); };
@@ -185,6 +185,17 @@ test('no room for a file: what went up before it counts, and the one there stays
   const { account, list: [a] } = await locked(t, ['Home PC']); let n = 0; account.points['files:put'] = () => { n += 1; if (n === 2) throw Object.assign(new Error('Your cloud space is full.'), { code: 'quota', status: 413 }); };
   for (const key of [PLAN, PICTURE]) save(a, key, 'changed, and much longer'); await a.cloud.files.run(); assert.equal(a.cloud.files.full, true); await a.cloud.flush(); const there = upThere(account, a); assert.equal([PLAN, PICTURE].filter(key => there.files[key] === 'changed, and much longer').length, 1); assert.deepEqual(there.left, []);
   delete account.points['files:put']; a.cloud.files.full = false; await backUp(a); right(account, a, { ...FILES, [PLAN]: 'changed, and much longer', [PICTURE]: 'changed, and much longer' });
+});
+test('one refused file of a locked copy waits, and the others go up', async t => {
+  const { account, list: [a] } = await locked(t, ['Home PC']); let n = 0, clock = Date.now(); t.mock.method(Date, 'now', () => clock); account.points['files:put'] = () => { n += 1; if (n === 1) throw Object.assign(new Error('The server is busy.'), { status: 503 }); };
+  const now = { ...FILES }; for (const key of [PLAN, PICTURE, SHOT]) save(a, key, now[key] = 'changed, and much longer'); await a.cloud.files.run(); await a.cloud.flush(); assert.equal(n, 3); assert.equal(a.cloud.files.error, 'The server is busy.');
+  assert.equal(Object.values(upThere(account, a).files).filter(text => text === 'changed, and much longer').length, 2); await a.cloud.files.run(); assert.equal(n, 3, 'not at once'); clock += 6 * 60000; await backUp(a); assert.equal(n, 4, 'only that one'); right(account, a, now);
+});
+test('a locked copy stopped before the entries were saved: what went up is not sent again', async t => {
+  const { account, list: [a] } = await locked(t, ['Home PC']), now = { ...FILES }, { files } = a.cloud, save_ = files.saveIndex.bind(files), before = sent(account).length; let off = false;
+  for (const key of [PLAN, PICTURE, SHOT]) save(a, key, now[key] = 'changed, and much longer'); let n = 0; account.points['files:put'] = () => { n += 1; if (n === 3) { off = a.who.down = true; throw new Error('fetch failed'); } };
+  files.saveIndex = index => { if (!off) save_(index); }; files.names.keep = async () => {}; await files.run(); assert.equal(n, 3); await a.die(); delete account.points['files:put'];
+  const next = await restart(a); await settle([next]); right(account, next, now); assert.equal(sent(account).length - before, 4, 'three, and the third once more');
 });
 test('signed out while a file goes up: it gets no entry', async t => {
   const { account, list: [a] } = await locked(t, ['Home PC']), entry = JSON.stringify(entryOf(a, PLAN)); save(a, PLAN, 'the plan, changed'); const { saved } = a.cloud.account;

@@ -99,8 +99,8 @@ export class FileNames {
     const { files, sync } = this, { account } = sync, signIn = account.saved, { url } = sync.connection, { copyKey } = sync, put = new Set(); let uploaded = 0, end = null;
     const left = () => (account.saved !== signIn ? 'The Rex Desk account changed, so this backup stopped.' : sync.closed || sync.shut || sync.connection?.url !== url ? 'The cloud copy changed, so this backup stopped.' : '');
     const stop = () => left() || (sync.closing ? 'Rex Desk is closing. The other files go up at the next start.' : '');
-    const waiting = files.walk().filter(item => index.files[item.key] !== item.stamp && index.skipped?.[item.key] !== item.stamp);
-    const trying = index.trying ||= {}, now = new Set(waiting.map(item => item.key)); for (const key of Object.keys(trying)) if (!now.has(key)) this.loosen(index, key, [trying[key].at]);
+    const all = files.unsent(index), waiting = all.filter(item => !files.rests(index, item.key));
+    const trying = index.trying ||= {}, now = new Set(all.map(item => item.key)); for (const key of Object.keys(trying)) if (!now.has(key)) this.loosen(index, key, [trying[key].at]);
     for (let from = 0; from < waiting.length && !end; from += AT_ONCE) {
       const part = waiting.slice(from, from + AT_ONCE), there = await this.entries(part.map(item => item.key)), sent = []; this.nameThem(index, part);
       try {
@@ -109,9 +109,13 @@ export class FileNames {
           let data; try { data = readFileSync(item.file); } catch { continue; }
           const { at } = trying[item.key], sha = hash('sha256', data), before = there.get(item.key);
           if (before?.sha === sha && !this.lost.has(before.at)) { index.files[item.key] = item.stamp; if (before.at === at) delete trying[item.key]; else this.loosen(index, item.key, [at]); continue; }
-          const key = fileKey(copyKey, at), sealed = sealFile(key, sync.workspace, at, data);
+          // Went up before a stop that came before its entry.
+          const key = fileKey(copyKey, at), by = hash('sha256', key), up = trying[item.key].up; if (up?.sha === sha && up.url === url && up.by === by && !this.lost.has(at)) { sent.push({ item, value: { at, sha, key: key.toString('base64url'), md5: up.md5 } }); continue; }
+          const sealed = sealFile(key, sync.workspace, at, data);
           try { await account.putFile(this.remote(at), sealed); put.add(at); } catch (error) { end = left() ? { uploaded, skipped: left() } : files.refused(error, item, index, uploaded); if (end) break; continue; }
-          sent.push({ item, value: { at, sha, key: key.toString('base64url'), md5: hash('md5', sealed) } }); uploaded += 1;
+          if (left()) { end = { uploaded, skipped: left() }; break; }
+          const md5 = hash('md5', sealed); sent.push({ item, value: { at, sha, key: key.toString('base64url'), md5 } }); uploaded += 1;
+          trying[item.key].up = { sha, md5, url, by }; files.took(index, item.key); files.saveIndex(index);
         }
       } finally { if (sent.length) await this.keep(index, sent, there, left); }
     }

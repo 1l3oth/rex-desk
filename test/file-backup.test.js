@@ -255,3 +255,46 @@ test('files taken out while the account does not answer are taken out later, als
   away = true; again.forget(['data/artifacts/r1/'], 'mai'); again.forget(['data/artifacts/r2/'], 'bo'); await again.run(); again.comesBack('mai'); assert.deepEqual(again.gone(), [{ prefix: 'data/artifacts/r2/', owner: 'bo' }]); away = false; await again.run(); assert.equal(cloud().length, 1, 'back before it was taken out: it stays');
   store.close();
 });
+
+// Many small files in front of a pretend server that refuses what `refuse` says.
+function many(t, count, refuse) {
+  const fake = service(), tried = []; let clock = Date.now(); t.mock.method(Date, 'now', () => clock);
+  const fetcher = async (url, options = {}) => { if (options.method !== 'PUT') return fake.fetcher(url, options); const name = decodeURIComponent(String(url).split('/').at(-1)); tried.push(name); const status = refuse(name, tried.length); return status ? reply(status, { error: { code: 'busy', message: 'The server is busy.' } }) : fake.fetcher(url, options); };
+  const made = home({ fake: { ...fake, fetcher }, saveUrl: URL_DB }), folder = path.join(made.store.media('artifacts'), 'run-1'); mkdirSync(folder, { recursive: true });
+  const names = Array.from({ length: count }, (_, n) => `${String(n).padStart(2, '0')}.png`); for (const name of names) writeFileSync(path.join(folder, name), name);
+  made.sync.notify = () => {}; made.files.saveIndex({ files: {}, inFolder: true }); t.after(() => made.store.close());
+  const run = async (minutes = 0) => { clock += minutes * 60000; const from = tried.length; await made.files.run(); return tried.slice(from); };
+  // Only what stands on the disk is left.
+  const restart = () => { made.files = made.sync.files = new FileBackup(made.sync); };
+  return { ...made, names, fake, tried, run, restart, folder, error: () => made.files.error, index: () => JSON.parse(readFileSync(made.files.indexFile, 'utf8')) };
+}
+
+test('one refused file does not hold up the others, and is tried again after a pause that grows', async t => {
+  let bad = 503; const app = many(t, 30, name => name === '03.png' && bad);
+  assert.deepEqual(await app.run(), app.names, 'every file is tried once'); assert.equal(app.fake.files.size, 29); assert.equal(app.error(), 'The server is busy.');
+  assert.deepEqual(await app.run(2), [], 'not at once'); assert.equal(app.error(), 'The server is busy.', 'and it is still said'); app.restart(); assert.deepEqual(await app.run(1), [], 'also not after a restart');
+  writeFileSync(path.join(app.folder, '03.png'), 'changed meanwhile'); assert.deepEqual(await app.run(1), [], 'also not when it changes');
+  assert.deepEqual(await app.run(1), ['03.png'], 'after 5 minutes'); assert.deepEqual(await app.run(6), []); assert.deepEqual(await app.run(4), ['03.png'], 'then after 10');
+  bad = 0; assert.deepEqual(await app.run(20), ['03.png']); assert.equal(app.fake.files.size, 30); assert.equal(app.error(), ''); assert.deepEqual(app.index().later, {}); assert.deepEqual(await app.run(600), []);
+});
+
+test('when the server refuses many in a row the round pauses, and goes on where it was once the server answers', async t => {
+  let down = false; const app = many(t, 40, (name, count) => (down ||= count === 11) && 503);
+  assert.equal((await app.run()).length, 15, '10 went up, 5 were refused, the other 25 were not tried'); assert.equal(app.fake.files.size, 10);
+  assert.deepEqual(await app.run(4), []); app.restart(); assert.deepEqual(await app.run(0), [], 'the pause outlives a restart'); assert.equal(app.error(), 'The server is busy.');
+  assert.equal((await app.run(2)).length, 5, 'again no more than 5'); assert.deepEqual(await app.run(6), [], 'and the pause is longer');
+  const tries = app.tried.length; for (let n = 0; n < 24 * 30; n++) await app.run(2); assert.ok(app.tried.length - tries <= 26 * 5, `${app.tried.length - tries} tries in a day of 720 rounds`);
+  app.fake.calls.length = 0; const from = app.tried.length; app.restart(); down = null; const answered = app.fake.files.size; assert.equal(answered, 10);
+  t.mock.method(app.account, 'putFile', async key => { app.tried.push(key.split('/').at(-1)); app.fake.files.set(key, Buffer.from('up')); }); for (let n = 0; n < 7; n++) await app.run(60);
+  const last = app.tried.slice(from); assert.equal(app.fake.files.size, 40); assert.equal(last.length, 30); assert.equal(new Set(last).size, 30, 'each of the others once'); assert.equal(app.error(), '');
+});
+
+test('told to go slower (429), it stops at once', async t => {
+  let slow = true; const app = many(t, 10, (name, count) => slow && count > 2 && 429); assert.equal((await app.run()).length, 3); assert.deepEqual(await app.run(4), []); slow = false; assert.equal((await app.run(2)).length, 8); assert.equal(app.fake.files.size, 10);
+});
+
+test('stopped at any file, the ones that went up are not sent again after the restart', async t => {
+  let stopped = false; const app = many(t, 12, (name, count) => { if (count === 8) { stopped = true; throw new Error('the computer went off'); } return 0; }), save = app.files.saveIndex.bind(app.files);
+  app.files.saveIndex = index => { if (!stopped) save(index); }; await app.run(); assert.equal(app.fake.files.size, 7);
+  app.restart(); assert.deepEqual(await app.run(), app.names.slice(7)); assert.equal(app.fake.files.size, 12);
+});
