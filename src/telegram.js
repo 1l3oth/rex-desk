@@ -27,6 +27,7 @@ export function splitReply(text, size = 3800, maxParts = 4) {
 export const OWN_BOT = "Nothing was sent: this is a chat of an agent's own Telegram bot, and desk_telegram only uses the personal bot. If you are answering a message from your bot, just reply: your final answer is sent back to that chat by itself. To send your bot's owner another message, use desk_text_person.";
 export const ANSWER_FAILED = 'I could not use that answer. Please answer it in Rex Desk.';
 export const TURN_FAILED = "I couldn't answer just now. Please send your message again in a little while.";
+export const TURN_WAITS = "I can't answer yet: the Claude sign-in on your computer has ended. Your message is kept and I go on by myself after a new sign-in.";
 export const fromTelegram = (text, key, source = '') => source ? `[Telegram #${key}] ${source}\n${text}` : `[Telegram #${key}] ${text}`;
 export const hideTelegramTag = text => String(text ?? '').replace(/^(\[Telegram #[0-9a-f]{12}\]) Telegram, [^\n]*\(tg:\d+\)\n/gm, '$1 ');
 // Only what the person typed: without the tag of Telegram in front and without the list of attached files.
@@ -157,9 +158,10 @@ export class TelegramBridge {
     return last.agentId === 'main' || this.store.get('specialist', last.agentId) ? last.agentId : 'main';
   }
 
-  async onTurnResult(runId, text) {
+  // waits: this is not the answer yet, so where the answer goes is kept.
+  async onTurnResult(runId, text, { waits = false } = {}) {
     const turn = this.store.get('tgturn', runId); if (!turn) return;
-    this.store.delete('tgturn', runId);
+    if (!waits) this.store.delete('tgturn', runId);
     if (turn.sent || Date.now() - Date.parse(turn.at) > TURN_TTL_MS || !String(text || '').trim()) return;
     if (String(turn.linkId).startsWith('agentbot:')) { try { await this.desk.agentBots?.reply(turn, text); } catch (error) { this.store.event?.('', 'telegram-error', { message: `agent bot reply: ${error.message}` }, true); } return; }
     const found = telegramLink(this.store);

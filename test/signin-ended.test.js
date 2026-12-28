@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { ClaudeRunner, signInOver } from '../src/runners.js';
+import { TelegramBridge, TURN_WAITS } from '../src/telegram.js';
 import { temporary } from './helpers.js';
 
 delete process.env.CLAUDE_CONFIG_DIR; // never the account this test itself was started with
@@ -107,6 +108,27 @@ test('3. a message to a chat that was running for a while waits too, also when s
   assert.equal(app.turns[2].account, 'two'); assert.match(app.turns[2].text, /Water the plants/);
   app.store.put('accounts', 'auto', { id: 'auto', off: true }); await app.desk.say(run.id, 'Never mind this'); await app.settled(run.id); await app.desk.stop(run.id);
   app.signIn('one'); await app.desk.resumeTick(); await new Promise(done => setTimeout(done, 100)); assert.equal(app.turns.length, 3, 'a stopped chat stays stopped');
+});
+
+test('3. a wait that is tried again by itself shows its card once and says "ready again" once, when the answer begins', async t => {
+  const app = open(t, ['one']), run = await app.desk.startMain({ prompt: 'First thing' }), told = () => [app.events(run.id, 'error').length, app.events(run.id, 'signin-resumed').length]; await app.settled(run.id);
+  // As on a Mac, where no file shows a new sign-in: after a while the chat simply tries.
+  const again = async () => { const count = app.turns.length; app.desk.agents.clearEnded('claude', app.folder('one')); app.desk.signInLooks?.clear(); await app.desk.resumeTick(); await until(() => app.turns.length > count, 'the next try'); await app.settled(run.id); };
+  for (let n = 0; n < 3; n++) await again();
+  assert.equal(app.turns.length, 4); assert.deepEqual(told(), [1, 0]); assert.match(app.desk.run(run.id).signInWait.text, /First thing|^$/);
+  await app.desk.say(run.id, 'Hello?'); await until(() => told()[0] === 2, 'an answer to the person'); await app.settled(run.id);
+  await again(); assert.deepEqual(told(), [2, 0], 'and again only once');
+  app.over.delete('one'); await again(); assert.deepEqual(told(), [2, 1]); assert.deepEqual(app.said(run.id), ['answer from one']); assert.match(app.turns.at(-1).text, /Hello\?/);
+  const order = app.store.events(run.id, { visible: true, limit: 200 }).map(event => event.kind); assert.ok(order.indexOf('signin-resumed') < order.indexOf('agent-text')); assert.equal(app.desk.run(run.id).signInTold, undefined);
+});
+
+test('3. Telegram hears once that the message is kept, never "send it again", and gets the answer after the new sign-in', async t => {
+  const app = open(t, ['one'], { ended: [] }), run = await app.desk.startMain({ prompt: 'Hi' }), sent = []; await app.settled(run.id);
+  app.desk.telegram = new TelegramBridge(app.desk, { fetcher: async () => new Response('{"ok":true}') }); app.desk.agentBots = { reply: async (turn, text) => { sent.push([turn.chatId, text]); } };
+  app.over.add('one'); const again = async () => { const count = app.turns.length; app.desk.agents.clearEnded('claude', app.folder('one')); app.desk.signInLooks?.clear(); await app.desk.resumeTick(); await until(() => app.turns.length > count, 'the next try'); await app.settled(run.id); };
+  await app.desk.resume(run.id, { prompt: 'Water the plants', telegram: { agentId: 'main', linkId: 'agentbot:main', chatId: '42', at: new Date().toISOString(), keys: [] } }); await until(() => sent.length, 'a word in Telegram'); await app.settled(run.id);
+  await again(); await again(); assert.deepEqual(sent, [['42', TURN_WAITS]]); assert.doesNotMatch(TURN_WAITS, /again/);
+  app.over.delete('one'); await again(); await until(() => sent.length === 2, 'the answer'); assert.deepEqual(sent[1], ['42', 'answer from one']);
 });
 
 test('5. only Claude accounts are asked, one at its usage limit is left out, and a second ended one is passed over', async t => {
