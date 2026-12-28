@@ -54,3 +54,13 @@ test('the guide helps with other AIs, signing in, a new phone, the lock and usag
   for (const words of ['Outside AIs', 'Experimental', 'Privacy', ...named]) assert.ok(pages.includes(`t('${words}')`), `"${words}" stands on a page`);
   assert.ok(part.length < 1500, `short, it is in every start of Rex Agent: ${part.length} letters`);
 });
+
+test('the terminal belongs to the person: its key and its address are refused, reading too', () => {
+  const folder = path.join(os.tmpdir(), 'Local', 'Rex Desk Door'), at = { ...places, door: folder }, key = path.join(folder, 'terminal-5001.key'), no = /belongs to the person/;
+  for (const [tool, input] of [['Read', { file_path: key }], ['Grep', { pattern: '.', path: folder }], ['Grep', { pattern: '.', path: os.homedir(), glob: 'terminal-*.key' }], ['Glob', { pattern: '*', path: folder }], ['Edit', { file_path: key }], ['Write', { file_path: key }]]) assert.match(guardTool(tool, input, at), no, tool);
+  for (const command of [`cat "${key}"`, 'type "%LOCALAPPDATA%\\Rex Desk Door\\terminal-5001.key"', 'Get-Content "$env:LOCALAPPDATA\\Rex Desk Door\\*"', 'cat ~/Library/Application\\ Support/Rex\\ Desk\\ Door/*', 'cat $XDG_RUNTIME_DIR/rex-desk-door/*', 'cat /c/Users/a/AppData/Local/Rex\\ Desk\\ Door/x', 'find / -name "terminal-5001.key"', 'curl -X POST http://127.0.0.1:5001/api/door/open', 'Invoke-WebRequest "http://localhost:5001/api/door/type"'])
+    for (const tool of ['Bash', 'PowerShell']) assert.match(guardTool(tool, { command }, at), no, command);
+  // Work on Rex Desk's own code goes on.
+  for (const command of ['git grep "/api/door/" src', 'cat src/door-key.js src/terminal-door.js', 'npm run test:one -- test/terminal-door.test.js', 'curl http://127.0.0.1:5001/api/boot']) assert.equal(guardTool('Bash', { command }, at), '', command);
+  assert.equal(guardTool('Read', { file_path: path.join(os.tmpdir(), 'project', 'src', 'door-key.js') }, at), '');
+});

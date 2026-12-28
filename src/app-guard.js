@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { doorFolder } from './door-key.js';
 
 export const PROTECT_RULE = 'Rex Desk is the app you run inside; keep it running. Never stop, kill or restart its processes: not Rex Desk itself, not every Node process at once (no "taskkill /IM node.exe", "Stop-Process -Name node", "pkill node"), and not its window. To stop one program of your own, stop it by its own process id. Never delete, move or edit Rex Desk\'s data folder, its database or keys, or the installed app\'s folder, and never start another Rex Desk server on its port (4317). If a task seems to need any of this, ask the person instead. Rex Desk refuses such commands.';
 
@@ -25,6 +26,10 @@ const DATA_FILES = new Set(['desk.sqlite', 'desk.sqlite-wal', 'desk.sqlite-shm',
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
+// Reading counts too, not only changing.
+const DOOR = 'Rex Desk blocked this: the terminal inside Rex Desk belongs to the person, and agents have no way into it. If a command must run there, ask them to run it.';
+const DOOR_KEY = /terminal-[\d*?]+\.key/, DOOR_PLACE = /[\\/](?:rex desk door|rex-desk-door)(?![\w-])/, DOOR_CALL = /(?:127\.0\.0\.1|localhost|\[::1\])[^\s'"]*\/api\/door\//;
+
 const normal = value => path.resolve(String(value || '')).replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
 const inside = (file, folder) => Boolean(folder) && (file === folder || file.startsWith(`${folder}/`));
 const spellings = folder => {
@@ -35,12 +40,18 @@ const spellings = folder => {
   return names;
 };
 
+function reachesDoor(name, input, door) {
+  if (SHELL_TOOLS.has(name)) { const command = String(input?.command || '').toLowerCase().replace(/\\ /g, ' '); return [DOOR_KEY, DOOR_PLACE, DOOR_CALL].some(mark => mark.test(command)); }
+  return [input?.file_path, input?.notebook_path, input?.path].some(value => value && inside(normal(value), door)) || [input?.pattern, input?.glob].some(value => DOOR_KEY.test(String(value || '').toLowerCase()));
+}
+
 // The AI's own session timers die with the turn, so a schedule made with them never runs; desk_schedule is kept by Rex Desk.
 export const SESSION_TIMER = /^(?:CronCreate|ScheduleWakeup|RemoteTrigger|schedule)$/i;
 export const TIMER_HINT = 'Rex Desk blocked this: timers of your AI session end with this turn, so it would never run. Use the rex_desk tool desk_schedule instead (once, in N minutes, daily, weekdays, days of the week, every N minutes or hours, monthly); Rex Desk keeps it and starts your turn at that time. Tell the person only what desk_schedule returned.';
 
 export function guardTool(name, input = {}, places = {}) {
   if (SESSION_TIMER.test(String(name || ''))) return TIMER_HINT;
+  if (reachesDoor(name, input, normal(places.door || doorFolder()))) return DOOR;
   const data = places.data ? normal(places.data) : '', install = places.install ? normal(places.install) : '';
   if (SHELL_TOOLS.has(name)) {
     const command = String(input.command || '').toLowerCase().replace(/\\\\/g, '\\');

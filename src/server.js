@@ -6,6 +6,8 @@ import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
 import { takeFolder } from './one-desk.js';
 import { windowKeyOf } from './window-key.js';
+import { makeDoorKey } from './door-key.js';
+import { TerminalDoor } from './terminal-door.js';
 import { nodeAdvice, unsafeNode } from './node-version.js';
 import { prepareNetwork } from './reach.js';
 import { openDefault } from './open-default.js';
@@ -273,7 +275,7 @@ const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Pr
 const typedHere = (desk, request, response) => !response.rexRemote || Boolean(desk.phoneRelay?.isRelayed(request) && desk.phoneRelay.approved(desk.phoneRelay.device(request).id));
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
-export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs } = {}) {
+export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs, door: doorOptions = process.env.NODE_TEST_CONTEXT ? null : {} } = {}) {
   // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
   const ownDatabaseOnly = () => { if (!ownDatabase) throw Object.assign(new Error(ACCOUNT_ONLY), { status: 403 }); };
@@ -486,6 +488,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   function closeSession({ forget = false, leaving = forget } = {}) {
     if (!session) return closing;
     const here = session, before = closing;
+    // Before anything is waited for: a terminal that still runs belongs to the person who leaves.
+    door.shut(here);
     const done = leaving && here.desk.outside ? here.desk.outside.leave().then(() => session === here ? closeNow({ forget }) : before) : closeNow({ forget });
     closing = done.catch(() => {}); return done;
   }
@@ -512,6 +516,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // origin, which sends no sign-in cookie, so a page that reloads itself (or loads its own pictures) was refused with raw JSON.
   // The key opens only that run's shared files, nothing else.
   const artifactKey = runId => createHmac('sha256', windowKey()).update(`artifacts:${runId}`).digest('base64url').slice(0, 32);
+  const door = new TerminalDoor({ sessionOf: () => (accounts && session && !waiting() ? session : null), cookieOf, hands: after => Boolean(session?.desk.question?.agentAtWork(after)) });
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
   // A cloud copy that cannot be asked is no reason to offer a new desk.
   async function workspaceFor(email, database) {
@@ -806,6 +811,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     doing(requestName(request));
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
     if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage, account: session ? deskId() : openingId });
+    if (request.url.startsWith('/api/door/')) return door.handle(request, response, request.url.slice('/api/door/'.length));
     if (!early) await opening;
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -1993,6 +1999,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   } catch (error) { await closeSession(); leaveFolder(); throw error; }
   address = `http://127.0.0.1:${server.address().port}`;
   listenPort = server.address().port;
+  // Not waited for: on Windows a program writes the key, and the desk opens without it.
+  if (doorOptions) door.ready = makeDoorKey({ port: listenPort, ...doorOptions }).then(key => door.opened(listenPort, key));
   // The first web call of the server (the model lists at start) made Node build its HTTP reader first: 0.4 s with nothing
   // answered, right as the window showed its chats. One call to itself builds it now, while the desk is still being read.
   if (!process.env.NODE_TEST_CONTEXT) void fetch(`${address}/api/boot`, { signal: AbortSignal.timeout(10000) }).then(answer => answer.body?.cancel(), () => {});
@@ -2058,8 +2066,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const updateTimer = updates.state.supported ? setInterval(() => void checkForUpdate(), 10 * 60000) : null;
   const firstCheck = updates.state.supported ? setTimeout(() => void checkForUpdate(), 30000) : null;
   updateTimer?.unref(); firstCheck?.unref();
-  const handle = { server, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
-    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); await closeSession(); for (const client of clients) client.end();
+  const handle = { server, door, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
+    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); door.close(); await closeSession(); for (const client of clients) client.end();
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); leaveFolder();
   } };
   return handle;
