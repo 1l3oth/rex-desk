@@ -131,6 +131,25 @@ test('3. where no file shows a new sign-in, as on a Mac, the next message of the
   assert.match(app.turns[1].text, /First thing[^]*Still out\?[^]*Hello\?/); assert.deepEqual(app.said(run.id), ['answer from one']); assert.equal(app.desk.run(run.id).signInWait, undefined);
 });
 
+// A try the chat makes by itself, that ends in another way than with the ended sign-in.
+const LIMITED = 'Claude AI usage limit reached|4102444800';
+for (const [what, turn] of [['the person stops', async function* () { yield init; await new Promise(done => setTimeout(done, 400)); }], ['fails for another reason', () => { throw new Error('The network is down'); }]]) test(`3. after a try that ${what}, the next message shows the card again, and Telegram says it once for that message`, async t => {
+  let odd = false; const app = open(t, ['one'], { reply: () => odd ? turn() : null }), run = await app.desk.startMain({ prompt: 'First' }), sent = [], cards = () => app.events(run.id, 'error').filter(event => event.why === 'signin-ended').length; await app.settled(run.id);
+  app.desk.telegram = new TelegramBridge(app.desk, { fetcher: async () => new Response('{"ok":true}') }); app.desk.agentBots = { reply: async (to, text) => { sent.push(text); } };
+  const again = async () => { const count = app.turns.length; app.desk.agents.clearEnded('claude', app.folder('one')); app.desk.signInLooks?.clear(); await app.desk.resumeTick(); await until(() => app.turns.length > count, 'the next try'); };
+  odd = true; await again(); if (/stops/.test(what)) await app.desk.stop(run.id); await app.settled(run.id); odd = false; assert.equal(cards(), 1);
+  await app.desk.resume(run.id, { prompt: 'Hello again', telegram: { agentId: 'main', linkId: 'agentbot:main', chatId: '42', at: new Date().toISOString(), keys: [] } }); await app.settled(run.id);
+  assert.equal(cards(), 2, 'he is told why no answer comes'); assert.match(app.desk.run(run.id).signInWait.text, /Hello again/);
+  await again(); await app.settled(run.id); await again(); await app.settled(run.id); assert.equal(cards(), 2, 'not again by itself'); assert.deepEqual(sent, [TURN_WAITS]);
+});
+
+test('3. a try that meets a usage limit and carries on by itself does not show the card again', async t => {
+  let limited = false; const app = open(t, ['one'], { reply: () => limited ? [init, { type: 'result', subtype: 'success', is_error: true, result: LIMITED, usage: {} }] : null }), run = await app.desk.startMain({ prompt: 'First' }), cards = () => app.events(run.id, 'error').filter(event => event.why === 'signin-ended').length; await app.settled(run.id);
+  limited = true; app.desk.agents.clearEnded('claude', app.folder('one')); app.desk.signInLooks?.clear(); await app.desk.resumeTick(); await until(() => app.turns.length === 2, 'the try'); await app.settled(run.id); limited = false;
+  assert.ok(app.desk.run(run.id).resumeAt, 'it waits for the limit'); await app.desk.resumeTick(Date.now(), () => true); await until(() => app.desk.run(run.id).signInWait, 'the wait for the sign-in'); await app.settled(run.id);
+  assert.equal(cards(), 1);
+});
+
 test('3. Telegram hears once that the message is kept, never "send it again", and gets the answer after the new sign-in', async t => {
   const app = open(t, ['one'], { ended: [] }), run = await app.desk.startMain({ prompt: 'Hi' }), sent = []; await app.settled(run.id);
   app.desk.telegram = new TelegramBridge(app.desk, { fetcher: async () => new Response('{"ok":true}') }); app.desk.agentBots = { reply: async (turn, text) => { sent.push([turn.chatId, text]); } };

@@ -659,7 +659,7 @@ export class Desk {
       if (this.store.events(run.id, { limit: 40 }).some(event => event.kind === 'human-message' && event.createdAt >= (run.resumeSetAt || '~'))) continue;
       if (this.live.has(run.id) || ['starting', 'running', 'queued', 'verifying'].includes(run.state)) continue;
       this.store.event(run.id, 'limit-resumed', { text: 'The usage limit reset. Carrying on where it stopped.' }, true);
-      await this.resume(run.id, { prompt: 'You were cut off by a usage limit. Continue exactly where you left off.', silent: true, telegram: run.limitReplyTo || undefined }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
+      await this.resume(run.id, { prompt: 'You were cut off by a usage limit. Continue exactly where you left off.', silent: true, onward: true, telegram: run.limitReplyTo || undefined }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
   }
   async switchIfLimited(runId, message = '', turnKey = '') {
@@ -1979,7 +1979,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       if (run.execution !== 'headless' || run.state !== 'interrupted' || !/Server restarted/.test(run.error || '') || Date.now() - Date.parse(run.endedAt || 0) > 120000) continue;
       this.store.event(run.id, 'phase', { text: 'Rex Desk restarted; the agent is picking up where it stopped' }, true);
       // A followUp is taken off when its turn starts. One that is still there was never sent; a message from outside goes back by itself.
-      await this.resume(run.id, { prompt: run.followUp && !run.a2aNext ? run.followUp : 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true })
+      await this.resume(run.id, { prompt: run.followUp && !run.a2aNext ? run.followUp : 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true, onward: true })
         .catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
     // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now. One that is told to go on goes
@@ -2560,7 +2560,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const active = this.live.get(runId), waited = Boolean(this.store.get('run', runId)?.resumeAt);
     active?.controller.abort();
     this.cancelQuestions(runId); this.waits.cancel(runId); await active?.runner?.interrupt();
-    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), ...(waited ? { resumeAt: '', signInWait: undefined, signInTold: undefined, limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
+    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), signInTold: undefined, ...(waited ? { resumeAt: '', signInWait: undefined, limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
     if (waited && !active && !this.closed) { const ended = this.store.get('run', runId); if (!ended.roomAgent && ['specialist', 'coordinator'].includes(ended.role)) this.team.turnEnded(runId, 'it was stopped'); }
     return { stopped: true };
   }
@@ -2576,12 +2576,13 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const { turn, used, left } = this.roomTargets(waiting, taken);
     this.store.put('run', runId, { ...waiting, queued: waiting.queued.slice(taken.length), queuedRooms: left, wakeBatch: taken });
     const telegram = this.telegram?.batchReplyTo?.(runId, taken) || replyTo;
-    void this.resume(runId, { prompt: taken.join('\n'), silent: true, telegram, ...(turn ? { roomTurn: turn } : {}) }).catch(error => {
+    void this.resume(runId, { prompt: taken.join('\n'), silent: true, onward: taken.every(text => text === LINK_PROMPT), telegram, ...(turn ? { roomTurn: turn } : {}) }).catch(error => {
       const current = this.store.get('run', runId); if (current) this.store.put('run', runId, { ...current, queued: [...taken, ...(current.queued || [])], queuedRooms: [...used, ...(current.queuedRooms || [])] });
       this.store.event(runId, 'error', { message: error.message }, true);
     });
   }
-  async resume(runId, { prompt = '', targetBranch, execution, silent = false, again = false, roomTurn, greeting = false, telegram, sendId, a2a = '', ...picked } = {}) {
+  // onward: the chat carries on by itself, nobody wrote. Anything else is a new message, and its sender is told of an ended sign-in again.
+  async resume(runId, { prompt = '', targetBranch, execution, silent = false, again = false, onward = false, roomTurn, greeting = false, telegram, sendId, a2a = '', ...picked } = {}) {
     let run = this.run(runId);
     if ((run.resumeAt || run.limitReplyTo) && !this.live.has(runId)) {
       telegram ||= run.limitReplyTo || undefined;
@@ -2619,7 +2620,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
           const stopped = a2a && this.store.get('a2a-task', a2a)?.canceled, left = stopped ? this.withoutA2a(prompt, a2a) : prompt;
           if (stopped) this.patchRun(runId, { freshBatch: undefined, a2aNext: undefined, a2aStopped: undefined });
           if (stopped && !left) { const waiting = this.run(runId); if (waiting.queued?.length) this.resumeQueued(runId, waiting); return; }
-          return this.resume(runId, { prompt: left, targetBranch, execution, silent: true, again, roomTurn, greeting, telegram, a2a: stopped ? '' : a2a, ...picked });
+          return this.resume(runId, { prompt: left, targetBranch, execution, silent: true, again, onward, roomTurn, greeting, telegram, a2a: stopped ? '' : a2a, ...picked });
         })
         .catch(error => {
           this.starting.delete(runId);
@@ -2633,7 +2634,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const carriedTokens = carried ? Math.round(carried.length / 4) : 0;
     if (!sameProvider) this.store.event(runId, 'provider-switch', { text: `Switched from ${providerLabel(run.provider)} to ${providerLabel(provider)}. The earlier conversation was handed over.`, from: run.provider, to: provider, ...(carriedTokens ? { usage: { input: carriedTokens } } : {}) }, true);
     if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
-    const batchDone = { triedAgain: again ? run.error || '' : undefined, ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
+    const batchDone = { triedAgain: again ? run.error || '' : undefined, ...(onward ? {} : { signInTold: undefined }), ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
     if (run.handoffFile && !run.sessionId) {
       this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null), ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}), endedAt: null, ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), execution: 'headless' });
       void this.drain(); return this.run(runId);
