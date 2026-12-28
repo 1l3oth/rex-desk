@@ -203,7 +203,7 @@ export class CloudSwitch {
     const place = await this.account.lockStart({ id: job.id, print: copyPrint(this.copyKeyOf(job)), recovery: { n: job.recovery.n, lock: job.recovery.lock }, computers: job.signIns, ...(job.again ? { again: true } : {}) }); if (this.job?.id === job.id && !this.job.begun) this.save({ ...this.job, begun: true });
     return place;
   }
-  async moveFiles() { await this.sync.files.running?.catch(() => {}); await this.sync.files.moveToFolder(this.sync.files.index() || { files: {} }); }
+  async moveFiles() { await this.sync.files.running?.catch(() => {}); const left = await this.sync.files.moveToFolder(this.sync.files.index() || { files: {} }, { now: true }); if (left) throw left; }
   reason(error) { const text = String(error?.message || error); return FULL.test(text) ? 'full' : 'offline'; }
 
   // One look at everything that has to do with the lock: goes on with a try of this computer, or watches one of another. The desk asks for it at every connect. Signed out there is nobody to ask, and Settings says so.

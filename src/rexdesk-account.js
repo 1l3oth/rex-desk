@@ -171,7 +171,7 @@ export class AccountLink extends CopyCalls {
     const asked = this.saved;
     let response;
     try { response = await this.fetcher(`${this.base}/v1/files${pathname}`, { method, headers: { authorization: `Bearer ${asked?.token || ''}`, ...(body ? { 'content-type': 'application/octet-stream' } : {}) }, ...(body ? { body } : {}), signal: AbortSignal.timeout(120000) }); }
-    catch { throw new Error('Rex Desk could not reach its account service to back up files.'); }
+    catch { throw Object.assign(new Error('Rex Desk could not reach its account service to back up files.'), { code: 'no_answer' }); }
     if (response.ok) return response;
     const data = await response.json().catch(() => ({}));
     if (response.status === 401 && this.saved === asked) this.over();
@@ -180,6 +180,8 @@ export class AccountLink extends CopyCalls {
   static filePath = key => `/${key.split('/').map(encodeURIComponent).join('/')}`;
   async putFile(key, bytes) { await this.fileCall('PUT', AccountLink.filePath(key), bytes); }
   async getFile(key) { try { return Buffer.from(await (await this.fileCall('GET', AccountLink.filePath(key))).arrayBuffer()); } catch (error) { if (error.status === 404) return null; throw error; } }
+  // Any answer counts, also an error.
+  async answers() { try { await callAccountApi(this.fetcher, this.base, 'GET', '/health', { timeoutMs: 8000 }); return true; } catch (error) { return Boolean(error.status); } }
   async deleteFile(key) { await this.fileCall('DELETE', AccountLink.filePath(key)); }
   // sums: each file also with the MD5 of its bytes there.
   async listFiles({ sums = false } = {}) {

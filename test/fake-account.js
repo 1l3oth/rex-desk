@@ -89,6 +89,7 @@ export function pretendAccount() {
       await file(session, 'put', name, { bytes }); if (!HIDDEN.test(name)) { if (row.locked) throw refuse('update_first'); if (row.next && !row.nextAgain) throw refuse('being_locked'); }
       lie(name, bytes); await points['files:put:done']?.(name, session);
     },
+    async answers() { return true; },
     async deleteFile(name) { await file(session, 'delete', name); folder.delete(name); },
     async moveFiles(files) {
       if (!row.locked) throw refuse('not_locked'); if (!files.length || files.length > 20) throw refuse('bad_request', 400); const done = [];

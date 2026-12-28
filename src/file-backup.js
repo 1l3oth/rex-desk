@@ -7,7 +7,7 @@ const starter = file => { const name = path.basename(file); if (!['user.md', 'ch
 
 const FILE_LIMIT = 25 * 1024 * 1024;
 const MAX_FILES = 2000;
-// A file the server refused waits 5 minutes, then twice as long each time. After this many in a row it is the server and not the file, so everything waits.
+// A file the server refused, or that got no answer, waits 5 minutes, then twice as long each time. After this many in a row it is the server and not the file, so everything waits.
 const IN_A_ROW = 5, FIRST_WAIT = 5 * 60000, FILE_WAIT = 6 * 3600000, PAUSE = 3600000;
 const waitFor = (tries, most) => Math.min(FIRST_WAIT * 2 ** Math.min(tries - 1, 20), most);
 // A clock that was set back must not make it wait for longer than it ever would.
@@ -162,15 +162,32 @@ export class FileBackup {
   why(key) { return this.missing?.get(key) || null; }
   hosted() { const { account, connection } = this.sync; return Boolean(account?.signedIn && connection?.url && account.saved?.url === connection.url); }
   remoteKey(key) { return `${this.sync.workspace}/${key}`; }
-  async moveToFolder(index) {
-    const { client, store, workspace, account } = this.sync;
-    const listed = await client.execute({ sql: 'SELECT path FROM rex_files WHERE workspace=?', args: [workspace] });
-    for (const row of listed.rows) {
-      const got = await client.execute({ sql: 'SELECT data FROM rex_files WHERE workspace=? AND path=?', args: [workspace, row.path] });
-      if (got.rows[0]) await account.putFile(this.remoteKey(String(row.path)), Buffer.from(String(got.rows[0].data), 'base64'));
-      await client.execute({ sql: 'DELETE FROM rex_files WHERE workspace=? AND path=?', args: [workspace, row.path] });
+  // No answer at all: is it this file, or does the account answer nothing any more? Then the others need not wait for it one by one.
+  async putFile(name, bytes) {
+    const { account } = this.sync;
+    try { await account.putFile(name, bytes); } catch (error) { if (error.code === 'no_answer' && account.answers) error.away = !await account.answers(); throw error; }
+  }
+  // The files of old backups, which stood in the database. One that is refused stays there and is tried again later. now: all are tried at once.
+  // Null when none is left or the backup pauses, else why one did not go.
+  async moveToFolder(index, { now = false } = {}) {
+    const { client, workspace, account, connection } = this.sync, signIn = account.saved, old = index.old ||= {}; let left = null;
+    if (!now && (this.full || waits(index.pause?.until, PAUSE))) return null;
+    const moved = () => { if (this.sync.closed || this.sync.connection?.url !== connection?.url || account.saved !== signIn) throw new Error('The Rex Desk account changed, so this backup stopped.'); };
+    const { rows } = await client.execute({ sql: 'SELECT path,updated_at FROM rex_files WHERE workspace=?', args: [workspace] }), names = new Set(rows.map(row => String(row.path)));
+    for (const key of Object.keys(old)) if (!names.has(key)) delete old[key];
+    const there = new Map((rows.length ? await account.listFiles() : []).map(file => [file.path, Date.parse(file.uploaded)])); this.inRow = 0;
+    for (const row of rows.toSorted((a, b) => Number(Boolean(old[a.path])) - Number(Boolean(old[b.path])))) {
+      moved(); const key = String(row.path), name = this.remoteKey(key); if (!now && waits(old[key]?.until, FILE_WAIT)) { left ||= new Error(old[key].why); continue; }
+      // The folder can have a newer one by now: the old one must not take its place.
+      if (!there.has(name) || Date.parse(row.updated_at) > there.get(name)) {
+        const got = await client.execute({ sql: 'SELECT data FROM rex_files WHERE workspace=? AND path=?', args: [workspace, key] }); moved();
+        if (got.rows[0]) try { await this.putFile(name, Buffer.from(String(got.rows[0].data), 'base64')); } catch (error) {
+          moved(); left = error; if (this.refused(error, { key }, index, 0, old)) { this.saveIndex(index); return left; } continue;
+        }
+      }
+      await client.execute({ sql: 'DELETE FROM rex_files WHERE workspace=? AND path=?', args: [workspace, key] }); this.took(index, key, old);
     }
-    index.inFolder = true; this.saveIndex(index); void store;
+    if (!left) { index.inFolder = true; delete index.old; } this.saveIndex(index); return left;
   }
   index() { try { return JSON.parse(readFileSync(this.indexFile, 'utf8')); } catch { return null; } }
   saveIndex(index) { const temporary = `${this.indexFile}.tmp`; writeFileSync(temporary, JSON.stringify(index), { mode: 0o600 }); renameSync(temporary, this.indexFile); }
@@ -189,7 +206,7 @@ export class FileBackup {
       if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
       if (this.rests(index, item.key)) continue;
       let data; try { data = readFileSync(item.file); } catch { continue; }
-      try { await this.sync.account.putFile(this.remoteKey(item.key), Buffer.from(store.encryptBytes(data), 'base64')); }
+      try { await this.putFile(this.remoteKey(item.key), Buffer.from(store.encryptBytes(data), 'base64')); }
       catch (error) {
         if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
         const end = this.refused(error, item, index, uploaded); if (!end) continue;
@@ -206,19 +223,20 @@ export class FileBackup {
     const items = this.walk().filter(item => index.files[item.key] !== item.stamp && index.skipped?.[item.key] !== item.stamp), here = new Set(items.map(item => item.key));
     for (const key of Object.keys(index.later || {})) if (!here.has(key)) delete index.later[key];
     if (!items.length) delete index.pause;
-    return items;
+    // What did not go before comes last, so it holds up none of the others.
+    return items.sort((a, b) => Number(Boolean(index.later?.[a.key])) - Number(Boolean(index.later?.[b.key])));
   }
   rests(index, key) { return waits(index.later?.[key]?.until, FILE_WAIT); }
-  took(index, key) { this.inRow = 0; delete index.later?.[key]; delete index.pause; }
-  // The account did not take a file: null goes on with the next one, anything else ends this round.
-  refused(error, item, index, uploaded) {
-    if (error.code === 'too_big') { (index.skipped ||= {})[item.key] = item.stamp; return null; }
+  took(index, key, later = index.later) { this.inRow = 0; delete later?.[key]; delete index.pause; }
+  // The account did not take a file: null goes on with the next one, anything else ends this round. old: what waits of the files of an old backup.
+  refused(error, item, index, uploaded, old = null) {
+    const tooBig = error.code === 'too_big'; if (tooBig && !old) { (index.skipped ||= {})[item.key] = item.stamp; return null; }
     if (this.unpaidIf(error)) return { uploaded, skipped: 'Files are backed up with Rex Desk Plus.' };
-    const slower = error.status === 429;
-    if (slower || error.status >= 500 || [400, 404, 408].includes(error.status)) {
+    const slower = error.status === 429 || error.away;
+    if (slower || tooBig || error.code === 'no_answer' || error.status >= 500 || [400, 404, 408].includes(error.status)) {
       const why = String(error.message || error).slice(0, 200), next = (old, most) => { const tries = (old?.tries || 0) + 1; return { tries, until: Date.now() + waitFor(tries, most), why }; };
-      if (!slower) (index.later ||= {})[item.key] = next(index.later?.[item.key], FILE_WAIT);
-      this.inRow += 1; const all = slower || this.inRow >= IN_A_ROW; if (all) index.pause = next(index.pause, PAUSE);
+      if (!slower) { const later = old || (index.later ||= {}); later[item.key] = next(later[item.key], FILE_WAIT); }
+      if (!tooBig) this.inRow += 1; const all = slower || this.inRow >= IN_A_ROW; if (all) index.pause = next(index.pause, PAUSE);
       this.saveIndex(index); return all ? { uploaded, skipped: why } : null;
     }
     if (error.code !== 'quota' && error.status !== 413) throw error;
@@ -251,7 +269,7 @@ export class FileBackup {
         if (!this.index()) { const result = await this.restoreMissing(); this.lastRestored = result.restored; if (result.restored) this.sync.notify(); }
         if (this.hosted() && !this.index()?.inFolder) await this.moveToFolder(this.index() || { files: {} });
         if (this.hosted() && (this.recheck || this.names.due())) await this.findLost(this.index());
-        await this.backup(); const kept = this.index(); this.error = kept?.pause?.why || Object.values(kept?.later || {})[0]?.why || '';
+        await this.backup(); const kept = this.index(); this.error = kept?.pause?.why || Object.values({ ...kept?.old, ...kept?.later })[0]?.why || '';
       } catch (error) { this.error = String(error.message || error); }
       finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } }
     })();

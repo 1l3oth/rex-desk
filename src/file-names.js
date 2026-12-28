@@ -112,7 +112,7 @@ export class FileNames {
           // Went up before a stop that came before its entry.
           const key = fileKey(copyKey, at), by = hash('sha256', key), up = trying[item.key].up; if (up?.sha === sha && up.url === url && up.by === by && !this.lost.has(at)) { sent.push({ item, value: { at, sha, key: key.toString('base64url'), md5: up.md5 } }); continue; }
           const sealed = sealFile(key, sync.workspace, at, data);
-          try { await account.putFile(this.remote(at), sealed); put.add(at); } catch (error) { end = left() ? { uploaded, skipped: left() } : files.refused(error, item, index, uploaded); if (end) break; continue; }
+          try { await files.putFile(this.remote(at), sealed); put.add(at); } catch (error) { end = left() ? { uploaded, skipped: left() } : files.refused(error, item, index, uploaded); if (end) break; continue; }
           if (left()) { end = { uploaded, skipped: left() }; break; }
           const md5 = hash('md5', sealed); sent.push({ item, value: { at, sha, key: key.toString('base64url'), md5 } }); uploaded += 1;
           trying[item.key].up = { sha, md5, url, by }; files.took(index, item.key); files.saveIndex(index);

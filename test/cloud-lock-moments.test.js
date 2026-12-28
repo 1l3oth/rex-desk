@@ -20,6 +20,12 @@ test('undo while the files are moved for the second try, and right after the sec
     let starts = 0; account.points.started = async () => { if (++starts && at === 'begun' && a.switcher.job?.tries === 1 && !undone) { undone = a.switcher.undo(); await wait(5); } };
     await (await lockIt(a)).done; for (let n = 0; n < 6; n++) { await a.switcher.going; await wait(20); await a.tick(); }  assert.equal(account.row.locked, false); assert.equal(a.cloud.state, 'connected'); assert.equal(a.said.length, 1); }
 });
+test('a file of an old backup that is refused: the copy is not locked without it, and it is once the file went', async t => {
+  const { account, list: [a] } = await desk(t, ['Home PC']); for (const name of ['a.txt', 'b.txt']) account.copy.prepare("INSERT INTO rex_files VALUES(?,?,2,'aGk=','')").run(a.cloud.workspace, name);
+  const rows = () => account.copy.prepare('SELECT path FROM rex_files').all().map(row => row.path); account.points['files:put'] = name => { if (name.endsWith('/a.txt')) throw Object.assign(new Error('The server is busy.'), { status: 503 }); };
+  await assert.rejects(lockIt(a), /The server is busy/); assert.equal(account.row.locked, false); assert.deepEqual(rows(), ['a.txt']); delete account.points['files:put'];
+  await (await lockIt(a)).done; assert.equal(account.row.locked, true, 'it does not wait for the next turn of the file');
+});
 test('an earlier change that waited does not win over a later one', async t => {
   for (const how of ['line', 'no mark']) { const { account, list: [a, b] } = await locked(t, ['Home PC', 'Laptop']); for (const one of [a, b]) await one.cloud.pullLatest();
     if (how === 'line') a.who.down = true; else { unmark(account); a.cloud.ready = false; await a.tick(); } await wait(3); look(a, 'earlier'); await a.cloud.flush().catch(() => {}); await wait(5); look(b, 'later'); await b.cloud.flush(); a.who.down = false;

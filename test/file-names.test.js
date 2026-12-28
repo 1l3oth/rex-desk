@@ -191,6 +191,11 @@ test('one refused file of a locked copy waits, and the others go up', async t =>
   const now = { ...FILES }; for (const key of [PLAN, PICTURE, SHOT]) save(a, key, now[key] = 'changed, and much longer'); await a.cloud.files.run(); await a.cloud.flush(); assert.equal(n, 3); assert.equal(a.cloud.files.error, 'The server is busy.');
   assert.equal(Object.values(upThere(account, a).files).filter(text => text === 'changed, and much longer').length, 2); await a.cloud.files.run(); assert.equal(n, 3, 'not at once'); clock += 6 * 60000; await backUp(a); assert.equal(n, 4, 'only that one'); right(account, a, now);
 });
+test('a file of a locked copy that gets no answer waits, and the others go up', async t => {
+  const { account, list: [a] } = await locked(t, ['Home PC']); let n = 0, clock = Date.now(); t.mock.method(Date, 'now', () => clock); account.points['files:put'] = () => { n += 1; if (n === 1) throw Object.assign(new Error('No answer.'), { code: 'no_answer' }); };
+  const now = { ...FILES }; for (const key of [PLAN, PICTURE, SHOT]) save(a, key, now[key] = 'changed, and much longer'); await a.cloud.files.run(); await a.cloud.flush(); assert.equal(n, 3); assert.equal(a.cloud.files.error, 'No answer.');
+  await a.cloud.files.run(); assert.equal(n, 3); clock += 6 * 60000; await backUp(a); assert.equal(n, 4); right(account, a, now);
+});
 test('a locked copy stopped before the entries were saved: what went up is not sent again', async t => {
   const { account, list: [a] } = await locked(t, ['Home PC']), now = { ...FILES }, { files } = a.cloud, save_ = files.saveIndex.bind(files), before = sent(account).length; let off = false;
   for (const key of [PLAN, PICTURE, SHOT]) save(a, key, now[key] = 'changed, and much longer'); let n = 0; account.points['files:put'] = () => { n += 1; if (n === 3) { off = a.who.down = true; throw new Error('fetch failed'); } };
