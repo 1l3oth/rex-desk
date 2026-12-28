@@ -74,14 +74,16 @@ export function wireSkins() {
   // drew is changed in place, so React's next update still finds it.
   const say = (sub: HTMLElement, text: string) => { const node = sub.firstChild; if (node?.nodeType === 3) { if (node.nodeValue !== text) node.nodeValue = text; } else sub.textContent = text; };
   const tickWarm = () => {
-    for (const item of document.querySelectorAll<HTMLElement>('.item[data-warm]')) {
-      const left = Math.round((new Date(item.dataset.warm || '').getTime() - Date.now()) / 1000), sub = item.querySelector<HTMLElement>('.sub');
+    for (const item of document.querySelectorAll<HTMLElement>('.item[data-warm],.seat[data-warm]')) {
+      const left = Math.round((new Date(item.dataset.warm || '').getTime() - Date.now()) / 1000), sub = item.querySelector<HTMLElement>('.sub'), ring = () => item.style.setProperty('--warm', String(Math.max(0, Math.min(1, left / Number(item.dataset.ttl || 300)))));
+      // A face at its desk has no line of text, only the ring.
+      if (item.classList.contains('seat')) { if (left > 0) ring(); else item.removeAttribute('data-warm'); continue; }
       if (!sub) continue;
       if (!sub.dataset.base) sub.dataset.base = (sub.firstChild?.nodeValue || sub.textContent || '').replace(/^Asleep · ?/, '');
       if (left <= 0) { item.removeAttribute('data-warm'); say(sub, sub.dataset.base ? t`Asleep · ${sub.dataset.base}` : t('Asleep')); item.title = t('Asleep: not running and using no memory. Its cache has gone cold, so the next message starts from scratch.'); continue; }
       say(sub, t`Warm ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
       item.title = t`Asleep, cache still warm for ${Math.ceil(left / 60)} min: a message now is quicker and cheaper.`;
-      item.style.setProperty('--warm', String(Math.max(0, Math.min(1, left / Number(item.dataset.ttl || 300)))));
+      ring();
     }
   };
   setInterval(() => { if (!document.hidden) tickWarm(); }, 1000);
