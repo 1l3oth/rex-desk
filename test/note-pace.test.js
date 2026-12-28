@@ -63,6 +63,19 @@ test('what a person sent to an agent on another computer goes at once, with all 
   pass(100); assert.equal(notes[2].records[0].id, 'r4');
 });
 
+test('in a room, what a person writes to an agent on another computer goes at once; what agents write to each other is still collected', t => {
+  const { peers, notes, pass } = line(t), said = (n, type, to, more = {}) => peers.uploaded({ shared: v(n), records: [record(n, `r${n}`, 'roommsg', { value: { id: `r${n}`, from: { type, id: 'x' }, to, text: 'Hi' }, ...more })] });
+  peers.store.put('specialist', 'away', { id: 'away', name: 'Away', node: 'other' }); peers.store.put('specialist', 'here', { id: 'here', name: 'Here', node: peers.self.id });
+  said(1, 'agent', ['away']); assert.equal(notes.length, 1, 'the first after a quiet moment');
+  for (let n = 2; n <= 20; n++) said(n, 'agent', ['away', 'you']);
+  said(21, 'human', ['here']); said(22, 'human', ['you']); said(23, 'system', ['you']); said(24, 'human', ['away'], { value: null, deleted: true });
+  assert.equal(notes.length, 1, 'none of these is in a hurry');
+  said(25, 'human', ['here', 'away']); assert.equal(notes.length, 2, 'the person wrote to the agent there');
+  assert.deepEqual(notes[1].records.map(item => item.id), Array.from({ length: 24 }, (_, at) => `r${at + 2}`), 'with all that waited, in order');
+  said(26, 'telegram', ['away']); assert.equal(notes.length, 3, 'also from a Telegram group');
+  said(27, 'agent', ['away']); pass(4900); assert.equal(notes.length, 3); pass(100); assert.equal(notes.length, 4);
+});
+
 test('a status goes at once after a quiet moment and rides along with a waiting note, the newest one', t => {
   const { peers, notes, pass } = line(t);
   assert.equal(peers.beat({ name: 'A', agents: { one: 1 } }), true); assert.equal(notes.length, 1);
