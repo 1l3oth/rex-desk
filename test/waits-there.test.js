@@ -25,7 +25,7 @@ test('with its yes the phone has every question again, also those it put away', 
 });
 
 test('what the person pressed in the window itself does not join the line, and blocked or broken storage loses nothing but the memory of it', async () => {
-  let page = await load(); assert.equal(page.waitsThere(told(['x'], { waiting: [{ id: 'x', action: 'door.open' }] })), null);
+  let page = await load(); assert.equal(page.waitsThere(told(['x'], { waiting: [{ id: 'x', action: 'connection.more' }] })), null);
   kept.set('rex-put-away', '{broken'); page = await load(); assert.equal(page.isNew(page.waitsThere(told(['a']))), true);
   globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   page = await load(); page.putAway(['a']); assert.equal(page.isNew(page.waitsThere(told(['a']))), false, 'until the page closes');
