@@ -14,6 +14,8 @@ let finished = false;
 const keyOk = value => { const a = Buffer.from(String(value || '')), b = Buffer.from(spec.key); return a.length === b.length && timingSafeEqual(a, b); };
 const body = request => new Promise(resolve => { let text = ''; request.setEncoding('utf8'); request.on('data', chunk => { text += chunk; }); request.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
 let runner = null, go = null;
+// The message is also in a file beside this program. Whoever takes the file away begins with it, so it is worked on once.
+const takeFile = () => { try { const input = JSON.parse(readFileSync(spec.message, 'utf8')); unlinkSync(spec.message); return input; } catch { return null; } };
 // A program made ready before its message: waits for /go, once.
 let begin = () => {}; const begun = new Promise(resolve => { begin = resolve; });
 
@@ -28,7 +30,7 @@ const server = http.createServer(async (request, response) => {
   if (url.pathname === '/inbox') { if (finished) return send(409, { error: 'The reply is over.' }); if (input.text) inbox.push({ text: String(input.text), handover: input.handover ?? null }); return send(200, { ok: true }); }
   if (url.pathname === '/go') {
     if (!spec.ready || finished || controller.signal.aborted || (go && go !== input.id)) return send(409, { error: 'This program is not free.' });
-    if (!go) { go = input.id; begin(input); }
+    if (!go) { go = input.id; takeFile(); begin(input); }
     return send(200, { ok: true });
   }
   if (url.pathname === '/stop' && spec.ready && !go) { finished = true; begin(null); return send(200, { ok: true }); }
@@ -39,7 +41,7 @@ const server = http.createServer(async (request, response) => {
 async function waitForTurn(tell) {
   const { limitMs, serverPid } = spec.ready, until = Date.now() + limitMs; let last = Date.now();
   const gone = () => { try { process.kill(serverPid, 0); return false; } catch (error) { return error.code !== 'EPERM'; } };
-  const watch = setInterval(() => { const slept = Date.now() - last > 60000; last = Date.now(); if (!go && (slept || Date.now() > until || gone())) { finished = true; begin(null); } }, 2000);
+  const watch = setInterval(() => { const slept = Date.now() - last > 60000; last = Date.now(); const input = go || finished ? null : takeFile(); if (input) { go = input.id; begin(input); } if (!go && (slept || Date.now() > until || gone())) { finished = true; begin(null); } }, 2000);
   const warming = runner.prepare().then(() => { if (!go && !finished) tell({ ready: Date.now() }); }, () => { if (!go) { finished = true; begin(null); } });
   const turn = await begun; clearInterval(watch);
   // A message that came during the start waits for it: it is ahead of any new start.

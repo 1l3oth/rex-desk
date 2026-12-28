@@ -82,7 +82,7 @@ import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, hostAlive, prepareRuntime } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, prepareRuntime, untaken } from './hosts.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
@@ -764,7 +764,12 @@ export class Desk {
   reattachHosts() {
     for (const run of this.store.list('run').filter(item => item.reattach === 'host')) {
       const unread = run.host?.journal && existsSync(run.host.journal) && statSync(run.host.journal).size > (run.host.offset || 0);
-      if (!run.host || (!hostAlive(run.host.pid) && !unread)) { this.patchRun(run.id, { reattach: undefined, host: undefined, state: 'interrupted', endedAt: now(), error: 'Server restarted. Resume this run to continue.' }); continue; }
+      if (!run.host || (!hostAlive(run.host.pid) && !unread)) {
+        const message = untaken(run.host);
+        if (message) for (const item of this.store.list('delivery')) if (item.runId === run.id && item.state === 'turn' && !item.handedOver) this.setDelivery(item.id, { state: 'waiting' });
+        this.patchRun(run.id, { ...(message ? { followUp: message } : {}), reattach: undefined, host: undefined, state: 'interrupted', endedAt: now(), error: 'Server restarted. Resume this run to continue.' });
+        forgetUntaken(run.host); continue;
+      }
       const controller = new AbortController(); this.live.set(run.id, { controller });
       void this.execute(run.id, controller, { attach: run.host }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
@@ -976,7 +981,7 @@ export class Desk {
     if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
     if (this.cliUpdates.holding.size) await this.cliUpdates.ready(this.store.get('run', runId)?.provider || 'claude');
-    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount, signInGone = false, signInWaits = false, worked = false, begun = false;
+    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount, signInGone = false, signInWaits = false, worked = false, begun = false, written = () => {};
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
     const unconfirmed = new Set(), delivered = new Set();
@@ -1156,7 +1161,7 @@ export class Desk {
       }
       const hosted = !light && (attach || (!this.runnerFactory && this.store.config().agentHost !== false));
       const runner = light ? new LocalRunner({ ...options, ...this.lightTurn(run, localModel) })
-        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed) this.patchRun(runId, { host: state }); }, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) })
+        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed || !runner.detached) this.patchRun(runId, { host: state }); written(); }, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) })
         : this.runnerFactory ? this.runnerFactory(options)
         : new (run.provider === 'codex' ? CodexRunner : run.provider === 'gemini' ? AntigravityRunner : ClaudeRunner)({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) });
       const entry = this.live.get(runId);
@@ -1165,7 +1170,10 @@ export class Desk {
       if (hosted && !attach) {
         const own = this.store.get('run', runId), plain = !own.compactTurn && !own.memoryNudge && !own.a2aNext && !own.handoffFile && !localModel;
         if (!plain) this.readyPrograms.drop(runId, 'this turn is of another kind');
+        entry.starting = new Promise(done => { written = done; });
         const ready = plain ? await this.readyPrograms.take(runId, runner.options) : null;
+        // Rex Desk closed without waiting any longer: the message is still in the chat, and the next start sends it.
+        if (runner.detached) await new Promise(() => {});
         if (controller.signal.aborted) { ready?.failed(); throw new Error('Run stopped.'); }
         if (ready) runner.ready = { ...ready, used: () => { this.forgetToken(token); token = ready.token; ready.used(); } };
         const { run: started, ...rest } = runner.options, { ask, inbox, requeue, event, controller: ending, signal, ...kept } = rest;
@@ -1269,6 +1277,7 @@ ${message}` : message;
       this.store.event(runId, 'error', { message: friendlyDiskError(error.message), ...(error.why ? { why: error.why } : {}) }, !(run.triedAgain && run.triedAgain === friendlyDiskError(error.message)));
       if (run.role === 'helper') this.helperDone(runId, friendlyDiskError(error.message));
     } finally {
+      written();
       this.clearActivity(runId);
       // A turn that carries on keeps its answer for later. After the last try the person is told that it failed.
       const ended = this.store.get('run', runId), lost = Boolean(ended?.linkLost) && !handedOn && !limitWait && !turnFailed && !controller.signal.aborted && !this.closed;
@@ -1966,7 +1975,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     for (const run of this.store.list('run')) {
       if (run.execution !== 'headless' || run.state !== 'interrupted' || !/Server restarted/.test(run.error || '') || Date.now() - Date.parse(run.endedAt || 0) > 120000) continue;
       this.store.event(run.id, 'phase', { text: 'Rex Desk restarted; the agent is picking up where it stopped' }, true);
-      await this.resume(run.id, { prompt: 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true })
+      // A followUp is taken off when its turn starts. One that is still there was never sent; a message from outside goes back by itself.
+      await this.resume(run.id, { prompt: run.followUp && !run.a2aNext ? run.followUp : 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true })
         .catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
     // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now. One that is told to go on goes
@@ -3123,5 +3133,11 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.memoryCopyNext = (this.memoryCopying || Promise.resolve()).then(start); this.memoryCopying = this.memoryCopyNext.catch(() => {});
     return this.memoryCopyNext;
   }
-  async shutdown() { this.closed = true; await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  // A turn that is just starting is written down before Rex Desk lets go of it, so the next one follows it.
+  async startsWritten(ms = 5000) {
+    let timer; const starts = [...this.live.values()].map(active => active.starting).filter(Boolean);
+    if (starts.length) await Promise.race([Promise.all(starts), new Promise(done => { timer = setTimeout(done, ms); })]);
+    clearTimeout(timer);
+  }
+  async shutdown() { this.closed = true; await this.startsWritten(); await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

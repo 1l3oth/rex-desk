@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { endProcessTree } from './runners.js';
@@ -79,6 +79,10 @@ export async function prepareRuntime(directory, { version = process.env.REX_DESK
   return paths;
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const gone = file => { try { if (file) unlinkSync(file); } catch { /* it was not there */ } };
+// The message a ready program never took. While its file is there, nobody has begun with it.
+export function untaken(state) { try { return state?.message && !state.offset ? String(JSON.parse(readFileSync(state.message, 'utf8')).prompt || '') : ''; } catch { return ''; } }
+export const forgetUntaken = state => gone(state?.message);
 const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway', 'mcpOff', 'teamHooks'];
 
 export class HostRunner {
@@ -87,9 +91,10 @@ export class HostRunner {
   }
   save(patch) { this.state = { ...this.state, ...patch }; this.onState?.(this.state); }
   async start(prompt) {
-    if (this.ready && await this.useReady(prompt)) return this.follow();
-    if (this.stopped) throw new Error('Run stopped.');
-    this.launch({ prompt });
+    if (this.detached || (this.ready && await this.useReady(prompt))) return this.follow();
+    const old = this.state;
+    if (this.stopped) { forgetUntaken(old); throw new Error('Run stopped.'); }
+    this.launch({ prompt }); forgetUntaken(old);
     return this.follow();
   }
   // Starts the program without a message. It ends by itself after limitMs, when the computer slept, or when Rex Desk is gone.
@@ -97,14 +102,20 @@ export class HostRunner {
   readyAt() { try { return JSON.parse(readFileSync(this.state.stateFile, 'utf8')).ready || 0; } catch { return 0; } }
   async useReady(prompt) {
     const ready = this.ready; this.ready = null;
+    const id = randomBytes(12).toString('hex'), options = this.plain(), { message } = ready.state;
+    // On the disk before anything else: should Rex Desk end before the call arrives, the program or the next Rex Desk finds it there.
+    let kept = false;
+    try { writeFileSync(`${message}.new`, JSON.stringify({ id, prompt, options: { run: options.run } }), { mode: 0o600 }); renameSync(`${message}.new`, message); kept = true; } catch { /* the old way then: a program of its own */ }
     ready.begin(); this.save({ ...ready.state, offset: 0, asks: [] });
-    const id = randomBytes(12).toString('hex'), options = this.plain();
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try { await this.post('/go', { id, prompt, options }); ready.used(); return true; }
+    for (let attempt = kept ? 0 : 2; attempt < 2; attempt++) {
+      try { await this.post('/go', { id, prompt, options }); if (!this.detached) ready.used(); return true; }
       catch (error) { if (!/timeout|aborted/i.test(String(error?.name || '') + error?.message)) break; }
     }
+    // Rex Desk is closing: the next one goes on from what is written down.
+    if (this.detached) return true;
     // Ended for certain before another one starts: one message never runs twice.
-    await endProcessTree(Number(ready.state.pid)); ready.failed();
+    await endProcessTree(Number(ready.state.pid)); if (this.detached) return true;
+    ready.failed();
     return false;
   }
   plain() { return Object.fromEntries(PLAIN.filter(name => this.options[name] !== undefined).map(name => [name, this.options[name]])); }
@@ -112,12 +123,13 @@ export class HostRunner {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     const runId = this.options.run.id, stamp = Date.now(), base = path.join(this.directory, `${runId}-${stamp}`);
     const key = randomBytes(24).toString('base64url'), journal = `${base}.jsonl`, stateFile = `${base}.state.json`, specFile = `${base}.spec.json`;
+    const message = what.ready ? `${base}.message.json` : '';
     writeFileSync(journal, '', { mode: 0o600 });
     const options = this.plain();
-    writeFileSync(specFile, JSON.stringify({ key, journal, stateFile, ...what, options, ...(this.sdkModule ? { sdkModule: this.sdkModule } : {}) }), { mode: 0o600 });
+    writeFileSync(specFile, JSON.stringify({ key, journal, stateFile, message, ...what, options, ...(this.sdkModule ? { sdkModule: this.sdkModule } : {}) }), { mode: 0o600 });
     const child = this.spawner(this.node, [this.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: this.cwd });
     child.unref?.();
-    this.save({ pid: child.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], ...(this.outside ? { outside: true } : {}) });
+    this.save({ pid: child.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], ...(message ? { message } : {}), ...(this.outside ? { outside: true } : {}) });
   }
   attach(state) {
     this.state = { asks: [], ...state };
@@ -184,9 +196,9 @@ export class HostRunner {
       this.timer = setInterval(read, this.pollMs); read();
     });
   }
-  cleanup() { for (const file of [this.state?.journal, this.state?.stateFile]) { try { if (file) unlinkSync(file); } catch {} } }
+  cleanup() { for (const file of [this.state?.journal, this.state?.stateFile, this.state?.message]) gone(file); }
   async interrupt() {
-    this.stopped = true;
+    this.stopped = true; forgetUntaken(this.state);
     const asked = await this.post('/stop').then(() => true, () => false), pid = Number(this.state?.pid);
     if (!pid) return;
     const end = () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -266,4 +266,71 @@ test('an update of Claude Code waits until the ready program is gone', async t =
   assert.equal(app.desk.cliBusy('claude'), true); await until(() => !hostAlive(item.state.pid), 'it to end');
   await until(() => !app.desk.readyPrograms.ending.size, 'the end to be noted');
   assert.equal(app.desk.cliBusy('claude'), false); await app.desk.readyPrograms.make(app.id); assert.equal(app.desk.readyPrograms.items.size, 0, 'and none is made meanwhile');
+});
+
+// Opens the same data again, as the Rex Desk that starts after this one is gone.
+async function again(t, app) {
+  const directory = path.join(app.base, 'again'); cpSync(app.directory, directory, { recursive: true });
+  const store = new Store(directory), desk = new Desk(store, { root: app.base });
+  desk.hostOptions = { sdkModule, pollMs: 40 }; desk.agents.ensureSignedIn = async () => {}; desk.mcpUrl = 'http://127.0.0.1:9/mcp';
+  const real = desk.agents.environmentOn.bind(desk.agents); desk.agents.environmentOn = (...input) => ({ ...real(...input), ...app.account.env });
+  t.after(async () => { await desk.shutdown(); store.close(); });
+  desk.reattachHosts(); await desk.resumeInterrupted();
+  await until(() => !desk.live.has(app.id) && store.get('run', app.id).state === 'finished', 'the answer after the start');
+  return { store, desk };
+}
+const ASK = 'PLEASE-ANSWER-THIS', asked = app => app.lines().filter(line => line.kind === 'message' && line.prompt.includes(ASK));
+const nudged = app => app.lines().some(line => line.kind === 'message' && /restarted while you were working/.test(line.prompt));
+// Holds every call to a program back, as when Rex Desk ends before it is made.
+function holdCalls(t) { const real = HostRunner.prototype.port, held = { calls: 0, free() { HostRunner.prototype.port = real; } }; HostRunner.prototype.port = function () { held.calls++; return new Promise(() => {}); }; t.after(held.free); return held; }
+
+for (const how of ['ready', 'new']) test(`Rex Desk is gone before the message reached the program (${how}): it is worked on once after the start`, async t => {
+  const app = await open(t, { warmMs: 300 });
+  if (how === 'new') { app.desk.readyPrograms.pausedUntil = Date.now() + 1e6; app.desk.readyPrograms.dropAll('test'); } else await until(() => app.desk.readyPrograms.items.get(app.id), 'a program that starts');
+  const held = holdCalls(t); app.store.put('delivery', 'd1', { id: 'd1', agentId: 'main', text: ASK, state: 'waiting', runId: '' });
+  await send(app, ASK); await until(() => how === 'new' ? app.store.get('run', app.id).host?.pid : held.calls, 'the moment');
+  const { pid, message } = app.store.get('run', app.id).host; held.free();
+  if (how === 'ready') { process.kill(pid, 'SIGKILL'); await until(() => !hostAlive(pid), 'the program to end'); }
+  const next = await again(t, app);
+  assert.equal(asked(app).length, 1, 'read once'); assert.ok(!nudged(app)); assert.notEqual(next.store.get('delivery', 'd1')?.state, 'lost', 'what sent it does not send it again');
+  if (how === 'ready') assert.ok(!existsSync(message), 'nothing is left beside the program');
+});
+
+for (const how of ['ready', 'new']) test(`Rex Desk closes while the ready program is compared (${how}): the turn is written down and followed after the start`, async t => {
+  const app = await open(t); await app.ready(); if (how === 'new') app.desk.readyPrograms.dropAll('test');
+  await send(app, ASK); await until(() => app.desk.live.get(app.id)?.runner, 'the turn');
+  app.desk.closed = true; await app.desk.shutdown();
+  assert.ok(app.store.get('run', app.id).host?.pid, 'the program is written down');
+  const next = await again(t, app);
+  assert.equal(asked(app).length, 1, 'read once'); assert.ok(!nudged(app), 'and nobody is asked twice');
+  assert.equal(next.store.events(app.id, { visible: true }).filter(event => event.kind === 'agent-text').length, 2);
+});
+
+test('Rex Desk ends in the middle of comparing, or cannot wait for it any longer: the message is still in the chat and is sent after the start', async t => {
+  const app = await open(t); await app.ready(); app.desk.readyPrograms.take = () => new Promise(done => { setTimeout(() => done(null), 1500); });
+  const wait = app.desk.startsWritten.bind(app.desk); app.desk.startsWritten = () => wait(200);
+  await send(app, ASK); await until(() => app.desk.live.get(app.id)?.runner, 'the turn');
+  await app.desk.shutdown(); assert.equal(app.store.get('run', app.id).host, undefined);
+  await again(t, app); await new Promise(done => setTimeout(done, 1500));
+  assert.equal(asked(app).length, 1, 'once, also when the old one gets its answer late'); assert.ok(!nudged(app));
+});
+
+test('a ready program whose Rex Desk is gone looks for a message before it ends, and works on it once', async t => {
+  const directory = temporary('ready-alone'), starts = path.join(directory, 'starts.jsonl'), told = []; writeFileSync(starts, '');
+  const desk = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }); t.after(() => desk.kill());
+  const make = () => new HostRunner({ run: { id: 'r', provider: 'claude' }, cwd: directory, token: 't', mcpUrl: 'http://127.0.0.1:9/mcp', agentEnv: { ...process.env, CLAUDE_CONFIG_DIR: directory, FAKE_STARTS: starts }, extraMcp: {}, event: (kind, data) => { if (kind === 'agent-text') told.push(data.text); } }, { directory: path.join(directory, 'runs'), sdkModule, pollMs: 40 });
+  const waiting = make(), state = waiting.prepare({ limitMs: 60000, serverPid: desk.pid }); await until(() => waiting.readyAt(), 'it to be ready');
+  const held = holdCalls(t), first = make(); let used = false; first.ready = { state, begin() {}, used() { used = true; }, failed() {} };
+  void first.start(ASK); assert.ok(existsSync(state.message), 'the message is beside the program before the call'); first.detach(); desk.kill(); held.free();
+  await make().attach(first.state);
+  assert.deepEqual(told, ['reply from ready']); assert.equal(used, false);
+  assert.equal(readFileSync(starts, 'utf8').split('\n').filter(line => line.includes('"message"')).length, 1);
+  await until(() => !hostAlive(state.pid), 'it to end'); assert.deepEqual(readdirSync(path.join(directory, 'runs')), [], 'nothing is left');
+});
+
+test('a message that was stopped before it reached the program is not taken up again', async t => {
+  const app = await open(t); await app.ready(); const held = holdCalls(t);
+  await send(app, ASK); await until(() => held.calls, 'the call'); const { message } = app.store.get('run', app.id).host; assert.ok(existsSync(message));
+  void app.desk.stop(app.id).catch(() => {}); await until(() => !existsSync(message), 'the message to be taken away'); held.free();
+  assert.equal(asked(app).length, 0); process.kill(app.store.get('run', app.id).host.pid);
 });
