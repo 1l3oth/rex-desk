@@ -98,7 +98,7 @@ import { pushProblem } from './push-problem.js';
 import { publishIntent } from './push-words.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
-import { hideTelegramTag, typedWords, TURN_FAILED } from './telegram.js';
+import { hideTelegramTag, typedWords, TURN_FAILED, TURN_WAITS } from './telegram.js';
 const RUNTIME_DELAY_MS = 60000;
 
 const exec = promisify(execFile);
@@ -605,7 +605,7 @@ export class Desk {
     return this.resumeTick(Date.now(), run => (agentId || (run.provider || 'claude') === provider) && mine(run) && idle(run));
   }
   // The sign-in of the account ran out: the same message goes on with another Claude account, or waits here for a new sign-in.
-  // true: it goes on. 'waits': it waits. null: stopped meanwhile.
+  // true: it goes on. 'waits': it waits, 'waits again': as before. null: stopped meanwhile.
   async signInLost(runId, run, { account = '', worked = false, asked = true, signal = null } = {}) {
     const before = this.store.get('run', runId), chosen = this.accountFor(run), named = profile => this.agents.lastAccount('claude', profile).split('|')[0];
     // Work that had begun is not done twice. A first message that failed starts its conversation anew.
@@ -626,7 +626,9 @@ export class Desk {
       }
     }
     const ended = named(asked ? account : this.agents.here(chosen) || this.agents.selected('claude'));
-    this.patchRun(runId, { ...again, followUp: '', signInWait: { text: again.followUp }, state: 'finished', endedAt: now(), resumeAt: SIGN_IN_WAIT, resumeSetAt: now(), signInRetried: undefined });
+    this.patchRun(runId, { ...again, followUp: '', signInWait: { text: again.followUp, account: ended }, state: 'finished', endedAt: now(), resumeAt: SIGN_IN_WAIT, resumeSetAt: now(), signInRetried: undefined });
+    // Tried again by itself with the same end: the chat and Telegram have it already.
+    if (before.signInTold && before.signInTold.account === ended) return 'waits again';
     this.store.event(runId, 'error', { message: `The sign-in of ${ended || 'this Claude account'} has ended. Sign in again and the work goes on by itself.`, why: 'signin-ended', account: ended }, true);
     return 'waits';
   }
@@ -644,8 +646,8 @@ export class Desk {
         if (this.closed || !fresh?.signInWait || !fresh.resumeAt || this.live.has(run.id) || this.starting?.has(run.id) || !terminalStates.has(fresh.state)) continue;
         if (!free) { this.signInLooks.set(run.id, { signs, at: Date.now() }); continue; }
         this.signInLooks.delete(run.id);
-        this.store.event(run.id, 'signin-resumed', { text: 'A Claude account is ready again. The work goes on.' }, true);
-        this.patchRun(run.id, { resumeAt: '', signInWait: undefined, state: 'queued', followUp: fresh.signInWait.text || '', error: '', endedAt: null, ...(fresh.limitReplyTo ? { replyTo: fresh.limitReplyTo, limitReplyTo: undefined } : {}) });
+        // Without a sign-in file this is only a try: the chat hears of it when the answer really begins.
+        this.patchRun(run.id, { resumeAt: '', signInWait: undefined, signInTold: { account: fresh.signInWait.account || '' }, state: 'queued', followUp: fresh.signInWait.text || '', error: '', endedAt: null, ...(fresh.limitReplyTo ? { replyTo: fresh.limitReplyTo, limitReplyTo: undefined } : {}) });
         void this.drain();
       }
     } finally { this.signInLooking = false; }
@@ -998,7 +1000,7 @@ export class Desk {
       const noRoom = lowDiskMessage([this.store.directory, os.tmpdir()], { min: this.minFreeBytes }); if (noRoom) throw new Error(noRoom);
       if (run.signInWait && !attach) {
         const { text } = run.signInWait, newer = run.followUp || '';
-        run = this.patchRun(runId, { signInWait: undefined, resumeAt: '', followUp: newer.includes(text) ? newer : [text, newer].filter(Boolean).join('\n\n') });
+        run = this.patchRun(runId, { signInWait: undefined, signInTold: undefined, resumeAt: '', followUp: newer.includes(text) ? newer : [text, newer].filter(Boolean).join('\n\n') });
       }
       if (!attach && !this.usesLocalModel(run) && (!this.runnerFactory || this.agents.signInEnded(run.provider || 'claude', this.agents.here(this.accountFor(run)) || this.agents.selected(run.provider || 'claude')))) await this.agents.ensureSignedIn(run.provider || 'claude', this.accountFor(run) || this.agents.selected(run.provider || 'claude'));
       if (run.role === 'worker' && !run.worktree && run.placement?.state === 'pending') run = await this.place(run);
@@ -1107,6 +1109,7 @@ export class Desk {
         }, extraMcp: bridged(this.mcpUrl, token, Object.keys(this.signedServers(run))), gateway: this.store.config().toolGateway !== false, event: (kind, data) => {
           if (kind === 'signin-ended') { signInGone = true; return; }
           if (['prompt-accepted', 'agent-text', 'agent-tool'].includes(kind)) worked = true;
+          if (['agent-text', 'agent-tool'].includes(kind) && this.store.get('run', runId)?.signInTold) { this.patchRun(runId, { signInTold: undefined }); this.store.event(runId, 'signin-resumed', { text: 'A Claude account is ready again. The work goes on.' }, true); }
           if (kind === 'prompt-accepted') { markLaunched(data?.handover ?? null); return; }
           if (kind === 'handover-delivered') { for (const ticket of handovers(data?.handover).flatMap(item => item.tickets || [])) if (unconfirmed.delete(ticket)) { delivered.add(ticket); this.setDelivery(ticket, { handedOver: 'delivered' }); } return; }
           const reading = this.store.get('run', runId)?.voice?.reading;
@@ -1247,7 +1250,7 @@ ${message}` : message;
       if (!controller.signal.aborted && (run.provider || 'claude') === 'claude' && !this.usesLocalModel(run) && !this.store.get('run', runId)?.inApp?.on && (error.signInEnded || signInGone || (begun && signInOver(error.message)))) {
         const over = await this.signInLost(runId, run, { account: turnAccount, worked: worked || Boolean(attach), asked: !error.signInEnded, signal: controller.signal });
         if (over === true) { handedOn = true; return; }
-        if (over === 'waits') { limitWait = true; signInWaits = true; return; }
+        if (over) { limitWait = true; signInWaits = over === 'waits'; return; }
       }
       const limited = !controller.signal.aborted && !error.limitGaveUp && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
       if (limited === true) { handedOn = true; return; }
@@ -1282,8 +1285,8 @@ ${message}` : message;
       // A turn that carries on keeps its answer for later. After the last try the person is told that it failed.
       const ended = this.store.get('run', runId), lost = Boolean(ended?.linkLost) && !handedOn && !limitWait && !turnFailed && !controller.signal.aborted && !this.closed;
       const again = lost && (ended.linkTries || 0) < LINK_TRIES;
-      const telegramReply = again ? null : turnFailed || lost || signInWaits ? TURN_FAILED : heldResult;
-      if (telegramReply !== null && !handedOn && (!limitWait || signInWaits)) void this.telegram?.onTurnResult?.(runId, telegramReply)?.catch?.(() => {});
+      const telegramReply = again ? null : signInWaits ? TURN_WAITS : turnFailed || lost ? TURN_FAILED : heldResult;
+      if (telegramReply !== null && !handedOn && (!limitWait || signInWaits)) void this.telegram?.onTurnResult?.(runId, telegramReply, { waits: signInWaits })?.catch?.(() => {});
       { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if ((handedOn || again) && replyBack) this.patchRun(runId, { replyTo: replyBack }); else if (limitWait && replyBack) this.patchRun(runId, { limitReplyTo: replyBack }); }
       for (const ticket of bound) this.setDelivery(ticket, { state: handedOn || limitWait ? 'waiting' : 'lost' });
       bound.clear(); unconfirmed.clear(); delivered.clear();
@@ -2557,7 +2560,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const active = this.live.get(runId), waited = Boolean(this.store.get('run', runId)?.resumeAt);
     active?.controller.abort();
     this.cancelQuestions(runId); this.waits.cancel(runId); await active?.runner?.interrupt();
-    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), ...(waited ? { resumeAt: '', signInWait: undefined, limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
+    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), ...(waited ? { resumeAt: '', signInWait: undefined, signInTold: undefined, limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
     if (waited && !active && !this.closed) { const ended = this.store.get('run', runId); if (!ended.roomAgent && ['specialist', 'coordinator'].includes(ended.role)) this.team.turnEnded(runId, 'it was stopped'); }
     return { stopped: true };
   }
