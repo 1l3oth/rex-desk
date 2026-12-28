@@ -1344,8 +1344,12 @@ ${message}` : message;
   // No program began with the message. One from the person waits in the chat; who else sent it hears of the failure and gives it again.
   keepUnread(runId, run, tickets) {
     const own = this.store.get('run', runId); if (tickets || own.teamTurn || own.a2aTurn || own.memoryNudge || own.compactTurn) return false;
-    const back = own.wakeBatch?.length ? own.wakeBatch : run.followUp ? [run.followUp] : [], { roomId, messageId } = own.roomTurn || {};
-    this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, queued: [...back, ...(own.queued || [])], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });
+    // The batch noted on the chat can be an old one, left there by a second failure or a usage limit: it counts only when it is what this turn was given.
+    const said = String(run.followUp || ''), batch = own.wakeBatch || [], words = batch.join('\n').trim(), queued = own.queued || [], { roomId, messageId } = own.roomTurn || {};
+    const fromQueue = Boolean(words) && (said === words || (words.startsWith('/') && said === skillCall(words, this.slashTools(run)))), back = fromQueue ? batch : said ? [said] : [];
+    // What came from the queue goes back to its front. A new message goes behind those kept before it, and in front of what came while it was tried.
+    let at = 0; if (!fromQueue) while (at < queued.length && queued[at] === run.queued?.[at]) at++;
+    this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, queued: [...queued.slice(0, at), ...back, ...queued.slice(at)], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });
     // The first message of a chat stands in its first text, which is made again.
     return true;
   }

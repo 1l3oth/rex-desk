@@ -331,6 +331,43 @@ test('no agent can start: the message of the person stays and is given with the 
   await until(() => asked(app).length && app.lines().some(line => line.kind === 'message' && line.prompt.includes('and this too')) && rest(app.id), 'both to be read'); assert.equal(asked(app).length, 1); assert.ok(!store.get('run', app.id).queued?.length);
 });
 
+// A program that starts, and ends its turn with this error.
+const failing = (app, message) => { const file = path.join(app.base, 'failing.cjs'); writeFileSync(file, `const fs = require('fs'), spec = JSON.parse(fs.readFileSync(process.argv[2])); fs.unlinkSync(process.argv[2]); fs.writeFileSync(spec.stateFile, JSON.stringify({ pid: process.pid, port: 1 })); fs.appendFileSync(spec.journal, JSON.stringify({ seq: 1, type: 'error', message: ${JSON.stringify(message)} }) + '\\n');`); return file; };
+const outage = async t => {
+  const app = await open(t), { desk, store } = app; desk.readyPrograms.pausedUntil = Date.now() + 1e6; desk.readyPrograms.dropAll('test');
+  const errors = () => store.events(app.id, { visible: true }).filter(event => event.kind === 'error').map(event => event.message), over = () => until(() => !desk.live.has(app.id) && ['finished', 'failed'].includes(store.get('run', app.id).state), 'the end of the turn');
+  const missing = async text => { const before = errors().length; desk.hostOptions.script = path.join(app.base, 'agent-host.js'); await send(app, text); await until(() => errors().length > before, 'the failure'); await over(); assert.match(errors().at(-1), /agent-host\.js is missing.*Your message is kept/); };
+  // The words in the order they were read, after the program is back.
+  const read = async (last, words) => { delete desk.hostOptions.script; await send(app, last); const found = () => app.lines().filter(line => line.kind === 'message').flatMap(line => line.prompt.match(new RegExp(words.join('|'), 'g')) || []); await until(() => words.every(word => found().includes(word)), `all of ${words}, read: ${found()}`); await over(); return found(); };
+  return { ...app, errors, over, missing, read, kept: () => store.get('run', app.id).queued };
+};
+
+test('a message written while the program is missing is kept, also when a queued one failed twice before it', { timeout: 60000 }, async t => {
+  const app = await outage(t); app.desk.hostOptions.script = failing(app, 'the network broke');
+  app.desk.wake(app.id, 'OLD-ONE'); await until(() => app.errors().length === 2, 'both failures'); await app.over();
+  await app.missing('NEW-ONE'); assert.deepEqual(app.kept(), ['NEW-ONE']);
+  assert.deepEqual(await app.read('LAST-ONE', ['NEW-ONE', 'LAST-ONE']), ['LAST-ONE', 'NEW-ONE'], 'each once');
+});
+
+test('a message written while the program is missing is kept, also after a queued one met a usage limit', { timeout: 60000 }, async t => {
+  const app = await outage(t); app.desk.hostOptions.script = failing(app, 'Claude AI usage limit reached|4102444800');
+  app.desk.wake(app.id, 'OLD-ONE'); await until(() => app.store.get('run', app.id).resumeAt, 'the wait for the limit'); await app.over();
+  await app.missing('NEW-ONE'); assert.deepEqual(app.kept(), ['NEW-ONE']);
+  assert.deepEqual(await app.read('LAST-ONE', ['NEW-ONE', 'LAST-ONE']), ['LAST-ONE', 'NEW-ONE'], 'each once');
+});
+
+test('several messages of one outage are read in the order they were written', { timeout: 60000 }, async t => {
+  const app = await outage(t); for (const text of ['NO-1', 'NO-2', 'NO-3']) await app.missing(text);
+  assert.deepEqual(app.kept(), ['NO-1', 'NO-2', 'NO-3']);
+  assert.deepEqual((await app.read('LAST-ONE', ['NO-1', 'NO-2', 'NO-3'])), ['NO-1', 'NO-2', 'NO-3'], 'each once');
+});
+
+test('a queued batch whose program is missing goes back whole, in front of what came later', { timeout: 60000 }, async t => {
+  const app = await outage(t), { desk, store, id } = app; desk.hostOptions.script = path.join(app.base, 'agent-host.js');
+  store.put('run', id, { ...store.get('run', id), queued: ['NO-1'] }); desk.wake(id, 'NO-2'); await until(() => app.errors().length, 'the failure'); await app.over();
+  assert.deepEqual(app.kept(), ['NO-1', 'NO-2']); await app.missing('NO-3'); assert.deepEqual(app.kept(), ['NO-1', 'NO-2', 'NO-3']);
+});
+
 for (const how of ['ready', 'new']) test(`Rex Desk closes while the ready program is compared (${how}): the turn is written down and followed after the start`, async t => {
   const app = await open(t); await app.ready(); if (how === 'new') app.desk.readyPrograms.dropAll('test');
   await send(app, ASK); await until(() => app.desk.live.get(app.id)?.runner, 'the turn');
