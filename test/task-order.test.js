@@ -346,3 +346,16 @@ test('a clone sends the card it works on to a reviewer: the reviewer starts at o
     }
   } finally { await w.done(); }
 });
+
+test('a clone gives the whole card it works on to the agent whose line it stands in: that agent starts when the clone is done, not beside it', async () => {
+  const w = await world();
+  try {
+    const card = await w.make('One card', { assignee: 'qa' });
+    w.store.put('specialist', 'clone-1', { id: 'clone-1', name: 'Builder', slug: 'builder-clone-1', shadowOf: w.agents.Builder.id, shadowTask: card.id, projectSlug: 'shop' });
+    w.store.put('run', 'clone-run', { id: 'clone-run', role: 'specialist', specialistId: 'clone-1', state: 'finished', createdAt: new Date().toISOString() });
+    const given = await w.call({ role: 'specialist', runId: 'clone-run' }, 'desk_assign_task', { agent: 'QA', task: card.taskNumber });
+    assert.equal(given.data?.state, 'queued', JSON.stringify(given)); assert.deepEqual(w.teamOf('QA').map(item => item.state), ['queued']);
+    w.store.delete('specialist', 'clone-1'); w.desk.team.recheck(); await pause(300);
+    assert.deepEqual(w.teamOf('QA').map(item => item.state), ['working'], 'the clone is gone');
+  } finally { await w.done(); }
+});

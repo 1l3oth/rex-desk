@@ -59,8 +59,9 @@ export function orderPlan(tasks, who, task, change = {}) {
     if (newOwner && newOwner !== me) plan.giver = mayMove || !owner || isOwner ? me : undefined;
   }
   for (const target of handTo) {
-    // Nobody can take a card while a clone is on it, so work the clone hands over would wait for its turn in that line for ever.
-    if (onIt && target === owner) continue;
+    // Nobody can take a card while a clone is on it, so a piece of work the clone hands over would wait for its turn in that line for
+    // ever. The card itself waits until the clone is done: two agents never work on one card.
+    if (via === 'team' && onIt && target === owner) continue;
     if (target === newOwner) {
       plan.waitTurn.push(target);
       if (target !== me && !owner) plan.giver = me;
