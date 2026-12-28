@@ -100,6 +100,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/reach.js`: network settings for slow lines and office certificates, why a call failed, one safe retry
 - `src/cut-log.js`: logs every connection the server cuts or that ends before its answer
 - `src/one-desk.js`: one server per data folder (`runtime.lock`): whose process number is in it, after a hard stop too. The window asks the same in `desktop/src-tauri/src/owner.rs`, and starts the new server as soon as an old one that closes slowly is gone (`takeover.rs`)
+- `src/window-key.js`: the key a window of this computer needs for "stay signed in", in the app's own folder; the desktop app sends it in the address (`desktop/src-tauri/src/window_key.rs`)
 - `src/exit-log.js`: logs why the server exits, or that the last one was stopped from outside
 - `src/app-guard.js`: stops agents from harming Rex Desk itself
 

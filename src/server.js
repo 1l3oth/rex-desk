@@ -5,6 +5,7 @@ import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
 import { takeFolder } from './one-desk.js';
+import { windowKeyOf } from './window-key.js';
 import { nodeAdvice, unsafeNode } from './node-version.js';
 import { prepareNetwork } from './reach.js';
 import { openDefault } from './open-default.js';
@@ -500,16 +501,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // Lasts 30 days: a cookie with no lifetime is dropped when macOS restarts WebKit's network process, which signed the person out mid-work.
   const sessionCookie = value => `rex_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   const signedIn = request => Boolean(session) && (!accounts || cookieOf(request) === session.cookie);
-  // "Stay signed in" needs the window key, a random value in a file in their own data folder that other Windows users cannot read.
-  // Any other program or user asking /api/auth gets the sign-in screen, not the session.
+  // "Stay signed in" needs the window key (src/window-key.js). Any other program or user asking /api/auth gets the sign-in screen, not the session.
   let windowKeyValue = '';
-  const windowKey = () => {
-    if (windowKeyValue) return windowKeyValue;
-    const file = path.join(dataRoot, 'window.key');
-    try { windowKeyValue = readFileSync(file, 'utf8').trim(); } catch {}
-    if (windowKeyValue.length < 32) { windowKeyValue = randomBytes(32).toString('base64url'); try { mkdirSync(dataRoot, { recursive: true }); writeFileSync(file, windowKeyValue, { mode: 0o600 }); } catch (error) { console.error(`Could not write the window key: ${error.message}`); } }
-    return windowKeyValue;
-  };
+  const windowKey = () => windowKeyValue ||= windowKeyOf(dataRoot);
   const windowCookie = () => `rex_window=${windowKey()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`;
   const sameSecret = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
   // A shared page's address carries a key for its run's files (/artifacts/k/<key>/<run>/<file>): the page sits in a sandbox with no
@@ -936,8 +930,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (origin && origin !== `http://${host}` && origin !== `https://${host}`) return json(response, 403, { error: 'Cross-origin dashboard requests are blocked.' });
       if (request.method !== 'GET' && request.headers['x-rex-desk'] !== '1') return json(response, 403, { error: 'Missing dashboard request header.' });
       if (request.method === 'GET' && url.searchParams.has('window') && !url.pathname.startsWith('/api/')) {
-        const given = url.searchParams.get('window'); url.searchParams.delete('window');
-        response.writeHead(303, { Location: url.pathname + url.search, 'Cache-Control': 'no-store', ...(sameSecret(given, windowKey()) ? { 'Set-Cookie': windowCookie() } : {}) });
+        const given = url.searchParams.getAll('window'); url.searchParams.delete('window');
+        response.writeHead(303, { Location: url.pathname + url.search, 'Cache-Control': 'no-store', ...(given.some(key => sameSecret(key, windowKey())) ? { 'Set-Cookie': windowCookie() } : {}) });
         return response.end();
       }
       if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) return await handleAuth(request, response, url, peerSignedIn);

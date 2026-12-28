@@ -11,6 +11,7 @@ mod payload_swap;
 #[cfg(windows)]
 mod sight;
 mod takeover;
+mod window_key;
 
 use std::{
     fs,
@@ -682,17 +683,10 @@ fn data_home(fallback: &PathBuf) -> PathBuf {
     base.unwrap_or_else(|| fallback.clone()).join("Rex Desk")
 }
 
-// Rex Desk's address with the window key from the data folder, so "stay signed in" opens this window without the
-// passphrase. Other programs and Windows users cannot read the key, so they get the sign-in screen.
+// Rex Desk's address with the window key, so "stay signed in" opens this window without the passphrase.
 fn server_url(runtime: &Runtime) -> tauri::Url {
-    let key = fs::read_to_string(runtime.data.join("window.key")).unwrap_or_default();
-    let key = key.trim();
-    let address = if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        format!("http://{}/?window={key}", address())
-    } else {
-        format!("http://{}", address())
-    };
-    address.parse().expect("valid URL")
+    let own = if runtime.bundled { data_home(&runtime.data) } else { runtime.data.clone() };
+    format!("http://{}/{}", address(), window_key::query(&runtime.data, &own)).parse().expect("valid URL")
 }
 
 struct Runtime {
