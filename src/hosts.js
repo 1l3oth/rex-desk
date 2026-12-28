@@ -39,12 +39,20 @@ const installOf = appRoot => { try { return String(Math.round(statSync(path.join
 const installing = appRoot => !installOf(appRoot) && existsSync(path.join(appRoot, '..', '..', 'payload.pending'));
 const readyOf = file => { try { return readFileSync(file, 'utf8').split(' '); } catch { return null; } };
 // The two files no agent starts without. A file that only cannot be read right now is not missing.
-export const missingOf = place => [place.node, place.script].filter(file => { try { const info = statSync(file); return !info.isFile() || !info.size; } catch (error) { return ['ENOENT', 'ENOTDIR'].includes(error.code); } });
+export const goneOf = files => files.filter(file => { try { const info = statSync(file); return !info.isFile() || !info.size; } catch (error) { return ['ENOENT', 'ENOTDIR'].includes(error.code); } });
+export const missingOf = place => goneOf([place.node, place.script]);
+// Every file of ours that is started as a program of its own: what a protection program looks at first. A test keeps this list whole.
+export const OWN_PROGRAMS = ['src/server.js', 'src/agent-host.js', 'src/runtime-copy.js', 'src/stdio.js', 'src/storage-worker.js', 'src/ai-usage/child.js', 'src/outside/read-tools.js', 'scripts/electron-isolation.cjs', 'skills/rex-code-explainer/scripts/render.mjs', ...(process.platform === 'win32' ? ['scripts/computer-windows.ps1', 'scripts/start-flow-tomcat.ps1'] : [])];
+export function installedGone(appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..')) { return installing(appRoot) ? [] : goneOf(OWN_PROGRAMS.map(name => path.join(appRoot, ...name.split('/')))); }
+// The connection to Rex Desk that Codex and Gemini start themselves: without it their turn ends in an error of theirs.
+const CONNECTS = { codex: ['stdio.js', 'outside/read-tools.js'], gemini: ['stdio.js'] };
 // The same for as long as nobody installs anew.
 export const installKey = () => `${process.env.REX_DESK_VERSION || ''} ${installOf(path.resolve(path.dirname(HOST_SCRIPT), '..'))}`;
 const lostText = file => `A file of the agents' copy of Rex Desk is gone: ${file}. A protection program (antivirus) may have removed it. Send your message again: the agent then starts from the installed files.`;
 export const missingText = file => `Rex Desk cannot start the agent: the file ${file} is missing. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.`;
-const startText = (error, file) => `Rex Desk could not start the agent (${error.code || error.message}). A protection program (antivirus) may be holding back ${file}. Allow Rex Desk in that program, then send your message again.`;
+const startText = (error, file) => `Rex Desk could not start the agent (${error.code || error.message}). A protection program (antivirus) may be holding back ${file}. Allow Rex Desk in that program.`;
+// Certain that no program began with the message, so it can be given again.
+const unread = text => Object.assign(new Error(text), { unread: true });
 export const RUNTIME_RESERVE = 5 * 2 ** 30;
 const COPIER = fileURLToPath(new URL('./runtime-copy.js', import.meta.url));
 
@@ -102,6 +110,7 @@ export async function prepareRuntime(directory, { version = process.env.REX_DESK
   const paths = { node: path.join(target, 'node', path.basename(execPath)), script: path.join(target, 'app', 'src', 'agent-host.js'), cwd: path.join(target, 'app') };
   const whole = () => existsSync(ready) && !missingOf(paths).length, known = readyOf(ready), gone = known ? missingOf(paths) : [];
   if (gone.length && !check && !onLost(gone)) return null;
+  const [copier] = goneOf([COPIER]); if (copier) onMissing([copier]);
   if (check || !known || gone.length || (known[2] || '') !== installOf(appRoot)) {
     const left = (free || freeBytes)(directory), result = await copyInChild({ directory, version, execPath, appRoot, left: Number.isFinite(left) ? left : Number.MAX_SAFE_INTEGER, reserve });
     if (result.low) { onLowSpace(result.low); return null; }
@@ -161,12 +170,13 @@ export class HostRunner {
   }
   plain() { return Object.fromEntries(PLAIN.filter(name => this.options[name] !== undefined).map(name => [name, this.options[name]])); }
   // Where the agent starts from: the private copy while it is whole, else the installed files.
+  goneFrom(place) { return goneOf([place.node, place.script, ...(CONNECTS[this.options.run.provider] || []).map(name => path.join(path.dirname(place.script), name))]); }
   place() {
-    if (this.copy) { const gone = missingOf(this.copy); if (!gone.length) return this.copy; this.leaveCopy(gone); }
-    const [gone] = missingOf(this.own); if (gone) throw new Error(missingText(gone));
+    if (this.copy) { const gone = this.goneFrom(this.copy); if (!gone.length) return this.copy; this.leaveCopy(gone); }
+    const [gone] = this.goneFrom(this.own); if (gone) throw unread(missingText(gone));
     return this.own;
   }
-  leaveCopy(gone = missingOf(this.copy)) { this.copy = null; this.onDamaged?.(gone); }
+  leaveCopy(gone = this.goneFrom(this.copy)) { this.copy = null; this.onDamaged?.(gone); }
   // Once more from the installed files, only while it is certain that no program began with the message.
   again(gone) {
     if (!this.copy || !this.what || this.what.ready || this.stopped || this.detached) return false;
@@ -229,7 +239,7 @@ export class HostRunner {
         if (this.detached) { clearInterval(this.timer); return; }
         const anew = gone => { if (!this.again(gone)) return false; quiet = 0; seen = 0; return true; };
         try {
-          if (this.startError) { const error = this.startError; this.startError = null; if (anew()) return; return finish(reject, new Error(startText(error, this.own.node))); }
+          if (this.startError) { const error = this.startError; this.startError = null; if (anew()) return; return finish(reject, unread(startText(error, this.own.node))); }
           if (Date.now() - inboxAt > 1000) { inboxAt = Date.now(); const got = this.options.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null; if (news) handOver(news, handover); }
           const size = existsSync(this.state.journal) ? statSync(this.state.journal).size : 0;
           // Only new bytes are news: a half written line stays behind the offset, also when nobody is left to end it.
@@ -248,13 +258,14 @@ export class HostRunner {
               else if (entry.type === 'unread') { if (Array.isArray(entry.items)) for (const item of entry.items) this.options.requeue?.(item.text, item.handover ?? null); else this.options.requeue?.(entry.text); }
               else if (entry.type === 'ask' && !(this.state.asks || []).some(item => item.id === entry.id)) { this.save({ asks: [...(this.state.asks || []), { id: entry.id, request: entry.request }] }); this.answer(entry.id, entry.request); }
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
-              else if (entry.type === 'error') { this.save({ offset }); if (lost && this.copy) { this.leaveCopy([lost]); return finish(reject, new Error(lostText(lost))); } return finish(reject, new Error(lost ? missingText(lost) : entry.message)); }
+              else if (entry.type === 'error') { this.save({ offset }); if (lost && this.copy) { this.leaveCopy([lost]); return finish(reject, new Error(lostText(lost))); } return finish(reject, lost && !this.heard ? unread(missingText(lost)) : new Error(lost ? missingText(lost) : entry.message)); }
             }
             this.save({ offset });
           } else if (++quiet * this.pollMs > 3000 && this.state.pid && !alive(this.state.pid)) {
             // It writes its state file before anything else, so without one the message was never begun.
-            if (!size && !this.state.offset && !this.state.port && !existsSync(this.state.stateFile) && anew()) return;
-            return finish(reject, new Error('The agent process ended without finishing its reply.'));
+            const never = !size && !this.state.offset && !this.state.port && !existsSync(this.state.stateFile);
+            if (never && anew()) return;
+            return finish(reject, never ? unread('The agent could not start: its program ended at once. A protection program (antivirus) may have stopped it.') : new Error('The agent process ended without finishing its reply.'));
           }
         } catch (error) { finish(reject, error); }
       };

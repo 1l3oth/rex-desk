@@ -318,6 +318,19 @@ for (const who of ['the person', 'another agent', 'an outside agent', 'the perso
   assert.deepEqual(readdirSync(path.dirname(journal)).filter(name => name.startsWith(path.basename(journal, '.jsonl'))), [], 'nothing of the first try is left');
 });
 
+test('no agent can start: the message of the person stays and is given with the next one, and an agent that sent work is told', { timeout: 60000 }, async t => {
+  const app = await open(t), { desk, store } = app, gone = path.join(app.base, 'agent-host.js'); desk.readyPrograms.pausedUntil = Date.now() + 1e6; desk.readyPrograms.dropAll('test');
+  const worker = desk.specialists.create({ name: 'Dev', purpose: 'Builds' }), workerRun = () => store.get('run', store.get('specialist', worker.id).runId), rest = id => !desk.live.has(id) && ['finished', 'failed'].includes(store.get('run', id).state);
+  await desk.specialistTurn(worker.id, { prompt: 'hello' }); await until(() => workerRun() && rest(workerRun().id), 'its first answer');
+  desk.hostOptions.script = gone; await send(app, ASK); await until(() => store.get('run', app.id).state === 'failed' && !desk.live.has(app.id), 'the failure');
+  const errors = id => store.events(id, { visible: true }).filter(event => event.kind === 'error').map(event => event.message);
+  assert.equal(errors(app.id).length, 1, 'told once'); assert.match(errors(app.id)[0], /agent-host\.js is missing.*Your message is kept/); assert.deepEqual(store.get('run', app.id).queued, [ASK]);
+  await desk.team.delegate(app.id, { agent: 'Dev', task: 'Fix the shop', title: 'Shop' }); await until(() => store.list('team-task')[0]?.state === 'failed', 'the sender to hear of it');
+  assert.match(store.list('team-task')[0].answer, /agent-host\.js is missing.*did not read the message/); assert.ok(!workerRun().queued?.length, 'it is not done later behind its back');
+  delete desk.hostOptions.script; await until(() => rest(app.id), 'a free chat'); await send(app, 'and this too');
+  await until(() => asked(app).length && app.lines().some(line => line.kind === 'message' && line.prompt.includes('and this too')) && rest(app.id), 'both to be read'); assert.equal(asked(app).length, 1); assert.ok(!store.get('run', app.id).queued?.length);
+});
+
 for (const how of ['ready', 'new']) test(`Rex Desk closes while the ready program is compared (${how}): the turn is written down and followed after the start`, async t => {
   const app = await open(t); await app.ready(); if (how === 'new') app.desk.readyPrograms.dropAll('test');
   await send(app, ASK); await until(() => app.desk.live.get(app.id)?.runner, 'the turn');

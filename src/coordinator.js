@@ -82,7 +82,7 @@ import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, forgetUntaken, hostAlive, installKey, prepareRuntime, untaken } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, untaken } from './hosts.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
@@ -1280,6 +1280,7 @@ ${message}` : message;
         return;
       }
       turnFailed = !controller.signal.aborted;
+      if (turnFailed && error.unread) error.message += this.keepUnread(runId, run, bound.size) ? ' Your message is kept: the agent gets it with your next one.' : ' The agent did not read the message.';
       this.patchRun(runId, { state: controller.signal.aborted ? 'stopped' : 'failed', error: friendlyDiskError(error.message), endedAt: now() });
       // A schedule tried again with the same outcome: the chat has this error already.
       this.store.event(runId, 'error', { message: friendlyDiskError(error.message), ...(error.why ? { why: error.why } : {}) }, !(run.triedAgain && run.triedAgain === friendlyDiskError(error.message)));
@@ -1338,6 +1339,14 @@ ${message}` : message;
       if (!this.closed) void deliverWaitingA2a(this);
       if (!this.closed) this.readyPrograms.turnEnded(runId, hostPid);
     }
+  }
+  // No program began with the message. One from the person waits in the chat; who else sent it hears of the failure and gives it again.
+  keepUnread(runId, run, tickets) {
+    const own = this.store.get('run', runId); if (tickets || own.teamTurn || own.a2aTurn || own.memoryNudge || own.compactTurn) return false;
+    const back = own.wakeBatch?.length ? own.wakeBatch : run.followUp ? [run.followUp] : [], { roomId, messageId } = own.roomTurn || {};
+    this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, queued: [...back, ...(own.queued || [])], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });
+    // The first message of a chat stands in its first text, which is made again.
+    return true;
   }
   closeA2a(runId) {
     const a2a = this.store.get('run', runId)?.a2aTurn;
@@ -3072,6 +3081,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   copyPlace() { return this.runtime ? { runtime: this.runtime, onDamaged: files => this.copyDamaged(files) } : {}; }
   prepareCopy(more = {}) {
+    this.tellMissing(installedGone());
     return this.copyMaking ||= (async () => {
       const lost = this.store.get('meta', 'copy-lost'), left = lost?.stopped && lost.key === installKey();
       const runtime = left ? null : await prepareRuntime(this.runtimeDirectory(), { ...more, onLost: ([file]) => this.copyLost(file), onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);

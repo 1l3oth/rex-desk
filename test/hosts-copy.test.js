@@ -7,7 +7,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { HostRunner, makeRuntime, prepareRuntime } from '../src/hosts.js';
+import { HostRunner, makeRuntime, OWN_PROGRAMS, prepareRuntime } from '../src/hosts.js';
+import { AiUsage } from '../src/ai-usage/desk.js';
+import { WindowsWorker } from '../src/computer.js';
+import { Storage } from '../src/storage.js';
 import { temporary } from './helpers.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), sdkModule = fileURLToPath(new URL('./fixtures/fake-sdk.mjs', import.meta.url));
@@ -155,6 +158,45 @@ test('no end without a word: an error nobody caught, and a file it only reads', 
   };
   await assert.rejects(made("export class ClaudeRunner { start() { setTimeout(() => { throw new Error('it broke apart'); }, 100); return new Promise(() => {}); } }"), /it broke apart/);
   await assert.rejects(made("import { readFileSync } from 'node:fs'; export class ClaudeRunner { async start() { readFileSync(new URL('../words.json', import.meta.url)); } }"), /words\.json is missing\. A protection program/);
+});
+
+test('every file of ours that is started as a program is on the list that is looked at', () => {
+  const found = new Set(), walk = folder => { for (const entry of readdirSync(folder, { withFileTypes: true })) { const file = path.join(folder, entry.name); if (entry.isDirectory()) walk(file); else if (entry.name.endsWith('.js')) read(file); } };
+  const read = file => { const text = readFileSync(file, 'utf8');
+    for (const [, name] of text.matchAll(/new URL\('(\.\.?\/[^']+\.(?:js|mjs|cjs|ps1))', import\.meta\.url\)/g)) found.add(path.relative(root, path.resolve(path.dirname(file), name)));
+    for (const [, names] of text.matchAll(/path\.join\((?:packageRoot|root|SKILLS), ((?:'[^']+', )*'[^']+\.(?:js|mjs|cjs|ps1)')\)/g)) { const parts = names.split(', ').map(part => part.slice(1, -1)); found.add(path.join(...(text.includes(`SKILLS, ${names}`) ? ['skills'] : []), ...parts)); } };
+  walk(path.join(root, 'src')); const list = OWN_PROGRAMS.map(name => path.normalize(name));
+  // A file for the page, and one only for a start from the source folder.
+  const apart = [path.join('public', 'sw.js'), 'Start-RexDesk.ps1', ...(process.platform === 'win32' ? [] : [path.join('scripts', 'computer-windows.ps1'), path.join('scripts', 'start-flow-tomcat.ps1')])];
+  assert.ok(found.size > 7, [...found].join()); assert.deepEqual([...found].filter(name => !list.includes(name) && !apart.includes(name)), []);
+  for (const name of list) assert.ok(existsSync(path.join(root, name)), name);
+});
+
+test('without the program that counts the tokens nothing ends: it is said once, and the rest goes on', { timeout: 60000 }, async t => {
+  const { store } = open(t, null), told = [], gone = path.join(temporary('no-child'), 'child.js'), desk = { store, tellMissing: files => told.push(...files) }, more = { roots: {}, accounts: async () => [], fetcher: async () => { throw new Error('none'); } };
+  const usage = new AiUsage(desk, { ...more, script: gone }); await usage.count(); usage.close(); assert.deepEqual(told, [gone]); assert.equal(usage.state.running, false);
+  // Gone between the look and the start, and a start that Windows refuses.
+  for (const start of [() => spawn(process.execPath, [gone], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true }), () => spawn(path.join(path.dirname(gone), NODE), [gone], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true }), () => { throw Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN' }); }]) {
+    const other = new AiUsage(desk, { ...more, start }); await other.count(); await new Promise(done => setTimeout(done, 200)); other.close(); assert.equal(other.state.running, false);
+  }
+});
+
+test('without the program that counts the storage it is counted all the same', async t => {
+  const { desk } = open(t, null), storage = new Storage(desk); storage.workerFile = path.join(temporary('no-worker'), 'storage-worker.js');
+  assert.ok(await storage.run('usage')); assert.equal(storage.noWorker, true); assert.ok(await storage.run('usage'));
+});
+
+test('without the program that controls the computer each step says so, and Rex Desk goes on', { skip: process.platform !== 'win32', timeout: 60000 }, async () => {
+  const worker = new WindowsWorker(path.join(temporary('no-control'), 'computer-windows.ps1'));
+  await assert.rejects(Promise.all([worker.call('x', { text: 'y'.repeat(300000) }), worker.call('x')]), /Windows control stopped/); await new Promise(done => setTimeout(done, 300)); worker.stop();
+});
+
+test('a Codex agent also needs the file it connects with: from the installed files when the copy lacks it, else named', { timeout: 30000 }, async () => {
+  const copy = copyOf(temporary('copy')), damaged = [], codex = { run: { id: 'r', provider: 'codex' }, event() {}, requeue() {} }, starts = [], done = path.join(temporary('own'), 'agent-host.js');
+  put(done, "import { appendFileSync, readFileSync } from 'node:fs'; const spec = JSON.parse(readFileSync(process.argv[2], 'utf8')); appendFileSync(spec.journal, JSON.stringify({ type: 'done' }) + '\\n');");
+  const make = () => new HostRunner(codex, { directory: temporary('copy-runs'), pollMs: 20, runtime: copy, script: done, onDamaged: files => damaged.push(...files), spawner: (node, args, options) => { starts.push(args[0]); return spawn(node, args, options); } }), beside = path.join(path.dirname(done), 'stdio.js');
+  await assert.rejects(make().start('Go'), error => error.unread && error.message.includes(`${beside} is missing`)); assert.deepEqual(starts, []);
+  put(beside); put(path.join(path.dirname(done), 'outside', 'read-tools.js')); await make().start('Go'); assert.deepEqual(starts, [done]); assert.ok(damaged.includes(path.join(path.dirname(copy.script), 'stdio.js')));
 });
 
 test('no copy is made while the installer works, and none of two installs', async () => {

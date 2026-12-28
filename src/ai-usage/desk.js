@@ -7,6 +7,7 @@ import { runAgentId } from '../market.js';
 import { brainOf } from '../shadow-clone.js';
 import { accountsHere } from './accounts.js';
 import { logRoots, whoMap } from './job.js';
+import { goneOf } from '../hosts.js';
 import { Notes } from './notes.js';
 import { PriceBook } from './prices.js';
 import { allTokens } from './read.js';
@@ -21,8 +22,8 @@ const sumOf = records => records.reduce((sum, record) => sum + rowsOf(record).re
 const short = sum => ({ tokens: sum.tokens, dollars: Math.round(sum.dollars * 1e4) / 1e4, ...(sum.unpriced ? { unpriced: sum.unpriced } : {}) });
 const brief = ({ by, day, id, agent, last, ...sum }) => ({ ...(day ? { day } : { id }), ...(agent === undefined ? {} : { agent, last }), ...short(sum), by: Object.fromEntries(Object.entries(by).map(([ai, part]) => [ai, short(part)])) });
 
-function countingProcess() {
-  const child = spawn(process.execPath, [CHILD], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, env: { ...process.env, NODE_OPTIONS: '' } });
+function countingProcess(script) {
+  const child = spawn(process.execPath, [script], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, env: { ...process.env, NODE_OPTIONS: '' } });
   try { os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW); } catch { /* it counts at the usual priority */ }
   return child;
 }
@@ -30,9 +31,9 @@ function countingProcess() {
 // Every token of every AI: keeps the counting process going, saves its sums as one small record for each day and agent, and works out
 // the report when somebody looks.
 export class AiUsage {
-  constructor(desk, { every = 10 * MINUTE, first = 2 * MINUTE, start = countingProcess, roots, accounts = accountsHere, fetcher = fetch, now = Date.now } = {}) {
+  constructor(desk, { every = 10 * MINUTE, first = 2 * MINUTE, script = CHILD, start = () => countingProcess(script), roots, accounts = accountsHere, fetcher = fetch, now = Date.now } = {}) {
     const directory = desk.store.directory;
-    Object.assign(this, { desk, store: desk.store, every, first, startChild: start, roots, accounts, now, state: { running: false, at: '', left: 0, problems: 0 } });
+    Object.assign(this, { desk, script, store: desk.store, every, first, startChild: start, roots, accounts, now, state: { running: false, at: '', left: 0, problems: 0 } });
     this.notes = new Notes(directory); this.file = path.join(directory, 'ai-usage.sqlite'); this.book = new PriceBook(path.join(directory, 'ai-prices.json'), { fetcher, now });
     this.keyed = new Set(); this.changes = 0; this.listener = ({ kind }) => { if (kind === 'aiday') this.changes += 1; }; this.store.on('change', this.listener);
   }
@@ -54,6 +55,8 @@ export class AiUsage {
   async pass() {
     if (this.book.due()) await this.book.refresh();
     if (this.closed) return;
+    // Without its program nothing is counted; what was counted stays, and everything else goes on.
+    const gone = goneOf([this.script]); if (gone.length) { this.desk.tellMissing?.(gone); return; }
     this.state.running = true;
     if (!await this.counted() || this.closed) return;
     // Its own database is damaged, and would be at every count from now on. Everything in it can be counted again.
