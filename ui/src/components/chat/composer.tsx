@@ -10,8 +10,8 @@ import { api } from '../../lib/api';
 import { nav } from '../../classic/open';
 import { phone } from '../../lib/keyboard';
 import { openFile, saveFile, showList, unsavedFile, useFiles } from '../files/window';
-import { FolderIcon, openFolder, useProject } from '../files/list';
-import { dropRef, refPath, refTag, setRefs, useRefs, useRefsOf } from '../../lib/refs';
+import { FolderIcon, openFolder, useProject, useSnap } from '../files/list';
+import { addRef, dropRef, refPath, refTag, setRefs, useRefs, useRefsOf } from '../../lib/refs';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -90,7 +90,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const [text, setText] = useState(() => drafts.get(chatKey) || '');
   const [files, setFiles] = useState<Upload[]>([]);
   // A second box on the screen (a question, a task) takes copies only: the list adds to the chat's own box.
-  const refs = useRefsOf(embedded ? '' : chatKey), { own } = useProject(refs.length > 0);
+  const refs = useRefsOf(embedded ? '' : chatKey), { own, away } = useProject(refs.length > 0), snap = useSnap();
   useFiles(state => refs.length ? state.rev : 0);
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState(0);
@@ -177,9 +177,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     if (!typed && !ready.length && !refs.length) return;
     if (files.some(file => !file.path)) { say(t('Wait for the upload to finish.'), true); return; }
     setBusy(true);
-    if (refs.length) {
-      // The agent would look for a file that is gone. Without an answer the message goes as it is.
-      const { there } = await api<{ there: Record<string, boolean> }>('/files/there', { method: 'POST', data: { paths: refs.map(ref => ref.path) } }).catch(() => ({ there: {} as Record<string, boolean> })), gone = refs.filter(ref => there[ref.path] === false);
+    const ours = refs.filter(ref => ref.project);
+    if (ours.length) {
+      // The desk tells nothing about folders outside the projects, so those are not asked. The agent would look for a file that is gone. Without an answer the message goes as it is.
+      const { there } = await api<{ there: Record<string, boolean> }>('/files/there', { method: 'POST', data: { paths: ours.map(ref => ref.path) } }).catch(() => ({ there: {} as Record<string, boolean> })), gone = ours.filter(ref => there[ref.path] === false);
       if (gone.length) { setRefs(chatKey, refs.map(ref => ({ ...ref, gone: there[ref.path] === false }))); setBusy(false); return; }
     }
     const words = typed + (typed && dictated.current ? VOICE_NOTE : '');
@@ -199,8 +200,15 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   // nav.open, not the router hook: the box also draws in the island, outside the router.
   const open = (type: string, id = '') => nav.open?.(type, id);
   const attach: Command = { name: t('Attach a file or image'), hint: '', run: () => picker.current?.click() };
+  // For a folder outside the projects: the computer's own folder window opens, and the agent gets the path, never a copy.
+  const attachFolder = async () => {
+    const { path } = await api<{ path: string }>('/files/pick-folder', { method: 'POST', data: { title: t('Attach a folder') } }).catch(error => { say((error as Error).message, true); return { path: '' }; });
+    if (path) addRef(chatKey, { path, name: path.split(/[\\/]/).filter(Boolean).at(-1) || path, dir: true, project: '', projectName: '' });
+    box.current?.focus();
+  };
   const plusItems: Command[] = embedded ? [attach] : [
     attach,
+    ...(snap && !snap.elsewhere && !away && !phone() ? [{ name: t('Attach a folder'), hint: '', run: attachFolder }] : []),
     { name: t('Attach from the project'), hint: '', run: () => showList() },
     { name: t('Start a room'), hint: '', run: () => open('room-new') },
     { name: t('Create an agent'), hint: '', run: () => open('agent-new') },
@@ -258,7 +266,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
       return (
         <span key={ref.path} className={`attach ref ${ref.gone ? 'bad' : ''}`} title={ref.path}>
           {IMAGE.test(ref.path) && !ref.dir ? <img className="thumb" src={`/api/files/raw?path=${encodeURIComponent(ref.path)}`} alt="" /> : <span>{ref.dir ? <FolderIcon size={14} /> : ICON.file}</span>}
-          <button type="button" className="nm" onClick={() => void (ref.dir ? openFolder(ref.path) : openFile(ref.path))}>{ref.name}{tag ? <small className="ref-tag">{tag}</small> : null}</button>
+          {ref.project ? <button type="button" className="nm" onClick={() => void (ref.dir ? openFolder(ref.path) : openFile(ref.path))}>{ref.name}{tag ? <small className="ref-tag">{tag}</small> : null}</button> : <span className="nm">{ref.name}{tag ? <small className="ref-tag">{tag}</small> : null}</span>}
           {ref.gone ? <span className="ref-warn">{t('Not found')}</span> : unsaved ? <><span className="ref-warn">{t('Not saved')}</span><button type="button" className="ref-save" title={t('Your agent reads the saved file. Save it first.')} onClick={() => void saveFile(ref.path)}>{t('Save')}</button></> : null}
           <button type="button" aria-label={t`Remove ${ref.name}`} title={t('Remove')} onClick={() => dropRef(chatKey, ref.path)}>×</button>
         </span>

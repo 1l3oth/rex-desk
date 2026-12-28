@@ -155,3 +155,33 @@ test('for an agent on another computer a file goes along as a copy and a folder 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await close(app); }
 });
+
+test('a folder outside the projects goes in as its path: in the chat, a room and the small chat window, not on a phone or another computer', { skip: needsPage }, async () => {
+  const { app, sent, base, close } = await desk('attach-folder'), browser = await chromium.launch(), PICKED = 'D:\\Trips\\Angkor photos';
+  const plus = page => page.locator('[data-action=plus]').click(), entry = page => page.locator('#menu button', { hasText: 'Attach a folder' });
+  try {
+    app.store.put('room', 'team', { id: 'team', name: 'Shop team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
+    const { page, errors, shot } = await open(browser, base); let picked = PICKED, asked = 0;
+    await page.route('**/api/files/pick-folder', route => { asked++; return route.fulfill({ json: { path: picked } }); });
+    const attach = async () => { await plus(page); await entry(page).click(); };
+    await plus(page); await entry(page).waitFor(); await shot('folder-menu'); await entry(page).click(); await chips(page).first().waitFor();
+    assert.match(await chips(page).first().textContent(), /^Angkor photos/); assert.equal(await chips(page).first().getAttribute('title'), PICKED); await shot('folder-chip');
+    picked = ''; await attach(); while (asked < 2) await page.waitForTimeout(50); await page.waitForTimeout(200); assert.equal(await chips(page).count(), 1, 'closing the folder window adds nothing');
+    await page.locator('#draft').fill('Look here.'); await page.locator('[data-action=send]').click(); await page.locator('.att-card').first().waitFor();
+    assert.deepEqual(sent[0].split('\n').filter(line => line.startsWith('- ')), [`- ${PICKED}/`]); assert.equal(await chips(page).count(), 0);
+
+    picked = PICKED;
+    for (const place of ['/#/room/team', '/?embed=1&detached=1#/chat/agent-chat']) {
+      await page.goto(base + place); await page.reload(); await page.locator('#composer .box2').waitFor(); await attach(); await chips(page).first().waitFor();
+      assert.equal(await chips(page).first().getAttribute('title'), PICKED, place); await page.locator('.box2 > #attach-chips [aria-label^=Remove]').click();
+    }
+    assert.deepEqual(errors, []);
+
+    await page.route('**/api/state*', async route => { const headers = { ...route.request().headers() }; delete headers['if-none-match']; const response = await route.fetch({ headers }); await route.fulfill({ response, json: { ...await response.json(), elsewhere: true } }); });
+    await page.goto(`${base}/#/run/agent-chat`); await page.reload(); await page.locator('#composer .box2').waitFor(); await plus(page);
+    await page.locator('#menu button', { hasText: 'Attach from the project' }).waitFor(); assert.equal(await entry(page).count(), 0, 'not in a window of another computer');
+
+    const small = await open(browser, base, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await small.page.locator('[data-action=plus]').tap(); await small.page.locator('#menu button', { hasText: 'Attach from the project' }).waitFor(); assert.equal(await entry(small.page).count(), 0, 'not on a phone');
+  } finally { await browser.close(); await close(app); }
+});

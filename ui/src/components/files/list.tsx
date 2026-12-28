@@ -45,7 +45,7 @@ export function within(root: string, path: string) {
   return same(start.slice(0, -1), base) && /[\\/]$/.test(start) ? path.slice(base.length + 1).replace(/\\/g, '/') : null;
 }
 
-const useSnap = () => useQuery<Snapshot>({ queryKey: ['state'], enabled: false }).data;
+export const useSnap = () => useQuery<Snapshot>({ queryKey: ['state'], enabled: false }).data;
 export function useProjects(on: boolean) {
   const snap = useSnap(), { data, isError, refetch } = useQuery({ queryKey: ['project-list'], queryFn: () => api<{ projects: Project[] }>('/files/projects'), enabled: on, staleTime: 60000 });
   return useMemo(() => {

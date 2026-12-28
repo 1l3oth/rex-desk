@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { Agent, Run, Snapshot } from './types';
 
 // Files and folders of a project that wait in the message box of a chat. The agent gets their path, never a copy.
-export type Ref = { path: string; name: string; dir: boolean; project: string; projectName: string; gone?: boolean };
+export type Ref = { path: string; name: string; dir: boolean; /** Empty for a folder outside the projects. */ project: string; projectName: string; gone?: boolean };
 /** The message box on the screen: which chat it writes to, and how it takes a copy of a file. */
 export type Box = { chat: string; add: (files: File[]) => Promise<void> };
 const KEY = 'rex-refs';
@@ -24,8 +24,9 @@ export const refPath = (ref: Ref) => ref.dir ? `${ref.path.replace(/[\\/]+$/, ''
 const parts = (path: string) => path.split(/[\\/]/).filter(Boolean);
 /** What tells two references with one name apart: the project when it is another one, else the folder it is in. */
 export function refTag(ref: Ref, list: Ref[], home: string) {
-  if (home && ref.project !== home) return ref.projectName;
+  if (ref.project && home && ref.project !== home) return ref.projectName;
   if (!list.some(item => item !== ref && item.name === ref.name)) return '';
+  if (!ref.project) return parts(ref.path).at(-2) || '';
   const inside = parts(ref.path).slice(parts(ref.project).length, -1);
   return inside.length ? inside.join('/') : ref.projectName;
 }
