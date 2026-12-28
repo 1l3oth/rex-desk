@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveCommand } from './processes.js';
 import { LineRpcClient } from './line-rpc.js';
 import { outsideDoor } from './outside.js';
+import { fromServer } from './doing-line.js';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -144,7 +145,7 @@ export function codexTool(item = {}, platform = process.platform) {
   if (item.type === 'commandExecution') { const { tool, command } = codexCommand(item.command, platform); return { tool, input: { command, ...(item.cwd ? { cwd: item.cwd } : {}) } }; }
   if (item.type === 'fileChange') { const files = (item.changes || []).map(change => change.path).filter(Boolean); return { tool: 'Edit', input: { file_path: files[0] || '', ...(files.length > 1 ? { files } : {}) } }; }
   if (item.type === 'webSearch') return { tool: 'WebSearch', input: { query: item.query || '' } };
-  return { tool: item.tool || item.type, input: item.arguments && typeof item.arguments === 'object' ? item.arguments : {} };
+  return { tool: item.tool || item.type, ...fromServer('', item.server), input: item.arguments && typeof item.arguments === 'object' ? item.arguments : {} };
 }
 const itemText = result => (result?.content || []).map(part => part.text || '').filter(Boolean).join('\n') || (result?.structuredContent ? JSON.stringify(result.structuredContent) : '');
 

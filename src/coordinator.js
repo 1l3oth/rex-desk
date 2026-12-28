@@ -15,6 +15,7 @@ import { bridged } from './mcp-bridge.js';
 import { catalogItem, catalogItemByUrl } from './connector-catalog.js';
 import { Team } from './team.js';
 import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
+import { doingLine, plainLine, saidLine, stepOf } from './doing-line.js';
 import { Schedules } from './schedules.js';
 import { Welcome } from './welcome.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
@@ -56,7 +57,7 @@ import os from 'node:os';
 import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, renameSync, rmSync, realpathSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { promptHints, currentBase } from './connectors.js';
 import { now, id, thisComputer, latestLocalMain, modelName, deskStatus, deskStatusLabels, keepLines } from './store.js';
 import { Sources } from './providers.js';
@@ -140,20 +141,7 @@ const MEMORY_REMINDER = '(Memory: if your last work had a decision, a correction
 const terminalStates = ENDED_STATES;
 
 export const ACTIVITY_VERBS = ['Thinking', 'Reading', 'Writing', 'Running a command', 'Waiting for a command', 'Testing', 'Checking the screen', 'Rendering', 'Opening a pull request', 'Asking another agent', 'Waiting for you'];
-const TEST_COMMAND = /\b(npm (run )?test|yarn test|pnpm test|node\s+--test|jest|vitest|pytest|go test|cargo test|mocha|playwright test|rspec|phpunit|gradle test|mvn test)\b/i;
-export function activityVerb(tool, input = {}) {
-  const name = String(tool || '').replace(/^mcp__[a-z0-9_]+?__/i, ''), n = name.toLowerCase();
-  const command = String(input?.command ?? input?.cmd ?? input?.script ?? '').slice(0, 400);
-  if (n === 'desk_verify' || (command && TEST_COMMAND.test(command))) return 'Testing';
-  if (/(^|_)(write|edit|multiedit|notebookedit|create|replace|insert)(_|$)/.test(n) || /apply_?patch|str_replace/.test(n)) return 'Writing';
-  if (/(^|_)(read|glob|grep|ls|list|cat|find|search|view|fetch|open)(_|$)/.test(n) || /websearch|webfetch|list_?dir|readfile/.test(n)) return 'Reading';
-  if (/browser|screenshot|computer|screen|snapshot/.test(n)) return 'Checking the screen';
-  if (n === 'desk_publish' || /pull.?request|pr[_-]?create|\bgh\b/.test(n)) return 'Opening a pull request';
-  if (/(^|_)(task|agent)(_|$)/.test(n) || /desk_team_task|desk_assign|desk_meeting|desk_background|desk_room|desk_agent_say/.test(n)) return 'Asking another agent';
-  if (/desk_ask|desk_elicit|desk_edit_file|desk_sign_in|desk_share_evidence|desk_show/.test(n)) return 'Waiting for you';
-  if (/render|show_page|three|animate/.test(n)) return 'Rendering';
-  return 'Running a command';
-}
+export const activityVerb = (tool, input) => stepOf(tool, input).verb;
 
 const toolName = tool => String(tool || '').replace(/^mcp__[a-z0-9_-]+?__/i, '').slice(0, 40);
 
@@ -359,7 +347,7 @@ export class Desk {
     for (const run of this.store.list('run')) {
       if (!['running', 'starting', 'verifying'].includes(run.state) || this.hiddenTurn(run)) continue;
       const agentId = this.runAgentId(run.id), act = this.activityOf(run.id);
-      const activity = act ? { verb: act.verb, tool: act.tool, at: act.at } : null;
+      const activity = act ? { verb: act.verb, tool: act.tool, says: act.says, at: act.at } : null;
       const team = this.activeTeamTask(run.id, agentId);
       const taskId = team ? (team.deskTaskId || team.boardTaskId || '') : this.sessionTask(run.id);
       const task = taskId ? this.store.get('task', taskId) : null;
@@ -1132,13 +1120,14 @@ export class Desk {
           const reading = this.store.get('run', runId)?.voice?.reading;
           const hushed = Boolean(this.store.get('run', runId)?.memoryNudge);
           if (hushed && ['agent-text-partial', 'agent-text', 'agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'app-message'].includes(kind)) { this.store.event(runId, kind, data, false); return; }
-          if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking'); } return; }
+          if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking', '', data.text ? { writes: data.text } : {}); } return; }
           // What a connected tool said marks nothing, also for an agent that 0.1.0 started and that still runs.
           if (kind === 'agent-heard') return;
-          if (kind === 'agent-step') { this.setActivity(runId, data.tool ? activityVerb(data.tool) : 'Thinking', toolName(data.tool)); return; }
+          if (kind === 'agent-step') { this.setActivity(runId, data.tool ? activityVerb(data.tool) : 'Thinking', toolName(data.tool), { starts: data.tool }); return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
-          if (kind === 'agent-tool' && !data.parent) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool));
+          if (kind === 'agent-tool' && !data.parent && !data.failed) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool), { call: data });
+          if (kind === 'agent-text' && !reading && !this.store.get('run', runId)?.compactTurn) this.heardLine(runId, data.text);
           if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
           if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { compactCheck: true, contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: this.store.get('run', runId)?.compactTurn === 'idle' ? COMPACTED_LINE : COMPACTED_NOW_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
@@ -2269,41 +2258,67 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return { started: true, runId: run.id };
   }
   hiddenTurn(run) { return Boolean(run?.memoryNudge) || Boolean(run?.voice?.reading); }
-  setActivity(runId, verb, tool = '') {
+  // What the sentence of this turn is made from. news: { said } a finished text, { writes } a text still being written, { call } a tool call, { starts } a tool call still being written.
+  sentenceOf(runId, was, news) {
+    let said = was?.said || '', call = was?.call || null;
+    if (news.said !== undefined) { said = saidLine(news.said); call = null; }
+    // A text that grows past one short line is an answer: what the agent did before it is over.
+    else if (news.writes && !saidLine(news.writes)) { said = ''; call = null; }
+    else if (news.call) {
+      const { tool, input = {}, server = '' } = news.call, who = input.agent && this.store.get('specialist', input.agent)?.name;
+      call = { tool, input: who ? { ...input, agent: who } : input, server };
+    }
+    // A file takes the agent long to write, before its name is known. Other calls follow within a moment, with their own words.
+    else if (news.starts && activityVerb(news.starts) === 'Writing') call = { tool: news.starts };
+    else if (was?.verb) return was;
+    return { said, call, says: doingLine({ said, call }) || doingLine({ title: this.workTitle(runId) }) };
+  }
+  // A line the agent wrote names the steps that follow it. Before its first step nothing shows yet, so the line waits.
+  heardLine(runId, text) {
+    const was = this.activity.get(runId);
+    if (was?.verb) this.setActivity(runId, was.verb, was.tool, { said: text });
+    else this.activity.set(runId, { said: saidLine(text) });
+  }
+  workTitle(runId) {
+    const task = this.store.get('task', this.stepTask(runId));
+    return task ? task.titleEn || task.title || '' : this.activeTeamTask(runId, this.runAgentId(runId))?.title || '';
+  }
+  setActivity(runId, verb, tool = '', news = {}) {
     if (!ACTIVITY_VERBS.includes(verb)) return;
     const run = this.store.get('run', runId); if (!run || this.hiddenTurn(run)) return;
-    const was = this.activity.get(runId);
-    if (was?.verb === verb && (was.tool || '') === tool) return;
+    const was = this.activity.get(runId), { said, call, says } = this.sentenceOf(runId, was, news);
+    const same = was?.verb === verb && (was.tool || '') === tool;
+    if (same && isDeepStrictEqual(was.says, says)) { Object.assign(was, { said, call }); return; }
     // A live signal kept in memory: writing the run on every step saved, uploaded and relayed the whole run many times a turn.
-    this.activity.set(runId, { verb, ...(tool ? { tool } : {}), at: now() });
-    this.store.emit('activity', { runId, verb, tool, at: now() });
+    this.activity.set(runId, { verb, ...(tool ? { tool } : {}), said, call, says, at: now() });
+    if (!same) this.store.emit('activity', { runId, verb, tool, at: now() });
     this.store.emit('change', { kind: 'activity', id: runId });
   }
   withWaits(runs) {
     const open = new Map(this.waits.open().map(item => [item.runId, item]));
     return open.size ? runs.map(run => open.has(run.id) ? { ...run, waitingOn: this.waits.label(open.get(run.id)) } : run) : runs;
   }
-  // What the agent of this chat is doing now: { verb, tool } while it works, { wait } while a desk_wait holds it, else null.
+  // What the agent of this chat is doing now: { verb, tool, says } while it works (says: the sentence, see doing-line.js), { wait } while a desk_wait holds it, else null.
   liveStatus(runId) {
     const run = this.store.get('run', runId); if (!run) return null;
     if (run.state === 'queued') return { verb: 'Queued' };
     if (run.state === 'starting' || this.starting?.has(runId)) return { verb: 'Preparing' };
-    if (this.live.has(runId)) { const act = this.activityOf(runId); return act ? { verb: act.verb, ...(act.tool ? { tool: act.tool } : {}) } : { verb: 'Thinking' }; }
+    if (this.live.has(runId)) { const act = this.activityOf(runId); return act ? { verb: act.verb, ...(act.tool ? { tool: act.tool } : {}), ...(act.says ? { says: act.says } : {}) } : { verb: 'Thinking' }; }
     const wait = this.waits.open(runId)[0];
     return wait ? { wait: this.waits.label(wait) } : null;
   }
-  doing(runId) { const live = this.liveStatus(runId); return !live ? '' : live.wait ? `Waiting on ${live.wait}` : [live.verb, live.tool].filter(Boolean).join(': '); }
+  doing(runId) { const live = this.liveStatus(runId); return !live ? '' : live.wait ? `Waiting on ${live.wait}` : plainLine(live.says) || live.verb; }
   clearActivity(runId) {
     if (!this.activity.delete(runId)) return;
     this.store.emit('activity', { runId, verb: '', at: now() });
     this.store.emit('change', { kind: 'activity', id: runId });
   }
-  withActivity(run) { const { activity, ...rest } = run, act = this.activityOf(run.id); return act ? { ...rest, activity: { verb: act.verb, ...(act.tool ? { tool: act.tool } : {}), at: act.at } } : rest; }
+  withActivity(run) { const { activity, ...rest } = run, act = this.activityOf(run.id); return act ? { ...rest, activity: { verb: act.verb, ...(act.tool ? { tool: act.tool } : {}), ...(act.says ? { says: act.says } : {}), at: act.at } } : rest; }
   activityOf(runId) {
     // Every chat is asked at each page load and most do nothing: only one that does is read from the database.
     const act = this.activity.get(runId), run = act?.verb ? this.store.get('run', runId) : null; if (!run) return null;
     if (['finished', 'failed', 'stopped', 'interrupted', 'published'].includes(run.state)) return null;
-    return { verb: act.verb, tool: act.tool || '', at: act.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(act.at || now())) / 1000)) };
+    return { verb: act.verb, tool: act.tool || '', says: act.says || null, at: act.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(act.at || now())) / 1000)) };
   }
   sessionTask(runId) {
     const run = runId && this.store.get('run', runId); if (!run) return '';

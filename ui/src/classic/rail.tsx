@@ -17,6 +17,7 @@ import { useClassicOpen } from './open';
 import { newRoomDialog } from '../components/rooms/classic';
 import { FOLDER, MORE, RAIL, SETTINGS_GEAR, SVG } from './icons';
 import { countsOf, desksOf, type Mood } from '../lib/desks';
+import { doingText } from '../lib/tool-line';
 import { Floor, FreeDesk, type Seat, type Team } from './desks';
 import { Meetings } from './meetings';
 import { Add, ClonesLine, Dock, Edge, Places, Tabs, type Tab } from './rail-bar';
@@ -41,7 +42,7 @@ export const AGENT_TONE: Record<string, string> = { busy: 'working', replying: '
 export const agentTone = (agent: any, stopped = false) => stopped ? 'warn' : agent?.status?.watching && agent.status.state === 'idle' ? 'good' : AGENT_TONE[agent?.status?.state] || '';
 export const stateTone = (run: any) => guardStopped(run) ? 'warn' : WORKING.includes(run.state) || run.state === 'waiting' ? 'working' : ['ready_for_review', 'needs_evidence', 'published'].includes(run.state) ? 'warn' : ['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good';
 // What an agent is doing right now (from the server's liveStatus): a step and its tool, or what it waits on.
-export const nowText = (now: any) => !now ? '' : now.wait ? waitText(now.wait) : [t(now.verb), now.tool].filter(Boolean).join(' · ');
+export const nowText = (now: any) => now?.wait ? waitText(now.wait) : doingText(now);
 export const stateLabel = (run: any) => guardStopped(run) ? t('Stopped') : ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished'), completed: t('Finished') } as Record<string, string>)[run.state] || String(run.state || '').replaceAll('_', ' ');
 
 const COLLAPSED = 'rex-desk-collapsed';

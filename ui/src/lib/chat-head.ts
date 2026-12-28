@@ -1,13 +1,12 @@
 import { taskTrackView, type Playbook } from './playbook.ts';
+import { TEST_COMMAND } from '../../../src/doing-line.js';
 import { toolLine } from './tool-line.ts';
 
 export type Badge = 'edit' | 'search' | 'test' | 'command' | 'think' | '';
 export type Plan = { at: number; of: number; steps: { name: string; phase: 'done' | 'current' | 'todo' }[] };
 export type TrailStep = { kind: Badge; text: string; current: boolean };
 export type HeadTask = { id: string; projectSlug?: string; playbook?: string; status?: string; step?: string; stepRound?: number; chatWork?: { agentId?: string; at?: string } };
-type ToolStep = { role: string; tool?: string; input?: Record<string, unknown>; failed?: boolean; text?: string };
-
-const TEST_COMMAND = /\b(npm (run )?test|yarn test|pnpm test|node\s+--test|jest|vitest|pytest|go test|cargo test|mocha|playwright test|rspec|phpunit|gradle test|mvn test)\b/i;
+type ToolStep = { role: string; tool?: string; server?: string; input?: Record<string, unknown>; failed?: boolean; text?: string };
 
 export function badgeOf(activity?: { verb?: string } | null): Badge {
   const verb = activity?.verb || '';

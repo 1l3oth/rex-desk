@@ -19,16 +19,18 @@ function walk(node, visit) {
 }
 
 // Every text a page script gives to t(): { "Moves to {0} on restart.": ["chat-tour.js:31"], ... }
+// src/doing-line.js writes its sentences as say`...`, and the page gives them to t().
 export function collectKeys(directory = path.join(root, 'public')) {
+  const whole = directory === path.join(root, 'public');
   const keys = new Map();
   const add = (key, file, line) => { key = squash(key); if (!key) return; if (!keys.has(key)) keys.set(key, []); keys.get(key).push(`${file}:${line}`); };
-  for (const file of readdirSync(directory).filter(name => name.endsWith('.js'))) {
-    const source = readFileSync(path.join(directory, file), 'utf8');
-    if (!/\bt\b/.test(source)) continue;
+  for (const file of [...readdirSync(directory).filter(name => name.endsWith('.js')), ...(whole ? ['../src/doing-line.js'] : [])]) {
+    const source = readFileSync(path.join(directory, file), 'utf8'), tags = file.startsWith('../') ? ['say'] : ['t'];
+    if (!/\bt\b/.test(source) && !tags.includes('say')) continue;
     let ast;
     try { ast = acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true, allowHashBang: true }); } catch { continue; }
     walk(ast, node => {
-      if (node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && node.tag.name === 't') {
+      if (node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && tags.includes(node.tag.name)) {
         add(node.quasi.quasis.map(part => part.value.cooked ?? part.value.raw).reduce((out, part, index) => out + (index ? `{${index - 1}}` : '') + part, ''), file, node.loc.start.line);
       } else if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 't' && node.arguments[0]) {
         const [first] = node.arguments;
@@ -37,7 +39,7 @@ export function collectKeys(directory = path.join(root, 'public')) {
       }
     });
   }
-  if (directory === path.join(root, 'public')) collectUiKeys(path.join(root, 'ui', 'src'), add);
+  if (whole) collectUiKeys(path.join(root, 'ui', 'src'), add);
   return keys;
 }
 

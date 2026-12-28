@@ -87,7 +87,7 @@ function Activity({ room, owner, events }: { room: AnyRoom; owner: Map<string, s
     if (item.note) return <li key={index} className="arow">{head}<span className="atext muted">{item.note}</span></li>;
     if (item.said) return <li key={index} className="arow">{head}<span className="atext">replied: {String(item.said).replace(/\s+/g, ' ').slice(0, 140)}</span></li>;
     const shell = item.event.tool === 'Bash' || item.event.tool === 'PowerShell';
-    const line = <span className="atext">{toolLine({ tool: item.event.tool, input: item.event.input, failed: item.event.failed, text: item.event.text })}</span>;
+    const line = <span className="atext">{toolLine({ tool: item.event.tool, server: item.event.server, input: item.event.input, failed: item.event.failed, text: item.event.text })}</span>;
     if (item.event.change) return <li key={index} className="arow">{head}<Change change={item.event.change} /></li>;
     if (!shell) return <li key={index} className={`arow ${item.event.failed ? 'bad' : ''}`}>{head}{line}</li>;
     const state = item.out ? (item.out.failed ? 'failed' : 'done') : 'running…';

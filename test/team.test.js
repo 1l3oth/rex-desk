@@ -230,8 +230,8 @@ test('while an agent works, desk_team and its status say what it does now: think
     assert.deepEqual([seen().busy, seen().doing], [true, 'Thinking'], 'busy before its first tool');
     toolSeen();
     await waitFor(() => release, 'the tool');
-    assert.equal(seen().doing, 'Testing: desk_verify');
-    assert.deepEqual(desk.specialists.status(store.get('specialist', dev.id)).now, { verb: 'Testing', tool: 'desk_verify' });
+    assert.equal(seen().doing, 'Runs the tests');
+    assert.deepEqual(desk.specialists.status(store.get('specialist', dev.id)).now, { verb: 'Testing', tool: 'desk_verify', says: { key: 'Runs the tests' } });
     release();
     await waitFor(() => !desk.live.has(run.id), 'the turn to end');
     assert.deepEqual([seen().busy, seen().doing], [false, undefined], 'free once the turn ends');

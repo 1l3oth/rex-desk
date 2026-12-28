@@ -2,6 +2,9 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { freeMemory } from './free-memory.js';
+import { hideSecrets } from './hide-secrets.js';
+
+export { hideSecrets };
 
 const exec = promisify(execFile);
 const HELPER = /(@playwright[\\/]mcp|playwright-mcp|notebooklm-mcp|mcp-server|[\\/]mcp[\\/]|npx-cli\.js"? "-y" "@[^"]*mcp|chrome-devtools-mcp)/i;
@@ -51,11 +54,6 @@ export function classify(list, { selfPid = process.pid } = {}) {
   return groups;
 }
 
-// A command line shown on the page never carries a key: header values (also through cmd's ^ escapes), key=, token= values and known key shapes are cut.
-export const hideSecrets = cmd => String(cmd || '')
-  .replace(/(authorization[\s^"']*[:=][\s^"']*(?:(?:bearer|basic|token)[\s^"']+)?)[^\s"'^]+/gi, '$1…')
-  .replace(/((?:api[_-]?key|token|secret|password|key)\s*[=:]\s*)[^\s"'&^]+/gi, '$1…')
-  .replace(/\b(?:[a-z]{2,6}_(?:live|test)_|gh[pousr]_|github_pat_|xox[abpr]-|sk-(?:ant-|proj-)?)[\w-]{6,}/gi, '…');
 // A tool server (MCP) Rex Desk started for an agent is not a preview.
 export const previewLabel = item => /mcp|[\\/]src[\\/]stdio\.js/i.test(item.cmd) ?'Tool server (MCP)' : /java/i.test(item.name) ? 'Tomcat preview' : 'Preview server';
 

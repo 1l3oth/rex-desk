@@ -20,6 +20,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | AI accounts showing at once, then checked | `ui/src/classic/tour-ai.tsx` `seedTourAi`, `loadTourAi`; the page "Your AIs" in `ui/src/features/ais/data.ts` and `left.tsx` |
 | What an agent is doing now (chat, sidebar, island, `desk_team`) | `src/coordinator.js` `liveStatus` (from `setActivity`, kept in memory and laid over the runs in `snapshot` and the chat copy, never saved on the run, and open waits; Claude's `agent-step` in `src/runners.js` reports a step as it starts); drawn with `nowText` in `ui/src/classic/rail.tsx` |
 | How a message looks | `ui/src/lib/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps (step lines in `ui/src/lib/tool-line.ts`), `public/chat.css` for style |
+| The sentence that says what an agent does now, in every place | `doingLine` and `stepOf` in `src/doing-line.js` make it, `sentenceOf` in `src/coordinator.js` keeps the live one, `doingText` in `ui/src/lib/tool-line.ts` shows it in the person's language |
 | How any screen should look (rules every UI change follows) | `docs/DESIGN-RULES.md`, and for pages, screens, panels and modals `docs/LAYOUT-RULES.md`; tokens in `public/chat.css` `:root`; checked by `scripts/design-check.mjs` (known older breaks in `test/design-allowlist.json`) |
 | The window for a new agent | `ui/src/features/new-agent/window.tsx`; who stands in it `team.ts`, what own words ask for `own-words.ts` |
 | A Settings page | `ui/src/features/settings/dialog.tsx` (frame, autosave) and one `tab-*.tsx` file per tab; a page inside a tab goes in `PAGES` there and is built on `inner.tsx` |
@@ -132,6 +133,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/team.js`: tasks one agent gives another
 - `src/rooms.js`: group chats, mentions, meetings (a room with a host; the meeting tools never touch an ordinary group chat); `writing` marks a member only while its run writes in that room
 - `src/waits.js`: waits on CI, processes, and files; background jobs
+- `src/doing-line.js`: the plain sentence for what an agent does now, and for one tool call
 - `src/schedules.js`: scheduled messages
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work
 - `src/shadow-clone.js`: clones: one copy of an agent per task
@@ -306,6 +308,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/autostart.js`: starts at Windows sign-in
 - `src/awake.js`: keeps the computer awake
 - `src/monitor.js`: Memory page: running programs
+- `src/hide-secrets.js`: cuts keys out of a text before a page shows it
 - `src/open-default.js`: opens a file or link in its usual program, and shows a file selected in its folder
 - `src/dev-setup.js`: development switch that skips setup
 - `src/anywhere.js`: removes leftover Jev startup entries

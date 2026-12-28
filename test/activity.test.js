@@ -122,3 +122,27 @@ test('the live line reaches the pages and the copy for other computers without s
   assert.equal(desk.snapshot().runs.find(run => run.id === rex.id).activity, undefined, 'nothing is left once the turn ends');
   await desk.shutdown?.(); store.close();
 });
+
+test('the sentence of a turn: the short line holds through its steps, a longer answer ends it, and it goes with the turn', async () => {
+  const { store, desk } = setup([
+    { kind: 'agent-step', data: {} },
+    { kind: 'agent-tool', data: { tool: 'Read', input: { file_path: 'src/desk.js' } } },
+    { kind: 'agent-step', data: {} },
+    { kind: 'agent-tool', data: { tool: 'create_task', server: 'orbit', input: {} } },
+    { kind: 'agent-text', data: { text: 'Making six names fit on one desk.' } },
+    { kind: 'agent-tool', data: { tool: 'Edit', input: { file_path: 'src/names.js' } } },
+    { kind: 'agent-tool', data: { tool: 'result', failed: true, text: 'old_string not found' } },
+    { kind: 'agent-step', data: { tool: 'Bash' } },
+    { kind: 'agent-text-partial', data: { text: 'All six names fit now. ' } },
+    { kind: 'agent-text-partial', data: { text: `All six names fit now. ${'I checked it with long names, two of them and none at all. '.repeat(2)}` } },
+    { kind: 'agent-step', data: { tool: 'Write' } },
+  ]);
+  store.put('task', 't1', { id: 't1', source: 'local', local: true, title: 'New sidebar', status: 'in_progress', chatWork: { agentId: 'main', at: new Date().toISOString() } });
+  const lines = [];
+  store.on('change', event => { if (event.kind === 'activity') { const line = desk.doing(event.id); if (line && line !== lines.at(-1)) lines.push(line); } });
+  const rex = await desk.startMain({ prompt: 'hi' });
+  await waitFor(() => store.get('run', rex.id).state === 'finished', 'the turn to finish');
+  assert.deepEqual(lines.slice(0, 6), ['New sidebar', 'Reads desk.js', 'Uses Orbit', 'Making six names fit on one desk.', 'New sidebar', 'Writes a file']);
+  assert.equal(desk.doing(rex.id), '', 'nothing is left once the turn ended');
+  await desk.shutdown?.(); store.close();
+});
