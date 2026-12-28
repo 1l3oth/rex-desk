@@ -12,6 +12,12 @@ export function pretendQuestion() {
       made.add(pressed);
       return pressed;
     },
+    // A press that is itself the yes, as Question.straight does it.
+    straight({ action, cn = '', values = {}, by }) {
+      const pressed = { action, cn, values, by, at: Date.now() };
+      made.add(pressed);
+      return handlers[action](pressed);
+    },
     yes: (action, choice = 'yes') => { const pressed = question.pressed(action, choice); return handlers[pressed.values.do](pressed); },
     press: async ({ id, choice }) => { const item = question.asked.find(each => each.id === id); return item ? question.yes(item.action, choice) : { why: 'failed' }; },
     close: (cn, number) => { question.closed.push([cn, number]); },

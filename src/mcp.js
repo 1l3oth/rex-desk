@@ -68,6 +68,8 @@ const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|pa
 // A yes to a new phone is a press in this computer's window: while one asks, no agent moves the mouse or types.
 export function computerGuard(desk, entry) {
   if (desk.question?.onScreen()) throw new Error('A question only the person may answer is on this screen. Computer control and the browser work again once they did.');
+  // Only the person presses Allow: no agent clicks, types, reads the clipboard or looks while an AI is being connected.
+  if (entry && (entry.group === 'Mouse & keyboard' || entry.id === 'screenshot') && desk.outside?.connecting()) throw new Error('An AI is being connected right now. Try again when that is done.');
   if (entry?.group === 'Mouse & keyboard' && !entry.read && desk.phoneRelay?.pending().length) throw new Error('A new phone is asking to come in, and only the person may answer that on this screen. The mouse and keyboard work again once they did.');
 }
 export function createMcp(desk, scope) {
@@ -382,12 +384,14 @@ export function createMcp(desk, scope) {
         if (answer.action !== 'accept') return { declined: true, note: declineNote(answer) };
         computerGuard(desk, entry);
       }
-      return computer.run(action, values);
+      // While an agent uses the mouse or keyboard, and a moment after, a press in the window is not the person's (Connect).
+      const done = entry.group === 'Mouse & keyboard' && !entry.read ? desk.question?.agentHands() : null;
+      try { return await computer.run(action, values); } finally { done?.(); }
     });
   server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
     inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }, async () => {
     try {
-      const computer = computerAllowed(); computerGuard(desk);
+      const computer = computerAllowed(); computerGuard(desk, { id: 'screenshot' });
       const shot = await computer.screenshot();
       return { content: [{ type: 'image', data: readFileSync(shot.path).toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: JSON.stringify({ width: shot.width, height: shot.height, note: 'Positions in this picture go to desk_computer with fromScreenshot: true.' }) }] };
     } catch (error) { return { ...reply({ error: error.message }), isError: true }; }

@@ -79,6 +79,21 @@ test('signing out on this computer only leaves the same note, somebody else gets
   } finally { await app.close(); }
 });
 
+test('an open door for an outside AI is told off while the key still works: everywhere, and the account alone', async () => {
+  for (const way of ['everywhere', 'account-signout']) {
+    const svc = service(), { app, press } = await signedInApp(svc), cn = `cn_${'7'.repeat(24)}`;
+    try {
+      app.desk.outside.store.put('outside-connection', cn, { id: cn, app: 'chatgpt', name: 'ChatGPT', state: 'door', why: '', agents: ['main'], rights: { ask: true, task: false, project: null }, confirmed: true, address: `https://mcp.rexdesk.dev/${cn}`, until: Date.now() + 60_000, createdAt: new Date().toISOString() });
+      if (way === 'everywhere') assert.deepEqual((await press()).body, { done: true });
+      else assert.equal((await fetch(`${app.address}/api/database/account-signout`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: '{}' })).status, 200);
+      const paths = svc.seen.map(call => call.pathname), told = svc.seen.find(call => call.pathname === '/v1/ai/connection');
+      assert.equal(told?.token, 'session-1', way);
+      assert.ok(paths.indexOf('/v1/ai/connection') < paths.findIndex(each => each === '/v1/sessions/revoke-all' || each === '/v1/session'), `${way}: before the sign-in ends`);
+      assert.equal(app.desk.outside.get(cn).state, 'off');
+    } finally { await app.close(); }
+  }
+});
+
 test('offline or a failure says nothing was signed out and keeps the sign-in for another try', async () => {
   for (const mode of ['unreachable', 'fails']) {
     const svc = service(); svc.state.mode = mode;

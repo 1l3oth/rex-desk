@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, defaults } from '../src/store.js';
-import { parseIntent, matchesIntent, TrackerQuery } from '../src/query.js';
+import { askSmallModel, parseIntent, matchesIntent, TrackerQuery } from '../src/query.js';
+import { branchNameFromCli } from '../src/naming.js';
 import { weeklyReport, thisWeek } from '../src/report.js';
 import { temporary } from './helpers.js';
 
@@ -84,4 +85,12 @@ test('an answer that is not JSON is asked again once before the request is refus
   const stubborn = new TrackerQuery({ event: (...args) => events.push(args) }, {}, { model: async () => 'no idea' });
   await assert.rejects(stubborn.interpret('my tasks', context), /could not be understood/);
   assert.equal(events[0][1], 'query-unreadable');
+});
+
+test('our own small questions to Claude load none of the MCP list of the person, so never a door into this desk', async () => {
+  const seen = [], run = (command, args, options, done) => { seen.push(args); done(null, 'fix/a-name'); };
+  await askSmallModel('prompt', 'input', { env: {}, run });
+  await branchNameFromCli({ title: 'A name' }, { env: {}, run });
+  assert.equal(seen.length, 2);
+  for (const args of seen) assert.ok(args.includes('--strict-mcp-config') && args.indexOf('--strict-mcp-config') < args.length - 1 && !args.includes('--mcp-config'), args.join(' '));
 });

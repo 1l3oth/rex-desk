@@ -48,6 +48,7 @@ import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
 import { PhoneRelay, phoneOffPage } from './phone-relay.js';
 import { Outside } from './outside/connections.js';
 import { act as outsideAct, view as outsideView } from './outside/page.js';
+import { Programs } from './outside/programs.js';
 import { Question } from './outside/question.js';
 import { Tasks } from './outside/task.js';
 import { PhoneList } from './phone-list.js';
@@ -442,7 +443,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.net.start();
     desk.a2aRelay = new A2aRelay(desk); desk.a2aRelay.start();
     desk.question = new Question(desk);
-    desk.outside = new Outside(desk); new Tasks(desk.outside); signMarked(desk); signFixed(desk);
+    // A test never looks for the programs of the person who runs it.
+    desk.outside = new Outside(desk, { programs: process.env.NODE_TEST_CONTEXT ? null : new Programs() }); new Tasks(desk.outside); signMarked(desk); signFixed(desk);
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
     // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.
@@ -485,9 +487,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (!process.env.NODE_TEST_CONTEXT) void desk.localAi.status().catch(() => {});
   }
   // A desk that is being signed out still works on its database until it is closed. The next one waits for that.
+  // leaving: somebody signs out or another desk comes in, so an open door for an outside AI is closed first.
   let closing = Promise.resolve();
-  function closeSession(options) { if (!session) return closing; const done = closeNow(options); closing = done.catch(() => {}); return done; }
-  async function closeNow({ forget = false } = {}) {
+  function closeSession({ forget = false, leaving = forget } = {}) {
+    if (!session) return closing;
+    const here = session, before = closing;
+    const done = leaving && here.desk.outside ? here.desk.outside.leave().then(() => session === here ? closeNow({ forget }) : before) : closeNow({ forget });
+    closing = done.catch(() => {}); return done;
+  }
+  async function closeNow({ forget }) {
     const { desk, store, id, keeper } = session; session = null; joins.detach(); void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
@@ -619,7 +627,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const activate = async ({ entry, vaultKey }) => {
       const isOpen = await openingTurn();
       try {
-        if (session?.id !== entry.id) { await closeSession(); return await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn), isOpen }); }
+        if (session?.id !== entry.id) { await closeSession({ leaving: true }); return await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn), isOpen }); }
         const here = session; here.cookie = randomBytes(32).toString('base64url');
         if (input.staySignedIn && !here.staySignedIn) here.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
         return here;
@@ -1023,6 +1031,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (waited === WAITING) { done = false; return json(response, 200, { waiting: true }); }
           const signedIn = waited, made = await accountDatabase(signedIn.token, accountOptions);
           const status = await store.cloud.connect({ url: made.url, authToken: made.authToken });
+          const before = (session.account || store.cloud.account.saved)?.user?.id;
+          if (before && before !== signedIn.user?.id) await desk.outside?.leave();
           store.cloud.account.save(signedIn, made); session.account = null;
           surveyCheck();
           return json(response, 200, { ...status, ...store.cloud.status(), created: Boolean(made.created) });
@@ -1080,6 +1090,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const token = session.account?.token || store.cloud.account?.saved?.token;
         if (!token) return json(response, 400, { error: 'Sign in with your Rex Desk account first.' });
         const signedOutHere = () => { session.account = null; store.cloud.account.clear(); billingSeen = null; desk.phoneRelay?.stop?.(); notify(); };
+        await desk.outside?.leave();
         try { await accountRevokeAll(token, accountOptions); }
         catch (error) {
           if (error.code === 'confirm_needed') return accountNo(response, error);
@@ -1092,7 +1103,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         signedOutHere();
         return json(response, 200, { done: true });
       }
-      if (url.pathname === '/api/database/account-signout' && request.method === 'POST') { await store.cloud.account.signOut(); notify(); return json(response, 200, store.cloud.status()); }
+      if (url.pathname === '/api/database/account-signout' && request.method === 'POST') { await desk.outside?.leave(); await store.cloud.account.signOut(); notify(); return json(response, 200, store.cloud.status()); }
       if (url.pathname === '/api/database/disconnect' && request.method === 'POST') { const status = await store.cloud.disconnect(); notify(); return json(response, 200, status); }
       if (url.pathname === '/api/database/connect' && request.method === 'POST') return json(response, 200, await store.cloud.connect(await body(request)));
       if (url.pathname === '/api/database/parts' && request.method === 'PUT') { const parts = store.cloud.setParts(await body(request)); notify(); return json(response, 200, { parts, status: store.cloud.status() }); }

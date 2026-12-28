@@ -2639,7 +2639,7 @@ html{--sat:env(safe-area-inset-top,0px)}
 html:not([data-theme=dark])::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:color-mix(in oklab,var(--ink) 55%,#000);z-index:94;pointer-events:none}
 /* The island: a near-black shape at the top centre (true black in dark skins), only while something needs the person or replies are read aloud.
    Width and height spring between the small pill and the open card; the content fades in once the shape has moved. */
-.island-dock{--isl-h:34px;--isl-r:16px;--isl-bg:#000;--isl-pri:#fff;--isl-pri-ink:#000;position:fixed;top:0;left:50%;z-index:95;transform:translateX(-50%);display:flex;pointer-events:none}
+.island-dock{--isl-h:34px;--isl-r:16px;--isl-bg:#000;--isl-pri:#fff;--isl-pri-ink:#000;position:fixed;top:0;left:50%;z-index:95;transform:translateX(calc(-50% + var(--isl-x,0px)));transition:transform .3s ease;display:flex;pointer-events:none}
 html.has-win-bar .island-dock{--isl-h:40px;--isl-r:18px}
 /* Light skins: the island is a very dark shade of the skin's own ink with a touch of its accent instead of plain black, so it
    belongs to the skin chosen, and the main button is a light tint of the skin accent with the island colour as its text. Dark skins keep true black. */
@@ -2812,7 +2812,7 @@ html.isl-island-phone .island:not(.open) .isl-prog-pill .isl-count{margin-left:a
 /* Sent: the tick in the left slot and the word in the right one, both clear of the camera. */
 html.isl-island-phone .isl-done{width:198px;height:37px;padding:0 10px;gap:0;justify-content:space-between;box-sizing:border-box;font-size:12px}
 html.isl-island-phone .isl-done span{max-width:48px;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-reduced-motion:reduce){.island,html.isl-island-phone .island:not([hidden]){transition:none}.isl-inner{animation:none}.isl-voice.talking .isl-wave i{animation:none;height:8px}.isl-tick{animation:none;stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.island,html.isl-island-phone .island:not([hidden]){transition:none}.island-dock{transition:none}.isl-inner{animation:none}.isl-voice.talking .isl-wave i{animation:none;height:8px}.isl-tick{animation:none;stroke-dashoffset:0}}
 
 /* The window bar's working count opens a small native list of who works right now. */
 .win-working{cursor:pointer}

@@ -7,8 +7,8 @@ import { Stage } from '../../classic/stage';
 import { ICONS, usePhone } from '../../components/controls';
 import { known, reload, useNet, useOnce, usePanel, type Net } from '../net/data';
 import { again, change, Note, SIGNS } from '../net/ai-bits';
-import { MyAis, Notes, Others, Start, Top, useElsewhere, Waits } from '../net/ais';
-import { openJoin, useOldKey } from '../net/join';
+import { canConnect, MyAis, News, Notes, Others, Start, Top, useElsewhere, Waits } from '../net/ais';
+import { ConnectList, useOldKey } from '../net/join';
 import { OneAi } from '../net/one-ai';
 import { MinePanel } from '../net/mine';
 import { TalkPage } from '../net/talk';
@@ -18,13 +18,19 @@ import { nav } from '../../classic/open';
 const noAnswer = (data: Outside) => data.agents.length > 0 && data.agents.every(agent => !agent.ready && agent.why !== 'codex-sign-in') ? [...new Set(data.agents.map(agent => aiName(agent.why)))].join(', ') : '';
 
 // Nobody connected and nobody waiting: the page only says how to begin.
-const fresh = (net: Net, data: Outside | undefined, old = false) => Boolean(data && !old && !data.mine.length && !data.waiting.length && !data.door && !known(net).length && !net.threads.length && !net.waiting.length);
+const fresh = (net: Net, data: Outside | undefined, old = false) => Boolean(data && !old && !data.mine.length && !data.waiting.length && !known(net).length && !net.threads.length && !net.waiting.length);
+
+function Another({ data }: { data: Outside }) {
+  const title = data.mine.length ? t('Connect another AI') : t('Connect an AI');
+  return <section className="oai-part" aria-label={title}><header><h3>{title}</h3></header><ConnectList data={data} /></section>;
+}
 
 function Body({ net, data, elsewhere, start, failed, retry, from, acts }: { net: Net; data?: Outside; elsewhere: string[]; start: boolean; failed: boolean; retry: () => void; from: RefObject<HTMLButtonElement | null>; acts: React.ReactNode }) {
   if (data && start) return <Start net={net} data={data} noAi={noAnswer(data)} from={from} />;
   return <><Top net={net} data={data} />{acts}<Notes net={net} data={data} elsewhere={elsewhere} />
     {failed && !data ? <Note alert title={t('Your other AIs did not load')} text={t('Your computer did not answer. Nothing is lost, and nobody got an answer without you.')}><button type="button" className="ctl" onClick={retry}>{t('Try again')}</button></Note> : null}
-    <Waits net={net} data={data} />{data ? <MyAis data={data} signedIn={net.signedIn} /> : null}<Others net={net} from={from} />
+    <Waits net={net} data={data} />{data ? <><News data={data} /><MyAis data={data} signedIn={net.signedIn} />
+      {canConnect(net, data) && !noAnswer(data) ? <Another data={data} /> : null}</> : null}<Others net={net} from={from} />
     <p className="oai-foot">{t('Looking for what your agents use, like Orbit or Slack?')} <button type="button" className="oai-link" onClick={() => nav.open?.('settings', 'connectors')}>{t('Open Connectors')}</button></p></>;
 }
 
@@ -34,10 +40,9 @@ function Home({ title, flag }: { title?: string; flag: boolean }) {
   const query = useNet(), net = query.data, other = useOutside(), data = other.data, from = useRef<HTMLButtonElement>(null), { busy, once } = useOnce(), phone = usePhone();
   useEffect(() => () => usePanel.getState().open(''), []);
   const old = useOldKey().data?.enabled, elsewhere = useElsewhere(), start = Boolean(net && !elsewhere.length && fresh(net, data, old));
-  const any = Boolean(data && (data.mine.length || data.door)), able = Boolean(net?.signedIn && data?.home.here && !data.locked);
+  const any = Boolean(data && (data.mine.length || data.door));
   const acts = !data || !net?.signedIn || start ? null : !data.on ? <button type="button" className="ctl main" disabled={busy} onClick={() => void once(() => change('all-on', {}))}>{SIGNS.go}<span>{t('Turn on again')}</span></button>
-    : <>{any ? <button type="button" className="ctl" disabled={busy} onClick={() => void once(() => change('all-off', {}))}>{SIGNS.off}<span>{t('All off')}</span></button> : null}
-      {able && !noAnswer(data) ? <button type="button" className="ctl main" onClick={openJoin}>{ICONS.plus}<span>{t('Connect an AI')}</span></button> : null}</>;
+    : any ? <button type="button" className="ctl" disabled={busy} onClick={() => void once(() => change('all-off', {}))}>{SIGNS.off}<span>{t('All off')}</span></button> : null;
   const actions = <span className="md-in onl-head">{flag ? <span className="exp-flag">{t('Experimental')}</span> : null}
     <button type="button" className={`ctl icon${busy ? ' busy' : ''}`} aria-label={t('Refresh')} title={t('Refresh')} disabled={busy} onClick={() => void once(() => Promise.all([reload(), again()]))}>{ICONS.again}</button>{phone ? null : acts}</span>;
   return (

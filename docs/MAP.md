@@ -152,12 +152,13 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/a2a.js`: A2A server for outside agents; each message gets a turn of its own, and its caller reads that turn only
 - `src/outside/text.js`: rules for text from and to another AI: hidden characters, names, the words around it, the check of an answer, and whether a path or search pattern stays inside a folder
 - `src/outside/copy.js`: `cleanCopy`, the files of a project's last commit in a folder of their own, without git, links, ignored or key files, with the list of what was left out
-- `src/outside/connections.js`: the AIs from outside this computer lets in: the door, the code, what each may do, limits, Pause and Off, and the checks a call must pass. Its records are sealed: never in the cloud copy or on another computer
-- `src/outside/calls.js`: the six tools another AI can call (ask, hand in a task, get the result, stop), and what is held back for the person
+- `src/outside/connections.js`: the AIs from outside this computer lets in: the door a press on Connect opens (an address of its own, turned live by the Allow in the browser; while it is open no agent gets the mouse, keyboard, clipboard or screen), what each may do, limits, Pause and Off, and the checks a call must pass. Its records are sealed: never in the cloud copy or on another computer
+- `src/outside/programs.js`: sets up the Claude Code and Codex of this computer with the programs' own commands after a press on Connect, and takes the entry out again on Off
+- `src/outside/calls.js`: the tools another AI can call (ask, hand in a task, get the result, stop), and what is held back for the person
 - `src/outside/line.js`: those calls on the live line to our server (`src/phone-relay.js`): locked boxes down, answers up
 - `src/outside/box.js`: the locked call and answer, the same bytes as the server writes
 - `src/outside/page.js`: what the "Outside AIs" page reads and sends (`/api/outside`)
-- `src/outside/question.js`: the one place that takes a yes: a question is shown with a one-use code to the window here or an approved phone, and only that press runs what was signed up for it. Lives through a restart; nothing else can answer it
+- `src/outside/question.js`: the one place that takes a yes: a question is shown with a one-use code to the window here or an approved phone, and only that press runs what was signed up for it. Lives through a restart; nothing else can answer it. Connect is such a press by itself (`straight`), refused while an agent moves the mouse
 - `src/outside/task.js`: a task another AI handed in: run on a fresh copy of the project with tools that only read and edit there, the changes and the report shown to the person, "Take it in" puts them into the project (all or nothing), "Send this answer?" lets the report out
 - `src/outside/talk.js`: `lockedTurn`, one question from another AI answered by an AI that can only read one folder (Claude, OpenRouter or Codex, nothing saved), and `Copies`, the clean project copies kept ready for it
 - `src/outside/no-address.js`: `withoutAddress`, the local step a locked Claude talk reaches its model through, so the signed-in person's email address never leaves this computer

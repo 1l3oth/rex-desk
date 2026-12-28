@@ -6,6 +6,7 @@ import { ICONS, MenuButton, usePhone } from '../../components/controls';
 import { AiTile, change, clock, May, money, Note, NoTasks, OffBox, percent, Rights, SIGNS, Warn, type Choice } from './ai-bits';
 import { Box, Own, showBox, Switch } from './bits';
 import { goHome, useOnce } from './data';
+import { connect } from './join';
 import { openLimits } from './limits';
 
 // One AI of the person: what it may do, what it used today, and all that came in and went out.
@@ -53,6 +54,13 @@ const Can = () => (
     <div><h4>{t('This cannot')}</h4><ul><li>{t('An AI that was fooled can still give you a wrong answer.')}</li><li>{t('What it may read leaves this computer, and we cannot call it back.')}</li><li>{t('Someone who takes over our server could ask questions as this AI, within what it may do.')}</li></ul></div></div></details>
 );
 
+// The same way in once more, at the same address. The keys it has end with the press.
+function Again({ data, ai }: { data: Outside; ai: OutsideAi }) {
+  const { busy, once } = useOnce(), program = ai.app === 'claude-code' || ai.app === 'codex';
+  if (!data.on || !data.home.here || data.locked || (program && data.phone)) return null;
+  return <p className="oai-foot">{t('It stopped working there?')} <button type="button" className="oai-link" disabled={busy} onClick={() => void once(() => connect({ id: ai.id }, Boolean(data.phone), goHome))}>{t('Connect again')}</button> {t`The old sign-in ends, and it leaves My AIs until you press ${t('Allow')}. Handing in tasks and reading a project are off again.`}</p>;
+}
+
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h3>{title}</h3>{children}</section>;
 
 function Page({ data, ai, acts }: { data: Outside; ai: OutsideAi; acts: ReactNode }) {
@@ -72,7 +80,7 @@ function Page({ data, ai, acts }: { data: Outside; ai: OutsideAi; acts: ReactNod
     </div><div>
       <Part title={t('Today')}><div className="oai-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label={t("Today's limit")}><i style={{ width: `${share}%` }} /></div><p className="oai-foot">{t`Outside AIs used ${share}% of today's limit.`}{data.mine.length > 1 ? ` ${t`${ai.name} alone: ${own}%.`}` : ''}</p></Part>
       <Part title={t('What came in and went out')}><Log lines={ai.log} locked={Boolean(data.locked)} home={data.home.name} /></Part>
-    </div></div><Can /></>;
+    </div></div><Again data={data} ai={ai} /><Can /></>;
 }
 
 export function OneAi({ id }: { id: string }) {

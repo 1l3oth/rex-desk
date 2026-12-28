@@ -1,7 +1,7 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { queryClient } from '../../lib/query';
 import { dateText, nameList, t } from '../../lib/i18n';
-import { aiName, askWords, noWords } from '../../lib/outside-words';
+import { aiName, askWords, noWords, type Line } from '../../lib/outside-words';
 import { outside, type Answer, type Outside, type OutsideAgent, type OutsideAi, type OutsideAsk } from '../../lib/outside';
 import { proven } from '../../components/prove';
 import { AiLogo } from '../../components/ai-logo';
@@ -24,6 +24,7 @@ export function AiTile({ app = '', name = '', size = 40 }: { app?: string; name?
   const code = app === 'codex' || app === 'claude-code', style = { '--s': `${size}px` } as CSSProperties;
   if (code) return <span className={`oai-tile dark ${app}`} style={style} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 8 4.500 4L6 16M13 16.500h5.500" /></svg></span>;
   if (LOGO[app]) return <span className="oai-tile" style={style} aria-hidden="true"><AiLogo id={LOGO[app]} size={Math.round(size * .58)} /></span>;
+  if (app === 'gemini') return <span className="oai-tile gemini" style={style} aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z" /></svg></span>;
   return <span className="oai-tile no" style={style} aria-hidden="true"><b>{app === 'new' ? '+' : name ? [...name][0].toUpperCase() : '?'}</b></span>;
 }
 
@@ -31,8 +32,6 @@ export function AiTile({ app = '', name = '', size = 40 }: { app?: string; name?
 const APPS: Record<string, string> = { ChatGPT: 'chatgpt', Claude: 'claude', Codex: 'codex', 'Claude Code': 'claude-code' };
 export const AskTile = ({ ask, size }: { ask?: OutsideAsk; size?: number }) => <AiTile name={ask?.from?.name} app={ask?.from?.cn ? APPS[ask.from.name] : ''} size={size} />;
 
-// The three parts of the way in, the same three the empty page lists.
-export const Steps = ({ at }: { at: 1 | 2 | 3 }) => <span className="oai-step" role="img" aria-label={t`Step ${at} of 3`}>{[1, 2, 3].map(part => <i key={part} className={part <= at ? 'on' : ''} />)}</span>;
 export const Warn = ({ children }: { children: ReactNode }) => <div className="oai-warn">{ICONS.warn}<span>{children}</span></div>;
 export const Facts = ({ rows }: { rows: [string, ReactNode][] }) => <dl className="oai-facts">{rows.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>;
 export const Note = ({ title, text, warn = false, alert = false, children = null }: { title: string; text?: ReactNode; warn?: boolean; alert?: boolean; children?: ReactNode }) => (
@@ -46,12 +45,6 @@ export const money = (usd: number) => Number.isInteger(usd) ? String(usd) : usd.
 export const percent = (share: number) => Math.round(share * 100);
 export const limitOut = (data: Outside) => Boolean(data.limit && data.limit.share >= 1);
 
-export function useMinutes(until = '') {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => { if (!until) return; const tick = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(tick); }, [until]);
-  return Math.max(0, Math.ceil((Date.parse(until) - Math.max(now, Date.now())) / 60000)) || 0;
-}
-
 export const again = () => Promise.all([['outside'], ['state']].map(queryKey => queryClient.invalidateQueries({ queryKey })));
 export const openAi = (id: string) => nav.open?.('net', id);
 export const goSettings = (tab: string) => nav.open?.('settings', tab);
@@ -60,13 +53,15 @@ export function tell(answer: Answer | null) { const no = answer ? noWords(answer
 export const press = (ask: OutsideAsk, choice: string) => proven(() => outside('press', { id: ask.id, once: ask.once, choice }), askWords(ask).title);
 /** The person left without an answer: that is a no, so nothing of it stays open. */
 export const drop = (ask: OutsideAsk | null | undefined) => { if (ask?.once) void outside('press', { id: ask.id, once: ask.once, choice: 'no' }).catch(() => {}); };
-export const AskLines = ({ ask }: { ask: OutsideAsk }) => <ul className="oai-ticks">{askWords(ask).lines.map(text => <li key={text}>{ICONS.tick}<span>{text}</span></li>)}</ul>;
+export const Lines = ({ lines }: { lines: Line[] }) => <ul className="oai-ticks">{lines.map(({ text, sign }) => <li key={text} className={sign}>{sign === 'warn' ? ICONS.warn : sign ? null : ICONS.tick}<span>{text}</span></li>)}</ul>;
 
 function AskBox({ ask, face, close }: { ask: OutsideAsk; face: ReactNode; close: () => void }) {
   const words = askWords(ask), { busy, once } = useOnce();
   const no = () => { drop(ask); close(); };
   const yes = () => void once(async () => { const answer = await press(ask, 'yes'); if (!answer) return; tell(answer); close(); await again(); });
-  return <Box title={words.title} face={face} close={no} className="oai" foot={<><button type="button" className="ctl" disabled={busy} onClick={no}>{t('No')}</button><button type="button" className="ctl main" disabled={busy} onClick={yes}>{words.yes}</button></>}><AskLines ask={ask} /></Box>;
+  // The one that stands out is the last, also when that is the no.
+  const keys: [string, () => void][] = [[t('No'), no], [words.yes, yes]]; if (words.safe) keys.reverse();
+  return <Box title={words.title} face={face} close={no} className="oai" foot={keys.map(([label, act], index) => <button key={label} type="button" className={index ? 'ctl main' : 'ctl'} disabled={busy} onClick={act}>{label}</button>)}><Lines lines={words.lines} /></Box>;
 }
 
 /** Does it, or shows what it means first when it lets another AI do more. */
@@ -78,10 +73,12 @@ export async function change(what: string, data: unknown, face: ReactNode = null
 
 export function OffBox({ ai, home, finished, close }: { ai: OutsideAi; home: string; finished: boolean; close: () => void }) {
   const { busy, once } = useOnce(), act = (what: 'off' | 'pause') => () => void once(async () => { if (await change(what, { id: ai.id }) && what === 'off') nav.open?.('net'); close(); });
+  // A program on this computer takes the new address by itself, the others keep the old entry until somebody removes it.
+  const stays = ai.app === 'claude-code' || ai.app === 'codex' ? [] : [[t('Over there'), t`${ai.name} still shows Rex Desk in its list, but it no longer works. Remove it there too.`] as [string, ReactNode]];
   return (
     <Box title={t`Turn ${ai.name} off for good?`} sub={t('To come back, it has to be connected again.')} face={<AiTile app={ai.app} name={ai.name} size={48} />} close={close} className="oai"
       foot={<><span>{ai.state === 'live' ? t('Only a break? Take Pause.') : ''}</span>{ai.state === 'live' ? <button type="button" className="ctl" disabled={busy} onClick={act('pause')}>{t('Pause')}</button> : null}<button type="button" className="ctl main danger" disabled={busy} onClick={act('off')}>{t('Turn off')}</button></>}>
-      <Facts rows={[[t('Right away'), t`It can no longer come in to ${home}.`], [t('What runs'), t('Its open questions and tasks stop, also a task you said yes to.')], ...(finished ? [[t('What is done'), t('Work of a task that you have not taken in yet is thrown away.')] as [string, ReactNode]] : []), [t('What stays'), t('The list of what came in and went out.')]]} />
+      <Facts rows={[[t('Right away'), t`It can no longer come in to ${home}.`], [t('What runs'), t('Its open questions and tasks stop, also a task you said yes to.')], ...(finished ? [[t('What is done'), t('Work of a task that you have not taken in yet is thrown away.')] as [string, ReactNode]] : []), ...stays, [t('What stays'), t('The list of what came in and went out.')]]} />
     </Box>
   );
 }

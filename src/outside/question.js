@@ -2,7 +2,7 @@
 // outside words, may do. Only the person's own press counts, from this computer's window or a phone it said yes to.
 import { createHash, randomBytes } from 'node:crypto';
 
-const HOUR = 3_600_000, LONG = 300;
+const HOUR = 3_600_000, LONG = 300, HANDS_MS = 15_000;
 // The only words that leave this file for a place that may not show the question itself.
 export const TITLE = 'Something waits for you';
 
@@ -14,8 +14,17 @@ export class Question {
   constructor(desk, { now = Date.now } = {}) {
     // codes: the one-use code of each open question. Never stored: after a restart the window gets a new one.
     // running: the questions whose press is being carried out, so that closing reaches them too.
-    Object.assign(this, { desk, now, handlers: new Map(), made: new WeakSet(), codes: new Map(), running: new Map() });
+    // hands: how many agent actions with the mouse or keyboard run right now; handsAt: when the last one ended.
+    Object.assign(this, { desk, now, handlers: new Map(), made: new WeakSet(), codes: new Map(), running: new Map(), hands: 0, handsAt: -Infinity });
   }
+  // Said by whoever moves the mouse or types for an agent (src/mcp.js). Call what comes back when the action ended.
+  agentHands() {
+    this.hands++;
+    let over = false;
+    return () => { if (!over) { over = true; this.hands--; this.handsAt = this.now(); } };
+  }
+  // A press in the window can be an agent's mouse while it works, and for a moment after.
+  agentAtWork() { return this.hands > 0 || this.now() - this.handsAt < HANDS_MS; }
   // What a press does is signed up by name at the start, so a question still works after a restart.
   signUp(name, handler) { this.handlers.set(name, handler); }
   words() { return `Answer this in Rex Desk on ${this.desk.peers?.self?.name || 'this computer'}`; }
@@ -91,6 +100,17 @@ export class Question {
     }
     return result;
   }
+  // A press that is itself the yes: nothing waits and nothing is stored. It counts like the press on a question, only from a person.
+  straight({ action, cn = '', values = {}, by } = {}) {
+    const handler = this.handlers.get(action);
+    if (!this.person(by) || !handler) return { refused: this.words() };
+    if (by.window && this.agentAtWork()) return { why: 'agent_hands' };
+    const pressed = Object.freeze({ action, cn, values: Object.freeze({ ...values }), by, at: this.now() });
+    this.made.add(pressed);
+    return handler(pressed);
+  }
+  // Questions of the old way in: they mean nothing any more.
+  forget(actions) { for (const item of this.desk ? this.pending() : []) if (actions.includes(item.action)) this.end(item); }
   isPressed(pressed, action, cn) { return Boolean(pressed) && this.made.has(pressed) && pressed.action === action && pressed.cn === cn; }
 
   // No cn: every question of any connection; what a marked chat or a tool asks stays open, and so does "Take it in":

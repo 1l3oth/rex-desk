@@ -12,7 +12,7 @@ import { createApp } from '../src/server.js';
 import { quietRunner, testFolder } from './test-desk.js';
 import { fakeTurso } from './fake-cloud.js';
 import { temporary } from './helpers.js';
-import { BACK, outsideDesk, until } from './pretend-line.js';
+import { outsideDesk, until } from './pretend-line.js';
 
 const ask = { agent: 'App Agent', question: 'Hello?' };
 const newId = () => `cl_${randomBytes(16).toString('hex')}`;
@@ -57,55 +57,6 @@ test('two answers swapped by the server give neither away', async t => {
   assert.equal(stolen.answer, 'about mine');
 });
 
-test('the door: only the app it was opened for, and the first sign-in keeps it', async t => {
-  const { server, outside, page, question } = outsideDesk(t);
-  const open_ = async app => { await page('open', { app, agents: ['app'] }); const cn = question.of('door.open').then.cn; await question.yes('door.open'); return cn; };
-  const one = await open_('chatgpt');
-  assert.equal(await server.signIn(one, { app: 'claude', back: 'claude.ai' }), '', 'another app');
-  assert.deepEqual([outside.get(one).state, outside.get(one).why], ['off', 'door_over']);
-  const two = await open_('claude');
-  assert.equal(await server.signIn(two, { back: 'claude.ai.evil.example' }), '', 'another return address');
-  assert.equal(outside.get(two).state, 'off');
-  const three = await open_('codex'), secret = await server.signIn(three, { ask: 'first', back: BACK.codex });
-  assert.match(secret, /^[0-9a-f]{64}$/);
-  assert.equal(await server.signIn(three, { ask: 'first' }), secret, 'the same question again');
-  assert.equal(await server.signIn(three, { ask: 'somebody else' }), '', 'a second sign-in gets nothing');
-  assert.equal(outside.get(three).state, 'asks');
-  assert.equal(question.asked.filter(each => each.action === 'connection.let-in' && each.then.cn === three).length, 1, 'the person is asked once');
-  outside.save(outside.get(three), { until: Date.now() - 1 });
-  assert.equal(await server.signIn(three, { ask: 'first' }), '', 'the door ran out');
-  assert.deepEqual([outside.get(three).state, outside.get(three).why, outside.get(three).secret], ['off', 'door_over', '']);
-});
-
-test('the code: nothing before "Let it in", five wrong close it, and the server hears it first', async t => {
-  const { server, outside, page, question, store } = outsideDesk(t);
-  await page('open', { app: 'claude', agents: ['app'] }); await question.yes('door.open');
-  const cn = question.of('door.open').then.cn;
-  await server.signIn(cn);
-  assert.equal((await server.call(cn, 'finish_connecting', { code: '000000' })).refuse, 'need_code', 'not let in yet');
-  assert.equal((await server.call(cn, 'list_agents')).refuse, 'need_code');
-  await question.yes('connection.let-in');
-  const code = outside.showCode(cn), wrong = code === '111 111' ? '222222' : '111111';
-  assert.match(code, /^\d{3} \d{3}$/);
-  assert.ok(!JSON.stringify(store.get('outside-connection', cn)).includes(code.replace(' ', '')), 'kept locked');
-  for (let i = 0; i < 4; i++) assert.equal((await server.call(cn, 'finish_connecting', { code: wrong })).refuse, 'wrong_code');
-  server.refuse['/v1/ai/connection'] = { status: 500, body: {} };
-  assert.equal((await server.call(cn, 'finish_connecting', { code })).refuse, 'try_again');
-  assert.equal(outside.get(cn).state, 'code', 'the server does not know yet, so it is not live');
-  delete server.refuse['/v1/ai/connection'];
-  assert.equal((await server.call(cn, 'finish_connecting', { code: ` ${code.replace(' ', '-')} ` })).state, 'connected');
-  assert.equal(said(server, '/v1/ai/connection', { state: 'live' }).at(-1).home, store.nodeId, 'with the number of this computer');
-  assert.equal((await server.call(cn, 'finish_connecting', { code: wrong })).state, 'connected', 'live already');
-
-  await page('open', { app: 'codex', agents: ['app'] }); await question.yes('door.open');
-  const two = question.of('door.open').then.cn;
-  await server.signIn(two); await question.yes('connection.let-in');
-  const other = outside.showCode(two) === '111 111' ? '222222' : '111111';
-  for (let i = 0; i < 5; i++) assert.equal((await server.call(two, 'finish_connecting', { code: other })).refuse, 'wrong_code');
-  assert.deepEqual([outside.get(two).state, outside.get(two).why], ['off', 'five_wrong']);
-  await until(() => said(server, '/v1/ai/connection', { cn: two, state: 'off', why: 'five_wrong' }).length, 'the server hears why');
-});
-
 test('nothing widens without its own press, and a press counts once', async t => {
   const { server, outside, page, question, connect } = outsideDesk(t), cn = await connect({ rights: { ask: true, task: false } });
   const forged = { action: 'connection.more', cn, values: { agents: ['app', 'rel'], rights: { ask: true, task: true }, choice: 'yes' }, by: { window: true } };
@@ -113,7 +64,6 @@ test('nothing widens without its own press, and a press counts once', async t =>
     await assert.rejects(async () => run(forged), /Answer this in Rex Desk on Home PC/, name);
     await assert.rejects(async () => run(null), /Answer this/, `${name}, no press`);
   }
-  assert.throws(() => outside.letIn(forged), /Answer this/);
   assert.throws(() => outside.raise(forged), /Answer this/);
   assert.ok((await page('more', { id: cn, agents: ['app', 'rel'], rights: { ask: true, task: true } })).ask);
   assert.deepEqual(outside.get(cn).rights.task, false, 'asking changes nothing');
@@ -132,16 +82,9 @@ test('nothing widens without its own press, and a press counts once', async t =>
   assert.deepEqual(await outside.change(stepped), { why: 'confirm_needed', by: ['code'] });
   delete server.refuse['/v1/ai/more'];
   assert.deepEqual(await outside.change(stepped), { ok: true });
-  // A page nobody can vouch for can neither do anything nor see a code.
+  // A page nobody can vouch for can do nothing.
   assert.deepEqual(await page('pause', { id: cn }, null), { refused: 'Answer this in Rex Desk on Home PC' });
   assert.equal(outside.get(cn).state, 'live');
-});
-
-test('a second door says where the first one is open', async t => {
-  const { server, page, question } = outsideDesk(t);
-  server.refuse['/v1/ai/door'] = { status: 409, body: { error: 'door_open', cn: 'cn_1', app: 'codex', computer: 'Laptop' } };
-  await page('open', { app: 'claude', agents: ['app'] });
-  assert.deepEqual(await question.yes('door.open'), { why: 'door_open', cn: 'cn_1', app: 'codex', computer: 'Laptop' });
 });
 
 test('what the server says only ever makes it narrower', async t => {
@@ -293,38 +236,14 @@ test('through the server: who may see the codes and press is read from the conne
   assert.equal(outside.settings().off, true);
 });
 
-test('only what is live can be paused, and a No at "Let it in" closes the door', async t => {
-  const { server, outside, page, question } = outsideDesk(t);
-  await page('open', { app: 'claude', agents: ['app'] }); await question.yes('door.open');
-  const cn = question.of('door.open').then.cn;
-  // Paused, then "Go on", would make a connection live without its code.
-  for (const state of ['door', 'asks', 'code']) {
-    if (state === 'asks') await server.signIn(cn);
-    if (state === 'code') await question.yes('connection.let-in');
-    assert.deepEqual(await page('pause', { id: cn }), { why: 'failed' }, state);
-    server.state([{ cn, state: 'paused', why: 'unused' }]);
-    assert.equal(outside.get(cn).state, state);
-  }
+test('only what is live can be paused: a door that is only open stays as it is', async t => {
+  const { server, outside, page, press } = outsideDesk(t), cn = await press('claude');
+  assert.deepEqual(await page('pause', { id: cn }), { why: 'failed' });
+  server.state([{ cn, state: 'paused', why: 'unused' }]);
+  assert.equal(outside.get(cn).state, 'door');
   await page('off', { id: cn });
   assert.deepEqual(await page('pause', { id: cn }), { why: 'failed' });
   assert.equal(outside.get(cn).state, 'off', 'off never becomes paused');
-
-  await page('open', { app: 'codex', agents: ['app'] }); await question.yes('door.open');
-  const two = question.of('door.open').then.cn;
-  await server.signIn(two); await question.yes('connection.let-in', 'no');
-  assert.deepEqual([outside.get(two).state, outside.get(two).secret, outside.showCode(two)], ['off', '', '']);
-});
-
-test('the secret for the keys goes only to a door that is open, and not while all is off', async t => {
-  const { server, outside, page, question, connect } = outsideDesk(t), cn = await connect();
-  assert.equal(await server.signIn(cn, { ask: 'again' }), '', 'live already');
-  await page('pause', { id: cn });
-  assert.equal(await server.signIn(cn, { ask: 'again' }), '', 'paused');
-  await page('open', { app: 'codex', agents: ['app'] }); await question.yes('door.open');
-  const two = question.of('door.open').then.cn;
-  await page('all-off');
-  assert.equal(await server.signIn(two), '', 'all is off');
-  assert.equal(outside.get(two).state, 'door');
 });
 
 test('Off closes the open questions and lets go of the copy of the project once nobody may read it', async t => {
@@ -404,9 +323,11 @@ test('what is old goes: calls after a day, texts and a switched-off connection a
 test('a page nobody can vouch for reads no question and opens no sign-in', async t => {
   const { desk, outside, page } = outsideDesk(t), logins = [];
   desk.agents = { use: () => ({}), login: provider => logins.push(provider) };
-  await page('open', { app: 'claude', agents: ['app'] });
+  assert.ok((await page('all-on')).ask);
   assert.ok(view(outside, { window: true }).waiting[0].facts.length);
   for (const item of view(outside, null).waiting) assert.deepEqual(Object.keys(item).sort(), ['action', 'home', 'id', 'until']);
+  assert.match((await page('connect', { app: 'chatgpt' }, null)).refused, /Answer this in Rex Desk/);
+  assert.equal(view(outside, null).door, null);
   assert.match((await page('codex-sign-in', {}, { phone: 'a-phone' })).refused, /Sign in on Home PC/);
   assert.deepEqual(logins, []);
   assert.deepEqual(await page('codex-sign-in'), { ok: true });

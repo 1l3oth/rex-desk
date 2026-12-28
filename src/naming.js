@@ -38,7 +38,8 @@ export function branchNameFromCli(task, { env = process.env, cwd, run = execFile
   if (env.REX_AI_PROVIDER === 'gemini') return antigravityText(`${instructions}\n\nIssue: ${JSON.stringify(issueSummary(task))}`, { env, cwd }).then(parseBranchName).catch(() => null);
   const executable = resolveCommand('claude'), clean = { ...env }; delete clean.CLAUDECODE;
   const prompt = `${instructions}\n\nIssue: ${JSON.stringify(issueSummary(task))}`;
-  return new Promise(resolve => run(executable.command, [...executable.args, '-p', '--model', 'haiku', '--max-turns', '1', prompt],
+  // Without any MCP list of the person: the entry Connect adds for Claude Code would give our own AI a door into this desk.
+  return new Promise(resolve => run(executable.command, [...executable.args, '-p', '--strict-mcp-config', '--model', 'haiku', '--max-turns', '1', prompt],
     { env: clean, cwd, timeout: 90000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout) => resolve(error ? null : parseBranchName(stdout))));
 }
 

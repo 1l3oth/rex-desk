@@ -295,14 +295,14 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/features/pages/knowledge.tsx` (address `#/person`).
 - **Server:** `src/knowledge.js`, `/api/profile/photo`.
 ### Outside AIs (`net`)
-- **Words on screen:** "Outside AIs", "Who can reach your desk", "Connect an AI", "All off", "Turn on again", "Waits for your yes", "My AIs", "Other people's agents", "Find agents", "Link by code", "Put an agent online", "Today's limit is reached", "Sign in to bring them back".
-- **UI:** `ui/src/features/pages/net.tsx` the page, `ui/src/features/net/ais.tsx` its parts, `ui/src/features/net/join.tsx` connecting an app in 3 steps and the old key, `ui/src/features/net/one-ai.tsx` one AI (address `#/net?id=cn_...`), `ui/src/features/net/limits.tsx` limits a day, `ui/src/features/net/ai-bits.tsx`, `ui/src/features/net/cards.tsx` other people's talks, `ui/src/features/net/mine.tsx` "Your agents", `ui/src/features/net/settings.tsx`, `ui/src/features/net/connect.tsx` Find agents and Link by code, `ui/src/features/net/bits.tsx`, `ui/src/features/net/data.ts`; its data and its words `ui/src/lib/outside.ts`, `ui/src/lib/outside-words.ts`; its questions in Needs you `ui/src/components/tasks/desk-outside.tsx`; looks in `ui/src/styles/outside.css` and `ui/src/styles/online.css`.
-- **Server:** `src/net.js`, `src/a2a.js`, `/api/outside`.
-- **Tests:** `test/outside-page-browser.test.js`, `test/net.test.js`, `test/net-page-browser.test.js`, `test/a2a.test.js`.
+- **Words on screen:** "Outside AIs", "Who can reach your desk", "Connect an AI", "Connect another AI", "Connect", "Another app", "Old key", "All off", "Turn on again", "Waits for your yes", "My AIs", "Other people's agents", "Find agents", "Link by code", "Put an agent online", "Today's limit is reached", "Sign in to bring them back".
+- **UI:** `ui/src/features/pages/net.tsx` the page, `ui/src/features/net/ais.tsx` its parts, `ui/src/features/net/join.tsx` the list with a Connect button beside each AI (a row opens in place), the old key and the setup text, `ui/src/features/net/one-ai.tsx` one AI (address `#/net?id=cn_...`), `ui/src/features/net/limits.tsx` limits a day, `ui/src/features/net/ai-bits.tsx`, `ui/src/features/net/cards.tsx` other people's talks, `ui/src/features/net/mine.tsx` "Your agents", `ui/src/features/net/settings.tsx`, `ui/src/features/net/connect.tsx` Find agents and Link by code, `ui/src/features/net/bits.tsx`, `ui/src/features/net/data.ts`; its data and its words `ui/src/lib/outside.ts`, `ui/src/lib/outside-words.ts`; its questions in Needs you `ui/src/components/tasks/desk-outside.tsx`; looks in `ui/src/styles/outside.css` and `ui/src/styles/online.css`.
+- **Server:** `src/net.js`, `src/a2a.js`, `/api/outside`, `src/outside/connections.js`, `src/outside/programs.js`.
+- **Tests:** `test/outside-connect.test.js`, `test/outside-programs.test.js`, `test/outside-page-browser.test.js`, `test/net.test.js`, `test/net-page-browser.test.js`, `test/a2a.test.js`.
 - **Shots:** ![desktop](feature-map/net-desktop.png) ![phone](feature-map/net-phone.png)
 
 ### Outside AIs, one AI (`net-ai`)
-- **Words on screen:** "Who it can ask", "What it may do", "Which project", "Limits for all your AIs together", "What came in and went out", "What this can and cannot protect", "Pause", "Turn off".
+- **Words on screen:** "Who it can ask", "What it may do", "Which project", "Limits for all your AIs together", "What came in and went out", "What this can and cannot protect", "Pause", "Turn off", "Connect again".
 - **UI:** `ui/src/features/net/one-ai.tsx` (address `#/net?id=cn_...`), `ui/src/features/net/limits.tsx`, looks in `ui/src/styles/outside.css`.
 - **Server:** `/api/outside`.
 - **Tests:** `test/outside-page-browser.test.js`.

@@ -1,21 +1,21 @@
 import type { ReactNode, RefObject } from 'react';
 import { nameList, t } from '../../lib/i18n';
-import { appName, askWords } from '../../lib/outside-words';
+import { askWords } from '../../lib/outside-words';
 import { outsideEntries } from '../../lib/inbox';
 import { useTaskUi } from '../../lib/task-store';
-import type { Outside, OutsideAi, OutsideAsk } from '../../lib/outside';
+import { outside, type Outside, type OutsideAi, type OutsideAsk } from '../../lib/outside';
 import { waitsThere } from '../../lib/waits-there';
 import { letThisPhoneIn } from '../../components/phone-yes';
 import type { Snapshot } from '../../lib/task-types';
 import { useSnapshot } from '../../lib/query';
 import { ICONS } from '../../components/controls';
 import { nav } from '../../classic/open';
-import { AiTile, change, limitOut, Note, openAi, percent, SIGNS, useMinutes } from './ai-bits';
+import { AiTile, again, change, limitOut, Note, openAi, percent, SIGNS } from './ai-bits';
 import { Own } from './bits';
 import { Short, Talks } from './cards';
-import { age, known, online, signIn, useOnce, usePanel, type Net } from './data';
+import { age, copy, known, online, signIn, useOnce, usePanel, type Net } from './data';
 import { openConnect, openFind } from './connect';
-import { openJoin, openOldKey, useOldKey } from './join';
+import { ConnectList, openOldKey, useOldKey } from './join';
 import { openLimits } from './limits';
 import { pausedWhy } from './one-ai';
 
@@ -25,11 +25,11 @@ const asksOf = (data?: Outside) => outsideEntries({ outside: data?.locked ? [] :
 export const waitCount = (net: Net, data?: Outside) => net.waiting.length + asksOf(data).length;
 
 function AskRow({ ask, data }: { ask: OutsideAsk; data: Outside }) {
-  const words = askWords(ask), cn = ask.from?.cn, app = data.mine.find(ai => ai.id === cn)?.app || (data.door && data.door.id === cn ? data.door.app : ''), knock = ask.action === 'connection.let-in';
+  const words = askWords(ask), app = data.mine.find(ai => ai.id === ask.from?.cn)?.app || '', short = words.short || words.lines[0]?.text;
   return (
     <li className="bby-row onl-row ask" data-outside-ask={ask.id}><AiTile app={app} name={ask.from?.name} />
-      <div className="bby-what"><b>{words.title}</b>{words.said ? <span><q>{words.said}</q></span> : words.lines[0] ? <span>{words.lines[0]}</span> : null}</div>
-      <div className="onl-acts"><button type="button" className="ctl main" onClick={() => knock ? openJoin() : openQuestion(ask.id)}>{knock ? t('Open') : t('Read and answer')}</button></div></li>
+      <div className="bby-what"><b>{words.title}</b>{words.said ? <span><q>{words.said}</q></span> : short ? <span>{short}</span> : null}</div>
+      <div className="onl-acts"><button type="button" className="ctl main" onClick={() => openQuestion(ask.id)}>{t('Read and answer')}</button></div></li>
   );
 }
 
@@ -73,10 +73,18 @@ function LockedNote({ data }: { data: Outside }) {
   return <Note title={count === 1 ? t`A question waits on ${name}` : count ? t`${count} questions wait on ${name}` : t`Answers and codes show only on ${name}`} text={text}>{data.mayAsk ? <button type="button" className="ctl main" onClick={() => letThisPhoneIn(name)}>{t('Let this phone in')}</button> : null}</Note>;
 }
 
-function DoorNote({ data }: { data: Outside }) {
-  const door = data.door!, left = useMinutes(door.until), { busy, once } = useOnce(), name = appName(door.app);
-  const title = door.state === 'asks' ? t`${name} wants to come in` : door.state === 'code' ? t`${name} waits for your code` : t`The door is open for ${name}`;
-  return <Note title={title} text={left === 1 ? t('It closes by itself in 1 minute.') : t`It closes by itself in ${left} minutes.`}><button type="button" className="ctl" disabled={busy} onClick={() => void once(() => change('off', { id: door.id }))}>{t('Stop')}</button><button type="button" className="ctl main" onClick={openJoin}>{t('Go on')}</button></Note>;
+// Said once an AI got in, also when nobody looked at that moment. It stays until it is put away or the AI asked something.
+export function News({ data }: { data: Outside }) {
+  const { busy, once } = useOnce(), { news } = data;
+  if (!news) return null;
+  const { app, name, agent } = news, question = t`What is open today, ${agent}?`;
+  // ChatGPT asks a connector only in a message that names it.
+  const ask = app === 'chatgpt' ? t`Type @ there, pick Rex Desk, and ask: ${question}` : t`Ask there: ${question}`;
+  // Codex waits one second for its servers and begins without the late ones; its next message has them.
+  const later = app === 'codex' ? ` ${t('If it does not find Rex Desk at first, send it once more.')}` : '';
+  return <Note title={t`${name} is connected`} text={`${ask}${later}`}>
+    <button type="button" className="ctl" onClick={() => void once(() => copy(question))}>{ICONS.copy}{t('Copy')}</button>
+    <button type="button" className="ctl icon" aria-label={t('Close')} title={t('Close')} disabled={busy} onClick={() => void once(async () => { await outside('seen', { id: news.id }); await again(); })}>{ICONS.cross}</button></Note>;
 }
 
 /** The person's other computers where a question waits: this one cannot take its answer. */
@@ -90,15 +98,14 @@ export function Notes({ data, net, elsewhere }: { data?: Outside; net: Net; else
   return <>
     {elsewhere.map(name => <Note key={name} title={t`Something waits for you on ${name}`} text={t('Answer it there, or on your phone. For your safety it cannot be answered from this computer.')} />)}
     {data.locked ? <LockedNote data={data} /> : null}
-    {data.door && data.door.state !== 'off' ? <DoorNote data={data} /> : null}
-    {!data.on ? <Note title={still.length ? t('Only your other AIs are off') : t('Everything is off')} text={[...(still.length ? still : [t('No other AI can come in.')]), t('What came in and went out before is still here.')].join(' ')} />
+    {!data.on ? <Note title={still.join(' ') || t('No other AI can come in.')} text={t('What came in and went out before is still here.')} />
       : limitOut(data) && data.mine.length ? <Note warn title={t("Today's limit is reached")} text={t('Outside AIs can ask again at midnight. Your own agents work as always.')}><button type="button" className="ctl" onClick={() => openLimits(data)}>{t('Change limits')}</button></Note> : null}</>;
 }
 
 export function Top({ net, data }: { net: Net; data?: Outside }) {
   const mine = data?.mine || [], talks = net.threads.filter(talk => talk.state !== 'ended').length, live = net.signedIn && data?.on !== false, off = net.signedIn && data?.on === false;
   const ours = mine.length === 1 ? t('One AI of yours.') : mine.length ? t`${mine.length} AIs of yours.` : '', theirs = talks === 1 ? t('1 agent of other people.') : talks ? t`${talks} agents of other people.` : '';
-  const line = !net.signedIn ? t('You are signed out, so nobody can come in. Everything here is kept.') : off ? t('All your other AIs are off. Your settings are kept.')
+  const line = !net.signedIn ? t('You are signed out, so nobody can come in. Everything here is kept.') : off ? t('Your settings are kept.')
     : data && !data.home.here ? t`They come in to ${data.home.name}, not to this computer.` : [ours, theirs, t('Nobody else can come in.')].filter(Boolean).join(' ');
   const sit: ReactNode[] = mine.length ? mine.slice(0, 3).map(ai => <AiTile key={ai.id} app={ai.app} name={ai.name} size={58} />) : (online(net)[0] ? online(net) : known(net)).slice(0, 1).map(agent => <Own key={agent.agentId} id={agent.agentId} name={agent.name} className="big" />);
   return <header className={`oai-top${live ? '' : ' away'}`}><span className="oai-sit">{sit}</span><div><h2>{live ? t('Who can reach your desk') : off ? t('Your other AIs are off') : t('Nobody can reach your desk')}</h2><p>{line}</p></div></header>;
@@ -118,12 +125,16 @@ export function Others({ net, from }: { net: Net; from: RefObject<HTMLButtonElem
 const Duo = () => <span className="oai-duo"><AiTile app="claude" size={78} /><Own id="main" name={t('Rex Agent')} /><AiTile app="chatgpt" size={78} /></span>;
 export function Start({ net, data, noAi, from }: { net: Net; data: Outside; noAi: string; from: RefObject<HTMLButtonElement | null> }) {
   const { busy, once } = useOnce(), people = <p className="oai-foot">{noAi ? t('Agents of other people can still talk with yours:') : t('Or let agents of other people talk with yours:')} <button ref={from} type="button" className="oai-link" onClick={() => usePanel.getState().open('put')}>{t('Put an agent online')}</button></p>;
-  if (noAi) return <div className="oai-empty"><Duo /><h2>{t('One thing is missing first')}</h2><p>{t`Your agents answer other AIs with Claude, OpenRouter or Codex. You have ${noAi}.`}</p><button type="button" className="ctl main" onClick={() => nav.open?.('settings', 'ai')}>{t('Add an AI')}</button>{people}</div>;
+  if (noAi) return <div className="oai-empty"><Duo /><h2>{t('One thing is missing first')}</h2><p>{t`Your agents run on ${noAi}, which cannot answer other AIs yet. Add Claude, OpenRouter or Codex.`}</p><button type="button" className="ctl main" onClick={() => nav.open?.('settings', 'ai')}>{t('Add an AI')}</button>{people}</div>;
+  const list = canConnect(net, data);
+  // With the list the page starts at the top: a row that opens must not move what is above it.
   return (
-    <div className="oai-empty"><Duo /><h2>{t('Let your other AIs talk to your agents')}</h2><p>{t('Ask Rex Agent something from ChatGPT, Claude or Codex, or hand an agent a task. Nothing happens on your desk without your yes.')}</p>
-      <ol><li><i>1</i>{t('Pick the app you use')}</li><li><i>2</i>{t('Paste one address there')}</li><li><i>3</i>{t('Say yes here, and type a short code there')}</li></ol>
+    <div className={`oai-empty${list ? ' listed' : ''}`}><Duo /><h2>{t('Let your other AIs talk to your agents')}</h2><p>{t('Ask Rex Agent something from ChatGPT, Claude or Codex, or hand an agent a task. Nothing happens on your desk without your yes.')}</p>
       {!net.signedIn ? <><p>{t('It goes through your Rex Desk account. Sign in once on this computer.')}</p><button type="button" className="ctl main" disabled={busy} onClick={() => void once(signIn)}>{t('Sign in')}</button></>
-        : !data.on ? <button type="button" className="ctl main" disabled={busy} onClick={() => void once(() => change('all-on', {}))}>{SIGNS.go}{t('Turn on again')}</button> : <button type="button" className="ctl main" onClick={openJoin}>{t('Connect an AI')}</button>}
+        : !data.on ? <button type="button" className="ctl main" disabled={busy} onClick={() => void once(() => change('all-on', {}))}>{SIGNS.go}{t('Turn on again')}</button> : list ? <ConnectList data={data} /> : <p>{t`Do this on ${data.home.name}`}</p>}
       {net.signedIn ? people : null}</div>
   );
 }
+
+/** The list stands only where a press on it can count: signed in, not all off, on the computer they come in to. */
+export const canConnect = (net: Net, data: Outside) => Boolean(net.signedIn && data.on && data.home.here && !data.locked);
