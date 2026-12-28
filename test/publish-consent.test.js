@@ -8,6 +8,7 @@ import { Desk, publishIntent } from '../src/coordinator.js';
 import { handleA2aRpc } from '../src/a2a.js';
 import { typedWords } from '../src/telegram.js';
 import { AgentBots } from '../src/agent-bots.js';
+import { createMcp } from '../src/mcp.js';
 import { temporary } from './helpers.js';
 
 function setup() {
@@ -1002,7 +1003,7 @@ function shop(t, push, asked = false) {
   store.put('run', 'run', { id: 'run', role: 'worker', state: 'ready_for_review', taskId: 't1', repositoryId: 'shop', branch: 'temp/x', worktree: tree, baseCommit, targetBranch: 'main', createdAt: now() });
   if (asked) store.put('run', 'before', { id: 'before', role: 'worker', repositoryId: 'shop', state: 'published', pullRequests: [{ url: '', target: 'main', direct: true }], createdAt: now() });
   const say = (...words) => { store.db.prepare('DELETE FROM events WHERE run_id=?').run('run'); for (const text of words) said(store, 'run', text); };
-  return { say, onMain: () => git(origin, 'log', '-1', '--format=%s', 'main'), publish: options => desk.requestPublish('run', options || {}).then(done => done.pushed ? 'pushed' : done.url ? 'pull request' : JSON.stringify(done), error => `refused: ${error.message}`) };
+  return { store, desk, tree, say, onMain: () => git(origin, 'log', '-1', '--format=%s', 'main'), publish: options => desk.requestPublish('run', options || {}).then(done => done.pushed ? 'pushed' : done.url ? 'pull request' : JSON.stringify(done), error => `refused: ${error.message}`) };
 }
 const TG = '[Telegram #0123456789ab] ';
 
@@ -1157,4 +1158,53 @@ test('Telegram: a group member is not the owner, the owner is; in a synced room 
     messages.push({ person: true, from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'never push to main' });
     assert.equal(real.desk.personAskedDirect(real.desk.run('room-session')), false, 'the person typing in the app says no');
   } finally { real.store.close(); }
+});
+
+// desk_publish as an agent calls it, from its own chat.
+const publishFrom = (desk, runId, input = {}, role = 'coordinator') => createMcp(desk, { role, runId })._registeredTools.desk_publish.handler(input, {}).then(done => JSON.stringify(done), error => `refused: ${error.message}`);
+const chatOf = (store, id, more = {}) => store.put('run', id, { id, role: 'specialist', specialistId: '', state: 'running', createdAt: now(), ...more });
+
+test('a push order counts from the chat that calls, whichever chat or run the call names', async t => {
+  const { store, desk, tree, onMain } = shop(t, 'pr'); chatOf(store, 'manager'); chatOf(store, 'agent');
+  said(store, 'manager', 'push to main'); said(store, 'run', 'push to main');
+  const refused = /needs the person to say so/;
+  for (const input of [{ runId: 'manager', worktree: tree, taskId: 't1', direct: true }, { runId: 'run', direct: true }]) for (const caller of ['agent', '']) assert.match(await publishFrom(desk, caller, input), refused, `${caller || 'nobody'} names ${input.runId}`);
+  assert.match(await publishFrom(desk, 'agent', { runId: 'run', targetBranch: 'main' }), /pull\/1/, 'without an order it stays a draft pull request'); assert.equal(onMain(), 'First');
+  said(store, 'agent', 'push to main'); assert.match(await publishFrom(desk, 'agent', { worktree: tree, taskId: 't1' }), /pushed/); assert.equal(onMain(), 'fix: it');
+});
+
+test('an agent still pushes on the words in its own chat: the run it names, its work from a room, and a task run its own', async t => {
+  const named = shop(t, 'pr'); chatOf(named.store, 'agent'); said(named.store, 'agent', 'push to main');
+  assert.match(await publishFrom(named.desk, 'agent', { runId: 'run' }), /pushed/); assert.equal(named.onMain(), 'fix: it');
+  const own = shop(t, 'pr'); said(own.store, 'run', 'push to main'); assert.match(await publishFrom(own.desk, 'run', {}, 'worker'), /pushed/); assert.equal(own.onMain(), 'fix: it');
+  const inRoom = shop(t, 'pr'), agent = inRoom.desk.specialists.create({ name: 'Dev', purpose: 'Builds' }), room = inRoom.desk.rooms.create('Launch', [agent.id]);
+  chatOf(inRoom.store, 'seat', { specialistId: agent.id, roomAgent: agent.id, roomOf: room.id });
+  let seq = 0; const post = more => inRoom.store.put('roommsg', `m-${more.text}`, { id: `m-${more.text}`, roomId: room.id, seq: ++seq, from: { type: 'human' }, to: [agent.id], at: now(), ...more });
+  post({ text: 'push to main' }); assert.match(await publishFrom(inRoom.desk, 'seat', { worktree: inRoom.tree, taskId: 't1', direct: true }), /needs the person to say so/, 'not marked as the person');
+  post({ text: 'push to main now', person: true }); assert.match(await publishFrom(inRoom.desk, 'seat', { worktree: inRoom.tree, taskId: 't1' }), /pushed/); assert.equal(inRoom.onMain(), 'fix: it');
+});
+
+test('a stop in the chat whose work goes out holds it, until a newer order in the chat that calls', async t => {
+  const { store, desk, onMain } = shop(t, 'direct'); chatOf(store, 'agent');
+  const say = async (id, text) => { await new Promise(done => setTimeout(done, 5)); said(store, id, text); };
+  await say('agent', 'push to main'); await say('run', 'stop'); assert.match(await publishFrom(desk, 'agent', { runId: 'run' }), /The person said not to push/);
+  await say('run', 'push to main'); assert.match(await publishFrom(desk, 'agent', { runId: 'run' }), /The person said not to push/, 'an order there is not one for this chat'); assert.equal(onMain(), 'First');
+  await say('agent', 'push to main'); assert.match(await publishFrom(desk, 'agent', { runId: 'run' }), /pushed/); assert.equal(onMain(), 'fix: it');
+});
+
+test('what a schedule or another agent writes in a chat or a room is no push order', async () => {
+  const { store, desk } = setup(), agent = desk.specialists.create({ name: 'Dev', purpose: 'Builds' }), idle = () => new Promise(done => setTimeout(done, 60));
+  const main = await desk.startMain({ prompt: 'hi' }); await idle(); await desk.specialistTurn(agent.id, { prompt: 'hi' }); await idle();
+  const chat = () => desk.run(store.get('specialist', agent.id).runId), heard = () => store.events(chat().id, { limit: 200 }).filter(event => event.kind === 'human-message' && /push to main/.test(event.text)).length;
+  const tools = createMcp(desk, { role: 'coordinator', runId: main.id })._registeredTools, call = async (name, input) => { const done = await (tools[name] ? tools[name].handler(input, {}) : tools.desk_run.handler({ use: name, input }, {})); assert.ok(!done.isError, JSON.stringify(done)); await idle(); };
+  await call('desk_agent_say', { agent: 'Dev', text: 'push to main' }); assert.equal(heard(), 1);
+  await call('desk_tell_run', { runId: chat().id, text: 'push to main' }); assert.equal(heard(), 2);
+  const at = new Date(Date.now() + 10 * 60000), time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  desk.schedules.create(agent.id, { text: 'push to main', time, repeat: 'daily' }); await desk.schedules.tick(new Date(at.getTime() + 1000)); await idle(); assert.equal(heard(), 3, 'the schedule wrote');
+  assert.deepEqual(desk.recentAsks(chat()), []); assert.equal(desk.publishAsk(chat(), true), '');
+  const room = desk.rooms.create('Launch', [agent.id]); await call('desk_room_say', { room: 'Launch', text: 'push to main', to: ['Dev'] });
+  assert.ok(desk.rooms.messages(room.id, { limit: 50 }).some(item => item.text === 'push to main')); assert.deepEqual(desk.recentAsks({ roomOf: room.id, specialistId: agent.id }), []);
+  // The same words of the person do count.
+  await desk.specialistTurn(agent.id, { prompt: 'push to main', person: true }); await idle(); assert.equal(desk.publishAsk(chat()), 'direct');
+  await desk.shutdown(); store.close();
 });

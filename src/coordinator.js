@@ -2898,7 +2898,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.message(runId, `Draft pull request created: ${url} (${head.branch} into ${plan.target})`); return { url };
     } finally { if (head.temporary) await this.removeWorktree(run, head.worktree); }
   }
-  recentAsks(run, deploy = false) {
+  recentAsks(run, deploy = false) { return this.askLines(run, deploy).map(line => line.text); }
+  askLines(run, deploy = false) {
     const since = Date.now() - 30 * 60000, roomId = run.roomTurn?.roomId || run.roomOf || '';
     if (roomId) {
       const agentId = run.roomAgent || run.specialistId || ''; const agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
@@ -2906,11 +2907,16 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const owner = item => !item.telegramSender || (String(item.telegramSender.id || '') !== '' && String(item.telegramSender.id) === String(this.agentBots?.record?.(item.telegramSender.agentId)?.ownerChatId ?? ''));
       // A line that names nobody goes to the main agent alone, but a stop in it is meant for everyone in the room.
       const toNobody = item => item.to.join() === 'main' && !/@(rex|main)(?![\p{L}\p{N}_-])/iu.test(item.text) && this.store.get('roommsg', item.replyTo || '')?.from?.type !== 'agent';
-      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && (toAgent(item) || (toNobody(item) && publishIntent(typedWords(item.text), { deploy }) === 'no'))).map(item => typedWords(item.text));
+      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && (toAgent(item) || (toNobody(item) && publishIntent(typedWords(item.text), { deploy }) === 'no'))).map(item => ({ at: item.at, text: typedWords(item.text) }));
     }
-    return this.store.eventsSince(run.id, 'human-message', new Date(since).toISOString()).filter(event => event.person && !event.outside).map(event => typedWords(event.text));
+    return this.store.eventsSince(run.id, 'human-message', new Date(since).toISOString()).filter(event => event.person && !event.outside).map(event => ({ at: event.createdAt, text: typedWords(event.text) }));
   }
-  publishAsk(run, deploy = false) { return this.recentAsks(run, deploy).map(text => publishIntent(text, { deploy })).filter(Boolean).at(-1) || ''; }
+  // run: the chat that calls. named: the one whose work goes out, when that is another; a stop typed there holds too, an order there is not one for the caller.
+  publishAsk(run, deploy = false, named = null) {
+    const read = item => this.askLines(item, deploy).map(line => ({ at: line.at, ask: publishIntent(line.text, { deploy }) })).filter(line => line.ask);
+    const lines = [...(run ? read(run) : []), ...(named && named.id !== run?.id ? read(named).filter(line => line.ask === 'no') : [])];
+    return lines.sort((left, right) => Date.parse(left.at) - Date.parse(right.at)).at(-1)?.ask || '';
+  }
   personAskedToPublish(run) { return ['pr', 'direct'].includes(this.publishAsk(run)); }
   personAskedDirect(run, project = this.store.config().repositories.find(item => item.id === run.repositoryId)) { return this.publishAsk(run, this.goesOutDirect(project)) === 'direct'; }
   // "Deploy" alone is an order only in a project that is set to push straight, or had a direct push the person asked for; elsewhere it must not go around the pull requests.
@@ -2958,24 +2964,25 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.store.put('run', record.id, record);
     return record.id;
   }
-  async requestPublish(runId, options = {}) {
-    const session = this.run(runId), project = this.store.config().repositories.find(item => item.id === session.repositoryId), byProject = project?.push === 'direct';
+  // callerId: the chat that really calls, whatever run it names. Without one nobody's words count.
+  async requestPublish(runId, options = {}, callerId = runId) {
+    const caller = callerId ? this.store.get('run', callerId) : null, session = this.run(runId), project = this.store.config().repositories.find(item => item.id === session.repositoryId), byProject = project?.push === 'direct';
     // A chat can hand in work of another project than its own: what "deploy" means is up to the project of the work.
     const workProject = !session.worktree && options.worktree ? await this.repositoryOfFolder(path.resolve(options.worktree)).catch(() => null) : project;
     // His last word comes before the setting of the project and before every kind of push.
-    if (this.publishAsk(session, this.goesOutDirect(workProject || null)) === 'no') throw new Error('The person said not to push. Ask them first. An order they type in the chat counts again.');
-    const asked = this.personAskedDirect(session, workProject || null);
+    const ask = this.publishAsk(caller, this.goesOutDirect(workProject || null), session), wanted = ['pr', 'direct'].includes(this.publishAsk(caller, false, session));
+    if (ask === 'no') throw new Error('The person said not to push. Ask them first. An order they type in the chat counts again.');
+    const asked = ask === 'direct';
     if (options.direct || byProject || asked) {
       if (!byProject && !asked) throw new Error('A direct push needs the person to say so (like "no PR" or "push to main"). Open a draft pull request instead, or ask them.');
       const target = session.worktree ? runId : await this.adoptRoomWork(runId, options);
       return this.publish(target, { ...options, approved: true, direct: true, byProject: !asked });
     }
     if (!this.run(runId).worktree) {
-      const session = this.run(runId), asked = this.personAskedToPublish(session);
       const adopted = await this.adoptRoomWork(runId, options);
-      if (asked) return this.publish(adopted, { ...options, approved: true });
+      if (wanted) return this.publish(adopted, { ...options, approved: true });
       runId = adopted;
-    } else if (this.personAskedToPublish(this.run(runId))) {
+    } else if (wanted) {
       await this.publishChecks(this.run(runId), options.targetBranch);
       return this.publish(runId, { ...options, approved: true });
     }
