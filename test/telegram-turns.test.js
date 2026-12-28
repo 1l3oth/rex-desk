@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createApp } from '../src/server.js';
 import { ClaudeRunner } from '../src/runners.js';
-import { OWN_BOT, hideTelegramTag } from '../src/telegram.js';
+import { OWN_BOT, TURN_WAITS, hideTelegramTag } from '../src/telegram.js';
 
+delete process.env.CLAUDE_CONFIG_DIR; // never the account this test itself was started with
 const TOKEN = '100001:AAAAAAAAAAAAAAAAAAAAAAAA';
 const RAW = 'API Error: 500 {"type":"error","error":{"type":"api_error","message":"SECRET-detail"},"request_id":"req_SECRET"}';
 const SORRY = "I couldn't answer just now. Please send your message again in a little while.";
@@ -16,6 +18,12 @@ async function desk(name) {
   const prompts = [];
   const sdk = { query: ({ prompt }) => { const next = plan.shift(); return Object.assign((async function* () { prompts.push((await prompt.next()).value.message.content[0].text); if (next instanceof Error) throw next; yield* next; })(), { close() {}, async interrupt() {} }); } };
   const app = await createApp({ dataDirectory: data, port: 0, requireAccount: false, runnerFactory: options => new ClaudeRunner({ ...options, sdk }) });
+  // One made-up Claude account, so the test says the same on a computer with accounts and on one without.
+  const home = path.join(data, '..', 'home'), account = { loggedIn: true };
+  mkdirSync(path.join(home, '.claude'), { recursive: true });
+  app.desk.agents.roots = { home, appData: home };
+  app.desk.agents.run = async () => ({ code: 0, stdout: JSON.stringify({ loggedIn: account.loggedIn, email: 'one@example.invalid', subscriptionType: 'max' }), stderr: '' });
+  const signIn = () => { account.loggedIn = true; writeFileSync(path.join(home, '.claude', '.credentials.json'), 'made up'); };
   const sent = [];
   const telegram = async (url, options) => {
     const method = String(url).split('/').pop(), body = JSON.parse(options?.body || '{}');
@@ -36,18 +44,22 @@ async function desk(name) {
     await new Promise(resolve => setTimeout(resolve, 150));
     return sent.slice(from);
   };
-  return { app, ask, sent, prompts, message };
+  return { app, ask, sent, prompts, message, account, signIn };
 }
 
 test('a failed turn sends a short plain message on Telegram, never the raw error', async () => {
-  const { app, ask } = await desk('failed');
+  const { app, ask, prompts, account, signIn } = await desk('failed');
   try {
     assert.deepEqual(await ask([result({ result: 'All good.' })]), ['All good.'], 'a good turn still sends its answer');
     assert.deepEqual(await ask([result({ is_error: true, result: RAW })]), [SORRY], 'an error result');
     assert.deepEqual(await ask([result({ subtype: 'error_during_execution', is_error: true, result: undefined, errors: [RAW] })]), [SORRY], 'an error with no words');
     assert.deepEqual(await ask(new Error(RAW)), [SORRY], 'the runner fails before any result');
-    assert.deepEqual(await ask([result({ result: 'Not logged in · Please run /login' })]), [SORRY], 'a signed-out profile');
-    app.desk.agents.alternative = async () => null;
+    account.loggedIn = false;
+    assert.deepEqual(await ask([result({ result: 'Not logged in · Please run /login' })]), [TURN_WAITS], 'a signed-out profile: the message is kept');
+    signIn();
+    const before = prompts.length;
+    assert.deepEqual(await ask([result({ result: 'Back again.' })]), ['Back again.'], 'after a new sign-in the next message is answered');
+    assert.equal(prompts.length, before + 1); assert.equal(prompts.at(-1).split("The person's new message:")[1].match(/^hello$/gm).length, 2, 'the kept message and the new one, each once');
     assert.deepEqual(await ask([result({ result: 'Claude AI usage limit reached|1790000000' })]), [], 'a usage limit told as an ordinary reply waits instead of failing');
   } finally { await app.close(); }
 });

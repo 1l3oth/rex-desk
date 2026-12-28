@@ -349,7 +349,8 @@ export class AgentProfiles {
     }));
     return Object.fromEntries(providers);
   }
-  async ensureSignedIn(provider, requested = this.selected(provider)) {
+  // attempt: a turn is about to start, so without a file that could show a new sign-in it is tried now, not after NO_FILE_MS.
+  async ensureSignedIn(provider, requested = this.selected(provider), { attempt = false } = {}) {
     const profile = this.here(requested) || this.selected(provider), key = `${provider}:${canonical(profile || '')}`;
     if (await this.stillEnded(provider, profile)) {
       const now = this.standIn.get(key), limited = this.store.get('accounts', 'limited')?.until || {};
@@ -361,6 +362,10 @@ export class AgentProfiles {
         if (other) { this.standIn.set(key, other.profile); return this.status(provider, other.profile); }
       }
       this.standIn.delete(key);
+      if (attempt && !this.signOf(provider, profile)) {
+        const status = await this.status(provider, profile, { refresh: true }).catch(() => null);
+        if (status?.loggedIn) { this.clearEnded(provider, profile); return status; }
+      }
       throw Object.assign(new Error('The sign-in of this Claude account has ended. Sign in again, then continue.'), { signInEnded: true });
     }
     const status = await this.status(provider, profile);
