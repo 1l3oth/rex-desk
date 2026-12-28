@@ -128,6 +128,30 @@ test('a damaged copy is made anew by itself, and the start after that uses it', 
   const next = await again(directory, file); assert.equal(next.good, true); assert.ok(next.store.start); same(next.store, file, 'the next start'); next.store.close();
 });
 
+// How often this program read from a file. macOS does not say.
+const reads = () => (process.platform === 'win32' ? process.resourceUsage().fsRead : Number(/syscr: (\d+)/.exec(readFileSync('/proc/self/io', 'utf8'))[1]));
+// The copy as versions up to 0.1.4 made it.
+function madeOld(file) {
+  const db = new DatabaseSync(startCopyOf(file));
+  db.exec('ALTER TABLE records RENAME TO was; CREATE TABLE records (kind TEXT, id TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,id)) WITHOUT ROWID; INSERT INTO records SELECT kind, id, value FROM was; DROP TABLE was'); db.close();
+}
+
+test('looking up a record in the copy reads that record and not the ones around it', { skip: process.platform === 'darwin' }, async () => {
+  const { directory, file, store } = desk('start-reads');
+  store.transaction(() => { for (let n = 0; n < 1500; n += 1) store.put('task', `big${n}`, { id: `big${n}`, text: 'x'.repeat(2000 + (n % 9) * 2000) }); });
+  await keep(store, file).turn(); store.close(); const { store: open } = await again(directory, file); assert.ok(open.start);
+  const look = () => { const before = reads(); for (let n = 0; n < 1000; n += 1) open.get('task', `big${(n * 37) % 1500}`); return (reads() - before) / 1000; };
+  look(); const each = look(); open.close();
+  assert.ok(each < 5, `${each} reads for each record`);
+});
+
+test('a copy of the old layout still opens the desk, then a new one is made', async () => {
+  const { directory, file, store } = desk('start-layout'); await keep(store, file).turn(); store.close(); madeOld(file);
+  const { good, store: open } = await again(directory, file); assert.equal(good, true); assert.equal(open.start.old, true); same(open, file, 'the old layout');
+  const keeper = keep(open, file); await keeper.turn(); assert.equal(open.start, null, 'it is left'); same(open, file, 'after it was left'); await keeper.stop(); open.close();
+  const next = await again(directory, file); assert.equal(next.good, true); assert.equal(next.store.start.old, false); same(next.store, file, 'the new layout'); next.store.close();
+});
+
 test('a copy that gets damaged while the desk is open: every reading goes on from the database, and a new copy is made', async () => {
   const pages = async store => { const rows = []; for await (const page of VaultCopies.prototype.pages.call({ store, wait: 0 }, 'memnote')) rows.push(...page.map(row => row.id)); return rows; };
   const ways = { get: store => [5, 68, 194, 292].map(n => store.get('memnote', `r${n}`)), list: store => store.list('memnote').map(note => note.id), 'a query': store => store.listBy('memnote', 'id', 'r5'), 'every record': store => sorted(store.everyRecord()), 'page by page': pages, 'the bell': store => new Notifier(store, {}).start().asked.size };

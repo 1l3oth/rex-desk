@@ -102,3 +102,13 @@ test('the list of work is not worked out again when nothing it shows changed', a
   store.put('team-task', 'one', { ...store.get('team-task', 'one'), state: 'done', answer: 'Done.', endedAt: new Date().toISOString() });
   store.put('interaction', 'ask', { ...store.get('interaction', 'ask'), state: 'answered' }); assert.equal(desk.snapshot().work[0].state, 'done');
 });
+
+test('working out the list of work does not look up the chat and the task of every job of the day', async t => {
+  const app = await createApp({ dataDirectory: temporary('work-reads'), port: 0, requireAccount: false, catchUp: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) }), { store, desk } = app;
+  t.after(() => app.close());
+  const createdAt = new Date().toISOString(), many = (kind, make) => store.putMany(Array.from({ length: 300 }, (_, n) => ({ kind, id: `${kind}${n}`, value: { id: `${kind}${n}`, createdAt, ...make(n) } })));
+  many('run', () => ({ role: 'worker', state: 'finished' })); many('task', n => ({ local: true, title: `Task ${n}`, status: 'done' }));
+  many('team-task', n => ({ title: `Job ${n}`, workerId: 'w', workerName: 'Dev', managerId: 'm', managerName: 'Boss', state: 'done', answer: 'Done.', endedAt: createdAt, runId: `run${n}`, deskTaskId: `task${n}` }));
+  desk.reports.build(Date.now()); let lookups = 0; const { text } = store; store.text = (...of) => { lookups += 1; return text.apply(store, of); };
+  assert.equal(desk.reports.build(Date.now()).length, 60); assert.ok(lookups < 20, `${lookups} lookups for 300 jobs`);
+});

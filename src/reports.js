@@ -198,7 +198,7 @@ export class Reports {
     return lastLine(event?.text);
   }
   stepOf(taskId, books) {
-    const task = taskId && this.store.get('task', taskId); if (!task?.local) return null;
+    const task = taskId && this.store.peek('task', taskId); if (!task?.local) return null;
     const slug = `${task.projectSlug || ''}\u0000${task.playbook || 'task'}`;
     if (!books.has(slug)) books.set(slug, this.desk.memory.playbook(task.projectSlug || '', task.playbook).steps || []);
     const step = this.desk.localTasks.taskStep(task, books.get(slug));
@@ -222,7 +222,8 @@ export class Reports {
       const place = task.state === 'queued' ? (queued.get(task.workerId) || 0) + 1 : 0; if (place) queued.set(task.workerId, place);
       const outcome = this.outcome(task, asks);
       if (outcome === 'canceled' || (outcome && at - Date.parse(task.endedAt || task.createdAt) > DAY)) continue;
-      const run = task.runId ? this.store.get('run', task.runId) : null, until = !outcome && task.state === 'working' ? this.limitOf(task, run) : '';
+      // Every change in a chat works this list out again: from the kept lists, never from the disk for each job of the day.
+      const run = task.runId ? this.store.peek('run', task.runId) : null, until = !outcome && task.state === 'working' ? this.limitOf(task, run) : '';
       const asking = !outcome && (task.state === 'done' || (task.state === 'working' && this.askOf(task.runId, task.startedAt, asks)));
       const state = outcome || (asking ? 'waiting' : task.state === 'queued' ? 'queued' : task.state === 'needs-manager' ? 'manager' : until ? 'limit' : 'working');
       const taskId = task.boardTaskId || task.deskTaskId || '';

@@ -30,6 +30,10 @@ const SETUP = `CREATE TABLE IF NOT EXISTS start_copy (one INTEGER PRIMARY KEY CH
 
 const markIn = db => { try { return db.prepare('SELECT mark FROM start_copy').get()?.mark || ''; } catch { return ''; } };
 const open = file => { const db = new DatabaseSync(file); try { db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL'); return db; } catch (error) { db.close(); throw error; } };
+// Up to 0.1.4 the values stood inside the tree of names (WITHOUT ROWID): finding one record read about eight others whole, from the disk
+// each time, because SQLite never keeps long values in memory. A busy desk read 1 GB a minute that way.
+const LAYOUT = 'CREATE TABLE records (kind TEXT, id TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,id))';
+const oldLayout = copy => /WITHOUT ROWID/i.test(copy.prepare("SELECT sql FROM sqlite_master WHERE name='records'").get()?.sql || '');
 export const changedSince = db => { try { return Number(db.prepare('SELECT count(*) AS n FROM start_changed').get().n); } catch { return 0; } };
 
 // The copy as the desk reads it. It can be brought up to date meanwhile (see refresh): at every moment each record that differs
@@ -37,7 +41,7 @@ export const changedSince = db => { try { return Number(db.prepare('SELECT count
 // and the copy after it: a record that leaves the list in between is in the copy by then.
 export class StartCopy {
   constructor(db, copy) {
-    this.db = db; this.copy = copy;
+    this.db = db; this.copy = copy; this.old = oldLayout(copy);
     this.all = copy.prepare('SELECT id, value FROM records WHERE kind=?'); this.one = copy.prepare('SELECT value FROM records WHERE kind=? AND id=?');
     this.main = db.prepare('SELECT value FROM records WHERE kind=? AND id IS ?');
     this.isChanged = db.prepare('SELECT 1 FROM start_changed WHERE kind=? AND id=?'); this.changed = db.prepare('SELECT id FROM start_changed WHERE kind=?');
@@ -107,7 +111,7 @@ function make(db, file, flags) {
   const upto = newest(db), mark = randomUUID(), kinds = db.prepare('SELECT DISTINCT kind FROM records').all().map(row => row.kind).filter(kind => kind !== BIG);
   let copy = new DatabaseSync(next);
   try {
-    copy.exec('PRAGMA page_size=8192; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; CREATE TABLE records (kind TEXT, id TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,id)) WITHOUT ROWID; CREATE TABLE start_copy (one INTEGER PRIMARY KEY CHECK (one=1), mark TEXT);');
+    copy.exec(`PRAGMA page_size=8192; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; ${LAYOUT}; CREATE TABLE start_copy (one INTEGER PRIMARY KEY CHECK (one=1), mark TEXT);`);
     const add = copy.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)');
     for (const kind of kinds) for (let last, rows; ;) {
       if (stopped(flags)) return false;
@@ -193,6 +197,8 @@ export function keepStartCopy(store, file, { after = Promise.resolve(), first = 
     timer = null; if (over || store.closed) return;
     try {
       if (!bigEnough(file, fromBytes)) { if (made) clear(file); made = false; return; }
+      // One of the old layout is good for a quick start and too slow to work with: it is left, and made anew in the new one.
+      if (store.start?.old) store.leaveStart('it has the old layout');
       const anew = !have(); if (!anew && !changedSince(store.db)) return;
       const at = Date.now(); job = run({ task: anew ? 'make' : 'refresh', file }); const { good, error, damaged } = await job.done; job = null;
       if (over) return;
