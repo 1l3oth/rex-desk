@@ -69,8 +69,8 @@ async function update(language) {
   await until('the installer to reach the old version', () => read(log).includes('moving the current version aside'), 120);
 }
 const ui = build(work);
-// Only what a person sees: a control can keep its text while it is hidden.
-const words = () => JSON.parse(execFileSync(ui, ['list', String(installer.pid)], { encoding: 'utf8', windowsHide: true, timeout: 60000 })).filter(item => item.w > 0 && item.h > 0 && item.seen).flatMap(item => item.names);
+// Only what a person sees: a control can keep its text while it is hidden. The copyright line names a person, which a public log never does.
+const words = () => JSON.parse(execFileSync(ui, ['list', String(installer.pid)], { encoding: 'utf8', windowsHide: true, timeout: 60000 })).filter(item => item.w > 0 && item.h > 0 && item.seen).flatMap(item => item.names).filter(text => !/^copyright\b/i.test(text.trim()));
 const keepLog = name => { const text = read(log); writeFileSync(path.join(out, `${name}.log`), `${text}\n`); say(`log of "${name}":\n${text}`); return text; };
 
 function paperNotes(file) {
