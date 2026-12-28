@@ -307,20 +307,21 @@ for (const who of ['the person', 'another agent', 'an outside agent', 'the perso
   else if (first) await desk.specialistTurn(worker.id, { prompt: ASK });
   else if (who === 'another agent') await desk.team.delegate(app.id, { agent: 'Dev', task: ASK, title: 'Shop' });
   else { store.put('a2a-task', 'a1', { id: 'a1', contextId: 'c', agentId: 'main', agentName: 'Rex Agent', from: 'Design', text: ASK, waiting: true, createdAt: new Date().toISOString() }); await deliverWaitingA2a(desk); }
-  const runId = first || who === 'another agent' ? workerRun() : app.id, folder = path.dirname((await until(() => store.get('run', runId).host, 'the start')).journal);
+  const runId = first || who === 'another agent' ? workerRun() : app.id, { journal } = await until(() => store.get('run', runId).host, 'the start');
   assert.equal(asked(app).length, 0);
   const next = await again(t, app, runId); if (who === 'an outside agent') { await until(() => asked(app).length, 'its own turn'); await until(() => !next.desk.live.has(runId), 'its end'); }
   assert.equal(asked(app).length, 1, 'read once'); if (!first && who !== 'an outside agent') assert.ok(!nudged(app), 'and not only told to go on');
   if (who === 'another agent') assert.deepEqual(next.store.list('team-task').map(item => [item.state, item.answer]), [['done', 'reply from new']], 'who gave the work gets the answer');
   if (who === 'an outside agent') assert.equal(taskView(next.desk, next.store.get('a2a-task', 'a1')).status.state, 'completed');
-  assert.deepEqual(readdirSync(folder).filter(name => name.startsWith(runId)), [], 'nothing of the first try is left');
+  assert.deepEqual(readdirSync(path.dirname(journal)).filter(name => name.startsWith(path.basename(journal, '.jsonl'))), [], 'nothing of the first try is left');
 });
 
 for (const how of ['ready', 'new']) test(`Rex Desk closes while the ready program is compared (${how}): the turn is written down and followed after the start`, async t => {
   const app = await open(t); await app.ready(); if (how === 'new') app.desk.readyPrograms.dropAll('test');
   await send(app, ASK); await until(() => app.desk.live.get(app.id)?.runner, 'the turn');
   app.desk.closed = true; await app.desk.shutdown();
-  assert.ok(app.store.get('run', app.id).host?.pid, 'the program is written down');
+  // On a quick computer the answer is there before Rex Desk has closed.
+  const closed = app.store.get('run', app.id); assert.ok(closed.host?.pid || closed.state === 'finished', 'the program is written down');
   const next = await again(t, app);
   assert.equal(asked(app).length, 1, 'read once'); assert.ok(!nudged(app), 'and nobody is asked twice');
   assert.equal(next.store.events(app.id, { visible: true }).filter(event => event.kind === 'agent-text').length, 2);
