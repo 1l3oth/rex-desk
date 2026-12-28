@@ -82,6 +82,7 @@ import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { HostRunner, hostAlive, prepareRuntime } from './hosts.js';
+import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
 import { checkEditable, readEditable, writeEditable, filledKeys } from './file-edit.js';
@@ -275,6 +276,7 @@ export class Desk {
     this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [], onStep: task => this.followTracker(task) });
     this.idleCheck = new IdleCheck(this);
     this.sources = new Sources(store, { fetcher, onSynced: () => { void this.fillEnglishNames(); } }); this.live = new Map(); this.activity = new Map(); this.waiters = new Map(); this.tokens = new Map();
+    this.readyPrograms = new ReadyPrograms(this);
     this.query = new TrackerQuery(store, this.sources, { fetcher: (...ask) => noted(fetch, this.usage.notes)(...ask), apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
     if (!runnerFactory && diskWatch) this.stopDiskWatch = watchDisk([store.directory, this.runtimeDirectory()], { notify: (title, body) => this.notifier.notify({ kind: 'failed', title, body, target: { type: 'notices', id: '' } }) });
@@ -410,12 +412,14 @@ export class Desk {
     const local = this.store.list('artifact'), known = new Set(local.map(item => `${item.runId}/${item.file}`));
     return [...local, ...this.peers.copiedArtifacts().filter(item => !known.has(`${item.runId}/${item.file}`))];
   }
-  scopeToken(runId) {
-    const token = randomBytes(32).toString('base64url');
+  scopeToken(runId) { return this.keepToken(randomBytes(32).toString('base64url'), runId); }
+  keepToken(token, runId) {
     this.tokens.set(token, runId); this.store.put('token', createHash('sha256').update(token).digest('hex'), { id: createHash('sha256').update(token).digest('hex'), runId, createdAt: now() });
     return token;
   }
   forgetToken(token) { this.tokens.delete(token); this.store.delete('token', createHash('sha256').update(token).digest('hex')); }
+  // A program made ready before its turn: only for the hello of the tool servers (onlyHello in src/ready-programs.js).
+  readyScope(token) { const runId = this.readyPrograms.tokens.get(token), run = runId && this.store.get('run', runId); return run ? { role: run.role, runId } : null; }
   scope(token) {
     if (this.store.authenticate(token)) return { role: 'external' };
     const runId = this.tokens.get(token) || this.store.get('token', createHash('sha256').update(String(token || '')).digest('hex'))?.runId;
@@ -922,7 +926,7 @@ export class Desk {
     if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
     if (this.cliUpdates.holding.size) await this.cliUpdates.ready(this.store.get('run', runId)?.provider || 'claude');
-    let run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
+    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
     const unconfirmed = new Set(), delivered = new Set();
@@ -1096,12 +1100,21 @@ export class Desk {
       }
       const hosted = !light && (attach || (!this.runnerFactory && this.store.config().agentHost !== false));
       const runner = light ? new LocalRunner({ ...options, ...this.lightTurn(run, localModel) })
-        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { if (!this.closed) this.patchRun(runId, { host: state }); }, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) })
+        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed) this.patchRun(runId, { host: state }); }, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) })
         : this.runnerFactory ? this.runnerFactory(options)
         : new (run.provider === 'codex' ? CodexRunner : run.provider === 'gemini' ? AntigravityRunner : ClaudeRunner)({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) });
       const entry = this.live.get(runId);
       if (entry?.controller !== controller) throw new Error('Run stopped.');
       entry.runner = runner;
+      if (hosted && !attach) {
+        const own = this.store.get('run', runId), plain = !own.compactTurn && !own.memoryNudge && !own.a2aNext && !own.handoffFile && !localModel;
+        if (!plain) this.readyPrograms.drop(runId, 'this turn is of another kind');
+        const ready = plain ? await this.readyPrograms.take(runId, runner.options) : null;
+        if (controller.signal.aborted) { ready?.failed(); throw new Error('Run stopped.'); }
+        if (ready) runner.ready = { ...ready, used: () => { this.forgetToken(token); token = ready.token; ready.used(); } };
+        const { run: started, ...rest } = runner.options, { ask, inbox, requeue, event, controller: ending, signal, ...kept } = rest;
+        this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) } : null);
+      } else this.readyPrograms.drop(runId, 'this turn is of another kind');
       if (attach) {
         this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
         this.activity.delete(runId); this.patchRun(runId, { state: 'running', reattach: undefined, activity: undefined });
@@ -1242,6 +1255,7 @@ ${message}` : message;
       else if ((waiting?.queued?.length || waiting?.wakeBatch?.length) && waiting.state === 'failed' && !waiting.queueRetried && !this.closed) { this.patchRun(runId, { queueRetried: true, queued: [...(waiting.wakeBatch || []), ...(waiting.queued || [])], wakeBatch: undefined }); this.resumeQueued(runId, this.store.get('run', runId)); }
       else if (!this.closed) this.team.chatFree(runId);
       if (!this.closed) void deliverWaitingA2a(this);
+      if (!this.closed) this.readyPrograms.turnEnded(runId, hostPid);
     }
   }
   closeA2a(runId) {
@@ -1924,7 +1938,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   // OpenRouter agents run through Claude Code too.
   cliBusy(provider) {
-    return [...this.live.keys()].some(id => { const own = this.store.get('run', id)?.provider || 'claude'; return own === provider || (provider === 'claude' && own === 'openrouter'); });
+    if ([...this.live.keys()].some(id => { const own = this.store.get('run', id)?.provider || 'claude'; return own === provider || (provider === 'claude' && own === 'openrouter'); })) return true;
+    return provider === 'claude' && this.readyPrograms.pause('Claude Code gets an update');
   }
   async dailyModels() { await this.cliUpdates.checkAll(); await this.refreshAllModels(); }
   async askModels(selected, sdk) {
@@ -3042,5 +3057,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.memoryCopyNext = (this.memoryCopying || Promise.resolve()).then(start); this.memoryCopying = this.memoryCopyNext.catch(() => {});
     return this.memoryCopyNext;
   }
-  async shutdown() { this.closed = true; this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

@@ -13,7 +13,9 @@ const asks = new Map(), inbox = [], controller = new AbortController();
 let finished = false;
 const keyOk = value => { const a = Buffer.from(String(value || '')), b = Buffer.from(spec.key); return a.length === b.length && timingSafeEqual(a, b); };
 const body = request => new Promise(resolve => { let text = ''; request.setEncoding('utf8'); request.on('data', chunk => { text += chunk; }); request.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
-let runner = null;
+let runner = null, go = null;
+// A program made ready before its message: waits for /go, once.
+let begin = () => {}; const begun = new Promise(resolve => { begin = resolve; });
 
 const server = http.createServer(async (request, response) => {
   const send = (code, data) => { response.writeHead(code, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(data)); };
@@ -24,13 +26,38 @@ const server = http.createServer(async (request, response) => {
   const input = await body(request);
   if (url.pathname === '/answer') { const waiter = asks.get(input.id); if (!waiter) return send(404, { error: 'No such question.' }); asks.delete(input.id); waiter(input.answer || { action: 'cancel' }); return send(200, { ok: true }); }
   if (url.pathname === '/inbox') { if (finished) return send(409, { error: 'The reply is over.' }); if (input.text) inbox.push({ text: String(input.text), handover: input.handover ?? null }); return send(200, { ok: true }); }
+  if (url.pathname === '/go') {
+    if (!spec.ready || finished || controller.signal.aborted || (go && go !== input.id)) return send(409, { error: 'This program is not free.' });
+    if (!go) { go = input.id; begin(input); }
+    return send(200, { ok: true });
+  }
+  if (url.pathname === '/stop' && spec.ready && !go) { finished = true; begin(null); return send(200, { ok: true }); }
   if (url.pathname === '/stop') { controller.abort(); void runner?.interrupt?.().catch(() => {}); return send(200, { ok: true }); }
   return send(404, { error: 'Not found.' });
 });
 
+async function waitForTurn(tell) {
+  const { limitMs, serverPid } = spec.ready, until = Date.now() + limitMs; let last = Date.now();
+  const gone = () => { try { process.kill(serverPid, 0); return false; } catch (error) { return error.code !== 'EPERM'; } };
+  const watch = setInterval(() => { const slept = Date.now() - last > 60000; last = Date.now(); if (!go && (slept || Date.now() > until || gone())) { finished = true; begin(null); } }, 2000);
+  const warming = runner.prepare().then(() => { if (!go && !finished) tell({ ready: Date.now() }); }, () => { if (!go) { finished = true; begin(null); } });
+  const turn = await begun; clearInterval(watch);
+  // A message that came during the start waits for it: it is ahead of any new start.
+  if (turn) await warming;
+  return turn;
+}
+// Nobody wrote: ends with everything it started, and leaves nothing in the chat or on the disk.
+async function leave() {
+  const { endProcessTree } = await import('./runners.js');
+  if (runner.childPid) await endProcessTree(runner.childPid);
+  try { runner.warm?.query.close(); } catch { /* it has ended */ }
+  controller.abort();
+  for (const file of [spec.journal, spec.stateFile]) { try { unlinkSync(file); } catch { /* gone already */ } }
+}
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  writeFileSync(spec.stateFile, JSON.stringify({ pid: process.pid, port: server.address().port }), { mode: 0o600 });
+  const tell = more => writeFileSync(spec.stateFile, JSON.stringify({ pid: process.pid, port: server.address().port, ...more }), { mode: 0o600 });
+  tell();
   const { ClaudeRunner } = await import('./runners.js');
   const { CodexRunner } = await import('./codex.js');
   const { AntigravityRunner } = await import('./antigravity.js');
@@ -45,7 +72,13 @@ async function main() {
     },
     requeue: (text, handover = null) => { if (String(text || '').trim()) inbox.push({ text: String(text), handover }); } });
   const handBack = () => { finished = true; if (inbox.length) { const items = inbox.splice(0); write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items }); } };
-  try { await runner.start(spec.prompt); handBack(); write({ type: 'done' }); }
+  let prompt = spec.prompt;
+  if (spec.ready) {
+    const turn = await waitForTurn(tell);
+    if (!turn) return leave();
+    prompt = turn.prompt; runner.run = turn.options.run;
+  }
+  try { await runner.start(prompt); handBack(); write({ type: 'done' }); }
   catch (error) { handBack(); write({ type: 'error', message: String(error?.message || error), aborted: controller.signal.aborted }); }
 }
 main().catch(error => { try { write({ type: 'error', message: String(error?.message || error) }); } catch {} })

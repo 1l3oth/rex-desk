@@ -187,10 +187,14 @@ export class ClaudeRunner {
   agentsWorking() { return this.helpersRunning().some(task => task.type === 'local_agent' || task.type === 'agent'); }
   takeCancelNote() { if (!this.cancelPending) return ''; this.cancelPending = false; return cancelNote(this.cancelCount); }
   accepted() { if (this.acceptedSaid) return; this.acceptedSaid = true; this.event('prompt-accepted', {}); }
-  async start(prompt) {
-    this.acceptedSaid = false; this.afterReply = false; this.helpersQuiet = null; this.linkRefused = 0;
-    this.resting = 0; this.inputClosed = false; this.asking = 0;
-    const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
+  // Starts Claude Code without a message (src/ready-programs.js); start() then hands it the message.
+  async prepare() {
+    this.asking = 0;
+    const { startup } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
+    const made = await this.setup();
+    this.warm = { ...made, query: await startup({ options: made.options }) };
+  }
+  async setup() {
     const env = { ...subscriptionEnv(this.agentEnv || process.env), REX_AGENT_TOKEN: this.token, REX_DESK_TOKEN: this.token, REX_DESK_URL: this.mcpUrl, MCP_TOOL_TIMEOUT: '86400000' };
     if (!env.ENABLE_TOOL_SEARCH) env.ENABLE_TOOL_SEARCH = 'true';
     // With tool search on, Claude Code puts one tool more beside the three. The last two keep the folder's full path and the Git user's name out.
@@ -208,7 +212,7 @@ export class ClaudeRunner {
     if (resume) { try { carrySession(resume, this.cwd, env.CLAUDE_CONFIG_DIR || ''); } catch {} }
     const ownSpawn = this.sdk ? {} : { spawnClaudeCodeProcess: ({ command, args, cwd, env: childEnv, signal }) => {
       const child = spawn(command, args, { cwd, env: childEnv, signal, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-      this.childPid = child.pid; return child;
+      this.childPid = child.pid; child.once('exit', () => { this.childGone = child.pid; }); return child;
     } };
     const options = { cwd: this.cwd, env, abortController: this.controller, includePartialMessages: true, ...ownSpawn,
       permissionMode: mode, ...(mode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
@@ -262,8 +266,15 @@ export class ClaudeRunner {
           : { behavior: 'deny', message: declineNote(answer, 'User declined this action.') };
       }),
     };
-    const remote = this.remote ? this.remoteMessages(prompt) : null;
-    this.query = query({ prompt: remote || this.openMessage(prompt), options });
+    return { options, env };
+  }
+  async start(prompt) {
+    this.acceptedSaid = false; this.afterReply = false; this.helpersQuiet = null; this.linkRefused = 0;
+    this.resting = 0; this.inputClosed = false; this.asking = 0;
+    const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
+    const warm = this.warm && !(this.childPid && this.childGone === this.childPid) ? this.warm : null, { options, env } = warm || await this.setup();
+    const remote = this.remote ? this.remoteMessages(prompt) : null, input = remote || this.openMessage(prompt);
+    this.query = warm ? warm.query.query(input) : query({ prompt: input, options });
     if (remote) {
       const connect = typeof this.query.enableRemoteControl === 'function' ? this.query.enableRemoteControl(true, String(this.remote).slice(0, 80))
         : Promise.reject(new Error('This Claude Code version cannot connect to the Claude app. Update Claude Code, then try again.'));

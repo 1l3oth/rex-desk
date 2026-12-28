@@ -111,6 +111,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/hosts.js`: runs an agent in its own process
 - `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start
 - `src/agent-host.js`: that separate process
+- `src/ready-programs.js`: starts the next Claude Code of the chat in use before the message comes, when it may be used, and when it is thrown away. The person's own SessionStart and SessionEnd steps of Claude Code run for such a program too, also when no message comes: that is meant to be
+- `src/claude-files.js`: the files Claude Code reads when it starts (settings, rules, skills, helpers, commands, what CLAUDE.md takes in), looked at by size and time
 - `src/line-rpc.js`: JSON-RPC client over a program's stdin and stdout
 - `src/models.js`: models the signed-in Claude Code offers, and the newest-of-each-family-first order
 - `src/cli-updates.js`: keeps each AI's own program updated (start, daily, or once its agents are idle) and its version record

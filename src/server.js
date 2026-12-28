@@ -126,6 +126,7 @@ import { AgentBots } from './agent-bots.js';
 import { dropBugBot } from './bot-use.js';
 import { addressOf } from './mcp-signin.js';
 import { BRIDGE_PATH, handleBridge } from './mcp-bridge.js';
+import { onlyHello } from './ready-programs.js';
 import { bridgeOff, signFixed } from './outside/fixed.js';
 import { bridgeWatch, held, signMarked, stepGate } from './outside/mark.js';
 import { removeJevAnywhere } from './anywhere.js';
@@ -902,13 +903,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname.startsWith(BRIDGE_PATH)) {
         if (remoteSocket) return json(response, 403, { error: 'Agents connect on this computer only.' });
-        const scope = session?.desk?.scope(request.headers.authorization?.replace(/^Bearer /i, ''));
+        const bearer = request.headers.authorization?.replace(/^Bearer /i, '');
+        if (!session?.desk?.scope(bearer) && !session?.desk?.readyScope(bearer)) return json(response, 401, { error: 'Supply the Rex Desk run token.' });
+        const asked = request.method === 'POST' ? await body(request, 20 * 1024 * 1024) : undefined;
+        const scope = session?.desk?.scope(bearer) || (onlyHello(request.method, asked) ? session?.desk?.readyScope(bearer) : null);
         if (!scope?.runId) return json(response, 401, { error: 'Supply the Rex Desk run token.' });
         let name = ''; try { name = decodeURIComponent(url.pathname.slice(BRIDGE_PATH.length)); } catch { /* not a name */ }
         const desk = session.desk, config = desk.bridgeTarget(scope.runId, name);
         if (!config) return json(response, 404, { error: 'This run cannot use that server.' });
         // Its own connection per address, so projects that share a server name never swap connections.
-        await handleBridge(work => desk.toolbox.signed(name, config, work, `signed ${name} ${config.url}`), name, request, response, request.method === 'POST' ? await body(request, 20 * 1024 * 1024) : undefined, bridgeWatch(desk, scope.runId, name, client => bridgeOff(desk, name, config, client))); return;
+        await handleBridge(work => desk.toolbox.signed(name, config, work, `signed ${name} ${config.url}`), name, request, response, asked, bridgeWatch(desk, scope.runId, name, client => bridgeOff(desk, name, config, client))); return;
       }
       // A step of a run's own tools (src/outside/mark.js).
       if (url.pathname === '/mcp-step') {
@@ -922,10 +926,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/mcp') {
         const token = request.headers.authorization?.replace(/^Bearer /i, '');
         if (!session || waiting()) return json(response, 401, { error: 'Rex Desk is locked. Sign in to the dashboard first.' });
-        const desk = session.desk, scope = desk.scope(token);
-        if (!scope) return json(response, 401, { error: 'Supply the Rex Desk bearer token.' });
+        const desk = session.desk, early = desk.scope(token) || desk.readyScope(token);
+        if (!early) return json(response, 401, { error: 'Supply the Rex Desk bearer token.' });
         if (!['POST', 'GET', 'DELETE'].includes(request.method)) return json(response, 405, { error: 'Use Streamable HTTP.' });
-        await handleMcp(desk, scope, request, response, request.method === 'POST' ? await body(request) : undefined); return;
+        const asked = request.method === 'POST' ? await body(request) : undefined, scope = desk.scope(token) || (onlyHello(request.method, asked) ? desk.readyScope(token) : null);
+        if (!scope) return json(response, 401, { error: 'Supply the Rex Desk bearer token.' });
+        await handleMcp(desk, scope, request, response, asked); return;
       }
       const origin = request.headers.origin;
       if (origin && origin !== `http://${host}` && origin !== `https://${host}`) return json(response, 403, { error: 'Cross-origin dashboard requests are blocked.' });
@@ -1620,6 +1626,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (action === 'fresh') return json(response, 200, await desk.freshStart(runId));
           if (action === 'handoff-hint') return json(response, 200, desk.dismissHandoffHint(runId));
           if (action === 'continue') return json(response, 200, await desk.continueStuck(runId));
+          if (action === 'say' || action === 'resume') desk.readyPrograms.wrote(runId);
           if (action === 'say') return json(response, 200, await desk.say(runId, input.text, input));
           if (action === 'resume') return json(response, 200, await desk.resume(runId, input));
           if (action === 'verify') return json(response, 200, await desk.verify(runId));
@@ -1728,7 +1735,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (request.method === 'POST' && part === 'loop') return json(response, 200, await desk.runLoop(specialistId));
         if (request.method === 'POST' && part === 'rename') return json(response, 200, desk.specialists.rename(specialistId, (await body(request)).name));
         if (request.method === 'POST' && part === 'duplicate') return json(response, 200, desk.specialists.duplicate(specialistId, (await body(request)).name));
-        if (request.method === 'POST' && part === 'say') { const input = fromRequest(request, await body(request), typedHere(desk, request, response)), greeting = input.greeting === true; return json(response, 200, await desk.specialistTurn(specialistId, { prompt: String(input.text || '').slice(0, 4000), greeting, person: input.person && !greeting, typed: input.typed && !greeting, outside: input.outside === true })); }
+        if (request.method === 'POST' && part === 'say') { const input = fromRequest(request, await body(request), typedHere(desk, request, response)), greeting = input.greeting === true; return json(response, 200, desk.readyPrograms.wrote(await desk.specialistTurn(specialistId, { prompt: String(input.text || '').slice(0, 4000), greeting, person: input.person && !greeting, typed: input.typed && !greeting, outside: input.outside === true }))); }
         if (request.method === 'DELETE' && !part) return json(response, 200, desk.specialists.remove(specialistId));
       }
       // Only files under Rex Desk's uploads folder.
@@ -1767,6 +1774,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const input = await body(request), view = String(input.view ?? desk.presence.view ?? '').slice(0, 200);
         // Only this computer's own window says the person is at the computer: a phone app open in front must not hold notices back.
         if (response.rexRemote) { if (input.focused && input.view) desk.notifier.read({ key: String(input.view).slice(0, 200) }); return json(response, 200, { ok: true }); }
+        // A chat the person opens, once per look: its next answer is made ready.
+        if (input.focused && view && (view !== desk.presence.view || !desk.presence.focused)) desk.readyPrograms.opened(view);
         desk.presence = { focused: Boolean(input.focused), view, at: Date.now() };
         if (desk.presence.focused && view) desk.notifier.read({ key: view });
         return json(response, 200, { ok: true });
@@ -1803,7 +1812,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/telegram/inbox/read' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.telegram?.markInboxRead(String(input.id || ''), input.read !== false) || { ok: false }); }
       const taskNameMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/name$/);
       if (taskNameMatch && request.method === 'POST') return json(response, 200, { name: await desk.englishName(taskNameMatch[1]) });
-      if (url.pathname === '/api/main' && request.method === 'POST') return json(response, 200, await desk.startMain(fromRequest(request, await body(request), typedHere(desk, request, response))));
+      if (url.pathname === '/api/main' && request.method === 'POST') return json(response, 200, desk.readyPrograms.wrote(await desk.startMain(fromRequest(request, await body(request), typedHere(desk, request, response)))));
       if (url.pathname === '/api/memory' && request.method === 'GET') return json(response, 200, { directory: desk.memory.directory, projects: desk.memory.list(), scannedAt: desk.memory.state().scannedAt || null });
       if (url.pathname === '/api/memory/vault-copies' && request.method === 'GET') { await desk.vaultCopies.load(); return json(response, 200, desk.vaultCopies.status()); }
       if (url.pathname === '/api/memory/vault-copies' && request.method === 'POST') { const action = String((await body(request)).action || ''); return json(response, 200, action === 'show' ? desk.vaultCopies.show() : desk.vaultCopies.start(action)); }

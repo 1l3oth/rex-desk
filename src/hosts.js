@@ -6,6 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { endProcessTree } from './runners.js';
+
 const HOST_SCRIPT = fileURLToPath(new URL('./agent-host.js', import.meta.url));
 const APP_PARTS = new Set(['src', 'public', 'node_modules', 'package.json']);
 const NEVER = new Set(['.git', '.cache', '.vite', '.parcel-cache', '.turbo', '.next', 'worktrees', '.local', 'dist', 'target', 'build', 'coverage']);
@@ -85,16 +87,37 @@ export class HostRunner {
   }
   save(patch) { this.state = { ...this.state, ...patch }; this.onState?.(this.state); }
   async start(prompt) {
+    if (this.ready && await this.useReady(prompt)) return this.follow();
+    if (this.stopped) throw new Error('Run stopped.');
+    this.launch({ prompt });
+    return this.follow();
+  }
+  // Starts the program without a message. It ends by itself after limitMs, when the computer slept, or when Rex Desk is gone.
+  prepare({ limitMs, serverPid }) { this.launch({ ready: { limitMs, serverPid } }); return this.state; }
+  readyAt() { try { return JSON.parse(readFileSync(this.state.stateFile, 'utf8')).ready || 0; } catch { return 0; } }
+  async useReady(prompt) {
+    const ready = this.ready; this.ready = null;
+    ready.begin(); this.save({ ...ready.state, offset: 0, asks: [] });
+    const id = randomBytes(12).toString('hex'), options = this.plain();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { await this.post('/go', { id, prompt, options }); ready.used(); return true; }
+      catch (error) { if (!/timeout|aborted/i.test(String(error?.name || '') + error?.message)) break; }
+    }
+    // Ended for certain before another one starts: one message never runs twice.
+    await endProcessTree(Number(ready.state.pid)); ready.failed();
+    return false;
+  }
+  plain() { return Object.fromEntries(PLAIN.filter(name => this.options[name] !== undefined).map(name => [name, this.options[name]])); }
+  launch(what) {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     const runId = this.options.run.id, stamp = Date.now(), base = path.join(this.directory, `${runId}-${stamp}`);
     const key = randomBytes(24).toString('base64url'), journal = `${base}.jsonl`, stateFile = `${base}.state.json`, specFile = `${base}.spec.json`;
     writeFileSync(journal, '', { mode: 0o600 });
-    const options = Object.fromEntries(PLAIN.filter(name => this.options[name] !== undefined).map(name => [name, this.options[name]]));
-    writeFileSync(specFile, JSON.stringify({ key, journal, stateFile, prompt, options, ...(this.sdkModule ? { sdkModule: this.sdkModule } : {}) }), { mode: 0o600 });
+    const options = this.plain();
+    writeFileSync(specFile, JSON.stringify({ key, journal, stateFile, ...what, options, ...(this.sdkModule ? { sdkModule: this.sdkModule } : {}) }), { mode: 0o600 });
     const child = this.spawner(this.node, [this.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: this.cwd });
     child.unref?.();
     this.save({ pid: child.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], ...(this.outside ? { outside: true } : {}) });
-    return this.follow();
   }
   attach(state) {
     this.state = { asks: [], ...state };
@@ -108,8 +131,9 @@ export class HostRunner {
     }
     return this.state.port;
   }
-  async post(route, data) {
-    const port = await this.port(); if (!port) throw new Error('The agent process is not answering.');
+  async post(route, data, { wait = true } = {}) {
+    if (!wait && !this.state.port) { try { this.state = { ...this.state, port: JSON.parse(readFileSync(this.state.stateFile, 'utf8')).port }; } catch { /* not up yet */ } }
+    const port = wait ? await this.port() : this.state.port; if (!port) throw new Error('The agent process is not answering.');
     const response = await fetch(`http://127.0.0.1:${port}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-host-key': this.state.key }, body: JSON.stringify(data || {}), signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `The agent process answered ${response.status}.`);
   }
