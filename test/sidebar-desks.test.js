@@ -145,6 +145,27 @@ test('less motion: nobody walks, waves or turns, and the desks still open', { sk
   const page = await open({ reducedMotion: 'reduce' }); await desk(page, 'Rex Desk').locator('.plate').click();
   assert.deepEqual(await page.evaluate(() => document.querySelector('#rail').getAnimations({ subtree: true }).filter(one => one.playState === 'running' && !['opacity', 'background-color', 'wait-breathe'].includes(one.transitionProperty || one.animationName)).map(one => `${one.animationName || one.transitionProperty || 'walk'} ${one.effect.target.className}`)), [], 'only soft glows and colours change');
   assert.equal(await desk(page, 'Rex Desk').locator('.item').count(), 4);
+  assert.ok(await page.locator('#rail .seat').count(), 'the desks stay: only the person turns on Calm');
+}));
+
+test('Calm, picked in Settings: the same agents and meetings as plain lists, and nothing moves', { skip: needsPage, timeout: 240_000 }, t => withDesk(t, 'desks-calm', async ({ rooms, open }) => {
+  const page = await open(), pick = async name => {
+    await page.evaluate(() => { location.hash = '#/settings?tab=general'; }); const choice = page.getByRole('radiogroup', { name: 'Lively or calm' }).getByRole('radio', { name, exact: true }); await choice.click({ timeout: 60_000 });
+    assert.equal(await choice.getAttribute('aria-checked'), 'true'); await page.evaluate(() => { location.hash = '#/chat'; });
+  };
+  await pick('Calm'); await desk(page, 'Rex Desk').locator('.item').first().waitFor();
+  assert.equal(await page.locator('#rail :is(.seat, .board, .ghost, .echo)').count(), 0, 'no desk and nobody behind it');
+  assert.equal(await page.locator('#rail .desk .item').count(), PEOPLE.length, 'everybody has a row'); assert.deepEqual(await desk(page, 'Rex Desk').locator('.cl-task').allInnerTexts(), CLONES.map(([, title]) => title));
+  assert.match(await desk(page, 'Rex Desk').locator('small').innerText(), /1 needs you.*2 working/);
+  await desk(page, 'Notes App').locator('.plate').click(); assert.equal(await desk(page, 'Notes App').locator('.item').count(), 0, 'a list folds away');
+  assert.deepEqual(await page.evaluate(() => document.querySelector('#rail').getAnimations({ subtree: true }).map(one => one.transitionProperty || one.animationName || 'moved')), []);
+  await desk(page, 'Rex Desk').locator('.item', { hasText: 'Code Reviewer' }).click(); await at(page, 'run-review');
+
+  await page.reload({ waitUntil: 'commit' }); await desk(page, 'Rex Desk').locator('.item').first().waitFor({ timeout: 60_000 }); assert.equal(await desk(page, 'Notes App').locator('.item').count(), 0, 'it stays Calm and folded');
+  await desk(page, 'Rex Desk').locator('.item').first().focus(); await page.keyboard.press('Escape'); assert.equal(await desk(page, 'Rex Desk').locator('.item').count(), 4, 'Escape folds nothing here');
+  await page.getByRole('tab', { name: 'Meetings' }).click(); assert.equal(await page.locator('.meet-now').count(), 0, 'no big table'); assert.equal(await page.locator('.meetings .item').count(), 2); await page.locator('.meetings .item', { hasText: 'Sidebar plan' }).click(); await at(page, rooms.plan.id);
+
+  await pick('Lively'); await page.getByRole('tab', { name: 'Agents' }).click(); await face(page, 'Code Reviewer').waitFor(); assert.equal(await page.locator('#rail .desk .item').count(), 0, 'the desks are back, closed as they were');
 }));
 
 test('a desk with nobody yet has one free seat that makes the first agent', { skip: needsPage, timeout: 120_000 }, async t => {

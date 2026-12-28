@@ -62,6 +62,8 @@ export function wireSkins() {
     if (skin) { (window as any).rexSkin?.set(skin.dataset.stSkin); pickOn('[data-st-skin]', skin); return; } // eslint-disable-line @typescript-eslint/no-explicit-any
     const size = target.closest?.<HTMLElement>('[data-st-size]');
     if (size) { (window as any).rexSize?.set(size.dataset.stSize); pickOn('[data-st-size]', size); return; } // eslint-disable-line @typescript-eslint/no-explicit-any
+    const calm = target.closest?.<HTMLElement>('[data-st-calm]');
+    if (calm) { (window as any).rexCalm?.set(calm.dataset.stCalm === 'on'); pickOn('[data-st-calm]', calm); return; } // eslint-disable-line @typescript-eslint/no-explicit-any
     const preset = target.closest?.<HTMLElement>('[data-glass]');
     if (preset) { const set = preset.closest('[data-glass-box]')?.querySelector<HTMLInputElement>('[data-glass-set]'); if (set) { set.value = preset.dataset.glass || '72'; set.dispatchEvent(new Event('input', { bubbles: true })); } }
   });

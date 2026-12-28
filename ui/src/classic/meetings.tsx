@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { t } from '../lib/i18n';
+import { useCalm } from '../lib/calm';
 import type { Agent } from '../lib/types';
 import { around, arrange } from '../lib/desks';
 import { agentPicture, initials, REX_MARK, useFaces, WithDot, Av } from './av';
@@ -26,13 +27,13 @@ function Round({ members, agents, big = false, lit = false }: { members: Member[
 type Props = { rooms: Room[]; saved?: Saved; messages: Said[]; agents: Agent[]; current: string; unread: (key: string) => number; detached: Set<string>; ago: (at: string) => string; act: Act };
 /** The meeting rooms: the one where somebody writes as a round table, the others as rows, the ended ones folded away. */
 export function Meetings({ rooms, saved, messages, agents, current, unread, detached, ago, act }: Props) {
-  const [past, setPast] = useState(false), [stage, setStage] = useState('');
+  const [past, setPast] = useState(false), [stage, setStage] = useState(''), calm = useCalm();
   const { pinned, rest } = arrange(rooms, saved), last = new Map<string, Said>();
   for (const said of messages) if (said.from?.type !== 'system') last.set(said.roomId, said);
   const writers = (room: Room) => room.members.filter(member => member.writing), busy = [...pinned, ...rest].filter(room => writers(room).length);
   // The big table stays with its room until somebody writes in another one, so the list does not jump at every pause.
   if (busy.length && !busy.some(room => room.id === stage)) setStage(busy[0].id);
-  const main = rooms.find(room => room.id === stage && !room.endedAt);
+  const main = calm ? undefined : rooms.find(room => room.id === stage && !room.endedAt);
 
   const nameOf = (id = '', name = '') => name || (id === 'main' ? t('Rex Agent') : agents.find(agent => agent.id === id)?.name) || t('Agent');
   const words = (room: Room) => {
@@ -51,7 +52,7 @@ export function Meetings({ rooms, saved, messages, agents, current, unread, deta
   };
   const others = [...pinned, ...rest].filter(room => room !== main), live = others.filter(room => !room.endedAt || pinned.includes(room)), ended = others.filter(room => room.endedAt && !pinned.includes(room));
 
-  if (!rooms.length) return <div className="meetings"><div className="meet-none"><Round members={[]} agents={agents} big /><p>{t('No meeting rooms yet.')}</p><button type="button" className="btn small" onClick={() => act.open('rooms')}>{t('New meeting')}</button></div></div>;
+  if (!rooms.length) return <div className="meetings"><div className="meet-none">{calm ? null : <Round members={[]} agents={agents} big />}<p>{t('No meeting rooms yet.')}</p><button type="button" className="btn small" onClick={() => act.open('rooms')}>{t('New meeting')}</button></div></div>;
   return <div className="meetings">
     {main ? <button type="button" className={`meet-now${current === main.id ? ' active' : ''}`} data-drag-kind="rooms" data-drag-id={main.id} aria-current={current === main.id ? 'page' : undefined} onClick={() => detached.has(`room:${main.id}`) ? act.front(`room:${main.id}`) : act.open('room', main.id)}>
       <Round members={main.members} agents={agents} big lit={writers(main).length > 0} />

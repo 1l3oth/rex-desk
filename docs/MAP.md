@@ -32,6 +32,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Sidebar | `ui/src/classic/rail.tsx` puts it together (and draws the phone list); the desks in `desks.tsx`, the meetings in `meetings.tsx`, places, tabs, + and tools in `rail-bar.tsx`, one row in `rows.tsx`, all in `ui/src/classic`; who sits where and how big in `ui/src/lib/desks.ts`; styles in `public/sidebar.css`; the menus of an agent, a group and a room in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
+| Calm (plain lists, nothing moves) | saved in `public/theme.js`, read with `useCalm` in `ui/src/lib/calm.ts`, style at the end of `public/sidebar.css` |
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
 | MCP connector sign-in | `src/mcp-signin.js` `start`, `renew` |
 | Notifications | `src/notify.js` `Notifier`; phone push in `src/webpush.js` and `public/sw.js` |
@@ -438,7 +439,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
 - `public/boot-watch.js`: notice when the page fails to load, and show a small "Reconnecting" line while the server does not answer (it puts the line in the page's `.note-slot`). It is also the first to see that a phone was signed out: the page then clears what it keeps in the browser (`rex-out`, `ui/src/lib/api.ts`)
-- `public/theme.js`: theme and text size
+- `public/theme.js`: theme, text size, and Calm (plain lists, no motion)
 - `public/see-through.js`: see-through window value (Windows), shared by `ui/src/components/solid-slider.tsx` in the window bar and Settings
 - `public/win-bar.js`: desktop window bar
 - `public/waterfest-scene.js`: Water Festival scene
