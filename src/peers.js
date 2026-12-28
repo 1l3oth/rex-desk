@@ -899,8 +899,12 @@ export class Peers {
       if (wait.size > NOTE_BYTES) break;
       wait.size += Buffer.byteLength(JSON.stringify(item)); keep(item);
     }
-    // What a person sent to an agent on another computer does not wait.
-    if (!this.noteTimer || !this.linked() || records.some(item => item.kind === 'peercmd' && !item.deleted)) this.sendWaiting();
+    if (!this.noteTimer || !this.linked() || records.some(item => this.urgent(item))) this.sendWaiting();
+  }
+  // What a person sent to an agent on another computer does not wait, also in a room. What agents say to each other there does.
+  urgent({ kind, value, deleted }) {
+    if (deleted) return false;
+    return kind === 'peercmd' || (kind === 'roommsg' && ['human', 'telegram'].includes(value?.from?.type) && Array.isArray(value.to) && value.to.some(target => target !== HUMAN && this.isRemote(this.store.get('specialist', target))));
   }
   beat(p) {
     if (!this.linked()) return false;
