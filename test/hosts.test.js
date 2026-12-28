@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { appendFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { hostAlive } from '../src/hosts.js';
+import { HostRunner, hostAlive } from '../src/hosts.js';
 import { temporary } from './helpers.js';
 
 test('on Windows, agents run from a private copy of the app, so an update installs while they work', async () => {
@@ -111,6 +111,43 @@ test('an agent in its own process keeps working through a Rex Desk restart, and 
   await waitFor(() => !hostAlive(pid), 'the agent process to end');
   assert.deepEqual(readdirSync(path.join(directory, 'work', 'runs')), [], 'the journal (in the work folder, never C:) is cleaned up');
   await desk.shutdown(); store.close();
+});
+
+const HALF = '{"seq":99,"at":1,"type":"event","kind":"agent-text","data":{"text":"step tw', GONE = 'The agent process ended without finishing its reply.';
+const diesWriting = async host => { process.kill(host.pid); await waitFor(() => !hostAlive(host.pid), 'the agent process to be gone'); appendFileSync(host.journal, HALF); };
+test('an agent process that dies in the middle of a line ends the turn, and what it had written stays', async () => {
+  const directory = path.join(temporary('host-half'), 'data'), { store, desk } = open(directory);
+  const run = await desk.startMain({ prompt: `compare prices release=${path.join(path.dirname(directory), 'never')}` });
+  await waitFor(() => said(store, run.id).includes('step one'), 'the first step');
+  await diesWriting(store.get('run', run.id).host);
+  await waitFor(() => store.get('run', run.id).state === 'failed', 'the turn to end');
+  assert.equal(store.get('run', run.id).error, GONE); assert.deepEqual(said(store, run.id).filter(text => text.startsWith('step')), ['step one']);
+  await desk.shutdown(); store.close();
+});
+
+test('the same when Rex Desk was closed in that moment: after the start the turn ends', async () => {
+  const directory = path.join(temporary('host-half-restart'), 'data');
+  let { store, desk } = open(directory);
+  const run = await desk.startMain({ prompt: `compare prices release=${path.join(path.dirname(directory), 'never')}` });
+  await waitFor(() => said(store, run.id).includes('step one'), 'the first step');
+  const host = store.get('run', run.id).host; await desk.shutdown(); store.close();
+  await diesWriting(host);
+  ({ store, desk } = open(directory)); desk.reattachHosts();
+  await waitFor(() => store.get('run', run.id).state === 'failed', 'the turn to end');
+  assert.equal(store.get('run', run.id).error, GONE); assert.deepEqual(said(store, run.id).filter(text => text.startsWith('step')), ['step one']);
+  await desk.shutdown(); store.close();
+});
+
+test('a half written line of a program that lives is waited for, and read once it is whole', async () => {
+  const journal = path.join(temporary('host-slow'), 'journal.jsonl'), told = [];
+  const line = text => `${JSON.stringify({ type: 'event', kind: 'agent-text', data: { text } })}\n`, late = Buffer.from(line('ខ្ញុំ')), cut = late.length - 8;
+  writeFileSync(journal, Buffer.concat([Buffer.from(line('one')), late.subarray(0, cut)]));
+  const runner = new HostRunner({ run: { id: 'slow' }, event: (kind, data) => told.push(data.text) }, { directory: path.dirname(journal), pollMs: 20 }); let ended = '';
+  const turn = runner.attach({ pid: process.pid, journal, stateFile: `${journal}.state`, offset: 0 }); turn.then(() => { ended = 'done'; }, error => { ended = error.message; });
+  await new Promise(resolve => setTimeout(resolve, 4000));
+  assert.equal(ended, '', 'nothing ends too early'); assert.deepEqual(told, ['one']); assert.equal(runner.state.offset, statSync(journal).size - cut);
+  appendFileSync(journal, late.subarray(cut)); await waitFor(() => told.length === 2, 'the rest of the line');
+  appendFileSync(journal, '{"type":"done"}\n'); await turn; assert.deepEqual(told, ['one', 'ខ្ញុំ']);
 });
 
 test('a question the agent was waiting on is asked again after a restart, and the answer reaches it', async () => {

@@ -145,7 +145,7 @@ export class HostRunner {
   }
   follow() {
     return new Promise((resolve, reject) => {
-      let quiet = 0, inboxAt = 0;
+      let quiet = 0, inboxAt = 0, seen = 0;
       const sending = new Set();
       const finish = (fn, value) => { clearInterval(this.timer); this.timer = null; void Promise.allSettled([...sending]).then(() => { this.cleanup(); fn(value); }); };
       const handOver = (news, handover) => {
@@ -160,9 +160,10 @@ export class HostRunner {
         try {
           if (Date.now() - inboxAt > 1000) { inboxAt = Date.now(); const got = this.options.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null; if (news) handOver(news, handover); }
           const size = existsSync(this.state.journal) ? statSync(this.state.journal).size : 0;
-          if (size > this.state.offset) {
+          // Only new bytes are news: a half written line stays behind the offset, also when nobody is left to end it.
+          if (size > this.state.offset && size !== seen) {
             const fd = openSync(this.state.journal, 'r'), chunk = Buffer.alloc(size - this.state.offset);
-            try { readSync(fd, chunk, 0, chunk.length, this.state.offset); } finally { closeSync(fd); }
+            try { seen = this.state.offset + readSync(fd, chunk, 0, chunk.length, this.state.offset); } finally { closeSync(fd); }
             // Only whole lines, counted in bytes: the last one may still be half written, even in the middle of a letter.
             const end = chunk.lastIndexOf(10) + 1, offset = this.state.offset + end; quiet = 0;
             for (const line of chunk.toString('utf8', 0, end).split('\n')) {
