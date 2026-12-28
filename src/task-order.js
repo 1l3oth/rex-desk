@@ -11,10 +11,11 @@ export function orderPlan(tasks, who, task, change = {}) {
   const owner = tasks.laneOf(task), number = task.taskNumber ? `#${task.taskNumber}` : 'This task';
   const via = change.via || 'update', handTo = [...new Set((change.handTo || []).filter(Boolean))];
   const nameOf = id => (id === 'main' ? 'Rex Agent' : tasks.store.get('specialist', id)?.name || 'another agent');
+  const onIt = tasks.cloneOn(me, task);
   let newOwner = change.assignee === undefined ? owner : (change.assignee ? tasks.agentId(change.assignee) : '');
   if (!manager && handTo.length && change.assignee === undefined) {
     if (via === 'assign' && handTo.length === 1 && handTo[0] !== owner) newOwner = handTo[0];
-    if (via === 'team' && handTo.length === 1 && !owner) newOwner = handTo[0];
+    if (via === 'team' && handTo.length === 1 && !owner && !onIt) newOwner = handTo[0];
     if (via === 'room' && !owner) newOwner = handTo[0];
   }
   const ownerChange = newOwner !== owner;
@@ -43,7 +44,7 @@ export function orderPlan(tasks, who, task, change = {}) {
   const startedAfter = !giver.at || !task.startedAt || String(task.startedAt) >= String(giver.at);
   const mayMove = lineGiver || (isGiver && ever && startedAfter);
   const firstReady = isOwner && tasks.firstInLane(me)?.id === task.id;
-  const ownerClone = Boolean(owner) && tasks.cloneOn(me, task) && tasks.store.get('specialist', me)?.shadowOf === owner;
+  const ownerClone = Boolean(owner) && onIt && tasks.store.get('specialist', me)?.shadowOf === owner;
   const notYours = () => refusal(me, `${number} is in ${nameOf(owner)}'s line, not yours; ask Rex Agent or a manager to give it.`);
 
   if (priority) throw refusal(me, `Ask Rex Agent or a manager to change the priority of ${number}.`);
@@ -58,6 +59,8 @@ export function orderPlan(tasks, who, task, change = {}) {
     if (newOwner && newOwner !== me) plan.giver = mayMove || !owner || isOwner ? me : undefined;
   }
   for (const target of handTo) {
+    // Nobody can take a card while a clone is on it, so work the clone hands over would wait for its turn in that line for ever.
+    if (onIt && target === owner) continue;
     if (target === newOwner) {
       plan.waitTurn.push(target);
       if (target !== me && !owner) plan.giver = me;
