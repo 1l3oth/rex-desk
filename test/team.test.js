@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
+import { TelegramBridge } from '../src/telegram.js';
 import { temporary } from './helpers.js';
 
 const waitFor = async (check, what = 'it') => { for (let attempt = 0; attempt < 400; attempt++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(`timed out waiting for ${what}`); };
@@ -365,5 +366,23 @@ test('a wake-up for an open task that comes while the chat is tidied is read as 
     await waitFor(() => store.get('team-task', 'open').state === 'done', 'the task that waited for the build');
     assert.equal(store.get('team-task', 'open').answer, 'The build is good.'); assert.ok(!store.get('run', chat).teamWake?.length);
     await waitFor(() => idle(store, desk), 'everything to settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('what the person writes to Rex Agent from the welcome page or Telegram stands in its chat, once; a report of an agent does not', async () => {
+  const { store, desk, turns } = setup(() => 'Hello.');
+  try {
+    const rex = await desk.startMain({ prompt: 'hi' }), free = () => waitFor(() => idle(store, desk) && store.get('run', rex.id).state === 'finished', 'a free chat');
+    const lines = () => store.events(rex.id, { visible: true }).filter(event => event.kind === 'human-message').map(event => [event.text, Boolean(event.person), Boolean(event.greeting)]);
+    await free();
+    await desk.welcome.send('Make me a shopping list', {}); await free();
+    await new TelegramBridge(desk, { fetcher: async () => { throw new Error('no network here'); } }).routeToAgent('main', 'And one for Sunday', null, '', { person: true }); await free();
+    await desk.specialistTurn('main', { prompt: 'Say hello first', greeting: true }); await free();
+    await desk.specialistTurn('main', { prompt: 'REPORT the page is built', quiet: true }); await free();
+    const told = lines(); assert.equal(told.length, 4, JSON.stringify(told));
+    assert.deepEqual(told[1], ['Make me a shopping list', true, false]);
+    assert.match(told[2][0], /And one for Sunday$/); assert.equal(told[2][1], true);
+    assert.deepEqual(told[3], ['Say hello first', false, true], 'a greeting of the app is not taken for words of the person');
+    for (const words of ['shopping list', 'for Sunday', 'REPORT']) assert.equal(turns.filter(turn => turn.prompt.includes(words)).length, 1, `${words}: read once`);
   } finally { await desk.shutdown?.(); store.close(); }
 });

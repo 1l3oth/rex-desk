@@ -2096,7 +2096,10 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       if (!main) return this.startMain({ prompt, telegram, a2a, marked, ...who });
       carry(this.store, main.id, marked);
       if (this.live.has(main.id)) { await this.say(main.id, prompt, who, { raw: true }); return main; }
-      await this.resume(main.id, { prompt, silent: true, telegram, again, a2a, ...who }); return this.run(main.id);
+      // As with every agent: what it is told stands in its chat, unless the sender keeps it out (a report of another agent).
+      const line = quiet ? '' : String(shown || '').trim();
+      if (line) this.store.event(main.id, 'human-message', { text: line, via: 'rex', ...who }, true);
+      await this.resume(main.id, { prompt, silent: quiet || Boolean(line), greeting, telegram, again, a2a, ...who }); return this.run(main.id);
     }
     const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = (runId ? this.store.get('run', runId) : null) || (!roomId && agent.kind !== 'main' ? this.peers?.chatOf?.(agent.id) : null);
     // An agent on another computer has its chat there: making one here would point it at a chat its own computer never gets.
