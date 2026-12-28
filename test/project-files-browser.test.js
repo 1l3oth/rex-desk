@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { chromium } from 'playwright';
+import { createApp } from '../src/server.js';
+import { thisComputer } from '../src/store.js';
+import { needsPage, quietRunner, testFolder } from './test-desk.js';
+
+const SHOTS = process.env.SHOTS_DIR || '';
+const CODE = '// The six colours a note can have.\nexport const COLORS = {\n  yellow: \'#ffd86b\',\n  green: \'#8fd6a8\',\n  blue: \'#8ec5ff\',\n};\n\nexport const DEFAULT = \'yellow\';\n';
+
+async function desk(name) {
+  const { dir, remove } = testFolder(name), shop = path.join(dir, 'notes-app'), other = path.join(dir, 'videos');
+  for (const folder of ['docs', 'drafts', 'src/editor', 'src/sync', 'node_modules/x', '.git']) mkdirSync(path.join(shop, folder), { recursive: true });
+  mkdirSync(other, { recursive: true });
+  for (const [file, text] of Object.entries({ 'README.md': '# Notes App\n\nShort notes in six colours.\n', 'package.json': '{ "name": "notes-app" }\n', '.env': 'KEY=x', 'src/colors.js': CODE, 'src/main.js': 'import "./colors.js";\n', 'src/editor/index.js': '// editor\n', 'src/sync/index.js': '// sync\n', 'docs/how-it-works.md': '# How\n', 'docs/when-two-computers-change-one-note.md': '# When\n' })) writeFileSync(path.join(shop, file), text);
+  writeFileSync(path.join(other, 'ideas.md'), '# Ideas\n');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true, repositories: [{ id: 'r1', name: 'Notes App', path: shop }, { id: 'r2', name: 'Videos', path: other }] });
+  app.store.put('run', 'agent-chat', { id: 'agent-chat', role: 'specialist', computer: thisComputer(), title: 'Notes App', provider: 'claude', state: 'completed', createdAt: new Date().toISOString(), taskIds: [], repositoryId: 'r1' });
+  app.store.put('specialist', 'notes', { id: 'notes', name: 'Notes App', projectSlug: 'notes-app', projectPath: shop, repositoryId: 'r1', purpose: 'Builds the notes app.', runId: 'agent-chat' });
+  app.store.event('agent-chat', 'agent-text', { text: 'The colours are ready.' }, true);
+  const sent = []; app.desk.resume = async (id, input) => { sent.push(String(input?.prompt ?? input)); app.store.event('agent-chat', 'human-message', { text: String(input?.prompt ?? input) }, true); return { id }; };
+  return { app, shop, other, sent, base: `http://127.0.0.1:${app.server.address().port}`, close: async () => { await app.close?.(); await remove?.(); } };
+}
+async function open(browser, base, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US', serviceWorkers: 'block', ...options });
+  await context.addInitScript(phone => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); if (!phone) window.__REX_SHELL = 'windows'; }, Boolean(options.isMobile));
+  const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(30000); page.setDefaultNavigationTimeout(90000);
+  await page.goto(`${base}/#/run/agent-chat`); await page.waitForFunction(() => document.body.textContent.includes('The colours are ready.'), null, { timeout: 90000 }); await page.waitForTimeout(500);
+  return { page, errors, shot: name => SHOTS ? page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) : null };
+}
+const row = (page, rel) => page.locator(`.fl-row[data-rel="${rel}"]`);
+const chips = page => page.locator('.box2 > #attach-chips .attach');
+async function drag(page, rel, to, stop) {
+  const from = await row(page, rel).boundingBox(); await page.mouse.move(from.x + 60, from.y + 12); await page.mouse.down(); await page.mouse.move(from.x + 80, from.y + 30, { steps: 4 });
+  const at = typeof to === 'function' ? await to() : to; await page.mouse.move(at.x, at.y, { steps: 6 });
+  assert.ok(await page.locator('.fl-ghost').evaluate((node, [x, y]) => { const box = node.getBoundingClientRect(); return node.parentElement === document.body && Math.abs(box.left - x - 12) < 3 && Math.abs(box.top - y - 8) < 3; }, [at.x, at.y]), 'the chip follows the pointer, also outside the window'); await stop?.(); await page.mouse.up();
+}
+const middle = page => async () => { const box = await page.locator('#composer .box2').boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+
+test('the project list opens from the chat, shows files, and files and folders go in the message as references', { skip: needsPage }, async () => {
+  const { app, shop, sent, base, close } = await desk('project-files'), browser = await chromium.launch();
+  try {
+    const { page, errors, shot } = await open(browser, base);
+    await page.locator('.chat-head .head-more').click(); await page.locator('.ch-menu [data-item="project-files"]').click();
+    await row(page, 'src').waitFor(); await shot('list');
+    assert.deepEqual(await page.locator('.fl-row').evaluateAll(list => list.map(item => item.dataset.rel)), ['docs', 'drafts', 'src', 'package.json', 'README.md']);
+    assert.match(await page.locator('.fl-project').textContent(), /Notes App/);
+    const fw = await page.locator('section.fw').boundingBox(), box = await page.locator('#composer .box2').boundingBox();
+    assert.ok(fw.y + fw.height <= box.y, 'the first time it opens above the message box');
+    await row(page, 'drafts').click(); assert.match(await page.locator('.fl-note').textContent(), /This folder is empty/); await row(page, 'drafts').click();
+    await row(page, 'src').click(); await row(page, 'src/colors.js').click(); await page.locator('.fw .CodeMirror-line').first().waitFor();
+    assert.equal(await page.locator('.fw-path').textContent(), 'src/colors.js');
+
+    assert.ok(await page.locator('.fw-bar').evaluate(bar => [...bar.querySelectorAll('button, summary')].filter(node => node.offsetWidth && !node.closest('.fw-menu')).every(node => node.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 1)), 'every button of the file is in sight beside the list');
+    await drag(page, 'src/colors.js', middle(page), () => shot('drag'));
+    await chips(page).first().waitFor(); assert.equal(await page.locator('.fw-tab').count(), 1);
+    await drag(page, 'src/editor', middle(page)); assert.equal(await chips(page).count(), 2); assert.equal(await row(page, 'src/editor/index.js').count(), 0, 'a dragged folder stays closed');
+    await drag(page, 'src/main.js', { x: 900, y: 300 }); assert.equal(await chips(page).count(), 2, 'dropped elsewhere: nothing');
+    await row(page, 'src/main.js').hover(); await row(page, 'src/main.js').locator('.fl-add').click(); assert.equal(await chips(page).count(), 3);
+    await row(page, 'src/main.js').locator('.fl-add').click(); assert.equal(await chips(page).count(), 2, 'the tick takes it out');
+    await page.locator('#file-input').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+    await page.waitForFunction(() => document.querySelectorAll('.box2 > #attach-chips .attach').length === 3 && !document.querySelector('#attach-chips .sp')); await shot('references');
+
+    await page.locator('.fw .CodeMirror-line').first().click(); await page.keyboard.press('Home'); await page.keyboard.type('//');
+    await page.locator('.ref-warn', { hasText: 'Not saved' }).waitFor(); await page.locator('.ref-save').click(); await page.locator('.ref-warn').waitFor({ state: 'detached' });
+
+    await page.reload(); await chips(page).nth(1).waitFor();
+    assert.equal(await chips(page).count(), 2, 'references stay with the unsent message');
+    await page.locator('#draft').fill('Use these.'); await page.locator('[data-action=send]').click();
+    await page.locator('.att-card').nth(1).waitFor(); await shot('sent');
+    assert.equal(sent.length, 1); assert.match(sent[0], /^Use these\.\n\nAttached files \(read them from these paths\):\n- /);
+    assert.deepEqual(sent[0].split('\n').filter(line => line.startsWith('- ')), [`- ${path.join(shop, 'src', 'colors.js')}`, `- ${path.join(shop, 'src', 'editor')}/`]);
+    assert.equal(await chips(page).count(), 0); assert.match(await page.locator('.att-card').nth(1).textContent(), /editorFolder/);
+    await page.locator('.att-card').nth(1).click(); await row(page, 'src/editor/index.js').waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(app); }
+});
+
+test('same names, another project, a file that is gone, keys, a small window and closing', { skip: needsPage }, async () => {
+  const { app, shop, sent, base, close } = await desk('project-files-more'), browser = await chromium.launch();
+  try {
+    const { page, errors, shot } = await open(browser, base);
+    await page.locator('[data-action=plus]').click(); await page.locator('#menu button', { hasText: 'Attach from the project' }).click();
+    await row(page, 'src').click(); await row(page, 'src/editor').click(); await row(page, 'src/sync').click();
+    for (const rel of ['src/editor/index.js', 'src/sync/index.js']) { await row(page, rel).hover(); await row(page, rel).locator('.fl-add').click(); }
+    assert.deepEqual(await page.locator('.ref-tag').allTextContents(), ['src/editor', 'src/sync']);
+    await page.locator('.fl-project').click(); await page.locator('.fl-menu [role=option]', { hasText: 'Videos' }).click();
+    await row(page, 'ideas.md').hover(); await row(page, 'ideas.md').locator('.fl-add').click(); assert.match(await chips(page).nth(2).textContent(), /ideas\.mdVideos/);
+    await page.locator('.fl-project').click(); await page.locator('.fl-menu [role=option]', { hasText: 'Notes App' }).click();
+
+    rmSync(path.join(shop, 'src/sync/index.js')); await page.locator('#draft').fill('Look'); await page.locator('[data-action=send]').click();
+    await page.locator('.ref-gone').waitFor(); assert.equal(await page.locator('.attach.bad').count(), 1); assert.equal(sent.length, 0, 'not sent with a file that is gone'); assert.equal(await page.locator('#draft').inputValue(), 'Look'); await shot('gone');
+    await page.locator('.attach.bad [aria-label^=Remove]').click();
+
+    const LONG = 'docs/when-two-computers-change-one-note.md';
+    await row(page, 'docs').click(); await row(page, LONG).waitFor();
+    const name = await row(page, LONG).locator('.fl-name').evaluate(node => ({ text: node.textContent, lines: Math.round(node.clientHeight / parseFloat(getComputedStyle(node).lineHeight)), cut: node.scrollHeight > node.clientHeight + 1 }));
+
+    assert.deepEqual(name, { text: 'when-two-computers-change-one-note.md', lines: 2, cut: false }, 'a long name stands whole on two lines'); assert.match(await row(page, LONG).getAttribute('title'), /when-two-computers-change-one-note\.md/);
+    await row(page, LONG).click(); await page.locator('.fw-tab.on').waitFor(); await shot('long-name');
+    const tab = await page.locator('.fw-tab.on .fw-tab-text').evaluate(node => ({ text: node.textContent, end: getComputedStyle(node).textOverflow, cut: node.scrollWidth > node.clientWidth, title: node.parentElement.title }));
+    assert.equal(tab.text, 'when-two-computers-change-one-note.md'); assert.equal(tab.end, 'ellipsis'); assert.ok(tab.cut); assert.match(tab.title, /when-two-computers-change-one-note\.md$/);
+    await page.locator('.fw-tab.on .fw-tab-x').click(); await row(page, 'docs').click();
+
+    await row(page, 'docs').focus(); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500); await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.rel), 'docs/how-it-works.md');
+    await page.keyboard.press('Enter'); await page.locator('.fw-tab.on').waitFor(); await page.keyboard.press('+'); assert.equal(await chips(page).count(), 3);
+
+    const edge = await page.locator('.fw-rs-e').boundingBox(); await page.mouse.move(edge.x + 1, edge.y + 100); await page.mouse.down(); await page.mouse.move(edge.x - 700, edge.y + 100, { steps: 6 }); await page.mouse.up();
+    await page.locator('.fw.narrow').waitFor(); assert.equal(await page.locator('.fw-wins .fw-ic').count(), 5); assert.ok(await page.locator('.fw-wins .fw-ic').last().isVisible());
+    if (!await page.locator('.fl').count()) await page.locator('.fl-toggle').click(); await shot('narrow');
+    await row(page, 'README.md').click(); await page.locator('.fl').waitFor({ state: 'detached' }); await shot('narrow-file');
+    assert.ok(await page.locator('.fw-tab.on').evaluate(tab => { const box = tab.getBoundingClientRect(), bar = tab.parentElement.getBoundingClientRect(); return box.left >= bar.left - 1 && box.left + 60 < bar.right; }), 'the open tab is in sight');
+    while (await page.locator('.fw-tab-x').count()) await page.locator('.fw-tab-x').first().click();
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(app); }
+});
+
+test('on a phone the list fills the screen, + adds, and a bar leads back to the chat', { skip: needsPage }, async () => {
+  const { app, base, close } = await desk('project-files-phone'), browser = await chromium.launch();
+  try {
+    const { page, errors, shot } = await open(browser, base, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.locator('.chat-head .head-more').tap(); await page.locator('.ch-menu [data-item="project-files"]').tap();
+    await row(page, 'src').locator('.fl-add').tap(); await row(page, 'README.md').locator('.fl-add').tap();
+    assert.match(await page.locator('.fl-back').textContent(), /2 in your message/); assert.ok(await page.locator('#toast').evaluate(node => Number(getComputedStyle(node).zIndex) > 55)); await shot('phone-list');
+    assert.ok((await row(page, 'src').boundingBox()).height >= 44);
+    await row(page, 'README.md').tap(); await page.locator('.fw-md').waitFor(); await shot('phone-file');
+    await page.locator('.fl-back button').tap(); await chips(page).nth(1).waitFor(); assert.ok(await chips(page).first().isVisible()); await shot('phone-chat');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(app); }
+});
+
+test('for an agent on another computer a file goes along as a copy and a folder is refused; a room keeps its own references', { skip: needsPage }, async () => {
+  const { app, base, close } = await desk('project-files-away'), browser = await chromium.launch();
+  try {
+    app.store.put('room', 'team', { id: 'team', name: 'Shop team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
+    const { page, errors } = await open(browser, base);
+    await page.goto(`${base}/#/room/team`); await page.locator('[data-action=plus]').click(); await page.locator('#menu button', { hasText: 'Attach from the project' }).click();
+    await drag(page, 'src', middle(page)); await chips(page).first().waitFor(); assert.equal(await chips(page).count(), 1);
+
+    await page.route('**/api/state*', async route => {
+      const headers = { ...route.request().headers() }; delete headers['if-none-match'];
+      const response = await route.fetch({ headers }), state = await response.json();
+      await route.fulfill({ response, json: { ...state, specialists: state.specialists?.map(agent => ({ ...agent, remote: true, device: 'Laptop' })) } });
+    });
+    await page.goto(`${base}/#/run/agent-chat`); await page.reload(); await page.locator('#composer .box2').waitFor();
+    if (!await page.locator('.fl').count()) { await page.locator('.chat-head .head-more').click(); await page.locator('.ch-menu [data-item="project-files"]').click(); }
+    await row(page, 'src').waitFor(); assert.equal(await chips(page).count(), 0, 'the room keeps its own references');
+    await drag(page, 'src', middle(page)); await page.locator('#toast', { hasText: 'a folder cannot be added' }).waitFor(); assert.equal(await chips(page).count(), 0);
+    await drag(page, 'README.md', middle(page)); await chips(page).first().waitFor();
+    assert.equal(await page.locator('.box2 > #attach-chips .ref-tag').count(), 0); assert.match(await chips(page).first().textContent(), /README\.md/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(app); }
+});

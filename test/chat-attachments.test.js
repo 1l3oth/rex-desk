@@ -18,6 +18,6 @@ test('pictures in a message are square thumbnails above the text that open the f
   assert.match(shown.files[0].url, /^\/api\/uploads\/file\?path=/);
   assert.deepEqual(attachedFiles('Just words'), { text: 'Just words', files: [] });
   assert.match(items, /<div className="att-thumbs">/, 'pictures sit in a row of thumbnails');
-  assert.match(items, /className="att-card"[^>]*onClick=\{\(\) => void openFile\(file\.path\)\}/, 'other files are cards that open the file');
+  assert.match(items, /className="att-card"[^\n]*file\.dir \? openFolder\(file\.path\) : openFile\(file\.path\)/, 'other files are cards that open the file, a folder shows in the list');
   assert.match(readFileSync(new URL('../ui/src/components/rooms/room.tsx', import.meta.url), 'utf8'), /<Files text=\{shown\} part="top" \/>[\s\S]*<Files text=\{shown\} part="cards" \/>/, 'group chats show attachments the same way');
 });

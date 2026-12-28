@@ -7,6 +7,7 @@ import { useNear } from '../../lib/older';
 import { markdown } from '../../lib/rich';
 import { PinButton } from './pins';
 import { openFile, openImage } from './viewer';
+import { FolderIcon, openFolder } from '../files/list';
 import { SpeakButton } from './voice';
 import { CopyButton } from './copy';
 
@@ -68,10 +69,11 @@ export function Files({ text, part }: { text: string; part: 'top' | 'cards' }) {
   }
   const cards = files.filter(file => !file.picture);
   if (!cards.length) return null;
+  const folderOf = (file: { path: string; name: string }) => cards.some(other => other.path !== file.path && other.name === file.name) ? ` · ${file.path.split(/[\\/]/).filter(Boolean).at(-2) || ''}` : '';
   return (
     <div className="att-cards">
       {cards.map(file => file.video ? <video key={file.path} className="md-media" src={file.url} controls preload="metadata" aria-label={file.name} />
-        : <button key={file.path} type="button" className="att-card" title={file.path} onClick={() => void openFile(file.path)}>{FILE_ICON}<span className="att-text"><b>{file.name}</b><small>{(file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</small></span></button>)}
+        : <button key={file.path} type="button" className="att-card" title={file.path} onClick={() => void (file.dir ? openFolder(file.path) : openFile(file.path))}>{file.dir ? <FolderIcon size={18} /> : FILE_ICON}<span className="att-text"><b>{file.name}</b><small>{file.dir ? t('Folder') : (file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}{folderOf(file)}</small></span></button>)}
     </div>
   );
 }
