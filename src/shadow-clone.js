@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
-import os from 'node:os';
 import { safeRemoveWorktree } from './link-guard.js';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +7,7 @@ import { workFolder } from './work-folder.js';
 import { rank } from './toolbox.js';
 import { forPrompt, titleForPrompt } from './outside.js';
 import { carry } from './outside/mark.js';
+import { freeMemory } from './free-memory.js';
 
 
 export const PER_AGENT = 3, ON_COMPUTER = 5, LOW_MEMORY = 1024 ** 3;
@@ -52,7 +52,7 @@ export class ShadowClones {
   requireAvailable() { if (!this.available()) throw new Error('Shadow Clone is turned off in Rex Desk.'); }
   clonesOf(agentId) { return this.store.list('specialist').filter(item => item.shadowOf === agentId); }
   isClone(agentId) { return Boolean(agentId && this.store.get('specialist', agentId)?.shadowOf); }
-  freeMemory() { return os.freemem(); }
+  freeMemory() { return freeMemory(); }
   here(agent) { return !agent?.node || agent.node === this.store.nodeId; }
   elsewhere(node, input) {
     const peers = this.desk.peers, id = randomUUID();

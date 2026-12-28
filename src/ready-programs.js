@@ -6,6 +6,7 @@ import { configOf, filesNow, mark } from './claude-files.js';
 import { HostRunner, hostAlive } from './hosts.js';
 import { endProcessTree, existingMcpConnections } from './runners.js';
 import { resolveCommand } from './processes.js';
+import { freeMemory } from './free-memory.js';
 
 // The next Claude Code of the chat the person talks in is started before their message comes, so the answer begins at once.
 // It is used only when nothing it was started with has changed. Every doubt throws it away, and the turn starts as it always did.
@@ -33,7 +34,7 @@ export async function keyOf(options) {
 export const changed = (before, now) => Object.keys({ ...before, ...now }).filter(name => before[name] !== now[name]);
 
 export class ReadyPrograms {
-  constructor(desk, { free = os.freemem, limitMs = READY_MS, tickMs = TICK_MS } = {}) {
+  constructor(desk, { free = () => freeMemory(), limitMs = READY_MS, tickMs = TICK_MS } = {}) {
     Object.assign(this, { desk, free, limitMs });
     this.items = new Map(); this.tokens = new Map(); this.making = new Map(); this.last = new Map(); this.ending = new Set(); this.pausedUntil = 0; this.person = ''; this.closed = false;
     this.timer = setInterval(() => void this.tick().catch(() => {}), tickMs); this.timer.unref?.();

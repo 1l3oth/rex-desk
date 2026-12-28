@@ -221,6 +221,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/folders.js`: data, memory, and media folders, and moving them
 - `src/folder-cache.js`: keeps a folder's skill list read once until the folder changes
 - `src/disk.js`: free disk space
+- `src/free-memory.js`: `freeMemory`: how much memory this computer can give, on a Mac more than what is empty. Everything that decides by free memory asks it
 - `src/storage.js`: Settings, Storage
 - `src/storage-scan.js`: folder sizes for Storage
 - `src/storage-worker.js`: runs that scan off the main thread

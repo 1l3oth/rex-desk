@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { freeMemory } from './free-memory.js';
 
 const exec = promisify(execFile);
 const HELPER = /(@playwright[\\/]mcp|playwright-mcp|notebooklm-mcp|mcp-server|[\\/]mcp[\\/]|npx-cli\.js"? "-y" "@[^"]*mcp|chrome-devtools-mcp)/i;
@@ -70,7 +71,7 @@ export class Monitor {
     const runOf = item => runs.map(run => ({ run, gap: Math.abs(Date.parse(run.turnStartedAt || run.startedAt || 0) - Date.parse(item.started || 0)) })).sort((a, b) => a.gap - b.gap)[0]?.run;
     const nameOf = run => { const id = run?.roomAgent || run?.specialistId || (run?.main ? 'main' : ''); return id === 'main' ? 'Rex Agent' : id ? this.desk.store.get('specialist', id)?.name || run.title : run?.title || ''; };
     const shape = (item, extra = {}) => ({ pid: item.pid, name: item.name.replace(/\.exe$/i, ''), mb: item.mb, started: item.started, cmd: hideSecrets(item.cmd).slice(0, 220), helpers: item.helpers || 0, busy: busy(item), ...extra });
-    const value = { at: new Date(at).toISOString(), totalMb: Math.round(os.totalmem() / 1048576), freeMb: Math.round(os.freemem() / 1048576), deskMb: list.find(item => item.pid === process.pid)?.mb || Math.round(process.memoryUsage().rss / 1048576),
+    const value = { at: new Date(at).toISOString(), totalMb: Math.round(os.totalmem() / 1048576), freeMb: Math.round(freeMemory() / 1048576), deskMb: list.find(item => item.pid === process.pid)?.mb || Math.round(process.memoryUsage().rss / 1048576),
       liveRuns: runs.map(run => ({ id: run.id, title: run.title, agent: nameOf(run), state: run.state })),
       groups: {
         agents: groups.agents.map(item => { const run = runOf(item); return shape(item, { label: nameOf(run) || 'Rex Desk agent', detail: run ? `${run.roomAgent ? 'group chat' : run.taskId ? 'task' : 'personal chat'} · ${run.title}` : 'agent', runId: run?.id || '' }); }),
@@ -118,7 +119,7 @@ export class Monitor {
   }
   async tick() {
     if (this.desk.store.config().autoFree === false || this.busy) return;
-    if (os.freemem() / os.totalmem() > 0.15) return;
+    if (freeMemory() / os.totalmem() > 0.15) return;
     this.busy = true; try { await this.clean({ reason: 'memory was low' }); } finally { this.busy = false; }
   }
 }

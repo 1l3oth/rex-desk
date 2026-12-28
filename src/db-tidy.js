@@ -5,9 +5,9 @@
 // every message. It runs in a worker thread, so the server keeps answering /api/boot with progress while it works.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { closeSync, existsSync, fsyncSync, openSync, readSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
-import { freemem } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { freeMemory } from './free-memory.js';
 
 const MB = 1024 * 1024;
 // The share of the progress bar the warm-up read takes, when there is one.
@@ -25,8 +25,8 @@ const failedLately = file => { try { return Date.now() - statSync(`${file}.tidy-
 // page, about 1 MB/s (25 minutes for a 2 GB file on a busy laptop disk). Reading the file once front to back first runs at
 // 15 MB/s or more on that same disk, and the walk then reads from memory: 4 minutes in all. Only when the memory is free;
 // otherwise the walk just reads from disk.
-function warmUp(file, size, say) {
-  if (freemem() < size * 1.25 + 512 * MB) return false;
+function warmUp(file, size, say, memory) {
+  if (freeMemory(memory) < size * 1.25 + 512 * MB) return false;
   const chunk = Buffer.allocUnsafe(8 * MB), fd = openSync(file, 'r');
   try {
     let at = 0, told = 0;
@@ -104,13 +104,13 @@ function work({ file, options }) {
     let db = open();
     const hasEvents = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get();
     if (!hasEvents) { db.close(); return say({ done: true, skipped: 'new database' }); }
-    const plan = tidyPlan(db, file, options), before = statSync(file).size;
+    const plan = tidyPlan(db, file, options), before = statSync(file).size; let warmed = false;
     say({ plan });
     if (plan.compact && plan.roomForCopy) {
       const next = `${file}.tidy`;
       clearCopy(file);
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-      const warmed = warmUp(file, statSync(file).size, say);
+      warmed = warmUp(file, statSync(file).size, say, options.memory);
       say({ stage: 'compact', total: plan.used, afterWarm: warmed });
       db.close();
       try {
@@ -127,7 +127,7 @@ function work({ file, options }) {
     if (plan.indexes.length) { say({ stage: 'indexes' }); db.exec(TIDY_INDEXES); }
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     db.close();
-    say({ done: true, before, after: statSync(file).size, compacted: plan.compact && plan.roomForCopy, indexes: plan.indexes });
+    say({ done: true, before, after: statSync(file).size, compacted: plan.compact && plan.roomForCopy, warmed, indexes: plan.indexes });
   });
 }
 

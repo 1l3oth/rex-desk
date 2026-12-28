@@ -13,7 +13,8 @@ const config = path.join(home, '.claude'); mkdirSync(config); process.env.CLAUDE
 const { Store } = await import('../src/store.js');
 const { Desk } = await import('../src/coordinator.js');
 const { HostRunner, hostAlive } = await import('../src/hosts.js');
-const { changed, keyOf, onlyHello, readyPlaces } = await import('../src/ready-programs.js');
+const { changed, keyOf, onlyHello, readyPlaces, ReadyPrograms } = await import('../src/ready-programs.js');
+const { pretendMemory } = await import('../src/free-memory.js');
 const GB = 2 ** 30, sdkModule = fileURLToPath(new URL('./fixtures/fake-sdk-ready.mjs', import.meta.url));
 const until = async (check, what, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { const value = await check(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 40)); } throw new Error(`Timed out waiting for ${what}`); };
 
@@ -214,6 +215,15 @@ test('two ready programs become one when less than 6 GB are free, the older one 
     app.desk.live.set(app.id, {}); await programs.tick(); assert.deepEqual(dropped, [], 'its turn is beginning');
     app.desk.live.delete(app.id); await programs.tick(); assert.deepEqual(dropped, [[app.id, 'the chat has changed']]);
   } finally { app.desk.live.delete(app.id); Object.assign(programs, { quiet, allowed, drop }); app.store.get = get; programs.items.clear(); programs.items.set(app.id, item); }
+});
+
+test('a Mac that keeps 300 MB empty and can give 6 GB makes the next answer ready, a full one and a Windows computer with 300 MB do not', async t => {
+  const app = await open(t), programs = app.desk.readyPrograms, own = new ReadyPrograms(app.desk), low = 300 * 2 ** 20; clearInterval(own.timer); t.after(() => pretendMemory());
+  await app.ready(); programs.free = own.free;
+  for (const computer of [{ platform: 'darwin', empty: low, giveable: 400 * 2 ** 20 }, { platform: 'win32', empty: low, giveable: 6 * GB }]) {
+    pretendMemory(computer); await programs.tick(); assert.equal(programs.items.size, 0, 'the one that waits ends'); await programs.make(app.id); assert.equal(programs.items.size, 0, computer.platform);
+    pretendMemory({ platform: 'darwin', empty: low, giveable: 6 * GB }); await programs.make(app.id); await app.ready(); await programs.tick(); assert.equal(programs.items.size, 1, 'it stays');
+  }
 });
 
 test('an account whose sign-in has ended gets no ready program, and the one that waited is thrown away', async t => {

@@ -81,6 +81,7 @@ import { lowDiskMessage, friendlyDiskError, watchDisk } from './disk.js';
 import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
+import { freeMemory } from './free-memory.js';
 import { HostRunner, hostAlive, prepareRuntime } from './hosts.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
@@ -2156,7 +2157,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       .map(event => ({ from: event.kind !== 'human-message' ? agent.name : event.outside ? 'From outside, not the person' : 'The person', at: event.createdAt, text: String(event.text || event.message || '').slice(0, 2000) })).slice(-limit);
   }
   async loopTick(at = Date.now(), { memory = true } = {}) {
-    if (memory && this.store.config().autoFree !== false && os.freemem() / os.totalmem() < 0.15) return;
+    if (memory && this.store.config().autoFree !== false && freeMemory() / os.totalmem() < 0.15) return;
     for (const listed of this.store.list('specialist').filter(item => item.id !== 'main' && this.peers.owns(item.id))) {
       const agent = this.loopSettle(listed, at), loop = this.specialists.loopOf(agent), idle = this.specialists.status(agent, { questions: false }).state === 'idle';
       if (loop.on && !inHours(loop.hours, new Date(at))) { if (!idle && loop.runId) this.endShift(agent, loop, at); continue; }

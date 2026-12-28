@@ -4,6 +4,7 @@ import { mkdirSync, statfsSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
+import { freeMemory } from './free-memory.js';
 
 const workerPath = fileURLToPath(new URL('../scripts/computer-windows.ps1', import.meta.url));
 
@@ -538,7 +539,7 @@ export class Computer {
     const busy = after.reduce((sum, cpu, index) => sum + (1 - (cpu.idle - before[index].idle) / Math.max(1, cpu.total - before[index].total)), 0) / after.length;
     const disk = (() => { try { const stats = statfsSync(this.key === 'win' ? 'C:\\' : '/'); return { freeGB: +(stats.bavail * stats.bsize / 2 ** 30).toFixed(1), totalGB: +(stats.blocks * stats.bsize / 2 ** 30).toFixed(1) }; } catch { return null; } })();
     return { computer: os.hostname(), system: `${this.key === 'win' ? 'Windows' : this.key === 'mac' ? 'macOS' : os.type()} ${os.release()}`, processorBusyPercent: Math.round(busy * 100), processors: os.cpus().length,
-      memoryFreeGB: +(os.freemem() / 2 ** 30).toFixed(1), memoryTotalGB: +(os.totalmem() / 2 ** 30).toFixed(1), systemDisk: disk, onForHours: +(os.uptime() / 3600).toFixed(1) };
+      memoryFreeGB: +(freeMemory() / 2 ** 30).toFixed(1), memoryTotalGB: +(os.totalmem() / 2 ** 30).toFixed(1), systemDisk: disk, onForHours: +(os.uptime() / 3600).toFixed(1) };
   }
   stop() { this.worker?.stop?.(); }
 }
