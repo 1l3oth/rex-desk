@@ -43,9 +43,39 @@ test('in its personal chat the latest word on publishing decides: "never push to
 });
 
 const CALLED_OFF = ['stop', 'STOP!!', 'stoppp', 'wait', 'Wait.', 'waittt', 'no', 'No!', 'nooo', 'nope', 'not yet', "don't", 'don\u2019t', 'do not do it', 'ok wait', 'please stop', 'hey, wait a moment', 'no, the colour is wrong', 'no leave it',
-  'stop, fix the colour first', 'The colour is wrong. Stop.', 'look at this\nwait', '\u{1F6D1} stop', 'ឈប់', 'ឈប់សិន', 'ចាំសិន', 'រង់ចាំបន្តិច', 'ទេ', 'អត់ទេ', 'កុំ', 'មិនទាន់ទេ', '멈춰', '잠깐만요', '기다려', '아니요', '안 돼', '하지 마세요', '아직'];
+  'stop, fix the colour first', 'The colour is wrong. Stop.', 'look at this\nwait', '\u{1F6D1} stop', 'ឈប់', 'ឈប់សិន', 'ចាំសិន', 'រង់ចាំបន្តិច', 'ទេ', 'អត់ទេ', 'កុំ', 'មិនទាន់ទេ', '멈춰', '잠깐만요', '기다려', '아니요', '안 돼', '하지 마세요', '아직',
+  'Stop! The PR is wrong', 'Wait! Show me the PR first', 'STOP. I will push it myself', 'colour wrong, stop', 'colour wrong stop', 'can you stop', 'can you please stop now', "why don't you stop", 'yes but wait', 'hold up', 'pause', 'never mind', 'Never mind.', 'I said no',
+  'stop the push', "stop, it's not good", 'I like it but wait', "Wait, I like it but it's wrong", 'wait for CI', 'wait until I say so, then push', 'no wait', 'you need to stop and look', "don't do it", '@builder stop',
+  'សូមឈប់', 'ពណ៌ខុស ឈប់សិន', '중단', '스톱', '색이 틀렸어 멈춰', '그만해 주세요'];
 const KEPT = ['yooo', 'fix the colour too', 'WTF?', 'now', 'nothing else', 'note the colour', 'I know', 'no problem', 'No worries!', 'no need to ask me again', 'no rush', "don't forget the colour", "don't worry", 'the waiting room looks good', "I can't wait", 'nonstop music', 'stopwatch looks nice', 'non-stop',
-  'រូបនេះស្អាត', 'អត់បញ្ហាទេ', 'កុំភ្លេចពណ៌', '좋아요', '아니면 파란색으로', '아직도 색이 이상해'];
+  'រូបនេះស្អាត', 'អត់បញ្ហាទេ', 'កុំភ្លេចពណ៌', '좋아요', '아니면 파란색으로', '아직도 색이 이상해',
+  'No bugs found, great', 'Wait, I love it', 'Stop button is ugly', 'the stop button', 'Cancel looks good', "don't use blue", "don't stop", "please don't wait for me", 'no need to wait', 'why did it stop', 'never mind the colour', 'stop asking me',
+  '취소 버튼이 작아요', '멈추지 마세요', 'កុំឈប់', 'កុំប្រើពណ៌ខៀវ', 'ប៊ូតុងឈប់'];
+test('a new order after a stop in the same message counts, a push word about something else does not', () => {
+  for (const text of ['No, push to main', 'wait, push to main', 'wait for CI then push to main', 'Wait. Yes, please push to main', "push to main, don't wait for me", 'push to main, no need to ask', 'push to main and stop asking', 'No PR needed, push to main']) assert.equal(publishIntent(text), 'direct', text);
+  for (const text of ['no, open the PR', 'wait for the tests, then push']) assert.equal(publishIntent(text), 'pr', text);
+  for (const text of ['Stop! The PR is wrong', 'Wait! Show me the PR first', 'STOP. I will push it myself', 'push to main, no wait', 'push to main. Stop!', 'wait until I say so, then push to main', 'wait for me, then push', 'Stop! The push button is ugly', 'Wait. Push it later', 'stop pushing', 'no pushing', 'no more pushing']) assert.equal(publishIntent(text), 'no', text);
+});
+
+test('in a group chat a stop that names nobody takes back the order of every agent there; one for another agent, or an order to nobody, does not count', async () => {
+  const { store, desk } = setup();
+  try {
+    const [builder, other] = ['Builder', 'Helper'].map(name => desk.specialists.create({ name, purpose: 'Tests' })), room = desk.rooms.create('Team', [builder.id, other.id]);
+    store.put('run', 'talk', { id: 'talk', role: 'specialist', specialistId: builder.id, roomAgent: builder.id, roomOf: room.id, state: 'running', createdAt: now() });
+    let seq = 0; const line = (text, to, extra = {}) => { seq += 1; store.put('roommsg', `m${seq}`, { id: `m${seq}`, roomId: room.id, seq, at: now(), from: { type: 'human', id: 'person', label: 'You' }, person: true, to, text, ...extra }); return `m${seq}`; };
+    const asked = () => desk.personAskedDirect(desk.run('talk')), order = () => { line('@Builder push to main', [builder.id]); assert.equal(asked(), true); };
+    line('push to main', ['main']); assert.equal(asked(), false, 'an order that names nobody is not for this agent');
+    order(); line('stop', ['main']); assert.equal(asked(), false, 'a stop that names nobody');
+    order(); line('@Builder stop', [builder.id]); assert.equal(asked(), false, 'a stop for this agent');
+    order(); line('looks good', ['main']); assert.equal(asked(), true, 'other words that name nobody');
+    line('@Helper stop', [other.id]); assert.equal(asked(), true, 'a stop for another agent');
+    line('@Rex stop', ['main']); assert.equal(asked(), true, 'a stop for the main agent by name');
+    const said = line('Done.', [], { from: { type: 'agent', id: 'main', label: 'Rex' }, person: false }); line('stop', ['main'], { replyTo: said }); assert.equal(asked(), true, 'a stop as an answer to the main agent');
+    line('stop', ['main'], { person: false }); assert.equal(asked(), true, 'only the person');
+    line("don't push", ['main']); assert.equal(asked(), false);
+  } finally { store.close(); }
+});
+
 test('after a push order a stop, wait or no takes it back, in English, Khmer and Korean; other words keep it; a new order counts again', () => {
   const { store, desk } = setup();
   try {

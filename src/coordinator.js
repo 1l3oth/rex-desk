@@ -93,6 +93,7 @@ import { seedFlowWorktree, runtimeProfile } from './flow-runtime.js';
 import { assessRisk, automaticPrAllowed } from './risk.js';
 import { pullLiveCheckout } from './live-checkout.js';
 import { pushProblem } from './push-problem.js';
+import { publishIntent } from './push-words.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
 import { hideTelegramTag, TURN_FAILED } from './telegram.js';
@@ -249,31 +250,7 @@ const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The per
 
 const LOOP_REST = 10 * 60000;
 const isGreeting = event => event.kind === 'human-message' && event.greeting === true;
-const publishWords = /\b(pr|prs|pull request|push|publish)\b/i;
-const publishNo = [
-  /\b(don'?t|do not|dont|never|not|no need to|needn'?t|stop|hold off( on)?|wait (to|before|with|for|until|till)|cancel|shouldn'?t|should not|must not|mustn'?t|won'?t|will not|can'?t|cannot|avoid|refrain from)\b[^.!?\n]{0,30}\b(push|publish|pr|prs|pull request|merge)/i,
-  /\b(no|not a|without a?)\s*(pr|pull request|push)\b[^.!?\n]{0,15}\b(yet|for now|now|today)\b/i,
-  /\bthere('?s| is| are) no (pr|pull request)/i,
-  /\b(no|nope|not)\s+(push|pushing|publish|publishing)\b/i,
-];
-const publishDirect = /\b(no (need (for |of )?)?(a )?pr|without (a )?(pr|pull request)|no pull request|push (it )?(straight|directly|direct)|direct push|push (it )?(in)?to (main|master|develop|release|global\/\S+))\b/i;
-// A stop, wait or no of its own, at the start of a sentence, takes an earlier push order back. "No problem" and "don't forget" are not one.
-const callsOff = [
-  /^(st+o+p+|wa+i+t+|hold (on|off|it)|hang on|not (yet|now)|cancel|abort)(?![\p{L}\p{M}\p{N}'-])/iu,
-  /^(no+|nope|nah)(?![\p{L}\p{M}\p{N}'-])(?!\s+(problem|worries|worry|rush|hurry|need|idea|doubt|question|issue|matter|wonder|more|one|errors?|changes?)s?(?![\p{L}\p{M}]))/iu,
-  /^(don'?t|do not)(?![\p{L}\p{M}\p{N}'-])(?!\s+(forget|worry|mind|hesitate|stop|wait)(?![\p{L}\p{M}]))/iu,
-  /^(ឈប់|បញ្ឈប់|រង់ចាំ|ចាំ(?!បាច់)|កុំ(?!ភ្លេច|បារម្ភ)|អត់ទេ|ទេ(?!ស)|មិនទាន់|នៅមិនទាន់)/u,
-  /^(멈춰|멈추|그만|중지|취소|잠깐|잠시만|기다려|기다리|안\s?돼|하지\s?마|아니(?!면)|아직(?![\p{L}]))/u,
-];
-const leadIn = /^((ok(ay)?|oh|hey|hmm+|uh+|yo+|lol|bro|actually|sorry|please|pls|but|and|then|just|now|so|rex agent|@[\w-]+)(?![\p{L}\p{M}\p{N}'-])[\s,.!:]*)+/iu;
-const callOff = text => text.split(/[.!?។\n]+/).some(part => { const said = part.replace(/^[^\p{L}\p{N}@]+/u, ''); return callsOff.some(pattern => pattern.test(said) || pattern.test(said.replace(leadIn, ''))); });
-// What a message says about publishing: direct, pr, no, or '' for a message about something else.
-export function publishIntent(text) {
-  const said = String(text || '').replace(/[\u2018\u2019]/g, "'");
-  if (!publishWords.test(said)) return callOff(said) ? 'no' : '';
-  if (publishNo.some(pattern => pattern.test(said))) return 'no';
-  return publishDirect.test(said) ? 'direct' : 'pr';
-}
+export { publishIntent };
 // A step another owner holds. "you" in a playbook is the person, never the agent asking, so say it that way and say what to do (Orbit b4b8c4ad).
 export function stepNotYours(step, last) {
   const owner = String(step?.owner || '').trim();
@@ -2833,7 +2810,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const agentId = run.roomAgent || run.specialistId || ''; const agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
       const toAgent = item => item.to.includes(agentId) || (agent && item.to.includes(agent.slug)) || (agent && new RegExp(`@${agent.slug}\\b`, 'i').test(item.text));
       const owner = item => !item.telegramSender || (String(item.telegramSender.id || '') !== '' && String(item.telegramSender.id) === String(this.agentBots?.record?.(item.telegramSender.agentId)?.ownerChatId ?? ''));
-      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && toAgent(item)).map(item => item.text);
+      // A line that names nobody goes to the main agent alone, but a stop in it is meant for everyone in the room.
+      const toNobody = item => item.to.join() === 'main' && !/@(rex|main)(?![\p{L}\p{N}_-])/iu.test(item.text) && this.store.get('roommsg', item.replyTo || '')?.from?.type !== 'agent';
+      return this.rooms.messages(roomId, { limit: Infinity }).filter(item => item.from.type === 'human' && item.person && owner(item) && Date.parse(item.at) >= since && (toAgent(item) || (toNobody(item) && publishIntent(item.text) === 'no'))).map(item => item.text);
     }
     return this.store.eventsSince(run.id, 'human-message', new Date(since).toISOString()).filter(event => event.person && !event.outside).map(event => String(event.text || ''));
   }
