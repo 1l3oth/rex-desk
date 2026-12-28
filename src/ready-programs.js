@@ -90,8 +90,9 @@ export class ReadyPrograms {
       if (!still() || this.items.has(runId)) return;
       while (this.items.size >= places) this.drop(this.items.keys().next().value, 'another chat is in use');
       this.tokens.set(token, runId);
-      const host = new HostRunner(options, place);
-      const item = { runId, token, key, log, logMark, host, state: host.prepare({ limitMs: this.limitMs, serverPid: process.pid }), until: Date.now() + this.limitMs };
+      const host = new HostRunner(options, place); let state;
+      try { state = host.prepare({ limitMs: this.limitMs, serverPid: process.pid }); } catch (error) { this.tokens.delete(token); throw error; }
+      const item = { runId, token, key, log, logMark, host, state, until: Date.now() + this.limitMs };
       this.items.set(runId, item); this.say(runId, 'Getting the next answer ready');
       void this.settle(item);
     } finally { if (this.making.get(runId) === mine) this.making.delete(runId); }

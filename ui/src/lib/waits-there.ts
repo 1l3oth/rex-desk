@@ -4,7 +4,7 @@ import type { Outside } from './outside';
 export type WaitsThere = { name: string; ids: string[]; /** This phone can ask for its yes. */ mayAsk: boolean };
 
 // The person pressed something wider and answers it in that same window, so it never joins the line.
-export const OWN = new Set(['door.open', 'door.longer', 'connection.more', 'connection.go-on', 'all.on', 'limits.raise']);
+export const OWN = new Set(['connection.more', 'connection.go-on', 'all.on', 'limits.raise']);
 
 export function waitsThere(data?: Pick<Outside, 'locked' | 'home' | 'waiting' | 'mayAsk'>): WaitsThere | null {
   const ids = data?.locked ? data.waiting.filter(ask => !OWN.has(ask.action)).map(ask => ask.id) : [];

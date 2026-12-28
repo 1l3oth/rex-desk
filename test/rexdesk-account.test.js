@@ -25,7 +25,7 @@ function fakeAccounts() {
       service.codes.delete(code);
       if (!challenge || createHash('sha256').update(verifier).digest('base64url') !== challenge) return reply(400, { error: { code: 'bad_code', message: 'This sign-in code is wrong or too old. Start the sign-in again.' } });
       const made = `session-${service.sessions.size + 1}`; service.sessions.add(made);
-      return reply(200, { token: made, expiresAt: new Date(Date.now() + 60 * 86400000).toISOString(), user: { id: 'u1', email: 'person@example.com', name: 'Test Person', image: null } });
+      return reply(200, { token: made, expiresAt: new Date(Date.now() + 60 * 86400000).toISOString(), user: service.user || { id: 'u1', email: 'person@example.com', name: 'Test Person', image: null } });
     }
     if (route === 'GET /health') { if (service.down) throw new TypeError('fetch failed'); return reply(200, { ok: true }); }
     if (!service.sessions.has(token)) return reply(401, { error: { code: 'signed_out', message: 'Your sign-in ended. Sign in to Rex Desk again.' } });
@@ -35,6 +35,7 @@ function fakeAccounts() {
     if (route === 'POST /v1/survey') { if (service.surveyDown) return reply(500, { error: { code: 'down', message: 'Down.' } }); (service.surveys ||= []).push(JSON.parse(options.body)); return reply(200, { saved: true }); }
     if (route === 'DELETE /v1/session') { service.sessions.delete(token); return reply(200, { ok: true }); }
     if (route === 'POST /v1/study/handoff') return reply(200, { code: 'one-time-code', expiresIn: 60 });
+    if (route === 'POST /v1/ai/connection') { (service.told ||= []).push([token, JSON.parse(options.body).state]); return reply(200, { ok: true }); }
     const file = route.match(/^(GET|PUT|DELETE) \/v1\/files(?:\/(.+?))?(?:\?.*)?$/);
     if (file) {
       const [, method, name] = file, key = name ? name.split('/').map(decodeURIComponent).join('/') : '';
@@ -93,6 +94,27 @@ test('one sign-in turns cloud backup on: the account service makes the database,
     const out = await person('/api/database/account-signout', { method: 'POST' });
     assert.equal(out.body.account, null); assert.equal(out.body.configured, true);
     assert.equal(service.sessions.size, 0);
+  } finally { await app.close(); }
+});
+
+test('the backup of another account closes an open door for an outside AI, while the old sign-in still works', async () => {
+  const service = fakeAccounts(), turso = fakeTurso(), cn = `cn_${'7'.repeat(24)}`;
+  const app = await accountApp(temporary('account-other'), { cloudClientFactory: turso.clientFactory, accountFetcher: service.fetcher, accountApi: API });
+  const person = browser(app), connect = async () => {
+    const started = await person('/api/database/account-start', { method: 'POST' });
+    return (await Promise.all([person('/api/database/account-finish', { method: 'POST' }), service.browser(started.body.url)]))[0].status;
+  };
+  try {
+    await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } });
+    assert.equal(await connect(), 200);
+    const { outside } = app.desk;
+    outside.store.put('outside-connection', cn, { id: cn, app: 'chatgpt', name: 'ChatGPT', state: 'door', why: '', agents: ['main'], rights: { ask: true, task: false, project: null }, confirmed: true, address: `https://mcp.rexdesk.dev/${cn}`, until: Date.now() + 60_000, createdAt: new Date().toISOString(), sealed: true });
+    assert.equal(await connect(), 200);
+    assert.equal(outside.get(cn).state, 'door', 'the same account keeps it');
+    service.user = { id: 'u2', email: 'other@example.com', name: 'Other Person', image: null };
+    assert.equal(await connect(), 200);
+    assert.equal(outside.get(cn).state, 'off');
+    assert.deepEqual(service.told, [['session-2', 'off']]);
   } finally { await app.close(); }
 });
 

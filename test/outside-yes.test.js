@@ -17,7 +17,7 @@ import { quietRunner, testFolder } from './test-desk.js';
 import { temporary } from './helpers.js';
 
 // Every action of CONTRACT section 7, with what a marked chat asks.
-const EVERY = ['door.open', 'door.longer', 'connection.let-in', 'connection.more', 'connection.go-on', 'all.on', 'project.read', 'limits.raise',
+const EVERY = ['door.open', 'connection.more', 'connection.go-on', 'all.on', 'project.read', 'limits.raise',
   'phone.new', 'task.start', 'task.take-in', 'answer.send', ...MARKED.map(what => `marked.${what}`)];
 const WINDOW = { window: true }, PHONE = { phone: 'yes-phone' };
 
@@ -198,18 +198,18 @@ test('its texts and its code leave this computer\'s screen nowhere', async t => 
   assert.equal(desk.peers.mineStatus().outsideWaiting, undefined);
 });
 
-test('a door opens and a connection is let in through the real yes', async t => {
-  const question = new Question(null), { desk, server, outside, page } = outsideDesk(t, { question });
+test('Connect needs no question: nothing is asked, stored or sent anywhere, and only a person can press it', async t => {
+  const question = new Question(null), { desk, store, server, outside, page, notices } = outsideDesk(t, { question });
   question.desk = desk;
-  const { ask } = await page('open', { app: 'claude', agents: ['app'], rights: { ask: true, task: true } }), cn = ask.from.cn;
-  assert.match((await page('press', { id: ask.id, once: ask.once, choice: 'yes' }, null)).refused, /Answer this/);
-  assert.deepEqual(await page('press', { id: ask.id, once: ask.once, choice: 'yes' }), { ok: true });
-  assert.match(await server.signIn(cn), /^[0-9a-f]{64}$/);
-  await until(() => question.pending().some(item => item.action === 'connection.let-in'));
-  const [letIn] = question.waiting(WINDOW);
-  assert.deepEqual(await page('press', { id: letIn.id, once: letIn.once, choice: 'yes' }), { ok: true });
-  assert.equal(outside.get(cn).state, 'code');
-  assert.equal((await server.call(cn, 'finish_connecting', { code: outside.showCode(cn) })).state, 'connected');
+  assert.match((await page('connect', { app: 'claude' }, null)).refused, /Answer this/);
+  assert.match((await page('connect', { app: 'claude' }, { phone: 'p1' })).refused, /Answer this/, 'a phone without a yes of this computer');
+  assert.match((await page('connect', { app: 'claude' }, {})).refused, /Answer this/);
+  assert.equal(outside.list().length, 0);
+  desk.phoneRelay.approved = id => id === 'p1';
+  assert.equal((await page('connect', { app: 'claude' }, { phone: 'p1' })).ok, true, 'a phone with a yes');
+  assert.equal((await page('connect', { app: 'chatgpt' })).ok, true, 'the window');
+  assert.deepEqual([store.list('interaction'), notices], [[], []]);
+  assert.equal(server.said.filter(each => each.route === '/v1/ai/door').length, 2);
 });
 
 test('through the server: the window presses, and the other ways of answering say where to go', async () => {
@@ -276,10 +276,7 @@ test('a waiting question, which belongs to no chat, holds back no finished work'
 
 test('Off while more rights are being given: nothing more is kept or copied', async t => {
   const question = new Question(null), d = outsideDesk(t, { question }); question.desk = d.desk; const { page, server, store, outside } = d;
-  const { ask } = await page('open', { app: 'claude', agents: ['app'], rights: { ask: true } }), cn = ask.from.cn;
-  await page('press', { id: ask.id, once: ask.once, choice: 'yes' }); await server.signIn(cn);
-  const letIn = await until(() => question.waiting(WINDOW).find(item => item.action === 'connection.let-in'));
-  await page('press', { id: letIn.id, once: letIn.once, choice: 'yes' }); await server.call(cn, 'finish_connecting', { code: outside.showCode(cn) });
+  const cn = await d.press('claude'); server.allow(cn); await until(() => outside.get(cn).state === 'live');
   const more = (await page('more', { id: cn, agents: ['app', 'rel'], rights: { ask: true, task: true } })).ask, copied = [];
   outside.readProject = id => copied.push(id);
   const fetch = server.fetch;

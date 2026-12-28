@@ -24,6 +24,11 @@ pub fn usable(payload: &Path, node: &str) -> bool {
     finished(payload) || (payload.join("node").join(node).is_file() && payload.join("app").join("src").join("server.js").is_file())
 }
 
+// The first of the two files Rex Desk cannot start without that is not there.
+pub fn missing(payload: &Path, node: &str) -> Option<std::path::PathBuf> {
+    [payload.join("node").join(node), payload.join("app").join("src").join("server.js")].into_iter().find(|file| !file.is_file())
+}
+
 pub fn recover(folder: &Path, node: &str) -> Outcome {
     recover_with(folder, node, LOCK)
 }
@@ -169,6 +174,19 @@ mod tests {
     }
     fn version(dir: &Path) -> String {
         fs::read_to_string(dir.join("payload").join("app").join("version.txt")).unwrap()
+    }
+
+    #[test]
+    fn the_missing_file_is_named() {
+        let dir = folder("missing");
+        let place = dir.join("payload");
+        payload(&place, "new", true, true);
+        assert_eq!(missing(&place, NODE), None);
+        fs::remove_file(place.join("app").join("src").join("server.js")).unwrap();
+        assert_eq!(missing(&place, NODE), Some(place.join("app").join("src").join("server.js")));
+        fs::remove_file(place.join("node").join(NODE)).unwrap();
+        assert_eq!(missing(&place, NODE), Some(place.join("node").join(NODE)));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

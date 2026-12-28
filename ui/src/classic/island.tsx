@@ -167,13 +167,26 @@ function expand() {
   state.hover = false; state.folded = false; state.userOpen = true; setOpen(true);
 }
 
-// The pill hangs over the middle of the page title row: the title and its note end before it, with "...".
+// The pill hangs over the middle of the page title row. Over the name of the page it moves to the right of it, as far as the buttons there leave room;
+// what still reaches under it ends before it, with "...".
 function clampTitle(tries = 8) {
   // A page opened straight from its address draws its title a moment after the pill.
   const title = document.querySelector('.stage-head .head-title'); if (!title) { if (tries > 0) setTimeout(() => clampTitle(tries - 1), 250); return; }
+  if (!island) return;
+  title.style.maxWidth = '';
+  const pill = island.getBoundingClientRect(), row = title.getBoundingClientRect(), name = title.querySelector('h1'), dock = island.parentElement;
+  // The size it grows to, not the one of this moment.
+  const wide = parseFloat(island.style.width) || pill.width, high = parseFloat(island.style.height) || pill.height, middle = document.documentElement.clientWidth / 2, free = middle - wide / 2 - 16 - row.left;
   // A pill that ends above the words (the thin line on a phone) covers nothing.
-  const pill = island?.getBoundingClientRect(), row = title.getBoundingClientRect(), covers = island && !island.hidden && pill.width > 0 && pill.bottom > (row.top + row.bottom) / 2 - 10;
-  title.style.maxWidth = covers ? `${Math.max(120, Math.floor(pill.left - row.left - 16))}px` : '';
+  const covers = !island.hidden && wide > 0 && pill.top + high > (row.top + row.bottom) / 2 - 10;
+  // The open card grows from where the pill hangs, and it still has to fit.
+  let aside = parseFloat(dock.style.getPropertyValue('--isl-x')) || 0;
+  if (!state.open) {
+    const need = name ? name.getBoundingClientRect().left - row.left + name.scrollWidth : 0, end = title.nextElementSibling?.getBoundingClientRect().right || 0;
+    aside = covers ? Math.max(0, Math.min(Math.ceil(need - free), Math.floor(end - 16 - middle - wide / 2), Math.floor(middle - 202))) : 0;
+    dock.style.setProperty('--isl-x', `${aside}px`);
+  }
+  title.style.maxWidth = covers ? `${Math.max(120, Math.floor(free + aside))}px` : '';
 }
 function fit() {
   const inner = island.firstElementChild; if (!inner) return;
@@ -288,7 +301,8 @@ export function wireIsland(ctx) {
   addEventListener('load', tagIslandPhone); addEventListener('pageshow', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);
   island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.dataset.feature = 'island'; island.hidden = true;
-  for (const kind of ['resize', 'hashchange']) addEventListener(kind, () => setTimeout(() => clampTitle(), 150));
+  // A page opened for the first time may draw its name a little later.
+  for (const kind of ['resize', 'hashchange']) addEventListener(kind, () => { for (const wait of [150, 700]) setTimeout(() => clampTitle(), wait); });
   new MutationObserver(() => requestAnimationFrame(() => clampTitle())).observe(island, { attributes: true, attributeFilter: ['hidden'] });
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');
   const dock = document.createElement('div'); dock.className = 'island-dock'; dock.append(island);

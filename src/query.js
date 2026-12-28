@@ -56,7 +56,8 @@ export async function askSmallModel(prompt, input, { apiKey, fetcher = fetch, en
   if (env.REX_AI_PROVIDER === 'codex') return codexText(`${prompt}\n\n${input}`, { env, cwd });
   if (env.REX_AI_PROVIDER === 'gemini') return antigravityText(`${prompt}\n\n${input}`, { env, cwd });
   const executable = resolveCommand('claude'), clean = { ...env }; delete clean.CLAUDECODE;
-  return new Promise((resolve, reject) => run(executable.command, [...executable.args, '-p', '--model', 'haiku', '--max-turns', '1', `${prompt}\n\n${input}`],
+  // Without any MCP list of the person: the entry Connect adds for Claude Code would give our own AI a door into this desk.
+  return new Promise((resolve, reject) => run(executable.command, [...executable.args, '-p', '--strict-mcp-config', '--model', 'haiku', '--max-turns', '1', `${prompt}\n\n${input}`],
     { env: clean, cwd, timeout: 90000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout) => error ? reject(new Error('Claude Code could not read the request. Add an OpenRouter key in Settings → AI, or sign in Claude Code.')) : resolve(stdout)));
 }
 

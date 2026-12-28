@@ -14,7 +14,7 @@ html[data-theme=dark] .oai-tile.dark { color: var(--ink); }
 .page.oai > .bby-in { padding: 0 48px 48px; }
 .oai > .bby-in > .bby-wait { margin: 0 -48px; }
 .oai-part .bby-row { padding-inline: 0; }
-.oai-part > ul:not(.oai-box) > li:first-child { box-shadow: inset 0 1px 0 var(--ctl-hair); }
+.oai-part > ul:not(.oai-box, .oai-apps) > li:first-child { box-shadow: inset 0 1px 0 var(--ctl-hair); }
 @media (hover: hover) { .oai-part li.bby-row:hover { background: none; } .oai-part li.bby-row:hover .onl-whole { color: var(--accent); } }
 .oai-top { display: flex; align-items: flex-end; gap: 20px; margin-bottom: 24px; padding-top: 32px; border-bottom: 1px solid var(--accent); }
 .oai-top.away { border-color: var(--ctl-edge); }
@@ -46,7 +46,7 @@ html[data-theme=dark] .oai-tile.dark { color: var(--ink); }
 .oai-foot { margin: 10px 0 0; color: var(--soft); font-size: 14px; line-height: 1.5; }
 .oai-link { margin: 0; padding: 4px 2px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .oai-link:hover { text-decoration: underline; }
-:is(.oai-link, .oai-back, .oai-pick, .oai-more > summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 6px; }
+:is(.oai-link, .oai-back, .oai-more > summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 6px; }
 .oai-acts { display: flex; gap: 8px; margin: 0 0 20px; }
 .oai-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 24px; padding: 14px 16px; border: 1px solid var(--ctl-line); border-radius: 14px; background: var(--ctl-tile); font-size: 15px; line-height: 1.45; }
 .oai-note.warn { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 12%, var(--ctl-tile)); }
@@ -63,10 +63,38 @@ html[data-theme=dark] .oai-tile.dark { color: var(--ink); }
 .oai-duo .tsk-face > * { width: 112px; height: 112px; }
 .oai-empty h2 { margin: 28px 0 8px; font-size: 27px; font-weight: 650; line-height: 1.2; }
 .oai-empty > p { max-width: 36em; margin: 0 0 16px; color: var(--soft); font-size: 15px; line-height: 1.5; text-wrap: balance; }
-.oai-empty ol { display: grid; gap: 12px; margin: 12px 0 28px; padding: 0; font-size: 15px; line-height: 1.45; list-style: none; text-align: left; }
-.oai-empty li { display: flex; gap: 14px; align-items: center; }
-.oai-empty li > i, .oai-do li > i { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ctl-fill); font-size: 14px; font-style: normal; font-weight: 650; }
+.oai-do li > i { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ctl-fill); font-size: 14px; font-style: normal; font-weight: 650; }
 .oai-empty > .oai-foot { margin: 20px 0 0; }
+.oai-empty.listed { align-content: start; min-height: 0; }
+/* layout: one short list to pick from on an otherwise empty page; rows stretched over the whole width would set each button far from its name. */
+.oai-empty.listed > :is(.oai-apps, .oai-apps-more) { width: min(640px, 100%); }
+.oai-empty.listed > .oai-apps { margin-top: 8px; }
+.oai-empty.listed > .oai-apps-more { justify-content: center; }
+
+/* Connecting: one row for each AI, which opens in its place. */
+/* ul.oai-apps: inside a part of the page its lists have no padding of their own, this one has a frame. */
+ul.oai-apps { width: 100%; margin: 0; padding: 4px 16px; box-sizing: border-box; border: 1px solid var(--ctl-line); border-radius: 16px; background: var(--ctl-tile); list-style: none; text-align: left; }
+.oai-app { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 14px; align-items: center; min-height: 68px; padding: 10px 0; box-sizing: border-box; }
+.oai-app + .oai-app { border-top: 1px solid var(--ctl-hair); }
+.oai-app-what > b { display: block; font-size: 15.5px; font-weight: 600; line-height: 1.35; }
+.oai-app-what > span { display: block; color: var(--soft); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.oai-later { color: var(--muted); font-size: 14px; font-weight: 600; }
+.oai-app-open { grid-column: 2 / -1; min-width: 0; padding: 4px 0 6px; font-size: 15px; line-height: 1.45; }
+.oai-app-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.oai-app-lead { margin: 6px 0 0; font-weight: 600; }
+.oai-app-open .oai-do { margin: 10px 0 0; }
+.oai-app-there, .oai-app-step { margin: 8px 0 0; }
+.oai-app-open .oai-put { margin-top: 10px; }
+.oai-app-keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.oai-app-keys a { text-decoration: none; }
+.oai-app-keys > .text:first-child { padding-inline-start: 0; }
+.oai-app-open .oai-put > code { font: 500 13.5px/1.5 var(--mono); }
+.oai-app-open .oai-put > span { font-size: 15px; }
+.oai-app-wait { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--soft); font-size: 14px; }
+.oai-app-wait > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.oai-app-nothing { margin: 4px 0 0; color: var(--soft); font-size: 13.5px; }
+.oai-apps-more { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0; font-size: 14px; }
+.oai-tile.gemini, html[data-theme=light] .oai-tile.gemini { --mark: #8e75b2; color: var(--mark); }
 
 /* The windows. */
 .onl-dialog.oai { padding: 24px 28px; font-size: 15px; line-height: 1.45; }
@@ -74,19 +102,10 @@ html[data-theme=dark] .oai-tile.dark { color: var(--ink); }
 .onl-dialog.oai > header h2 { font-size: 22px; }
 .onl-dialog.oai footer { align-items: center; margin-top: 24px; }
 .onl-dialog.oai footer > span { flex: 1; color: var(--soft); font-size: 14px; }
-.oai-step { display: flex; flex: none; gap: 4px; }
-.oai-step i { width: 24px; height: 4px; border-radius: 2px; background: var(--ctl-line); }
-.oai-step i.on { background: var(--accent); }
 .oai-lead { margin: 0 0 14px; line-height: 1.5; text-wrap: pretty; }
 .oai-lead.soft { color: var(--soft); }
 .oai-lead b { font-weight: 600; }
 .oai-pair { display: flex; gap: 12px; margin: 0 0 16px; }
-.oai-pick { display: grid; grid-template-columns: 40px minmax(0, 1fr) 16px; gap: 14px; align-items: center; width: calc(100% + 24px); margin: 0 -12px; padding: 12px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.oai-pick:is(:hover, :focus-visible) { background: var(--ctl-fill); }
-li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
-.oai-pick b { display: block; font-size: 15.5px; font-weight: 600; }
-.onl-dialog .oai-pick small { display: block; color: var(--soft); text-wrap: pretty; }
-.oai-pick > svg { color: var(--muted); }
 .oai-who { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .oai-who label, .oai-may label { position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; background: var(--ctl-fill); cursor: pointer; }
 .oai-who label:has(:checked), .oai-may label:has(:checked) { background: color-mix(in srgb, var(--accent) 13%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -124,15 +143,8 @@ li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
 .oai-do .oai-put { margin-top: 8px; }
 .oai-do.put { margin-top: 0; }
 .oai .their { font-weight: 650; }
-.oai-open { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 20px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--good) 13%, transparent); }
-.oai-open > i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--good); }
-.oai-open > span { flex: 1 1 220px; }
-.oai-open b { font-weight: 600; }
-.onl-dialog .oai-open small { display: block; color: var(--soft); }
 .oai-warn { display: flex; gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 15%, transparent); line-height: 1.5; }
 .oai-warn > svg { flex: none; width: 20px; height: 20px; color: var(--warn); }
-.oai-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; margin: 0 0 14px; padding: 20px 16px; border-radius: 14px; background: var(--ctl-fill); font-size: 30px; font-variant-numeric: tabular-nums; line-height: 1.3; user-select: text; }
-.oai-code b { font-weight: 650; }
 .oai-facts { margin: 0; font-size: 15px; line-height: 1.45; }
 .oai-facts > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid var(--ctl-hair); }
 .oai-facts > div:first-child { border-top: 0; }
@@ -141,6 +153,8 @@ li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
 .oai-ticks { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .oai-ticks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; }
 .oai-ticks svg { width: 20px; height: 20px; color: var(--accent); }
+.oai-ticks .warn svg { color: var(--warn); }
+.oai-ticks .none { grid-template-columns: minmax(0, 1fr); margin-top: -8px; padding-left: 32px; }
 .oai-num { display: flex; align-items: center; gap: 16px; padding: 12px 0; }
 .oai-num + .oai-num { border-top: 1px solid var(--ctl-hair); }
 .oai-num > span:first-child { flex: 1; }
@@ -186,13 +200,19 @@ li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
 .av.ny-ai { display: grid; place-items: center; overflow: visible; background: none; }
 .yd-agent > .av.ny-ai .oai-tile { --s: 172px !important; }
 .yd-all .av.ny-ai .oai-tile { --s: 28px !important; }
-.yd-paper.oai-paper { --soft: color-mix(in srgb, var(--ink) 74%, var(--yd-tile)); box-sizing: border-box; padding: 16px 20px; overflow: auto; font-size: 15px; line-height: 1.45; }
+.yd-paper.oai-paper { --soft: color-mix(in srgb, var(--ink) 74%, var(--yd-tile)); overflow: auto; font-size: 15px; line-height: 1.45; }
+.oai-text { padding: 16px 20px; }
+/* It lies over the last line in view, so nothing moves when it comes or goes. */
+.oai-below { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 40px; margin-top: -40px; border: 0; border-top: 1px solid var(--yd-line); background: var(--yd-tile); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.oai-below:hover { background: var(--yd-tile-up); }
+.oai-below:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) { .oai-paper { scroll-behavior: smooth; } }
 .oai-paper blockquote { margin: 0 0 14px; font-size: 16.5px; font-weight: 550; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .oai-paper blockquote::before { content: open-quote; }
 .oai-paper blockquote::after { content: close-quote; }
 .oai-paper pre { margin: 0 0 14px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .oai-paper .oai-facts { margin-top: 12px; border-top: 1px solid var(--yd-line); }
-.oai-paper > .oai-warn { margin: 0 0 14px; }
+.oai-text > .oai-warn { margin: 0 0 14px; }
 .oai-paper .oai-warn small { display: block; }
 .oai-paper h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
 .oai-soft { margin: 0 0 10px; color: var(--soft); overflow-wrap: anywhere; }
@@ -215,7 +235,9 @@ li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
 .oai-file .del { background: color-mix(in srgb, var(--bad) 18%, transparent); }
 .oai-file .gap { color: var(--muted); }
 .oai-until { align-self: center; color: var(--muted); font-size: 14px; }
-/* Code the person is asked to take in needs the room: on a small screen the top is as tall as its words, nobody stands in it, and the answers lie under the code. */
+/* Code the person is asked to take in needs the room: the desk's edge lies higher. */
+@container yd (min-width: 800px) and (min-height: 460.02px) { .yd-in:has(.oai-paper.work) { grid-template-rows: max(36%, 240px) 72px minmax(0, 1fr); } }
+/* On a small screen the top is as tall as its words, nobody stands in it, and the answers lie under the code. */
 @container yd (max-width: 799.98px) and (min-height: 460.02px) {
   .yd-in:has(.oai-paper.work) { grid-template-rows: auto 40px minmax(0, 1fr); grid-template-columns: 0 minmax(0, 1fr); }
   /* Not taken away: an answer still flies to where the agent stands. */
@@ -229,6 +251,7 @@ li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
 }
 @container yd (max-width: 639.98px) and (min-height: 460.02px) {
   .yd-in:has(.oai-paper.work) > .yd-say { padding-inline: 20px; }
+  .oai-below { height: 48px; margin-top: -48px; }
 }
 
 @media (max-width: 1060px) {
@@ -257,16 +280,20 @@ li + li > .oai-pick { box-shadow: 0 -1px 0 var(--ctl-hair); }
   .bby-row.oai-row > svg { grid-row: 1 / 3; grid-column: 3; align-self: center; }
   .oai-row .bby-what > span { white-space: normal; }
   .oai-link { min-height: 32px; }
+  ul.oai-apps { padding: 4px 12px; }
+  .oai-empty.listed > .oai-duo { display: none; }
+  .oai-app { gap: 0 12px; }
+  .oai-app-open { grid-column: 1 / -1; }
   .onl-dialog.oai { padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
   .onl-dialog.oai > header h2 { font-size: 20px; }
   .onl-dialog.oai footer { flex-wrap: wrap; justify-content: flex-end; }
   .onl-dialog.oai footer > span:not(:empty) { flex-basis: 100%; }
   .onl-dialog.oai footer .ctl { flex: 0 1 auto; }
-  .oai-step i { width: 12px; }
   .oai-who, .oai-can { grid-template-columns: minmax(0, 1fr); }
-  .oai-code { font-size: 25px; }
   .oai-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .oai-more > summary { min-height: 44px; }
   .oai-put { flex-wrap: wrap; justify-content: flex-end; }
   .oai-put > :first-child { flex-basis: 60%; }
+  /* The address needs the whole line, or it would break inside its last word. */
+  .oai-app-open .oai-put > span { flex-basis: 100%; }
 }

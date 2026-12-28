@@ -4,7 +4,7 @@ import { checkOut, clean, visible } from './text.js';
 
 const WAIT = 30_000, DAY = 86_400_000, KEEP = 30 * DAY, TURNS_MOST = 24_000, ASKS_EACH = 2, ASKS_ALL = 5, AT_ONCE = 2;
 const OPEN = ['received', 'waiting_yes', 'working', 'needs_answer'];
-const TOOLS = ['finish_connecting', 'list_agents', 'ask_agent', 'hand_in_task', 'get_result', 'stop_task'];
+const TOOLS = ['list_agents', 'ask_agent', 'hand_in_task', 'get_result', 'stop_task'];
 const refuse = code => ({ refuse: code });
 const textOf = input => {
   const cleaned = clean(input);
@@ -73,8 +73,8 @@ export class Calls {
     const connection = this.outside.get(cn), stopped = this.no(connection);
     if (stopped) return stopped;
     const { tool } = body || {}, input = body?.in || {};
-    if (tool === 'finish_connecting') return this.outside.tryCode(cn, input.code);
-    if (connection?.state !== 'live') return refuse('need_code');
+    // One that is not live is answered like one that is not known.
+    if (connection?.state !== 'live') return refuse('try_again');
     const tools = { list_agents: () => this.agents(connection), ask_agent: until => this.ask(connection, input, until), hand_in_task: until => this.task(connection, input, until), get_result: until => this.result(connection, input, until), stop_task: () => this.stopOne(connection, input) };
     if (!Object.hasOwn(tools, tool)) return refuse('try_again');
     const reply = await tools[tool](head.at + WAIT);
@@ -88,12 +88,15 @@ export class Calls {
     const wanted = String(name ?? '').trim().toLowerCase();
     return connection.agents.find(id => wanted && this.outside.agentName(id).toLowerCase() === wanted) || '';
   }
-  same(cn, agentId, text) { return this.items(cn).find(item => item.agentId === agentId && item.text === text && OPEN.includes(item.state)); }
+  // An AI sees only what was asked under its own sign-in: not what an earlier one asked at the same address.
+  since(connection, item) { return Boolean(item) && Date.parse(item.createdAt) >= (connection.joinedAt || 0); }
+  theirs(connection, number) { const item = this.item(connection.id, number); return this.since(connection, item) ? item : null; }
+  same(connection, agentId, text) { return this.items(connection.id).find(item => item.agentId === agentId && item.text === text && OPEN.includes(item.state) && this.since(connection, item)); }
 
   async ask(connection, { agent, question, number }, until) {
     const cn = connection.id;
     if (!connection.rights.ask) return refuse('not_allowed');
-    let item = number ? this.item(cn, number) : null;
+    let item = number ? this.theirs(connection, number) : null;
     if (number && item?.kind !== 'question') return refuse('unknown');
     if (item && !this.allowed(item, connection)) return refuse('not_allowed');
     // With a number the text is the answer to what the agent asked back.
@@ -102,7 +105,7 @@ export class Calls {
     if (!agentId || !connection.agents.includes(agentId)) return refuse('wrong_agent');
     const { text, refuse: bad } = textOf(question);
     if (bad) return refuse(bad);
-    const same = !item && this.same(cn, agentId, text);
+    const same = !item && this.same(connection, agentId, text);
     if (same) return this.answer(same, until);
     const no = this.outside.left(cn, 'question');
     if (no) return refuse(no);
@@ -173,7 +176,7 @@ export class Calls {
     if (!agentId) return refuse('wrong_agent');
     const { text, refuse: bad } = textOf(task);
     if (bad) return refuse(bad);
-    const same = this.same(cn, agentId, text);
+    const same = this.same(connection, agentId, text);
     if (same) return this.view(same);
     if (!this.outside.question || (this.outside.tasks && !this.outside.tasks.ready(agentId))) return refuse('not_ready');
     const no = this.outside.left(cn, 'task') || (this.tooManyAsks(cn) ? 'busy' : '');
@@ -188,8 +191,8 @@ export class Calls {
   // A day from when there was last something to hear.
   recent(item) { return item && (item.lookAt || Date.parse(item.createdAt)) > this.outside.now() - DAY; }
   async result(connection, { number }, until) {
-    if (!number) return { list: this.items(connection.id).filter(item => this.recent(item)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100).map(({ number: each, kind, state, agent }) => ({ number: each, kind, state, agent })) };
-    const item = this.item(connection.id, number);
+    if (!number) return { list: this.items(connection.id).filter(item => this.recent(item) && this.since(connection, item)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100).map(({ number: each, kind, state, agent }) => ({ number: each, kind, state, agent })) };
+    const item = this.theirs(connection, number);
     return this.recent(item) ? this.answer(item, until) : refuse('unknown');
   }
   // Waits for work in hand, at most until the server is about to give up.
@@ -222,7 +225,7 @@ export class Calls {
   }
 
   stopOne(connection, { number }) {
-    const item = this.item(connection.id, number);
+    const item = this.theirs(connection, number);
     if (!this.recent(item)) return refuse('unknown');
     return this.view(OPEN.includes(item.state) ? this.halt(item) : item);
   }

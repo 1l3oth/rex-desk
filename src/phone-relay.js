@@ -10,6 +10,8 @@ const SIGN_OUT_MS = 8000, SIGN_OUT_AGAIN_MS = 30000, SIGN_OUT_SLOW_MS = 60 * 600
 const RETRY_MS = [2000, 5000, 15000, 30000, 60000], QUICK_MS = 500;
 const REPLACED_MS = 30000, MAX_REPLACED = 3, STABLE_MS = 60000, REPLACED_SLOW_MS = 5 * 60000;
 const PING_MS = 20000, DEAD_MS = 70000, STALL_MS = 2000;
+// An answer waits while this much of the line is not sent yet, so a small message never stands behind a large file.
+const HELD = 1024 * 1024, HELD_LOOK_MS = 20;
 const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer', 'content-length']);
 const OWN = /^x-rex-relay/i;
 const same = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
@@ -179,7 +181,7 @@ export class PhoneRelay {
     if (phones === true && this.untouched()) { this.setEnabled(true); this.store.event('', 'phone-relay-on', {}, true); }
   }
   syncWanted() { return Boolean(this.desk.store?.cloud?.ready); }
-  outsideWanted() { const outside = this.desk.outside; return Boolean(outside && (outside.line.opening || outside.wanted())); }
+  outsideWanted() { return Boolean(this.desk.outside?.wanted()); }
   wanted() { return this.phonesOn() || this.syncWanted() || this.outsideWanted(); }
   // A free account has no phone relay but may keep a line for one outside AI: it says so when it dials.
   freeForAi() { return this.state === 'not-paid' && !this.dialedAi && this.outsideWanted(); }
@@ -268,7 +270,7 @@ export class PhoneRelay {
     if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; let ai; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; ai = hello.ai; } catch {} this.aiOnly = ai?.only === true; this.desk.outside?.line.welcome(ai); if (!this.aiOnly) this.desk.peers?.relayUp?.(); this.list.begin(); this.signOutSoon();
       if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
       return; }
-    if (op === AI.CALL || op === AI.SECRET || op === AI.STATE) return this.desk.outside?.line.frame(op, payload);
+    if (op === AI.CALL || op === AI.STATE) return this.desk.outside?.line.frame(op, payload);
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
     if (op === RELAY_OP.COMPUTER) return this.told(JSON.parse(payload.toString('utf8')));
     if (op === RELAY_OP.PING) return this.send(RELAY_OP.PONG, streamId, payload);
@@ -296,12 +298,22 @@ export class PhoneRelay {
     stream.request = http.request({ host: '127.0.0.1', port: this.port(), method, path: route, headers }, response => {
       const out = {}; for (const [key, value] of Object.entries(response.headers)) if (!HOP.has(key)) out[key] = value;
       this.send(RELAY_OP.RES, streamId, json({ status: response.statusCode, headers: out }));
-      response.on('data', chunk => { for (let at = 0; at < chunk.length; at += CHUNK) this.send(RELAY_OP.RES_BODY, streamId, chunk.subarray(at, at + CHUNK)); });
+      response.on('data', chunk => { for (let at = 0; at < chunk.length; at += CHUNK) this.send(RELAY_OP.RES_BODY, streamId, chunk.subarray(at, at + CHUNK)); this.hold(streamId, stream, response); });
       response.on('end', () => { this.send(RELAY_OP.RES_BODY, streamId); this.streams.delete(streamId); });
       response.on('error', () => this.fail(streamId));
     });
     stream.request.on('error', () => this.fail(streamId));
     if (meta.end) stream.request.end();
+  }
+  // Looked at again and again, as a socket does not say when it has sent. A stream that ended or broke is not looked at again.
+  hold(streamId, stream, response) {
+    if (!(this.socket?.bufferedAmount > HELD)) return;
+    response.pause();
+    const look = () => {
+      if (this.streams.get(streamId) !== stream || response.destroyed) return;
+      if (this.socket?.bufferedAmount > HELD) setTimeout(look, HELD_LOOK_MS).unref?.(); else response.resume();
+    };
+    setTimeout(look, HELD_LOOK_MS).unref?.();
   }
   bodyChunk(streamId, chunk) {
     const stream = this.streams.get(streamId); if (!stream?.request) return;

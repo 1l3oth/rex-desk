@@ -59,17 +59,21 @@ export class Storage {
     args = { scope: this.scope(), ...args };
     if (!this.worker && !this.noWorker) {
       try {
-        const worker = new Worker(new URL('./storage-worker.js', import.meta.url));
+        const worker = new Worker(this.workerFile || new URL('./storage-worker.js', import.meta.url));
         worker.unref();
         worker.on('message', ({ id, result, error }) => { const call = this.calls.get(id); if (!call) return; this.calls.delete(id); if (error) call.reject(new Error(error)); else call.resolve(result); });
-        const fail = error => { if (this.worker === worker) this.worker = null; for (const call of this.calls.values()) call.reject(error instanceof Error ? error : new Error('Storage counting stopped.')); this.calls.clear(); };
+        const fail = error => {
+          if (this.worker === worker) this.worker = null;
+          // Its file is gone: counted here instead.
+          if (/MODULE_NOT_FOUND/.test(error?.code)) { this.noWorker = true; const calls = [...this.calls.values()]; this.calls.clear(); for (const call of calls) this.runHere(call.op, call.args).then(call.resolve, call.reject); return; }
+          for (const call of this.calls.values()) call.reject(error instanceof Error ? error : new Error('Storage counting stopped.')); this.calls.clear(); };
         worker.on('error', fail); worker.on('exit', fail);
         this.worker = worker;
       } catch { this.noWorker = true; }
     }
     if (!this.worker) return this.runHere(op, args);
     const id = ++this.nextCall;
-    return new Promise((resolve, reject) => { this.calls.set(id, { resolve, reject }); this.worker.postMessage({ id, op, args }); });
+    return new Promise((resolve, reject) => { this.calls.set(id, { resolve, reject, op, args }); this.worker.postMessage({ id, op, args }); });
   }
   async runHere(op, args) {
     if (op === 'summary') return { usage: scan.usage(args.scope), suggestions: await scan.suggestions(args.scope, args.now, { findDuplicates: args.findDuplicates }) };

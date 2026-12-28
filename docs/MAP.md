@@ -109,8 +109,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/local-runner.js`: short-prompt runner for local models
 - `src/local-ai.js`: local models through Ollama and the API bridge
 - `src/openrouter.js`: OpenRouter keys and models
-- `src/hosts.js`: runs an agent in its own process; a message for a program that waits lies in a file beside it until the program takes it (`untaken`)
-- `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start
+- `src/hosts.js`: runs an agent in its own process; a message lies in a file beside its program until that takes it, so one that nobody took is sent again after a restart (`untaken`). An agent starts from the private copy while that is whole (`missingOf`), else from the installed files; a start that failed before the message was begun is tried once more there, and the copy is mended (`Desk.copyDamaged`). Files that go again within a day leave it alone until the next install, and the person is told once (`Desk.copyLost`). `OWN_PROGRAMS` lists every file of ours that is started as a program; what the installed Rex Desk lacks of them is said once. A message whose agent could not start stays in the chat (`Desk.keepUnread`)
+- `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start. Only missing or changed files are copied; an older copy goes only when nobody works in it (`dropCopy`). No copy is made while the installer works, and it counts only when its two main files are really there
 - `src/agent-host.js`: that separate process
 - `src/ready-programs.js`: starts the next Claude Code of the chat in use before the message comes, when it may be used, and when it is thrown away. The person's own SessionStart and SessionEnd steps of Claude Code run for such a program too, also when no message comes: that is meant to be
 - `src/claude-files.js`: the files Claude Code reads when it starts (settings, rules, skills, helpers, commands, what CLAUDE.md takes in), looked at by size and time
@@ -153,12 +153,13 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/a2a.js`: A2A server for outside agents; each message gets a turn of its own, and its caller reads that turn only
 - `src/outside/text.js`: rules for text from and to another AI: hidden characters, names, the words around it, the check of an answer, and whether a path or search pattern stays inside a folder
 - `src/outside/copy.js`: `cleanCopy`, the files of a project's last commit in a folder of their own, without git, links, ignored or key files, with the list of what was left out
-- `src/outside/connections.js`: the AIs from outside this computer lets in: the door, the code, what each may do, limits, Pause and Off, and the checks a call must pass. Its records are sealed: never in the cloud copy or on another computer
-- `src/outside/calls.js`: the six tools another AI can call (ask, hand in a task, get the result, stop), and what is held back for the person
+- `src/outside/connections.js`: the AIs from outside this computer lets in: the door a press on Connect opens (an address of its own, turned live by the Allow in the browser; while it is open no agent gets the mouse, keyboard, clipboard or screen), what each may do, limits, Pause and Off, and the checks a call must pass. Its records are sealed: never in the cloud copy or on another computer
+- `src/outside/programs.js`: sets up the Claude Code and Codex of this computer with the programs' own commands after a press on Connect, and takes the entry out again on Off
+- `src/outside/calls.js`: the tools another AI can call (ask, hand in a task, get the result, stop), and what is held back for the person
 - `src/outside/line.js`: those calls on the live line to our server (`src/phone-relay.js`): locked boxes down, answers up
 - `src/outside/box.js`: the locked call and answer, the same bytes as the server writes
 - `src/outside/page.js`: what the "Outside AIs" page reads and sends (`/api/outside`)
-- `src/outside/question.js`: the one place that takes a yes: a question is shown with a one-use code to the window here or an approved phone, and only that press runs what was signed up for it. Lives through a restart; nothing else can answer it
+- `src/outside/question.js`: the one place that takes a yes: a question is shown with a one-use code to the window here or an approved phone, and only that press runs what was signed up for it. Lives through a restart; nothing else can answer it. Connect is such a press by itself (`straight`), refused while an agent moves the mouse
 - `src/outside/task.js`: a task another AI handed in: run on a fresh copy of the project with tools that only read and edit there, the changes and the report shown to the person, "Take it in" puts them into the project (all or nothing), "Send this answer?" lets the report out
 - `src/outside/talk.js`: `lockedTurn`, one question from another AI answered by an AI that can only read one folder (Claude, OpenRouter or Codex, nothing saved), and `Copies`, the clean project copies kept ready for it
 - `src/outside/no-address.js`: `withoutAddress`, the local step a locked Claude talk reaches its model through, so the signed-in person's email address never leaves this computer

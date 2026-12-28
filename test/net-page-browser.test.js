@@ -150,13 +150,13 @@ test('Other people\'s agents on a computer: every job of the page, and nothing g
   });
 
   await t.test('an app that asks for a key: on, a new key, its address here, off; and the setup text for a Claude Code window', async () => {
-    await home(); await button(page, 'Connect an AI').click(); await page.locator('.onl-dialog [data-app=new]').click(); const box = page.locator('.onl-dialog'); await box.getByText('The app asks for a key, or runs on this network?').click();
+    await home(); await page.locator('[data-app=old]').click(); const box = page.locator('.onl-dialog');
     await box.getByText('Off. No app can come in with a key.').waitFor(); await box.locator('.agp-switch').click(); await button(box, 'Copy key').click(); let key = ''; await until(async () => /^\S{20,}$/.test(key = await copied()), 'the key');
     await button(box, 'Make a new key').click(); await said('New key made. The old one no longer works.'); await button(box, 'Copy key').click(); await until(async () => await copied() !== key, 'the new key'); await button(box, 'On this network').click(); await box.locator('.onl-pre').getByText(/http/).waitFor(); await button(box, 'Close').click();
     await page.locator('[data-ai=old] .onl-whole').click(); await page.getByRole('dialog', { name: 'Old key' }).locator('.agp-switch').click(); await box.getByText('Off. No app can come in with a key.').waitFor(); await button(box, 'Close').click(); await until(async () => await page.locator('[data-ai=old]').count() === 0, 'the row to go');
-    side.set({ door: { id: 'cn_aaaaaaaaaaaaaaaaaaaaaaaa', app: 'claude-code', state: 'door', until: new Date(Date.now() + 600_000).toISOString(), address: 'https://mcp.rexdesk.dev' } }); await home(); await button(page, 'Go on').click(); await box.getByText('Only this computer, without connecting').click();
+    await page.locator('[data-app=setup]').click();
     await button(box, 'Show the setup text').click(); const setup = box.locator('.onl-pre').last(); await setup.waitFor(); const text = (await setup.innerText()).replace(/\s+/g, ' ').trim(); await setup.locator('xpath=preceding-sibling::button').click(); await until(async () => (await copied()).replace(/\s+/g, ' ').trim() === text, 'the setup text');
-    await page.keyboard.press('Escape'); side.set({ door: null });
+    await button(box, 'Close').click();
   });
 
   await t.test('twelve waiting: a row for each, and one number everywhere', async () => {

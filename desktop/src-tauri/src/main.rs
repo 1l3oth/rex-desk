@@ -788,7 +788,13 @@ fn runtime_with(ask: bool) -> Result<Runtime, String> {
             return Ok(Runtime { node, app, data: choose_data(data_home(&beside), ask), bundled: true });
         }
     }
-    checkout().map(|root| Runtime { node: PathBuf::from("node"), data: root.join(".local"), app: root, bundled: false }).ok_or_else(|| MISSING.to_string())
+    checkout().map(|root| Runtime { node: PathBuf::from("node"), data: root.join(".local"), app: root, bundled: false }).ok_or_else(|| {
+        let payload = folder.join("payload");
+        match payload_swap::missing(&payload, NODE) {
+            Some(file) if payload.is_dir() => format!("A file of Rex Desk is missing: {}. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.", file.display()),
+            _ => MISSING.to_string(),
+        }
+    })
 }
 
 fn hidden(command: &mut Command) -> &mut Command {

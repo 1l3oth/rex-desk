@@ -53,7 +53,7 @@ import { fetchModels, newestFirst } from './models.js';
 import { CliUpdates } from './cli-updates.js';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, renameSync, rmSync, realpathSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -82,7 +82,7 @@ import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, forgetUntaken, hostAlive, prepareRuntime, untaken } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, untaken } from './hosts.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
@@ -100,6 +100,7 @@ import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghComma
 import { ghProblem } from './github.js';
 import { hideTelegramTag, typedWords, TURN_FAILED, TURN_WAITS } from './telegram.js';
 const RUNTIME_DELAY_MS = 60000;
+const COPY_AGAIN_MS = 10 * 60000;
 
 const exec = promisify(execFile);
 const EVIDENCE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.pdf': 'application/pdf', '.txt': 'text/plain', '.log': 'text/plain', '.json': 'application/json', '.html': 'text/html', '.zip': 'application/zip' };
@@ -274,7 +275,7 @@ export class Desk {
       this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) this.dropOldRuntime(); }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.tidyWhenQuiet().catch(() => {}), 10 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
     }
     // Until the copy is ready agents run from the app folder; it waits so the window opens on a quiet disk.
-    if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void prepareRuntime(this.runtimeDirectory(), { onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).then(runtime => { if (this.closed) return; this.runtime = runtime; this.dropOldRuntime(); }, () => {}); }, RUNTIME_DELAY_MS).unref();
+    if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void this.prepareCopy(); }, RUNTIME_DELAY_MS).unref();
     this.typesafeFetcher = (...ask) => noted(typesafeFetcher || fetch, this.usage.notes)(...ask);
     this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [], onStep: task => this.followTracker(task) });
     this.idleCheck = new IdleCheck(this);
@@ -767,7 +768,9 @@ export class Desk {
     for (const run of this.store.list('run').filter(item => item.reattach === 'host')) {
       const unread = run.host?.journal && existsSync(run.host.journal) && statSync(run.host.journal).size > (run.host.offset || 0);
       if (!run.host || (!hostAlive(run.host.pid) && !unread)) {
-        const message = untaken(run.host);
+        const kept = untaken(run.host), message = run.a2aTurn ? '' : kept;
+        // A message from outside gets a turn of its own again, so its sender gets the answer.
+        if (kept && run.a2aTurn) deferA2a(this, run.a2aTurn);
         if (message) for (const item of this.store.list('delivery')) if (item.runId === run.id && item.state === 'turn' && !item.handedOver) this.setDelivery(item.id, { state: 'waiting' });
         this.patchRun(run.id, { ...(message ? { followUp: message } : {}), reattach: undefined, host: undefined, state: 'interrupted', endedAt: now(), error: 'Server restarted. Resume this run to continue.' });
         forgetUntaken(run.host); continue;
@@ -1165,7 +1168,7 @@ export class Desk {
       }
       const hosted = !light && (attach || (!this.runnerFactory && this.store.config().agentHost !== false));
       const runner = light ? new LocalRunner({ ...options, ...this.lightTurn(run, localModel) })
-        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed || !runner.detached) this.patchRun(runId, { host: state }); written(); }, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) })
+        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed || !runner.detached) this.patchRun(runId, { host: state }); written(); }, ...this.copyPlace(), ...(this.hostOptions || {}) })
         : this.runnerFactory ? this.runnerFactory(options)
         : new (run.provider === 'codex' ? CodexRunner : run.provider === 'gemini' ? AntigravityRunner : ClaudeRunner)({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) });
       const entry = this.live.get(runId);
@@ -1181,7 +1184,7 @@ export class Desk {
         if (controller.signal.aborted) { ready?.failed(); throw new Error('Run stopped.'); }
         if (ready) runner.ready = { ...ready, used: () => { this.forgetToken(token); token = ready.token; ready.used(); } };
         const { run: started, ...rest } = runner.options, { ask, inbox, requeue, event, controller: ending, signal, ...kept } = rest;
-        this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...(this.runtime ? { runtime: this.runtime } : {}), ...(this.hostOptions || {}) } : null);
+        this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...this.copyPlace(), ...(this.hostOptions || {}) } : null);
       } else this.readyPrograms.drop(runId, 'this turn is of another kind');
       if (attach) {
         this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
@@ -1229,7 +1232,9 @@ export class Desk {
 ${message}` : message;
       if (!remoteOn) bind(String(sending || ''));
       begun = true;
-      await runner.start(sending);
+      // A talk that had begun gets the whole text again. A new one makes its first text anew, and a turn of Rex Desk's own is not repeated.
+      const own = this.store.get('run', runId);
+      await runner.start(sending, { said: compacting || own?.memoryNudge ? '' : reopened ? undefined : run.followUp || '' });
       markLaunched(null, { final: true });
       if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
       if (run.handoffFile && !reopened) this.patchRun(runId, { handoffFile: undefined });
@@ -1276,6 +1281,7 @@ ${message}` : message;
         return;
       }
       turnFailed = !controller.signal.aborted;
+      if (turnFailed && error.unread) error.message += this.keepUnread(runId, run, bound.size) ? ' Your message is kept: the agent gets it with your next one.' : ' The agent did not read the message.';
       this.patchRun(runId, { state: controller.signal.aborted ? 'stopped' : 'failed', error: friendlyDiskError(error.message), endedAt: now() });
       // A schedule tried again with the same outcome: the chat has this error already.
       this.store.event(runId, 'error', { message: friendlyDiskError(error.message), ...(error.why ? { why: error.why } : {}) }, !(run.triedAgain && run.triedAgain === friendlyDiskError(error.message)));
@@ -1334,6 +1340,14 @@ ${message}` : message;
       if (!this.closed) void deliverWaitingA2a(this);
       if (!this.closed) this.readyPrograms.turnEnded(runId, hostPid);
     }
+  }
+  // No program began with the message. One from the person waits in the chat; who else sent it hears of the failure and gives it again.
+  keepUnread(runId, run, tickets) {
+    const own = this.store.get('run', runId); if (tickets || own.teamTurn || own.a2aTurn || own.memoryNudge || own.compactTurn) return false;
+    const back = own.wakeBatch?.length ? own.wakeBatch : run.followUp ? [run.followUp] : [], { roomId, messageId } = own.roomTurn || {};
+    this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, queued: [...back, ...(own.queued || [])], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });
+    // The first message of a chat stands in its first text, which is made again.
+    return true;
   }
   closeA2a(runId) {
     const a2a = this.store.get('run', runId)?.a2aTurn;
@@ -1509,9 +1523,11 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const { command, cwd } = item.request;
     // The person's own terminal: no AI-agent or build-server markers, which make tools like the Supabase CLI refuse to prompt.
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_AGENT.*|CLAUDE_CONFIG_DIR|ANTHROPIC_.*|REX_.*|AI_AGENT|AGENT|CURSOR_.*|CODEX_.*|CI|CONTINUOUS_INTEGRATION|BUILD_NUMBER|GITHUB_ACTIONS|NODE_TEST_CONTEXT)$/i.test(key)));
-    if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', item.request.purpose === 'run' ? 'Rex Desk' : 'Rex Desk sign-in', 'cmd.exe', '/k', item.request.purpose === 'run' ? `echo Rex Desk is running this for your agent. When it is finished, go back to Rex Desk and press Done. && echo. && ${command}` : `echo Rex Desk: sign in below, then go back to Rex Desk and press I'm signed in. && echo. && ${command}`], { cwd, env, detached: true, stdio: 'ignore', windowsHide: false }).unref();
-    else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell application "Terminal" to do script "cd ${JSON.stringify(cwd).slice(1, -1)} && ${command.replace(/"/g, '\\"')}"`, '-e', 'tell application "Terminal" to activate'], { env, detached: true, stdio: 'ignore' }).unref();
-    else spawn('x-terminal-emulator', ['-e', `bash -lc "${command}; exec bash"`], { cwd, env, detached: true, stdio: 'ignore' }).unref();
+    let child;
+    if (process.platform === 'win32') child = spawn('cmd.exe', ['/c', 'start', item.request.purpose === 'run' ? 'Rex Desk' : 'Rex Desk sign-in', 'cmd.exe', '/k', item.request.purpose === 'run' ? `echo Rex Desk is running this for your agent. When it is finished, go back to Rex Desk and press Done. && echo. && ${command}` : `echo Rex Desk: sign in below, then go back to Rex Desk and press I'm signed in. && echo. && ${command}`], { cwd, env, detached: true, stdio: 'ignore', windowsHide: false });
+    else if (process.platform === 'darwin') child = spawn('osascript', ['-e', `tell application "Terminal" to do script "cd ${JSON.stringify(cwd).slice(1, -1)} && ${command.replace(/"/g, '\\"')}"`, '-e', 'tell application "Terminal" to activate'], { env, detached: true, stdio: 'ignore' });
+    else child = spawn('x-terminal-emulator', ['-e', `bash -lc "${command}; exec bash"`], { cwd, env, detached: true, stdio: 'ignore' });
+    child.on('error', error => this.store.event(item.runId, 'error', { message: `Rex Desk could not open the terminal window: ${error.message}` }, true)); child.unref();
     this.store.event(item.runId, 'sign-in-terminal', { command });
     return { opened: true };
   }
@@ -3072,11 +3088,42 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (results.some(result => result.removed.length)) void this.worktrees.scan({ force: true }).catch(() => {});
     return results;
   }
+  copyPlace() { return this.runtime ? { runtime: this.runtime, onDamaged: files => this.copyDamaged(files) } : {}; }
+  prepareCopy(more = {}) {
+    this.tellMissing(installedGone());
+    return this.copyMaking ||= (async () => {
+      const lost = this.store.get('meta', 'copy-lost'), left = lost?.stopped && lost.key === installKey();
+      const runtime = left ? null : await prepareRuntime(this.runtimeDirectory(), { ...more, onLost: ([file]) => this.copyLost(file), onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);
+      if (this.closed) return; this.runtime = runtime; this.dropOldRuntime();
+    })().finally(() => { this.copyMaking = null; this.copyMadeAt = Date.now(); });
+  }
+  // Agents start from the installed files until the copy is whole again.
+  copyDamaged([file] = []) {
+    this.runtime = null; if (this.closed || this.copyMaking) return;
+    if (file && !this.copyLost(file)) return;
+    // Nothing is gone, only a start that failed: looked at again, but not after each one.
+    const wait = file ? 0 : Math.max(0, (this.copyMadeAt || 0) + COPY_AGAIN_MS - Date.now());
+    clearTimeout(this.copyTimer); if (wait) { this.copyTimer = setTimeout(() => { if (!this.closed) void this.prepareCopy({ check: true }); }, wait); this.copyTimer.unref(); } else void this.prepareCopy({ check: true });
+  }
+  // Whether the copy may be made again. Files that go a second time within a day are taken by something: then it is left alone until Rex Desk is installed anew.
+  copyLost(file) {
+    const last = this.store.get('meta', 'copy-lost') || {}, key = installKey(), stopped = last.key === key && (Boolean(last.stopped) || Date.now() - last.at < 24 * 3600000);
+    console.error(`${now()} A file of the agents' copy is gone${stopped ? ' again, so it is not made anew' : ''}: ${file}`);
+    this.store.put('meta', 'copy-lost', { key, at: Date.now(), stopped, file });
+    if (stopped && !last.stopped) this.notifier.notify({ kind: 'failed', title: "A protection program probably removes Rex Desk's files", body: `${file} was gone from the agents' copy of Rex Desk again. Your agents go on from the installed files. Allow Rex Desk in your protection program (antivirus), then install Rex Desk again.`, target: { type: 'notices', id: '' } });
+    return !stopped;
+  }
+  tellMissing([file] = []) {
+    if (!file || this.missingTold) return; this.missingTold = true; console.error(`${now()} A file of Rex Desk is missing: ${file}`);
+    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk is missing', body: `${file} is gone. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.`, target: { type: 'notices', id: '' } });
+  }
   dropOldRuntime() {
-    const old = path.join(this.store.directory, 'runtime');
+    const old = path.join(this.store.directory, 'runtime'), aside = `${old}.gone`;
+    if (this.runtime && existsSync(aside)) { try { rmSync(aside, { recursive: true, force: true }); } catch { return false; } }
     if (!this.runtime || !existsSync(old) || path.resolve(this.runtimeDirectory()) === path.resolve(old)) return false;
     if (this.store.list('run').some(run => run.host?.outside && run.host.pid && hostAlive(run.host.pid))) return false;
-    try { rmSync(old, { recursive: true, force: true }); return true; } catch { return false; }
+    // Moved first: Windows refuses that while anybody still works in it.
+    try { renameSync(old, aside); rmSync(aside, { recursive: true, force: true }); return true; } catch { return false; }
   }
   workTemp(project) {
     const folder = path.join(this.workFolderOf(project), 'tmp');
@@ -3151,5 +3198,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (starts.length) await Promise.race([Promise.all(starts), new Promise(done => { timer = setTimeout(done, ms); })]);
     clearTimeout(timer);
   }
-  async shutdown() { this.closed = true; await this.startsWritten(); await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; await this.startsWritten(); await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.copyTimer); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

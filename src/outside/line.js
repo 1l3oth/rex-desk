@@ -1,11 +1,11 @@
 // The live line to our server as outside AIs use it: "I am the home computer", calls down, answers up.
 import { lock } from './box.js';
 
-export const AI = { LINE: 0x50, CALL: 0x51, GOT: 0x52, ANSWER: 0x53, SECRET: 0x55, SECRET_IS: 0x56, STATE: 0x57, NO: 0x58 };
-const ANSWER_MS = 40_000;
+export const AI = { LINE: 0x50, CALL: 0x51, GOT: 0x52, ANSWER: 0x53, STATE: 0x57, NO: 0x58 };
+const ANSWER_MS = 40_000, PROOF_MS = 5000, AGAIN_MS = 2000, PROOFS = 6;
 
 export class OutsideLine {
-  constructor(outside) { this.outside = outside; this.ai = null; this.waits = new Set(); this.unsent = []; this.opening = false; }
+  constructor(outside) { this.outside = outside; this.ai = null; this.unsent = []; this.tries = 0; this.timer = null; }
   get relay() { return this.outside.desk.phoneRelay; }
   send(op, value) {
     if (this.relay?.socket?.readyState !== 1) return false;
@@ -15,45 +15,36 @@ export class OutsideLine {
 
   // The server's time and its nonce come with every new line. The clock in between is one nobody can set.
   welcome(ai) {
+    this.lost();
     this.ai = ai?.on && ai.nonce ? { nonce: ai.nonce, now: Number(ai.now), at: performance.now() } : null;
+    this.outside.welcomed();
     if (this.outside.wanted()) this.prove();
-    this.woke();
   }
-  lost() { this.ai = null; }
+  lost() { this.ai = null; this.quiet(); }
+  quiet() { clearTimeout(this.timer); this.timer = null; }
   time() { return this.ai ? this.ai.now + (performance.now() - this.ai.at) : NaN; }
-  prove() {
-    if (!this.ai) return;
+  // "I am the home computer", said again while no word comes back: six times on one line, then no more.
+  prove() { this.tries = 0; this.proof(); }
+  proof() {
+    this.quiet();
+    if (!this.ai || this.tries >= PROOFS) return;
+    this.tries++;
     const key = this.outside.homeKey(), { home, account } = this.outside;
     this.send(AI.LINE, { v: 1, home, sig: key.sign(`rexdesk ai line 1|${this.ai.nonce}|${account}|${home}`) });
+    this.later(PROOF_MS);
   }
-  woke(told) { for (const wait of this.waits) wait(told); }
-  until(check, ms) {
-    return new Promise(resolve => {
-      const done = found => { clearTimeout(timer); this.waits.delete(look); resolve(found); };
-      const look = told => { if (check(told)) done(true); };
-      const timer = setTimeout(() => done(false), ms);
-      this.waits.add(look);
-    });
-  }
-  // A line with outside AIs switched on, dialled now if there is none.
-  async ready(ms = this.outside.waitMs) {
-    if (this.ai) return true;
-    if (!this.relay) return false;
-    const found = this.until(() => this.ai, ms);
-    this.opening = true;
-    try { this.relay.dialForAi(); return await found; } finally { this.opening = false; }
-  }
-  named(cn, ms) { return this.until(told => told?.list?.some(each => each.cn === cn), ms); }
+  later(ms) { this.quiet(); this.timer = setTimeout(() => this.proof(), ms); this.timer.unref?.(); }
+  // The line is dialled, or proves itself again. Nobody waits for it.
+  start() { if (this.ai) this.prove(); else this.relay?.dialForAi(); }
 
   frame(op, payload) {
     if (op === AI.CALL) return void this.call(Buffer.from(payload)).catch(error => this.outside.calls.failed(error));
     let said; try { said = JSON.parse(Buffer.from(payload).toString('utf8')); } catch { return; }
-    if (op === AI.SECRET) {
-      const secret = this.outside.secretAsked(said || {});
-      if (secret) this.send(AI.SECRET_IS, { ask: said.ask, secret });
-    } else if (op === AI.STATE) {
-      this.outside.stated(said || {}); this.woke(said); this.flush();
-    }
+    if (op !== AI.STATE) return;
+    // The server could not take the proof: once more in a moment.
+    if (said?.error === true) return this.later(AGAIN_MS);
+    this.quiet();
+    this.outside.stated(said || {}); this.flush();
   }
   async call(bytes) {
     const taken = await this.outside.take(bytes), id = taken.head?.id;
@@ -76,5 +67,5 @@ export class OutsideLine {
     if (!this.send(AI.ANSWER, each.box)) this.unsent.push(each);
   }
   flush() { for (const each of this.unsent.splice(0)) if (each.until > this.time()) this.answer(each); }
-  close() { this.waits.clear(); this.unsent = []; }
+  close() { this.quiet(); this.unsent = []; }
 }

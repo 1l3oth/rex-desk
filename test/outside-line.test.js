@@ -30,10 +30,9 @@ test('the sample boxes of the contract: the same bytes out, the good ones open, 
 });
 
 test('a connection is made over the line, then a question is answered; the secret is nowhere in clear', async t => {
-  const { server, store, outside, connect, turns, question } = outsideDesk(t), cn = await connect();
+  const { server, store, outside, connect, turns } = outsideDesk(t), cn = await connect();
   assert.ok(server.dials.every(url => url.includes('ai=1')), 'the line says what it is for');
   assert.ok(server.lines >= 1, 'proved as the home computer with its own key');
-  assert.deepEqual(question.of('connection.let-in').facts.slice(0, 2), ['Claude wants to come in.', 'Its keys go to claude.ai.']);
   const got = await server.call(cn, 'ask_agent', { agent: 'app agent', question: 'What did you do today?' });
   assert.deepEqual([got.state, got.answer, got.gots], ['done', 'All good.', 1]);
   assert.match(got.number, /^Q\d{6}$/);
@@ -120,22 +119,13 @@ test('a computer that was quiet answers 16 of 16', async t => {
   assert.equal(all.filter(each => each.agents?.length === 1).length, 16);
 });
 
-test('no line, no door: the page is told, and nothing is made', async t => {
-  const { server, page, question, outside } = outsideDesk(t);
+test('the door does not wait for the line: with no line it is open all the same, and the line follows', async t => {
+  const { server, page, outside } = outsideDesk(t);
   server.flag = false;
-  await page('open', { app: 'claude', agents: ['app'] });
-  assert.deepEqual(await question.yes('door.open'), { why: 'no_line' });
-  assert.equal(server.said.filter(each => each.route === '/v1/ai/door').length, 0);
-  assert.deepEqual(outside.list(), []);
-});
-
-test('a door the server does not name to this computer is closed again', async t => {
-  const { server, page, question, outside } = outsideDesk(t);
-  server.names = false;
-  await page('open', { app: 'claude', agents: ['app'] });
-  assert.deepEqual(await question.yes('door.open'), { why: 'no_line' });
-  assert.deepEqual(outside.list().map(each => each.state), ['off']);
-  await until(() => server.said.some(each => each.route === '/v1/ai/connection' && each.state === 'off'), 'the server hears it');
+  const answer = await page('connect', { app: 'claude' });
+  assert.equal(answer.ok, true);
+  assert.equal(outside.list()[0].state, 'door');
+  assert.equal(outside.line.ai, null);
 });
 
 test('Go on and Turn on again hold, though the server tells of them before it answers', async t => {
@@ -246,8 +236,8 @@ test('a line that was open before outside AIs were switched on is dialled again 
   d.store.put('phone-relay', 'main', { enabled: true, devices: [], pending: [] });
   d.server.flag = false; d.relay.start(); await until(() => d.relay.state === 'online');
   d.server.flag = true;
-  await d.page('open', { app: 'claude', agents: ['app'] });
-  assert.equal((await d.question.yes('door.open')).ok, true);
+  assert.equal((await d.page('connect', { app: 'claude' })).ok, true);
+  await until(() => d.outside.line.ai && d.server.lines, 'a line with outside AIs on it');
 });
 
 test('an answer that waited for a line stays here after Off or Pause, and when it is too old', async t => {

@@ -1,49 +1,144 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { queryClient } from '../../lib/query';
 import { t } from '../../lib/i18n';
-import { appName, lineWords, noWords } from '../../lib/outside-words';
-import { outside, useOutside, type Answer, type Door, type Outside, type OutsideAsk } from '../../lib/outside';
+import { appName } from '../../lib/outside-words';
+import { outside, useOutside, type Answer, type Door, type Outside } from '../../lib/outside';
+import { proven } from '../../components/prove';
 import { ICONS } from '../../components/controls';
-import { again, AiTile, AskLines, change, drop, Facts, goSettings, press, Rights, Steps, tell, useMinutes, Warn, type Choice } from './ai-bits';
-import { Box, Own, showBox, Switch } from './bits';
-import { copy, post, reload, say, useOnce, type A2a } from './data';
+import { again, AiTile, goSettings, tell } from './ai-bits';
+import { Box, showBox, Switch } from './bits';
+import { copy, post, say, useOnce, type A2a } from './data';
 
-// Connecting another AI: pick the app, paste one address there, say yes here and type a short code there.
+// Connecting another AI takes two presses: Connect here, Allow in the browser. The row of the AI opens and says what to do there.
 const B = ({ children }: { children: string }) => <b className="their">{children}</b>;
-const ALLOW = () => t('Sign in to Rex Desk there and press Allow. Then come back here.');
 // Words in B are those of the other app's own menus, as its help page writes them: they stay English in every language.
 const words = (text: string, ...menu: string[]) => text.split('*').flatMap((part, index): ReactNode[] => index ? [<B key={index}>{menu[index - 1]}</B>, part] : [part]);
+// Our own page's buttons are named by the words written on them there, in this language.
+const ALLOW = () => t`Sign in to Rex Desk there and press ${t('Allow')}. Then come back here.`;
+const THERE = () => words(t('If Rex Desk is already there, open it and press *. Then only press *.'), 'Connect', t('Allow'));
 const HOW: Record<string, () => ReactNode[]> = {
-  chatgpt: () => [words(t('Open ChatGPT in the browser, then *.'), 'Plugins'), words(t('Press *, then *. Name it Rex Desk.'), '+', 'Add custom MCP server'), words(t('Paste the address under *. Tick * and press *.'), 'Connection', 'I understand and want to continue', 'Create as a plugin'), ALLOW()],
-  claude: () => [words(t('In the browser, open *.'), 'claude.ai/customize/connectors'), words(t('Press *, then *.'), '+ Add', 'Add custom connector'), words(t('Paste the address, press *, then *.'), 'Continue', 'Add'), ALLOW()],
-  codex: () => [words(t('In the ChatGPT app on your computer, open *, then *.'), 'Settings', 'MCP servers'), words(t('Press *, name it Rex Desk and choose *.'), 'Add server', 'Streamable HTTP'), words(t('Paste the address and save. Press *, then *.'), 'Restart', 'Authenticate'), ALLOW()],
+  chatgpt: () => [words(t('In ChatGPT open *, press * and then *. Name it Rex Desk.'), 'Plugins', 'Add', 'Add custom MCP server'), words(t('Paste the address under *, tick * and press *.'), 'Connection', 'I understand and want to continue', 'Create as a plugin'), words(t('Press * on our page. If ChatGPT then shows *, press that too.'), t('Allow'), 'Install')],
+  claude: () => [words(t('Press * (* first, if it shows), then *, then * on our page.'), 'Add', 'Continue', 'Connect', t('Allow'))],
   other: () => [t('Open the settings of the other app and look for a place to add a connector by its address.'), t('Paste the address there and save. Name it Rex Desk.'), ALLOW()],
 };
-const PICKS = (): [string, string, string][] => [
-  ['claude', 'Claude', t('In the browser or on the computer. Every plan.')], ['claude-code', 'Claude Code', t('Needs a Pro plan or higher.')], ['codex', 'Codex', t('With every ChatGPT plan.')],
-  ['chatgpt', 'ChatGPT', t('Today this needs a Business plan. With any ChatGPT plan you can use Codex.')], ['new', t('Another app'), t('Cursor, Mistral, Perplexity and more.')],
+const APPS = (): [string, string, string][] => [
+  ['chatgpt', 'ChatGPT', t('One paste, already copied for you')], ['claude', 'Claude', t('All filled in, you press Add there')],
+  ['claude-code', 'Claude Code', ''], ['codex', 'Codex', ''], ['gemini', 'Gemini', t('Google allows it only in the US today')],
 ];
 
-const Do = ({ steps }: { steps: ReactNode[] }) => <ol className="oai-do">{steps.map((step, index) => <li key={index}><i>{index + 1}</i><span>{step}</span></li>)}</ol>;
-const Put = ({ text, code = false, main = false }: { text: string; code?: boolean; main?: boolean }) => <div className="oai-put">{code ? <code>{text}</code> : <span>{text}</span>}<button type="button" className={`ctl${main ? ' main' : ''}`} onClick={() => void copy(text)}>{ICONS.copy}{t('Copy')}</button></div>;
-const Fold = ({ title, children }: { title: string; children: ReactNode }) => <details className="oai-more"><summary>{title}{ICONS.down}</summary>{children}</details>;
+// Said only of an address that really went into the clipboard. trying: the copy of this press is not through yet.
+// opened: the connection whose row was just opened by a press, which takes the focus once.
+const usePress = create<{ copied: string; trying: boolean; opened: string }>(() => ({ copied: '', trying: false, opened: '' }));
+async function put(address: string) {
+  try { await copy(address); usePress.setState({ copied: address }); }
+  catch { usePress.setState({ copied: '' }); say(t('Copying did not work. Press Copy.'), true); }
+}
 
-// Two lines, never one: the second opens a browser and cannot run behind the first in every terminal.
-function ClaudeCode({ address, before }: { address: string; before: boolean }) {
-  const [prompt, setPrompt] = useState(''), { busy, once } = useOnce(), add = `claude mcp add --scope user --transport http rex-desk ${address}`, login = 'claude mcp login rex-desk';
-  const known = <Fold title={before ? t('It does not know rex-desk?') : t('It says rex-desk already exists?')}>{before ? <><p>{t('Paste this line first, then the one above.')}</p><Put text={add} code /></> : <p>{t('Then only the second line is needed.')}</p>}</Fold>;
+const freeBox = (answer: Answer) => showBox(close => (
+  <Box title={t('Your free account has room for one AI')} sub={t`${appName(answer.app)} is connected and stays connected.`} close={close} className="oai" foot={<><span /><button type="button" className="ctl" onClick={close}>{t('Not now')}</button><button type="button" className="ctl main" onClick={() => { close(); goSettings('plan'); }}>{t('See Plus')}</button></>}>
+    <div className="oai-pair"><AiTile app={answer.app} name={appName(answer.app)} size={48} /><AiTile app="new" size={48} /></div><p className="oai-lead">{t('With Rex Desk Plus you connect as many as you like.')}</p><p className="oai-lead soft">{t`Or press Off at ${appName(answer.app)} and connect another one in its place.`}</p></Box>
+));
+
+/** The press on Connect. what: {app}, or {id} for the same AI once more. On a phone the other app opens only by a press on its link. */
+export async function connect(what: { app: string } | { id: string }, phone: boolean, after?: () => void) {
+  usePress.setState({ copied: '', trying: true });
+  try {
+    const answer = await proven(() => outside('connect', what), t('This lets another AI reach your agents.'));
+    if (answer?.why === 'one_on_free') freeBox(answer);
+    else if (tell(answer)) {
+      const id = answer!.address!.split('/').at(-1)!, app = 'app' in what ? what.app : answer!.open?.includes('chatgpt.com') ? 'chatgpt' : '';
+      usePress.setState({ opened: id });
+      // Copy first: once the browser has opened, this window may no longer write to the clipboard.
+      if (app === 'chatgpt') await put(answer!.address!);
+      if (answer!.open && !phone) window.open(answer!.open, '_blank', 'noopener');
+      after?.();
+    }
+  } finally { usePress.setState({ trying: false }); await again(); }
+}
+
+// An address breaks after a slash, never inside a word of it.
+const Address = ({ text }: { text: string }) => <>{text.split(/(?<=\/)(?!\/)/).map((part, index) => <Fragment key={index}>{index ? <wbr /> : null}{part}</Fragment>)}</>;
+// Why a row is back to Connect.
+const ENDED = { late: () => t('It closed after 30 minutes. Press Connect again.'), restarted: () => t('Rex Desk was restarted. Press Connect again.'), said_no: () => t`You pressed ${t('No')}.` };
+
+const Line = ({ text }: { text: string }) => <div className="oai-put"><code><Address text={text} /></code><button type="button" className="ctl" onClick={() => void put(text)}>{ICONS.copy}{t('Copy')}</button></div>;
+
+// The open row. It holds no countdown: the door closes by itself and then the row says so.
+function Opened({ door, data }: { door: Door; data: Outside }) {
+  const { copied, trying, opened } = usePress(), { busy, once } = useOnce(), box = useRef<HTMLDivElement>(null);
+  const name = appName(door.app), program = door.app === 'claude-code' || door.app === 'codex', done = copied === door.address;
+  useEffect(() => { if (opened !== door.id) return; usePress.setState({ opened: '' }); box.current?.focus({ preventScroll: true }); box.current?.scrollIntoView({ block: 'nearest' }); }, [opened, door.id]);
+  const link = (label: string, main = false) => <a className={`ctl${main ? ' main' : ''}`} href={door.open} target="_blank" rel="noopener noreferrer">{label}</a>;
+  const copyKey = (label: string, main = false) => <button type="button" className={`ctl${main ? ' main' : ''}`} onClick={() => void put(door.address!)}>{ICONS.copy}{label}</button>;
+  // The same press as Connect: the program starts once more. A phone cannot start it.
+  const retry = program && !data.phone ? <button type="button" className="ctl" disabled={busy} onClick={() => void once(() => connect({ app: door.app }, false))}>{t('Try again')}</button> : null;
+  const cancel = <button type="button" className={door.app === 'other' ? 'ctl' : 'ctl text'} disabled={busy} onClick={() => void once(async () => { tell(await outside('off', { id: door.id })); await again(); })}>{t('Cancel')}</button>;
+  const lead = program ? (door.step === 'failed' ? t('That did not work by itself. Paste the first line in a terminal. If no browser opens, or it says the name is taken, paste the second.') : t`Your browser opens. Press ${t('Allow')} there.`)
+    : door.app === 'chatgpt' ? (done ? t('The address is copied.') : trying ? '' : t('Copy the address, then open ChatGPT.'))
+    : door.app === 'claude' ? (data.phone ? t('Open Claude. It is filled in there.') : t('Claude opens, filled in.')) : t('Give the other app this address.');
+  const steps = (HOW[door.app] || (program ? null : HOW.other))?.();
+  // Said only where something should have opened: a program opens the browser once, ChatGPT and Claude have their own button here.
+  const nothing = program ? (retry && door.step !== 'failed' ? t`Nothing opened? Press ${t('Try again')}.` : '')
+    : door.app === 'chatgpt' ? t`Nothing opened? Press ${t('Open ChatGPT')}.` : door.app === 'claude' ? t`Nothing opened? Press ${t('Open Claude')}.` : '';
+  return (
+    <div className="oai-app-open" ref={box} tabIndex={-1} role="group" aria-label={t`Connecting ${name}`}>
+      <p className="oai-app-lead">{lead}</p>
+      {door.app === 'other' && door.address ? <div className="oai-put"><span><Address text={door.address} /></span>{copyKey(t('Copy'), !done)}</div> : null}
+      {program && door.step === 'failed' ? door.lines?.map(line => <Line key={line} text={line} />) : null}
+      {/* One step alone has no number. */}
+      {!steps ? null : steps.length === 1 ? <p className="oai-app-step">{steps[0]}</p>
+        : <ol className="oai-do">{steps.map((step, index) => <li key={index}><i>{index + 1}</i><span>{step}</span></li>)}</ol>}
+      {steps && door.again ? <p className="oai-app-there">{THERE()}</p> : null}
+      <div className="oai-app-keys">
+        {!door.address ? null : door.app === 'chatgpt' ? <>{copyKey(done ? t('Copy again') : t('Copy'), !done && !trying)}{link(t('Open ChatGPT'), done)}</>
+          : door.app === 'claude' ? <>{link(t('Open Claude'), true)}{copyKey(t('Copy the address'))}</> : null}
+        {retry}{cancel}
+      </div>
+      <p className="oai-app-wait" role="status"><i aria-hidden="true" />{door.app === 'other' ? t('Waiting for the other app') : t`Waiting for ${name}`}</p>
+      {nothing ? <p className="oai-app-nothing">{nothing}</p> : null}
+    </div>
+  );
+}
+
+/** The AIs that can be connected, each with its button. Those already connected stand under My AIs. */
+export function ConnectList({ data: given }: { data: Outside }) {
+  // While a row is open the page asks more often, so "connected" is said at once.
+  const data = useOutside(given.door ? 2000 : 5000).data || given, { door, phone } = data, { busy, once } = useOnce(), [pressed, setPressed] = useState('');
+  const press = (app: string) => () => void once(async () => { setPressed(app); await connect({ app }, Boolean(phone)); });
+  // While a row is open the other buttons are quiet: the blue one is the next thing to press.
+  const key = (app: string, name: string) => <button type="button" className={door ? 'ctl' : 'ctl main'} disabled={busy} aria-label={t`Connect ${name}`} onClick={press(app)}>{busy && pressed === app ? t('Opening…') : t('Connect')}</button>;
+  const rows = APPS().filter(([app]) => app === 'gemini' || door?.app === app || !data.mine.some(ai => ai.app === app));
+  const other = door?.app === 'other' || Boolean(data.ended?.other);
+  if (other) rows.push(['other', t('Another app'), t('Cursor, Mistral, Perplexity and more.')]);
   return <>
-    {before ? <><p className="oai-lead">{t('You connected Claude Code before, so one line is enough. Paste it in a terminal and press Enter.')}</p><Put text={login} code main /><Do steps={[t('Your browser opens.'), ALLOW()]} /></>
-      : <ol className="oai-do put"><li><i>1</i><div>{t('Paste the first line in a terminal and press Enter.')}<Put text={add} code main /></div></li><li><i>2</i><div>{t('Then the second line. Your browser opens.')}<Put text={login} code main /></div></li><li><i>3</i><span>{ALLOW()}</span></li></ol>}
-    {known}
-    <Fold title={t('No browser on that computer?')}><Put text={`${login} --no-browser`} code /></Fold>
-    <Fold title={t('Only this computer, without connecting')}><p>{t('A Claude Code window on this computer can hand tasks to your agents with a setup text.')}</p>{prompt ? <><button type="button" className="ctl" onClick={() => void copy(prompt)}>{ICONS.copy}{t('Copy')}</button><pre className="onl-pre">{prompt}</pre></>
-      : <button type="button" className="ctl" disabled={busy} onClick={() => void once(async () => setPrompt((await post<{ prompt: string }>('/setup-prompt', { target: 'claude' })).prompt))}>{t('Show the setup text')}</button>}</Fold>
+    <ul className="oai-apps">{rows.map(([app, name, line]) => {
+      const program = app === 'claude-code' || app === 'codex', open = door?.app === app, here = data.programs?.[app as 'codex'];
+      // Why it closed is said only where there is a button to press again.
+      const ended = data.ended?.[app], text = program && phone ? t('Do this at your computer') : program && !here ? t('Not on this computer') : ended ? ENDED[ended]() : program ? t('On this computer') : line;
+      return (
+        <li key={app} data-app={app} className={`oai-app${open ? ' open' : ''}`}><AiTile app={app === 'other' ? 'new' : app} name={name} />
+          <div className="oai-app-what"><b>{name}</b>{open ? null : <span>{text}</span>}</div>
+          {open ? null : app === 'gemini' ? <span className="oai-later">{t('Later')}</span> : program && (phone || !here) ? null : key(app, name)}
+          {open ? <Opened door={door} data={data} /> : null}</li>
+      );
+    })}</ul>
+    <p className="oai-apps-more">{other ? null : <button type="button" className="oai-link" data-app="new" disabled={busy} onClick={press('other')}>{t('Another app')}</button>}
+      <button type="button" className="oai-link" data-app="old" onClick={openOldKey}>{t('Old key')}</button>
+      {phone ? null : <button type="button" className="oai-link" data-app="setup" onClick={openSetupText}>{t('Only this computer, without connecting')}</button>}</p>
   </>;
 }
+
+// A Claude Code window on this computer can hand tasks to the agents without any account.
+function SetupText() {
+  const [prompt, setPrompt] = useState(''), { busy, once } = useOnce();
+  return <><p className="oai-lead">{t('A Claude Code window on this computer can hand tasks to your agents with a setup text.')}</p>
+    {prompt ? <><button type="button" className="ctl" onClick={() => void copy(prompt)}>{ICONS.copy}{t('Copy')}</button><pre className="onl-pre">{prompt}</pre></>
+      : <button type="button" className="ctl" disabled={busy} onClick={() => void once(async () => setPrompt((await post<{ prompt: string }>('/setup-prompt', { target: 'claude' })).prompt))}>{t('Show the setup text')}</button>}</>;
+}
+const openSetupText = () => showBox(close => <Box title={t('Only this computer, without connecting')} face={<AiTile app="claude-code" size={48} />} close={close} className="oai"><SetupText /></Box>);
 
 /** The older way in for other apps: an address and a key that never ends by itself. */
 export const useOldKey = () => useQuery({ queryKey: ['a2a'], queryFn: () => api<A2a>('/a2a'), staleTime: 5000, retry: 1 });
@@ -61,95 +156,3 @@ function OldKey() {
   </>;
 }
 export const openOldKey = () => showBox(close => <Box title={t('Old key')} sub={t('For apps that ask for an address and a key.')} face={<AiTile name="K" size={48} />} close={close} className="oai"><OldKey /></Box>);
-
-function Open({ door, wait, onStop }: { door: Door; wait: string; onStop: () => void }) {
-  const left = useMinutes(door.until), { busy, once } = useOnce(), name = appName(door.app);
-  return (
-    <div className="oai-open"><i aria-hidden="true" /><span role="status"><b>{wait}</b><small>{left === 1 ? t`Open for 1 more minute, only for ${name}.` : t`Open for ${left} more minutes, only for ${name}.`}</small></span>
-      <button type="button" className="ctl" disabled={busy} onClick={() => void once(() => change('longer', { id: door.id }, <AiTile app={door.app} name={name} size={48} />))}>{t('10 more minutes')}</button><button type="button" className="ctl" disabled={busy} onClick={onStop}>{t('Stop')}</button></div>
-  );
-}
-
-function Knock({ door, ask, data, close }: { door: Door; ask: OutsideAsk; data: Outside; close: () => void }) {
-  const { busy, once } = useOnce(), name = ask.from?.name || appName(door.app), known = door.known !== false && door.app !== 'other', at = door.back || '';
-  const answer = (choice: 'yes' | 'no') => () => void once(async () => { tell(await press(ask, choice)); await again(); if (choice === 'no') close(); });
-  const yes = <button type="button" className="ctl" disabled={busy} onClick={answer('yes')}>{t('Let it in')}</button>, no = <button type="button" className={`ctl${known ? '' : ' main'}`} disabled={busy} onClick={answer('no')}>{t('No')}</button>;
-  const facts = (ask.facts || []).slice(1, -1).map(lineWords);
-  return (
-    <Box title={known ? t`${name} wants to come in` : t('An unknown app is asking')} sub={known ? t('It signed in a moment ago.') : t('It wants to come in. We do not know it.')} face={known ? <AiTile app={door.app} name={name} size={48} /> : <AiTile size={48} />} end={<Steps at={3} />} close={close} className="oai" foot={<><span />{known ? <>{no}{yes}</> : <>{yes}{no}</>}</>}>
-      <Facts rows={[[t('Its address'), at ? known ? t`${at}, the real address of ${name}` : <b>{at}</b> : facts.join(' ')], ...(known ? [] : [[t('It says it is'), t`“${name}”. We cannot check that.`] as [string, ReactNode]]), [t('Where to'), data.home.name]]} />
-      <Warn>{t('Let it in only if you started this yourself, in that app, a moment ago.')}</Warn>
-    </Box>
-  );
-}
-
-const start = () => ({ app: '', ask: null as OutsideAsk | null, no: null as Answer | null });
-/** While this window is open it tells what comes in itself, so nothing pops up over it. */
-export const useJoin = create<{ open: boolean }>(() => ({ open: false }));
-
-function Join({ close: shut }: { close: () => void }) {
-  const { data } = useOutside(2000), [{ app, ask, no }, set] = useState(start), [choice, setChoice] = useState<Choice | null>(null), { busy, once } = useOnce(), mine = useRef('');
-  const door = data?.door || null;
-  const close = () => { drop(ask); shut(); };
-  useEffect(() => { useJoin.setState({ open: true }); return () => useJoin.setState({ open: false }); }, []);
-  if (door) mine.current = door.id;
-  if (!data) return null;
-  const name = appName(door?.app || app), shown = door?.app || app, face = <AiTile app={shown === 'other' ? 'new' : shown} name={name} size={48} />, first = data.agents.filter(agent => agent.ready).slice(0, 1).map(agent => agent.id);
-  const rights = choice || { agents: first, task: false }, fresh = () => { mine.current = ''; drop(ask); set(start()); };
-  const stop = () => void once(async () => { tell(await outside('off', { id: door!.id })); mine.current = ''; await again(); close(); });
-
-  if (door && door.state !== 'off') {
-    if (door.state === 'asks') {
-      const knock = data.waiting.find(item => item.action === 'connection.let-in' && item.from?.cn === door.id);
-      if (knock?.once) return <Knock door={door} ask={knock} data={data} close={close} />;
-      return <Box title={t`${name} is signing in`} face={face} end={<Steps at={3} />} close={close} className="oai"><Open door={door} wait={data.locked ? t`Answer it in Rex Desk on ${data.home.name}` : t('One moment')} onStop={stop} /></Box>;
-    }
-    if (door.state === 'code') return (
-      <Box title={t`Type this in ${name}`} sub={t('So we know that it is really you there.')} face={face} end={<Steps at={3} />} close={close} className="oai">
-        {door.code ? <p className="oai-code"><span>Rex Desk code</span> <b>{door.code}</b><button type="button" className="ctl icon" aria-label={t('Copy the code')} title={t('Copy')} onClick={() => void copy(`Rex Desk code ${door.code}`)}>{ICONS.copy}</button></p> : <p className="oai-lead">{t`The code shows only on ${data.home.name}.`}</p>}
-        {door.wrong ? <p className="ctl-wrong" role="alert">{t`That was not the code. ${5 - door.wrong} tries are left.`}</p> : null}
-        <p className="oai-lead"><b>{t`Type it only in your own ${name}. Never send it to anyone.`}</b></p><Open door={door} wait={t('Waiting for the code')} onStop={stop} /></Box>
-    );
-    const before = data.mine.some(ai => ai.app === 'claude-code');
-    return (
-      <Box title={door.app === 'claude-code' ? t('Paste this in a terminal') : t`Paste this address in ${name}`} sub={t('It belongs to Rex Desk. Then sign in there.')} face={face} end={<Steps at={2} />} close={close} className="oai">
-        {!door.address ? <p className="oai-lead">{t`The address shows only on ${data.home.name}.`}</p> : door.app === 'claude-code' ? <ClaudeCode address={door.address} before={before} /> : <><Put text={door.address} main /><Do steps={(HOW[door.app] || HOW.other)()} />
-          {door.app === 'codex' ? <Fold title={t('In a terminal instead')}><Put text={`codex mcp add rex-desk --url ${door.address}`} code /><Put text="codex mcp login rex-desk" code /></Fold> : null}</>}
-        <Open door={door} wait={t`Waiting for ${name}`} onStop={stop} /></Box>
-    );
-  }
-  const joined = mine.current && data.mine.find(ai => ai.id === mine.current);
-  if (joined) {
-    const tryIt = t`Ask ${joined.agents[0]?.name || t('Rex Agent')} what is open today.`;
-    return <Box title={t`${joined.name} is connected`} sub={t('You find it under My AIs, with Pause and Off.')} face={<AiTile app={joined.app} name={joined.name} size={48} />} close={close} className="oai" foot={<><span /><button type="button" className="ctl main" onClick={close}>{t('Done')}</button></>}><h3>{t`Try it. Ask in ${joined.name}:`}</h3><Put text={tryIt} /></Box>;
-  }
-  if (mine.current) {
-    const wrong = door?.why === 'five_wrong';
-    return (
-      <Box title={t('The door is closed')} sub={wrong ? t('There were five wrong codes.') : t('It closes by itself after 10 minutes.')} face={face} close={close} className="oai" foot={<><span />{wrong ? <button type="button" className="ctl" onClick={() => { close(); goSettings('backup'); }}>{t('Account and backup')}</button> : <button type="button" className="ctl" onClick={close}>{t('Close')}</button>}<button type="button" className="ctl main" onClick={fresh}>{t('Start again')}</button></>}>
-        <p className="oai-lead">{t('Nobody came in and nothing changed. Start again and you get a new code.')}</p>{wrong ? <Warn>{t('Did you not type them yourself? Then someone else may be in your account. Sign them out first: Settings, Account and backup.')}</Warn> : null}</Box>
-    );
-  }
-  if (no?.why === 'one_on_free') return (
-    <Box title={t('Your free account has room for one AI')} sub={t`${appName(no.app)} is connected and stays connected.`} close={close} className="oai" foot={<><span /><button type="button" className="ctl" onClick={close}>{t('Not now')}</button><button type="button" className="ctl main" onClick={() => { close(); goSettings('plan'); }}>{t('See Plus')}</button></>}>
-      <div className="oai-pair"><AiTile app={no.app} name={appName(no.app)} size={48} /><AiTile app="new" size={48} /></div><p className="oai-lead">{t('With Rex Desk Plus you connect as many as you like.')}</p><p className="oai-lead soft">{t`Or press Off at ${appName(no.app)} and connect another one in its place.`}</p></Box>
-  );
-  if (no) {
-    const open = no.why === 'door_open', other = appName(no.app);
-    const end = () => void once(async () => { if (tell(await outside('off', { id: no.cn }))) set({ app, ask: null, no: null }); await again(); });
-    return <Box title={open ? t('Another door is open') : t('The door did not open')} sub={open ? (no.computer ? t`For ${other}, on ${no.computer}.` : t`For ${other}.`) : ''} face={face} close={close} className="oai" foot={<><span /><button type="button" className="ctl" onClick={close}>{t('Close')}</button><button type="button" className="ctl main" disabled={busy} onClick={open ? end : () => set({ app, ask: null, no: null })}>{open ? t('Close that door') : t('Try again')}</button></>}><p className="oai-lead">{open ? t('Only one can be open at a time. Close that one, or finish it first.') : noWords(no)}</p></Box>;
-  }
-  if (!app) return (
-    <Box title={t('Which app do you use?')} sub={t('It will be able to ask your agents.')} end={<Steps at={1} />} close={close} className="oai">
-      <ul>{PICKS().map(([id, title, text]) => <li key={id}><button type="button" className="oai-pick" data-app={id} onClick={() => set({ app: id === 'new' ? 'other' : id, ask: null, no: null })}><AiTile app={id} name={title} /><span><b>{title}</b><small>{text}</small></span>{ICONS.next}</button></li>)}</ul></Box>
-  );
-  const next = () => void once(async () => { const answer = await outside('open', { app, agents: rights.agents, rights: { ask: true, task: rights.task, project: null } }); set({ app, ask: answer.ask || null, no: answer.ask ? null : answer }); });
-  const open = () => void once(async () => { const answer = await press(ask!, 'yes'); if (!answer) return; set({ app, ask: null, no: noWords(answer) ? answer : null }); await again(); });
-  if (ask) return <Box title={t`Open the door for ${name}?`} sub={t`It stays open for 10 minutes, only for ${name}.`} face={face} end={<Steps at={1} />} close={close} className="oai" foot={<><span /><button type="button" className="ctl" disabled={busy} onClick={() => { drop(ask); set({ app, ask: null, no: null }); }}>{t('Back')}</button><button type="button" className="ctl main" disabled={busy} onClick={open}>{t('Yes, open')}</button></>}><AskLines ask={ask} /></Box>;
-  return (
-    <Box title={t`What may ${name} do?`} sub={t('You can change this any time.')} face={face} end={<Steps at={1} />} close={close} className="oai" foot={<><span>{rights.agents.length ? '' : t('Pick at least one agent.')}</span><button type="button" className="ctl" onClick={fresh}>{t('Back')}</button><button type="button" className="ctl main" disabled={busy || !rights.agents.length} onClick={next}>{t('Next')}</button></>}>
-      <Rights data={data} app={name} value={rights} onChange={setChoice} face={(id, own) => <Own id={id} name={own} />} />
-      {app === 'other' ? <Fold title={t('The app asks for a key, or runs on this network?')}><OldKey /></Fold> : null}</Box>
-  );
-}
-export const openJoin = () => { if (!useJoin.getState().open) showBox(close => <Join close={() => { close(); void reload(); }} />); };
