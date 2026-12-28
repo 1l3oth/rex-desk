@@ -1,7 +1,7 @@
 // A Claude sign-in that has run out: the work goes on with another Claude account, or waits for a new sign-in. Made-up accounts and a made-up Claude only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
@@ -120,6 +120,15 @@ test('3. a wait that is tried again by itself shows its card once and says "read
   await again(); assert.deepEqual(told(), [2, 0], 'and again only once');
   app.over.delete('one'); await again(); assert.deepEqual(told(), [2, 1]); assert.deepEqual(app.said(run.id), ['answer from one']); assert.match(app.turns.at(-1).text, /Hello\?/);
   const order = app.store.events(run.id, { visible: true, limit: 200 }).map(event => event.kind); assert.ok(order.indexOf('signin-resumed') < order.indexOf('agent-text')); assert.equal(app.desk.run(run.id).signInTold, undefined);
+});
+
+test('3. where no file shows a new sign-in, as on a Mac, the next message of the person is tried at once', async t => {
+  const app = open(t, ['one']); rmSync(path.join(app.folder('one'), '.credentials.json'));
+  const run = await app.desk.startMain({ prompt: 'First thing' }); await app.settled(run.id); assert.ok(app.desk.run(run.id).signInWait);
+  await app.desk.resumeTick(); assert.equal(app.turns.length, 1, 'by itself it waits a while');
+  app.out.add('one'); await app.desk.say(run.id, 'Still out?'); await app.settled(run.id); assert.equal(app.turns.length, 1, 'signed out: nothing to try');
+  app.out.delete('one'); app.over.delete('one'); await app.desk.say(run.id, 'Hello?'); await until(() => app.turns.length === 2, 'the try'); await app.settled(run.id);
+  assert.match(app.turns[1].text, /First thing[^]*Still out\?[^]*Hello\?/); assert.deepEqual(app.said(run.id), ['answer from one']); assert.equal(app.desk.run(run.id).signInWait, undefined);
 });
 
 test('3. Telegram hears once that the message is kept, never "send it again", and gets the answer after the new sign-in', async t => {

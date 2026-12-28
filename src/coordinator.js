@@ -1002,7 +1002,7 @@ export class Desk {
         const { text } = run.signInWait, newer = run.followUp || '';
         run = this.patchRun(runId, { signInWait: undefined, signInTold: undefined, resumeAt: '', followUp: newer.includes(text) ? newer : [text, newer].filter(Boolean).join('\n\n') });
       }
-      if (!attach && !this.usesLocalModel(run) && (!this.runnerFactory || this.agents.signInEnded(run.provider || 'claude', this.agents.here(this.accountFor(run)) || this.agents.selected(run.provider || 'claude')))) await this.agents.ensureSignedIn(run.provider || 'claude', this.accountFor(run) || this.agents.selected(run.provider || 'claude'));
+      if (!attach && !this.usesLocalModel(run) && (!this.runnerFactory || this.agents.signInEnded(run.provider || 'claude', this.agents.here(this.accountFor(run)) || this.agents.selected(run.provider || 'claude')))) await this.agents.ensureSignedIn(run.provider || 'claude', this.accountFor(run) || this.agents.selected(run.provider || 'claude'), { attempt: true });
       if (run.role === 'worker' && !run.worktree && run.placement?.state === 'pending') run = await this.place(run);
       const plainRepository = run.role === 'worker' && (!run.worktree || run.plain) && this.store.config().repositories.find(item => item.id === run.repositoryId);
       const probeFolder = run.plain && run.worktree ? run.worktree : plainRepository?.path;
