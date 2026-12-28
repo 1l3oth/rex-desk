@@ -6,9 +6,13 @@ export const SAID_MAX = 90;
 const say = (strings, ...parts) => ({ key: strings.reduce((out, part, index) => `${out}{${index - 1}}${part}`), ...(parts.length ? { parts } : {}) });
 const own = text => ({ text });
 
-const clip = (value, size) => { const text = hideSecrets(value).replace(/\s+/g, ' ').trim(); return text.length > size ? `${text.slice(0, size - 1)}…` : text; };
-const fileName = value => clip(String(value || '').split(/[\\/]/).filter(Boolean).at(-1), 48);
-const siteOf = value => { try { return clip(new URL(String(value)).hostname.replace(/^www\./, ''), 48); } catch { return ''; } };
+// An address can carry a key in any of its parts, and nobody reads a long one: only the site is named.
+const siteName = address => { try { return new URL(/^www\./i.test(address) ? `https://${address}` : address).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const noAddress = value => String(value ?? '').replace(/(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.)\S+/gi, found => { const end = /[.,;:!?)\]}'"`»”*]*$/.exec(found)[0]; return `${siteName(found.slice(0, found.length - end.length)) || '…'}${end}`; });
+const clean = value => hideSecrets(noAddress(value));
+const clip = (value, size) => { const text = clean(value).replace(/\s+/g, ' ').trim(); return text.length > size ? `${text.slice(0, size - 1)}…` : text; };
+const fileName = value => clip(/^\w+:\/\//.test(value || '') ? value : String(value || '').split(/[\\/]/).filter(Boolean).at(-1), 48);
+const siteOf = value => clip(siteName(String(value || '')), 48);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i, ID = /^(#|[0-9a-f]{8}-)/i;
 // A search pattern reads as noise to most people: only plain words are named.
 const wordsOf = value => { const text = clip(value, 40); return /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} _.-]*$/u.test(text) ? text : ''; };
@@ -112,7 +116,7 @@ export function stepOf(tool, input = {}, server = '') {
 
 // What the agent said, when it is one short line: a longer text is an answer, not what it does now.
 export function saidLine(text) {
-  const line = String(text || '').trim();
+  const line = noAddress(text || '').trim();
   if (!line || line.length > SAID_MAX + 20 || /[\r\n]|^[|<]|```/.test(line)) return '';
   const bare = hideSecrets(line.replace(/^(#+|[-*>])\s+/, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')).replace(/\s+/g, ' ').replace(/\s*:$/, '').trim();
   return bare.length <= SAID_MAX ? bare : '';

@@ -60,6 +60,15 @@ test('no key, command or full address gets into the sentence', () => {
   assert.equal(said[4], 'Opens example.com');
 });
 
+test('an address is named by its site, wherever it stands: any part of it can be a key', () => {
+  const link = 'https://sam:pass@files.example.com/T0/B0/zz9?sig=zz9#zz9';
+  const said = [saidLine(`I load ${link}.`), saidLine(`See [the list](${link}) first`), saidLine('Look at www.files.example.com/zz9, then go'), saidLine('postgres://sam:zz9@files.example.com:5432/zz9 answers'),
+    words('Bash', { command: 'x', description: `Download ${link}` }), words('WebSearch', { query: `${link} broken` }), words('WebFetch', { url: link }), words('Read', { file_path: link }), words('Grep', { pattern: link }), plainLine(doingLine({ step: `Check ${link}` })), plainLine(doingLine({ title: `Fix ${link}` }))];
+  for (const line of said) assert.doesNotMatch(line, /zz9|pass|\/\//, line);
+  assert.deepEqual(said.slice(0, 4), ['I load files.example.com.', 'See the list first', 'Look at files.example.com, then go', 'files.example.com answers']);
+  assert.equal(saidLine('The ratio is 3:1, see C:/dev/a.ts'), 'The ratio is 3:1, see C:/dev/a.ts');
+});
+
 test('our words are translated with their parts, the words of the agent stay as they are', t => {
   t.after(() => useLanguage('en'));
   for (const [code, shown] of [['km', 'កែ names.ts'], ['ko', 'names.ts 고치기']]) {
