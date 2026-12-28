@@ -751,16 +751,17 @@ export class Desk {
     const spoken = picked.voice ? this.spoken(runId, line) : '';
     const busy = this.live.has(runId) || Boolean(picked.echoed && run.state === 'queued');
     if (spoken) {
-      if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], signInTold: undefined, ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...saidBy(picked) }, true); return { queued: true }; }
+      if (busy) { this.store.transaction(() => { if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...saidBy(picked) }, true); const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], signInTold: undefined, ...this.sentMark(runId, picked.sendId), updatedAt: now() }); }); return { queued: true }; }
       if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', ...saidBy(picked) }, true);
       await this.resume(runId, { provider: picked.provider || run.provider, prompt: spoken, silent: true, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId, ...saidBy(picked) });
       return { sent: true };
     }
-    if (busy) {
-      this.store.put('run', runId, { ...run, ...runOptions({ provider: run.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(run.queued || []), skillCall(line, line.startsWith('/') ? this.slashTools(run) : null)], signInTold: undefined, ...this.sentMark(runId, picked.sendId), updatedAt: now() });
+    // In the chat and in the line, or in neither: the agent never works on words the chat does not have.
+    if (busy) this.store.transaction(() => {
       if (!picked.echoed) this.store.event(runId, 'human-message', { text: hideTelegramTag(line), via: 'rex', queued: true, ...saidBy(picked) }, true);
-      return { queued: true };
-    }
+      this.store.put('run', runId, { ...run, ...runOptions({ provider: run.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(run.queued || []), skillCall(line, line.startsWith('/') ? this.slashTools(run) : null)], signInTold: undefined, ...this.sentMark(runId, picked.sendId), updatedAt: now() });
+    });
+    if (busy) return { queued: true };
     await this.resume(runId, { provider: picked.provider || run.provider, prompt: text, silent: Boolean(picked.echoed), model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId, ...saidBy(picked) });
     return { sent: true };
   }
@@ -864,8 +865,10 @@ export class Desk {
   async startMain({ prompt = '', telegram, a2a = '', marked = '', ...picked } = {}) {
     if (this.store.list('run').some(run => run.role === 'coordinator' && (!run.main || run.computer === thisComputer()) && !terminalStates.has(run.state))) throw new Error('The main agent is already running. Talk to it in its chat.');
     const run = { id: id(), role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: aiProvider(picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), taskIds: [], prompt: String(prompt).trim().slice(0, 4000), execution: 'headless', ...(a2a ? { a2aNext: a2a } : {}), ...(picked.outside ? { outsidePrompt: true } : {}), ...(telegram ? { replyTo: telegram } : {}), ...runOptions({ ...picked, provider: picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider }, this.store) };
-    this.store.put('run', run.id, run); carry(this.store, run.id, marked);
-    if (run.prompt) this.store.event(run.id, 'human-message', { text: hideTelegramTag(run.prompt), via: 'rex', ...saidBy(picked) }, true);
+    this.store.transaction(() => {
+      this.store.put('run', run.id, run); carry(this.store, run.id, marked);
+      if (run.prompt) this.store.event(run.id, 'human-message', { text: hideTelegramTag(run.prompt), via: 'rex', ...saidBy(picked) }, true);
+    });
     void this.drain(); return this.run(run.id);
   }
   async addProject(folder, { baseBranch = '', targetBranch = '', by = 'main agent', change = true, agentId = '' } = {}) {
@@ -2103,8 +2106,10 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const created = { id: id(), role: agent.kind === 'main' ? 'coordinator' : 'specialist', ...(agent.kind === 'main' ? {} : { specialistId: agent.id }), ...(roomId ? { roomAgent: agent.id, roomOf: roomId } : {}),
         title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
         projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}), ...(a2a ? { a2aNext: a2a } : {}) };
-      this.store.put('run', created.id, created); carry(this.store, created.id, marked); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
-      if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...who }, true);
+      this.store.transaction(() => {
+        this.store.put('run', created.id, created); carry(this.store, created.id, marked); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
+        if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...who }, true);
+      });
       void this.drain(); return created;
     }
     carry(this.store, run.id, marked);

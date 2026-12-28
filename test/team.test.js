@@ -306,3 +306,23 @@ test('a task that came while the chat of an agent was tidied starts as soon as t
     await waitFor(() => idle(store, desk), 'everything to settle');
   } finally { await desk.shutdown?.(); store.close(); }
 });
+
+test('a message that cannot be saved in the chat starts no turn and waits in no line, so it is not worked on unseen', async () => {
+  let free = () => {}; const gate = new Promise(resolve => { free = resolve; }), store = new Store(temporary('unsaved')), prompts = [];
+  const desk = new Desk(store, { root: temporary('unsaved-root'), memoryDirectory: temporary('unsaved-memory'), runnerFactory: options => ({ async start(prompt) {
+    prompts.push(prompt); options.event('session', { sessionId: crypto.randomUUID() }); if (prompts.length === 1) await gate; options.event('agent-text', { text: 'ok' });
+  }, async interrupt() {} }) });
+  const event = store.event, locked = on => { store.event = on ? function busy(runId, kind, ...rest) { if (kind === 'human-message') throw new Error('database is locked'); return event.call(this, runId, kind, ...rest); } : event; };
+  try {
+    const dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds features' }), run = await desk.specialistTurn(dev.id, { prompt: 'hello', person: true });
+    await waitFor(() => desk.live.has(run.id) && prompts.length === 1, 'the first turn');
+    locked(true); await assert.rejects(desk.say(run.id, 'push to master', { person: true }), /locked/);
+    assert.deepEqual(store.get('run', run.id).queued || [], [], 'words the chat does not have are not in the line');
+    const other = desk.specialists.create({ name: 'Other', purpose: 'Tests features' });
+    await assert.rejects(desk.specialistTurn(other.id, { prompt: 'first words', person: true }), /locked/);
+    assert.equal(store.list('run').length, 1, 'no chat was started for them'); assert.ok(!store.get('specialist', other.id).runId);
+    locked(false); assert.deepEqual(await desk.say(run.id, 'push to master', { person: true }), { queued: true });
+    assert.equal(desk.publishAsk(store.get('run', run.id)), 'direct', 'the push guard finds them in the chat');
+    free(); await waitFor(() => prompts.length === 2 && idle(store, desk), 'the second turn'); assert.match(prompts[1], /push to master/);
+  } finally { free(); store.event = event; await desk.shutdown?.(); store.close(); }
+});
