@@ -30,7 +30,7 @@ test('a group chat is deleted from its sidebar menu after a confirm; Cancel keep
     const page = await context.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${base}/`);
     const row = id => page.locator(`.drag-row[data-drag-kind="rooms"][data-drag-id="${id}"]`);
-    await row(quiet.id).waitFor({ timeout: 30000 });
+    await page.locator('#rail-tab-rooms').click({ timeout: 30000 }); await row(quiet.id).waitFor({ timeout: 30000 });
 
     await row(quiet.id).click({ button: 'right' });
     const item = page.locator('.group-menu .m-sheet-item', { hasText: 'Delete group chat' });

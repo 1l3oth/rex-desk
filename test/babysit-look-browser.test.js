@@ -21,6 +21,7 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 240
   const put = extra => store.put('babysit', boss.id, { id: boss.id, on: true, tipSeen: true, agents: [shop.id, design.id, docs.id], projects: [], open: [], learning: [], runId: boss.runId, since: now, updatedAt: now, ...extra });
   put();
   browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, locale: 'en-US' });
+  await page.addInitScript(() => localStorage.setItem('rex-desk-open', '["team-shop"]'));
   await page.goto(`${app.address}/#/babysit`);
   const side = agent => page.locator(`.drag-row[data-drag-id="${agent.id}"] .item`), row = name => page.locator('.bby-row.watch', { hasText: name });
   await t.test('the watcher looks awake, a sleeper asleep', async () => {

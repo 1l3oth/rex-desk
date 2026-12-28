@@ -11,11 +11,11 @@ export async function warm() {
 }
 
 let shown = false;
-/** Opens the window for a new agent. It grows out of the button that was pressed, or out of the + at Agents. */
+/** Opens the window for a new agent. It grows out of the button that was pressed, or out of the + of the list. */
 export async function openNewAgent(project = '') {
   if (shown) return;
   shown = true;
-  const pressed = document.activeElement instanceof HTMLButtonElement ? document.activeElement : document.querySelector('.sec-add[data-spot=add]'), from = pressed?.getClientRects()[0] || null;
+  const pressed = document.activeElement instanceof HTMLButtonElement ? document.activeElement : document.querySelector('[data-spot=add]'), from = pressed?.getClientRects()[0] || null;
   await readFaces().catch(() => {});
   showOverlay(close => <NewAgent from={from} project={project} close={() => { shown = false; close(); if (pressed instanceof HTMLElement && document.activeElement === document.body) pressed.focus({ preventScroll: true }); }} />);
 }

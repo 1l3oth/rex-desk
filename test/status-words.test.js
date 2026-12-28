@@ -42,7 +42,7 @@ test('status words and counts show in Korean and Khmer: rows, the phone list and
     browser = await chromium.launch();
     for (const lang of ['ko', 'km']) {
       for (const [look, options, places] of [
-        ['desktop', { viewport: { width: 1280, height: 800 } }, ['.rail .item .sub', '.rail .sec-name', '.rail .places [aria-label]', '.win-working', '.chat-head .ch-sub', '.set-chip .chip-model', '.side .aps-row', '.su-toggle']],
+        ['desktop', { viewport: { width: 1280, height: 800 } }, ['.rail .item .sub', '.rail .rail-tabs button', '.rail .plate', '.rail .seat', '.rail .places [aria-label]', '.rail .tool .word', '.win-working', '.chat-head .ch-sub', '.set-chip .chip-model', '.side .aps-row', '.su-toggle']],
         ['phone', devices['Pixel 7'], ['.m-sub', '.rail-states', '.m-tabs', '.m-head h2']],
       ]) {
         const context = await browser.newContext({ ...options, serviceWorkers: 'block' });

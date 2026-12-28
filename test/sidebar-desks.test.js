@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { chromium } from 'playwright';
+import { createApp } from '../src/server.js';
+import { now, thisComputer } from '../src/store.js';
+import { needsPage, quietRunner, testFolder } from './test-desk.js';
+
+// Two teams and one agent that was stopped. App Agent works and so does one of its two clones; Release Agent waits for the person; the rest sleep.
+const PEOPLE = [['app', 'App Agent', 'rex-desk', 'running'], ['review', 'Code Reviewer', 'rex-desk', 'finished'], ['release', 'Release Agent', 'rex-desk', 'finished'], ['docs', 'Docs Agent', 'rex-desk', 'finished'],
+  ['sync', 'Notes Sync', 'notes-app', 'finished'], ['editor', 'Notes Editor', 'notes-app', 'finished'], ['tester', 'Notes Tester', 'notes-app', 'finished'], ['search', 'Notes Search', 'notes-app', 'finished'], ['blog', 'Blog Writer', 'blog', 'interrupted']];
+const CLONES = [['c1', 'Closed groups stay closed', 'running'], ['c2', 'Read the plan', 'finished']];
+
+function fill({ store, desk }) {
+  const run = (id, more) => store.put('run', id, { id, role: 'specialist', computer: thisComputer(), provider: 'claude', state: 'finished', createdAt: now(), updatedAt: now(), taskIds: [], ...more });
+  const agent = (id, name, state, more) => { run(`run-${id}`, { specialistId: id, title: name, state, ...(state === 'interrupted' ? { stuckStopped: true } : {}) }); store.put('specialist', id, { id, slug: id, name, purpose: name, runId: `run-${id}`, createdAt: now(), ...more }); };
+  store.saveConfig({ ...store.config(), tourDismissed: true, name: 'Sam' });
+  run('main-run', { role: 'coordinator', main: true, title: 'Rex Agent', state: 'completed' });
+  for (const [id, name, projectSlug, state] of PEOPLE) agent(id, name, state, { projectSlug });
+  for (const [id, title, state] of CLONES) { store.put('task', `task-${id}`, { id: `task-${id}`, title, status: 'in_progress', source: 'local', active: true, createdAt: now() }); agent(id, `App Agent ${id}`, state, { projectSlug: 'rex-desk', shadowOf: 'app', shadowTask: `task-${id}` }); }
+  store.put('interaction', 'ask', { id: 'ask', runId: 'run-release', kind: 'question', title: 'Which day?', state: 'pending', createdAt: now() });
+  const rooms = Object.fromEntries([['plan', 'Sidebar plan', ['app', 'review', 'docs']], ['check', 'Release check', ['release', 'review']], ['old', 'Old plan', ['app']]].map(([key, name, members]) => [key, desk.rooms.create(name, members)]));
+  store.put('room', rooms.old.id, { ...store.get('room', rooms.old.id), endedAt: now() });
+  store.put('roommsg', 'said', { id: 'said', roomId: rooms.check.id, seq: 1, at: now(), text: 'All tests are green.', from: { type: 'agent', id: 'release', label: 'Release Agent' }, to: [] });
+  run('writes', { role: 'room', roomAgent: 'app', roomOf: rooms.plan.id, state: 'running' });
+  for (const [id, key] of [['n1', 'run:run-docs'], ['n2', 'run:run-docs']]) store.put('notice', id, { id, key, kind: 'reply', title: 'New', body: '', at: now(), read: false });
+  return rooms;
+}
+
+async function withDesk(t, label, job) {
+  const { dir, remove } = testFolder(label), app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner }), browser = await chromium.launch(), wrong = [];
+  t.after(async () => { await browser.close(); await app.close(); remove(); });
+  const rooms = fill(app);
+  const open = async (options = {}, saved = {}) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', serviceWorkers: 'block', reducedMotion: 'no-preference', ...options });
+    await context.addInitScript(saved => { for (const [key, value] of Object.entries(saved)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value); }, { 'rex-install-guide-seen': '1', ...saved });
+    const page = await context.newPage(); page.on('pageerror', error => wrong.push(error.message));
+    await page.goto(`${app.address}/#/chat`, { waitUntil: 'commit' }); await page.locator('#rail .desk').first().waitFor({ timeout: 60_000 }); return page;
+  };
+  await job({ app, rooms, open }); assert.deepEqual(wrong, []);
+}
+const desk = (page, name) => page.locator('#rail .desk', { has: page.locator('.plate b', { hasText: new RegExp(`^${name}$`) }) });
+const face = (page, name) => page.locator(`#rail .seat[aria-label^="${name}"]`);
+const at = (page, id) => page.waitForFunction(id => location.hash.includes(id), id);
+
+test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => withDesk(t, 'desks', async ({ app, rooms, open }) => {
+  const page = await open(), names = () => page.locator('#rail .plate b').allInnerTexts();
+
+  await t.test('every team is one desk: its faces say who it is and how they are, its front counts them', async () => {
+    assert.deepEqual((await names()).sort(), ['Blog', 'Notes App', 'Rex Desk']);
+    assert.equal(await page.locator('#rail .desk .item').count(), 0, 'closed desks have no rows');
+    assert.match(await face(page, 'App Agent').getAttribute('aria-label'), /^App Agent, Replying/);
+    assert.equal(await face(page, 'Code Reviewer').getAttribute('aria-label'), 'Code Reviewer, Asleep');
+    assert.equal(await face(page, 'Release Agent').getAttribute('aria-label'), 'Release Agent, Needs you');
+    assert.equal(await face(page, 'Docs Agent').getAttribute('aria-label'), 'Docs Agent, Asleep, 2 unread');
+    assert.equal(await face(page, 'Blog Writer').getAttribute('aria-label'), 'Blog Writer, Stopped');
+    assert.match(await desk(page, 'Rex Desk').locator('small').innerText(), /1 needs you.*2 working/, 'a clone counts as work');
+    assert.equal(await desk(page, 'Notes App').locator('small').innerText(), 'Asleep'); assert.equal(await desk(page, 'Blog').locator('small').innerText(), '1 stopped');
+    assert.equal(await face(page, 'App Agent').locator('.echo').count(), 2, 'one small copy per clone');
+  });
+
+  await t.test('a press on a face opens the chat, one on a small copy the chat of that clone, and pointing shows a label', async () => {
+    await face(page, 'Code Reviewer').hover(); assert.equal((await page.locator('.desk-tag').innerText()).replace(/\s+/g, ' '), 'Code Reviewer Asleep');
+    await face(page, 'Code Reviewer').click(); await at(page, 'run-review'); assert.equal(await face(page, 'Code Reviewer').getAttribute('aria-current'), 'page');
+    const copy = page.locator('.echo[data-clone=c1]'); await copy.hover(); assert.match(await page.locator('.desk-tag').innerText(), /Clone\s+Closed groups stay closed/);
+    await copy.click(); await at(page, 'run-c1');
+  });
+
+  await t.test('a press on a desk opens it into rows, moving nothing but transform and opacity, and it stays open after a reload', async () => {
+    const plate = desk(page, 'Rex Desk').locator('.plate');
+    const moved = await plate.evaluate(async node => { node.click(); await new Promise(requestAnimationFrame); const list = document.querySelector('#rail').getAnimations({ subtree: true }); return { count: list.length, props: [...new Set(list.flatMap(one => one.effect.getKeyframes().flatMap(Object.keys)))] }; });
+    assert.ok(moved.count > 4, 'the faces walk to their rows');
+    assert.deepEqual(moved.props.filter(name => !['transform', 'opacity', 'color', 'backgroundColor', 'offset', 'computedOffset', 'easing', 'composite', 'transformOrigin', 'zIndex'].includes(name)), []);
+    const rows = desk(page, 'Rex Desk').locator('.item'); assert.equal(await rows.count(), 4); assert.equal(await plate.getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(await desk(page, 'Rex Desk').locator('.cl-task').allInnerTexts(), CLONES.map(([, title]) => title));
+    assert.match(await rows.filter({ hasText: 'Release Agent' }).innerText(), /Needs you/);
+    await page.reload(); await rows.nth(3).waitFor({ timeout: 60_000 }); await rows.filter({ hasText: 'App Agent' }).click(); await at(page, 'run-app');
+    await plate.click(); await face(page, 'App Agent').waitFor(); assert.equal(await rows.count(), 0);
+  });
+
+  await t.test('the filter opens the desks where somebody matches, with only the agents and clones that match', async () => {
+    const filter = page.getByRole('button', { name: 'Show agents' }), chip = name => page.locator('.rail-top .state-chip', { hasText: name }), rows = async () => (await page.locator('#rail .desk .item:visible .name').evaluateAll(list => list.map(name => name.firstChild.textContent)));
+    await filter.click(); assert.deepEqual((await page.locator('.rail-top .state-chip').allInnerTexts()).map(text => text.replace(/\s+/g, ' ')), ['Working 2', 'Needs you 1', 'Asleep 7', 'Stopped 1']);
+    await chip('Needs you').click(); assert.deepEqual(await rows(), ['Release Agent']); assert.deepEqual(await names(), ['Rex Desk']);
+    await chip('Working').click(); assert.deepEqual(await rows(), ['App Agent']); assert.deepEqual(await page.locator('#rail .desk .cl-task').allInnerTexts(), ['Closed groups stay closed'], 'only the clones that match');
+    await chip('Working').click(); assert.equal((await names()).length, 3, 'a second press brings everybody back'); await filter.click(); assert.equal(await chip('Working').count(), 0);
+  });
+
+  await t.test('Meetings has its own tab with a dot for news: one round table where somebody writes, rows, and the ended ones folded', async () => {
+    const [agents, meetings] = ['agents', 'rooms'].map(name => page.locator(`#rail-tab-${name}`));
+    assert.equal(await meetings.getAttribute('aria-label'), 'Meetings, Unread'); await meetings.click(); assert.equal(await agents.getAttribute('aria-label'), 'Agents, Needs you', 'the other tab says somebody waits');
+    assert.match(await page.locator('.meet-now').innerText(), /Sidebar plan\s+App Agent is writing/);
+    const check = page.locator('.meetings .drag-row', { hasText: 'Release check' }); assert.match(await check.innerText(), /Release Agent: All tests are green\.\s+1/);
+    const old = page.locator('.meetings').getByText('Old plan'); assert.equal(await old.count(), 0); await page.getByRole('button', { name: /^Ended/ }).click(); assert.ok(await old.isVisible());
+    await check.locator('.item').click(); await at(page, rooms.check.id); assert.equal(await check.locator('.item').getAttribute('aria-current'), 'page');
+    assert.equal(await page.getByRole('button', { name: 'Show agents' }).count(), 0, 'there is nothing to filter here'); assert.ok(await page.getByRole('button', { name: 'New meeting' }).isVisible());
+    await page.evaluate(() => { location.hash = '#/chat/run-app'; }); await face(page, 'App Agent').waitFor(); assert.equal(await agents.getAttribute('aria-selected'), 'true', 'the tab follows the chat');
+  });
+
+  await t.test('the + makes an agent or a group, and a group is a desk with its own menu, also when nobody sits there', async () => {
+    const add = page.locator('[data-spot=add]'), menu = page.getByRole('menu', { name: 'New' }); await add.click(); await page.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' }); assert.ok(await add.evaluate(node => node === document.activeElement));
+    await add.click(); await menu.getByRole('menuitem', { name: 'New group' }).click(); const box = page.locator('.group-dialog'); await box.locator('input[name=name]').fill('Later'); await box.locator('[data-gd-go]').click(); await box.waitFor({ state: 'detached' });
+    await desk(page, 'Later').hover(); assert.equal(await desk(page, 'Later').locator('small').textContent(), 'Empty'); await page.getByRole('button', { name: 'Options for the group Later' }).click(); await page.locator('.group-menu', { hasText: 'Edit group' }).waitFor(); await page.keyboard.press('Escape');
+    await add.click(); await menu.getByRole('menuitem', { name: 'New agent' }).click(); await page.getByRole('dialog', { name: /^Who do you need/ }).waitFor({ timeout: 60_000 }); await page.keyboard.press('Escape');
+  });
+
+  await t.test('everything works from the keyboard alone', async () => {
+    await page.evaluate(() => { location.hash = '#/tasks'; }); const here = () => page.evaluate(() => (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).trim());
+    await page.locator('#rail-tab-agents').focus(); await page.keyboard.press('ArrowRight'); assert.match(await here(), /^Meetings/); await page.locator('.meetings').waitFor(); await page.keyboard.press('ArrowLeft'); assert.match(await here(), /^Agents/);
+    await face(page, 'Code Reviewer').waitFor(); const seats = page.locator('#rail .desk', { has: page.locator('.seat[aria-label^="App Agent"]') }).locator('.seat'); await seats.first().focus();
+    const first = await here(); await page.keyboard.press('ArrowRight'); const second = await here(); assert.notEqual(second, first); assert.ok(await page.locator('.desk-tag').isVisible(), 'the face with the focus shows its label too');
+    await page.keyboard.press('Escape'); assert.equal(await page.locator('.desk-tag').count(), 0); await page.keyboard.press('Enter'); await at(page, `run-${PEOPLE.find(([, name]) => second.startsWith(name))[0]}`);
+    const plate = desk(page, 'Rex Desk').locator('.plate'); await plate.focus(); await page.keyboard.press('Enter'); await desk(page, 'Rex Desk').locator('.item').first().waitFor();
+    await page.keyboard.press('ArrowDown'); assert.ok(await page.evaluate(() => document.activeElement.matches('.desk.open .item')), 'Down goes into the rows');
+    await page.keyboard.press('Escape'); await face(page, 'App Agent').waitFor(); assert.equal(await plate.evaluate(node => node === document.activeElement), true, 'Escape closes the desk and stays on it');
+    assert.equal(await page.locator('.rail-tools [tabindex="0"]').count(), 1, 'the tools are one stop'); await page.locator('.rail-tools .tool').first().focus(); await page.keyboard.press('End'); assert.equal(await here(), 'Labs');
+  });
+
+  await t.test('every button of the sidebar is big enough to hit', async () => {
+    await desk(page, 'Notes App').locator('.plate').click();
+    const small = await page.evaluate(() => [...document.querySelectorAll('#rail .rail-desk button')].filter(button => button.getClientRects().length && !button.matches('.seat,.pin-btn')).flatMap(button => {
+      const box = button.getBoundingClientRect(), more = getComputedStyle(button, '::after'), grow = more.content !== 'none' && more.position === 'absolute' ? Math.max(0, -parseFloat(more.top) || 0) * 2 : 0, scale = box.width / button.offsetWidth;
+      return box.width < 24 || box.height + grow * scale < 24 ? [`${button.className} ${Math.round(box.width)}x${Math.round(box.height)}`] : [];
+    }));
+    assert.deepEqual(small, []); await desk(page, 'Notes App').locator('.plate').click();
+  });
+
+  await t.test('when the last one that matches is done, the filter says so and offers Clear', async () => {
+    await page.getByRole('button', { name: 'Show agents' }).click(); await page.locator('.rail-top .state-chip', { hasText: 'Needs you' }).click();
+    app.store.put('interaction', 'ask', { ...app.store.get('interaction', 'ask'), state: 'answered' }); await page.getByText('No agents match.').waitFor({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Clear' }).click(); assert.equal((await names()).length, 4); assert.equal(await page.locator('.rail-top .state-chip').count(), 0);
+  });
+
+  await t.test('Stop all clones counts down first: Undo keeps them, and without it they stop after five seconds', async () => {
+    const line = page.locator('.rail-clones'), left = () => app.store.list('specialist').filter(one => one.shadowOf).length; assert.match(await line.innerText(), /2 clones · 1 working/);
+    await line.getByRole('button', { name: 'Stop all clones' }).click(); assert.match(await line.innerText(), /Stopping 2 clones in [54]/); await line.getByRole('button', { name: 'Undo' }).click();
+    await page.waitForTimeout(6000); assert.equal(left(), 2, 'Undo keeps them'); assert.match(await line.innerText(), /2 clones/);
+    await line.getByRole('button', { name: 'Stop all clones' }).click(); await page.waitForTimeout(2500); assert.equal(left(), 2, 'nothing stops while it counts');
+    await line.waitFor({ state: 'detached', timeout: 30_000 }); assert.equal(left(), 0); assert.equal(await page.locator('.echo').count(), 0);
+  });
+}));
+
+test('less motion: nobody walks, waves or turns, and the desks still open', { skip: needsPage, timeout: 120_000 }, t => withDesk(t, 'desks-still', async ({ open }) => {
+  const page = await open({ reducedMotion: 'reduce' }); await desk(page, 'Rex Desk').locator('.plate').click();
+  assert.deepEqual(await page.evaluate(() => document.querySelector('#rail').getAnimations({ subtree: true }).filter(one => one.playState === 'running' && !['opacity', 'background-color', 'wait-breathe'].includes(one.transitionProperty || one.animationName)).map(one => `${one.animationName || one.transitionProperty || 'walk'} ${one.effect.target.className}`)), [], 'only soft glows and colours change');
+  assert.equal(await desk(page, 'Rex Desk').locator('.item').count(), 4);
+}));
+
+test('a desk with nobody yet has one free seat that makes the first agent', { skip: needsPage, timeout: 120_000 }, async t => {
+  const { dir, remove } = testFolder('desks-none'), app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner }), browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await app.close(); remove(); }); app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }); await page.goto(`${app.address}/#/chat`, { waitUntil: 'commit' });
+  await page.locator('#rail .seat.is-free').click({ timeout: 60_000 }); await page.getByRole('dialog', { name: /^Who do you need/ }).waitFor({ timeout: 60_000 });
+  assert.equal(await page.getByRole('button', { name: 'Show agents' }).count(), 0, 'nobody to filter');
+});

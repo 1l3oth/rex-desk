@@ -13,7 +13,7 @@ const MOVED = {
   'chat-devices.js': ['ui/src/features/pages/devices.tsx'],
   'chat-exp.js': ['ui/src/features/pages/exp.tsx'],
   'chat-agents.js': () => [...dir('ui/src/features/agents'), 'ui/src/components/chat/extras.tsx'],
-  'chat-sidebar.js': ['ui/src/classic/rail.tsx'],
+  'chat-sidebar.js': ['rail', 'rail-bar', 'desks', 'meetings', 'rows'].map(name => `ui/src/classic/${name}.tsx`),
   'chat-inbox.js': ['ui/src/components/tasks/inbox.tsx', 'ui/src/lib/inbox.ts'],
   'ui-files-window': ['ui/src/components/files/window.tsx'],
   'chat-activity.js': ['ui/src/components/chat/activity.tsx'],

@@ -55,7 +55,7 @@ test('Other people\'s agents on a computer: every job of the page, and nothing g
     await waits(0); assert.equal(desk.calls.filter(call => call.method === 'PUT').length, 1, 'a double press puts it online once');
     assert.deepEqual([desk.store.get('net-agent', ids['App Agent']).handle, desk.store.get('net-agent', ids['App Agent']).enabled], ['rex-app', true]);
     await line.filter({ hasText: 'App Agent is online' }).waitFor();
-    const side = who => page.locator(`.drag-row[data-drag-id="${ids[who]}"] .item`); await side('App Agent').filter({ hasText: 'Online' }).waitFor({ timeout: 10_000 });
+    for (const shut of await page.locator('.plate[aria-expanded=false]').all()) await shut.click(); const side = who => page.locator(`.drag-row[data-drag-id="${ids[who]}"] .item`); await side('App Agent').filter({ hasText: 'Online' }).waitFor({ timeout: 10_000 });
     assert.doesNotMatch(await side('App Agent').innerText(), /Asleep/); assert.equal(await side('App Agent').locator('.sdot.good').count(), 1, 'the agent list says the same as the page'); assert.match(await side('Release Agent').innerText(), /Asleep/);
   });
 

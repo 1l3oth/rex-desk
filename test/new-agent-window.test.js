@@ -16,7 +16,7 @@ async function open(t, label, signedIn = true) {
   await context.addInitScript(() => localStorage.setItem('rex-install-guide-seen', '1'));
   await context.route(/\/api\/agents(\?|$)/, route => route.fulfill({ json: CLAUDE(ai.in) }));
   const page = await context.newPage(); await page.goto(`http://127.0.0.1:${app.server.address().port}/#/chat`);
-  const box = page.getByRole('dialog', { name: /^Who do you need/ }), show = async () => { await page.locator('.sec-add[data-spot=add]').click(LONG); await box.waitFor(LONG); };
+  const box = page.getByRole('dialog', { name: /^Who do you need/ }), show = async () => { await page.locator('[data-spot=add]').click(LONG); const more = page.getByRole('menuitem', { name: 'New agent' }); if (await more.count()) await more.click(LONG); await box.waitFor(LONG); };
   await show();
   return { page, box, ai, show, agents: () => app.store.list('specialist').filter(item => item.kind !== 'main'), over: () => page.waitForFunction(() => !document.querySelector('.na-back, .na-flight'), null, LONG) };
 }
@@ -32,10 +32,10 @@ test('New agent: a press on a job makes that agent with its face, and its chat o
   assert.ok(page.url().includes(writer.runId), page.url()); assert.equal(await page.locator('.chat-head .ch-name').innerText(), 'Writing Partner');
   assert.deepEqual((await mine.locator('p').allInnerTexts()).map(text => text.trim()), ['Turn my last video into five short posts, in my own words.']);
   assert.equal(await mine.evaluate(node => getComputedStyle(node).opacity), '1', 'the message is there once the flying words have landed');
-  assert.equal(await page.locator('.group-new, .sec .sub-sec').count(), 0, 'the first agent stands right under Agents, nothing about groups above it');
+  assert.equal(await page.locator('#rail .plate b').count(), 0, 'the first agent sits at a desk without a team name'); assert.equal(await page.locator('[data-spot=add]').getAttribute('aria-haspopup'), null, 'and the + says nothing about groups yet');
 
   await show(); await box.getByRole('button', { name: 'Just say hello' }).click(LONG); await over();
-  assert.equal(agents().length, 2); await page.locator('.sec .group-new').waitFor(LONG);
+  assert.equal(agents().length, 2); await page.locator('[data-spot=add][aria-haspopup=menu]').waitFor(LONG);
   await page.waitForFunction(id => location.hash.includes(id), agents().find(item => item.id !== writer.id).runId, LONG);
   assert.equal(await page.locator('.feed-flow').getByText('Introduce yourself').count(), 0, 'what the desk asks a new agent is not shown as words of the person');
 });

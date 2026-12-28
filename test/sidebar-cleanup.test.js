@@ -12,33 +12,28 @@ test('a sidebar redraw keeps an open profile menu, its focus, and draws what cha
   assert.match(profile, /<div className="pf-menu" id="pf-menu" role="menu" aria-label=\{t\('Account and settings'\)\} hidden=\{!open\}>/, 'the menu stays open across updates');
 });
 
-test('the agent filter has Working, Needs you and Stopped, one at a time, and hides empty teams (L122)', () => {
+// The filter of the computer list is pressed in sidebar-desks.test.js.
+test('the filter of the phone list has Working, Needs you and Stopped, one at a time (L122)', () => {
   const rail = read('chat-sidebar.js');
   for (const [state, label] of [['working', 'Working'], ['waiting', 'Needs you'], ['stopped', 'Stopped']]) assert.ok(rail.includes(`chip('${state}', t('${label}'))`), label);
   assert.match(rail, /setStates\(\{ \.\.\.states, on: states\.on === state \? '' : state \}\)/, 'pressing the chip that is on shows everyone again');
-  assert.match(rail, /Boolean\(states\.on && state !== states\.on\)/);
-  assert.match(rail, /if \(filtering && !members\.some\(shows\)\) return null;/, 'a team with no agent left hides its heading');
-  assert.match(rail, /if \(filtering && !group\.list\.some\(shows\)\) return null;/, 'a group too');
   assert.match(rail, /const stateOf = \(agent: any\) => stopped\(agent\) \? 'stopped' : \['busy', 'replying'\]\.includes\(agent\?\.status\?\.state\) \? 'working' : agent\?\.status\?\.state === 'waiting' \? 'waiting' : '';/);
-  assert.match(rail, /\(!states\.on \|\| state === states\.on\)/, 'the phone list filters the same way');
+  assert.match(rail, /\(!states\.on \|\| state === states\.on\)/);
 });
 
-test('one add per section, Notifications apart from Needs you, and the computer is named in a dialog (L122)', () => {
+test('one add for the list, Notifications apart from Needs you, and the computer is named in a dialog (L122)', () => {
   const rail = read('chat-sidebar.js'), naming = readFileSync(new URL('../ui/src/features/pages/name-computer.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(rail, /rail-cta/, 'no second add button under a section');
+  assert.equal(rail.match(/data-spot="add"/g)?.length, 1, 'one + for the whole list');
   assert.doesNotMatch(rail, /place\('notices'/, 'Notifications is no longer a row beside Needs you');
   assert.match(rail, /className="rail-bell tile" data-action="nt-panel"[^>]*>.*snap\.notices\?\.unread/);
-  assert.match(rail, /place\('inbox', 'inbox', t\('Needs you'\), inLine, true, t\('Replies and approvals waiting for you'\), t\('Replies and approvals'\)\)/);
+  assert.match(rail, /type: 'inbox', icon: RAIL\.needs, name: t\('Needs you'\), count: inLine, warn: true, hint: t\('Replies and approvals'\)/);
   assert.doesNotMatch(rail, /newComputerCard|data-newpc/, 'no inline New computer card');
   assert.match(naming, /export function nameComputer\(\)/);
   assert.match(naming, /devices\?\.self\?\.named !== false/);
 });
 
-test('an active agent filter shows and can be cleared at every list size, desktop and phone (L122)', () => {
+test('an active filter of the phone list shows and can be cleared at every list size (L122)', () => {
   const rail = read('chat-sidebar.js');
-  assert.match(rail, /\{agents\.length >= 2 \|\| filtering \? <>\{tool\('search'/, 'the filter tools stay while a filter is on, whatever the list size');
-  assert.match(rail, /\{states\.open \|\| states\.on \? <div className="rail-states"/, 'the chips still show while a state is on');
-  assert.match(rail, /\{filtering && !anyShown \? <p className="rail-empty rail-none">\{t\('No agents match\.'\)\} <button type="button" className="rail-clear" onClick=\{\(\) => \{ setSearch\(\{ open: false, text: '' \}\); setStates\(\{ open: false, on: '' \}\); \}\}>/, 'an empty result offers Clear');
   assert.match(rail, /disabled=\{!count && states\.on !== state\}/, 'the chip that is on stays enabled to turn off');
   assert.match(rail, /agents\.length > 3 \|\| states\.on \? <div className="rail-states"/, 'the phone keeps its chips while a state is on');
   assert.match(rail, /<p className="m-none">\{t\('No chat matches\.'\)\} <button type="button" className="rail-clear" onClick=\{\(\) => \{ setPhoneFind\(''\); setStates\(\{ open: false, on: '' \}\); \}\}>/);
@@ -54,29 +49,9 @@ test('the desktop app shows one Notifications bell (L122)', () => {
   assert.match(read('chat-notices.js'), /\.find\(item => item\.getClientRects\(\)\.length\)/, 'the pane opens under the bell that shows');
 });
 
-test('a hidden team heading really hides under the filter (L122)', () => {
-  assert.match(read('glass.css'), /\.sub-sec\[hidden\]\{display:none\}/);
-});
-
-test('search and the state filter sit as two small icons in the Agents header and open on a click (L122 feedback)', () => {
+test('a state filter shows matching agents inside folded groups on the phone, and clearing it folds them back unchanged (0.0.135 review)', () => {
   const rail = read('chat-sidebar.js');
-  assert.match(rail, /useState<\{ open: boolean; text: string \}>\(\{ open: false, text: '' \}\)/, 'search is closed by default, even with many agents');
-  assert.match(rail, /useState<\{ open: boolean; on: string \}>\(\{ open: false, on: '' \}\)/, 'and the state row too');
-  assert.match(rail, /\{search\.open \|\| search\.text \? <label className="rail-filter">/);
-  assert.match(rail, /tool\('search', SEARCH_ICON, t\('Filter agents or projects'\), search\.open \|\| Boolean\(search\.text\), Boolean\(search\.text\)\)/);
-  assert.match(rail, /tool\('states', FILTER_ICON, t\('Show agents'\), states\.open \|\| Boolean\(states\.on\), Boolean\(states\.on\)\)/, 'a state in use keeps its row open and marks the icon');
-  assert.match(rail, /className=\{`sec-tool\$\{isOpen \? ' open' : ''\}\$\{on \? ' on' : ''\}`\}/);
-  assert.match(rail, /title=\{label\} aria-label=\{label\} aria-expanded=\{isOpen\}/);
-  assert.match(rail, /agents\.length >= 2 \|\| filtering/, 'one agent needs no search');
-  assert.match(rail, /\{plus\('agents', t\('New agent'\)\)\}/);
-  assert.match(rail, /title=\{tip\(type, label\)\} aria-label=/, 'places are icons with their name in the tooltip');
-  assert.match(read('glass.css'), /\.sec-add\{[^}]*background:none;color:var\(--muted\)/, 'the add button is a quiet icon like search and filter, not a coloured square');
-});
-
-test('a search or state filter shows matching agents inside folded teams, and clearing it folds them back unchanged (0.0.135 review)', () => {
-  const rail = read('chat-sidebar.js');
-  assert.match(rail, /const folded = \(key: string\) => !\(key\.startsWith\('team-'\) \|\| key\.startsWith\('group-'\) \|\| key === 'agents-away'\) \|\| !filtering \? collapsed\.has\(key\) : false;/, 'a filter opens folded teams without changing the saved folds');
-  assert.match(rail, /const shut = collapsed\.has\(key\) && !\(key === 'agents' && filtering\);/);
+  assert.match(rail, /const folded = \(key: string\) => collapsed\.has\(key\) && !states\.on;/, 'a filter opens folded groups without changing the saved folds');
 });
 
 test('a page opened from Settings, like Devices, stays open: closing Settings does not go back over it', () => {

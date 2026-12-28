@@ -18,11 +18,12 @@ export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 const CHAT_PATH = /^\/(chat(\/[^/]+)?|room\/[^/]+)$/;
 const OVERLAY = '[role=dialog],[role=menu],[role=listbox],[aria-modal=true],.st-nav,.cp-back';
 // Rows that Up and Down walk through, each list on its own.
-const LISTS = ['#rail .item, #rail .place', '.yd-all button', '.tk-row'];
+const LISTS = ['#rail :is(.item, .place, .seat, .plate, .meet-now, .past-fold)', '.yd-all button', '.tk-row'];
 const shown = (element: Element) => (element as HTMLElement).offsetParent !== null || (element as HTMLElement).getClientRects().length > 0;
 const typing = (element: Element | null) => Boolean(element && (element.closest('input,textarea,select,[contenteditable=""],[contenteditable=true]')));
 const composer = () => [...document.querySelectorAll<HTMLTextAreaElement>('#composer textarea')].find(shown) || null;
-const chats = () => [...document.querySelectorAll<HTMLElement>('#rail .item')].filter(shown);
+// A chat of the list: a row, a face at its desk, or the meeting at the big table.
+const chats = () => [...document.querySelectorAll<HTMLElement>('#rail :is(.item, .seat[data-drag-id], .meet-now)')].filter(shown);
 export const phone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches;
 
 const state = { now: '', nowKey: '', before: '', spots: [] as HTMLElement[] };

@@ -39,7 +39,7 @@ async function withDesk(job) {
     browser = await chromium.launch();
     const open = async (lang, phone, view = '', saved = {}) => {
       const context = await browser.newContext({ ...(phone ? devices['Pixel 7'] : { viewport: { width: 1280, height: 900 } }), locale: 'en-US', serviceWorkers: 'block' });
-      await context.addInitScript(({ lang, phone, saved }) => { for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value); localStorage.setItem('rex-lang', lang); localStorage.setItem('rex-install-guide-seen', '1'); if (!phone) window.__REX_SHELL = 'windows'; }, { lang, phone, saved });
+      await context.addInitScript(({ lang, phone, saved }) => { for (const [key, value] of Object.entries({ 'rex-desk-open': '["team-none"]', ...saved })) localStorage.setItem(key, value); localStorage.setItem('rex-lang', lang); localStorage.setItem('rex-install-guide-seen', '1'); if (!phone) window.__REX_SHELL = 'windows'; }, { lang, phone, saved });
       const page = await context.newPage(); await page.goto(`http://127.0.0.1:${app.server.address().port}/?lang=${lang}#/chat${view && `/${chat(view)}`}`);
       await page.locator(phone ? '.m-row' : '.rail .item').filter({ hasText: 'Shop Agent' }).first().waitFor({ timeout: 30000 });
       return page;
@@ -72,8 +72,8 @@ test('a resting agent\'s row says only how many of its clones work; one that wai
 test('the Working filter counts what the top of the window counts, and shows an agent whose clone works', { timeout: 240000 }, () => withDesk(async ({ open }) => {
   for (const lang of Object.keys(WORDS)) for (const phone of [false, true]) {
     const page = await open(lang, phone), where = `${lang} ${phone ? 'phone' : 'computer'}`, rows = page.locator(phone ? '.m-row' : '.rail .drag-row');
-    if (!phone) { assert.match(await page.locator('.win-working').innerText(), new RegExp(`(^|\\D)${AT_WORK}(\\D|$)`), `${where}: the top`); await page.locator('.sec-tool').nth(1).click(); }
-    const chip = page.locator(phone ? '.m-head .state-chip' : '.sec-body .state-chip').first();
+    if (!phone) { assert.match(await page.locator('.win-working').innerText(), new RegExp(`(^|\\D)${AT_WORK}(\\D|$)`), `${where}: the top`); await page.locator('.rail-round').first().click(); }
+    const chip = page.locator(phone ? '.m-head .state-chip' : '.rail-top .state-chip').first();
     assert.equal(await chip.locator('span').innerText(), String(AT_WORK), `${where}: the filter`);
     await chip.click();
     const names = []; for (const name of [...PEOPLE.map(([name]) => name), ...(phone ? ['Rex Agent'] : [])]) if (await rows.filter({ hasText: name }).first().isVisible()) names.push(name);
@@ -84,8 +84,8 @@ test('the Working filter counts what the top of the window counts, and shows an 
   }
 }));
 
+// The list on a computer counts down with Undo instead of asking (sidebar-desks.test.js).
 const PLACES = {
-  'the computer list': { bar: '.sec-body .cl-stopall', left: 0 },
   'the phone list': { phone: true, bar: '.m-chats .cl-stopall', left: 0 },
   'an agent\'s chat': { view: 'Docs Agent', bar: '.sc-panel', left: CLONES - 2 },
 };
@@ -133,12 +133,12 @@ test('each clone has one line with its task and state, and a press opens that cl
     const page = await open(lang, phone), where = `${lang} ${phone ? 'phone' : 'computer'}`, docs = tree(page, phone, 'Docs Agent').locator('.cl-line');
     assert.equal(await docs.count(), 2, `${where}: a line per clone`);
     const works = docs.filter({ hasText: LONG }), waits = docs.filter({ hasText: 'Winter sale' });
-    assert.deepEqual((await works.innerText()).split(/\s*\n\s*/), [clone, LONG], where);
-    assert.deepEqual((await waits.innerText()).split(/\s*\n\s*/), [clone, 'Winter sale', needs], where);
+    assert.deepEqual((await works.innerText()).split(/\s*\n\s*/), phone ? [clone, LONG] : [LONG], where);
+    assert.deepEqual((await waits.innerText()).split(/\s*\n\s*/), phone ? [clone, 'Winter sale', needs] : ['Winter sale', needs], where);
     assert.equal(await works.locator('.mini.on').count(), 1, `${where}: the ring turns while it works`);
     assert.equal(await waits.locator('.mini.on').count(), 0, `${where}: no turning ring while it waits`);
-    const box = await works.boundingBox(), cut = await works.locator('.cl-task').evaluate(node => ({ cut: node.scrollWidth > node.clientWidth, dots: getComputedStyle(node).textOverflow }));
-    assert.ok(phone ? box.height >= 44 && box.height < 50 : box.height < 32, `${where}: one line, ${box.height} px high`); assert.deepEqual(cut, { cut: true, dots: 'ellipsis' }, where);
+    const box = await works.boundingBox(), cut = await works.locator('.cl-task').evaluate(node => ({ cut: node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight + 1, dots: getComputedStyle(node).textOverflow }));
+    assert.ok(phone ? box.height >= 44 && box.height < 50 : box.height < 44, `${where}: one line, two at most on a computer, ${box.height} px high`); assert.deepEqual(cut, { cut: true, dots: 'ellipsis' }, where);
     const list = await page.locator(phone ? '.m-chats' : '.rail').boundingBox(); assert.ok(box.x + box.width <= list.x + list.width + 1, `${where}: inside the list`);
     const stoppedLine = tree(page, phone, 'Shop Agent').locator('.cl-line');
     assert.equal(await stoppedLine.locator('.mini.on, .mini.ask').count(), 0, `${where}: a stopped clone does not turn`);
@@ -162,16 +162,16 @@ test('an agent whose clone works is awake, one without a working clone sleeps', 
 }));
 
 test('the filter buttons sit under the filter icon, above Stop all clones', { timeout: 120000 }, () => withDesk(async ({ open }) => {
-  const page = await open('en', false); await page.locator('.sec-tool').nth(1).click();
+  const page = await open('en', false), filter = page.locator('.rail-round').first(); await filter.click();
   const top = async selector => (await page.locator(selector).boundingBox()).y;
-  assert.ok(await top('.sec-body .rail-states') < await top('.sec-body .cl-stopall')); assert.ok(await top('.sec-body .rail-states') > (await page.locator('.sec-tool').nth(1).boundingBox()).y);
+  assert.ok(await top('.rail-top .rail-states') < await top('.rail-clones')); assert.ok(await top('.rail-top .rail-states') > (await filter.boundingBox()).y);
 }));
 
 test('Needs you counts a clone that waits and shows its agent', { timeout: 120000 }, () => withDesk(async ({ store, open }) => {
   setLines(store);
   for (const phone of [false, true]) {
-    const page = await open('en', phone), where = phone ? 'phone' : 'computer'; if (!phone) await page.locator('.sec-tool').nth(1).click();
-    const chip = page.locator(phone ? '.m-head .state-chip' : '.sec-body .state-chip').nth(1);
+    const page = await open('en', phone), where = phone ? 'phone' : 'computer'; if (!phone) await page.locator('.rail-round').first().click();
+    const chip = page.locator(phone ? '.m-head .state-chip' : '.rail-top .state-chip').nth(1);
     assert.equal(await chip.locator('span').innerText(), '2', `${where}: Stock Agent and Docs Agent's clone`); await chip.click();
     const names = []; for (const [name] of PEOPLE) if (await page.locator(phone ? '.m-row' : '.rail .drag-row').filter({ hasText: name }).first().isVisible()) names.push(name);
     assert.deepEqual(names, ['Docs Agent', 'Stock Agent'], where);
@@ -181,9 +181,9 @@ test('Needs you counts a clone that waits and shows its agent', { timeout: 12000
 
 test('the last Stop all clones button is red in the Water Festival look too', { timeout: 120000 }, () => withDesk(async ({ open }) => {
   for (const theme of ['dark', 'light']) {
-    const page = await open('en', false, '', { 'rex-desk-skin': 'waterfest', 'rex-desk-theme': theme, 'rex-theme': theme });
+    const page = await open('en', false, 'Docs Agent', { 'rex-desk-skin': 'waterfest', 'rex-desk-theme': theme, 'rex-theme': theme });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.skin), 'waterfest');
-    await page.locator('.sec-body .cl-stopall button').click();
+    await page.locator('.sc-panel').getByRole('button', { name: 'Stop all clones', exact: true }).click();
     const look = await page.locator('.confirm [data-confirm="yes"]').evaluate(node => { const style = getComputedStyle(node); return [style.backgroundColor, style.backgroundImage, style.color]; });
     assert.deepEqual(look, ['rgb(207, 34, 46)', 'none', 'rgb(255, 255, 255)'], theme);
     await page.context().close();
@@ -217,9 +217,8 @@ test('every clone line says its state, and the box and the question count every 
   for (const [lang, words] of Object.entries(STATE_WORDS)) for (const phone of [false, true]) {
     const page = await open(lang, phone), where = `${lang} ${phone ? 'phone' : 'computer'}`, lines = await shownLines(page, phone);
     assert.deepEqual(Object.fromEntries(lines.map(([task, ...state]) => [task, state])), { Works: ['', 'ring'], Waits: [words.waiting, ''], 'Is done': [words.done, ''], 'Was stopped': [words.stopped, ''], [words.none]: ['', 'ring'], Rests: [words.rest, ''], 'Is elsewhere': [words.away, ''] }, where);
-    const bar = page.locator(phone ? '.m-chats .cl-stopall' : '.sec-body .cl-stopall');
-    assert.equal(await bar.locator('span').first().innerText(), words.box, where); await bar.getByRole('button').click();
-    assert.equal(await page.locator('.confirm-text').innerText(), words.ask, where);
+    const bar = page.locator(phone ? '.m-chats .cl-stopall' : '.rail-clones'), says = await bar.locator('span').first().innerText();
+    if (phone) { assert.equal(says, words.box, where); await bar.getByRole('button').click(); assert.equal(await page.locator('.confirm-text').innerText(), words.ask, where); } else assert.ok(says.startsWith(`${words.box} · `), `${where}: ${says}`);
     await page.context().close();
   }
   await desk.shadow.stopAll(); const asked = store.list('peercmd').filter(item => item.input?.op === 'stopAll').length;
@@ -230,8 +229,8 @@ test('a state filter shows only the rows in that state, as many as its number', 
   setStates(store, desk);
   const WANT = [['working', 3, { 'Docs Agent': ['Works', 'No task'], 'Shop Agent': [] }, ['Shop Agent']], ['waiting', 1, { 'Docs Agent': ['Waits'] }, []], ['stopped', 2, { 'Docs Agent': ['Was stopped'], 'Video Agent': [] }, ['Video Agent']]];
   for (const phone of [false, true]) {
-    const page = await open('en', phone); if (!phone) await page.locator('.sec-tool').nth(1).click();
-    const chips = page.locator(phone ? '.m-head .state-chip' : '.sec-body .state-chip');
+    const page = await open('en', phone); if (!phone) await page.locator('.rail-round').first().click();
+    const chips = page.locator(phone ? '.m-head .state-chip' : '.rail-top .state-chip:not(:nth-child(3))'); // the third one of a computer is Asleep
     for (const [i, [state, count, rows, own]] of WANT.entries()) {
       const where = `${phone ? 'phone' : 'computer'} ${state}`; await chips.nth(i).click();
       const shown = await page.evaluate(phone => Object.fromEntries([...document.querySelectorAll(phone ? '.m-row[data-open=specialist]' : '.rail .drag-row[data-drag-kind=agents] .item')].filter(row => row.getClientRects().length).map(row => [(row.querySelector('.m-top b')?.textContent || row.querySelector('.name').firstChild.textContent), [...(row.closest('.cl-tree')?.querySelectorAll('.cl-line .cl-task') || [])].map(task => task.textContent)])), phone);
