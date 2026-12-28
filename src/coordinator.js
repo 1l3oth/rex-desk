@@ -1320,7 +1320,10 @@ ${message}` : message;
       if (this.store.get('run', runId)?.compactTurn) {
         this.patchRun(runId, { compactTurn: undefined });
         const waiting = this.store.get('run', runId);
-        if (!this.closed && waiting?.queued?.length) this.resumeQueued(runId, waiting);
+        if (this.closed) return;
+        if (waiting?.queued?.length) { this.resumeQueued(runId, waiting); return; }
+        this.team.chatFree(runId);
+        const agentId = this.team.agentOf(runId); if (agentId) void this.team.startNext(agentId).catch(() => {});
         return;
       }
       if (!this.closed) this.welcome.turnEnded(runId, !turnFailed && !limitWait && !lost && !controller.signal.aborted);

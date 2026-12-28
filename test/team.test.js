@@ -281,3 +281,28 @@ test('desk_team stays short: no zero task counts, short purposes, and an ended t
     await waitFor(() => idle(store, desk), 'everything to settle');
   } finally { await desk.shutdown?.(); store.close(); }
 });
+
+test('a task that came while the chat of an agent was tidied starts as soon as the tidying ends', async () => {
+  const store = new Store(temporary('team-tidy')); let tidied;
+  const desk = new Desk(store, { root: temporary('team-tidy-root'), memoryDirectory: temporary('team-tidy-memory'), runnerFactory: options => ({ async start(prompt) {
+    options.event('session', { sessionId: options.run.sessionId || crypto.randomUUID() });
+    if (prompt === '/compact') { await new Promise(resolve => { tidied = resolve; }); options.event('compacted', { before: 140000 }); return; }
+    options.event('agent-text', { text: /README/.test(prompt) ? 'README updated.' : 'Hello.' });
+  }, async interrupt() {} }) });
+  try {
+    const dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds features' }), rex = await desk.startMain({ prompt: 'hi' });
+    await desk.specialistTurn(dev.id, { prompt: 'hello', quiet: true });
+    await waitFor(() => idle(store, desk) && store.list('run').every(run => run.state === 'finished'), 'both chats');
+    const chat = store.get('specialist', dev.id).runId;
+    store.put('run', chat, { ...store.get('run', chat), compactTurn: 'idle' });
+    void desk.resume(chat, { prompt: '/compact', silent: true });
+    await waitFor(() => tidied, 'the tidying');
+    assert.equal((await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Update the README.', title: 'README' })).state, 'queued');
+    // Handing it over looks at the line once more by itself: that look must be over, else it starts the task by luck.
+    await waitFor(() => !desk.team.due, 'that look'); await new Promise(resolve => setTimeout(resolve, 100));
+    tidied();
+    await waitFor(() => desk.team.tasks()[0].state === 'done', 'the waiting task');
+    assert.equal(desk.team.tasks()[0].answer, 'README updated.');
+    await waitFor(() => idle(store, desk), 'everything to settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
