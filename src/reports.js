@@ -96,7 +96,7 @@ export class Reports {
     if (run.resumeAt && !this.limited.has(run.id)) {
       this.limited.add(run.id);
       const work = (Number(run.limitTries) || 1) <= 1 ? this.workOf(run.id) : null;
-      if (work) this.add({ ...work, state: 'limit', runId: run.id, line: `It carries on by itself at ${clock(run.resumeAt)}.`, until: run.resumeAt });
+      if (work) this.add({ ...work, state: 'limit', runId: run.id, line: run.signInWait ? 'Its Claude sign-in has ended. It carries on by itself after a new sign-in.' : `It carries on by itself at ${clock(run.resumeAt)}.`, until: run.signInWait ? '' : run.resumeAt });
     } else if (!run.resumeAt) this.limited.delete(run.id);
     if (run.state === 'failed' && before && before !== 'failed' && !run.resumeAt) {
       const work = this.workOf(run.id);
@@ -227,7 +227,7 @@ export class Reports {
       const state = outcome || (asking ? 'waiting' : task.state === 'queued' ? 'queued' : task.state === 'needs-manager' ? 'manager' : until ? 'limit' : 'working');
       const taskId = task.boardTaskId || task.deskTaskId || '';
       for (const id of [task.boardTaskId, task.deskTaskId]) if (id) covered.add(id);
-      items.push({ id: `team:${task.id}`, title: task.title, agentId: task.workerId, agentName: task.workerName, managerName: task.managerName || this.desk.team.nameOf(task.managerId), state, position: place, until,
+      items.push({ id: `team:${task.id}`, title: task.title, agentId: task.workerId, agentName: task.workerName, managerName: task.managerName || this.desk.team.nameOf(task.managerId), state, position: place, until: run?.signInWait ? '' : until,
         since: task.startedAt || task.createdAt, endedAt: outcome ? task.endedAt || '' : '', step: this.stepOf(taskId, books), taskId, runId: task.runId || '',
         line: state === 'done' || state === 'failed' ? resultLine(task.answer) : state === 'manager' ? resultLine(task.question) : this.said(task.runId, task.startedAt) });
     }
@@ -237,7 +237,7 @@ export class Reports {
       if (!task || task.status === 'done' || task.active === false) continue;
       covered.add(taskId);
       const agentId = this.desk.runAgentId(run.id) || task.assignee || '', state = run.resumeAt ? 'limit' : this.askOf(run.id, '', asks) ? 'waiting' : 'working';
-      items.push({ id: `board:${taskId}`, title: task.title, agentId, agentName: this.desk.team.nameOf(agentId), managerName: '', state, position: 0, until: run.resumeAt || '', since: run.turnStartedAt || task.startedAt || run.createdAt, endedAt: '',
+      items.push({ id: `board:${taskId}`, title: task.title, agentId, agentName: this.desk.team.nameOf(agentId), managerName: '', state, position: 0, until: run.signInWait ? '' : run.resumeAt || '', since: run.turnStartedAt || task.startedAt || run.createdAt, endedAt: '',
         step: this.stepOf(taskId, books), taskId, runId: run.id, line: this.said(run.id, run.turnStartedAt) });
     }
     for (const record of this.store.list('report-state')) {

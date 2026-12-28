@@ -219,11 +219,12 @@ test('path 2, sign-in error (Claude): a synthetic "not logged in" reply and its 
   const signedOut = [{ type: 'system', subtype: 'init', session_id: '11111111-1111-1111-1111-111111111111', apiKeySource: 'none' }, { type: 'assistant', message: { model: '<synthetic>', content: [{ type: 'text', text: 'Not logged in · Please run /login' }] } }, { type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login', usage: {} }];
   const sdk = claudeSdk(launch => launch === 1 ? signedOut : reply('On it.'));
   const t = deskWith(options => new ClaudeRunner({ ...options, sdk }));
+  const agents = t.desk.agents; agents.alternative = async () => null; agents.status = async () => ({ loggedIn: true });
   await t.desk.schedules.tick(at(0, '09:00')); await t.settled();
-  assert.equal(t.runOf().state, 'failed'); assert.match(t.runOf().error, /not signed in/);
-  assert.equal(t.store.list('delivery')[0]?.state, 'lost', 'the ticket is lost, not taken');
-  await t.desk.schedules.tick(at(0, '09:05')); await t.settled(); await t.desk.schedules.tick(at(0, '09:10'));
-  assert.equal(t.launches.length, 2, 'tried again'); assert.equal(t.item().on, false, 'sent once a signed-in agent took it');
+  assert.ok(t.runOf().signInWait, 'it waits for a new sign-in'); assert.equal(t.store.list('delivery')[0]?.state, 'waiting', 'the ticket waits, it is not taken');
+  await t.desk.schedules.tick(at(0, '09:05')); await t.settled(); assert.equal(t.launches.length, 1, 'not sent a second time beside the one that waits');
+  agents.clearEnded('claude', t.runOf().turnAccount); await t.desk.resumeTick(); await t.settled(); await t.desk.schedules.tick(at(0, '09:10'));
+  assert.equal(t.launches.length, 2, 'it goes on after the sign-in'); assert.equal(t.item().on, false, 'sent once a signed-in agent took it');
 });
 
 test('path 3, session opens then the submit fails (Codex): the open thread does not count, so it stays due', async () => {

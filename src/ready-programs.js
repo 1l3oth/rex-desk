@@ -55,6 +55,8 @@ export class ReadyPrograms {
     if (run.role === 'coordinator' ? !run.main : run.role !== 'specialist' || !this.desk.personalRun(run)) return false;
     return !this.desk.shadow.isClone(run.specialistId) && !this.desk.usesLocalModel(run);
   }
+  signInGone(options) { return this.desk.agents.signInEnded('claude', options.agentEnv?.CLAUDE_CONFIG_DIR || ''); }
+  signInEnded() { for (const item of [...this.items.values()]) if (this.signInGone(item.host.options)) this.drop(item.runId, 'the sign-in of its account has ended'); }
   quiet(run) { return run?.state === 'finished' && !run.queued?.length && !run.compactTurn && !run.freshRetry && !run.freshBatch && !run.handoffFile && !run.resumeAt && !this.desk.live.has(run.id) && !this.desk.starting?.has(run.id); }
   // What the last turn of a chat was started with; the next one is made ready from it.
   remember(runId, options, place) {
@@ -70,10 +72,11 @@ export class ReadyPrograms {
   async make(runId) {
     if (this.closed || this.making.has(runId) || this.items.has(runId) || Date.now() < this.pausedUntil) return;
     const mine = {}; this.making.set(runId, mine);
-    const still = () => !this.closed && this.making.get(runId) === mine && this.quiet(this.desk.store.get('run', runId));
+    const still = () => !this.closed && this.making.get(runId) === mine && this.quiet(this.desk.store.get('run', runId)) && !(known && this.signInGone(known.options));
+    const known = this.last.get(runId);
     try {
-      const known = this.last.get(runId), run = this.desk.store.get('run', runId);
-      if (!known || !this.allowed(run) || !this.quiet(run) || !run.sessionId || known.options.teamHooks?.SessionStart || known.options.teamHooks?.SessionEnd) return;
+      const run = this.desk.store.get('run', runId);
+      if (!known || this.signInGone(known.options) || !this.allowed(run) || !this.quiet(run) || !run.sessionId || known.options.teamHooks?.SessionStart || known.options.teamHooks?.SessionEnd) return;
       // The last program may still be writing the end of the talk.
       for (let i = 0; i < 150 && known.pid && hostAlive(known.pid); i++) { await new Promise(done => setTimeout(done, 200)); if (!still()) return; }
       if (known.pid && hostAlive(known.pid)) return;
@@ -105,7 +108,7 @@ export class ReadyPrograms {
     this.making.delete(runId);
     const item = this.items.get(runId); if (!item) return null;
     this.items.delete(runId);
-    const why = !this.allowed(options.run) ? 'this turn is of another kind' : Date.now() > item.until ? 'it waited too long' : !hostAlive(item.state.pid) ? 'it had ended'
+    const why = !this.allowed(options.run) ? 'this turn is of another kind' : this.signInGone(item.host.options) ? 'the sign-in of its account has ended' : Date.now() > item.until ? 'it waited too long' : !hostAlive(item.state.pid) ? 'it had ended'
       : await mark(item.log) !== item.logMark ? 'the talk has changed' : changed(item.key, await keyOf(options)).join(', ').replace(/^(?=.)/, 'changed: ');
     if (why) { this.end(item, why); return null; }
     return { state: item.state, token: item.token,

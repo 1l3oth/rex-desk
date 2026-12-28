@@ -81,7 +81,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Core
 
 - `src/server.js`: HTTP server, every route, startup, updates when idle, restart
-- `src/coordinator.js`: `Desk`: turns, queue, prompts, usage limits, steps, publishing
+- `src/coordinator.js`: `Desk`: turns, queue, prompts, usage limits (`switchIfLimited`), an ended Claude sign-in (`signInLost`, `signInTick`), steps, publishing
 - `src/store.js`: SQLite records, settings, encryption, versions
 - `src/db-tidy.js`: database compact (small ones only) and read-ahead before a desk opens, in a worker, with boot progress
 - `src/start-copy.js`: the records a start reads, in a small file beside a big database (`desk.sqlite.start`), so a hard disk opens the desk in seconds; one that is damaged or no longer used is taken away and made again, and the desk reads from the database meanwhile
@@ -119,7 +119,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/ollama-library.js`: model suggestions for Local AI, read from Ollama's library
 - `src/model-match.js`: finds the AI and model a person names in plain words ("Astra 6.3") across every AI
 - `src/choices.js`: effort and mode lists, and the models each AI last listed
-- `src/agents.js`: sign-in, status, and sign-out of AI accounts
+- `src/agents.js`: sign-in, status, and sign-out of AI accounts; which Claude sign-ins have ended (`markEnded`, `stillEnded`) and which account stands in
 - `src/typesafe.js`: typed AI questions through OpenRouter
 
 ### Agents and teamwork

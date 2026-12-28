@@ -101,8 +101,8 @@ export function WorkReport({ item }: { item: WorkReportItem }) {
   const report = item.report;
   const head = report.state === 'batch' ? (report.failed ? t`All finished: ${report.done} done, ${report.failed} failed` : t('All done'))
     : report.state === 'summary' ? (report.failed ? t`${report.done} done, ${report.failed} not done` : t`${report.done} done`)
-    : report.state === 'done' ? t('Done') : report.state === 'limit' ? t('Stopped on a usage limit') : t('Failed');
-  const line = report.state === 'limit' ? t`It carries on by itself at ${clock(report.until)}.` : report.line;
+    : report.state === 'done' ? t('Done') : report.state === 'limit' ? (report.until ? t('Stopped on a usage limit') : t('Its Claude sign-in has ended')) : t('Failed');
+  const line = report.state === 'limit' ? (report.until ? t`It carries on by itself at ${clock(report.until)}.` : t('It carries on by itself after a new sign-in.')) : report.line;
   const tone = report.state === 'failed' || report.failed ? 'bad' : report.state === 'limit' ? 'warn' : 'good';
   return (
     <div data-feature="work-report" className={`wr-note ${tone}`} role="status"><i aria-hidden="true" />

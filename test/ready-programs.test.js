@@ -216,6 +216,16 @@ test('two ready programs become one when less than 6 GB are free, the older one 
   } finally { app.desk.live.delete(app.id); Object.assign(programs, { quiet, allowed, drop }); app.store.get = get; programs.items.clear(); programs.items.set(app.id, item); }
 });
 
+test('an account whose sign-in has ended gets no ready program, and the one that waited is thrown away', async t => {
+  const app = await open(t), item = await app.ready(), programs = app.desk.readyPrograms, folder = app.account.env.CLAUDE_CONFIG_DIR;
+  app.desk.agents.markEnded('claude', folder); programs.signInEnded();
+  assert.equal(programs.items.size, 0); await until(() => !hostAlive(item.state.pid), 'it to end');
+  await programs.make(app.id); assert.equal(programs.items.size, 0); assert.equal(app.lines().filter(line => line.how === 'ready').length, 1, 'none is started on it');
+  app.desk.agents.clearEnded('claude', folder); await programs.make(app.id); const next = await app.ready(); assert.notEqual(next.state.pid, item.state.pid, 'after a new sign-in there is one again');
+  // Another chat finds out while this one's program waits: also the turn itself never takes it.
+  app.desk.agents.markEnded('claude', folder); assert.equal(await programs.take(app.id, next.host.options), null); await until(() => !hostAlive(next.state.pid), 'that one to end');
+});
+
 test('after midnight the program of yesterday ends and a new one is made', async t => {
   const app = await open(t), item = await app.ready();
   item.key = { ...item.key, day: 'yesterday' }; await app.desk.readyPrograms.tick();

@@ -18,6 +18,10 @@ export const tokensOf = usage => usage ? { input: usage.input_tokens || 0, outpu
 const readJson = file => { try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null; } catch { return null; } };
 
 // Where a sign-in that pays for each token comes from; every other one is a plan.
+// Claude Code's own words for a sign-in that has run out. A network fault or a server error (5xx) on the way there says nothing about the sign-in.
+const SIGN_IN_ENDED = /login reached its time limit|failed to authenticate|not logged in|please run \/login|oauth (?:access )?token (?:has )?(?:been )?(?:revoked|expired|is invalid)|(?:login|session|sign-?in) (?:has )?expired|authentication_error|invalid authentication credentials|invalid bearer token/i;
+const FAULT = /\b5\d\d\b|connection error|unable to connect|network|ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket|fetch failed|timed out|overloaded|offline/i;
+export const signInOver = text => SIGN_IN_ENDED.test(String(text || '')) && !FAULT.test(String(text || ''));
 export const keySource = source => ['user', 'project', 'org', 'temporary'].includes(source);
 export function existingMcpConnections(sourcePath, configDirectory = process.env.CLAUDE_CONFIG_DIR) {
   let connections = {};
@@ -281,7 +285,8 @@ export class ClaudeRunner {
       void connect.then(answer => this.event('remote-control', { url: answer?.session_url || '', connectUrl: answer?.connect_url || '' }),
         error => this.event('remote-control', { error: String(error?.message || error) }));
     }
-    let answered = false, skipped = null;
+    let answered = false, skipped = null, spoke = false, signInGone = false;
+    const ownSignIn = !remote && (this.run?.provider || 'claude') === 'claude' && !this.agentEnv?.ANTHROPIC_BASE_URL;
     for await (const message of this.untilHelpersQuiet(this.query)) {
       // Claude itself at work: from here on only a result ends the turn.
       if (['stream_event', 'assistant'].includes(message.type) && !message.parent_tool_use_id) { this.resting = 0; this.keepInput(); }
@@ -311,6 +316,11 @@ export class ClaudeRunner {
       if (message.type === 'system' && message.subtype === 'compact_boundary') this.event('compacted', { before: message.compact_metadata?.pre_tokens || 0, trigger: message.compact_metadata?.trigger || '' });
       if (message.type === 'system' && message.subtype === 'init') { this.apiKeySource = message.apiKeySource; this.event('session', { sessionId: message.session_id, apiKeySource: message.apiKeySource }); }
       if (message.type === 'rate_limit_event' && message.rate_limit_info) this.event('rate-limit', { ...message.rate_limit_info });
+      if (message.type === 'assistant' && !message.parent_tool_use_id && ownSignIn) {
+        const synthetic = message.message?.model === '<synthetic>', said = synthetic ? (message.message.content || []).map(block => block.text || '').join(' ') : '';
+        spoke = !synthetic; signInGone = synthetic && !keySource(this.apiKeySource) && (message.error === 'authentication_failed' ? !FAULT.test(said) : signInOver(said));
+        if (signInGone) { answered = true; continue; } // Its words are no answer of the agent.
+      }
       if (message.type === 'assistant') {
         // Not counted: Claude Code writes a sign-in or API error as a reply of its own (model "<synthetic>") before the error check below.
         if (message.message?.model && message.message.model !== '<synthetic>') this.accepted();
@@ -361,10 +371,13 @@ export class ClaudeRunner {
         const windows = Object.values(message.modelUsage || {}).map(usage => Number(usage?.contextWindow) || 0).filter(Boolean);
         if (windows.length) { this.contextWindow = Math.max(...windows); if (this.contextUsed) this.event('context', { used: this.contextUsed, window: this.contextWindow }); }
         // The CLI reports a signed-out profile as an ordinary result: marked error from the start so it never reaches Telegram as the agent's words.
-        const signedOut = /not logged in|please run \/login/i.test(String(message.result || ''));
+        const wrong = [message.result, ...(message.errors || [])].filter(Boolean).join('\n');
+        const ended = ownSignIn && !keySource(this.apiKeySource) && (signInGone || (message.is_error ? (message.api_error_status === 401 && !FAULT.test(wrong)) || signInOver(wrong) : !spoke && signInOver(wrong)));
+        if (ended) this.event('signin-ended', {});
+        const signedOut = ended || (!ownSignIn && /not logged in|please run \/login/i.test(String(message.result || '')));
         const total = message.usage;
         if (this.run?.sealed && (total?.input_tokens || total?.output_tokens)) this.event('spent', { total: true, final: true, in: (total.input_tokens || 0) + (total.cache_creation_input_tokens || 0), written: total.cache_creation_input_tokens || 0, stored: total.cache_read_input_tokens || 0, out: total.output_tokens || 0 });
-        this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: keySource(this.apiKeySource) });
+        if (!ended) this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: keySource(this.apiKeySource) });
         if (signedOut) throw new Error(`Claude Code profile ${env.CLAUDE_CONFIG_DIR || '~/.claude'} is not signed in. Open Setup, choose a signed-in Claude Code profile, then continue this run.`);
         if (message.is_error && !remote) throw new Error(message.errors?.join('\n') || message.result || `Claude ended with ${message.subtype}.`);
         // The agent gave up after one refused step: that step never ran, so its reply is not the end of the work.

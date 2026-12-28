@@ -44,7 +44,7 @@ import { OrbitReporter } from './orbit-report.js';
 import { OrbitTriage } from './orbit-triage.js';
 import { Specialists, EVIDENCE_RULE, REPORT_RULE, LEAN_RULE, HANDOFF_RULE, ELI5_RULE, NOTICE_RULE, LEARN_RULE, WORKFLOW_RULE, inHours } from './specialists.js';
 import { PROTECT_RULE, APP_GUIDE } from './app-guard.js';
-import { ClaudeRunner, existingMcpConnections, keySource } from './runners.js';
+import { ClaudeRunner, existingMcpConnections, keySource, signInOver } from './runners.js';
 import { Notifier } from './notify.js';
 import { WebPush } from './webpush.js';
 import { Reports } from './reports.js';
@@ -129,6 +129,8 @@ const pieceLink = item => { const urls = (item.request?.pictures || []).map(pict
 const firstTaskReview = project => `This is the first task on ${project} whose workflow the person has not checked yet. When the work is done and verified, before your final report: write the workflow you actually followed as a short numbered list (where you branched from, how you set it up, how you tested and verified, where the pull request goes, who reviews, anything you avoided touching). Ask the person with desk_ask whether to change anything, with the options "Looks right" and "Change something" plus a text box for what to change. Save each step they confirm or correct with desk_learn_workflow (one short rule each), then call desk_confirm_workflow so every agent on ${project} follows it from now on and nobody asks again.`;
 const addTokens = (total = {}, more = {}) => Object.fromEntries(['input', 'output', 'cacheRead', 'cacheWrite'].map(key => [key, (total?.[key] || 0) + (more?.[key] || 0)]));
 // Codex on a ChatGPT plan says "The '<model>' model is not supported when using Codex with a ChatGPT account" (model_not_found).
+// No clock ends this wait, a sign-in does. As a time far away it counts everywhere a wait for a usage limit counts.
+const SIGN_IN_WAIT = '9999-12-31T00:00:00.000Z', SIGN_IN_LOOK_MS = 10 * 60000;
 const SESSION_LOST = /No conversation found with session ID/i;
 const MODEL_MISSING =/issue with the selected model|may not have access to it|model[^.]{0,40}(does not exist|not found|is not available|is not supported)|model_not_found/i;
 export const HANDOFF_HEADINGS = ['Done', 'Waiting on', 'In progress', 'Rules from the person', 'Next step'];
@@ -450,7 +452,7 @@ export class Desk {
     const item = this.store.get('delivery', id); if (!item) return 'lost';
     if (item.state !== 'waiting') return item.state;
     const run = this.store.get('run', item.runId || runId);
-    if (run && (this.live.has(run.id) || this.starting?.has(run.id) || ['queued', 'starting'].includes(run.state))) return 'waiting';
+    if (run && (this.live.has(run.id) || this.starting?.has(run.id) || ['queued', 'starting'].includes(run.state) || (run.signInWait && run.resumeAt))) return 'waiting';
     const at = run?.queued?.findIndex(entry => String(entry ?? '').trim() === item.text) ?? -1;
     if (at >= 0) this.store.put('run', run.id, { ...run, queued: run.queued.filter((entry, index) => index !== at) });
     this.setDelivery(id, { state: 'lost' }); return 'lost';
@@ -601,8 +603,55 @@ export class Desk {
     const mine = run => !agentId || run.specialistId === agentId || run.roomAgent === agentId || (agentId === 'main' && run.role === 'coordinator');
     return this.resumeTick(Date.now(), run => (agentId || (run.provider || 'claude') === provider) && mine(run) && idle(run));
   }
+  // The sign-in of the account ran out: the same message goes on with another Claude account, or waits here for a new sign-in.
+  // true: it goes on. 'waits': it waits. null: stopped meanwhile.
+  async signInLost(runId, run, { account = '', worked = false, asked = true, signal = null } = {}) {
+    const before = this.store.get('run', runId), chosen = this.accountFor(run), named = profile => this.agents.lastAccount('claude', profile).split('|')[0];
+    // Work that had begun is not done twice. A first message that failed starts its conversation anew.
+    const again = { followUp: worked ? 'You were cut off because the sign-in of this Claude account ended. Continue exactly where you left off.' : run.followUp || '', error: '', ...(!worked && !run.followUp && !run.sessionId ? { sessionId: undefined } : {}) };
+    if (asked) {
+      const sign = this.agents.signOf('claude', account);
+      // Somebody signed in there while this turn ran on the old sign-in.
+      if (sign && before.turnSign && sign !== before.turnSign && !before.signInRetried) { this.patchRun(runId, { ...again, state: 'queued', endedAt: null, signInRetried: true }); return true; }
+      this.agents.markEnded('claude', account); this.readyPrograms.signInEnded();
+      const next = this.agents.switchingOff() ? null : await this.agents.alternative('claude', account).catch(() => null);
+      if (signal?.aborted) return null;
+      if (next) {
+        // The person's own choice stays as it is, so their account is used again after a new sign-in.
+        this.agents.standFor('claude', chosen, next.profile);
+        const who = `${next.account || next.label}${next.plan ? ` (${next.plan})` : ''}`;
+        this.store.event(runId, 'account-switched', { text: `The sign-in of this Claude account has ended. Switched to ${who} and continuing.`, why: 'signin-ended', account: who }, true);
+        this.patchRun(runId, { ...again, state: 'queued', endedAt: null, signInRetried: undefined }); return true;
+      }
+    }
+    const ended = named(asked ? account : this.agents.here(chosen) || this.agents.selected('claude'));
+    this.patchRun(runId, { ...again, followUp: '', signInWait: { text: again.followUp }, state: 'finished', endedAt: now(), resumeAt: SIGN_IN_WAIT, resumeSetAt: now(), signInRetried: undefined });
+    this.store.event(runId, 'error', { message: `The sign-in of ${ended || 'this Claude account'} has ended. Sign in again and the work goes on by itself.`, why: 'signin-ended', account: ended }, true);
+    return 'waits';
+  }
+  // Looks whether somebody signed in again, here or in a terminal of their own.
+  async signInTick(only = null) {
+    if (this.signInLooking || this.closed) return; this.signInLooking = true;
+    try {
+      for (const mark of Object.values(this.agents.endedMarks())) await this.agents.stillEnded(mark.provider, mark.profile);
+      this.signInLooks ||= new Map();
+      for (const run of this.store.list('run').filter(item => item.signInWait && item.resumeAt && (!only || only(item)))) {
+        const claude = (run.provider || 'claude') === 'claude' && !this.usesLocalModel(run), signs = claude ? this.agents.signInSigns('claude') : '', look = this.signInLooks.get(run.id);
+        if (claude && !only && look?.signs === signs && Date.now() - look.at < SIGN_IN_LOOK_MS) continue;
+        const free = !claude || await this.agents.ensureSignedIn('claude', this.accountFor(run) || this.agents.selected('claude')).then(() => true, () => false);
+        const fresh = this.store.get('run', run.id);
+        if (this.closed || !fresh?.signInWait || !fresh.resumeAt || this.live.has(run.id) || this.starting?.has(run.id) || !terminalStates.has(fresh.state)) continue;
+        if (!free) { this.signInLooks.set(run.id, { signs, at: Date.now() }); continue; }
+        this.signInLooks.delete(run.id);
+        this.store.event(run.id, 'signin-resumed', { text: 'A Claude account is ready again. The work goes on.' }, true);
+        this.patchRun(run.id, { resumeAt: '', signInWait: undefined, state: 'queued', followUp: fresh.signInWait.text || '', error: '', endedAt: null, ...(fresh.limitReplyTo ? { replyTo: fresh.limitReplyTo, limitReplyTo: undefined } : {}) });
+        void this.drain();
+      }
+    } finally { this.signInLooking = false; }
+  }
   async resumeTick(at = Date.now(), only = null) {
-    for (const run of this.store.list('run').filter(item => item.resumeAt && (only ? only(item) : Date.parse(item.resumeAt) <= at))) {
+    await this.signInTick(only);
+    for (const run of this.store.list('run').filter(item => item.resumeAt && !item.signInWait && (only ? only(item) : Date.parse(item.resumeAt) <= at))) {
       this.patchRun(run.id, { resumeAt: '' });
       if (this.store.events(run.id, { limit: 40 }).some(event => event.kind === 'human-message' && event.createdAt >= (run.resumeSetAt || '~'))) continue;
       if (this.live.has(run.id) || ['starting', 'running', 'queued', 'verifying'].includes(run.state)) continue;
@@ -926,7 +975,7 @@ export class Desk {
     if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
     if (this.cliUpdates.holding.size) await this.cliUpdates.ready(this.store.get('run', runId)?.provider || 'claude');
-    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
+    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount, signInGone = false, signInWaits = false, worked = false, begun = false;
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
     const unconfirmed = new Set(), delivered = new Set();
@@ -941,7 +990,11 @@ export class Desk {
     { const replyTo = attach ? null : this.store.get('run', runId)?.replyTo || null; if (replyTo) this.patchRun(runId, { replyTo: undefined }); this.telegram?.onTurnStart?.(runId, turnKey, replyTo, { attach: Boolean(attach) }); }
     try {
       const noRoom = lowDiskMessage([this.store.directory, os.tmpdir()], { min: this.minFreeBytes }); if (noRoom) throw new Error(noRoom);
-      if (!this.runnerFactory && !attach && !this.usesLocalModel(run)) await this.agents.ensureSignedIn(run.provider, this.accountFor(run) || this.agents.selected(run.provider));
+      if (run.signInWait && !attach) {
+        const { text } = run.signInWait, newer = run.followUp || '';
+        run = this.patchRun(runId, { signInWait: undefined, resumeAt: '', followUp: newer.includes(text) ? newer : [text, newer].filter(Boolean).join('\n\n') });
+      }
+      if (!attach && !this.usesLocalModel(run) && (!this.runnerFactory || this.agents.signInEnded(run.provider || 'claude', this.agents.here(this.accountFor(run)) || this.agents.selected(run.provider || 'claude')))) await this.agents.ensureSignedIn(run.provider || 'claude', this.accountFor(run) || this.agents.selected(run.provider || 'claude'));
       if (run.role === 'worker' && !run.worktree && run.placement?.state === 'pending') run = await this.place(run);
       const plainRepository = run.role === 'worker' && (!run.worktree || run.plain) && this.store.config().repositories.find(item => item.id === run.repositoryId);
       const probeFolder = run.plain && run.worktree ? run.worktree : plainRepository?.path;
@@ -1046,6 +1099,8 @@ export class Desk {
           for (const ticket of hands.flatMap(item => item.tickets || [])) if (inTurn(ticket)) this.setDelivery(ticket, { state: 'waiting' });
           this.requeue(runId, hands.flatMap(item => item.entries || []));
         }, extraMcp: bridged(this.mcpUrl, token, Object.keys(this.signedServers(run))), gateway: this.store.config().toolGateway !== false, event: (kind, data) => {
+          if (kind === 'signin-ended') { signInGone = true; return; }
+          if (['prompt-accepted', 'agent-text', 'agent-tool'].includes(kind)) worked = true;
           if (kind === 'prompt-accepted') { markLaunched(data?.handover ?? null); return; }
           if (kind === 'handover-delivered') { for (const ticket of handovers(data?.handover).flatMap(item => item.tickets || [])) if (unconfirmed.delete(ticket)) { delivered.add(ticket); this.setDelivery(ticket, { handedOver: 'delivered' }); } return; }
           const reading = this.store.get('run', runId)?.voice?.reading;
@@ -1119,11 +1174,12 @@ export class Desk {
         this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
         this.activity.delete(runId); this.patchRun(runId, { state: 'running', reattach: undefined, activity: undefined });
         for (const item of this.store.list('delivery').filter(entry => entry.runId === runId && entry.state === 'turn')) { bound.add(item.id); if (item.handedOver === 'sent') unconfirmed.add(item.id); else if (item.handedOver === 'delivered') delivered.add(item.id); }
+        begun = true; if (typeof run.turnAccount === 'string') turnAccount = run.turnAccount;
         await runner.attach(attach);
         markLaunched(null, { final: true });
       } else {
       this.activity.delete(runId);
-      this.patchRun(runId, { state: 'running', linkLost: undefined, startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, activity: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount });
+      this.patchRun(runId, { state: 'running', linkLost: undefined, startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, activity: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount, turnSign: this.agents.signOf(run.provider || 'claude', turnAccount) || undefined });
       this.store.event(runId, 'turn-start', { provider: run.provider, resumed: Boolean(run.startedAt) });
       const a2a = this.store.get('run', runId).a2aNext;
       if (a2a) { mark(this.store, runId, 'an agent of somebody else'); beginA2aTurn(this, a2a, runId); this.patchRun(runId, { a2aNext: undefined, a2aTurn: a2a }); }
@@ -1159,6 +1215,7 @@ export class Desk {
 
 ${message}` : message;
       if (!remoteOn) bind(String(sending || ''));
+      begun = true;
       await runner.start(sending);
       markLaunched(null, { final: true });
       if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
@@ -1170,6 +1227,7 @@ ${message}` : message;
       limitWait = Boolean(limited?.wait);
       turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult);
       if (!limitWait && !turnFailed && this.store.get('run', runId)?.limitTries) this.patchRun(runId, { limitTries: undefined });
+      if (this.store.get('run', runId)?.signInRetried) this.patchRun(runId, { signInRetried: undefined });
       if (this.store.get('run', runId)?.sessionLostRetry) this.patchRun(runId, { sessionLostRetry: undefined });
       const current = this.run(runId);
       if (!terminalStates.has(current.state)) this.patchRun(runId, { state: run.role === 'coordinator' || run.role === 'specialist' || run.role === 'helper' || run.role === 'net' || this.personalRun(run) ? 'finished' : 'needs_evidence', endedAt: now() });
@@ -1177,6 +1235,11 @@ ${message}` : message;
       const voiceAfter = this.store.get('run', runId)?.voice; if (voiceAfter?.reading) this.patchRun(runId, { voice: { ...voiceAfter, reading: false } });
       void this.nudgeMemory(runId).catch(() => {});
     } catch (error) {
+      if (!controller.signal.aborted && (run.provider || 'claude') === 'claude' && !this.usesLocalModel(run) && !this.store.get('run', runId)?.inApp?.on && (error.signInEnded || signInGone || (begun && signInOver(error.message)))) {
+        const over = await this.signInLost(runId, run, { account: turnAccount, worked: worked || Boolean(attach), asked: !error.signInEnded, signal: controller.signal });
+        if (over === true) { handedOn = true; return; }
+        if (over === 'waits') { limitWait = true; signInWaits = true; return; }
+      }
       const limited = !controller.signal.aborted && !error.limitGaveUp && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
       if (limited === true) { handedOn = true; return; }
       if (limited?.wait) { limitWait = true; this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
@@ -1209,8 +1272,8 @@ ${message}` : message;
       // A turn that carries on keeps its answer for later. After the last try the person is told that it failed.
       const ended = this.store.get('run', runId), lost = Boolean(ended?.linkLost) && !handedOn && !limitWait && !turnFailed && !controller.signal.aborted && !this.closed;
       const again = lost && (ended.linkTries || 0) < LINK_TRIES;
-      const telegramReply = again ? null : turnFailed || lost ? TURN_FAILED : heldResult;
-      if (telegramReply !== null && !handedOn && !limitWait) void this.telegram?.onTurnResult?.(runId, telegramReply)?.catch?.(() => {});
+      const telegramReply = again ? null : turnFailed || lost || signInWaits ? TURN_FAILED : heldResult;
+      if (telegramReply !== null && !handedOn && (!limitWait || signInWaits)) void this.telegram?.onTurnResult?.(runId, telegramReply)?.catch?.(() => {});
       { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if ((handedOn || again) && replyBack) this.patchRun(runId, { replyTo: replyBack }); else if (limitWait && replyBack) this.patchRun(runId, { limitReplyTo: replyBack }); }
       for (const ticket of bound) this.setDelivery(ticket, { state: handedOn || limitWait ? 'waiting' : 'lost' });
       bound.clear(); unconfirmed.clear(); delivered.clear();
@@ -2483,7 +2546,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const active = this.live.get(runId), waited = Boolean(this.store.get('run', runId)?.resumeAt);
     active?.controller.abort();
     this.cancelQuestions(runId); this.waits.cancel(runId); await active?.runner?.interrupt();
-    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), ...(waited ? { resumeAt: '', limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
+    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), ...(waited ? { resumeAt: '', signInWait: undefined, limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
     if (waited && !active && !this.closed) { const ended = this.store.get('run', runId); if (!ended.roomAgent && ['specialist', 'coordinator'].includes(ended.role)) this.team.turnEnded(runId, 'it was stopped'); }
     return { stopped: true };
   }

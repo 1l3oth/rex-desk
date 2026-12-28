@@ -22,6 +22,8 @@ async function desk(name) {
   };
   globalThis.fetch = telegram;
   const app = await createApp({ dataDirectory: data, port: 0, requireAccount: false, runnerFactory: options => new ClaudeRunner({ ...options, sdk }) });
+  // No other account: a real one of this computer must never answer here.
+  app.desk.agents.alternative = async () => null;
   for (const part of [app.desk.agentBots, app.desk.telegram]) part.fetcher = telegram;
   for (const [id, agent] of [['qa', 'QA'], ['dev', 'Dev']]) app.desk.store.put('specialist', id, { id, name: agent, slug: id, kind: 'worker', provider: 'claude', purpose: 'test', createdAt: new Date().toISOString() });
   const post = async (route, input) => {

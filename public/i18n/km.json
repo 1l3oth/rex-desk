@@ -5124,5 +5124,11 @@
  "Just say hello": "គ្រាន់តែសួស្ដី",
  "Or in your own words": "ឬប្រាប់ជាពាក្យរបស់អ្នក",
  "Answer my emails every morning": "ឆ្លើយអ៊ីមែលខ្ញុំរាល់ព្រឹក",
- "Make it and start": "បង្កើត ហើយចាប់ផ្ដើម"
+ "Make it and start": "បង្កើត ហើយចាប់ផ្ដើម",
+ "The sign-in of {0} has ended. Sign in again and the work goes on by itself.": "ការចូលគណនី {0} បានផុតកំណត់។ សូមចូលម្តងទៀត នោះការងារនឹងបន្តដោយខ្លួនឯង។",
+ "The sign-in of this Claude account has ended. Sign in again and the work goes on by itself.": "ការចូលគណនី Claude នេះបានផុតកំណត់។ សូមចូលម្តងទៀត នោះការងារនឹងបន្តដោយខ្លួនឯង។",
+ "The sign-in of this Claude account has ended. Switched to {0} and continuing.": "ការចូលគណនី Claude នេះបានផុតកំណត់។ បានប្តូរទៅ {0} ហើយកំពុងបន្ត។",
+ "A Claude account is ready again. The work goes on.": "គណនី Claude ប្រើបានម្តងទៀតហើយ។ ការងារបន្តទៅមុខ។",
+ "Its Claude sign-in has ended": "ការចូលគណនី Claude របស់វាបានផុតកំណត់",
+ "It carries on by itself after a new sign-in.": "វានឹងបន្តដោយខ្លួនឯង បន្ទាប់ពីចូលម្តងទៀត។"
 }

@@ -5124,5 +5124,11 @@
  "Just say hello": "그냥 인사하기",
  "Or in your own words": "또는 직접 말해 주세요",
  "Answer my emails every morning": "매일 아침 이메일에 답장해 주기",
- "Make it and start": "만들고 시작하기"
+ "Make it and start": "만들고 시작하기",
+ "The sign-in of {0} has ended. Sign in again and the work goes on by itself.": "{0} 로그인이 만료됐어요. 다시 로그인하면 작업이 자동으로 이어져요.",
+ "The sign-in of this Claude account has ended. Sign in again and the work goes on by itself.": "이 Claude 계정의 로그인이 만료됐어요. 다시 로그인하면 작업이 자동으로 이어져요.",
+ "The sign-in of this Claude account has ended. Switched to {0} and continuing.": "이 Claude 계정의 로그인이 만료됐어요. {0} 계정으로 바꿔서 이어가요.",
+ "A Claude account is ready again. The work goes on.": "Claude 계정을 다시 쓸 수 있어요. 작업을 이어가요.",
+ "Its Claude sign-in has ended": "Claude 로그인이 만료됨",
+ "It carries on by itself after a new sign-in.": "다시 로그인하면 자동으로 이어가요."
 }

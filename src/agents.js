@@ -217,6 +217,7 @@ const LOCAL_ADDRESS = /^(https?:\/\/)?(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\
 const CODE_QUIET = 'Nothing came back yet. If the browser page still shows a code, paste the whole code again.';
 const SIGN_IN_HOSTS = { codex: ['openai.com', 'chatgpt.com'], claude: ['anthropic.com', 'claude.ai', 'claude.com'], gemini: ['google.com'] };
 
+const NO_FILE_MS = 30 * 60000;
 const accountKey = status => status?.loggedIn && status.account ? `${String(status.account).toLowerCase()}|${status.organization || ''}` : '';
 export class AgentProfiles {
   constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, stopProcessTree = stopTree, checkKey = checkOpenRouterKey, openWindow = null, roots = { home }, found = cliFound } = {}) { this.openWindow = openWindow; this.roots = roots; this.found = found; this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.stopTree = child => { try { stopProcessTree(child); } catch {} }; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
@@ -232,15 +233,38 @@ export class AgentProfiles {
   environment(provider, env = process.env) { return this.withKey(provider, profileEnvironment(provider, this.use(provider), env)); }
   environmentFor(provider, profile, env = process.env) { return this.withKey(provider, profileEnvironment(provider, this.use(provider, profile), env)); }
   environmentOn(provider, account, env = process.env) { return this.withKey(provider, profileEnvironment(provider, account || '', env)); }
+  // A sign-in that has run out: the program still says "signed in", so it is remembered here until somebody signs in there again.
+  // A new sign-in is seen by the time and size of its file; nobody reads what is in it. On a Mac it stands in the keychain, not in a file: there the account is tried again after a while.
+  endKey(provider, profile) { return `${provider}:${canonical(profile || path.join(this.roots.home, `.${aiProvider(provider)}`))}`; }
+  signOf(provider, profile) { if (provider !== 'claude') return ''; const file = written(path.join(profile || path.join(this.roots.home, '.claude'), '.credentials.json')); return file ? `${file.mtimeNs}:${file.size}` : ''; }
+  endedMarks() { return this.store.get?.('accounts', 'ended')?.of || {}; }
+  signInEnded(provider, profile) { return Boolean(this.endedMarks()[this.endKey(provider, profile)]); }
+  markEnded(provider, profile) { this.store.put('accounts', 'ended', { id: 'ended', of: { ...this.endedMarks(), [this.endKey(provider, profile)]: { provider, profile: profile || '', at: Date.now(), sign: this.signOf(provider, profile) } } }); }
+  clearEnded(provider, profile) { const { [this.endKey(provider, profile)]: gone, ...of } = this.endedMarks(); if (gone) this.store.put('accounts', 'ended', { id: 'ended', of }); }
+  async stillEnded(provider, profile) {
+    const mark = this.endedMarks()[this.endKey(provider, profile)]; if (!mark) return false;
+    const sign = this.signOf(provider, profile);
+    if (sign ? sign === mark.sign : mark.sign || Date.now() - mark.at < NO_FILE_MS) return true;
+    if (!(await this.status(provider, profile, { refresh: true }).catch(() => null))?.loggedIn) return true;
+    this.clearEnded(provider, profile); return false;
+  }
+  switchingOff() { return Boolean(this.store.get?.('accounts', 'auto')?.off); }
+  standFor(provider, profile, other) { this.standIn.set(`${provider}:${canonical(this.here(profile) || this.selected(provider) || '')}`, other); }
+  // What decides whether a chat that waits for a sign-in can go on.
+  signInSigns(provider) {
+    const limited = Object.entries(this.store.get('accounts', 'limited')?.until || {}).filter(([, until]) => until > Date.now()).map(([folder]) => folder);
+    return JSON.stringify([this.profiles(provider, { configured: this.selected(provider) }).map(item => [item.profile, this.signOf(provider, item.profile)]), Object.keys(this.endedMarks()), limited, this.selected(provider), this.switchingOff()]);
+  }
   async alternative(provider, current) {
     if (provider === 'openrouter') return null;
     const record = this.store.get('accounts', 'limited') || {}, limited = record.until || {}, key = value => canonical(value || '');
     const now = await this.status(provider, current).catch(() => null);
-    const blocked = new Set([accountKey(now) || (!now || (!now.loggedIn && now.error) ? this.lastAccount(provider, current) : '')]);
+    // The same account signed in in another folder has the same limit, but a sign-in of its own.
+    const blocked = new Set(this.signInEnded(provider, current) ? [] : [accountKey(now) || (!now || (!now.loggedIn && now.error) ? this.lastAccount(provider, current) : '')]);
     for (const [folder, until] of Object.entries(limited)) if (until > Date.now()) blocked.add(record.accounts?.[`${provider}:${folder}`] || '');
     blocked.delete('');
     for (const item of this.profiles(provider, { configured: current })) {
-      if (key(item.profile) === key(current) || (limited[key(item.profile)] || 0) > Date.now()) continue;
+      if (key(item.profile) === key(current) || (limited[key(item.profile)] || 0) > Date.now() || await this.stillEnded(provider, item.profile)) continue;
       const status = await this.status(provider, item.profile, { refresh: true }).catch(() => null);
       if (status?.loggedIn && blocked.has(accountKey(status))) continue;
       if (status?.loggedIn) return { profile: item.profile, label: status.label, account: status.account, plan: status.plan };
@@ -327,6 +351,18 @@ export class AgentProfiles {
   }
   async ensureSignedIn(provider, requested = this.selected(provider)) {
     const profile = this.here(requested) || this.selected(provider), key = `${provider}:${canonical(profile || '')}`;
+    if (await this.stillEnded(provider, profile)) {
+      const now = this.standIn.get(key), limited = this.store.get('accounts', 'limited')?.until || {};
+      if (!this.switchingOff()) {
+        if (now !== undefined && this.endKey(provider, now) !== this.endKey(provider, profile) && !((limited[canonical(now || '')] || 0) > Date.now()) && !await this.stillEnded(provider, now)) {
+          const status = await this.status(provider, now); if (status.loggedIn) return status;
+        }
+        const other = await this.alternative(provider, profile).catch(() => null);
+        if (other) { this.standIn.set(key, other.profile); return this.status(provider, other.profile); }
+      }
+      this.standIn.delete(key);
+      throw Object.assign(new Error('The sign-in of this Claude account has ended. Sign in again, then continue.'), { signInEnded: true });
+    }
     const status = await this.status(provider, profile);
     if (status.loggedIn) { this.standIn.delete(key); return status; }
     const fresh = await this.status(provider, profile, { refresh: true });
@@ -414,7 +450,7 @@ export class AgentProfiles {
     child.on('error', error => fail(`Rex Desk could not start the ${name} sign-in: ${error.message}`));
     child.on('exit', code => {
       if (job.done) return;
-      if (code === 0) { job.done = true; job.state = 'finished'; clearTimeout(job.timer); this.invalidate(provider); return; }
+      if (code === 0) { job.done = true; job.state = 'finished'; clearTimeout(job.timer); this.clearEnded(provider, profile); this.invalidate(provider); return; }
       if (job.output.includes('REXDESK-INSTALL-FAILED') || job.state === 'installing') fail(`${name} could not be installed. Check that this computer is online, then try again.`);
       else if (job.codeSent) fail(CODE_FAILED);
       else fail(`The ${name} sign-in did not finish. Try again, and finish it in the browser page that opens.`);

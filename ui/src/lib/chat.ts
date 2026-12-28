@@ -18,6 +18,7 @@ export type ChatEvent = {
   usage?: Tokens | number | null;
   tokens?: Tokens | number | null;
   why?: string;
+  account?: string;
   minutes?: number;
   keep?: boolean;
   subtype?: string;
@@ -47,10 +48,10 @@ export type Sub = { role: 'subagent'; id: string; input: Record<string, unknown>
 export type Item =
   | { role: 'human'; text: string; voice: boolean; at: string; sequence?: number }
   | { role: 'agent'; text: string; at: string; uid: string; tokens?: Tokens }
-  | { role: 'status'; text: string; at: string; why?: string; tokens?: Tokens | number | null }
+  | { role: 'status'; text: string; at: string; why?: string; account?: string; tokens?: Tokens | number | null }
   | { role: 'cleared'; text: string; why?: string; minutes?: number; keep?: boolean; at: string; earlier: boolean; tokens?: Tokens | number | null }
   | { role: 'stuck'; at: string }
-  | { role: 'error'; text: string; why?: string; at: string }
+  | { role: 'error'; text: string; why?: string; account?: string; at: string }
   | { role: 'report'; report: ChatEvent; at: string }
   | Step
   | Sub;
@@ -93,9 +94,10 @@ export function attachedFiles(text: string): { text: string; files: Attached[] }
 }
 export const attachmentText = (paths: string[]) => paths.length ? `\n\nAttached files (read them from these paths):\n${paths.map(path => `- ${path}`).join('\n')}` : '';
 
-export function clearedText(event: { why?: string; minutes?: number; text?: string }) {
+export function clearedText(event: { role?: string; why?: string; minutes?: number; text?: string; account?: string }) {
   if (event.why === 'codex-account') return t('This chat moved to another Codex account, which keeps its own history. It carries on in a fresh session that first reads a handoff of this chat.');
   if (event.why === 'codex-missing') return t('Codex could not find the earlier conversation on this account. It carries on in a fresh session that first reads a handoff of this chat.');
+  if (event.why === 'signin-ended') return event.role === 'error' ? (event.account ? t`The sign-in of ${event.account} has ended. Sign in again and the work goes on by itself.` : t('The sign-in of this Claude account has ended. Sign in again and the work goes on by itself.')) : t`The sign-in of this Claude account has ended. Switched to ${event.account || ''} and continuing.`;
   if (event.why === 'idle' && event.minutes) return t`After ${event.minutes} minutes away it carries on in a fresh session that reads a short handoff of this chat, which costs far less than reopening the whole chat.`;
   if (event.why === 'codex-unchecked') return t("Rex Desk could not read this Codex account's history folder to check the earlier conversation, so nothing was sent yet. Your message is kept: press Resume or send again to retry.");
   return event.text || '';
@@ -170,10 +172,11 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
     else if (event.kind === 'agent-tool' && ['desk_ask', 'desk_message', 'desk_elicit'].includes(event.tool || '')) continue;
     else if (event.kind === 'agent-tool-result') continue;
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: when });
-    else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, at: when });
+    else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, account: event.account, at: when });
+    else if (event.kind === 'signin-resumed') items.push({ role: 'status', text: t('A Claude account is ready again. The work goes on.'), at: when });
     else if (event.kind === 'task-report') items.push({ role: 'report', report: event, at: when });
     else if (event.kind === 'account-limit' && event.resumeAt) items.push({ role: 'status', text: limitWaitText(event), at: when });
-    else if (['provider-switch', 'account-switched', 'compacted'].includes(event.kind)) { const item = { role: 'status' as const, text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, at: when, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
+    else if (['provider-switch', 'account-switched', 'compacted'].includes(event.kind)) { const item = { role: 'status' as const, text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, account: event.account, at: when, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
     else if (event.visible) items.push({ role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: when });
   }
   return { items, hasEarlier };
