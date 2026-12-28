@@ -131,6 +131,26 @@ test('3. where no file shows a new sign-in, as on a Mac, the next message of the
   assert.match(app.turns[1].text, /First thing[^]*Still out\?[^]*Hello\?/); assert.deepEqual(app.said(run.id), ['answer from one']); assert.equal(app.desk.run(run.id).signInWait, undefined);
 });
 
+test('3. where no file shows a new sign-in, tasks that wait do not set each other off, and all go on after the new sign-in', { timeout: 60000 }, async t => {
+  // A try takes a moment, so the desk looks at the others while one is under way.
+  const app = open(t, ['one'], { reply: ({ account }) => (async function* () { await new Promise(done => setTimeout(done, 60)); yield* app.over.has(account) ? [init, ...failed(OVER, 'authentication_failed')] : answer(`answer from ${account}`); })() });
+  rmSync(path.join(app.folder('one'), '.credentials.json'));
+  const chat = await app.desk.startMain({ prompt: 'chat 0' }), ids = [chat.id]; await app.settled(chat.id);
+  for (let n = 1; n < 6; n++) { const agent = app.desk.specialists.create({ name: `Dev${n}`, purpose: 'x' }); await app.desk.specialistTurn(agent.id, { prompt: `task ${n}.` }); const { runId } = app.store.get('specialist', agent.id); await app.settled(runId); ids.push(runId); }
+  for (const id of ids.slice(1)) { app.store.put('task', `t-${id}`, { id: `t-${id}`, title: 'T', description: '', category: 'inbox', source: 'local', runId: id }); app.desk.patchRun(id, { role: 'worker', taskId: `t-${id}`, worktree: temporary('signin-work'), plain: true }); }
+  const waiting = () => ids.every(id => app.quiet(id)() && app.desk.run(id).signInWait), look = async () => { app.desk.signInLooks?.clear(); await app.desk.resumeTick(); await new Promise(done => setTimeout(done, 20)); };
+  const cards = () => ids.slice(1).map(id => app.events(id, 'error').length), before = [app.turns.length, cards()];
+  await app.desk.say(chat.id, 'Hello?'); for (let n = 0; n < 80; n++) await look();
+  await until(waiting, 'everything to wait again');
+  const tries = app.turns.length - before[0]; assert.ok(tries >= 1 && tries <= 1 + app.store.config().concurrency, `${tries} tries after one message`);
+  assert.deepEqual(cards(), before[1], 'no second card');  // The new sign-in: nobody writes, they go on by themselves.
+  const last = app.turns.length; app.over.delete('one'); app.desk.agents.clearEnded('claude', app.folder('one')); await look();
+  await until(() => ids.every(id => app.said(id).length === 1), 'all of them to go on'); for (const id of ids) await app.settled(id);
+  assert.equal(app.turns.length - last, 6, 'each once'); for (let n = 1; n < 6; n++) assert.ok(app.turns.slice(last).some(turn => turn.text.includes(`task ${n}.`)), `task ${n} is kept`);
+  // The try put both messages in the talk that goes on; the newest one is sent again.
+  assert.ok(app.turns.slice(before[0], last).some(turn => /chat 0[^]*Hello\?/.test(turn.text))); assert.ok(app.turns.slice(last).some(turn => /Hello\?/.test(turn.text))); assert.ok(ids.every(id => !app.desk.run(id).signInWait));
+});
+
 // A try the chat makes by itself, that ends in another way than with the ended sign-in.
 const LIMITED = 'Claude AI usage limit reached|4102444800';
 for (const [what, turn] of [['the person stops', async function* () { yield init; await new Promise(done => setTimeout(done, 400)); }], ['fails for another reason', () => { throw new Error('The network is down'); }]]) test(`3. after a try that ${what}, the next message shows the card again, and Telegram says it once for that message`, async t => {
