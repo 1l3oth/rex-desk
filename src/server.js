@@ -262,6 +262,8 @@ export function serveFile(request, response, file, { sandbox = false, download =
 const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
 const HERE_ONLY = { error: 'Do this on your computer.', code: 'here_only' };
+// For what opens a window on this computer. A program in between that runs here itself calls from here, so what it adds to a request counts too.
+const atThisComputer = (request, response) => !response.rexRemote && !Object.keys(request.headers).some(name => /^(?:forwarded|via|x-real-ip|x-forwarded-.+|tailscale-.+)$/.test(name));
 // A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
 const WAITING = Symbol('waiting');
 const SIGN_IN_POLL_MS = Number(process.env.REX_SIGNIN_POLL_MS) || 20000;
@@ -1259,7 +1261,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/market' && request.method === 'GET') return json(response, 200, marketList(desk));
       if (url.pathname === '/api/market/switch' && request.method === 'POST') { const input = await body(request); setToolOff(store, String(input.agent || ''), String(input.key || ''), input.on === false); return json(response, 200, marketList(desk)); }
       if (url.pathname === '/api/market/team' && request.method === 'POST') { const input = await body(request), key = String(input.key || ''), team = String(input.team || ''); if (key.startsWith('hook:')) setHookTeam(desk, key.slice(5), team); else setItemTeam(store, key, team); return json(response, 200, marketList(desk)); }
-      if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''), { background: input.background === true })); }
+      if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request), background = input.background === true; if (!background && !atThisComputer(request, response)) return json(response, 403, HERE_ONLY); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''), { background })); }
       if (url.pathname === '/api/agents/login' && request.method === 'GET') return json(response, 200, desk.agents.loginJob(aiProvider(url.searchParams.get('provider') || 'claude')));
       // The sign-in code goes to the hidden first-run sign-in (never kept or logged); Cancel stops it.
       if (url.pathname === '/api/agents/login/code' && request.method === 'POST') { const input = await body(request); try { return json(response, 200, desk.agents.sendLoginCode(aiProvider(input.provider || 'claude'), input.code)); } catch (error) { return json(response, 400, { error: error.message }); } }
@@ -1274,9 +1276,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { ok: true, label: checked.label, freeTier: checked.freeTier });
       }
       if (url.pathname === '/api/agents/openrouter-key' && request.method === 'DELETE') { store.delete('secret', 'openrouter'); desk.agents.invalidate('openrouter'); return json(response, 200, { ok: true }); }
-      if (url.pathname === '/api/agents/signout' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.agents.signOut(aiProvider(input.provider || 'claude'), String(input.profile || ''))); }
+      if (url.pathname === '/api/agents/signout' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); if (provider === 'gemini' && !atThisComputer(request, response)) return json(response, 403, HERE_ONLY); return json(response, 200, await desk.agents.signOut(provider, String(input.profile || ''))); }
       if (url.pathname === '/api/agents/remove' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.removeAccount(aiProvider(input.provider || 'claude'), String(input.profile || ''))); }
-      if (url.pathname === '/api/agents/add' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
+      if (url.pathname === '/api/agents/add' && request.method === 'POST') { if (!atThisComputer(request, response)) return json(response, 403, HERE_ONLY); const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
       if (url.pathname === '/api/accounts/auto' && request.method === 'GET') return json(response, 200, { on: !store.get('accounts', 'auto')?.off });
       if (url.pathname === '/api/accounts/auto' && request.method === 'POST') { const on = (await body(request)).on !== false; store.put('accounts', 'auto', { id: 'auto', off: !on }); return json(response, 200, { on }); }
       if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage().then(notify, () => {}); const overview = await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') });
@@ -1513,7 +1515,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { branches });
       }
       const terminalMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/terminal$/);
-      if (terminalMatch && request.method === 'POST') return json(response, 200, desk.openSignInTerminal(terminalMatch[1]));
+      if (terminalMatch && request.method === 'POST') return atThisComputer(request, response) ? json(response, 200, desk.openSignInTerminal(terminalMatch[1])) : json(response, 403, HERE_ONLY);
       const fileMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/file$/);
       const sealedMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/sealed$/);
       if (sealedMatch && request.method === 'POST') { const copy = desk.peers.askCopy(sealedMatch[1]); if (!copy) return json(response, 404, { error: 'This file is no longer waiting to be filled in.' }); return json(response, 200, desk.peers.sealFileAnswer(copy, sealedMatch[1], (await body(request)).values)); }
