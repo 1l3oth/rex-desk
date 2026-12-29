@@ -270,6 +270,8 @@ const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Pr
 const typedHere = (desk, request, response) => !response.rexRemote || Boolean(desk.phoneRelay?.isRelayed(request) && desk.phoneRelay.approved(desk.phoneRelay.device(request).id));
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
+// What the person's own Rex Desk puts right at its start.
+export const startChores = (directory = process.env.REX_DATA_DIR || path.join(root, '.local')) => Promise.allSettled([removeJevAnywhere({ dataRoot: root, done: path.join(directory, 'jev-removed') }), repairAutostart(root)]);
 export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs } = {}) {
   // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
@@ -2099,8 +2101,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const app = await createApp({ catchUp: true });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
   if (new URL(app.address).port === '4317') {
-    void removeJevAnywhere({ dataRoot: root }).catch(() => {});
-    void repairAutostart(root).catch(() => {});
+    void startChores();
   }
   let closing = false;
   const shutdown = async () => { if (closing) return; closing = true; life.because('asked to stop'); await app.close(); process.exit(0); };

@@ -62,6 +62,8 @@ test('the old Jev helper is taken away once: its sign-in entry on Windows and it
   const calls = [];
   assert.equal(await removeJevAnywhere({ dataRoot: 'Z:/nowhere', platform: 'win32', runner: async (command, args) => { calls.push([command, ...args]); return { ok: true }; } }), true);
   assert.deepEqual(calls, [['reg.exe', 'delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'Rex Desk Jev', '/f']]);
+  const done = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-jev-once-')), 'done'), once = () => removeJevAnywhere({ dataRoot: 'Z:/nowhere', done, platform: 'win32', runner: async command => { calls.push(command); return { ok: false }; } });
+  await once(); await once(); assert.equal(calls.length, 2, 'once for a data folder, also when there was nothing to take away');
   const home = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-jev-gone-')), agent = path.join(home, 'Library', 'LaunchAgents', 'com.rexdesk.server.plist');
   mkdirSync(path.dirname(agent), { recursive: true }); writeFileSync(agent, '<plist/>');
   assert.equal(await removeJevAnywhere({ dataRoot: home, platform: 'darwin', home }), true);
