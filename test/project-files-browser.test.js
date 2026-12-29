@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
@@ -254,6 +254,37 @@ test('a message comes back to its box when the send fails, the page loads again,
 
     await page.locator('.attach.bad [aria-label^=Remove]').click(); fail = false; await draft.press('Enter'); while (!sent.length) await page.waitForTimeout(50);
     assert.equal(sent[0], 'First\nmore\nand'); await page.reload(); await page.locator('#composer .box2').waitFor(); await page.waitForTimeout(500); assert.equal(await draft.inputValue(), '', 'a sent message does not come back'); assert.equal(await chips(page).count(), 0);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(); }
+});
+
+test('a file with Windows line ends opens unchanged, closes without a question and keeps its line ends', { skip: needsPage }, async () => {
+  const { shop, base, close } = await desk('project-files-lines'), browser = await chromium.launch(), file = path.join(shop, 'src/colors.js');
+  try {
+    writeFileSync(file, CODE.replaceAll('\n', '\r\n'));
+    const { page, errors } = await open(browser, base);
+    const look = async () => {
+      await row(page, 'src/colors.js').click();
+      await page.locator('.fw .CodeMirror-line').first().waitFor();
+    };
+    await page.locator('.chat-head .head-more').click();
+    await page.locator('.ch-menu [data-item="project-files"]').click();
+    await row(page, 'src').click();
+    await look();
+    await page.locator('.fw-bar button', { hasText: 'Saved' }).waitFor();
+    assert.equal(await page.locator('.fw-dot').count(), 0, 'nobody changed it');
+    await page.locator('.fw-tab-x').click();
+    await page.locator('.fw-tab').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.confirm').count(), 0, 'and nobody is asked to save it');
+
+    await look();
+    await page.locator('.fw .CodeMirror-line').first().click();
+    await page.keyboard.press('Home');
+    await page.keyboard.type('//');
+    await page.locator('.fw-dot').waitFor();
+    await page.keyboard.press('Control+S');
+    await page.locator('.fw-dot').waitFor({ state: 'detached' });
+    assert.equal(readFileSync(file, 'utf8'), `//${CODE}`.replaceAll('\n', '\r\n'));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await close(); }
 });

@@ -59,7 +59,9 @@ let alone = false;
 let narrow = innerWidth < 640;
 const listed = () => { const { open, cover } = useList.getState(); return narrow ? cover : open; };
 const remember = () => { if (alone) return; const { tabs, active, shown } = st(); try { if (detachedHere && !tabs.length) localStorage.removeItem(SAVED); else localStorage.setItem(SAVED, JSON.stringify({ paths: tabs.map(tab => tab.path), active, shown })); } catch { /* private window */ } };
-const asTab = (info: FileInfo, view: Mode | '', page = ''): Tab => ({ ...info, saved: info.text ?? '', page, sheet: 0, line: 0, endLine: 0, view: view || (page || info.kind === 'markdown' ? 'preview' : 'code') });
+// The editor speaks in \n only. A file with Windows line ends would else count as changed the moment it is opened.
+const inLines = (text = '') => text.replace(/\r\n?/g, '\n');
+const asTab = (info: FileInfo, view: Mode | '', page = ''): Tab => ({ ...info, saved: inLines(info.text), page, sheet: 0, line: 0, endLine: 0, view: view || (page || info.kind === 'markdown' ? 'preview' : 'code') });
 const refreshActive = () => editors.get(st().tabs[st().active]?.path)?.cm?.refresh();
 
 // Once popped out, new files go to that one window; it pings every 2 s, and 5 s of silence means closed.
@@ -151,7 +153,7 @@ async function save(tab: Tab, force = false): Promise<void> {
 async function format(tab: Tab) {
   const cm = editors.get(tab.path)?.cm; if (!cm) return;
   try {
-    const { text } = await api<{ text: string }>('/files/format', { method: 'POST', data: { path: tab.path, text: cm.getValue() } });
+    const done = await api<{ text: string }>('/files/format', { method: 'POST', data: { path: tab.path, text: cm.getValue() } }), text = inLines(done.text);
     if (text === cm.getValue()) { toast(t('Already formatted.')); return; }
     const cursor = cm.getCursor(), top = cm.getScrollInfo().top;
     cm.operation(() => { cm.setValue(text); cm.setCursor(cursor); cm.scrollTo(null, top); });
@@ -161,7 +163,7 @@ async function format(tab: Tab) {
 async function reload(tab: Tab) {
   if (dirty(tab) && !await askConfirm(t`Throw away your changes to ${tab.name} and load it from disk?`)) return;
   const info = await api<FileInfo>(`/files/open?path=${encodeURIComponent(tab.path)}`);
-  Object.assign(tab, info, { saved: info.text ?? '', book: undefined, bookError: undefined }); editors.get(tab.path)?.cm?.setValue(info.text ?? '');
+  Object.assign(tab, info, { saved: inLines(info.text), book: undefined, bookError: undefined }); editors.get(tab.path)?.cm?.setValue(info.text ?? '');
   redraw();
 }
 function split(index?: number) {

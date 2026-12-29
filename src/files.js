@@ -27,6 +27,12 @@ export const kindOf = (file, head = null) => {
 export const mimeOf = file => MIME[path.extname(file).toLowerCase()];
 const inside = (file, root) => { const relative = path.relative(root, file); return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)); };
 
+// The editor hands back \n only. A file with Windows line ends keeps them, or saving one word would change every line of it.
+function withItsLineEnds(file, text) {
+  const old = existsSync(file) ? readFileSync(file, 'utf8') : '', count = end => old.split(end).length - 1;
+  return count('\r\n') * 2 > count('\n') ? text.replace(/\r?\n/g, '\r\n') : text;
+}
+
 export class Files {
   constructor(desk) { this.desk = desk; }
   check(file) {
@@ -124,7 +130,7 @@ export class Files {
     if (Buffer.byteLength(text) > TEXT_MAX) throw new Error('That file is too big to save from here.');
     if (/[\\/]\.git([\\/]|$)/.test(file)) throw new Error('Files inside .git are not edited here.');
     if (existsSync(file) && !force && mtime && Math.abs(statSync(file).mtimeMs - Number(mtime)) > 1) { const error = new Error('Someone else changed this file after you opened it. Reload it, or save anyway.'); error.status = 409; throw error; }
-    writeFileSync(file, text);
+    writeFileSync(file, withItsLineEnds(file, text));
     return { saved: true, mtime: statSync(file).mtimeMs };
   }
   async format(input, text) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Files, kindOf } from '../src/files.js';
@@ -45,6 +45,15 @@ test('saving refuses a file changed on disk since it was opened, unless forced',
   assert.throws(() => files.save(file, { text: 'two\n', mtime: opened.mtime - 5000 }), error => error.status === 409);
   files.save(file, { text: 'two\n', mtime: saved.mtime - 5000, force: true });
   assert.equal(readFileSync(file, 'utf8'), 'two\n');
+});
+
+test('a saved file keeps the line ends it had', () => {
+  const { files, repo } = setup(), file = path.join(repo, 'src', 'app.js');
+  writeFileSync(file, 'one\r\ntwo\r\n'); files.save(file, { text: 'one\n2\nthree\n' });
+  assert.equal(readFileSync(file, 'utf8'), 'one\r\n2\r\nthree\r\n', 'Windows line ends stay');
+  writeFileSync(file, 'one\ntwo\n'); files.save(file, { text: 'one\n2\n' });
+  assert.equal(readFileSync(file, 'utf8'), 'one\n2\n');
+  rmSync(file); files.save(file, { text: 'new\n' }); assert.equal(readFileSync(file, 'utf8'), 'new\n');
 });
 
 test('Prettier formats by the file type', async () => {
