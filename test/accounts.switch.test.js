@@ -260,13 +260,13 @@ test('a Claude chat whose earlier conversation is gone starts fresh with a hando
   const desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory'),
     runnerFactory: options => ({ start: async prompt => {
       turns.push({ prompt, sessionId: options.run.sessionId });
-      if (options.run.sessionId === '83419032-61d0-43e0-9fdb-66ebd828b76a') throw new Error('Claude Code returned an error result: No conversation found with session ID: 83419032-61d0-43e0-9fdb-66ebd828b76a');
+      if (options.run.sessionId === '00000000-0000-4000-8000-000000000001') throw new Error('Claude Code returned an error result: No conversation found with session ID: 00000000-0000-4000-8000-000000000001');
       options.event('agent-text', { text: 'Done.' });
     }, interrupt() {}, close() {} }) });
   const waitFor = async predicate => { for (let attempt = 0; attempt < 200; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };
   const run = await desk.startMain({ prompt: 'Hello' });
   await waitFor(() => desk.run(run.id).state === 'finished');
-  store.put('run', run.id, { ...desk.run(run.id), sessionId: '83419032-61d0-43e0-9fdb-66ebd828b76a' });
+  store.put('run', run.id, { ...desk.run(run.id), sessionId: '00000000-0000-4000-8000-000000000001' });
   await desk.resume(run.id, { prompt: 'Are you there?' });
   await waitFor(() => turns.length === 3 && desk.run(run.id).state === 'finished');
   assert.ok(!turns[2].sessionId, 'the retry starts a fresh session');
