@@ -1,6 +1,7 @@
 // The Christmas theme (public/xmas.css): one of the themes in Settings > General, picked like any other. While it is the
 // theme, it adds Christmas colours, snow behind the glass panels, a frost line on the panels, warm lights along the message
 // box, a quiet line in empty states and a small gold sparkle when an agent finishes.
+import { onStill, still } from '../lib/calm';
 import { t } from '../lib/i18n';
 
 const root = document.documentElement;
@@ -22,7 +23,6 @@ function letItSnow() {
   document.body.prepend(canvas);
   const ctx = canvas.getContext('2d');
   if (!ctx) { canvas.remove(); return { stop: () => {} }; }
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
   type Flake = { x: number; y: number; r: number; v: number; sway: number; phase: number; a: number };
   let flakes: Flake[] = [], width = 0, height = 0, frame = 0, last = 0;
   const make = (anywhere: boolean): Flake => {
@@ -70,27 +70,27 @@ function letItSnow() {
   // It also rests after a minute with no mouse or keys, so a window left open uses nothing; the next touch starts it again.
   let touched = performance.now();
   const touch = () => { const idle = !frame; touched = performance.now(); if (idle) wake(); };
-  const running = () => !still.matches && !document.hidden && document.hasFocus() && root.classList.contains('xmas') && performance.now() - touched < (Number((globalThis as { rexSnowRestMs?: number }).rexSnowRestMs) || 60000);
+  const running = () => !still() && !document.hidden && document.hasFocus() && root.classList.contains('xmas') && performance.now() - touched < (Number((globalThis as { rexSnowRestMs?: number }).rexSnowRestMs) || 60000);
   // While it rests, the lights hold still too (xmas.css html.xmas-rest).
   const wake = () => { const on = running(); root.classList.toggle('xmas-rest', !on); if (on && !frame) { last = 0; frame = requestAnimationFrame(tick); } else if (!on) draw(performance.now()); };
   const resize = () => { size(); boxesAt = 0; draw(performance.now()); };
   size(); draw(0); wake();
   addEventListener('resize', resize); addEventListener('focus', wake); addEventListener('blur', wake);
   for (const type of ['pointermove', 'keydown', 'wheel']) addEventListener(type, touch, { passive: true });
-  document.addEventListener('visibilitychange', wake); still.addEventListener('change', wake);
+  document.addEventListener('visibilitychange', wake); const end = onStill(wake);
   const recolour = new MutationObserver(() => draw(performance.now())); recolour.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   return { stop() {
     cancelAnimationFrame(frame); frame = 0; canvas.remove(); recolour.disconnect(); root.classList.remove('xmas-rest');
     removeEventListener('resize', resize); removeEventListener('focus', wake); removeEventListener('blur', wake);
     for (const type of ['pointermove', 'keydown', 'wheel']) removeEventListener(type, touch);
-    document.removeEventListener('visibilitychange', wake); still.removeEventListener('change', wake);
+    document.removeEventListener('visibilitychange', wake); end();
   } };
 }
 
 // A small gold sparkle on an agent's picture when it stops working (its row leaves is-working).
 function sparkleOnFinish() {
   new MutationObserver(records => {
-    if (!root.classList.contains('xmas')) return;
+    if (!root.classList.contains('xmas') || still()) return;
     for (const record of records) {
       const item = record.target as HTMLElement;
       if (!item.classList?.contains('item') || !String(record.oldValue || '').includes('is-working') || item.classList.contains('is-working')) continue;

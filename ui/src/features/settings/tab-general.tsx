@@ -38,7 +38,7 @@ export default function General() {
         <div className="st-skins" role="radiogroup" aria-label={t('Look')}>{SKINS.map(([key, label, a, b, base]) => <button type="button" role="radio" key={key} className={`st-skin${skin === key ? ' on' : ''}`} aria-checked={skin === key} data-st-skin={key} data-a={a} data-b={b} data-base={base}><span className="st-skin-swatch"><i></i><i></i></span><span>{label()}</span></button>)}</div>
       </Field>
       {/* The phone has its own list, without desks. */}
-      {phone() ? null : <Field label={t('Lively or calm')} help={t('Lively: your teams sit at their desks. Calm: the same in plain lists, and nothing moves.')}>
+      {phone() ? null : <Field label={t('Lively or calm')} help={t('Lively: your teams sit at their desks. Calm: plain lists, and no moving rings or backgrounds anywhere.')}>
         <div className="st-size" role="radiogroup" aria-label={t('Lively or calm')}>{([['off', t('Lively')], ['on', t('Calm')]] as const).map(([key, label]) => <button type="button" role="radio" key={key} className={calm() === (key === 'on') ? 'on' : ''} aria-checked={calm() === (key === 'on')} data-st-calm={key} aria-label={label}><b>{label}</b></button>)}</div>
       </Field>}
       <Field label={t('Glass')} help={t('How see-through Rex Desk is.')}>

@@ -382,7 +382,7 @@ details.tl[hidden]{display:none}
 :is(.item,.seat).is-asleep .rex-core{filter:grayscale(.4) brightness(.85)}
 @keyframes rc-turn{to{transform:rotate(360deg)}}
 @keyframes rc-breathe{50%{opacity:.55;transform:scale(1.12)}}
-html.fx-rest .rex-core *{animation-play-state:paused!important}
+html.fx-rest .rex-core *{animation-play-state:paused!important}html[data-calm=on] .rex-core *{animation:none!important}
 @media (prefers-reduced-motion:reduce){.rex-core *{animation:none!important}}
 html[data-skin=cyberpunk]{--core-a:#ff2bd6;--core-b:#1b0a3a;--core-hi:#bff8ff}
 html[data-skin=gojo]{--core-a:#59b4ff;--core-b:#0b1d5a;--core-hi:#ffffff}

@@ -32,7 +32,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Sidebar | `ui/src/classic/rail.tsx` puts it together (and draws the phone list); the desks in `desks.tsx`, the meetings in `meetings.tsx`, places, tabs, + and tools in `rail-bar.tsx`, one row in `rows.tsx`, all in `ui/src/classic`; who sits where and how big in `ui/src/lib/desks.ts`; styles in `public/sidebar.css`; the menus of an agent, a group and a room in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
-| Calm (plain lists, nothing moves) | saved in `public/theme.js`, read with `useCalm` in `ui/src/lib/calm.ts`, style at the end of `public/sidebar.css` |
+| Calm (plain lists, nothing moves anywhere) | saved in `public/theme.js`; `ui/src/lib/calm.ts` answers it: `useCalm` for a list, `still` and `onStill` for anything that moves; `ui/src/lib/rest.ts` holds every endless animation; style at the end of `public/sidebar.css` |
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
 | MCP connector sign-in | `src/mcp-signin.js` `start`, `renew` |
 | Notifications | `src/notify.js` `Notifier`; phone push in `src/webpush.js` and `public/sw.js` |

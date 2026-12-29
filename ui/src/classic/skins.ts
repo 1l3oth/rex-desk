@@ -1,6 +1,7 @@
 // The look settings of the classic app (public/chat-glass.js): skin, text size and glass, and the skins' moving effects.
 // Same saved keys and root attributes, so the classic styles draw them the same way.
 import { svgEl } from '../lib/svg-el';
+import { still } from '../lib/calm';
 import { t } from '../lib/i18n';
 const root = document.documentElement;
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
@@ -11,7 +12,7 @@ let waterfest: { dispose?: () => void } | null = null;
 function dressSkin(fx: HTMLElement) {
   waterfest?.dispose?.(); waterfest = null;
   fx.replaceChildren();
-  const skin = root.dataset.skin, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const skin = root.dataset.skin;
   // The Christmas theme (xmas.ts) brings its own snow.
   if (root.classList.contains('xmas')) return;
   // Water Festival handles its own pausing and still frame, so it mounts even with reduced motion.
@@ -24,7 +25,7 @@ function dressSkin(fx: HTMLElement) {
     }).catch(() => canvas.remove());
     return;
   }
-  if (skin !== 'sakura' || reduced) return;
+  if (skin !== 'sakura' || still()) return;
   for (let i = 0; i < 18; i++) {
     const petal = document.createElement('i');
     petal.style.left = `${(i * 53) % 100}%`; petal.style.animationDuration = `${11 + (i * 7) % 9}s`; petal.style.animationDelay = `${-((i * 1.7) % 14)}s`;
@@ -46,9 +47,9 @@ export function wireSkins() {
   rough.style.position = 'absolute'; // in the flow even an empty drawing is as high as a line of text, and a page that scrolls gets longer by that
   document.body.append(rough);
   dressSkin(fx);
-  // Dressed again when the skin changes or the Christmas theme turns on or off, not on every other class change.
-  let dressed = `${root.dataset.skin}|${root.classList.contains('xmas')}`;
-  new MutationObserver(() => { const now = `${root.dataset.skin}|${root.classList.contains('xmas')}`; if (now !== dressed) { dressed = now; dressSkin(fx); } }).observe(root, { attributes: true, attributeFilter: ['data-skin', 'class'] });
+  // Dressed again when the skin, Calm or the Christmas theme changes, not on every other class change.
+  const wears = () => `${root.dataset.skin}|${root.dataset.calm}|${root.classList.contains('xmas')}`; let dressed = wears();
+  new MutationObserver(() => { const now = wears(); if (now !== dressed) { dressed = now; dressSkin(fx); } }).observe(root, { attributes: true, attributeFilter: ['data-skin', 'data-calm', 'class'] });
   // Effects stop while Rex Desk is hidden or minimised, so a theme never uses the computer when nobody is looking.
   const rest = () => root.classList.toggle('fx-rest', document.hidden);
   document.addEventListener('visibilitychange', rest); rest();

@@ -7,6 +7,7 @@ import { useTaskUi } from '../../lib/task-store';
 import type { Snapshot } from '../../lib/task-types';
 import { Av, RexCore } from '../../classic/av';
 import { Stage } from '../../classic/stage';
+import { still } from '../../lib/calm';
 import { useDesk } from './bits';
 import { FrontAsk } from './desk-asks';
 import { AskTile } from '../../features/net/ai-bits';
@@ -18,7 +19,6 @@ const CHECK = <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke
 // Longer than a double click, so its second half never answers the next question.
 const PAUSE = 500;
 const CALM = { id: '', text: '' };
-const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function Face({ snap, entry, size = '' }: { snap: Snapshot; entry: Entry; size?: string }) {
   if (entry.tg) return <span className={`av ${size} icon`} aria-hidden="true">{TG_ICON}</span>;

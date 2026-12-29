@@ -1,13 +1,14 @@
 // Never-ending animations run at the screen's own rate for as long as the window can be seen: in front or behind another
 // window, in use or not. The browser runs them; no timer here moves them (Rex: stepped or held motion looks frozen).
-// They hold still only when nobody can see them (hidden, minimized, closed to the tray or fully behind other windows) and with reduced
-// motion. Such a desktop window still calls itself visible, so the shell says when it is out of sight (tell_sight in desktop main.rs).
+// They hold still only when nobody can see them (hidden, minimized, closed to the tray or fully behind other windows), in Calm and with
+// reduced motion. Such a desktop window still calls itself visible, so the shell says when it is out of sight (tell_sight in desktop main.rs).
 // They are held by a style rule, never by pause() and play(): an animation the page code has paused or played stops
 // listening to the page's own styles, so a sleeping agent's still ring would start turning. The rule marks only elements that
 // carry an endless animation; one-shot ones (a panel sliding in, a toast) always finish.
+import { onStill, still } from './calm';
+
 const root = document.documentElement;
 const MARK = 'data-rest-hold';
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 // The page's content policy refuses inline <style>; a constructed sheet is allowed.
 function addRule() {
@@ -28,8 +29,7 @@ function hold() {
   }
 }
 function look() {
-  const still = reduced.matches || !seen();
-  if (still) {
+  if (still() || !seen()) {
     root.classList.add('at-rest'); hold();
     // Rings and pings added meanwhile (a new reply, an agent starting) hold still too.
     if (!sweep) sweep = window.setInterval(hold, 1500);
@@ -57,6 +57,6 @@ export function wireRest() {
   addRule();
   document.addEventListener('visibilitychange', look);
   addEventListener('rex-sight', look);
-  reduced.addEventListener('change', look);
+  onStill(look);
   look();
 }
