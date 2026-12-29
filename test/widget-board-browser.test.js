@@ -67,6 +67,15 @@ test('a switch asks once, works after the yes, and the yes can be taken back', r
   await page.locator('[data-take-back]').waitFor({ state: 'detached' }); assert.deepEqual(app.desk.widgets.allowed(id), []);
 }));
 
+test('a widget cannot go full screen, not even from a press', run(async (app, browser) => {
+  const page = `<button id="full">Full</button><p id="said"></p><script>
+    const say = text => { document.getElementById('said').textContent = text; };
+    document.getElementById('full').onclick = async event => { try { await event.target.requestFullscreen(); say('went'); } catch { say('stopped'); } };
+  </script>`;
+  const id = make(app, { title: 'Full', page }), { page: tab } = await open(browser, app); await inside(tab, id).locator('#full').waitFor({ timeout: WAIT }); await press(tab, id, '#full');
+  await inside(tab, id).getByText('stopped').waitFor({ timeout: WAIT }); assert.equal(await tab.evaluate(() => document.fullscreenElement), null);
+}));
+
 test('what breaks in a widget says so there, and its agent gets the error with one press', run(async (app, browser) => {
   const id = make(app, { title: 'Weather', page: '<p>Sunny</p>\n<script>rex.on(() => { nothing.at.all = 1; });</script>' }), { page } = await open(browser, app), told = [];
   await page.route(/\/api\/runs\/run-app\/(say|resume)$/, route => { told.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });

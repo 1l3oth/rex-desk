@@ -142,7 +142,6 @@ html[data-theme=light] .b.look-glass.c-grey { background: color-mix(in srgb, var
 .b-page-bar b { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); font: 640 15px/1.3 var(--sans); text-overflow: ellipsis; white-space: nowrap; }
 .b-page-bar .b-open { height: 36px; }
 .b.s:not(.wide) .b-page:not(.big) [data-page-reload] { display: none; }
-.side.wk .b-ask .b-address { font-family: var(--mono); font-size: 12px; }
 .b-page.big { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 8px 16px 16px; border: 0; background: var(--solid, var(--bg)); color: var(--ink); }
 .b-page.big .b-page-bar { min-height: 48px; margin: 0; gap: 8px; }
 .b-page.big .b-open { margin: 0; padding: 0 12px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13.5px; }

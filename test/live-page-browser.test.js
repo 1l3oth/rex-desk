@@ -38,8 +38,9 @@ const moves = async (page, id) => {
 
 test('it asks, runs after Allow, moves, takes a click, grows without starting again, and comes back after a stop', run(async ({ app, program, browser }) => {
   const id = show(app, program.address), { page, errors } = await openActivity(browser, app, { tab: '' }), block = blockOf(page, id);
-  await block.getByText('App Agent wants to show you a page that runs on this computer.').waitFor({ timeout: WAIT }); await shot(page, 'ask');
-  assert.match(await block.innerText(), new RegExp(`127\\.0\\.0\\.1:${program.port}`)); assert.equal(await block.locator('iframe').count(), 0);
+  await block.getByText('App Agent wants to show you a page on this computer.').waitFor({ timeout: WAIT }); await shot(page, 'ask');
+  assert.doesNotMatch(await block.innerText(), /127\.0/);
+  assert.equal(await block.locator('[data-page-ask] b').getAttribute('title'), program.address); assert.equal(await block.locator('iframe').count(), 0);
   await page.waitForTimeout(600); await block.locator('[data-page-yes]').evaluate(node => node.click()); await page.waitForTimeout(500);
   assert.equal(await app.desk.livePages.state(id), 'ask', 'a press by a program is no press'); assert.deepEqual((await program.asked()).seen, []);
   await answer(page, id); await inside(page, id).locator('#time').waitFor({ timeout: WAIT }); assert.ok(await moves(page, id), 'it moves');

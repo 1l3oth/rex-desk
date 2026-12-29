@@ -9,6 +9,8 @@ import { WIDGET_RULES } from './widget-page.js';
 // person allows it once in the block. Pages and answers stay on this computer: the address means nothing on another one.
 export const PAGE = { title: 40, address: 500, each: 10, sizes: ['s', 'm', 'l'] };
 const KIND = 'livepage', ANSWER = 'livepageyes', WORD = /^p-[0-9a-f]{8}$/, LOCAL = new Set(['127.0.0.1', 'localhost']), SOON = 2000, USUAL_PORT = 4317;
+// The block looks every 3 seconds. A page that shows goes only after so many looks in a row without an answer: a busy computer misses one.
+const MISSES = 3, PATIENCE = 6000;
 
 const fail = (message, more = {}) => Object.assign(new Error(message), more);
 const line = (value, size) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, size);
@@ -64,7 +66,7 @@ const NEXT = {
 };
 
 export class LivePages {
-  constructor(desk) { Object.assign(this, { desk, looked: new Map() }); }
+  constructor(desk) { Object.assign(this, { desk, looked: new Map(), now: () => performance.now() }); }
   get store() { return this.desk.store; }
   get(id) {
     const page = WORD.test(id || '') ? this.store.get(KIND, id) : null;
@@ -123,11 +125,17 @@ export class LivePages {
     if (answer !== 'yes') return answer || 'ask';
     if (ownPorts().has(port)) return 'desk';
     const up = await Promise.all(['127.0.0.1', '::1'].map(async host => (await answers(host, port) ? host : ''))), hosts = up.filter(Boolean);
-    if (!hosts.length) { this.looked.delete(id); return 'off'; }
+    if (!hosts.length) return this.missed(id);
     const known = this.looked.get(id);
-    if (known?.hosts === hosts.join()) return known.state;
+    // After a miss it is looked at anew: another program can have the port now.
+    if (known?.hosts === hosts.join() && !known.misses) return known.state;
     const state = await this.lookAt(page, port, hosts);
     this.looked.set(id, { hosts: hosts.join(), state }); return state;
+  }
+  missed(id) {
+    const known = this.looked.get(id), misses = (known?.misses || 0) + 1, since = known?.since ?? this.now();
+    if (!known || (misses >= MISSES && this.now() - since >= PATIENCE)) { this.looked.delete(id); return 'off'; }
+    this.looked.set(id, { ...known, misses, since }); return known.state;
   }
   async lookAt(page, port, hosts) {
     const doors = await Promise.all(hosts.map(host => look(host, port, '/api/boot')));

@@ -57,7 +57,10 @@ test('a page asks first, and the yes counts for that agent and that address', as
     pages.show(writer.id, { id, address: program.address }); assert.equal(await state(), 'on');
     const second = pages.show(other.id, { address: program.address, title: 'Film' }); assert.equal(await pages.state(second.id), 'ask', 'another agent asks again');
     assert.throws(() => pages.show(other.id, { id, address: program.address }), /another agent/);
-    await program.stop(); assert.equal(await state(), 'off'); await program.start(); assert.equal(await state(), 'on');
+    let ahead = 0; pages.now = () => performance.now() + ahead;
+    await program.stop(); assert.equal(await state(), 'on', 'one missed look'); assert.equal(await state(), 'on'); await program.start(); assert.equal(await state(), 'on');
+    await program.stop(); for (let look = 0; look < 4; look++) assert.equal(await state(), 'on', 'many looks at once are no longer time');
+    ahead = 6000; assert.equal(await state(), 'off'); assert.equal(await state(), 'off'); await program.start(); assert.equal(await state(), 'on');
     await call(made, 'POST', `${at}/allow`, { yes: false, address: program.address });
     assert.equal(await state(), 'no'); assert.match(pages.show(writer.id, { address: program.address }).next, /said no/);
     await call(made, 'POST', `${at}/allow`, { yes: null, address: program.address }); assert.equal(await state(), 'ask');
@@ -73,7 +76,7 @@ test('Rex Desk never stands in its own window, and a page that refuses says so',
     for (const port of [4317, own.address().port]) assert.throws(() => pages.show(writer.id, { address: `http://localhost:${port}/` }), /Rex Desk itself/);
     const { id } = pages.show(writer.id, { address: `${program.address}shy` }); pages.allow(id, { yes: true, address: `${program.address}shy` }); assert.equal(await pages.state(id), 'refuses');
     // Another Rex Desk on this computer, in a program of its own, is known by how it answers.
-    await program.stop(); assert.equal(await pages.state(id), 'off'); await program.start('as-desk'); assert.equal(await pages.state(id), 'desk');
+    await program.stop(); assert.equal(await pages.state(id), 'refuses'); await program.start('as-desk'); assert.equal(await pages.state(id), 'desk');
   } finally { await program.stop(); own.close(); store.close(); }
 });
 

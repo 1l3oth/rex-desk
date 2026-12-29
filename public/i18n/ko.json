@@ -5406,7 +5406,7 @@
   "It may control {0}": "{0} 제어 허용됨",
   "Take it back": "허용 취소",
   "Live page": "실시간 페이지",
-  "{0} wants to show you a page that runs on this computer.": "{0}이(가) 이 컴퓨터에서 실행 중인 페이지를 보여주려고 합니다.",
+  "{0} wants to show you a page on this computer.": "{0}이(가) 이 컴퓨터에 있는 페이지를 보여주려고 합니다.",
   "You said no to this page.": "이 페이지를 허용하지 않았습니다.",
   "Make it bigger": "크게 보기",
   "This page runs on another computer. Open Rex Desk there to see it.": "이 페이지는 다른 컴퓨터에서 실행됩니다. 그 컴퓨터에서 Rex Desk를 열어 보세요.",

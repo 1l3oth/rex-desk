@@ -18,7 +18,6 @@ const WHY: Record<'away' | 'off' | 'desk' | 'refuses', () => string> = {
   desk: () => t('This address is Rex Desk itself, so it does not show here.'),
   refuses: () => t('This page does not let itself be shown here.'),
 };
-const short = (address: string) => address.replace(/^http:\/\/|\/$/g, '');
 
 /** How high the page stands. The largest size takes the room of the panel, so with its block it is in sight as a whole. */
 function useHigh(box: RefObject<HTMLElement | null>, size: Size) {
@@ -45,10 +44,10 @@ function Ask({ page, name, no }: { page: LivePage; name: string; no: boolean }) 
     if (!event.isTrusted || busy || performance.now() - since.current < BLINK) return;
     setBusy(true); void answerPage(page, yes).finally(() => setBusy(false));
   };
-  const words = no ? t('You said no to this page.') : t`${name} wants to show you a page that runs on this computer.`;
+  const words = no ? t('You said no to this page.') : t`${name} wants to show you a page on this computer.`;
   return (
     <div className="b-ask" role="group" aria-label={words} data-page-ask>
-      <p><b>{words}</b><small className="b-address">{short(page.address)}</small></p>
+      <p><b title={page.address}>{words}</b></p>
       <div><button type="button" className={`wk-word${no ? '' : ' main'}`} data-page-yes disabled={busy} onClick={event => press(event, true)}>{t('Allow')}</button>
         {no ? null : <button type="button" className="wk-word" data-page-no disabled={busy} onClick={event => press(event, false)}>{t('No')}</button>}</div>
     </div>
