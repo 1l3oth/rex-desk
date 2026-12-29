@@ -66,7 +66,7 @@ How code is written here, as by a senior engineer. A program checks every line b
 
 37. No AI as an author in the commit text. `.githooks/commit-msg`
 38. A commit holds every file it imports, so it can be tested alone. `lint/imports.mjs`
-39. A test never fails because the computer is busy: no time limit under a second. `rex/tight-clock`
+39. A test never fails because the computer is busy: no time limit under a second, and after a press or a change it waits for what the page shows, then checks (`becomes` in `test/becomes.js`). `rex/tight-clock`, `rex/hasty-read`
 
 ## Look yourself
 

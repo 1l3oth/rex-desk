@@ -1,4 +1,6 @@
 // Rules of our own for Oxlint: what its built-in rules do not see. Each one stands in docs/CODE-RULES.md.
+import { hastyRead } from './hasty-read.js';
+
 function nameOf(node) {
   if (node?.type === 'Identifier') return node.name;
   return node?.type === 'MemberExpression' && !node.computed ? node.property.name : '';
@@ -158,5 +160,6 @@ const tightClock = {
 const rules = {
   'shell-text': shellText, 'silent-catch': silentCatch, 'raw-html': rawHtml, 'sql-text': sqlText, 'long-line': longLine, 'disable-reason': disableReason,
   'end-by-number': endByNumber, 'call-limit': callLimit, 'open-address': openAddress, 'khmer-signs': khmerSigns, 'tight-clock': tightClock,
+  'hasty-read': hastyRead,
 };
 export default { meta: { name: 'rex' }, rules };

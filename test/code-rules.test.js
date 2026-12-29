@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { becomes } from './becomes.js';
 import { temporary } from './helpers.js';
 import { namesAi } from '../lint/change-check.mjs';
 import { copiesIn } from '../lint/new-copies.mjs';
 import { missingImports } from '../lint/imports.mjs';
 import { testOf, testsFor } from '../lint/tests-for.mjs';
-import { asked, breaksIn, countsOf, explain, grownRules, newOnes, root, shown } from '../lint/rules.mjs';
+import { SETTINGS, asked, breaksIn, countsOf, explain, grownRules, newOnes, root, shown } from '../lint/rules.mjs';
 
 // The real settings on made-up files.
 async function found(file, text) {
   const cwd = temporary('code-rules');
-  for (const name of ['.oxlintrc.json', 'lint/our-rules.js']) { mkdirSync(path.dirname(path.join(cwd, name)), { recursive: true }); copyFileSync(path.join(root, name), path.join(cwd, name)); }
+  for (const name of SETTINGS) { mkdirSync(path.dirname(path.join(cwd, name)), { recursive: true }); copyFileSync(path.join(root, name), path.join(cwd, name)); }
   mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true }); writeFileSync(path.join(cwd, file), text);
   return (await breaksIn([file], { cwd, types: false })).breaks.map(item => item.rule);
 }
@@ -59,6 +60,43 @@ test('our own rules find a call without a limit, an end by number, an unseen sig
     assert.deepEqual(await found(file, bad), [rule], bad);
     if (good) assert.deepEqual(await found(file, good), [], good);
   }
+});
+
+const HEAD = 'import assert from \'node:assert/strict\';\nimport { chromium } from \'playwright\';\nimport { becomes } from \'./becomes.js\';\n';
+const inTest = (lines, before = '') => `${HEAD}${before}export async function look(page, store) {\n  void [chromium, becomes, store, idOf, settled];\n${lines.map(line => `  ${line}\n`).join('')}}\n`;
+const FOCUS = 'assert.equal(await page.evaluate(() => document.activeElement.id), \'side-page\');';
+const SEEN = 'const seen = await page.evaluate(() => document.body.innerText);';
+const AWAY = 'assert.ok(seen.includes(\'Cannot reach your computer\'));';
+const OFFLINE = 'await page.waitForFunction(() => document.querySelector(\'.offline\'));', CHANGE = 'store.event(\'chat\', \'agent-text\', {});';
+const PRESSED = 'await page.locator(\'.open\').click();', HELPERS = 'const idOf = page => page.locator(\'#a\').getAttribute(\'id\');\nconst settled = page => page.locator(\'#a\').waitFor();\n';
+
+test('a browser test that reads the page once, right after a press or a change, is refused', async () => {
+  const bad = [
+    [PRESSED, FOCUS], // side-board-browser line 43, red three times on 12-29
+    [CHANGE, OFFLINE, SEEN, AWAY], // relay-cut-off line 56, red on 12-29
+    ['await page.keyboard.press(\'Delete\');', 'assert.equal(await idOf(page), \'a\');'],
+    [PRESSED, 'const count = await page.locator(\'.row\').count();', 'assert.equal(count, 3);'],
+    [CHANGE, 'assert.match(await page.locator(\'.row\').innerText(), /three/);'],
+  ];
+  for (const lines of bad) assert.deepEqual(await found('test/made-up.test.js', inTest(lines, HELPERS)), ['rex(hasty-read)'], lines.join('\n'));
+  const good = [
+    [PRESSED, 'await page.waitForFunction(() => document.activeElement?.id === \'side-page\');', FOCUS],
+    [CHANGE, OFFLINE, 'await page.waitForFunction(() => document.body.innerText.includes(\'Cannot reach your computer\'));', SEEN, AWAY],
+    [CHANGE, OFFLINE, SEEN, 'assert.ok(!seen.includes(\'That chat is gone\'));'],
+    [PRESSED, 'await becomes(() => page.locator(\'.row\').count(), 3);', 'assert.equal(await idOf(page), \'a\');'],
+    [PRESSED, 'await settled(page);', FOCUS],
+    [FOCUS, PRESSED],
+    [PRESSED, 'assert.equal(Array(3).fill(0).length, 3);'],
+  ];
+  for (const lines of good) assert.deepEqual(await found('test/made-up.test.js', inTest(lines, HELPERS)), [], lines.join('\n'));
+});
+
+test('becomes waits for the value, and says what stands there when it never comes', async () => {
+  let reads = 0;
+  await becomes(() => ++reads, 3); assert.equal(reads, 3);
+  await becomes(async () => `row ${++reads}`, /row 5/);
+  await assert.rejects(becomes(() => 'old', 'new', 'the new word', { limit: 100 }), /the new word/);
+  await assert.rejects(becomes(() => 'old', /new/, undefined, { limit: 100 }), /old/);
 });
 
 test('a file that a commit imports and does not hold is named', () => {

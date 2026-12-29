@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const LIST = 'lint/old-breaks.json', BOOK = 'docs/CODE-RULES.md';
+/** What the code check itself is made of: a copy of the code elsewhere needs these too. */
+export const SETTINGS = ['.oxlintrc.json', 'lint/our-rules.js', 'lint/hasty-read.js'];
 const FOLDERS = ['src', 'test', 'scripts', 'public', 'ui/src', 'lint'], TOOL = 'node_modules/oxlint/bin/oxlint';
 const CODE = /^(?:src|test|scripts|public|ui\/src|lint)\/.*\.(?:[cm]?js|jsx|tsx?)$/;
 const MOST_TEXT = 100 * 1024 * 1024;

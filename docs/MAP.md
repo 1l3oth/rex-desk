@@ -491,7 +491,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/webview2-watch.ps1`: read-only log of which WebView2 process is replaced while the window heals
 - `scripts/review-check.mjs`: CI check that a ui/src change carries its Design review (and Layout review) answers in the commit message or pull request description
 - `lint/check.mjs`: `npm run lint`, all code against docs/CODE-RULES.md (settings in `.oxlintrc.json`); `lint/rules.mjs` runs Oxlint and compares with `lint/old-breaks.json`, the breaks from before the rules
-  - `lint/our-rules.js`: rules of our own, like text put together for a shell; `lint/change-check.mjs`: the check of one commit (`.githooks/`) or of a push (CI); `lint/new-copies.mjs`: code that was copied; `lint/imports.mjs`: a file a commit needs and does not hold
+  - `lint/our-rules.js`: rules of our own, like text put together for a shell; `lint/hasty-read.js`: a browser test that reads the page once right after a press (`test/becomes.js` waits instead); `lint/change-check.mjs`: the check of one commit (`.githooks/`) or of a push (CI); `lint/new-copies.mjs`: code that was copied; `lint/imports.mjs`: a file a commit needs and does not hold
   - `lint/tests-for.mjs`: names the tests a change can break: those that read a changed file as text, hold a sentence from the changed code or import it
 - `scripts/i18n-keys.mjs`: texts with no Khmer yet
 - `scripts/release-desktop.mjs`: publishes the installers of one system, corrects notes, cleans up old versions

@@ -84,7 +84,7 @@
   },
   "overrides": [
     { "files": ["src/**"], "rules": { "rex/call-limit": "error" } },
-    { "files": ["test/**"], "rules": { "rex/tight-clock": "error", "rex/end-by-number": "off" } },
+    { "files": ["test/**"], "rules": { "rex/tight-clock": "error", "rex/hasty-read": "error", "rex/end-by-number": "off" } },
     // Names that start with "use" are plain functions on the server.
     { "files": ["src/**", "public/**", "scripts/**", "test/**"], "rules": { "react/rules-of-hooks": "off", "react/exhaustive-deps": "off" } },
     { "files": ["**/*.cjs"], "env": { "commonjs": true, "node": true } },

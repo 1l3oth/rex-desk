@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { BOOK, LIST, breaksIn, changedLines, explain, git, grownRules, isCode, loadList, namesOf, newOnes, readList, root, shown } from './rules.mjs';
+import { BOOK, LIST, SETTINGS, breaksIn, changedLines, explain, git, grownRules, isCode, loadList, namesOf, newOnes, readList, root, shown } from './rules.mjs';
 import { missingImports } from './imports.mjs';
 import { newCopies } from './new-copies.mjs';
 
@@ -22,7 +22,7 @@ async function halfStaged(files) {
   try {
     mkdirSync(path.join(place, 'lint'), { recursive: true });
     execFileSync('git', ['checkout-index', `--prefix=${HALF}/`, '--', ...files], { cwd: root, windowsHide: true });
-    for (const file of ['.oxlintrc.json', 'lint/our-rules.js']) copyFileSync(path.join(root, file), path.join(place, file));
+    for (const file of SETTINGS) copyFileSync(path.join(root, file), path.join(place, file));
     return (await breaksIn(files, { cwd: place, types: false })).breaks;
   } finally { rmSync(place, { recursive: true, force: true }); }
 }
