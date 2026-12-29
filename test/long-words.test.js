@@ -59,7 +59,7 @@ const inTwo = (stream, bytes, at) => { stream.write(bytes.subarray(0, at)); setT
 
 test('a message typed while the agent works reaches its process with every letter', async () => {
   const directory = temporary('long-words-inbox'), release = path.join(directory, 'release'), back = [];
-  const runner = new HostRunner({ run: { id: 'r', provider: 'claude' }, cwd: directory, mcpUrl: 'http://127.0.0.1:9/mcp', token: 'made-up', agentEnv: { CLAUDE_CONFIG_DIR: directory }, event: () => {}, requeue: text => back.push(text) },
+  const runner = new HostRunner({ run: { id: 'r', provider: 'claude' }, cwd: directory, mcpUrl: 'http://127.0.0.1:9/mcp', token: 'made-up', agentEnv: { CLAUDE_CONFIG_DIR: directory }, event: () => {}, requeue: text => back.unshift(text) },
     { directory, onState: () => {}, pollMs: 50, sdkModule: fileURLToPath(new URL('./fixtures/fake-sdk.mjs', import.meta.url)) });
   const ended = runner.start(`work release=${release}`), words = ['ក', '안', '😀'];
   try {
