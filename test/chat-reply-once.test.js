@@ -41,6 +41,12 @@ test('the same words in a later turn, or two different replies in one turn, all 
   assert.deepEqual(items.filter(item => item.role === 'agent').map(item => item.text), ['Done.', 'Also checked the tests.', 'Done.']);
 });
 
+test('a real short answer that names the usage limit stays when a limit line follows', () => {
+  const transcript = loadTranscript(), answer = 'Yes. A chat at its usage limit now waits with one line.', read = text => transcript([{ kind: 'human-message', text: 'Is it fixed?', createdAt: at(0) }, { kind: 'agent-text', text, uid: 'a', createdAt: at(1) }, { kind: 'account-limit', visible: true, resumeAt: 'noon', createdAt: at(2) }]).items.map(item => item.text);
+  assert.deepEqual(read(answer), ['Is it fixed?', answer, 'Goes on at noon']);
+  for (const raw of ["You've hit your 5-hour limit · resets 3pm", 'Claude AI usage limit reached|1798515397', '5-hour limit reached ∙ resets 3pm', 'You’ve hit your usage limit. Try again at noon.', "You're out of extra usage · resets 3pm"]) assert.deepEqual(read(raw), ['Is it fixed?', 'Goes on at noon'], raw);
+});
+
 test('a usage limit that lasts stays one line that changes, without the raw words of each try', () => {
   const transcript = loadTranscript(), hit = "You've hit your 5-hour limit", events = [{ kind: 'human-message', text: 'Build it.', createdAt: at(0) }, { kind: 'agent-text', text: 'I started.', uid: 'a', createdAt: at(1) }];
   for (let n = 0; n < 6; n++) events.push({ kind: 'turn-start', createdAt: at(2 + n * 4) }, { kind: 'agent-text', text: hit, uid: `h${n}`, createdAt: at(3 + n * 4) }, { kind: 'account-limit', visible: true, resumeAt: `time ${n}`, createdAt: at(4 + n * 4) }, ...(n < 5 ? [{ kind: 'limit-resumed', visible: true, createdAt: at(5 + n * 4) }] : []));

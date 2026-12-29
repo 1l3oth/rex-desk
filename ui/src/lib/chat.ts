@@ -124,9 +124,10 @@ const sameReplyThisTurn = (items: Item[], text: string) => {
 const lastReply = (items: Item[]) => [...items].reverse().find(item => item.role === 'agent') as Extract<Item, { role: 'agent' }> | undefined;
 
 // A usage limit that is still there after another try: its older line goes, and so does what the failed tries left behind.
-const RAW_LIMIT = /usage limit|limit reached|5-hour limit|weekly limit|hit your .{0,20}limit/i;
+// Only the notice itself, from its first word on: an answer that talks about limits stays.
+const RAW_LIMIT = /^(?:api error: |error: )?(?:you(?:['’]ve| have) (?:hit|reached) your .{0,30}limit|you['’]re out of (?:extra )?usage|(?:your )?(?:claude )?(?:ai )?(?:usage|session|5-hour|weekly) limit reached)/i;
 const dropOldLimit = (items: Item[]) => {
-  const raw = (item: Item) => item.role === 'agent' && item.text.length <= 240 && RAW_LIMIT.test(item.text);
+  const raw = (item: Item) => item.role === 'agent' && item.text.length <= 240 && RAW_LIMIT.test(item.text.trim());
   let from = items.length; while (from > 0 && (items[from - 1].role === 'status' || raw(items[from - 1]))) from--;
   const tail = items.splice(from), old = tail.findIndex(item => item.role === 'status' && item.limit);
   items.push(...(old < 0 ? tail : tail.slice(0, old)).filter(item => !raw(item)));
