@@ -15,5 +15,5 @@ test('a room row and room view show typing only from member.writing, never from 
 test('the clones bar counts every clone with a line, which is also what Stop all clones stops', () => {
   const code = read('ui/src/classic/rail.tsx');
   assert.match(code, /const clonesCount = specialists\.filter\(item => item\.shadowOf\)\.length;/);
-  assert.equal(code.match(/stopAllClones\(clonesCount\)/g)?.length, 1, 'the phone list'); assert.match(code, /<ClonesLine count=\{clonesCount\}/, 'the computer');
+  assert.equal(code.match(/stopAllClones\(clonesCount\)/g)?.length, 1, 'the phone list'); assert.match(code, /clonesCount && \(stopping \|\| tab === 'agents'\) \? <ClonesLine /, 'the computer');
 });

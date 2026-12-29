@@ -2772,8 +2772,7 @@
  "New meeting": "새 회의",
  "{0} is writing": "{0} 작성 중",
  "{0} are writing": "{0}명 작성 중",
- "Stopping 1 clone in {0}": "{0}초 뒤 분신 1개 중지",
- "Stopping {0} clones in {1}": "{1}초 뒤 분신 {0}개 중지",
+ "Stopping all clones in {0}": "{0}초 뒤 모든 분신 중지",
  "AIs": "AI",
  "Labs": "실험실",
  "1 clone working": "분신 1개 작업 중",
@@ -5135,5 +5134,6 @@
  "Lively: your teams sit at their desks. Calm: plain lists, and no moving rings or backgrounds anywhere.": "생동감: 팀이 각자 책상에 앉아 있어요. 차분함: 간단한 목록으로 보여 주고, 움직이는 고리나 배경이 어디에도 없어요.",
  "1 more below": "아래에 1개 더",
  "{0} more below": "아래에 {0}개 더",
- "No clones working": "작업 중인 분신 없음"
+ "No clones at work": "작업 중인 분신 없음",
+ "Clones at work": "분신 작업 중"
 }

@@ -191,7 +191,7 @@ test('the last Stop all clones button is red in the Water Festival look too', { 
 }));
 
 // Seven clones, one per state the list can show. Docs Agent and Menu Agent rest, Shop Agent works, Video Agent was stopped itself.
-const STATE_WORDS = { en: { waiting: 'Needs you', stopped: 'Stopped', done: 'Done', rest: 'Asleep', away: 'Offline', none: 'No task', box: '7 clones', ask: 'Stop 7 clones?' }, km: { waiting: 'ត្រូវការអ្នក', stopped: 'បានបញ្ឈប់', done: 'រួចរាល់', rest: 'កំពុងដេក', away: 'ក្រៅបណ្ដាញ', none: 'គ្មានកិច្ចការ', box: 'ក្លូន 7', ask: 'បញ្ឈប់ក្លូន 7 ឬ?' }, ko: { waiting: '확인 필요', stopped: '중지됨', done: '완료', rest: '잠자는 중', away: '오프라인', none: '작업 없음', box: '분신 7개', ask: '분신 7개를 중지할까요?' } };
+const STATE_WORDS = { en: { waiting: 'Needs you', stopped: 'Stopped', done: 'Done', rest: 'Asleep', away: 'Offline', none: 'No task', box: '7 clones', works: 'Clones at work', ask: 'Stop 7 clones?' }, km: { waiting: 'ត្រូវការអ្នក', stopped: 'បានបញ្ឈប់', done: 'រួចរាល់', rest: 'កំពុងដេក', away: 'ក្រៅបណ្ដាញ', none: 'គ្មានកិច្ចការ', box: 'ក្លូន 7', works: 'ក្លូនកំពុងធ្វើការ', ask: 'បញ្ឈប់ក្លូន 7 ឬ?' }, ko: { waiting: '확인 필요', stopped: '중지됨', done: '완료', rest: '잠자는 중', away: '오프라인', none: '작업 없음', box: '분신 7개', works: '분신 작업 중', ask: '분신 7개를 중지할까요?' } };
 function setStates(store, desk) {
   desk.shadow.sweepNow = async () => ({}); // a clone that kept work stays after its task is done; here every done one does
   for (const agent of store.list('specialist')) if (agent.shadowOf || ['Menu Agent 2', 'Stock Agent'].includes(agent.name)) { store.delete('run', agent.runId); store.delete('specialist', agent.id); }
@@ -212,13 +212,13 @@ function setStates(store, desk) {
 }
 const shownLines = (page, phone) => page.evaluate(phone => [...document.querySelectorAll(phone ? '.m-chats .cl-line' : '.rail .drag-row .cl-line')].filter(line => line.getClientRects().length).map(line => [line.querySelector('.cl-task').textContent, line.querySelector('.cl-needs, .cl-rest')?.textContent || '', line.querySelector('.mini.on') ? 'ring' : '']), phone);
 
-test('every clone line says its state, and the box and the question count every line', { timeout: 240000 }, () => withDesk(async ({ store, desk, open }) => {
+test('every clone line says its state, the phone box and the question count every line, and the computer has no second number', { timeout: 240000 }, () => withDesk(async ({ store, desk, open }) => {
   setStates(store, desk);
   for (const [lang, words] of Object.entries(STATE_WORDS)) for (const phone of [false, true]) {
     const page = await open(lang, phone), where = `${lang} ${phone ? 'phone' : 'computer'}`, lines = await shownLines(page, phone);
     assert.deepEqual(Object.fromEntries(lines.map(([task, ...state]) => [task, state])), { Works: ['', 'ring'], Waits: [words.waiting, ''], 'Is done': [words.done, ''], 'Was stopped': [words.stopped, ''], [words.none]: ['', 'ring'], Rests: [words.rest, ''], 'Is elsewhere': [words.away, ''] }, where);
     const bar = page.locator(phone ? '.m-chats .cl-stopall' : '.rail-clones'), says = await bar.locator('span').first().innerText();
-    if (phone) { assert.equal(says, words.box, where); await bar.getByRole('button').click(); assert.equal(await page.locator('.confirm-text').innerText(), words.ask, where); } else assert.ok(says.startsWith(`${words.box} · `), `${where}: ${says}`);
+    if (phone) { assert.equal(says, words.box, where); await bar.getByRole('button').click(); assert.equal(await page.locator('.confirm-text').innerText(), words.ask, where); } else assert.equal(says, words.works, `${where}: no number, the desks say how many`);
     await page.context().close();
   }
   await desk.shadow.stopAll(); const asked = store.list('peercmd').filter(item => item.input?.op === 'stopAll').length;

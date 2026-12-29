@@ -69,10 +69,10 @@ export function Add({ tab, canGroup, explain, act }: { tab: Tab; canGroup: boole
   </span>;
 }
 
-/** "2 clones working, Stop all clones": one line, with five seconds to take it back. It never says how many there are, only how many work. */
-export function ClonesLine({ count, working }: { count: number; working: number }) {
+/** "Clones at work, Stop all clones": one line, with five seconds to take it back. It has no number: the desks say how many work, and two numbers could disagree. */
+export function ClonesLine({ working }: { working: boolean }) {
   const left = useStopping(state => state.left), box = useRef<HTMLButtonElement>(null);
-  const words = left ? count === 1 ? t`Stopping 1 clone in ${left}` : t`Stopping ${count} clones in ${left}` : !working ? t('No clones working') : working === 1 ? t('1 clone working') : t`${working} clones working`;
+  const words = left ? t`Stopping all clones in ${left}` : working ? t('Clones at work') : t('No clones at work');
   return <div className={`rail-clones${left ? ' going' : ''}`}><i aria-hidden="true" /><span role={left ? 'timer' : undefined}>{words}</span><button ref={box} type="button" onClick={() => left ? keepClones() : stopSoon()}>{left ? t('Undo') : t('Stop all clones')}</button></div>;
 }
 

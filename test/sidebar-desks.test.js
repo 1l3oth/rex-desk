@@ -50,6 +50,10 @@ const crowded = page => page.evaluate(() => {
     heads.forEach((head, at) => heads.forEach((other, to) => { if (to > at && head.top < other.bottom && other.top < head.bottom && head.right + 7 > other.left && other.right + 7 > head.left) wrong.push(`rings touch: ${seats[at].ariaLabel} and ${seats[to].ariaLabel}`); }));
     copies.forEach((list, at) => list.forEach(copy => heads.forEach((head, to) => { if (to !== at && copy.right > head.left && copy.left < head.right && copy.bottom > head.top && copy.top < head.bottom) wrong.push(`a clone of ${seats[at].ariaLabel} over ${seats[to].ariaLabel}`); })));
   }
+  // The tools fill their row from edge to edge, and what is left is shared equally: a button is as wide as its word, and never too narrow to hit.
+  const row = all('.tool').map(tool => ({ name: tool.innerText, box: tool.getBoundingClientRect(), word: tool.querySelector('.word').getBoundingClientRect().width })), room = row.map(({ box, word }) => box.width - Math.max(word + 9, 32.4));
+  row.forEach(({ name, box }, at) => { if (Math.abs(box.left - (at ? row[at - 1].box.right : tools.left)) > 1.5) wrong.push(`a gap before ${name}`); }); if (Math.abs(row.at(-1).box.right - tools.right) > 1.5) wrong.push('the tools end before their row');
+  if (Math.max(...room) - Math.min(...room) > 2) wrong.push(`the tools are spread unevenly: ${room.map(Math.round)}`);
   if (list.bottom > tools.top - 4) wrong.push('the list runs under the tools');
   return wrong;
 });
@@ -86,10 +90,10 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
     assert.equal(await end(), true); assert.equal(await more.count(), 0, 'nothing is below any more'); await page.setViewportSize({ width: 1280, height: 900 }); await more.waitFor({ state: 'detached' });
   });
 
-  await t.test('the label of a face stands under it and covers no other desk', async () => {
+  await t.test('the label of a face stands beside the left side, at the height of the face, and covers no desk', async () => {
     for (const name of PEOPLE.map(([, name]) => name)) {
-      await face(page, name).hover(); await page.locator('.desk-tag b', { hasText: name }).waitFor(); await page.waitForTimeout(200);
-      assert.deepEqual(await page.evaluate(name => { const tag = document.querySelector('.desk-tag').getBoundingClientRect(), seat = document.querySelector(`#rail .seat[aria-label^="${name}"]`); return [...document.querySelectorAll('#rail .desk')].filter(desk => desk !== seat.closest('.desk')).filter(desk => { const box = desk.querySelector('.front').getBoundingClientRect(), top = Math.min(...[...desk.querySelectorAll('.avwrap')].map(one => one.getBoundingClientRect().top)); return tag.right > box.left + 1 && tag.left < box.right - 1 && tag.bottom > top && tag.top < box.bottom; }).map(desk => desk.dataset.desk); }, name), [], name);
+      await face(page, name).hover(); await page.locator('.desk-tag b', { hasText: name }).waitFor(); await page.waitForTimeout(250);
+      assert.deepEqual(await page.evaluate(name => { const node = document.querySelector('.desk-tag'), tag = node.getBoundingClientRect(), head = document.querySelector(`#rail .seat[aria-label^="${name}"] .face`).getBoundingClientRect(), rail = document.getElementById('rail').getBoundingClientRect(); return { beside: tag.left >= rail.right && tag.left < rail.right + 14, level: tag.top + tag.height / 2 > head.top && tag.top + tag.height / 2 < head.bottom, inside: tag.right <= innerWidth && tag.top > 0 && tag.bottom < innerHeight, solid: !/rgba|\/|transparent/.test(getComputedStyle(node).backgroundColor), seen: getComputedStyle(node).opacity === '1' }; }, name), { beside: true, level: true, inside: true, solid: true, seen: true }, name);
     }
   });
 
@@ -168,11 +172,11 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
   });
 
   await t.test('Stop all clones counts down first: Undo keeps them, and without it they stop after five seconds', async () => {
-    const line = page.locator('.rail-clones'), left = () => app.store.list('specialist').filter(one => one.shadowOf).length; assert.match(await line.innerText(), /^1 clone working/, 'how many work, never how many there are');
-    await line.getByRole('button', { name: 'Stop all clones' }).click(); assert.match(await line.innerText(), /Stopping 2 clones in [54]/); // Pressed inside the page: on a busy computer two presses from here can take longer than the count.
+    const line = page.locator('.rail-clones'), left = () => app.store.list('specialist').filter(one => one.shadowOf).length; assert.match(await line.innerText(), /^Clones at work\s+Stop all clones$/, 'no number: the desks say how many work');
+    await line.getByRole('button', { name: 'Stop all clones' }).click(); assert.match(await line.innerText(), /Stopping all clones in [54]/); // Pressed inside the page: on a busy computer two presses from here can take longer than the count.
     await page.evaluate(async () => { document.querySelector('#rail-tab-rooms').click(); while (!document.querySelector('.meetings') || !document.querySelector('.rail-clones.going button')) await new Promise(requestAnimationFrame); document.querySelector('.rail-clones.going button').click(); });
     await line.waitFor({ state: 'detached', timeout: 3000 }); assert.equal(left(), 2, 'Undo is on Meetings too, and the line goes with the count'); await page.getByRole('tab', { name: 'Agents' }).click();
-    await page.waitForTimeout(6000); assert.equal(left(), 2, 'Undo keeps them'); assert.match(await line.innerText(), /1 clone working/);
+    await page.waitForTimeout(6000); assert.equal(left(), 2, 'Undo keeps them'); assert.match(await line.innerText(), /^Clones at work/);
     await line.getByRole('button', { name: 'Stop all clones' }).click(); await page.waitForTimeout(2500); assert.equal(left(), 2, 'nothing stops while it counts');
     await line.waitFor({ state: 'detached', timeout: 30_000 }); assert.equal(left(), 0); assert.equal(await page.locator('.echo').count(), 0);
   });

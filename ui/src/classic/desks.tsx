@@ -112,21 +112,16 @@ function useWord(box: RefObject<HTMLElement | null>) {
   }, [letters]);
 }
 
-// x and y: where the face ends; from and wide: its desk, which the label never leaves.
-type Point = { id: string; clone: string; x: number; y: number; from: number; wide: number };
-/** The label under the face you point at, over the front of its own desk. It stands on the whole list, so the edge of the scrolling part never cuts it. */
+// x: just outside the left side; y: the middle of the face.
+type Point = { id: string; clone: string; x: number; y: number };
+/** The label of the face you point at. It stands beside the left side, so it covers no desk and no name. */
 function Tag({ point, desks }: { point: Point; desks: Team[] }) {
-  const box = useRef<HTMLSpanElement>(null), rail = document.getElementById('rail');
+  const shell = document.querySelector('.chat-shell');
   const look = desks.flatMap(desk => desk.list).find(seat => seat.id === point.id), clone = look?.clones.find(one => one.id === point.clone);
-  useLayoutEffect(() => {
-    const node = box.current; if (!node || !rail) return;
-    const width = node.offsetWidth, left = Math.max(point.from, Math.min(point.from + point.wide - width, point.x - width / 2)), list = document.querySelector<HTMLElement>('.rail-scroll');
-    node.style.left = `${left}px`; node.style.top = `${list ? Math.min(point.y, list.offsetTop + list.offsetHeight - node.offsetHeight) : point.y}px`; node.style.setProperty('--tip', `${point.x - left}px`);
-  });
-  if (!look || !rail) return null;
+  if (!look || !shell) return null;
   const left = look.mood === 'asleep' && look.warm ? Math.round((Date.parse(look.warm) - Date.now()) / 1000) : 0;
   const says = clone ? (clone.task as Task | null)?.title || t('No task') : look.apart ? t('In its own window') : left > 0 ? t`Warm ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : look.text;
-  return createPortal(<span ref={box} className={`desk-tag${(clone || look).mood === 'waiting' ? ' ask' : ''}`} style={{ top: point.y, maxWidth: point.wide }} aria-hidden="true"><b>{clone ? t('Clone') : look.name}</b>{says ? <small>{says}</small> : null}</span>, rail);
+  return createPortal(<span className={`desk-tag${(clone || look).mood === 'waiting' ? ' ask' : ''}`} style={{ left: point.x, top: point.y }} aria-hidden="true"><b>{clone ? t('Clone') : look.name}</b>{says ? <small>{says}</small> : null}</span>, shell);
 }
 
 /** All desks: they share the height of the list, so few teams get big faces and many teams small ones. The names are always there. */
@@ -160,8 +155,8 @@ export function Floor({ desks, sifting, above, act }: { desks: Team[]; sifting: 
     const id = seat.dataset.dragId || '', clone = target.closest<HTMLElement>('[data-clone]')?.dataset.clone || '';
     setPoint(now => {
       if (now?.id === id && now.clone === clone) return now;
-      const scale = scaleOf(rail), list = rail.getBoundingClientRect(), cell = seat.getBoundingClientRect(), own = seat.closest('.desk')!.getBoundingClientRect(), size = seat.querySelector<HTMLElement>('.face')?.offsetWidth || 0;
-      return { id, clone, x: (cell.left + cell.width / 2 - list.left) / scale, y: (cell.bottom - list.top) / scale + (seat.querySelector('.under') ? size * 0.42 + 21 : 31), from: (own.left - list.left) / scale, wide: own.width / scale };
+      const scale = scaleOf(rail), head = (target.closest('[data-clone]') || seat.querySelector('.face') || seat).getBoundingClientRect();
+      return { id, clone, x: rail.getBoundingClientRect().right / scale + 8, y: (head.top + head.height / 2) / scale };
     });
   };
   const keys = (event: KeyboardEvent) => {

@@ -2772,8 +2772,7 @@
  "New meeting": "ការប្រជុំថ្មី",
  "{0} is writing": "{0} កំពុងសរសេរ",
  "{0} are writing": "{0} នាក់កំពុងសរសេរ",
- "Stopping 1 clone in {0}": "បញ្ឈប់ក្លូន 1 ក្នុង {0}",
- "Stopping {0} clones in {1}": "បញ្ឈប់ក្លូន {0} ក្នុង {1}",
+ "Stopping all clones in {0}": "បញ្ឈប់ក្លូនទាំងអស់ក្នុង {0}",
  "AIs": "AI",
  "Labs": "សាកល្បង",
  "1 clone working": "ក្លូន 1 កំពុងធ្វើការ",
@@ -5135,5 +5134,6 @@
  "Lively: your teams sit at their desks. Calm: plain lists, and no moving rings or backgrounds anywhere.": "រស់រវើក៖ ក្រុមរបស់អ្នកអង្គុយនៅតុរបស់ពួកគេ។ ស្ងប់៖ បញ្ជីធម្មតា ហើយគ្មានរង្វង់ ឬផ្ទៃខាងក្រោយណាផ្លាស់ទីទេ។",
  "1 more below": "នៅខាងក្រោមមាន 1 ទៀត",
  "{0} more below": "នៅខាងក្រោមមាន {0} ទៀត",
- "No clones working": "គ្មានក្លូនកំពុងធ្វើការ"
+ "No clones at work": "គ្មានក្លូនកំពុងធ្វើការ",
+ "Clones at work": "ក្លូនកំពុងធ្វើការ"
 }

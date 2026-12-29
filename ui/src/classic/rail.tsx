@@ -148,7 +148,8 @@ export function Rail() {
   const sifted = (seat: Seat): Seat => { const clones = seat.clones.filter(clone => clone.mood === sift.mood); return { ...seat, clones, hidden: seat.mood !== sift.mood && !clones.length }; };
   const teams = sift.mood ? everyone.map(desk => ({ ...desk, list: desk.list.map(sifted) })) : everyone;
 
-  const clonesCount = specialists.filter(item => item.shadowOf).length, stopping = useStopping(state => state.left > 0);
+  const clonesCount = specialists.filter(item => item.shadowOf).length;
+  const stopping = useStopping(state => state.left > 0);
   const chip = (state: string, label: string) => { const count = state === 'working' ? workingCount(snap) : agents.flatMap(agent => [agent, ...clonesHere(agent)]).filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
   const groupsCount = (snap.sidebar?.groups || []).length, canGroup = agents.length > 1 || groupsCount > 0;
   const moodChip = (mood: Mood, label: string, count: number) => <button type="button" className={`state-chip${sift.mood === mood ? ' on' : ''}`} aria-pressed={sift.mood === mood} disabled={!count && sift.mood !== mood} onClick={() => setSift({ open: true, mood: sift.mood === mood ? '' : mood })}>{label}<span>{count}</span></button>;
@@ -243,7 +244,7 @@ export function Rail() {
       </div>
       <div className="rail-scroll"><Edge /><PhoneListCard />{phoneChats}
         <div className="rail-desk" id="rail-pane" role="tabpanel" aria-labelledby={`rail-tab-${tab}`} data-on={tab} key={tab}>
-          {data && clonesCount && (stopping || tab === 'agents') ? <ClonesLine count={clonesCount} working={specialists.filter(item => item.shadowOf && stateOf(item) === 'working').length} /> : null}
+          {data && clonesCount && (stopping || tab === 'agents') ? <ClonesLine working={specialists.some(item => item.shadowOf && stateOf(item) === 'working')} /> : null}
           {!data ? null : tab === 'rooms' ? <Meetings rooms={rooms} saved={snap.sidebar?.rooms} messages={snap.messages || []} agents={specialists} current={/^\/room\/(.+)$/.exec(path)?.[1] || ''} unread={unread} detached={detached} ago={ago} act={act} /> : <>
             {agents.length || teams.length ? <Floor desks={teams} sifting={Boolean(sift.mood)} above={clonesCount ? 28 : 0} act={act} /> : <FreeDesk act={act} />}
             {sift.mood && teams.every(desk => desk.list.every(seat => seat.hidden)) ? <p className="rail-empty rail-none">{t('No agents match.')} <button type="button" className="rail-clear" onClick={() => setSift({ open: false, mood: '' })}>{t('Clear')}</button></p> : null}
