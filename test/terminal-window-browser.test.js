@@ -30,7 +30,7 @@ async function bench(run, { shell = 'windows', lang = 'en', ...device } = {}) {
     const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block', viewport: { width: 1280, height: 780 }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'], ...device });
     await context.addCookies(made.headers.getSetCookie().map(line => { const [name, ...value] = line.split(';')[0].split('='); return { name, value: value.join('='), url: base }; }));
     await context.addInitScript(([kind, words]) => {
-      for (const [key, value] of [['rex-tour-done', '1'], ['rex-install-guide-seen', '1'], ['rex-lang', words], ['rex-side-tab-chat', 'terminal']]) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+      for (const [key, value] of [['rex-tour-done', '1'], ['rex-install-guide-seen', '1'], ['rex-lang', words], ['rex-side-page', 'terminal']]) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
       if (kind) window.__REX_SHELL = kind;
       // The app's side of the window: it hands over the key, and opens an address in the browser.
       window.asked = []; window.open = url => { window.asked.push(String(url)); if (url === 'https://rexdesk.window/door') void window.keyOfTheApp().then(detail => dispatchEvent(new CustomEvent('rex-door', { detail }))); return null; };
