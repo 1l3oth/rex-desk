@@ -53,6 +53,16 @@ export function teamOf(snap: any, agentId: string) {
 const TEAM_LABEL = (): Record<string, string> => ({ queued: t('Waiting its turn'), working: t('Working'), 'needs-manager': t('Has a question'), done: t('Done'), failed: t('Failed'), stalled: t('Stalled'), canceled: t('Canceled') });
 const TEAM_TONE: Record<string, string> = { working: 'live', 'needs-manager': 'owed', done: 'done', failed: 'bad', stalled: 'bad', queued: '', canceled: '' };
 export type TeamTask = { id: string; title: string; state: string; managerId: string; workerId?: string; workerName?: string; managerName?: string; endedAt?: string; createdAt?: string; remote?: boolean; question?: string; answer?: string };
+// The desk sends only the title and the start of the answer with every change; the whole words are read when they are opened.
+function Whole({ task, part, label }: { task: TeamTask; part: 'text' | 'answer'; label: string }) {
+  const [open, setOpen] = useState(false);
+  const { data, isError } = useQuery({
+    queryKey: ['team-task', task.id, task.state], enabled: open, staleTime: Infinity,
+    queryFn: () => api<{ text: string; answer: string }>(`/team/${encodeURIComponent(task.id)}`),
+  });
+  const words = data?.[part] || (part === 'answer' && task.answer) || (isError ? t('Could not load this.') : t('Loading…'));
+  return <details className="tm-result" onToggle={event => setOpen(event.currentTarget.open)}><summary>{label}</summary><p>{words}</p></details>;
+}
 function TeamRow({ agent, task }: { agent: { id: string; name: string }; task: TeamTask }) {
   const [answer, setAnswer] = useState('');
   const mine = task.managerId === agent.id, other = mine ? task.workerName : task.managerName || t('its manager'), tone = TEAM_TONE[task.state] || '';
@@ -66,8 +76,9 @@ function TeamRow({ agent, task }: { agent: { id: string; name: string }; task: T
     <li className={`tm-task ${tone}`}>
       <div className="tm-top"><span className={`tm-dot ${tone}`} aria-hidden="true" /><b>{task.title}</b><span className="tm-when">{hhmm(task.endedAt || task.createdAt)}</span></div>
       <p className="tm-who">{mine ? t`To ${other}` : t`From ${other}`}{task.remote ? ` · ${t('on your other computer')}` : ''} · <span className="tm-state">{TEAM_LABEL()[task.state] || task.state}</span></p>
+      <Whole task={task} part="text" label={t('Task')} />
       {task.state === 'needs-manager' && task.question ? <><blockquote>{task.question}</blockquote>{mine ? <div className="tm-answer"><input name="tm-answer" placeholder={t`Answer for ${agent.name}`} aria-label={t('Answer')} value={answer} onChange={event => setAnswer(event.target.value)} /><button type="button" className="btn small primary" onClick={() => void act('answer')}>{t('Send')}</button></div> : null}</> : null}
-      {task.answer && ['done', 'failed'].includes(task.state) ? <details className="tm-result"><summary>{t('Result')}</summary><p>{task.answer}</p></details> : null}
+      {task.answer && ['done', 'failed'].includes(task.state) ? <Whole task={task} part="answer" label={t('Result')} /> : null}
       {mine && TEAM_OPEN.has(task.state) ? <button type="button" className="btn small tm-cancel" onClick={() => void act('cancel')}>{t('Cancel')}</button> : null}
     </li>
   );

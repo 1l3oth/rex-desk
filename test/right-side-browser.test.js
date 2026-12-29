@@ -46,6 +46,37 @@ const open = async (browser, app, { width = 1536, height = 864, lang = 'en', loo
 const on = page => page.locator('#side-page').getAttribute('data-side-page');
 const wide = page => page.evaluate(() => document.getElementById('side').offsetWidth);
 
+test('a task from another agent stands whole in Messages, and the chat keeps all that is for the person', async () => {
+  const app = await desk(), browser = await chromium.launch(), ask = 'Which can shall I take?';
+  const whole = `Water the beds.\n\n${'Look at each rose and write down what it needs. '.repeat(100)}\n\nThe last word is compost.`;
+  const answer = `${'The roses are fine. '.repeat(150)}One tulip is missing.`;
+  try {
+    app.store.put('team-task', 'ask', { ...app.store.get('team-task', 'ask'), state: 'done' });
+    app.store.event('run-ann', 'message', { text: '**Task from Code Reviewer: Old work**\n\nAn old task.', team: '1a2b3c4d' }, true);
+    await app.desk.team.delegate('run-bob', { agent: 'Garden Agent', title: 'Water everything', task: whole });
+    const given = app.store.list('team-task').find(task => task.title === 'Water everything');
+    const kept = app.store.events('run-ann', { visible: true }).filter(event => event.team);
+    assert.equal(kept.length, 2, 'the record keeps both tasks');
+    app.store.put('team-task', given.id, { ...app.store.get('team-task', given.id), state: 'done', answer });
+    app.desk.message('run-ann', 'The beds need water today.');
+    const request = { message: ask, requestedSchema: { type: 'object', properties: { answer: { type: 'string', title: 'Your answer' } }, required: ['answer'] } };
+    app.store.put('interaction', 'can', { id: 'can', runId: 'run-ann', kind: 'question', state: 'pending', title: ask, createdAt: new Date().toISOString(), request });
+    const { page, errors } = await open(browser, app), side = page.locator('#side');
+    await page.getByText(ask).first().waitFor({ timeout: 15000 });
+    await side.locator('[data-block-open=messages]').click();
+    const card = side.locator('.tm-task', { hasText: 'Water everything' }); await card.waitFor();
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'agent-talk.png') });
+    await card.locator('summary', { hasText: 'Task' }).click(); await card.getByText('The last word is compost.').waitFor({ timeout: 15000 });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'agent-talk-open.png') });
+    assert.equal(await card.locator('p', { hasText: 'Water the beds.' }).textContent(), whole);
+    await card.locator('summary', { hasText: 'Result' }).click(); await card.getByText('One tulip is missing.').waitFor({ timeout: 15000 });
+    const chat = await page.locator('.feed-flow').innerText();
+    for (const words of ['Task from', 'Water the beds', 'An old task']) assert.ok(!chat.includes(words), `"${words}" is not in the chat: ${chat}`);
+    for (const words of ['Draw the garden.', 'The beds are drawn.', 'The beds need water today.']) assert.ok(chat.includes(words), `"${words}" is in the chat: ${chat}`);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('the right side has five pages behind its blocks, and everything it showed before has its place', async () => {
   const app = await desk(), browser = await chromium.launch();
   try {

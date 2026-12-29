@@ -1347,6 +1347,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { prompt: handoffPrompt({ task, run, repository, messages }) });
       }
       const teamTask = url.pathname.match(/^\/api\/team\/([^/]+)$/);
+      if (teamTask && request.method === 'GET') {
+        const task = store.get('team-task', decodeURIComponent(teamTask[1]));
+        if (!task) return json(response, 404, { error: 'That task is not on this computer.' });
+        return json(response, 200, { text: task.prompt || task.text || task.title, answer: task.answer || '' });
+      }
       if (teamTask && request.method === 'POST') {
         const input = await body(request), task = store.get('team-task', decodeURIComponent(teamTask[1]));
         if (!task || task.foreign) return json(response, 404, { error: 'That task is not on this computer.' });

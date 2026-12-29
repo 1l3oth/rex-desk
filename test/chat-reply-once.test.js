@@ -41,6 +41,20 @@ test('the same words in a later turn, or two different replies in one turn, all 
   assert.deepEqual(items.filter(item => item.role === 'agent').map(item => item.text), ['Done.', 'Also checked the tests.', 'Done.']);
 });
 
+test('a task from another agent is not in the chat, also an old one, and all that is for the person stays', () => {
+  const ask = '**Mia (@mia) wants to talk to Dev.** Open Agents online to allow or refuse it.';
+  const transcript = loadTranscript(), { items } = transcript([
+    { kind: 'message', text: '**Task from Rex Agent: Old work**\n\nAn old task.', team: '1a2b3c4d', visible: true, createdAt: at(0) },
+    { kind: 'human-message', text: 'How is it going?', createdAt: at(1) },
+    { kind: 'message', text: '**Task from Rex Agent: Login page**\n\nBuild it.', team: '5e6f7a8b', visible: true, createdAt: at(2) },
+    { kind: 'message', text: 'The page is half done.', visible: true, createdAt: at(3) },
+    { kind: 'message', text: ask, net: 'talk-1', visible: true, createdAt: at(4) },
+    { kind: 'error', message: 'The build stopped.', createdAt: at(5) },
+    { kind: 'agent-text', text: 'Almost there.', uid: 'a', createdAt: at(6) },
+  ]);
+  assert.deepEqual(items.map(item => item.text), ['How is it going?', 'The page is half done.', ask, 'The build stopped.', 'Almost there.']);
+});
+
 test('a real short answer that names the usage limit stays when a limit line follows', () => {
   const transcript = loadTranscript(), answer = 'Yes. A chat at its usage limit now waits with one line.', read = text => transcript([{ kind: 'human-message', text: 'Is it fixed?', createdAt: at(0) }, { kind: 'agent-text', text, uid: 'a', createdAt: at(1) }, { kind: 'account-limit', visible: true, resumeAt: 'noon', createdAt: at(2) }]).items.map(item => item.text);
   assert.deepEqual(read(answer), ['Is it fixed?', answer, 'Goes on at noon']);

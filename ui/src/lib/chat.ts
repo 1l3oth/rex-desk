@@ -38,6 +38,8 @@ export type ChatEvent = {
   more?: boolean;
   before?: number;
   greeting?: boolean;
+  /** On a message: the task another agent gave, by its short id. */
+  team?: string;
 };
 
 export type Tokens = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
@@ -144,6 +146,8 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
   for (const event of events) {
     const when = at(event);
     if (event.kind === 'page') continue;
+    // What agents write to each other is read in Messages on the right side.
+    if (event.kind === 'message' && event.team) continue;
     if (event.kind === 'steps' && event.parent) { const sub = subs.get(event.parent); if (sub) sub.more = (sub.more || 0) + event.missing!; continue; }
     if (event.kind === 'steps') { items.push({ role: 'tool', at: when, behind: { from: event.from!, to: event.to!, missing: event.missing!, read: event.read } }); continue; }
     if (event.kind === 'chat-cleared') { const item = { role: 'cleared' as const, text: event.text || '', why: event.why, minutes: event.minutes, keep: event.keep, at: when, earlier: hasEarlier, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; continue; }

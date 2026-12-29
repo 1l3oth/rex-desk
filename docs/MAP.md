@@ -404,7 +404,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
 - `ui/src/components/pick-agents.tsx`: choose agents
-- `ui/src/classic/side.tsx`: the pages Messages, Files and About of the right side of an agent's chat, and what its blocks share
+- `ui/src/classic/side.tsx`: the pages Messages, Files and About of the right side of an agent's chat, and what its blocks share. A task between agents stands in Messages, never in the chat (`transcript` in `ui/src/lib/chat.ts` leaves it out); its whole text and answer come from `/api/team/:id` when they are opened
 - `ui/src/side/side.tsx`: the right side of an agent's chat: the board, or one block over the whole panel; a closed one draws and reads nothing
 - `ui/src/side/board.tsx`: the board: blocks in the order of the list; one draws again only when its own data changed and it is in sight; style in `ui/src/styles/side-board.css`; which board an agent shows, the ready-made ones, and what moving a block does to the list: `ui/src/side/boards.ts`
 - `ui/src/side/arrange.ts`: arranging a board: what is saved for one agent or for all, the way back, and the line of the first visit; by hand and by the corner: `drag.ts`; blocks that glide to their place: `glide.ts`; the ready-made boards, the tray and the window for size and style: `tools.tsx`
