@@ -3226,24 +3226,24 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return this.copyMaking ||= (async () => {
       const lost = this.store.get('meta', 'copy-lost'), left = lost?.stopped && lost.key === installKey();
       const runtime = left ? null : await prepareRuntime(this.runtimeDirectory(), { ...more, onLost: ([file]) => this.copyLost(file), onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);
-      if (this.closed) return; this.runtime = runtime; this.dropOldRuntime();
+      const since = this.store.get('meta', 'copy-lost'); // a file can go while the copy is made
+      if (this.closed) return; this.runtime = since?.stopped && since.key === installKey() ? null : runtime; this.dropOldRuntime();
     })().finally(() => { this.copyMaking = null; this.copyMadeAt = Date.now(); });
   }
-  // Agents start from the installed files until the copy is whole again.
+  // Agents start from the installed files at once. A copy that lost a file stays as it is until the next install.
   copyDamaged([file] = []) {
-    this.runtime = null; if (this.closed || this.copyMaking) return;
-    if (file && !this.copyLost(file)) return;
+    this.runtime = null; if (this.closed) return;
+    if (file) { this.copyLost(file); return; }
+    if (this.copyMaking) return;
     // Nothing is gone, only a start that failed: looked at again, but not after each one.
-    const wait = file ? 0 : Math.max(0, (this.copyMadeAt || 0) + COPY_AGAIN_MS - Date.now());
+    const wait = Math.max(0, (this.copyMadeAt || 0) + COPY_AGAIN_MS - Date.now());
     clearTimeout(this.copyTimer); if (wait) { this.copyTimer = setTimeout(() => { if (!this.closed) void this.prepareCopy({ check: true }); }, wait); this.copyTimer.unref(); } else void this.prepareCopy({ check: true });
   }
-  // Whether the copy may be made again. Files that go a second time within a day are taken by something: then it is left alone until Rex Desk is installed anew.
   copyLost(file) {
-    const last = this.store.get('meta', 'copy-lost') || {}, key = installKey(), stopped = last.key === key && (Boolean(last.stopped) || Date.now() - last.at < 24 * 3600000);
-    console.error(`${now()} A file of the agents' copy is gone${stopped ? ' again, so it is not made anew' : ''}: ${file}`);
-    this.store.put('meta', 'copy-lost', { key, at: Date.now(), stopped, file });
-    if (stopped && !last.stopped) this.notifier.notify({ kind: 'failed', title: "A protection program probably removes Rex Desk's files", body: `${file} was gone from the agents' copy of Rex Desk again. Your agents go on from the installed files. Allow Rex Desk in your protection program (antivirus), then install Rex Desk again.`, target: { type: 'notices', id: '' } });
-    return !stopped;
+    const last = this.store.get('meta', 'copy-lost') || {}, key = installKey(); if (last.stopped && last.key === key) return;
+    console.error(`${now()} A file of the agents' copy is gone, so it is left alone until the next install: ${file}`);
+    clearTimeout(this.copyTimer); this.store.put('meta', 'copy-lost', { key, at: Date.now(), stopped: true, file });
+    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk was taken away', body: `Your agents go on working. The file ${file} is gone, probably removed by a protection program (antivirus). Allow Rex Desk in that program, then install Rex Desk again.`, target: { type: 'notices', id: '' } });
   }
   tellMissing([file] = []) {
     if (!file || this.missingTold) return; this.missingTold = true; console.error(`${now()} A file of Rex Desk is missing: ${file}`);

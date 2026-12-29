@@ -1,4 +1,4 @@
-// A missing or damaged private copy: no crash, the message is answered once from the installed files, and the copy is mended. Made-up agents only.
+// A missing or damaged private copy: no crash, the message is answered once from the installed files, and the copy is left alone until the next install. Made-up agents only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -39,12 +39,13 @@ for (const [what, damage] of [
   ['the program is gone', copy => rmSync(copy.node)],
   ['the agent file is gone', copy => rmSync(copy.script)],
   ['a part of the agent is gone', copy => writeFileSync(copy.script, readFileSync(new URL('../src/agent-host.js', import.meta.url)))],
-]) test(`${what} in the private copy: the message is answered once from the installed files, and the copy is mended`, { timeout: 60000 }, async t => {
+]) test(`${what} in the private copy: the message is answered once from the installed files, and the copy is left alone`, { timeout: 60000 }, async t => {
   const copy = copyOf(temporary('copy')); damage(copy);
   const app = open(t, copy), run = await app.ask();
   assert.equal(run.state, 'finished', run.error); assert.deepEqual(app.said(run.id).filter(text => text.startsWith('step')), ['step one', 'step two']);
   assert.equal(app.store.events(run.id, { visible: true }).filter(event => event.kind === 'error').length, 0);
-  assert.equal(app.desk.runtime, null); assert.deepEqual(app.mended, [{ check: true }]);
+  assert.equal(app.desk.runtime, null); assert.deepEqual(app.mended, []); assert.equal(app.notices.length, 1, 'the person is told once');
+  assert.equal((await app.ask()).state, 'finished'); assert.equal(app.notices.length, 1);
   assert.deepEqual(readdirSync(app.desk.workFolderOf('') + '/runs'), [], 'nothing of the first try is left, its message neither');
 });
 
@@ -93,9 +94,16 @@ function installed() {
   return { folder, app, runtime, mark, told, make, reinstall: () => { const at = new Date(Date.now() + 60000); utimesSync(mark, at, at); } };
 }
 
-for (const name of ['node/node.exe', 'app/src/agent-host.js']) test(`a copy that says "ready" but lacks ${name} is mended at the next start`, async () => {
+for (const name of ['node/node.exe', 'app/src/agent-host.js']) test(`a copy that says "ready" but lacks ${name} is left as it is until the next install`, async () => {
   const place = installed(), copy = await place.make(), file = path.join(place.runtime, '1.0.0', name); assert.ok(copy); rmSync(file);
-  assert.deepEqual(await place.make(), copy); assert.ok(existsSync(file)); assert.deepEqual(place.told, [file.split('/').join(path.sep)]);
+  for (const more of [{}, { check: true }]) assert.equal(await place.make(more), null);
+  assert.ok(!existsSync(file)); assert.equal(place.told[0], file.split('/').join(path.sep));
+  place.reinstall(); assert.deepEqual(await place.make(), copy); assert.ok(existsSync(file));
+});
+
+test('any other part that was taken from the copy is not put back either', async () => {
+  const place = installed(), copy = await place.make(), part = path.join(copy.cwd, 'src', 'runners.js'); rmSync(part);
+  assert.equal(await place.make({ check: true }), null); assert.ok(!existsSync(part)); assert.deepEqual(place.told, [part]);
 });
 
 test('a new install of the same version checks the whole copy; so does a start that failed', async () => {
@@ -122,20 +130,16 @@ test('a copy made while node.exe was away is not used, not then and not when it 
   put(file, 'node'); const copy = await place.make(); assert.equal(readFileSync(copy.node, 'utf8'), 'node');
 });
 
-// A protection program takes files at its own times: from a good copy, and again from the new one.
-for (const first of ['node/node.exe', 'app/src/agent-host.js', 'app/src/runners.js']) test(`${first} vanishes from a good copy: it is made anew once, then left alone, and the person is told once`, { skip: process.platform !== 'win32', timeout: 60000 }, async t => {
-  const place = installed(), app = open(t, null), { desk, notices, store } = app, gone = name => { const file = path.join(place.runtime, '1.0.0', ...name.split('/')); rmSync(file); return file; };
-  const real = Object.getPrototypeOf(desk).prepareCopy, made = [], settle = async () => { while (desk.copyMaking) await desk.copyMaking; }, from = { execPath: path.join(place.folder, 'node', 'node.exe'), appRoot: place.app, platform: 'win32', version: '1.0.0', free: () => Infinity };
+for (const first of ['node/node.exe', 'app/src/agent-host.js', 'app/src/runners.js']) test(`${first} vanishes from a good copy: it is not made anew before the next install, and the person is told once`, { skip: process.platform !== 'win32', timeout: 60000 }, async t => {
+  const place = installed(), app = open(t, null), { desk, notices, store } = app, file = path.join(place.runtime, '1.0.0', ...first.split('/'));
+  const real = Object.getPrototypeOf(desk).prepareCopy, made = [], from = { execPath: path.join(place.folder, 'node', 'node.exe'), appRoot: place.app, platform: 'win32', version: '1.0.0', free: () => Infinity };
   desk.runtimeAt = place.runtime; desk.prepareCopy = more => { made.push(more); return real.call(desk, { ...from, ...more }); };
-  await desk.prepareCopy(); assert.ok(desk.runtime);
-  const file = gone(first), { onDamaged } = desk.copyPlace(); onDamaged([file]); assert.equal(desk.runtime, null, 'the installed files at once');
-  // A second agent finds the same while the copy is being made.
-  onDamaged([file]); await settle(); assert.ok(desk.runtime && existsSync(file), 'made again'); assert.equal(made.length, 2); assert.deepEqual(notices, []);
-  const later = gone('node/node.exe'); desk.copyPlace().onDamaged([later]); await settle();
-  assert.equal(desk.runtime, null); assert.equal(made.length, 2, 'not again and again'); assert.equal(notices.length, 1); assert.ok(notices[0].body.includes(later) && /protection program/i.test(notices[0].title));
+  await desk.prepareCopy(); assert.ok(desk.runtime); rmSync(file);
+  const { onDamaged } = desk.copyPlace(); onDamaged([file]); assert.equal(desk.runtime, null, 'the installed files at once');
+  onDamaged([file]); assert.ok(!existsSync(file)); assert.equal(made.length, 1); assert.equal(notices.length, 1); assert.ok(notices[0].body.includes(file) && /protection program/.test(notices[0].body));
   // Also after Rex Desk opened again.
-  await desk.prepareCopy(); assert.equal(desk.runtime, null); assert.ok(!existsSync(later)); assert.equal(notices.length, 1);
-  store.put('meta', 'copy-lost', { ...store.get('meta', 'copy-lost'), key: 'the install before' }); await desk.prepareCopy({ check: true }); assert.ok(desk.runtime && existsSync(later), 'a new install tries again');
+  await desk.prepareCopy(); assert.equal(desk.runtime, null); assert.ok(!existsSync(file)); assert.equal(notices.length, 1);
+  store.put('meta', 'copy-lost', { ...store.get('meta', 'copy-lost'), key: 'the install before' }); place.reinstall(); await desk.prepareCopy(); assert.ok(desk.runtime && existsSync(file), 'a new install tries again');
 });
 
 test('a start that failed though nothing is gone is no loss: the copy is looked at again later', async t => {

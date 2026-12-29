@@ -69,11 +69,13 @@ export async function makeRuntime({ directory, version, execPath, appRoot, left,
     const gb = bytes => (Math.max(0, bytes) / 2 ** 30).toFixed(1);
     return { low: `${driveName(directory)} has only ${gb(left)} GB free, so Rex Desk did not make its private copy for agents (${gb(size)} GB); it keeps at least ${gb(reserve)} GB free. Agents still work, but an update will stop them while it installs. Free some space or move Rex Desk's files to another drive in Settings, Folders.` };
   }
+  // Files that went from a finished copy of this install were taken away: they are not put back.
+  const taken = readyOf(ready), [away] = taken && (taken[2] || '') === install ? goneOf(files.map(file => file.to)) : []; if (away) return { missing: [away] };
   if (files.length) rmSync(ready, { force: true });
   for (const folder of new Set(files.map(file => path.dirname(file.to)))) mkdirSync(folder, { recursive: true });
   for (const { from, to, size: whole } of files) {
     const part = `${to}.new-${process.pid}`;
-    try { await copyFile(from, part); if (statSync(part).size !== whole) throw new Error(`${to} was not copied whole.`); await rename(part, to); } catch (error) { rmSync(part, { force: true }); throw error; }
+    try { await copyFile(from, part); if (statSync(part).size !== whole) throw new Error(`${to} was not copied whole.`); await rename(part, to); } catch (error) { rmSync(part, { force: true }); if (error.code === 'ENOENT' && existsSync(from) && installOf(appRoot) === install) return { missing: [to] }; throw error; }
   }
   // Files of two installs make no copy, and the copy itself is looked at before it counts.
   if (installing(appRoot) || installOf(appRoot) !== install) { rmSync(ready, { force: true }); return { busy: true }; }
@@ -102,19 +104,20 @@ export async function dropCopy(folder) {
 }
 
 // Windows cannot replace a running program, so agents run from a private copy of this version; skipped under 5 GB free.
-// check: look at every file again, also when the copy says it is ready; who asks for that knows of the loss. onLost: a file of the copy itself is gone; false leaves it as it is.
-export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {}, onMissing = () => {}, onLost = () => true, check = false } = {}) {
+// check: look at every file again, also when the copy says it is ready. onLost: a file of the copy itself was taken away. It is not put back: agents start from the installed files until the next install.
+export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {}, onMissing = () => {}, onLost = () => {}, check = false } = {}) {
   if (!version || platform !== 'win32' || !/^[\w.-]+$/.test(version)) return null;
   const { freeBytes } = await import('./disk.js');
   const target = path.join(directory, version), ready = path.join(target, 'ready');
   const paths = { node: path.join(target, 'node', path.basename(execPath)), script: path.join(target, 'app', 'src', 'agent-host.js'), cwd: path.join(target, 'app') };
-  const whole = () => existsSync(ready) && !missingOf(paths).length, known = readyOf(ready), gone = known ? missingOf(paths) : [];
-  if (gone.length && !check && !onLost(gone)) return null;
+  const whole = () => existsSync(ready) && !missingOf(paths).length, known = readyOf(ready), same = (known?.[2] || '') === installOf(appRoot), gone = known && same ? missingOf(paths) : [];
+  if (gone.length) { onLost(gone); return null; }
   const [copier] = goneOf([COPIER]); if (copier) onMissing([copier]);
-  if (check || !known || gone.length || (known[2] || '') !== installOf(appRoot)) {
+  if (check || !known || !same) {
     const left = (free || freeBytes)(directory), result = await copyInChild({ directory, version, execPath, appRoot, left: Number.isFinite(left) ? left : Number.MAX_SAFE_INTEGER, reserve });
     if (result.low) { onLowSpace(result.low); return null; }
-    if (result.missing) (result.missing[0].startsWith(target + path.sep) ? onLost : onMissing)(result.missing);
+    if (result.missing?.[0].startsWith(target + path.sep)) { onLost(result.missing); return null; }
+    if (result.missing) onMissing(result.missing);
     if (!whole()) return null;
   }
   for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) await dropCopy(path.join(directory, name));
