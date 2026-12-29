@@ -8,15 +8,14 @@ use std::{
 };
 use tauri::{Manager, Url, WebviewWindow};
 
-// The key of the server whose page the windows show.
-static KNOWN: Mutex<Option<String>> = Mutex::new(None);
+static KNOWN: Mutex<door::Known> = Mutex::new(door::Known::new());
 // The person chose to open the desk without a proof. Until this program ends.
 static ANYWAY: AtomicBool = AtomicBool::new(false);
 static UNPROVEN: Mutex<Option<Instant>> = Mutex::new(None);
 // A program writes the key a moment after the server is up, and on a slow disk that takes a while.
 const PATIENCE: Duration = Duration::from_secs(20);
 
-fn known() -> MutexGuard<'static, Option<String>> { KNOWN.lock().unwrap_or_else(|e| e.into_inner()) }
+fn known() -> MutexGuard<'static, door::Known> { KNOWN.lock().unwrap_or_else(|e| e.into_inner()) }
 pub fn anyway() { ANYWAY.store(true, Ordering::SeqCst); }
 
 struct Windows<'a> {
@@ -36,8 +35,20 @@ fn shows_desk(window: &WebviewWindow, port: u16) -> bool {
     told.recv_timeout(Duration::from_secs(2)).map(|answer| answer.contains(&format!(":{port}"))).unwrap_or(true)
 }
 
+// A file with text nobody saved, in any window but these. All are asked at once.
+fn unsaved(app: &tauri::AppHandle, port: u16, but: &[(String, Option<Url>)]) -> Option<String> {
+    let asked: Vec<_> = app.webview_windows().into_values().filter(|window| !heal::is_blank(window.label()) && !but.iter().any(|(label, _)| label == window.label())).filter_map(|window| {
+        let (tell, told) = mpsc::channel();
+        window.eval_with_callback(door::LOOK, move |answer| { let _ = tell.send(answer); }).ok().map(|_| told)
+    }).collect();
+    let until = Instant::now() + Duration::from_secs(2);
+    asked.into_iter().find_map(|told| door::unsaved(told.recv_timeout(until.saturating_duration_since(Instant::now())).ok().as_deref(), port))
+}
+
 impl door::Window for Windows<'_> {
     fn proven(&mut self) -> Option<String> { door::proven(self.port) }
+    // The windows that are being opened have left their page already.
+    fn unsaved(&mut self) -> Option<String> { unsaved(self.app, self.port, &self.open) }
     fn empty(&mut self) -> bool {
         let mut left: Vec<WebviewWindow> = self.app.webview_windows().into_values().filter(|window| shows_desk(window, self.port)).collect();
         for window in &left {
@@ -81,8 +92,9 @@ impl door::Window for Windows<'_> {
 // Opens the desk in these windows. False: the server has not proven itself, nothing was opened and it can be asked again.
 // must: without a proof nothing opens. A checkout has no program that keeps the key on Windows, so there it opens without a terminal.
 pub fn open(app: &tauri::AppHandle, port: u16, labels: Vec<String>, must: bool, address: &dyn Fn(&str) -> Option<Url>, start: &dyn Fn(&WebviewWindow)) -> bool {
+    let main = labels.iter().any(|label| label == "main");
     let mut windows = Windows { app, port, address, start, open: labels.into_iter().map(|label| (label, None)).collect() };
-    let opened = door::open(&mut windows, &mut known(), !must || ANYWAY.load(Ordering::SeqCst));
+    let opened = door::open(&mut windows, &mut known(), main, !must || ANYWAY.load(Ordering::SeqCst));
     let mut since = UNPROVEN.lock().unwrap_or_else(|e| e.into_inner());
     if opened == door::Opened::NotProven { since.get_or_insert_with(Instant::now); return false; }
     *since = None;
@@ -95,8 +107,6 @@ pub fn stuck() -> bool { UNPROVEN.lock().unwrap_or_else(|e| e.into_inner()).is_s
 // The main window's page asks for its key when the person first needs a terminal.
 pub fn answer(app: &tauri::AppHandle, port: u16) {
     let Some(main) = app.get_webview_window("main") else { return };
-    let known = known();
-    let now = door::proven(port);
-    let again = now.is_some() && now != *known;
-    let _ = main.eval(door::script(door::hand_over(now, &known).as_deref(), again, port));
+    let answer = door::answer(door::proven(port), &mut known(), || unsaved(app, port, &[]));
+    let _ = main.eval(door::script(&answer, port));
 }

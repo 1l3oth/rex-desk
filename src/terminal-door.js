@@ -52,9 +52,13 @@ export class TerminalDoor {
     if (route.changes && this.hands(HANDS_MS)) return answer(response, 409, HANDS);
     try {
       const given = JSON.parse(bytes.toString('utf8') || '{}'), input = given && typeof given === 'object' ? given : {};
-      const result = await route.run(input, { session, stream: () => this.stream(response) });
+      const result = await route.run(input, { session, stream: () => this.stream(response, session) });
       if (!this.streams.has(response)) answer(response, 200, result ?? {});
-    } catch (error) { answer(response, error.status || 400, { error: error.message, ...(error.code ? { code: error.code } : {}) }); }
+    } catch (error) {
+      // Nobody writes into its stream any more.
+      if (this.streams.delete(response)) response.end();
+      answer(response, error.status || 400, { error: error.message, ...(error.code ? { code: error.code } : {}) });
+    }
   }
   // The app asks before it opens our page, so it has no key and nobody is signed in yet.
   async prove(request, response) {
@@ -73,7 +77,9 @@ export class TerminalDoor {
     response.once('close', () => { this.apps.delete(response); this.watched(); });
   }
   watched() { for (const listener of this.watches) listener(this.held); }
-  stream(response) {
+  // A route may have waited for something meanwhile, and who asked has signed out or gone.
+  stream(response, session) {
+    if (this.closed || this.session() !== session || response.destroyed) throw Object.assign(new Error(NO.error), { code: NO.code, status: 403 });
     response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     this.streams.add(response); response.once('close', () => this.streams.delete(response));
     return { write: data => this.streams.has(response) && response.write(data), end: () => { this.streams.delete(response); response.end(); }, on: (name, listener) => response.on(name, listener) };

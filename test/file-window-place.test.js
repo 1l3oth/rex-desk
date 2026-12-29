@@ -150,6 +150,10 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
     await main.keyboard.type('yes');
     assert.equal(await main.locator('#draft').inputValue(), 'yes');
     assert.equal(await main.locator('.fw .fw-dot').count(), 0, 'nothing was typed into the file');
+    // The desktop app asks for text nobody saved before it loads a window anew.
+    const kept = text => main.evaluate(words => { const { CodeMirror: editor } = document.querySelector('.fw .CodeMirror'), before = editor.getValue(); if (words !== null) editor.setValue(words); return { before, says: window.rexUnsaved() }; }, text);
+    const { before, says } = await kept('changed'); assert.equal(says, `+${encodeURIComponent(path.basename(code))}`);
+    assert.equal((await kept(before)).says, '');
     await main.locator('#draft').fill('');
     await main.locator('.fw [data-fw="hide"]').click();
 

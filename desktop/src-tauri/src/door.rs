@@ -6,7 +6,7 @@ use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     path::PathBuf,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 // The same places as doorFolder in src/door-key.js.
@@ -48,16 +48,26 @@ fn key_in(folders: &[PathBuf], port: u16) -> Vec<String> {
     folders.iter().filter_map(|folder| rights::read(&folder.join(format!("terminal-{port}.key")))).filter_map(|text| good_key(&text)).collect()
 }
 
+// The whole answer, not only its next part: a program that sends a letter now and then would hold the desk for hours.
+const ANSWERS: Duration = Duration::from_secs(6);
+
 // What the server says to a number it cannot have seen before.
-fn asked(port: u16, nonce: &[u8; 32]) -> Option<(u64, String)> {
+fn asked(port: u16, nonce: &[u8; 32], within: Duration) -> Option<(u64, String)> {
+    let until = Instant::now() + within;
     let host = format!("127.0.0.1:{port}");
     let mut stream = TcpStream::connect_timeout(&host.parse::<SocketAddr>().ok()?, Duration::from_secs(2)).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     stream.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
     stream.write_all(format!("POST /api/door/prove HTTP/1.0\r\nHost: {host}\r\nx-rex-desk: 1\r\nContent-Type: application/octet-stream\r\nContent-Length: 32\r\nConnection: close\r\n\r\n").as_bytes()).ok()?;
     stream.write_all(nonce).ok()?;
-    let mut answer = Vec::new();
-    stream.take(8192).read_to_end(&mut answer).ok()?;
+    let (mut answer, mut part) = (Vec::new(), [0u8; 1024]);
+    while answer.len() < 8192 {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() { return None; }
+        stream.set_read_timeout(Some(left)).ok()?;
+        let size = stream.read(&mut part).ok()?;
+        if size == 0 { break; }
+        answer.extend_from_slice(&part[..size]);
+    }
     read_answer(&String::from_utf8_lossy(&answer))
 }
 fn read_answer(text: &str) -> Option<(u64, String)> {
@@ -74,7 +84,7 @@ pub fn proven(port: u16) -> Option<String> { proven_in(&folders(), port) }
 fn proven_in(folders: &[PathBuf], port: u16) -> Option<String> {
     key_in(folders, port).into_iter().find(|key| {
         let mut nonce = [0u8; 32];
-        getrandom::fill(&mut nonce).is_ok() && asked(port, &nonce).is_some_and(|(pid, answer)| answer == proof(key, &nonce, port, pid))
+        getrandom::fill(&mut nonce).is_ok() && asked(port, &nonce, ANSWERS).is_some_and(|(pid, answer)| answer == proof(key, &nonce, port, pid))
     })
 }
 
@@ -106,6 +116,8 @@ fn line(port: u16, key: &str) -> Option<()> {
 pub trait Window {
     // The key the server proves to have now.
     fn proven(&mut self) -> Option<String>;
+    // A file with text nobody saved, in a window that would be sent away.
+    fn unsaved(&mut self) -> Option<String>;
     // Nothing of an earlier page runs any more, in no window of this program.
     fn empty(&mut self) -> bool;
     // What an earlier page may have left behind: service workers, their stores and the page cache.
@@ -115,32 +127,70 @@ pub trait Window {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Opened { WithTerminal, Without, NotProven }
 
-// Opens the desk. known: the key that was proven when this program last opened it and cleared up.
+#[derive(Default)]
+pub struct Known {
+    // Of the server whose page the windows show, and nothing of an earlier page was left when it came in.
+    key: Option<String>,
+    // With this one clearing up did not work. Not again before the next key: every try takes the desk away for a while.
+    failed: Option<String>,
+    // With this one the page was told to load anew. Once, whatever comes of it, or it could go on for ever.
+    sent: Option<String>,
+}
+impl Known { pub const fn new() -> Self { Self { key: None, failed: None, sent: None } } }
+
+// Opens the desk. main: its main window too; a chat that gets its own window never sends the others away.
 // anyway: also without a proof, and then without a terminal.
-pub fn open(window: &mut impl Window, known: &mut Option<String>, anyway: bool) -> Opened {
+pub fn open(window: &mut impl Window, known: &mut Known, main: bool, anyway: bool) -> Opened {
     let Some(key) = window.proven() else {
-        *known = None;
+        // Nothing is opened, so what the windows show still comes from the server that is known: it may only have been busy.
         if !anyway { return Opened::NotProven; }
+        known.key = None;
         window.load();
         return Opened::Without;
     };
-    if known.as_ref() != Some(&key) {
-        *known = None;
-        if window.empty() && window.clear() { *known = Some(key); }
+    if known.key.as_ref() != Some(&key) {
+        known.key = None;
+        if main && known.failed.as_ref() != Some(&key) && window.unsaved().is_none() {
+            if window.empty() && window.clear() { known.key = Some(key); } else { known.failed = Some(key); }
+        }
     }
     window.load();
-    if known.is_some() { Opened::WithTerminal } else { Opened::Without }
+    if known.key.is_some() { Opened::WithTerminal } else { Opened::Without }
 }
-// After a page has loaded: its key, when the server is still the one that was there before the load.
-pub fn hand_over(now: Option<String>, known: &Option<String>) -> Option<String> {
-    now.filter(|key| known.as_ref() == Some(key)).map(|key| page_key(&key))
+
+// What the page of the main window hears when it asks for its key.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Answer {
+    key: Option<String>,
+    // Another server proves itself now than the one this page came from, so the page must be loaded anew first.
+    again: bool,
+    // That would take away what somebody wrote in this file.
+    unsaved: Option<String>,
+}
+pub fn answer(now: Option<String>, known: &mut Known, unsaved: impl FnOnce() -> Option<String>) -> Answer {
+    let mut answer = Answer::default();
+    let Some(key) = now else { return answer };
+    if known.key.as_ref() == Some(&key) { answer.key = Some(page_key(&key)); return answer; }
+    if known.failed.as_ref() == Some(&key) { return answer; }
+    answer.unsaved = unsaved();
+    if answer.unsaved.is_none() && known.sent.as_ref() != Some(&key) { known.sent = Some(key); answer.again = true; }
+    answer
+}
+
+// Every page of the desk says which file has text nobody saved (ui/src/components/files/window.tsx): "+" and its name.
+pub const LOOK: &str = "location.host+'|'+(window.rexUnsaved?window.rexUnsaved():'')";
+// A page that gives no answer may hold some, so it counts as one that does. The name goes on to another page: only signs that mean nothing there.
+pub fn unsaved(answer: Option<&str>, port: u16) -> Option<String> {
+    let Some((place, name)) = answer.and_then(|answer| answer.trim().trim_matches('"').split_once('|')) else { return Some(String::new()) };
+    let name = name.strip_prefix('+').filter(|_| place.ends_with(&format!(":{port}")))?;
+    Some(if name.len() <= 900 && name.chars().all(|c| c.is_ascii_alphanumeric() || "%-_.!~*()".contains(c)) { name.to_string() } else { String::new() })
 }
 
 // Tells the page of the main window, and only our own page: an event reaches no page that is shown inside it.
-// again: another server proves itself now than the one this page came from, so the page must be loaded anew first.
-pub fn script(key: Option<&str>, again: bool, port: u16) -> String {
-    let key = key.map(|key| format!("'{key}'")).unwrap_or("null".into());
-    format!("if(location.origin==='http://127.0.0.1:{port}')window.dispatchEvent(new CustomEvent('rex-door',{{detail:{{key:{key},again:{again}}}}}))")
+// Its own origin, not that of its address: a page in a sandbox has the same address and no origin.
+pub fn script(answer: &Answer, port: u16) -> String {
+    let word = |text: &Option<String>| text.as_ref().map(|text| format!("'{text}'")).unwrap_or("null".into());
+    format!("if(window.origin==='http://127.0.0.1:{port}')window.dispatchEvent(new CustomEvent('rex-door',{{detail:{{key:{},again:{},unsaved:{}}}}}))", word(&answer.key), answer.again, word(&answer.unsaved))
 }
 
 #[cfg(unix)]
@@ -445,56 +495,141 @@ mod tests {
         let _ = (fs::remove_dir_all(&folder), fs::remove_dir_all(&usual));
     }
 
+    #[test]
+    fn a_server_that_answers_letter_by_letter_does_not_hold_the_desk() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            while stream.write_all(b"H").is_ok() { std::thread::sleep(Duration::from_millis(100)); }
+        });
+        let from = Instant::now();
+        assert_eq!(asked(port, &[7; 32], Duration::from_millis(700)), None);
+        assert!(from.elapsed() < Duration::from_millis(3000), "{:?}", from.elapsed());
+    }
+
     #[derive(Default)]
     struct Told { keys: Vec<Option<String>>, did: Vec<&'static str>, cannot: &'static str }
     impl Window for Told {
         fn proven(&mut self) -> Option<String> { self.did.push("prove"); self.keys.remove(0) }
+        fn unsaved(&mut self) -> Option<String> { self.did.push("ask"); (self.cannot == "ask").then(|| "Notes.md".into()) }
         fn empty(&mut self) -> bool { self.did.push("empty"); self.cannot != "empty" }
         fn clear(&mut self) -> bool { self.did.push("clear"); self.cannot != "clear" }
         fn load(&mut self) { self.did.push("load"); }
     }
     fn told(key: Option<&str>, cannot: &'static str) -> Told { Told { keys: vec![key.map(String::from)], did: vec![], cannot } }
+    fn with(key: &str) -> Known { Known { key: Some(key.into()), ..Known::new() } }
+    // What the page hears while this key is proven and no text waits.
+    fn heard(key: &str, known: &mut Known) -> Answer { answer(Some(key.into()), known, || None) }
+    fn gets(key: &str) -> Answer { Answer { key: Some(page_key(key)), ..Answer::default() } }
+    fn anew() -> Answer { Answer { again: true, ..Answer::default() } }
 
     #[test]
     fn proves_then_clears_then_loads() {
-        let mut known = None;
+        let mut known = Known::new();
         let mut first = told(Some("one"), "");
-        assert_eq!(open(&mut first, &mut known, false), Opened::WithTerminal);
-        assert_eq!(first.did, ["prove", "empty", "clear", "load"]);
+        assert_eq!(open(&mut first, &mut known, true, false), Opened::WithTerminal);
+        assert_eq!(first.did, ["prove", "ask", "empty", "clear", "load"]);
         let mut again = told(Some("one"), "");
-        assert_eq!(open(&mut again, &mut known, false), Opened::WithTerminal);
+        assert_eq!(open(&mut again, &mut known, true, false), Opened::WithTerminal);
         assert_eq!(again.did, ["prove", "load"], "the same server: nothing foreign can have come in");
         let mut new = told(Some("two"), "");
-        open(&mut new, &mut known, true);
-        assert_eq!(new.did, ["prove", "empty", "clear", "load"]);
-        assert_eq!(known.as_deref(), Some("two"));
+        open(&mut new, &mut known, true, true);
+        assert_eq!(new.did, ["prove", "ask", "empty", "clear", "load"]);
+        assert_eq!(heard("two", &mut known), gets("two"));
     }
 
     #[test]
     fn without_a_proof_nothing_is_loaded_and_without_clearing_there_is_no_key() {
-        let mut known = Some("one".to_string());
+        let mut known = with("one");
         let mut none = told(None, "");
-        assert_eq!(open(&mut none, &mut known, false), Opened::NotProven);
+        assert_eq!(open(&mut none, &mut known, true, false), Opened::NotProven);
         assert_eq!(none.did, ["prove"]);
-        assert_eq!(known, None, "what was known counts no more");
-        let (mut anyway, mut known) = (told(None, ""), Some("one".to_string()));
-        assert_eq!(open(&mut anyway, &mut known, true), Opened::Without);
-        assert_eq!((anyway.did, known), (vec!["prove", "load"], None));
+        let mut anyway = told(None, "");
+        assert_eq!(open(&mut anyway, &mut known, true, true), Opened::Without);
+        assert_eq!(anyway.did, ["prove", "load"]);
+        assert_eq!(heard("one", &mut known), anew(), "what was known counts no more: the page came from somebody without a proof");
         for cannot in ["empty", "clear"] {
-            let mut known = Some("one".to_string());
+            let mut known = with("one");
             let mut left = told(Some("two"), cannot);
-            assert_eq!(open(&mut left, &mut known, false), Opened::Without);
+            assert_eq!(open(&mut left, &mut known, true, false), Opened::Without);
             assert_eq!(left.did.last(), Some(&"load"), "the desk opens all the same");
-            assert_eq!(hand_over(Some("two".into()), &known), None);
+            assert_eq!(heard("two", &mut known).key, None);
         }
     }
 
     #[test]
+    fn a_server_that_was_busy_once_is_still_the_same_and_no_window_is_sent_away() {
+        let mut known = with("one");
+        open(&mut told(None, ""), &mut known, true, false);
+        let mut later = told(Some("one"), "");
+        assert_eq!(open(&mut later, &mut known, true, false), Opened::WithTerminal);
+        assert_eq!(later.did, ["prove", "load"]);
+    }
+
+    #[test]
+    fn text_nobody_saved_stays_where_it_is_and_the_page_hears_which_file() {
+        let mut known = with("one");
+        let mut writes = told(Some("two"), "ask");
+        assert_eq!(open(&mut writes, &mut known, true, false), Opened::Without);
+        assert_eq!(writes.did, ["prove", "ask", "load"], "no window was sent away and nothing cleared");
+        let file = || Some("Notes.md".to_string());
+        for _ in 0..3 { assert_eq!(answer(Some("two".into()), &mut known, file), Answer { unsaved: file(), ..Answer::default() }); }
+        // Saved: the next time somebody wants a terminal, the desk is loaded anew and has one.
+        assert_eq!(heard("two", &mut known), anew());
+        assert_eq!(open(&mut told(Some("two"), ""), &mut known, true, false), Opened::WithTerminal);
+        assert_eq!(heard("two", &mut known), gets("two"));
+    }
+
+    #[test]
+    fn a_page_is_never_told_twice_to_load_anew() {
+        for cannot in ["empty", "clear", "ask"] {
+            let mut known = with("one");
+            assert_eq!(heard("two", &mut known), anew());
+            open(&mut told(Some("two"), cannot), &mut known, true, false);
+            for _ in 0..3 { assert_eq!(heard("two", &mut known), Answer::default(), "{cannot}"); }
+        }
+        // Opened without a terminal because clearing up did not work: the page is not sent into the same again.
+        for cannot in ["empty", "clear"] {
+            let mut known = Known::new();
+            open(&mut told(Some("one"), cannot), &mut known, true, false);
+            assert_eq!(heard("one", &mut known), Answer::default());
+            let mut later = told(Some("one"), "");
+            assert_eq!(open(&mut later, &mut known, true, false), Opened::Without);
+            assert_eq!(later.did, ["prove", "load"], "and no window goes away for it");
+            // A server that has started anew has a new key, and so a new try.
+            assert_eq!(open(&mut told(Some("two"), ""), &mut known, true, false), Opened::WithTerminal);
+        }
+    }
+
+    #[test]
+    fn a_chat_that_gets_its_own_window_sends_nobody_away() {
+        let mut known = with("one");
+        let mut chat = told(Some("two"), "");
+        assert_eq!(open(&mut chat, &mut known, false, false), Opened::Without);
+        assert_eq!(chat.did, ["prove", "load"]);
+        assert_eq!(heard("two", &mut known), anew(), "the main window still shows the page of before");
+    }
+
+    #[test]
+    fn a_window_says_whether_it_holds_text() {
+        let says = |answer: &str| unsaved(Some(answer), 5001);
+        assert_eq!(says("\"127.0.0.1:5001|\""), None);
+        assert_eq!(says("\"127.0.0.1:5001|+Notes%20of%20May.md\"").as_deref(), Some("Notes%20of%20May.md"));
+        assert_eq!(says("\"tauri.localhost|\""), None, "the start page");
+        assert_eq!(says("\"|\""), None, "nothing loaded yet");
+        assert_eq!(unsaved(None, 5001).as_deref(), Some(""), "no answer");
+        assert_eq!(says("null").as_deref(), Some(""));
+        // What a page says reaches the main window only as a name.
+        for bad in ["\"127.0.0.1:5001|+');alert(1)//\"", "\"127.0.0.1:5001|+a\\u0027b\"", "\"127.0.0.1:5001|+a b\""] { assert_eq!(says(bad).as_deref(), Some(""), "{bad}"); }
+        assert!(script(&Answer { unsaved: Some("Notes.md".into()), ..Answer::default() }, 5001).ends_with("{detail:{key:null,again:false,unsaved:'Notes.md'}}))"));
+    }
+
+    #[test]
     fn the_page_gets_its_key_only_from_the_server_that_was_there_before() {
-        let known = Some("one".to_string());
-        assert_eq!(hand_over(Some("one".into()), &known), Some(page_key("one")));
-        assert_eq!(hand_over(Some("two".into()), &known), None);
-        assert_eq!(hand_over(None, &known), None);
-        assert_eq!(hand_over(Some("one".into()), &None), None);
+        assert_eq!(heard("one", &mut with("one")), gets("one"));
+        assert_eq!(heard("two", &mut with("one")), anew());
+        assert_eq!(answer(None, &mut with("one"), || None), Answer::default());
+        assert_eq!(heard("one", &mut Known::new()), anew());
     }
 }

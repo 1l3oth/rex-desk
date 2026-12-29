@@ -49,6 +49,8 @@ const PREVIEW = new Set(['markdown', 'html', 'csv']);
 const SAVED = detachedHere ? `rex-desk-files:${homePath}` : 'rex-desk-files', GEO = detachedHere ? 'rex-desk-files-geo-chat' : 'rex-desk-files-geo', DODGE = 'rex-desk-files-dodge';
 
 const dirty = (tab: Tab) => { const cm = editors.get(tab.path)?.cm; return Boolean(cm && tab.editable && cm.getValue() !== tab.saved); };
+// The desktop app asks each of its windows before it loads the desk anew (LOOK in desktop/src-tauri/src/door.rs): "+" and the name of a file with text nobody saved.
+if (typeof window !== 'undefined') (window as unknown as { rexUnsaved?: () => string }).rexUnsaved = () => { const tab = st().tabs.find(dirty); return tab ? `+${encodeURIComponent(shortName(tab.name)).replaceAll("'", '%27')}` : ''; };
 const textOf = (tab: Tab) => editors.get(tab.path)?.cm?.getValue() ?? tab.text ?? '';
 const shortName = (name: string) => name.replace(/^[0-9]{10,}-/, '');
 // The popped-out window (/files) keeps its own tabs: it never writes the main window's saved list.

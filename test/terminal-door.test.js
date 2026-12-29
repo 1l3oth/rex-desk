@@ -2,17 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { temporary } from './helpers.js';
 import { accountApp } from './fake-cloud.js';
+import { doorIn } from './pretend-terminals.js';
 import { proofOf } from '../src/door-key.js';
 import { TerminalDoor } from '../src/terminal-door.js';
 
 const passphrase = 'correct horse battery';
-// Stands for the desktop program, which writes the key file on Windows.
-const write = async (file, key) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, key); };
-const doorIn = folder => ({ folder, ...(process.platform === 'win32' ? { write } : {}) });
 const later = ms => new Promise(resolve => setTimeout(resolve, ms));
 function open(app, route, { method = 'POST', headers = {} } = {}) {
   let request, text = '';
@@ -126,6 +124,19 @@ test('signing out: what is on its way goes nowhere, open streams end, and that b
     assert.equal((await stream.answer).body, 'first', 'nothing more came');
     assert.equal((await send(app, '/api/door/look', { headers: own })).status, 403);
     await out; assert.deepEqual(order.slice(0, 2), ['terminals', 'leave']);
+  } finally { await app.close(); }
+});
+
+test('a stream opens only for somebody who is still signed in, and ends when what writes into it fails', async () => {
+  const { app, own } = await desk();
+  try {
+    let go; const waits = new Promise(done => { go = done; });
+    app.door.on('slow', async (input, pass) => { await waits; pass.stream().write('late'); }, { changes: false });
+    app.door.on('breaks', (input, pass) => { pass.stream().write('first'); throw new Error('It broke.'); }, { changes: false });
+    const broken = await send(app, '/api/door/breaks', { headers: own }); assert.deepEqual([broken.status, broken.body], [200, 'first'], 'it ends');
+    const slow = open(app, '/api/door/slow', { headers: own }); slow.request.end('{}'); await later(100);
+    await send(app, '/api/auth/logout', { headers: own }); go();
+    const answer = await slow.answer; assert.equal(answer.status, 403); assert.ok(!answer.body.includes('late'));
   } finally { await app.close(); }
 });
 
