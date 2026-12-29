@@ -15,7 +15,7 @@ From a screenshot to the feature and its code, without searching.
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | New agent, Agent page, Market, Knowledge (about you), Outside AIs |
-| Computer | Your AIs, Devices, A new phone asks to come in, Monitor, Experimental, Files window |
+| Computer | Your AIs, Devices, A new phone asks to come in, Monitor, Experimental, Files window, Project files |
 | Start | Sign-in, First visit, Welcome, Your first week, Is it you?, First run |
 | Settings | Settings window and its tabs |
 
@@ -35,7 +35,7 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/chat-head-desktop.png) ![phone](feature-map/chat-head-phone.png)
 
 ### Message box (`composer`)
-- **Words on screen:** "Message, / for commands, hold Space to talk", "Attach a file or image", "Agent settings", "Context in this chat", "Start fresh".
+- **Words on screen:** "Message, / for commands, hold Space to talk", "Attach a file or image", "Attach a folder", "Agent settings", "Context in this chat", "Start fresh".
 - **UI:** `ui/src/components/chat/composer.tsx`, `ui/src/components/chat/settings-chip.tsx`, `ui/src/components/chat/context-ring.tsx`, `ui/src/components/chat/options.tsx`, `ui/src/components/chat/float-pop.tsx`.
 - **Tests:** `test/composer.test.js`, `test/composer-settings-chip.test.js`, `test/composer-ai-per-chat.test.js`, `test/composer-drafts.test.js`, `test/chat-attachments.test.js`.
 - **Shots:** ![desktop](feature-map/composer-desktop.png) ![phone](feature-map/composer-phone.png)
@@ -383,6 +383,12 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/components/files/window.tsx`, `ui/src/components/files/shared.tsx`, `ui/src/components/files/codemirror.ts`.
 - **Server:** `src/files.js`, `src/file-edit.js`, `/api/files/raw`, `/api/files/doc`.
 - **Tests:** `test/files.test.js`, `test/file-edit.test.js`, `test/file-window-place.test.js`.
+
+### Project files (`project-files`)
+- **Words on screen:** "Project files", "Attach from the project", "Add to message", "In your message", "Drop it here to add it to your message", "No file is open", "This folder is empty", "Back to chat".
+- **UI:** `ui/src/components/files/list.tsx` (root: `ProjectList`), `ui/src/components/files/list.css`, `ui/src/components/files/window.tsx`, `ui/src/lib/refs.ts`, `ui/src/components/chat/composer.tsx` (references inside the message box), `ui/src/components/chat/head.tsx` (in "...").
+- **Server:** `src/project-files.js`, `/api/files/projects`, `/api/files/folder`, `/api/files/there`.
+- **Tests:** `test/project-files.test.js`, `test/project-files-browser.test.js`.
 
 ## Start
 

@@ -219,6 +219,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/live-checkout.js`: pulls the checkout the desk runs from
 - `src/feedback.js`: words and files the person sends with a Needs you answer, put into what each agent reads
 - `src/files.js`: file window: open, save, preview
+- `src/project-files.js`: folders of the person's projects for the list in the file window: one folder at a time, read only, never outside a project, no keys
 - `src/downloads.js`: Download in the desktop app: saves into Downloads, Show in folder
 - `src/file-edit.js`: safe edits of text and `.env` files
 - `src/images.js`: picture types and cached task images
@@ -367,6 +368,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
 - `ui/src/components/desk-note.tsx`: the one place for hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
+- `ui/src/components/files/list.tsx` (`ProjectList`): the list of a project's folders and files inside the file window; a file or folder is dragged, or added with +, into the message box
+- `ui/src/lib/refs.ts`: the files and folders a message refers to, kept per chat until it is sent; `composer.tsx` shows them inside the message box and sends them as paths
 
 ### Agents
 

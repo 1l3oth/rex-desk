@@ -84,13 +84,13 @@ export function spokenText(text?: string) { const mark = /\s*\(Sent by voice: [^
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(webm|mp4|mov)$/i;
 const isUpload = (file: string) => /[\\/]uploads[\\/]/.test(file);
 export const uploadUrl = (file: string) => `/api/uploads/file?path=${encodeURIComponent(file)}`;
-export type Attached = { path: string; name: string; picture: boolean; video: boolean; url: string };
+export type Attached = { path: string; name: string; picture: boolean; video: boolean; url: string; dir: boolean };
 export function attachedFiles(text: string): { text: string; files: Attached[] } {
   const source = String(text || ''), lined = /\n*Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(source);
   const flat = lined ? null : /\s*Attached files \(read them from these paths\):\s*-\s+(.+)$/s.exec(source), found = lined || flat;
   if (!found) return { text: source, files: [] };
   const paths = (lined ? found[1].split('\n').map(line => line.replace(/^- /, '')) : found[1].split(/\s+-\s+(?=[A-Za-z]:[\\/]|\/)/)).map(line => line.trim()).filter(Boolean);
-  const files = paths.map(path => { const upload = isUpload(path); return { path, name: path.split(/[\\/]/).pop() || path, picture: upload && IMAGE.test(path), video: upload && VIDEO.test(path), url: upload ? uploadUrl(path) : '' }; });
+  const files = paths.map(path => { const upload = isUpload(path), dir = /[\\/]$/.test(path); return { path, dir, name: path.split(/[\\/]/).filter(Boolean).pop() || path, picture: upload && IMAGE.test(path), video: upload && VIDEO.test(path), url: upload ? uploadUrl(path) : '' }; });
   return { text: source.slice(0, found.index) + source.slice(found.index + found[0].length), files };
 }
 export const attachmentText = (paths: string[]) => paths.length ? `\n\nAttached files (read them from these paths):\n${paths.map(path => `- ${path}`).join('\n')}` : '';

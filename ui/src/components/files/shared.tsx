@@ -2,12 +2,13 @@ import { t, locale } from '../../lib/i18n';
 import { hhmm, uploadUrl, type ChatEvent } from '../../lib/chat';
 import { PinButton } from '../chat/pins';
 import { downloadUrl, openFile, openImage } from './window';
+import { openFolder } from './list';
 
 // Shared pictures, files and links, found in what was said in this chat (the classic collectShared, without pins).
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>()"'`\]]+[^\s<>()"'`\].,;:!?]/g;
 const WINDOWS_PATH = /(?:^|[\s`'"(])([A-Za-z]:\\(?:[^\\/:*?"<>|\r\n`]+\\)*[^\\/:*?"<>|\r\n`\s]+\.[A-Za-z0-9]{1,6})(?=$|[\s`'").,;:])/g;
-const baseName = (file: string) => String(file).split(/[\\/]/).pop() || file;
+const baseName = (file: string) => String(file).split(/[\\/]/).filter(Boolean).pop() || file;
 const decoded = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
 const isUpload = (file: string) => /[\\/]uploads[\\/][0-9a-f-]{36}[\\/]/i.test(file);
 const local = (url: string) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/(api|artifacts)\//.test(url);
@@ -82,7 +83,7 @@ export function SharedList({ shared, tab, pinChat }: { shared: ReturnType<typeof
       <li key={item.path || item.url}>
         <span className="sh-icon" aria-hidden="true">{kind(item.name, 'file')}</span>
         <span className="sh-text"><b title={item.path || item.name}>{item.name}</b><small>{item.from} · {when(item.at)}</small>{item.url ? null : <code title={item.path}>{item.path}</code>}</span>
-        <button type="button" className="btn small" onClick={() => void openFile(item.path || item.url)}>{t('Open')}</button>
+        <button type="button" className="btn small" onClick={() => void (/[\\/]$/.test(item.path || '') ? openFolder(item.path!) : openFile(item.path || item.url))}>{t('Open')}</button>
         {item.url ? <a className="btn small" href={downloadUrl(item.url)} download>{t('Download')}</a> : null}
         {pinChat ? <PinButton chat={pinChat} kind="file" item={item} /> : null}
       </li>

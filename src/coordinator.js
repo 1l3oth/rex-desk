@@ -65,6 +65,7 @@ import { AgentProfiles, conversationHere, codexThreadHere, canonical as canonica
 import { Evidence } from './browser.js';
 import { Monitor } from './monitor.js';
 import { Files } from './files.js';
+import { ProjectFiles } from './project-files.js';
 import { agentTools } from './agent-tools.js';
 import { toolsOff, runAgentId, filterInventory, filterSlash, hooksForAgent } from './market.js';
 import { randomUUID } from 'node:crypto';
@@ -275,7 +276,7 @@ export class Desk {
     this.query = new TrackerQuery(store, this.sources, { fetcher: (...ask) => noted(fetch, this.usage.notes)(...ask), apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
     if (!runnerFactory && diskWatch) this.stopDiskWatch = watchDisk([store.directory, this.runtimeDirectory()], { notify: (title, body) => this.notifier.notify({ kind: 'failed', title, body, target: { type: 'notices', id: '' } }) });
-    this.monitor = new Monitor(this); this.files = new Files(this); this.shownFile = null; this.worktrees = new Worktrees(this);
+    this.monitor = new Monitor(this); this.files = new Files(this); this.projectFiles = new ProjectFiles(this); this.shownFile = null; this.worktrees = new Worktrees(this);
     this.evidence = new Evidence(store, runId => this.run(runId), (runId, kind, data) => {
       store.event(runId, kind, data);
     }, () => this.mcpUrl);

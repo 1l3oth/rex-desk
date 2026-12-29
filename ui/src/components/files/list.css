@@ -1,0 +1,100 @@
+/* The project list is the left part of the Files window. Closed, the window is exactly as without it. */
+.fw.listed:not(.hidden) { display: grid; grid-template-columns: min(var(--list-w), 60%) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "list head" "list bar" "list body"; }
+.fw.listed > .fl { grid-area: list; }
+.fw.listed > .fw-head { grid-area: head; min-width: 0; }
+.fw.listed > .fw-bar { grid-area: bar; min-width: 0; }
+/* The path gives way first; the buttons go to a second row only when they truly do not fit. */
+.fw.listed:not(.narrow) > .fw-bar > .fw-path { flex: 1 1 56px; min-width: 56px; max-width: none; }
+.fw.listed:not(.narrow, .tight) > .fw-bar > .spacer { display: none; }
+/* The list and the tab already say which file it is. */
+.fw.listed.tight > .fw-bar > .fw-path { display: none; }
+.fw.listed > .fw-body { grid-area: body; min-width: 0; }
+.fw.narrow.listed:not(.hidden) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "head" "list" "back"; }
+.fw.narrow.listed > :is(.fw-bar, .fw-body) { display: none; }
+.fw.narrow.listed > .fl-back { grid-area: back; }
+.fw-tab-name > .fw-tab-text { overflow: hidden; text-overflow: ellipsis; }
+.fw.narrow.listed .fw-tab.on { box-shadow: none; }
+
+.fl { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 46%, transparent); }
+.narrow > .fl { border-right: 0; }
+.fl-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 38px; padding: 0 4px 0 6px; cursor: grab; user-select: none; }
+.fw.moving .fl-top { cursor: grabbing; }
+.fl-pick { position: relative; min-width: 0; }
+.fl-project { display: flex; align-items: center; gap: 8px; max-width: 100%; height: 32px; padding: 0 8px 0 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fl-project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-project svg { flex: none; color: var(--muted); }
+.fl-project:hover, .fl-project[aria-expanded=true] { background: var(--raised); }
+.fl-menu { right: auto; left: 0; z-index: 6; max-width: 320px; max-height: min(360px, 50vh); overflow: auto; }
+.fl-menu button { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; }
+.fl-menu button[aria-selected=true] { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.fl-menu button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-menu small { flex: none; color: var(--muted); font-size: 12px; }
+.fl-hide { display: grid; place-items: center; flex: none; width: 32px; height: 32px; }
+
+.fl-rows { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 2px 6px 10px; scrollbar-width: thin; }
+.fl-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px 0 calc(6px + var(--d) * 16px); border-radius: 8px; color: var(--ink); font-size: 13px; cursor: pointer; user-select: none; touch-action: pan-y; }
+.fl-row:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.fl-row.on { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
+.fl-row.lifted { opacity: .45; }
+.fl-row > svg { flex: none; color: var(--muted); }
+.fl-row.on > svg { color: var(--accent); }
+.fl-row > .fl-chev { transition: transform .14s ease-out; }
+.fl-row[aria-expanded=true] > .fl-chev { transform: rotate(90deg); }
+.fl-gap { flex: none; width: 12px; }
+.fl-name { display: -webkit-box; flex: 1; min-width: 0; margin: 4px 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fl-add { display: grid; place-items: center; flex: none; width: 24px; height: 28px; margin-left: -4px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); opacity: 0; cursor: pointer; }
+.fl-row:hover .fl-add, .fl-row:focus .fl-add, .fl-add:focus-visible, .fl-add.done { opacity: 1; }
+.fl-add:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
+.fl-add.done { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
+.fl-note { margin: 0; padding: 6px 10px 6px calc(28px + var(--d, 0) * 16px); color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.fl-away { padding: 14px 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.fl-away b { display: block; color: var(--ink); }
+.fl-grip { position: absolute; top: 0; bottom: 0; right: -4px; z-index: 3; width: 8px; cursor: col-resize; touch-action: none; }
+.fl-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.fl-grip:hover::after, .fl-grip:focus-visible::after { opacity: 1; }
+:is(.fl-row, .fl-project, .fl-hide, .fl-toggle, .fl-add, .fl-menu button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.fl-toggle { display: flex; align-items: center; gap: 8px; flex: none; padding: 0 12px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.fl-toggle:hover { background: var(--raised); color: var(--ink); }
+.fl-toggle[aria-pressed=true] { color: var(--ink); font-weight: 600; }
+.fw-bar .fl-put[aria-pressed=true] { color: var(--accent); }
+:is(.fw.narrow, .fw.listed) .fw-bar > .muted.small { display: none; }
+
+.fl-back { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.fl-back .btn { min-height: 44px; }
+
+.fl-dragging, .fl-dragging * { cursor: grabbing !important; user-select: none !important; }
+.fl-ghost { position: fixed; z-index: 90; top: 0; left: 0; pointer-events: none; box-shadow: 0 10px 28px color-mix(in srgb, var(--bg) 80%, transparent); background: var(--raised); color: var(--ink); font-size: 13px; }
+
+/* References sit in the message box itself, above the words, with the attached pictures. */
+.composer .box2.float-box > .attach-chips { flex: none; margin: 0 6px; max-height: 96px; overflow: auto; }
+html[data-skin=gojo] .composer .box2.float-box > .attach-chips { margin-inline: 28px; }
+.composer .box2.float-box > .attach-chips:empty { display: none; }
+.float-box .attach { height: 30px; }
+.float-box .attach > span:first-child { display: grid; flex: none; color: var(--muted); }
+.float-box .attach button { display: grid; place-items: center; flex: none; min-width: 24px; height: 24px; border-radius: 6px; }
+.float-box .attach button:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.float-box .attach .nm { display: block; min-width: 0; padding: 0; color: var(--ink); font: inherit; line-height: 24px; text-align: left; }
+.float-box .attach button.nm:hover { background: none; text-decoration: underline; text-underline-offset: 2px; }
+.attach .ref-tag { margin-left: 6px; color: var(--muted); font-size: 11.5px; }
+.attach .ref-warn { flex: none; color: var(--warn-ink, var(--warn)); font-size: 11.5px; white-space: nowrap; }
+.float-box .attach .ref-save { padding: 0 8px; background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); font: inherit; font-size: 11.5px; font-weight: 600; }
+.ref-gone { margin: 0; padding: 0 6px; color: var(--bad); font-size: 12.5px; }
+.box2.float-box { position: relative; }
+.ref-drop { position: absolute; inset: 0; z-index: 6; display: none; place-items: start end; padding: 8px; border: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent); border-radius: inherit; background: color-mix(in srgb, var(--accent) 6%, transparent); pointer-events: none; }
+.ref-drop span { padding: 4px 12px; border-radius: 999px; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; }
+.fl-dragging .ref-drop { display: grid; }
+.fl-over .ref-drop { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+
+@media (hover: none) { .fl-add { opacity: 1; } }
+@media (max-width: 640px) {
+  .fl-row { min-height: 44px; font-size: 15px; }
+  .fl-add { width: 44px; height: 44px; margin-left: 0; opacity: 1; }
+  .fl-top { min-height: 48px; }
+  .fl-project { height: 44px; font-size: 15px; }
+  .fl-menu button { min-height: 44px; font-size: 15px; }
+  .fl-toggle { min-height: 44px; font-size: 14px; }
+  .float-box .attach { height: 36px; }
+  .float-box .attach button:not(.nm) { min-width: 44px; height: 44px; margin: -4px -6px -4px -4px; }
+}
+@media (prefers-reduced-motion: reduce) { .fl-row > .fl-chev, .fl-grip::after { transition: none; } }

@@ -10,6 +10,10 @@ import { useUi } from '../../lib/ui-store';
 import { askConfirm } from './confirm';
 import { usePhone } from '../controls';
 import { codeMirror, extOf } from './codemirror';
+import { queryClient } from '../../lib/query';
+import { homeOf, useRefs, useRefsOf, type Ref } from '../../lib/refs';
+import type { Snapshot } from '../../lib/types';
+import { PanelIcon, ProjectList, setList, toggleRef, useList, useProject, within } from './list';
 
 export type FileKind = 'text' | 'markdown' | 'html' | 'csv' | 'image' | 'video' | 'audio' | 'pdf' | 'sheet' | 'doc' | 'binary' | string;
 export type FileInfo = { path: string; name: string; kind: FileKind; size: number; mtime: number; text?: string; editable?: boolean; formattable?: boolean; ext?: string; line?: number; endLine?: number };
@@ -38,6 +42,8 @@ type CM = {
 };
 type Editor = { cm: CM | null; ready: Promise<CM | null>; marked: number[] };
 const editors = new Map<string, Editor>();
+// Key and sign-in files (src/project-files.js) never go in a message.
+const KEYS = /^((?!\.env\.(example|sample|template)$)(.*\.env|\.env\..*)|\.envrc|\.ssh|\.aws|\.git-credentials|\.?credentials\.json|auth\.json|\.npmrc|\.netrc|\.pgpass|id_(rsa|dsa|ed25519|ecdsa)(\..*)?|.*\.(pem|key|p12|pfx|ppk|keystore))$/i;
 const PREVIEW = new Set(['markdown', 'html', 'csv']);
 // Every window of the app shares this storage, so a chat in a window of its own keeps its own list of files, and its own place for them.
 const SAVED = detachedHere ? `rex-desk-files:${homePath}` : 'rex-desk-files', GEO = detachedHere ? 'rex-desk-files-geo-chat' : 'rex-desk-files-geo', DODGE = 'rex-desk-files-dodge';
@@ -47,6 +53,9 @@ const textOf = (tab: Tab) => editors.get(tab.path)?.cm?.getValue() ?? tab.text ?
 const shortName = (name: string) => name.replace(/^[0-9]{10,}-/, '');
 // The popped-out window (/files) keeps its own tabs: it never writes the main window's saved list.
 let alone = false;
+// Whether the project list is on the screen: beside the file, or in its place in a small window.
+let narrow = innerWidth < 640;
+const listed = () => { const { open, cover } = useList.getState(); return narrow ? cover : open; };
 const remember = () => { if (alone) return; const { tabs, active, shown } = st(); try { if (detachedHere && !tabs.length) localStorage.removeItem(SAVED); else localStorage.setItem(SAVED, JSON.stringify({ paths: tabs.map(tab => tab.path), active, shown })); } catch { /* private window */ } };
 const asTab = (info: FileInfo, view: Mode | '', page = ''): Tab => ({ ...info, saved: info.text ?? '', page, sheet: 0, line: 0, endLine: 0, view: view || (page || info.kind === 'markdown' ? 'preview' : 'code') });
 const refreshActive = () => editors.get(st().tabs[st().active]?.path)?.cm?.refresh();
@@ -59,9 +68,19 @@ channel?.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type === 'here') poppedAt = data.open ? Date.now() : 0;
   else if (data.type === 'open' && alone) { if (data.options?.front !== false) window.focus(); void openFile(data.path, data.options || {}); }
+  else if (data.type === 'ref' && !alone && !detachedHere && data.ref?.path) void takeRef(data.ref);
+  else if (data.type === 'say' && alone) useUi.getState().say(data.text, data.bad);
   else if (data.type === 'ask' && alone) channel!.postMessage({ type: 'here', open: true });
 });
 channel?.postMessage({ type: 'ask' });
+// The same way in as from the list here, and the answer is told in the window where the person pressed.
+async function takeRef(ref: Ref) {
+  const say = (text: string, bad = false) => channel?.postMessage({ type: 'say', text, bad }), away = homeOf(queryClient.getQueryData<Snapshot>(['state']), useRefs.getState().box?.chat || '').away;
+  try { if (await toggleRef({ path: ref.project, name: ref.projectName }, ref, away, true, say)) say(t`${ref.name} is in your message.`); }
+  catch (error) { say((error as Error).message, true); }
+}
+// The file window in a window of its own has no message box: the main window puts it in its chat.
+export function sendRef(ref: Ref) { if (!alone || !channel) return false; channel.postMessage({ type: 'ref', ref }); return true; }
 // Only the desktop app can raise another of its windows; a browser lets the page that opened it do so.
 function popFront() {
   if ((window as unknown as { __REX_SHELL?: string }).__REX_SHELL) { askWindow('files'); return; }
@@ -79,7 +98,7 @@ export async function openFile(input: string, { line = 0, endLine = 0, run = '',
     else if (view) tabs[index].view = view;
     const tab = tabs[index]; tab.line = line || info.line || 0; tab.endLine = (line ? endLine : info.endLine) || 0;
     if (tab.line && tab.view === 'preview' && !page) tab.view = 'code';
-    show(index); put({ shown: true }); remember(); redraw();
+    show(index); put({ shown: true }); useList.setState({ cover: false }); remember(); redraw();
   } catch (error) { toast((error as Error).message, true); }
 }
 export const openImage = (src: string, list: Pic[] = []) => {
@@ -109,11 +128,13 @@ async function closeTab(index: number) {
   if (second > index) second -= 1;
   if (active > index) active -= 1;
   if (active >= tabs.length) active = tabs.length - 1;
-  if (!tabs.length) { shown = false; if (alone) { window.close(); return; } }
+  if (!tabs.length && !listed()) { shown = false; if (alone) { window.close(); return; } }
   put({ active, second, focusRight, shown }); remember(); redraw();
 }
-function clearAll() { editors.clear(); put({ tabs: [], active: -1, second: -1, focusRight: false, shown: false }); remember(); }
+function clearAll() { editors.clear(); useList.setState({ cover: false }); put({ tabs: [], active: -1, second: -1, focusRight: false, shown: false }); remember(); }
 
+export const unsavedFile = (path: string) => st().tabs.some(tab => tab.path === path && dirty(tab));
+export async function saveFile(path: string) { const tab = st().tabs.find(item => item.path === path); if (tab) await save(tab); }
 async function save(tab: Tab, force = false): Promise<void> {
   const cm = editors.get(tab.path)?.cm; if (!cm) return;
   const text = cm.getValue();
@@ -172,7 +193,8 @@ function mark(tab: Tab, item: Editor) {
     tab.line = 0; tab.endLine = 0;
   }
   // Only when the person is already in the file window: after a click in the chat the next words are for the chat, never typed into the file.
-  if (alone || box()?.contains(document.activeElement)) cm.focus();
+  // Someone walking through the project list stays in it: the next key would else be typed into the file.
+  if ((alone || box()?.contains(document.activeElement)) && !document.activeElement?.closest('.fl')) cm.focus();
 }
 
 // The editor keeps its undo history while its tab is out of sight: only its element moves between panes.
@@ -304,17 +326,23 @@ function dodge() {
   const rect = node.getBoundingClientRect(), { main, side, composer } = layout(); if (!main) return;
   const chat = { left: main.left, right: side ? side.left : main.right, top: main.top, bottom: main.bottom };
   if (!(overlap(rect, chat) > 0.12 * rect.width * rect.height || (composer && overlap(rect, composer) > 0))) return;
+  // With the project list open the person works in both: it moves only off the message box itself, and to a place where both fit.
+  const covers = Boolean(composer && overlap(rect, composer) > 0), both = listed() && !phone(); if (both && !covers) return;
   dodged = { big: st().big, at: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }, hid: false };
   // Beside the chat when the side panel is open, else above the message box, so the file can be read while typing. A phone hides it: its keyboard takes that room.
   const room = phone() ? null : above();
-  if (side && side.width >= 280 && !small()) setBox({ x: side.left, y: 8, w: side.width - 8, h: innerHeight - 16 }, { keep: false, minW: 280 });
+  if (side && side.width >= 280 && !small() && !both) setBox({ x: side.left, y: 8, w: side.width - 8, h: innerHeight - 16 }, { keep: false, minW: 280 });
   else if (room) { dodged.over = true; put({ big: false }); node.classList.remove('big'); setStyle(node, room); refreshActive(); }
   else { dodged.hid = true; put({ shown: false }); remember(); }
 }
+let boxTop = 0;
 // The message box grew or shrank (a long message, a picture, a sent message): a file above it ends where the box begins.
 function follow() {
   if (alone || !st().shown || st().big || phone()) return;
   const node = box(), room = small() || dodged?.over ? above() : null; if (node && room) { setStyle(node, room); refreshActive(); }
+  // Files put in the message make its box taller: a window that stood clear of it stays clear.
+  const rect = node?.getBoundingClientRect(), top = layout().composer?.top ?? 0, was = boxTop; boxTop = top;
+  if (!room && rect && was && top < was && rect.bottom <= was + 1 && rect.bottom > top - 8 && top - 8 - rect.top >= MIN_H) { setStyle(node!, { x: rect.left, y: rect.top, w: rect.width, h: top - 8 - rect.top }); refreshActive(); }
 }
 function undodge() {
   const before = dodged; if (!before) return; dodged = null;
@@ -325,7 +353,7 @@ function startMove(event: PointerEvent) {
   const node = event.currentTarget as HTMLElement, target = event.target as HTMLElement;
   if (event.button !== 0 || st().big || innerWidth < 640) return;
   const edge = target.closest<HTMLElement>('.fw-rs')?.dataset.edge || '';
-  const grab = !edge && target.closest('.fw-head') && !target.closest('button,a,input,summary');
+  const grab = !edge && target.closest('.fw-head,.fl-top') && !target.closest('button,a,input,summary');
   if (!edge && !grab) return;
   event.preventDefault();
   const start = node.getBoundingClientRect(), from = { x: event.clientX, y: event.clientY };
@@ -381,11 +409,19 @@ async function closeAll() {
   if (alone) { window.close(); return; }
   clearAll();
 }
+/** Shows the project list; the first time the window opens above the message box, so both can be seen. */
+export function showList() {
+  undodge(); const fresh = !loadGeo() && !st().shown; useList.setState({ cover: true }); if (!narrow) setList({ open: true }); put({ shown: true });
+  if (fresh && !small()) requestAnimationFrame(() => placeWindow('top'));
+  requestAnimationFrame(() => box()?.querySelector<HTMLElement>('.fl-row[tabindex="0"], .fl-project')?.focus({ preventScroll: true }));
+}
+export const makeRoom = () => dodge();
 const toggleBig = () => { dodged = null; put({ big: !st().big }); place(); refreshActive(); };
 
 function Body() {
   const { tabs, active, second, focusRight } = useFiles(), tab = tabs[active], [dropping, setDropping] = useState(false);
   const other = second >= 0 ? tabs[second] : undefined;
+  if (!tab) return <div className="fw-body"><div className="fw-empty"><b>{t('No file is open')}</b><p>{alone ? t('Press a file in the list to read it here.') : t('Press a file in the list to read it here, or drag it into your message.')}</p></div></div>;
   const left = other && focusRight ? other : tab, right = other ? (focusRight ? tab : other) : null;
   return (
     <div className={`fw-body${other ? ' two' : ''}${dropping ? ' dropping' : ''}`}
@@ -415,7 +451,22 @@ export function FilesButton() {
 }
 
 export function FileWindow() {
-  const { tabs, active, second, shown, big } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null), [, setAway] = useState(0), any = tabs.length > 0;
+  const { tabs, active, second, shown, big } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null), [, setAway] = useState(0);
+  const list = useList(), [small, setSmall] = useState(narrow), [tight, setTight] = useState(narrow), onList = small ? list.cover : list.open, any = tabs.length > 0 || (shown && (list.open || list.cover));
+  const { chat, away: far, own, shown: project, projects } = useProject(any && shown), refs = useRefsOf(chat), onPhone = usePhone();
+  const home = tab ? projects?.filter(item => item.here && within(item.path, tab.path) !== null).sort((left, right) => right.path.length - left.path.length)[0] : undefined;
+  const tabPath = tab?.path;
+  useLayoutEffect(() => {
+    // The open file's tab stays in sight, whole, however small the window is.
+    const open = node.current?.querySelector<HTMLElement>('.fw-tab.on'), bar = open?.parentElement; if (!open || !bar || !shown) return;
+    const left = open.offsetLeft - bar.offsetLeft; if (left < bar.scrollLeft || left + open.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = left;
+  }, [tabPath, shown, small, onList]);
+  const inMessage = Boolean(tab && refs.some(ref => ref.path === tab.path)), ownPath = tab && project && home === project && (own || onList) ? within(project.path, tab.path) : null;
+  useLayoutEffect(() => {
+    const section = node.current; if (!section) return;
+    const look = () => { if (!section.offsetWidth) return; narrow = section.offsetWidth < 560; setSmall(narrow); const { open, width } = useList.getState(); setTight(narrow || (open && section.offsetWidth - width < 600)); };
+    look(); const size = new ResizeObserver(look); size.observe(section); return () => size.disconnect();
+  }, [any, list.open, list.width]);
   // Follows the message box while the file is open. Opening another chat brings another box, so it is looked up again when the page changes.
   useLayoutEffect(() => {
     if (!shown || !any) return;
@@ -428,7 +479,7 @@ export function FileWindow() {
     const section = node.current; if (!section) return;
     place();
     // A press on one of its buttons is for that button: moving the window back first would take the button away from under the pointer.
-    const undo = (event: PointerEvent) => { if (!(event.target as Element).closest('.fw-head button,.fw-bar button,.fw-bar a,.fw-bar summary')) undodge(); };
+    const undo = (event: PointerEvent) => { if (!(event.target as Element).closest('.fw-head button,.fw-bar button,.fw-bar a,.fw-bar summary,.fl,.fl-back')) undodge(); };
     section.addEventListener('pointerdown', undo, true); section.addEventListener('pointerdown', startMove); section.addEventListener('pointerdown', focusPane);
     section.addEventListener('wheel', holdWheel, { passive: false });
     return () => { section.removeEventListener('pointerdown', undo, true); section.removeEventListener('pointerdown', startMove); section.removeEventListener('pointerdown', focusPane); section.removeEventListener('wheel', holdWheel); };
@@ -439,13 +490,15 @@ export function FileWindow() {
   // On the page body, not in the app frame: the frame is zoomed by the text size, and the window is placed in screen pixels.
   return createPortal(
     <>
-      <section ref={node} data-feature="files-window" className={`fw${big ? ' big' : ''}${shown && tab ? '' : ' hidden'}`} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
+      <section ref={node} data-feature="files-window" className={`fw${big ? ' big' : ''}${onList ? ' listed' : ''}${tight ? ' tight' : ''}${small ? ' narrow' : ''}${shown && any ? '' : ' hidden'}`} style={{ '--list-w': `${list.width}px` } as React.CSSProperties} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
+        {onList && shown ? <ProjectList narrow={small} alone={alone} /> : null}
         <div className="fw-head">
+          {onList && !small ? null : <button type="button" className="fl-toggle" aria-pressed={onList} title={onList ? t('Hide the list') : t('Show the files of the project')} onClick={() => { if (small) useList.setState({ cover: !list.cover }); else setList({ open: true }); }}><PanelIcon /><span>{small ? t('Files') : t('Project files')}</span></button>}
           <div className="fw-tabs" role="tablist">
             {tabs.map((item, index) => (
               <div key={item.path} className={`fw-tab ${index === active ? 'on' : ''} ${index === second ? 'twin' : ''}`} role="tab" aria-selected={index === active}>
-                <button type="button" className="fw-tab-name" draggable title={item.path} onDragStart={event => { event.dataTransfer.setData('text/x-fw-tab', String(index)); event.dataTransfer.effectAllowed = 'move'; }} onClick={() => { show(index); remember(); redraw(); }}>
-                  {ICON[item.kind] ? <span className="fw-k">{ICON[item.kind]}</span> : null}{shortName(item.name)}{dirty(item) ? <span className="fw-dot" aria-label={t('not saved')} /> : null}
+                <button type="button" className="fw-tab-name" draggable title={item.path} onDragStart={event => { event.dataTransfer.setData('text/x-fw-tab', String(index)); event.dataTransfer.effectAllowed = 'move'; }} onClick={() => { show(index); useList.setState({ cover: false }); remember(); redraw(); }}>
+                  {ICON[item.kind] ? <span className="fw-k">{ICON[item.kind]}</span> : null}<span className="fw-tab-text">{shortName(item.name)}</span>{dirty(item) ? <span className="fw-dot" aria-label={t('not saved')} /> : null}
                 </button>
                 <button type="button" className="fw-tab-x" onClick={() => void closeTab(index)} aria-label={t`Close ${item.name}`}>&#215;</button>
               </div>
@@ -464,15 +517,18 @@ export function FileWindow() {
         </div>
         {tab ? <>
           <div className="fw-bar">
-            <button type="button" className="fw-path" title={t('Copy the path')} onClick={act(async () => { await navigator.clipboard.writeText(tab.path); toast(t('Path copied.')); })}>{tab.path}</button>
+            <button type="button" className="fw-path" title={t('Copy the path')} onClick={act(async () => { await navigator.clipboard.writeText(tab.path); toast(t('Path copied.')); })}>{ownPath ?? tab.path}</button>
             <span className="muted small">{size(tab.size)}</span><span className="spacer" />
+            {home && (chat || alone) && !(within(home.path, tab.path) || '').split('/').some(part => KEYS.test(part)) ? <button type="button" className="btn small fl-put" title={inMessage ? t('Take it out of your message') : t('Add to message')} aria-pressed={inMessage} onClick={act(() => toggleRef(home, { path: tab.path, name: tab.name, dir: false }, far))}>{inMessage ? tight ? t('Added') : t('In your message') : tight ? t('Add') : t('Add to message')}</button> : null}
             {PREVIEW.has(tab.kind) && tab.editable ? <div className="pseg fw-views">
               {(['code', 'preview', ...(tab.kind !== 'csv' ? ['split'] : [])] as Mode[]).map(view => <button key={view} type="button" className={`tab ${tab.view === view ? 'on' : ''}`} onClick={() => { tab.view = view; redraw(); }}>{view === 'code' ? t('Code') : view === 'preview' ? t('Preview') : t('Both')}</button>)}
             </div> : null}
             {tabs.length > 1 ? <button type="button" className="btn small quiet" title={second >= 0 ? t('Back to one file') : t('Two files side by side (or drag a tab to the right)')} onClick={() => { if (second >= 0) { put({ second: -1, focusRight: false }); remember(); } else split(); }}>{second >= 0 ? t('One pane') : t('Split')}</button> : null}
-            {tab.editable && tab.formattable ? <button type="button" className="btn small" title={t('Format with Prettier (Shift+Alt+F)')} onClick={act(() => format(tab))}>{t('Format')}</button> : null}
+            {tab.editable && tab.formattable && !(tight && onList) ? <button type="button" className="btn small" title={t('Format with Prettier (Shift+Alt+F)')} onClick={act(() => format(tab))}>{t('Format')}</button> : null}
             {tab.editable ? <button type="button" className={`btn small ${dirty(tab) ? 'primary' : ''}`} title={t('Save (Ctrl+S)')} onClick={act(() => save(tab))}>{dirty(tab) ? t('Save') : t('Saved')}</button> : null}
             <details className="fw-more"><summary className="btn small" aria-label={t('More')}>&#8943;</summary><div className="fw-menu">
+              {tight && onList ? <button type="button" onClick={event => { closeMenu(event); act(async () => { await navigator.clipboard.writeText(tab.path); toast(t('Path copied.')); })(); }}>{t('Copy the path')}</button> : null}
+              {tight && onList && tab.editable && tab.formattable ? <button type="button" title={t('Format with Prettier (Shift+Alt+F)')} onClick={event => { closeMenu(event); act(() => format(tab))(); }}>{t('Format')}</button> : null}
               <button type="button" onClick={event => { closeMenu(event); act(() => reload(tab))(); }}>{t('Load again from disk')}</button>
               <button type="button" onClick={event => { closeMenu(event); void reveal(tab, 'app'); }}>{t('Open in its program')}</button>
               <button type="button" onClick={event => { closeMenu(event); void reveal(tab, 'folder'); }}>{t('Show in folder')}</button>
@@ -480,7 +536,8 @@ export function FileWindow() {
             </div></details>
           </div>
           <Body />
-        </> : null}
+        </> : <Body />}
+        {onPhone && refs.length && !alone ? <div className="fl-back" role="status"><span>{t`${refs.length} in your message`}</span><button type="button" className="btn primary" onClick={() => { put({ shown: false }); remember(); }}>{t('Back to chat')}</button></div> : null}
         {['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(edge => <div key={edge} className={`fw-rs fw-rs-${edge}`} data-edge={edge} aria-hidden="true" />)}
       </section>
     </>,
@@ -527,9 +584,9 @@ export function fileWindowOrder({ action, place: where, file }: { action?: strin
 // The file window in a window of its own (/files): the files it was given arrive in the address (#{"paths":[...],"active":...}).
 // It tells the main window every 2 s that it is open, so new files come here instead.
 export function FilesAlone() {
-  const { tabs, active } = useFiles();
+  const { tabs, active } = useFiles(), note = useUi(state => state.toast);
   useEffect(() => {
-    alone = true; document.body.classList.add('fw-alone'); put({ big: true });
+    alone = true; document.body.classList.add('fw-alone'); put({ big: true, shown: true });
     let wanted: { paths?: string[]; active?: string } = {};
     try { wanted = JSON.parse(decodeURIComponent(location.hash.slice(1)) || '{}'); } catch { wanted = {}; }
     const here = (open: boolean) => channel?.postMessage({ type: 'here', open });
@@ -544,5 +601,5 @@ export function FilesAlone() {
     return () => { clearInterval(timer); removeEventListener('pagehide', gone); removeEventListener('beforeunload', guard); };
   }, []);
   useEffect(() => { const tab = tabs[active]; document.title = tab ? t`${shortName(tab.name)} · Rex Desk` : t('Files · Rex Desk'); }, [tabs, active]);
-  return <FileWindow />;
+  return <><FileWindow /><div id="toast" role="status" aria-live="polite" className={note ? `on${note.bad ? ' bad' : ''}` : ''}><span>{note?.text || ''}</span></div></>;
 }

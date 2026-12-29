@@ -69,7 +69,7 @@ wireSkins();
 if (!alone && !location.hash.startsWith('#/signin')) wireLive();
 
 // /files is the file window popped out into a window of its own: only that window, no desk around it.
-if (location.pathname === '/files') createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><FilesAlone /></AppErrorBoundary></StrictMode>);
+if (location.pathname === '/files') createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><QueryClientProvider client={queryClient}><FilesAlone /></QueryClientProvider></AppErrorBoundary></StrictMode>);
 else createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
