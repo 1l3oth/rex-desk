@@ -311,7 +311,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/about.js`: facts for Settings, About
 - `src/autostart.js`: starts at Windows sign-in
 - `src/awake.js`: keeps the computer awake
-- `src/monitor.js`: Memory page: running programs
+- `src/monitor.js`: Memory page: running programs. By itself, when memory is low, it ends only what Rex Desk started and knows by id (`freeOwn`); the list of all processes is made only when somebody asks (`clean`, `snapshot`)
 - `src/hide-secrets.js`: cuts keys out of a text before a page shows it
 - `src/open-default.js`: opens a file or link in its usual program, and shows a file selected in its folder
 - `src/dev-setup.js`: development switch that skips setup

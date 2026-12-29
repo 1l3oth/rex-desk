@@ -98,14 +98,19 @@ export class Monitor {
     if (!item) throw new Error('That process is not on the Monitor any more, or Rex Desk does not end it.');
     await this.endTree(item.pid); this.cache = null; return { ended: true, pid: item.pid, what: item.label };
   }
-  async clean({ reason = 'auto' } = {}) {
+  // Previews and test browsers of runs that ended: Rex Desk started them and knows their ids, so no list of processes is needed.
+  async freeOwn() {
     const desk = this.desk, done = [];
     for (const runId of [...desk.evidence.previews.keys()]) if (!desk.live.has(runId)) { desk.evidence.stopPreview(runId); done.push(`preview of ${desk.store.get('run', runId)?.title || runId}`); }
     for (const runId of [...desk.evidence.sessions.keys()]) if (!desk.live.has(runId)) { await desk.evidence.close(runId).catch(() => {}); done.push(`browser of ${desk.store.get('run', runId)?.title || runId}`); }
-    const value = await this.snapshot({ fresh: true });
+    return done;
+  }
+  freed(done, reason) { if (done.length) this.cleaned.push({ at: new Date().toISOString(), reason, what: done }); this.cache = null; return { cleaned: done }; }
+  // The person or Rex Agent asked: also tool servers whose app has closed.
+  async clean({ reason = 'auto' } = {}) {
+    const done = await this.freeOwn(), value = await this.snapshot({ fresh: true });
     for (const item of value.groups.leftovers) { await this.endTree(item.pid); done.push(`${item.label} (${item.mb} MB)`); }
-    if (done.length) this.cleaned.push({ at: new Date().toISOString(), reason, what: done });
-    this.cache = null; return { cleaned: done };
+    return this.freed(done, reason);
   }
   async summary() {
     const value = await this.snapshot({ fresh: true }), line = item => `- pid ${item.pid}: ${item.label} (${item.detail}) ${item.mb} MB${item.busy === true ? ', busy' : item.busy === false ? ', idle' : ''}`;
@@ -115,9 +120,10 @@ export class Monitor {
       part('Left behind (safe to end)', value.groups.leftovers), part('Other servers: another project or another copy of Rex Desk (ask the person before ending)', value.groups.servers), part('Claude Code opened outside Rex Desk (ask the person before ending)', value.groups.terminals),
       value.others.length ? `Biggest other programs: ${value.others.map(item => `${item.name} ${item.mb} MB`).join(', ')}` : ''].filter(Boolean).join('\n\n');
   }
+  // By itself it ends only what Rex Desk started. A list of all processes is made when somebody asks for it.
   async tick() {
     if (this.desk.store.config().autoFree === false || this.busy) return;
     if (freeMemory() / os.totalmem() > 0.15) return;
-    this.busy = true; try { await this.clean({ reason: 'memory was low' }); } finally { this.busy = false; }
+    this.busy = true; try { this.freed(await this.freeOwn(), 'memory was low'); } finally { this.busy = false; }
   }
 }
