@@ -77,7 +77,7 @@ test('an agent still changes itself when the person asks in its own chat, but no
   assert.equal(store.get('specialist', agents.builder.id).name, 'Maker');
   assert.match((await call(desk, worker, 'desk_update_agent', { agent: 'Maker', onlyOnItsComputer: true })).error, /Only Rex Agent or a manager/);
   assert.match((await call(desk, refused['a task run of a manager'], 'desk_update_agent', { agent: 'Boss', rules: 'x' })).error, /Only Rex Agent or a manager/);
-  assert.match((await call(desk, refused['a clone of a manager'], 'desk_update_agent', { agent: 'Boss clone', rules: 'x' })).error, /Only Rex Agent or a manager/);
+  assert.match((await call(desk, refused['a clone of a manager'], 'desk_update_agent', { agent: 'shade', rules: 'x' })).error, /Only Rex Agent or a manager/);
 });
 
 test('no agent changes Rex Agent', async () => {
