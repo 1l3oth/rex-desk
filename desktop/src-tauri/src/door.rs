@@ -133,7 +133,7 @@ pub struct Known {
     key: Option<String>,
     // With this one clearing up did not work. Not again before the next key: every try takes the desk away for a while.
     failed: Option<String>,
-    // With this one the page was told to load anew. Once, whatever comes of it, or it could go on for ever.
+    // With this one the page was told to load anew. Not twice, or it could go on for ever.
     sent: Option<String>,
 }
 impl Known { pub const fn new() -> Self { Self { key: None, failed: None, sent: None } } }
@@ -150,8 +150,10 @@ pub fn open(window: &mut impl Window, known: &mut Known, main: bool, anyway: boo
     };
     if known.key.as_ref() != Some(&key) {
         known.key = None;
-        if main && known.failed.as_ref() != Some(&key) && window.unsaved().is_none() {
-            if window.empty() && window.clear() { known.key = Some(key); } else { known.failed = Some(key); }
+        if main && known.failed.as_ref() != Some(&key) {
+            // Later, when every window is free: the page is told so only after all of them said it.
+            if window.unsaved().is_some() { known.sent = None; }
+            else if window.empty() && window.clear() { known.key = Some(key); } else { known.failed = Some(key); }
         }
     }
     window.load();
@@ -583,7 +585,7 @@ mod tests {
 
     #[test]
     fn a_page_is_never_told_twice_to_load_anew() {
-        for cannot in ["empty", "clear", "ask"] {
+        for cannot in ["empty", "clear"] {
             let mut known = with("one");
             assert_eq!(heard("two", &mut known), anew());
             open(&mut told(Some("two"), cannot), &mut known, true, false);
@@ -600,6 +602,16 @@ mod tests {
             // A server that has started anew has a new key, and so a new try.
             assert_eq!(open(&mut told(Some("two"), ""), &mut known, true, false), Opened::WithTerminal);
         }
+    }
+
+    #[test]
+    fn a_window_that_was_slow_once_does_not_keep_the_terminal_away() {
+        let mut known = with("one");
+        assert_eq!(heard("two", &mut known), anew());
+        assert_eq!(open(&mut told(Some("two"), "ask"), &mut known, true, false), Opened::Without);
+        assert_eq!(heard("two", &mut known), anew(), "every window is free now");
+        assert_eq!(open(&mut told(Some("two"), ""), &mut known, true, false), Opened::WithTerminal);
+        assert_eq!(heard("two", &mut known), gets("two"));
     }
 
     #[test]

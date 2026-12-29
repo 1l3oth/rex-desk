@@ -35,11 +35,12 @@ fn shows_desk(window: &WebviewWindow, port: u16) -> bool {
     told.recv_timeout(Duration::from_secs(2)).map(|answer| answer.contains(&format!(":{port}"))).unwrap_or(true)
 }
 
-// A file with text nobody saved, in any window but these. All are asked at once.
+// A file with text nobody saved, in any window but these. All are asked at once, and one that cannot be asked gives no answer.
 fn unsaved(app: &tauri::AppHandle, port: u16, but: &[(String, Option<Url>)]) -> Option<String> {
-    let asked: Vec<_> = app.webview_windows().into_values().filter(|window| !heal::is_blank(window.label()) && !but.iter().any(|(label, _)| label == window.label())).filter_map(|window| {
+    let asked: Vec<_> = app.webview_windows().into_values().filter(|window| !heal::is_blank(window.label()) && !but.iter().any(|(label, _)| label == window.label())).map(|window| {
         let (tell, told) = mpsc::channel();
-        window.eval_with_callback(door::LOOK, move |answer| { let _ = tell.send(answer); }).ok().map(|_| told)
+        let _ = window.eval_with_callback(door::LOOK, move |answer| { let _ = tell.send(answer); });
+        told
     }).collect();
     let until = Instant::now() + Duration::from_secs(2);
     asked.into_iter().find_map(|told| door::unsaved(told.recv_timeout(until.saturating_duration_since(Instant::now())).ok().as_deref(), port))

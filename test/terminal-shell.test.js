@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { temporary } from './helpers.js';
 import { processList } from '../src/monitor.js';
-import { Terminals } from '../src/terminals.js';
+import { personEnvironment } from '../src/person-env.js';
+import { startHost, Terminals } from '../src/terminals.js';
 
 const windows = process.platform === 'win32', there = await import('node-pty').then(() => true, () => false);
 // Only a computer whose packages are older may leave this out, never the build machine.
@@ -16,10 +17,10 @@ const until = async (what, why, seconds = 60) => { for (const end = Date.now() +
 const TICKS = 'setInterval(() => console.log("tick"), 200)';
 
 // The real thing without the door: a real shell of this computer in a real terminal, in a folder with a Khmer name.
-function real() {
+function real(more = {}) {
   const folder = path.join(realpathSync.native(temporary('shell')), 'កំណត់ត្រា'); mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'ticks.mjs'), TICKS);
   const door = { held: true, on: (name, run) => { door[name] = run; }, onShut() {}, onApp() {} }, seen = { text: '', list: [], stopped: false };
-  const terminals = new Terminals({ folders: () => [{ id: 'here', name: 'Notes App', path: folder }], log: () => {} }); terminals.attach(door);
+  const terminals = new Terminals({ folders: () => [{ id: 'here', name: 'Notes App', path: folder }], log: () => {}, ...more }); terminals.attach(door);
   const stream = () => ({ write: line => { const what = JSON.parse(line); if (what.terminals) seen.list = what.terminals; if (what.text) seen.text += what.text; if (what.stopped) seen.stopped = true; return true; }, end() {}, on() {} });
   door.look({}, { stream });
   // Marks are put together by the shell, so that what was typed never counts as the answer.
@@ -36,7 +37,7 @@ test('a real shell: folder, Khmer and Korean, colours, size, Ctrl+C and exit', {
     const id = await open(), type = text => { seen.text = ''; door.type({ id, text }); };
     assert.equal(seen.list[0].path, folder);
     type(windows ? '[IO.File]::WriteAllText("$PWD\\here.txt", "សួស្តី 한국" )\r' : "printf '%s' 'សួស្តី 한국' > here.txt\r");
-    const { existsSync, readFileSync } = await import('node:fs'), file = path.join(folder, 'here.txt');
+    const file = path.join(folder, 'here.txt');
     await until(() => existsSync(file) && readFileSync(file, 'utf8') === 'សួស្តី 한국', () => `the file: ${JSON.stringify(seen.text.slice(-300))}`);
     type(windows ? 'Get-Content -Encoding UTF8 here.txt\r' : 'cat here.txt; echo\r'); await until(() => /សួស្តី 한국/.test(seen.text), () => `Khmer and Korean: ${JSON.stringify(seen.text.slice(-300))}`);
     type(windows ? 'Write-Host ("col" + "oured") -ForegroundColor Red\r' : "printf '\\033[31m%s%s\\033[0m\\n' col oured\r"); await until(() => /\x1b\[[\d;]*m(?:\x1b\[[\d;?]*[a-zA-Z])*\s*coloured/.test(seen.text), () => `colours: ${JSON.stringify(seen.text.slice(-300))}`);
@@ -53,6 +54,21 @@ test('signing out ends the shell and what runs in it, and the process that held 
   const host = terminals.pid, all = await below(host); assert.ok(all.length >= 3, `${all.length}`);
   const from = Date.now(); await terminals.leave(); assert.ok(Date.now() - from < 8000, 'within a few seconds');
   await until(() => !all.some(lives), () => `gone: ${all.filter(lives)}`, 10);
+});
+
+test('closing one ends what was in it and nothing else, also not later by a number that is free again', { skip }, async () => {
+  const folder = temporary('ends'), notes = path.join(folder, 'ends.txt'), watch = path.join(folder, 'watch.mjs');
+  // Stands in the holding process and writes down whom it ends.
+  writeFileSync(watch, `import { appendFileSync } from 'node:fs'; const kill = process.kill.bind(process);
+    process.kill = (pid, signal) => { let lives = true; try { kill(pid, 0); } catch { lives = false; } if (signal !== 0) appendFileSync(${JSON.stringify(notes)}, [pid, signal, lives].join(' ') + '\\n'); return kill(pid, signal); };`);
+  const { terminals, door, seen, say, open } = real({ host: options => startHost({ ...options, env: { ...personEnvironment(), NODE_OPTIONS: `--import=${pathToFileURL(watch).href}` } }) });
+  try {
+    const first = await open(), second = await open(), all = await below(terminals.all.get(first).pid); assert.ok(all.length);
+    await door.close({ id: first, sure: true }); await until(() => !all.some(lives), () => `gone: ${all.filter(lives)}`, 15); await wait(8000);
+    const told = existsSync(notes) ? readFileSync(notes, 'utf8').trim().split('\n').map(line => line.split(' ')) : [];
+    assert.deepEqual(told.filter(([pid, signal, was]) => !all.includes(Number(pid)) || (was !== 'true' && signal !== 'SIGCONT')), []);
+    seen.text = ''; door.type({ id: second, text: say('still') }); await until(() => seen.text.includes('still'), 'the other goes on');
+  } finally { await terminals.leave(); }
 });
 
 test('when the holding process is ended hard, nothing of it goes on, and the next terminal opens', { skip }, async () => {

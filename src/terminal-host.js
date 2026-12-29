@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import pty from 'node-pty';
 
 const [, , job = '', app = ''] = process.argv, windows = process.platform === 'win32', run = promisify(execFile);
-const FORCE_MS = 3000, terminals = new Map(), line = new net.Socket({ fd: 3, readable: true, writable: true });
+const FORCE_MS = 3000, CLOSED_MS = 6000, terminals = new Map(), line = new net.Socket({ fd: 3, readable: true, writable: true });
 let leaving = false, rest = '';
 const say = what => { if (line.writable) line.write(`${JSON.stringify(what)}\n`); };
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -40,17 +40,28 @@ async function end(id, idle = false) {
   pseudo.resume();
   if (windows) {
     if (!idle) { pseudo.write('\x03'); await Promise.race([ended, wait(FORCE_MS)]); }
-    if (terminals.has(id)) pseudo.kill();
+    if (!terminals.has(id)) return ended;
+    // Closing the console ends everything in it. node-pty would end the shell's number as well, 5 s later, and by then another program
+    // can have it. Until the end of the shell is known, nobody can.
+    const { _agent: agent } = pseudo; agent._getConsoleProcessList = async () => []; pseudo.kill();
+    await Promise.race([ended, wait(CLOSED_MS)]);
+    if (agent.exitCode === undefined) send([pseudo.pid], 'SIGKILL');
     return ended;
   }
-  const tty = (await run('ps', ['-o', 'tty=', '-p', String(pseudo.pid)], { windowsHide: true }).catch(() => ({ stdout: '' }))).stdout.trim();
-  const all = async () => (/^[\w/]+$/.test(tty) ? (await run('ps', ['-t', tty, '-o', 'pid='], { windowsHide: true }).catch(() => ({ stdout: '' }))).stdout.split('\n').map(Number).filter(pid => pid > 1) : [pseudo.pid]);
-  const send = async signal => { for (const pid of await all()) try { process.kill(pid, signal); } catch {} };
-  await send('SIGHUP'); await send('SIGCONT');
-  for (const from = Date.now(); Date.now() - from < FORCE_MS && (await all()).length;) await wait(100);
-  await send('SIGKILL');
+  const tty = (await ps('-o', 'tty=', '-p', String(pseudo.pid))).trim(), first = /^[\w/]+$/.test(tty) ? await inside(tty) : new Map();
+  if (!first.size && terminals.has(id)) first.set(pseudo.pid, NaN);
+  send(first.keys(), 'SIGHUP'); send(first.keys(), 'SIGCONT');
+  // The name of the terminal and the numbers are given out again once they are free: only who was there at first is meant.
+  const left = async () => { const now = await inside(tty); return [...first].filter(([pid, since]) => Math.abs(now.get(pid) - since) <= 2000).map(([pid]) => pid); };
+  for (const from = Date.now(); Date.now() - from < FORCE_MS && (await left()).length;) await wait(100);
+  send([...await left(), ...(terminals.has(id) ? [pseudo.pid] : [])], 'SIGKILL');
   return ended;
 }
+// 0 would be this process itself.
+const send = (pids, signal) => { for (const pid of pids) if (pid > 1) try { process.kill(pid, signal); } catch { /* gone already */ } };
+const ps = async (...args) => (await run('ps', args, { windowsHide: true, env: { ...process.env, LC_ALL: 'C' } }).catch(() => ({ stdout: '' }))).stdout;
+// What is in a terminal of Mac or Linux now: the numbers, and when each started.
+const inside = async tty => new Map((await ps('-t', tty, '-o', 'pid=', '-o', 'lstart=')).split('\n').map(text => /^\s*(\d+)\s+(\S.*)$/.exec(text)).filter(found => Number(found?.[1]) > 1).map(([, pid, since]) => [Number(pid), Date.parse(since)]));
 
 async function leave(idle = []) {
   if (leaving) return;

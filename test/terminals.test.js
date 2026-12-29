@@ -75,6 +75,16 @@ test('closing asks while something runs, and says what it is', async () => {
   } finally { await app.close(); }
 });
 
+test('a terminal closes also when it cannot be looked up what runs in it, and a work folder stays then', async () => {
+  const { app, hosts, below, places, door } = await desk();
+  try {
+    const { id } = (await door('open', { folder: 'project:notes' })).body; hosts[0].says({ id, pid: 77 });
+    Object.defineProperty(below, 'list', { get() { throw new Error('No list now.'); } });
+    assert.equal(await app.desk.terminals.leaves(places[0].path), false); assert.deepEqual((await door('close', { id })).body, {});
+    assert.equal(await app.desk.terminals.leaves(places[0].path), true, 'nothing is open there any more');
+  } finally { await app.close(); }
+});
+
 test('a program that starts between two looks, or long after Enter, is noticed too', async () => {
   const { app, hosts, below, door, look, list } = await desk();
   try {
@@ -205,7 +215,7 @@ test('signed out while a terminal opens: it never starts. A process that does no
   const opening = door.open({ folder: 'home' }); await terminals.leave(); ready({}); await assert.rejects(opening, { code: 'terminal_closed' }); assert.equal(hosts.length, 0);
   door.look({}, { stream }); const second = door.open({ folder: 'home' }); ready({}); await second; assert.equal(hosts.length, 1);
   context.mock.timers.enable({ apis: ['setTimeout'] }); const left = terminals.leave(); assert.equal(over, 1, 'nothing more is drawn');
-  context.mock.timers.tick(5000); assert.equal(hosts[0].killed, false); context.mock.timers.tick(1500); assert.equal(hosts[0].killed, true); await left;
+  context.mock.timers.tick(8000); assert.equal(hosts[0].killed, false); context.mock.timers.tick(1500); assert.equal(hosts[0].killed, true); await left;
   door.folders({ trees: Array.from({ length: 500 }, (_, at) => `t${at}`) }); assert.equal(asked, 50);
 });
 

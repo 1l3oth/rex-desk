@@ -12,7 +12,7 @@ import { inside, realPath } from './worktree-cleanup.js';
 // The person's own terminals. The shells run in a process of their own (src/terminal-host.js); this side knows whose they are, what
 // they are called, what runs in them and the text to draw again. Reached only through the door (src/terminal-door.js), nothing of it
 // is kept on disk, and nothing else in the app reads it.
-const MOST = 8, KEPT = 1024 * 1024, TYPED = 64 * 1024, TOGETHER_MS = 16, BEHIND_MS = 10_000, STARTS_MS = 20_000, LEAVES_MS = 6000, ENDS_MS = 4500, GONE_MS = 5000, NEVER_MS = 60_000;
+const MOST = 8, KEPT = 1024 * 1024, TYPED = 64 * 1024, TOGETHER_MS = 16, BEHIND_MS = 10_000, STARTS_MS = 20_000, LEAVES_MS = 9000, ENDS_MS = 4500, GONE_MS = 5000, NEVER_MS = 60_000;
 // Ctrl+C, Ctrl+D, Ctrl+Z and Ctrl+\: the person may have ended it, whatever number it ends with.
 const BREAKS = /[\x03\x04\x1a\x1c]/;
 const HOST = fileURLToPath(new URL('./terminal-host.js', import.meta.url));
@@ -253,7 +253,8 @@ export class Terminals {
   // sure: the person was asked. Without it, a terminal in which something runs stays, and the page asks.
   async close({ id, sure = false }) {
     const items = id === undefined ? [...this.all.values()] : [this.one(id)];
-    if (!sure) { await this.check(); if (items.some(item => item.running && this.all.get(item.id) === item)) return { asks: true }; }
+    // When it cannot be looked up, what was known last counts: a tab must always close.
+    if (!sure) { await this.check().catch(error => this.log(`Terminal: ${error.message}`)); if (items.some(item => item.running && this.all.get(item.id) === item)) return { asks: true }; }
     for (const item of items) { if (item.state === 'open') this.host?.say({ do: 'end', id: item.id, idle: !item.running }); this.all.delete(item.id); this.page?.waits.delete(item.id); }
     this.told(); return {};
   }
@@ -262,7 +263,8 @@ export class Terminals {
   async leaves(folder) {
     const here = () => [...this.all.values()].filter(item => realPath(item.folder.path) === realPath(folder) || inside(folder, item.folder.path));
     if (!here().length) return true;
-    await this.check(); const items = here(); if (items.some(item => item.running)) return false;
+    if (!await this.check().then(() => true, () => false)) return false;
+    const items = here(); if (items.some(item => item.running)) return false;
     const ends = items.filter(item => item.state === 'open').map(item => new Promise(done => { this.ending.set(item.id, done); setTimeout(done, ENDS_MS).unref?.(); }).then(() => this.ending.delete(item.id)));
     for (const item of items) await this.close({ id: item.id, sure: true });
     await Promise.all(ends); return true;
