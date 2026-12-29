@@ -67,6 +67,7 @@ Generated from `src/computer.js`. ✅ = works, — = not on that system.
 | **Camera on or off** <br><code>camera</code> | Turn the camera on or off: allow or block apps from using the webcam | ✅ Blocks or allows every app (Windows privacy switch) | ✅ Opens Privacy → Camera; macOS has no switch |
 | **Allow or block the microphone** <br><code>microphone_access</code> | Allow or block apps from using the microphone at all | ✅ Blocks or allows every app (Windows privacy switch) | ✅ Opens Privacy → Microphone |
 | **Wi-Fi on or off** <br><code>wifi</code> | Turn Wi-Fi on or off | ✅ | ✅ |
+| **Check Wi-Fi and Bluetooth** <br><code>radios</code> | Say whether Wi-Fi and Bluetooth are on | ✅ | ✅ Bluetooth only with `blueutil` |
 | **Bluetooth on or off** <br><code>bluetooth</code> | Turn Bluetooth on or off | ✅ Windows radio switch | ✅ `blueutil` if installed, else opens Bluetooth settings |
 
 ## Battery & power

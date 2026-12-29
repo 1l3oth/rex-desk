@@ -32,7 +32,7 @@ export const thisComputer = () => process.env.REX_COMPUTER_NAME || hostName();
 const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
-export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'aiday', 'sideboard']);
+export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'aiday', 'sideboard', 'widget']);
 // Linked memory notes, their versions and check questions: the ones a new computer downloads before chats.
 export const MEMORY_KINDS = new Set(['memnote', 'memversion', 'memcheck']);
 export const projectOwner = slug => `project:${String(slug || '').toLowerCase()}`;
@@ -350,7 +350,7 @@ export class Store extends EventEmitter {
   // Memory of a project belongs to "project:<name>", which is out of the cloud when its agents are.
   agentsOf(kind, value) {
     if (kind === 'run') return [value.specialistId, value.roomAgent].filter(Boolean);
-    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist', 'chatsplit', 'handover', 'movesend', 'delivery', 'tginbox', 'report-state', 'aiday'].includes(kind)) return value.agentId ? [value.agentId] : [];
+    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist', 'chatsplit', 'handover', 'movesend', 'delivery', 'tginbox', 'report-state', 'aiday', 'widget'].includes(kind)) return value.agentId ? [value.agentId] : [];
     if (MEMORY_KINDS.has(kind)) return [memoryScope(kind, value)].filter(Boolean);
     if (kind === 'notice') return [value.agentId, ...(value.about || [])].filter(Boolean);
     if (kind === 'babysit-log') return [value.agent, value.sitter].filter(Boolean);
@@ -367,11 +367,11 @@ export class Store extends EventEmitter {
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // unwritten names the chat files that are not on the disk of this computer yet.
     // schedwait names the schedules that were edited here while the computer of their agent was not linked.
-    // blocksent keeps the last soul, memory and lessons an agent was sent, and cli the versions installed here: they stay on this computer.
-    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept' || kind === 'unwritten' || kind === 'schedwait') return true;
+    // blocksent keeps the last soul, memory and lessons an agent was sent, cli the versions installed here, and widgetyes which switches a widget may use here: they stay on this computer.
+    if (kind === 'widgetyes' || kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept' || kind === 'unwritten' || kind === 'schedwait') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
-    // Rex Agent's own notes stay on this computer; its linked memory follows the person to every computer.
-    if ((kind === 'agentnote' || kind === 'agentnotehist') && value.agentId === 'main') return true;
+    // Rex Agent's own notes and widgets stay on this computer, like its board; its linked memory follows the person to every computer.
+    if (['agentnote', 'agentnotehist', 'widget'].includes(kind) && value.agentId === 'main') return true;
     return this.agentsOf(kind, value).some(id => this.privateAgent(id) && (gone || id.startsWith('project:') || Boolean(this.get('specialist', id))));
   }
   async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }

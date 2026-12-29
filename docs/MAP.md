@@ -140,6 +140,11 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/specialists.js`: agent cards: name, rules, lessons, work hours
 - `src/side-board.js`: the board on the right side of a chat: its blocks checked and kept on the agent, and the one for all agents, which goes to the person's other computers
+- `src/widgets.js`: the widgets agents build themselves: each is a page of its own, kept with its agent, with what it may see and do; the person's yes, how often it may switch something, and the ones nobody uses
+- `src/widget-data.js`: what a widget can be fed (its agent's work, tasks, tokens, limits, quiet time, battery, sound, Wi-Fi and Bluetooth, values the agent saves), read in one place
+- `src/widget-page.js`: the locked frame around a widget's page: an empty page of ours with the widget in a second frame, so that no rule lets anything out; `public/widget/frame.js` (what the page can use: `rex.on`, `rex.do`) with `public/widget/frame.css` (its base look)
+- `src/widget-tool.js`: the tool `desk_widget`, how an agent makes and changes a widget; `src/widget-guide.js`: what the agent reads first, with one whole example
+- `src/widget-routes.js`: `/api/widgets/<id>/…`: the page, its data, a press on a switch, the person's yes
 - `src/agent-notes.js`: each agent's soul and memory
 - `src/agent-tools.js`: skills, commands, and MCP servers an agent has
 - `src/market.js`: Market: skills and MCP servers, switched on per agent or team

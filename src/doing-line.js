@@ -80,7 +80,7 @@ const KNOWN = new Map(Object.entries({
   desk_update_task: updates, desk_progress: updates, desk_step: updates, desk_status: updates,
   desk_memory: notes, desk_memory_index: notes, desk_memory_open: notes, desk_memory_search: notes, desk_workflow: notes, desk_playbook: notes, desk_my_chat: notes,
   desk_task_notes: keeps, desk_memory_note: keeps, desk_memory_write: keeps, desk_soul_memory: keeps, desk_learn: keeps, desk_learn_person: keeps, desk_learn_workflow: keeps,
-  desk_schedule: () => say`Sets a reminder`, desk_repositories: () => say`Looks at the projects`,
+  desk_schedule: () => say`Sets a reminder`, desk_widget: () => say`Works on a widget`, desk_repositories: () => say`Looks at the projects`,
 }));
 // Only in these tools is 'description' what the agent says about its own step. In others it is content, like the text of a new task.
 const DESCRIBED = new Set(['agent', 'task', 'mode', 'monitor']);

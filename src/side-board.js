@@ -35,10 +35,26 @@ export function cleanBoard(given) {
   return board;
 }
 
+/** The board Rex Desk brings. ui/src/side/boards.ts draws the same one (test/side-board.test.js compares them). */
+export const BUILT_IN = [['now', 'm', 'line'], ['messages', 'm', 'talks'], ['files', 's', 'names'], ['terminal', 's', 'last'], ['about', 'm', 'short']]
+  .map(([type, size, view]) => ({ id: type, type, size, view, look: 'glass', colour: 'grey' }));
+
 /** The board for every agent without one of its own; null is the one Rex Desk brings. */
 export const boardForAll = store => store.get(KIND, ALL)?.board || null;
 
 const agentsWithBoard = store => store.list('specialist').filter(agent => agent.board);
+
+/** A new block on the agent's own board, which begins as the one it shows today: second when the first one is Now, else in front. */
+export function putOnBoard(store, agentId, block) {
+  const agent = store.get('specialist', agentId); if (!agent) throw new Error('That agent is gone.');
+  const next = [...agent.board || boardForAll(store) || BUILT_IN];
+  if (next.length >= BOARD.blocks) throw new Error(`The board is full (${BOARD.blocks} blocks). Ask the person to remove one first.`);
+  next.splice(next[0]?.type === 'now' ? 1 : 0, 0, block);
+  store.put('specialist', agentId, { ...agent, board: cleanBoard(next) });
+}
+
+/** Every board there is: the agents' own ones and the one for all. */
+export const allBoards = store => [boardForAll(store), ...agentsWithBoard(store).map(agent => agent.board)].filter(Boolean);
 
 /** Makes one board the default. The agents' own boards go, except those in `own` (Undo gives back what this returned). */
 export function setBoardForAll(store, { board = null, own = {} }) {

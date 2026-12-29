@@ -102,10 +102,15 @@ export class AiUsage {
 
   // Everything the page shows, for each range at once: changing the range or the AI asks nothing again. Kept until a sum or a price changes.
   async report() {
-    const ids = this.store.rowsOf('aiday', 'SELECT id FROM records WHERE kind=?', 'aiday').map(row => row.id), now = { today: dayBack(0, this.now()), prices: this.book.at, changes: this.changes, records: ids.length };
-    if (!this.kept || Object.keys(now).some(key => this.kept[key] !== now[key])) this.kept = await (this.making ||= this.work(ids, now).finally(() => { this.making = null; }));
-    const { ranges, listed } = this.kept;
+    const { ranges, listed } = await this.sums();
     return { ranges, names: this.names(listed), accounts: await this.accounts(), prices: this.book.at ? new Date(this.book.at).toISOString() : '', state: this.state };
+  }
+  // Only the sums of every range, without names and accounts.
+  async sums() {
+    const ids = this.store.rowsOf('aiday', 'SELECT id FROM records WHERE kind=?', 'aiday').map(row => row.id);
+    const now = { today: dayBack(0, this.now()), prices: this.book.at, changes: this.changes, records: ids.length };
+    if (!this.kept || Object.keys(now).some(key => this.kept[key] !== now[key])) this.kept = await (this.making ||= this.work(ids, now).finally(() => { this.making = null; }));
+    return this.kept;
   }
   async work(ids, now) {
     const from = Object.fromEntries(Object.entries(RANGES).map(([range, back]) => [range, back === null ? '' : dayBack(back, this.now())]));

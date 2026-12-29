@@ -1,0 +1,21 @@
+/* The look every widget starts with (public/widget/frame.js runs beside it). The colours come from Rex Desk with the first data. */
+:root{--ink:#e8ecf2;--muted:#9aa5b5;--accent:#5aa2ff;--good:#62d29b;--warn:#f0b03c;--bad:#f0786c;--line:rgba(255,255,255,.1);--fill:rgba(255,255,255,.07)}
+*,*::before,*::after{box-sizing:border-box}
+html,body{background:transparent}
+body{margin:0;overflow:hidden;overflow-wrap:anywhere;color:var(--ink);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans Khmer","Khmer UI",sans-serif;-webkit-user-select:none;user-select:none}
+h1,h2,h3,p,ul,ol,figure{margin:0;padding:0;font-size:inherit;font-weight:inherit}ul,ol{list-style:none}b,strong{font-weight:620}
+svg,canvas{display:block;max-width:100%}
+.big{font-size:34px;font-weight:640;line-height:1.12;letter-spacing:-.03em;font-variant-numeric:tabular-nums}[data-size=s] .big{font-size:26px}[data-size=l] .big{font-size:52px}
+.title{font-size:15px;font-weight:620;letter-spacing:-.01em}.mute{color:var(--muted)}.small{font-size:12px}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}.nums{font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:10px}.col{display:grid;gap:8px}.apart{justify-content:space-between}.grow{flex:1;min-width:0}.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list>li{display:flex;align-items:center;gap:9px;min-height:30px}.list>li+li{border-top:1px solid var(--line)}
+.bar{display:block;height:6px;overflow:hidden;border-radius:3px;background:var(--fill)}.bar>i{display:block;width:calc(var(--at,0)*1%);max-width:100%;height:100%;border-radius:3px;background:var(--accent);transition:width .35s ease}
+.dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}.dot.good{background:var(--good)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.on{background:var(--accent)}
+button{min-height:34px;padding:0 13px;border:0;border-radius:10px;background:var(--fill);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);font:inherit;font-size:13px;font-weight:560;line-height:1.2;cursor:pointer;touch-action:manipulation;transition:filter .15s}
+button:hover{filter:brightness(1.18)}button:disabled{opacity:.45;cursor:default;filter:none}button.main{background:var(--accent);box-shadow:none;color:#04152d;font-weight:620}
+button.arrow{width:34px;padding:0;font-size:16px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[role=switch]{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;text-align:left}
+button[role=switch]::after{content:"";flex:none;width:40px;height:23px;margin-left:auto;border-radius:12px;background:radial-gradient(circle at 11.5px 50%,#fff 8.5px,transparent 9.2px) no-repeat var(--line);transition:background-position .18s,background-color .18s}
+button[role=switch][aria-checked=true]::after{background-color:var(--accent);background-position:17px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

@@ -22,6 +22,7 @@ import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 import { findView, runsView } from './tool-views.js';
 import { carry, gate, markCard, markOf, readMarked, readerAsks, sending, strange, toolAsks } from './outside/mark.js';
 import { agentNamed } from './shadow-clone.js';
+import { widgetTool } from './widget-tool.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -60,7 +61,7 @@ const UP_FRONT_NOW = new Set(['desk_schedule']);
 // name; only an external conversation disconnects) are not loaded up front for it: desk_run still reaches them.
 const MAIN_ONLY = ['desk_connect', 'desk_dispatch', 'desk_sync', 'desk_create_specialist', 'desk_rooms_all', 'desk_room_create', 'desk_room_say', 'desk_agent_say'];
 export const ROLE_DEFERRED = {
-  worker: new Set([...MAIN_ONLY, 'desk_disconnect', 'desk_memory_index', 'desk_memory_open', 'desk_memory_search', 'desk_memory_write']),
+  worker: new Set([...MAIN_ONLY, 'desk_disconnect', 'desk_memory_index', 'desk_memory_open', 'desk_memory_search', 'desk_memory_write', 'desk_widget']),
   specialist: new Set([...MAIN_ONLY, 'desk_disconnect', 'desk_branch']),
   coordinator: new Set(['desk_disconnect', 'desk_branch']),
 };
@@ -646,6 +647,7 @@ export function createMcp(desk, scope) {
       const caller = cloneCaller(), target = desk.store.get('specialist', input.to) || findAgent(input.to);
       return desk.shadow.handOver(findTask(input.task).id, target.id, { step: input.step || '', by: caller.name, caller, newClone: input.newClone === true });
     });
+  widgetTool(tool, desk, orderCaller);
   tool('desk_lane', 'The task graph: one ordered line of tasks per agent (Now, Next, Later). read: see an agent\'s line (yours by default). next: put a task at the front of its line, just after the task its agent is on now. place: set a task at a position (1 = front). move: send a task to another agent\'s line (position optional). Only manager agents and Rex Agent change an order; a worker reads its own line and takes its first task (desk_take_task). Every move is kept on the task. A task cannot be placed before a task it waits on.',
     { action: z.enum(['read', 'next', 'place', 'move']).default('read'), agent: z.string().optional().describe('Whose line. For read it defaults to you; for move it is the agent to move the task to.'),
       task: z.string().optional().describe('Task number (like L8) or id. Needed for next, place and move.'), position: z.number().int().positive().optional().describe('1-based spot in the line for place and move (1 = front).'), note: z.string().max(300).optional().describe('One line on why, kept in the move history.') },

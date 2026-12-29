@@ -249,7 +249,10 @@ const mac = {
     const text = await run('networksetup', ['-listallhardwareports']);
     return /Hardware Port: (?:Wi-Fi|AirPort)\s*\nDevice: (\S+)/.exec(text)?.[1] || 'en0';
   },
+  wifiOn: async () => /: On\b/.test(await run('networksetup', ['-getairportpower', await mac.wifiDevice()])),
 };
+// On, off, or null for a computer that has none.
+const radioOn = (computer, kind) => computer.ps(ps.radio, { kind }).then(found => found.state === 'On', () => null);
 
 const known = (value, list, what) => { if (!list.includes(value)) throw new Error(`${what} must be one of: ${list.join(', ')}.`); return value; };
 const urlOf = value => {
@@ -383,6 +386,10 @@ export const actions = [
     win: (p, c) => c.ps(ps.radio, { kind: 'Bluetooth', on: yes(p.on) }),
     mac: async p => { try { await run('blueutil', ['--power', yes(p.on) ? '1' : '0']); return { bluetooth: yes(p.on) ? 'on' : 'off' }; }
       catch { await run('open', [`x-apple.systempreferences:${settingsPages.bluetooth[1]}`]); return { opened: 'Bluetooth settings', note: 'Install blueutil (brew install blueutil) to switch Bluetooth directly.' }; } } },
+
+  { id: 'radios', group: 'Devices & privacy', title: 'Check Wi-Fi and Bluetooth', does: 'Say whether Wi-Fi and Bluetooth are on', read: true,
+    win: async (p, c) => ({ wifi: await radioOn(c, 'WiFi'), bluetooth: await radioOn(c, 'Bluetooth') }),
+    mac: async () => ({ wifi: await mac.wifiOn(), bluetooth: await run('blueutil', ['--power']).then(text => text === '1', () => null) }) },
 
   { id: 'battery_status', group: 'Battery & power', title: 'Check the battery', does: 'Say how much battery is left and whether the computer is charging', read: true,
     win: (p, c) => c.ps(ps.battery),

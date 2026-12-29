@@ -147,14 +147,14 @@ const GROUPS = {
   send: ['desk_net_send', 'desk_telegram', 'desk_text_person', 'desk_report_to_orbit', 'desk_triage'],
   publish: ['desk_publish', 'desk_deploy', 'desk_status'],
   delete: ['desk_remove_agent', 'desk_room_delete', 'desk_room_manage', 'desk_clone_kill', 'desk_end_process', 'desk_free_memory', 'desk_stop_run', 'desk_close_run', 'desk_team_cancel'],
-  settings: ['desk_setting', 'desk_update_agent', 'desk_create_specialist', 'desk_add_project', 'desk_set_task_sources', 'desk_set_profile_photo', 'desk_second_brain', 'desk_babysit', 'desk_getting_better', 'desk_tracker_follow'],
+  settings: ['desk_setting', 'desk_widget', 'desk_update_agent', 'desk_create_specialist', 'desk_add_project', 'desk_set_task_sources', 'desk_set_profile_photo', 'desk_second_brain', 'desk_babysit', 'desk_getting_better', 'desk_tracker_follow'],
   memory: ['desk_memory_note', 'desk_memory_write', 'desk_soul_memory', 'desk_learn', 'desk_learn_person', 'desk_learn_workflow', 'desk_confirm_workflow', 'desk_set_playbook'],
   schedule: ['desk_schedule'],
   command: ['desk_job', 'desk_verify', 'desk_run_for_me', 'desk_sign_in', 'desk_computer'],
   web: ['desk_browser', 'desk_attachment'],
 };
 const WHAT = new Map(Object.entries(GROUPS).flatMap(([what, names]) => names.map(name => [name, what])));
-const READS = { desk_soul_memory: 'read', desk_schedule: 'list' };
+const READS = { desk_soul_memory: ['read'], desk_schedule: ['list'], desk_widget: ['guide', 'read'] };
 
 // In a browser a click, typing or a script of the page can send data away, so only what just looks is free.
 const PAGE_LOOKS = new Set(['assertText', 'assertVisible', 'screenshot', 'close']);
@@ -166,7 +166,7 @@ const stays = (store, runId, step, url) => OPENS.has(step) && (url === undefined
 // What this call of one of our tools has to ask for, or ''.
 export function toolAsks(store, runId, name, input = {}) {
   const what = WHAT.get(name);
-  if (!what || (READS[name] && (input.action ?? READS[name]) === READS[name])) return '';
+  if (!what || READS[name]?.includes(input.action ?? READS[name][0])) return '';
   if (name === 'desk_browser') return PAGE_LOOKS.has(input.action) || stays(store, runId, input.action, input.url) ? '' : what;
   if (what === 'web') return input.url === undefined || addressFree(store, runId, input.url) ? '' : what;
   return what;
