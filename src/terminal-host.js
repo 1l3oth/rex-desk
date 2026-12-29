@@ -43,8 +43,8 @@ async function end(id, idle = false) {
     if (terminals.has(id)) pseudo.kill();
     return ended;
   }
-  const tty = (await run('ps', ['-o', 'tty=', '-p', String(pseudo.pid)]).catch(() => ({ stdout: '' }))).stdout.trim();
-  const all = async () => (/^[\w/]+$/.test(tty) ? (await run('ps', ['-t', tty, '-o', 'pid=']).catch(() => ({ stdout: '' }))).stdout.split('\n').map(Number).filter(pid => pid > 1) : [pseudo.pid]);
+  const tty = (await run('ps', ['-o', 'tty=', '-p', String(pseudo.pid)], { windowsHide: true }).catch(() => ({ stdout: '' }))).stdout.trim();
+  const all = async () => (/^[\w/]+$/.test(tty) ? (await run('ps', ['-t', tty, '-o', 'pid='], { windowsHide: true }).catch(() => ({ stdout: '' }))).stdout.split('\n').map(Number).filter(pid => pid > 1) : [pseudo.pid]);
   const send = async signal => { for (const pid of await all()) try { process.kill(pid, signal); } catch {} };
   await send('SIGHUP'); await send('SIGCONT');
   for (const from = Date.now(); Date.now() - from < FORCE_MS && (await all()).length;) await wait(100);
