@@ -779,6 +779,11 @@ export class Desk {
         if (kept && run.a2aTurn) deferA2a(this, run.a2aTurn);
         if (message) for (const item of this.store.list('delivery')) if (item.runId === run.id && item.state === 'turn' && !item.handedOver) this.setDelivery(item.id, { state: 'waiting' });
         this.patchRun(run.id, { ...(message ? { followUp: message } : {}), reattach: undefined, host: undefined, state: 'interrupted', endedAt: now(), error: 'Server restarted. Resume this run to continue.' });
+        for (const letter of [...(run.host?.sending || [])].reverse()) {
+          const hands = [].concat(letter.handover || []);
+          for (const ticket of hands.flatMap(item => item.tickets || [])) if (this.store.get('delivery', ticket)?.state === 'turn') this.setDelivery(ticket, { state: 'waiting' });
+          this.requeue(run.id, hands.length ? hands.flatMap(item => item.entries || []) : letter.text);
+        }
         forgetUntaken(run.host); continue;
       }
       const controller = new AbortController(); this.live.set(run.id, { controller });

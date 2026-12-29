@@ -12,7 +12,7 @@ const write = entry => appendFileSync(spec.journal, `${JSON.stringify({ seq: ++s
 const APP = fileURLToPath(new URL('..', import.meta.url));
 // missing: a file of Rex Desk itself is gone, a part of the program or one that it reads.
 const failure = error => ({ type: 'error', message: String(error?.message || error), ...(/^(ERR_)?MODULE_NOT_FOUND$/.test(error?.code) || (error?.code === 'ENOENT' && String(error.path || '').startsWith(APP)) ? { missing: true } : {}) });
-const asks = new Map(), inbox = [], controller = new AbortController();
+const asks = new Map(), inbox = [], letters = new Set(), controller = new AbortController();
 let finished = false;
 // An error nobody caught ends this program: the chat is told why.
 process.on('uncaughtExceptionMonitor', error => { if (!finished) try { handBack(); write(failure(error)); } catch { /* nothing left to write to */ } });
@@ -32,7 +32,14 @@ const server = http.createServer(async (request, response) => {
   if (request.method !== 'POST') return send(404, { error: 'Not found.' });
   const input = await body(request);
   if (url.pathname === '/answer') { const waiter = asks.get(input.id); if (!waiter) return send(404, { error: 'No such question.' }); asks.delete(input.id); waiter(input.answer || { action: 'cancel' }); return send(200, { ok: true }); }
-  if (url.pathname === '/inbox') { if (finished) return send(409, { error: 'The reply is over.' }); if (input.text) inbox.push({ text: String(input.text), handover: input.handover ?? null }); return send(200, { ok: true }); }
+  if (url.pathname === '/inbox') {
+    // The same message again: its first "ok" did not arrive.
+    if (letters.has(input.id)) return send(200, { ok: true });
+    if (finished) return send(409, { error: 'The reply is over.' });
+    if (input.id) { try { write({ type: 'taken', id: input.id }); } catch (error) { return send(500, { error: error.message }); } letters.add(input.id); }
+    if (input.text) inbox.push({ text: String(input.text), handover: input.handover ?? null });
+    return send(200, { ok: true });
+  }
   if (url.pathname === '/go') {
     if (!spec.ready || finished || controller.signal.aborted || (go && go !== input.id)) return send(409, { error: 'This program is not free.' });
     if (!go) { go = input.id; takeFile(); begin(input); }

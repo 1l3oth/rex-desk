@@ -197,11 +197,12 @@ export class HostRunner {
     // Without a listener a program that is not there ends all of Rex Desk.
     try { child = this.spawner(at.node, [at.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: at.cwd }); child.on?.('error', error => { if (!child.pid) failed(error); }); } catch (error) { failed(error); }
     child?.unref?.();
-    this.save({ pid: child?.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], ...(message ? { message } : {}), outside: at === this.own ? undefined : true });
+    this.save({ pid: child?.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], letters: true, ...(message ? { message } : {}), outside: at === this.own ? undefined : true });
   }
   attach(state) {
-    this.state = { asks: [], ...state };
-    for (const open of this.state.asks) this.answer(open.id, open.request);
+    // A program of an older version (no letters) does not know a message it gets twice.
+    this.state = { asks: [], ...state, sending: state.letters ? state.sending || [] : [] };
+    for (const open of this.state.asks) if (!open.answer) this.answer(open.id, open.request);
     return this.follow();
   }
   async port() {
@@ -215,32 +216,58 @@ export class HostRunner {
     if (!wait && !this.state.port) { try { this.state = { ...this.state, port: JSON.parse(readFileSync(this.state.stateFile, 'utf8')).port }; } catch { /* not up yet */ } }
     const port = wait ? await this.port() : this.state.port; if (!port) throw new Error('The agent process is not answering.');
     const response = await fetch(`http://127.0.0.1:${port}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-host-key': this.state.key }, body: JSON.stringify(data || {}), signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `The agent process answered ${response.status}.`);
+    if (!response.ok) throw Object.assign(new Error((await response.json().catch(() => ({}))).error || `The agent process answered ${response.status}.`), { status: response.status });
   }
   answer(id, request) {
     void Promise.resolve(this.options.ask(request)).then(answer => {
-      this.save({ asks: (this.state.asks || []).filter(item => item.id !== id) });
-      return this.post('/answer', { id, answer });
+      if (this.over) return;
+      this.save({ asks: (this.state.asks || []).map(item => item.id === id ? { ...item, answer } : item) });
+      this.deliver();
     }).catch(() => {});
   }
+  // Answers and messages stay in the state until the program has them. What fails here is tried again by follow(), also after a restart.
+  deliver() {
+    if (this.over || this.detached) return;
+    this.delivering ||= this.deliverAll().catch(() => {}).finally(() => { this.delivering = null; });
+  }
+  async deliverAll() {
+    while (!this.over && !this.detached) {
+      const ask = (this.state.asks || []).find(item => item.answer), letter = this.state.sending?.[0];
+      if (!ask && !letter) return;
+      try { await (ask ? this.post('/answer', { id: ask.id, answer: ask.answer }) : this.post('/inbox', letter)); }
+      catch (error) {
+        if (ask) { if (error.message !== 'No such question.') return; }
+        else if (error.status === 409) { this.letterGone(letter.id); this.options.requeue?.(letter.text, letter.handover); continue; }
+        else if (!this.state.letters && /timeout|aborted/i.test(`${error.name} ${error.message}`)) { this.letterGone(letter.id); continue; }
+        else return;
+      }
+      if (ask) this.save({ asks: this.state.asks.filter(item => item.id !== ask.id) }); else this.letterTaken(letter.id);
+    }
+  }
+  letterGone(id) {
+    const letter = this.state.sending?.find(item => item.id === id);
+    if (letter) this.save({ sending: this.state.sending.filter(item => item !== letter) });
+    return letter;
+  }
+  letterTaken(id) { const letter = this.letterGone(id); if (letter?.handover) this.options.event?.('handover-delivered', { handover: letter.handover }); }
   follow() {
     return new Promise((resolve, reject) => {
       let quiet = 0, inboxAt = 0, seen = 0;
-      const sending = new Set();
-      const finish = (fn, value) => { clearInterval(this.timer); this.timer = null; void Promise.allSettled([...sending]).then(() => { this.cleanup(); fn(value); }); };
-      const handOver = (news, handover) => {
-        const sent = this.post('/inbox', { text: news, handover })
-          .then(() => { if (handover) this.options.event?.('handover-delivered', { handover }); },
-            error => { if (!/timeout|aborted/i.test(String(error?.name || '') + error?.message)) this.options.requeue?.(news, handover); })
-          .finally(() => sending.delete(sent));
-        sending.add(sent);
+      this.over = false;
+      const finish = (fn, value) => {
+        clearInterval(this.timer); this.timer = null; this.over = true;
+        void Promise.resolve(this.delivering).then(() => {
+          // The journal is read to its end: what it does not call taken never reached the program.
+          for (const letter of [...(this.state.sending || [])].reverse()) { this.letterGone(letter.id); this.options.requeue?.(letter.text, letter.handover); }
+        }).catch(() => {}).then(() => { this.cleanup(); fn(value); });
       };
+      const handOver = (text, handover) => this.save({ sending: [...(this.state.sending || []), { id: randomBytes(12).toString('hex'), text, handover }] });
       const read = () => {
         if (this.detached) { clearInterval(this.timer); return; }
         const anew = gone => { if (!this.again(gone)) return false; quiet = 0; seen = 0; return true; };
         try {
           if (this.startError) { const error = this.startError; this.startError = null; if (anew()) return; return finish(reject, unread(startText(error, this.own.node))); }
-          if (Date.now() - inboxAt > 1000) { inboxAt = Date.now(); const got = this.options.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null; if (news) handOver(news, handover); }
+          if (Date.now() - inboxAt > 1000) { inboxAt = Date.now(); const got = this.options.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null; if (news) handOver(news, handover); this.deliver(); }
           const size = existsSync(this.state.journal) ? statSync(this.state.journal).size : 0;
           // Only new bytes are news: a half written line stays behind the offset, also when nobody is left to end it.
           if (size > this.state.offset && size !== seen) {
@@ -253,8 +280,9 @@ export class HostRunner {
               const entry = JSON.parse(line);
               const lost = entry.type === 'error' && entry.missing ? /'([^']+)'/.exec(entry.message)?.[1] || 'of Rex Desk' : '';
               if (lost && !this.heard && anew([lost])) return;
-              if (entry.type !== 'unread') this.heard = true;
-              if (entry.type === 'event') this.options.event(entry.kind, entry.data);
+              if (!['unread', 'taken'].includes(entry.type)) this.heard = true;
+              if (entry.type === 'taken') this.letterTaken(entry.id);
+              else if (entry.type === 'event') this.options.event(entry.kind, entry.data);
               else if (entry.type === 'unread') { if (Array.isArray(entry.items)) for (const item of entry.items) this.options.requeue?.(item.text, item.handover ?? null); else this.options.requeue?.(entry.text); }
               else if (entry.type === 'ask' && !(this.state.asks || []).some(item => item.id === entry.id)) { this.save({ asks: [...(this.state.asks || []), { id: entry.id, request: entry.request }] }); this.answer(entry.id, entry.request); }
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { appendFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -235,4 +236,149 @@ test("a team's hooks run in its agent's turn, and a locked talk gets none", asyn
   };
   assert.equal(await seen(false), `hooks ${JSON.stringify(teamHooks)}`);
   assert.equal(await seen(true), 'hooks null');
+});
+
+// Stands between Rex Desk and the agent's program: 'pass', 'deaf' (nothing arrives), 'mute' (it arrives, its "ok" is lost).
+async function between(desk, runId) {
+  const { runner } = desk.live.get(runId), to = await runner.port(), wire = { mode: 'pass', got: [] };
+  const server = http.createServer((request, response) => {
+    let text = ''; request.on('data', chunk => { text += chunk; }); request.on('end', async () => {
+      wire.got.push(request.url); const { mode } = wire;
+      if (mode === 'deaf') return request.socket.destroy();
+      const answer = await fetch(`http://127.0.0.1:${to}${request.url}`, { method: 'POST', headers: { 'x-host-key': request.headers['x-host-key'] }, body: text }).catch(() => null);
+      if (mode === 'mute' || !answer) { wire.mode = 'pass'; return request.socket.destroy(); }
+      response.writeHead(answer.status, { 'Content-Type': 'application/json' }); response.end(await answer.text());
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  runner.save({ port: server.address().port }); wire.close = () => { server.closeAllConnections(); server.close(); };
+  return wire;
+}
+// The whole server stands still once, just as this call leaves, and longer than the call may take. On a line that is open already the call is lost.
+async function standStill(t, desk, runId, route) {
+  await desk.live.get(runId).runner.post('/nothing').catch(() => {});
+  const real = globalThis.fetch, seen = { done: false }; t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = (url, options) => { const sent = real(url, options); if (!seen.done && String(url).endsWith(route)) { seen.done = true; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5600); } return sent; };
+  return seen;
+}
+const pending = (store, runId) => store.list('interaction').find(item => item.runId === runId && item.state === 'pending');
+const count = (store, runId, kind) => store.events(runId).filter(event => event.kind === kind).length;
+async function asking(name) {
+  const directory = path.join(temporary(name), 'data'), { store, desk } = open(directory);
+  store.saveConfig({ ...store.publicConfig(), permissionMode: 'default' });
+  const helper = desk.specialists.create({ name: 'Asker', purpose: 'Answers questions in tests' }), run = await desk.specialistTurn(helper.id, { prompt: 'please-ask-first' });
+  return { directory, store, desk, run, question: await waitFor(() => pending(store, run.id), 'the question') };
+}
+async function working(name) {
+  const directory = path.join(temporary(name), 'data'), release = path.join(path.dirname(directory), 'release'), { store, desk } = open(directory);
+  const run = await desk.startMain({ prompt: `compare prices release=${release}` });
+  await waitFor(() => said(store, run.id).includes('step one'), 'the first step');
+  return { directory, release, store, desk, run };
+}
+const YES = { action: 'accept', content: {} };
+
+test('an answer reaches the agent also when Rex Desk stands still right after it', async t => {
+  const { store, desk, run, question } = await asking('host-still-answer');
+  await standStill(t, desk, run.id, '/answer'); desk.answer(question.id, YES);
+  await waitFor(() => store.get('run', run.id).state === 'finished', 'the agent to go on with the answer');
+  assert.ok(said(store, run.id).includes('answer was allow'));
+  await desk.shutdown(); store.close();
+});
+
+test('a message reaches the agent also when Rex Desk stands still right after it', async t => {
+  const { store, desk, run, release } = await working('host-still-message');
+  const still = await standStill(t, desk, run.id, '/inbox');
+  await desk.say(run.id, 'one more thing');
+  await waitFor(() => still.done, 'the message to leave'); await new Promise(resolve => setTimeout(resolve, 2500));
+  writeFileSync(release, 'go');
+  await waitFor(() => said(store, run.id).filter(text => text === 'step one').length === 2, 'the next turn to start with it');
+  assert.equal(count(store, run.id, 'inbox-returned'), 1);
+  await desk.shutdown(); store.close();
+});
+
+test('an answer whose "ok" got lost is sent again, and the agent has it once', async () => {
+  const { store, desk, run, question } = await asking('host-mute-answer'), wire = await between(desk, run.id);
+  wire.mode = 'mute'; desk.answer(question.id, YES);
+  await waitFor(() => store.get('run', run.id).state === 'finished', 'the reply to finish');
+  assert.equal(said(store, run.id).filter(text => text === 'answer was allow').length, 1); assert.equal(store.list('interaction').length, 1);
+  wire.close(); await desk.shutdown(); store.close();
+});
+
+test('an answer stays on the list until the program has it', async () => {
+  const { store, desk, run, question } = await asking('host-deaf-answer'), wire = await between(desk, run.id);
+  wire.mode = 'deaf'; desk.answer(question.id, YES);
+  await waitFor(() => wire.got.length, 'the first try'); await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(store.get('run', run.id).host.asks.length, 1); wire.mode = 'pass';
+  await waitFor(() => store.get('run', run.id).state === 'finished', 'the reply to finish'); assert.ok(said(store, run.id).includes('answer was allow'));
+  wire.close(); await desk.shutdown(); store.close();
+});
+
+test('a message whose "ok" got lost is worked on once', async () => {
+  const { store, desk, run, release } = await working('host-mute-message'), wire = await between(desk, run.id);
+  wire.mode = 'mute'; await desk.say(run.id, 'one more thing');
+  await waitFor(() => wire.got.includes('/inbox'), 'the message to leave'); await new Promise(resolve => setTimeout(resolve, 2500));
+  assert.equal(count(store, run.id, 'inbox-returned'), 0, 'the program has it, so it does not come back'); assert.deepEqual(store.get('run', run.id).host.sending, []);
+  writeFileSync(release, 'go');
+  await waitFor(() => said(store, run.id).filter(text => text === 'step one').length === 2, 'the next turn to start with it');
+  assert.equal(count(store, run.id, 'inbox-returned'), 1);
+  wire.close(); await desk.shutdown(); store.close();
+});
+
+test('after a restart a given answer is sent again, and the person is not asked twice', async () => {
+  let { directory, store, desk, run, question } = await asking('host-answer-restart'); const wire = await between(desk, run.id);
+  wire.mode = 'deaf'; desk.answer(question.id, YES); await waitFor(() => wire.got.length, 'the first try');
+  await desk.shutdown(); store.close(); wire.mode = 'pass';
+  ({ store, desk } = open(directory)); desk.reattachHosts();
+  await waitFor(() => store.get('run', run.id).state === 'finished', 'the reply to finish');
+  assert.ok(said(store, run.id).includes('answer was allow')); assert.equal(store.list('interaction').length, 1);
+  wire.close(); await desk.shutdown(); store.close();
+});
+
+test('after a restart a message on its way is sent again', async () => {
+  let { directory, store, desk, run, release } = await working('host-message-restart'); const wire = await between(desk, run.id);
+  wire.mode = 'deaf'; await desk.say(run.id, 'one more thing'); await waitFor(() => wire.got.includes('/inbox'), 'the first try');
+  // Closed before the failed call is back: what counts is what is written down.
+  await desk.shutdown(); store.close(); wire.mode = 'pass'; const before = wire.got.length;
+  ({ store, desk } = open(directory)); desk.reattachHosts();
+  await waitFor(() => wire.got.length > before, 'the message to be sent again'); writeFileSync(release, 'go');
+  await waitFor(() => said(store, run.id).filter(text => text === 'step one').length === 2, 'the next turn to start with it');
+  wire.close(); await desk.shutdown(); store.close();
+});
+
+const kill = async pid => { process.kill(pid); await waitFor(() => !hostAlive(pid), 'the agent process to be gone'); };
+test('a message the program never got comes back when that program dies', async () => {
+  const { store, desk, run } = await working('host-message-dies'), { runner } = desk.live.get(run.id), post = runner.post.bind(runner), { pid } = store.get('run', run.id).host; let tried = false;
+  runner.post = (route, data) => { if (route !== '/inbox') return post(route, data); tried = true; return Promise.reject(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })); };
+  await desk.say(run.id, 'one more thing'); await waitFor(() => tried, 'the message to leave'); await kill(pid);
+  await waitFor(() => said(store, run.id).filter(text => text === 'step one').length === 2, 'a new turn to start with it');
+  assert.equal(count(store, run.id, 'inbox-returned'), 1);
+  await desk.shutdown(); store.close();
+});
+
+test('the same when it dies while Rex Desk is closed', async () => {
+  let { directory, store, desk, run } = await working('host-message-dies-closed'); const wire = await between(desk, run.id), { pid } = store.get('run', run.id).host;
+  wire.mode = 'deaf'; await desk.say(run.id, 'one more thing'); await waitFor(() => wire.got.includes('/inbox'), 'the first try');
+  await desk.shutdown(); store.close(); await kill(pid);
+  ({ store, desk } = open(directory)); desk.reattachHosts();
+  await waitFor(() => ['failed', 'interrupted'].includes(store.get('run', run.id).state), 'the turn to end');
+  assert.deepEqual(store.get('run', run.id).queued, ['one more thing']);
+  wire.close(); await desk.shutdown(); store.close();
+});
+
+test('the turn ends when the program dies with an answer on its way', async () => {
+  const { store, desk, run, question } = await asking('host-answer-dies'), wire = await between(desk, run.id);
+  wire.mode = 'deaf'; desk.answer(question.id, YES); await waitFor(() => wire.got.length, 'the first try');
+  await kill(store.get('run', run.id).host.pid);
+  await waitFor(() => store.get('run', run.id).state === 'failed', 'the turn to end');
+  assert.equal(store.get('run', run.id).host, undefined); assert.equal(pending(store, run.id), undefined);
+  wire.close(); await desk.shutdown(); store.close();
+});
+
+test('a program of an older version gets a message once', async () => {
+  const directory = temporary('host-old'), journal = path.join(directory, 'journal.jsonl'), sent = []; let news = 'hello'; writeFileSync(journal, '');
+  const runner = new HostRunner({ run: { id: 'old' }, event: () => {}, inbox: () => { const text = news; news = ''; return text; } }, { directory, pollMs: 20 });
+  runner.post = (route, data) => { sent.push(data.text); return Promise.reject(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })); };
+  const turn = runner.attach({ pid: process.pid, journal, stateFile: `${journal}.state`, offset: 0 });
+  await new Promise(resolve => setTimeout(resolve, 2500)); appendFileSync(journal, '{"type":"done"}\n'); await turn;
+  assert.deepEqual(sent, ['hello']);
 });
