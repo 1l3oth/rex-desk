@@ -40,14 +40,15 @@ test('Rex Agent\'s side panel shows its profile like any other agent: picture, w
       await page.goto(`${base}/#/chat/${who === 'main' ? 'main-chat' : 'writer-chat'}`);
       const said = who === 'main' ? 'Hello from Rex Agent.' : 'Hello from Writer.';
       await page.waitForFunction(text => document.querySelector('#feed-inner')?.textContent.includes(text), said, { timeout: 15000 });
-      if (!await page.locator('.aps-head').isVisible()) {
+      if (!await page.locator('#side .wk-tabs').isVisible()) {
         if (device === 'phone') { await page.locator('.head-more').click(); await page.locator('.ch-item[data-item="side"]').click(); } else await page.keyboard.press('Control+.');
-        await page.locator('.aps-head').waitFor({ timeout: 5000 }).catch(() => {});
+        await page.locator('#side .wk-tabs').waitFor({ timeout: 5000 }).catch(() => {});
       }
+      await page.locator('[data-side-tab=about]').click({ timeout: 5000 }).catch(() => {}); await page.locator('.aps-head').waitFor({ timeout: 5000 }).catch(() => {});
       if (!await page.locator('.aps-head').isVisible()) failed.push(`${device} ${theme} ${who}: the side panel does not open`);
       const seen = await page.evaluate(() => ({
         head: !!document.querySelector('.aps-head .av'), core: !!document.querySelector('.aps-head .rex-core'), about: document.querySelector('.aps-about')?.textContent || '',
-        sections: [...document.querySelectorAll('.aps-sec h3')].map(item => item.textContent), tabs: [...document.querySelectorAll('.side-head .stab')].map(item => item.getAttribute('aria-label')),
+        sections: [...document.querySelectorAll('.aps-sec h3')].map(item => item.textContent), tabs: [...document.querySelectorAll('.wk-tabs [role=tab]')].map(item => item.textContent),
       }));
       const label = `${device} ${theme} ${who}`;
       tabsOf[label] = seen.tabs.join(', ');
@@ -55,7 +56,7 @@ test('Rex Agent\'s side panel shows its profile like any other agent: picture, w
       if (!seen.head) failed.push(`${label}: no picture in the side panel`);
       if (who === 'main' && !seen.core) failed.push(`${label}: Rex Agent's own picture is missing`);
       if (!/Knows every project|Writes and edits/.test(seen.about)) failed.push(`${label}: no "what it is for" line (${JSON.stringify(seen.about)})`);
-      if (!seen.sections.includes('Setup')) failed.push(`${label}: no Setup (AI and model): ${seen.sections.join(', ')}`);
+      if (!seen.sections.includes('Its AI and computer')) failed.push(`${label}: no part for its AI and computer (AI and model): ${seen.sections.join(', ')}`);
       if (shots) await page.screenshot({ path: path.join(shots, `${device}-${theme}-${who}.png`) });
       const full = page.locator('.aps-head .aps-open');
       if (!await full.count()) failed.push(`${label}: no button to open the full profile`);

@@ -1,0 +1,126 @@
+/* Activity on the right side of an agent's chat (classic/side-activity.tsx): the line, the card at the agent's face, the rows that open. */
+.wk-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.wk-head h2 { flex: 1 1 220px; min-width: 0; }
+.side.wk :is(.wk-head, .wk-hd, .wk-did, .wk-top) time { flex: none; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.side.wk { --done: color-mix(in srgb, var(--accent) 52%, var(--solid, var(--panel))); }
+
+.wk .wk-way { margin: 12px 0 0; padding: 0; list-style: none; }
+.wk-stop { position: relative; padding-left: 40px; }
+.wk-stop::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: -10px; width: 2px; border-radius: 1px; background: var(--hair); }
+.wk-stop:is(.done, .now)::before { background: var(--done); }
+.wk-stop:last-child::before { display: none; }
+.wk-mark { position: absolute; left: 4px; top: 9px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--done); color: var(--ink); font-style: normal; }
+.wk-mark svg { width: 11px; height: 11px; }
+.wk-mark:has(.av) { background: none; }
+.wk-mark .av { width: 22px; height: 22px; }
+.bad > .wk-mark { background: color-mix(in srgb, var(--bad) 45%, var(--solid, var(--panel))); }
+.now > .wk-mark { left: 6px; top: 11px; width: 16px; height: 16px; background: none; box-shadow: inset 0 0 0 2.5px var(--accent); }
+.next > .wk-mark { left: 9px; top: 14px; width: 10px; height: 10px; background: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 30%, transparent); }
+.next > .wk-mark.you { left: 3px; top: 8px; width: 22px; height: 22px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 34%, transparent); color: var(--ink); font-size: 11px; font-weight: 650; }
+.wk-hd { display: flex; align-items: baseline; gap: 12px; width: calc(100% + 16px); min-height: 38px; margin: 0 -8px; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 400 14px/1.4 var(--sans); text-align: left; }
+.wk-hd b { flex: 1; min-width: 0; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); font-weight: 500; overflow-wrap: anywhere; }
+.next > .wk-hd b { color: var(--muted); font-weight: 450; }
+.now > .wk-hd b { color: var(--ink); font-size: 16.5px; font-weight: 640; line-height: 1.3; text-wrap: balance; }
+.bad > .wk-hd b { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); }
+.side.wk .wk-said { margin: -6px 0 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+button:is(.wk-hd, .wk-did) { cursor: pointer; }
+button:is(.wk-hd, .wk-did):hover, .wk-did[aria-expanded=true] { background: var(--lift); }
+button.wk-hd:hover b { color: var(--ink); }
+
+/* What it did, one line each; a press shows what is behind it. */
+.wk .wk-rows, .wk .wk-steps { margin: 0; padding: 0; list-style: none; }
+.done > .wk-rows, .done > .wk-steps { margin-bottom: 8px; }
+.wk-did { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: calc(100% + 16px); min-height: 36px; margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: color-mix(in srgb, var(--ink) 80%, var(--muted)); font: 400 13.5px/1.36 var(--sans); text-align: left; }
+.wk-did.pic { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.wk-did > svg { justify-self: center; width: 15px; height: 15px; color: var(--muted); }
+.wk-did .av { width: 20px; height: 20px; }
+.wk-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.bad > .wk-did { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); }
+.bad > .wk-did > svg { color: var(--bad); }
+.wk-steps { border-left: 2px solid var(--hair); }
+.wk-steps > li { padding-left: 12px; }
+.wk-rows > .fresh { animation: wk-in .3s cubic-bezier(.22, 1, .36, 1); }
+@keyframes wk-in { from { opacity: 0; transform: translateY(8px); } }
+.side.wk .wk-more { display: flex; width: fit-content; align-items: center; gap: 4px; min-height: 36px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 400 13px/1.3 var(--sans); cursor: pointer; }
+.side.wk .wk-more:hover { background: var(--lift); color: var(--ink); }
+.wk-more svg { width: 13px; height: 13px; }
+.wk-stop.more::before { top: 0; }
+
+/* Now: its face on the line, and beside it the one thing it does. */
+.wk-here { position: relative; margin: 4px 0 8px -40px; padding-left: 40px; }
+.bare > .wk-here { margin-top: 8px; }
+.wk-here > .wk-face { position: absolute; left: -1px; top: 6px; z-index: 1; }
+.wk-face.zz .av { opacity: .62; filter: saturate(.6); }
+.wk-zz { position: absolute; right: -4px; bottom: -3px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--solid, var(--panel)); box-shadow: 0 0 0 1px var(--hair); color: var(--muted); }
+.wk-zz svg { width: 10px; height: 10px; }
+.wk-card { padding: 10px 12px; border-radius: 12px; background: var(--lift); box-shadow: inset 0 0 0 1px var(--hair); }
+.wk-top { display: flex; align-items: baseline; gap: 12px; }
+.side.wk .wk-card > .wk-more { margin: 4px -8px -4px; }
+.wk .wk-way + .wk-none { padding-left: 40px; }
+.wk-top b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.wk-do { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.wk-file { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.wk-file code { min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--muted); font: 400 12.5px/1.4 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.wk-counts { display: flex; flex: none; gap: 8px; font: 500 12.5px/1.4 var(--mono); }
+.wk-counts i { font-style: normal; }
+.wk-counts .add { color: var(--good); }
+.wk-counts .del { color: var(--bad); }
+.wk .wk-btn { flex: none; min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 9%, transparent); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font: 560 13px/1.3 var(--sans); cursor: pointer; }
+.wk .wk-btn:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+.wk-card.ask { background: color-mix(in srgb, var(--warn) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 42%, transparent); }
+.wk-card.ask .wk-top b { color: color-mix(in srgb, var(--warn) 76%, var(--ink)); }
+.side.wk .wk-card.ask p { margin: 4px 0 0; color: var(--ink); overflow-wrap: anywhere; }
+.side.wk .wk-card.ask .wk-more { color: color-mix(in srgb, var(--warn) 76%, var(--ink)); }
+.wk-rest { padding: 8px 0 4px; }
+.side.wk .wk-rest p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.wk-card.meet ul { margin: 8px 0; padding: 0; list-style: none; }
+.wk-card.meet li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 36px; }
+.wk-card.meet .av { width: 24px; height: 24px; }
+.wk-card.meet li b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.wk-card.meet small { color: var(--muted); font-size: 12.5px; }
+.wk-card.meet .on small { color: var(--accent); }
+
+/* What is behind a row: a change, or what ran. */
+.wk-view { margin: 8px 0; padding: 8px 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 4%, var(--solid, var(--bg))); box-shadow: inset 0 0 0 1px var(--hair); overflow: hidden; }
+.wk-view.low { padding: 12px; font-size: 13.5px; }
+.side.wk .wk-view.low p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.side.wk .wk-note { margin: 0; padding: 4px 12px; color: var(--muted); font-size: 12.5px; }
+.side.wk .wk-view > .wk-more { margin: 0 4px; }
+.wk .wk-code { margin: 0; padding: 0; overflow-x: auto; list-style: none; }
+.wk-code li { display: grid; grid-template-columns: 12px max-content; gap: 8px; min-width: max-content; padding: 0 12px; font: 400 12px/20px var(--mono); }
+.wk-code li > i { font-style: normal; text-align: center; }
+.wk-code code { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: pre; }
+.wk-code .new { background: color-mix(in srgb, var(--good) 13%, transparent); }
+.wk-code .new > i { color: var(--good); }
+.wk-code .old { background: color-mix(in srgb, var(--bad) 11%, transparent); }
+.wk-code .old > i { color: var(--bad); }
+.wk-code .gap { display: block; color: var(--muted); }
+.wk-code u { text-decoration: none; }
+.wk-code .c-s { color: color-mix(in srgb, var(--good) 70%, var(--ink)); }
+.wk-code .c-c { color: var(--muted); }
+.wk-code .c-k { color: color-mix(in srgb, var(--accent) 80%, var(--ink)); }
+.wk-code .c-f { color: color-mix(in srgb, var(--warn) 72%, var(--ink)); }
+.side.wk .wk-score { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 4px 12px; color: var(--muted); font-size: 13px; }
+.wk-score b { color: var(--ink); font-size: 20px; font-weight: 640; font-variant-numeric: tabular-nums; }
+.wk-score em { margin-left: auto; color: var(--bad); font-style: normal; }
+.wk .wk-out { max-height: 220px; margin: 0; padding: 4px 12px; border: 0; overflow: auto; background: none; color: var(--muted); font: 400 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wk-out b { color: var(--ink); font-weight: 500; }
+.wk .wk-after { margin-top: 12px; border-top: 1px solid var(--hair); }
+.wk .wk-after ul { margin: 0; padding: 0; list-style: none; }
+.wk .wk-after li { padding: 4px 0; color: color-mix(in srgb, var(--ink) 80%, var(--muted)); font-size: 13.5px; }
+.wk :is(.wk-hd, .wk-did, .wk-more, .wk-btn, .wk-code, .wk-out):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* The panel is closed: the way back stands beside "..." in the chat head. */
+.ch-pill.wk-open { flex: none; gap: 8px; height: 40px; padding: 0 14px 0 8px; background: none; color: var(--ink); font: 560 13px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+:root .ch-pill.wk-open::before { background-color: var(--solid, var(--panel)); }
+:root .ch-pill.wk-open:hover::before { background-color: color-mix(in srgb, var(--ink) 9%, var(--solid, var(--panel))); }
+.wk-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wk-open .av { width: 24px; height: 24px; font-size: 11px; }
+.wk-open.ask .av { box-shadow: 0 0 0 2px var(--warn); }
+@container (max-width: 620px) { .ch-pill.wk-open { padding: 0 8px; } .wk-open > span:last-child { display: none; } }
+
+/* A notice at the bottom right stands above the bar that says what the agent does. */
+@media (min-width: 981px) { html:not(.side-off):has(.side.wk.on .wk-now) :is(.nt-stack, #update-card) { bottom: 84px; } html:not(.side-off):has(.side.wk.on .wk-now) #update-card { max-height: calc(100dvh - 104px); } }
+@media (max-width: 760px) { .wk-open { display: none; } .wk .wk-did, .wk .wk-hd, .side.wk .wk-more, .wk .wk-btn { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .wk-rows > .fresh { animation: none; } }
+html[data-calm=on] .wk-rows > .fresh { animation: none; }

@@ -38,6 +38,7 @@ test('on a phone the chat side panel starts closed, opens from its button in the
     { await page.locator('.head-more').click(); await page.locator('.ch-item[data-item="side"]').click(); }
     await side.locator('.side-x').waitFor({ state: 'visible' });
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '2-side-open.png') });
+    { const box = await side.boundingBox(); assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 390, 844], 'it covers the whole screen'); }
     await side.locator('.side-x').tap();
     await page.waitForTimeout(300);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '3-after-x.png') });

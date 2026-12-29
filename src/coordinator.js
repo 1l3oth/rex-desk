@@ -16,6 +16,7 @@ import { catalogItem, catalogItemByUrl } from './connector-catalog.js';
 import { Team } from './team.js';
 import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
 import { doingLine, plainLine, saidLine, stepOf } from './doing-line.js';
+import { Doings } from './doings.js';
 import { Schedules } from './schedules.js';
 import { Welcome } from './welcome.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
@@ -40,7 +41,7 @@ import { changedLines } from './notes-merge.js';
 import { ENDED_STATES } from './tool-views.js';
 // Signals that prove the work got as far as their step, so they jump a task still on an earlier step forward to it.
 const JUMP_SIGNALS = new Set(['publish']);
-import { writeWorkNotes, readWorkNotes, NOTES_RULE } from './work-notes.js';
+import { writeWorkNotes, readWorkNotes, planFrom, NOTES_RULE } from './work-notes.js';
 import { OrbitReporter } from './orbit-report.js';
 import { OrbitTriage } from './orbit-triage.js';
 import { Specialists, EVIDENCE_RULE, REPORT_RULE, LEAN_RULE, HANDOFF_RULE, ELI5_RULE, NOTICE_RULE, LEARN_RULE, WORKFLOW_RULE, inHours } from './specialists.js';
@@ -299,6 +300,7 @@ export class Desk {
     }, () => this.mcpUrl);
     this.peers = new Peers(this, { transport: peerTransport, tailscale });
     this.team = new Team(this);
+    this.doings = new Doings(this);
     this.waits = new Waits(this, waitCheck ? { checkRun: waitCheck } : {}); this.waits.start(WAIT_CHECK_MS);
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
@@ -1152,6 +1154,7 @@ export class Desk {
           if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking', '', data.text ? { writes: data.text } : {}); } return; }
           // What a connected tool said marks nothing, also for an agent that 0.1.0 started and that still runs.
           if (kind === 'agent-heard') return;
+          if (kind === 'agent-plan') { this.doings.heardPlan(runId, data); this.store.event(runId, kind, data); return; }
           if (kind === 'agent-step') { this.setActivity(runId, data.tool ? activityVerb(data.tool) : 'Thinking', toolName(data.tool), { starts: data.tool }); return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
@@ -1840,8 +1843,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   saveWorkNotes(runId, input = {}) {
     const run = this.run(runId), taskId = input.taskId || run.taskId || '';
-    const file = writeWorkNotes(this.store.directory, { key: taskId || runId, task: taskId ? this.store.get('task', taskId) : null, notes: input });
-    this.patchRun(runId, { workNotes: { file, taskId, at: now() } });
+    const plan = planFrom((run.workNotes?.taskId || '') === taskId ? run.workNotes?.plan : null, input);
+    const file = writeWorkNotes(this.store.directory, { key: taskId || runId, task: taskId ? this.store.get('task', taskId) : null, notes: input, plan });
+    this.patchRun(runId, { workNotes: { file, taskId, at: now(), ...(plan ? { plan } : {}) } });
     return { saved: true, file };
   }
   toolsInventory(run) {
@@ -2347,7 +2351,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     // A file takes the agent long to write, before its name is known. Other calls follow within a moment, with their own words.
     else if (news.starts && activityVerb(news.starts) === 'Writing') call = { tool: news.starts };
     else if (was?.verb) return was;
-    return { said, call, steps, saidAt, says: doingLine({ said, call }) || doingLine({ title: this.workTitle(runId) }) };
+    return { said, call, steps, saidAt, says: doingLine({ said, call }) || doingLine({ step: this.doings.stepNow(runId), title: this.workTitle(runId) }) };
   }
   // A line the agent wrote names the steps that follow it. Before its first step nothing shows yet, so the line waits.
   heardLine(runId, text) {
@@ -2385,6 +2389,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   doing(runId) { const live = this.liveStatus(runId); return !live ? '' : live.wait ? `Waiting on ${live.wait}` : plainLine(live.says) || live.verb; }
   clearActivity(runId) {
+    this.doings.forget(runId);
     if (!this.activity.delete(runId)) return;
     this.store.emit('activity', { runId, verb: '', at: now() });
     this.store.emit('change', { kind: 'activity', id: runId });
