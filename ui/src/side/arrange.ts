@@ -50,7 +50,8 @@ async function send() {
   saving = true;
   for (let next = [...waiting.values()][0]; next; next = [...waiting.values()][0]) {
     try { await sendOne(next); }
-    catch (error) { waiting.clear(); useUi.getState().say(error instanceof Error ? error.message : t('That did not work. Try again.'), true); }
+    // "For all agents" that was not kept must not stay chosen: the next small change would take every agent's own board.
+    catch (error) { waiting.clear(); put({ scope: 'this' }); useUi.getState().say(error instanceof Error ? error.message : t('That did not work. Try again.'), true); }
   }
   saving = false; holdPlaces(); put({ ahead: null });
 }

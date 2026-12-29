@@ -44,12 +44,15 @@ const agentsWithBoard = store => store.list('specialist').filter(agent => agent.
 export function setBoardForAll(store, { board = null, own = {} }) {
   const next = cleanBoard(board), before = { board: boardForAll(store), own: Object.fromEntries(agentsWithBoard(store).map(agent => [agent.id, agent.board])) };
   const back = new Map(Object.entries(own || {}).map(([id, list]) => [id, cleanBoard(list)]));
-  store.put(KIND, ALL, { id: ALL, board: next });
-  const changed = new Set([...Object.keys(before.own), ...back.keys()]);
-  for (const id of changed) {
-    const agent = store.get('specialist', id); if (!agent) continue;
-    const { board: had, ...rest } = agent, to = back.get(id) || null;
-    if (JSON.stringify(had || null) !== JSON.stringify(to)) store.put('specialist', id, to ? { ...rest, board: to } : rest);
-  }
+  // All or nothing: a stop in the middle would take boards away without an Undo.
+  store.transaction(() => {
+    store.put(KIND, ALL, { id: ALL, board: next });
+    const changed = new Set([...Object.keys(before.own), ...back.keys()]);
+    for (const id of changed) {
+      const agent = store.get('specialist', id); if (!agent) continue;
+      const { board: had, ...rest } = agent, to = back.get(id) || null;
+      if (JSON.stringify(had || null) !== JSON.stringify(to)) store.put('specialist', id, to ? { ...rest, board: to } : rest);
+    }
+  });
   return before;
 }

@@ -140,6 +140,15 @@ test('Undo after "For all agents" brings every board back', run(async (app, brow
   assert.equal(await page.locator('[data-scope=this]').getAttribute('aria-pressed'), 'true');
 }));
 
+test('"For all agents" that could not be saved goes back to this agent, so the next change leaves the others alone', run(async (app, browser) => {
+  const own = otherBoard(app), { page } = await start(browser, app);
+  await page.route('**/api/side-board', route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"The disk is full."}' }));
+  await page.locator('[data-scope=all]').click(); await page.locator('[data-confirm=yes]').click(); await page.getByText('The disk is full.').first().waitFor();
+  await until('it is this agent again', async () => await page.locator('[data-scope=this]').getAttribute('aria-pressed') === 'true');
+  await page.unroute('**/api/side-board'); await page.locator('.b.t-files [data-remove]').click(); await until('it is kept', () => kept(app)?.length === 4);
+  assert.deepEqual(kept(app, 'review'), own); assert.equal(app.store.get('sideboard', 'all'), undefined);
+}));
+
 test('two windows arrange the same board; a change made while a block is held is not lost', run(async (app, browser) => {
   const { page } = await start(browser, app), { page: other } = await start(browser, app);
   await drag(page, '.b.t-files header', '.b.t-messages', false);

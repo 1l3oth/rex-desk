@@ -77,6 +77,17 @@ test('one board for all agents takes the own boards away, and Undo gives them ba
   assert.deepEqual([one, two, three].map(item => made.specialists.get(item.id).board), [own, other, undefined]);
 });
 
+test('a board for all agents that stops in the middle changes nothing', () => {
+  const { desk: made, store, agent } = desk(), one = agent('Writer'), two = agent('Editor'), own = [block('now')], put = store.put;
+  for (const item of [one, two]) made.specialists.update(item.id, { board: own });
+  let saved = 0;
+  store.put = function stops(...given) { if (++saved === 3) throw new Error('The disk is full.'); return put.apply(this, given); };
+  assert.throws(() => setBoardForAll(store, { board: [block('files')] }), /disk is full/);
+  store.put = put;
+  assert.equal(boardForAll(store), null);
+  assert.deepEqual([one, two].map(item => made.specialists.get(item.id).board), [own, own]);
+});
+
 test('the board goes to the other computer, and an older Rex Desk there that saves the agent keeps it', () => {
   const here = desk(), there = new Store(temporary('board-there')), one = here.agent('Writer'), board = [block('weather', { view: 'rain' })], all = [block('now')];
   there.nodeId = 'other-computer';
