@@ -33,7 +33,7 @@ test('a slow first desk answer keeps the start screen, with no error and no empt
       alert: [...document.querySelectorAll('[role=alert], .boot-msg')].map(item => item.textContent.trim()).join(' | '),
     }));
     assert.deepEqual(during, { boot: true, shell: false, alert: '' }, 'while the desk is opening only the start screen shows');
-    await page.waitForFunction(() => document.querySelector('.chat-shell') && document.body.innerText.includes('Helper One'), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.chat-shell') && document.querySelector('#rail .desk .seat[aria-label^="Helper One"]')?.checkVisibility(), null, { timeout: 15000 });
     assert.equal(await page.locator('#root > .boot').count(), 0, 'the start screen goes once the desk is there');
     assert.deepEqual(errors, []);
     await context.close();
