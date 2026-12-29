@@ -176,7 +176,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/ai-usage/desk.js`: `AiUsage` (`desk.usage`): starts the counting process every ten minutes, saves its sums as one `aiday` record for each computer, day and agent (they sync, and follow an agent out of the cloud), works out the report with names, and lets the counting begin anew when its database is damaged
 - `src/ai-usage/child.js`: the counting process: low priority, pauses four times as long as the disk was reading, ends when it is through. It never opens the desk's database
-- `src/ai-usage/count.js`: `Counter`: its own small database `ai-usage.sqlite` with how far each log was read, which answers were counted and the sums, saved together so a stop never counts twice
+- `src/ai-usage/count.js`: `Counter`: its own small database `ai-usage.sqlite` with how far each log was read, which answers were counted and the sums, saved together so a stop never counts twice. A chat that goes on in a copy takes its running total along: `carried` finds what the record before had used
 - `src/ai-usage/read.js`: what is taken out of a log of Claude Code or Codex: numbers, the model and ids, never a word somebody wrote; `readOn` reads a log on in pieces
 - `src/ai-usage/files.js`: every log once, today's first, a chat before its helpers
 - `src/ai-usage/who.js`: `whose`: the agent, chat, task and project of an answer
