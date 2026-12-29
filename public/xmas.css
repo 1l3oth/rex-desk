@@ -67,4 +67,4 @@ html.xmas .welcome>p::after{content:var(--xmas-hello,"");display:block;margin-to
   .xmas-spark{animation:xm-fade 1.3s ease-out forwards}
 }
 @keyframes xm-fade{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
-html.xmas-rest .composer-inner::before,html.xmas-rest .composer-inner::after,html.fx-rest.xmas .composer-inner::before,html.fx-rest.xmas .composer-inner::after{animation-play-state:paused!important}
+html:is(.xmas-rest,.xmas[data-calm=on]) .composer-inner::before,html:is(.xmas-rest,.xmas[data-calm=on]) .composer-inner::after,html.fx-rest.xmas .composer-inner::before,html.fx-rest.xmas .composer-inner::after{animation-play-state:paused!important}

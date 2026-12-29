@@ -189,25 +189,41 @@ test('less motion: nobody walks, waves or turns, and the desks still open', { sk
   assert.ok(await page.locator('#rail .seat').count(), 'the desks stay: only the person turns on Calm');
 }));
 
-test('Calm, picked in Settings: the same agents and meetings as plain lists, and nothing moves', { skip: needsPage, timeout: 240_000 }, t => withDesk(t, 'desks-calm', async ({ rooms, open }) => {
+test('Calm, picked in Settings: plain lists, a still background, and who works keeps turning', { skip: needsPage, timeout: 240_000 }, t => withDesk(t, 'desks-calm', async ({ rooms, open }) => {
   const page = await open(), pick = async name => {
-    await page.evaluate(() => { location.hash = '#/settings?tab=general'; }); const choice = page.getByRole('radiogroup', { name: 'Lively or calm' }).getByRole('radio', { name, exact: true }); await choice.click({ timeout: 60_000 });
+    await page.evaluate(() => { location.hash = '#/settings?tab=general'; });
+    const choice = page.getByRole('radiogroup', { name: 'Lively or calm' }).getByRole('radio', { name, exact: true }); await choice.click({ timeout: 60_000 });
     assert.equal(await choice.getAttribute('aria-checked'), 'true'); await page.evaluate(() => { location.hash = '#/chat'; });
   };
-  const own = await page.context().newPage(), ownMoves = () => own.evaluate(() => [document.documentElement.dataset.calm, document.getAnimations().filter(one => one.playState === 'running' && one.effect.getTiming().iterations === Infinity).length]);
+  const own = await page.context().newPage();
+  const ownMoves = () => own.evaluate(() => {
+    const petals = document.getAnimations().filter(one => one.playState === 'running' && one.animationName === 'petal');
+    return [document.documentElement.dataset.calm, petals.length];
+  });
   await own.addInitScript(() => localStorage.setItem('rex-desk-skin', 'sakura')); await own.goto(new URL('/?embed=1&detached=1#/chat/run-app', page.url()).href, { waitUntil: 'commit' }); await own.locator('.skin-fx i').first().waitFor({ state: 'attached', timeout: 60_000 }); assert.equal((await ownMoves())[0], 'off');
   await pick('Calm'); await desk(page, 'Rex Desk').locator('.item').first().waitFor();
-  await own.waitForFunction(() => document.documentElement.dataset.calm === 'on'); await own.waitForTimeout(1800); assert.deepEqual(await ownMoves(), ['on', 0], 'an own window that was open already is still too, without a reload');
+  await own.waitForFunction(() => document.documentElement.dataset.calm === 'on'); await own.waitForTimeout(1800);
+  assert.deepEqual(await ownMoves(), ['on', 0], 'no petals in an own window that was open already, without a reload');
   await page.evaluate(() => window.rexCalm.set(false)); await own.locator('.skin-fx i').first().waitFor({ state: 'attached' }); assert.ok((await ownMoves())[1] > 0, 'and Lively comes back there'); await own.close(); await page.evaluate(() => { window.rexSkin.set('midnight'); window.rexCalm.set(true); });
   assert.equal(await page.locator('#rail :is(.seat, .board, .ghost, .echo)').count(), 0, 'no desk and nobody behind it');
   assert.equal(await page.locator('#rail .desk .item').count(), PEOPLE.length, 'everybody has a row'); assert.deepEqual((await crowded(page)).filter(one => one.startsWith('cut')), []); assert.deepEqual(await desk(page, 'Rex Desk').locator('.cl-task').allInnerTexts(), CLONES.map(([, title]) => title));
   assert.match(await desk(page, 'Rex Desk').locator('small').innerText(), /1 needs you.*2 working/);
   await desk(page, 'Notes App').locator('.plate').click(); assert.equal(await desk(page, 'Notes App').locator('.item').count(), 0, 'a list folds away');
-  assert.deepEqual(await page.evaluate(() => document.querySelector('#rail').getAnimations({ subtree: true }).map(one => one.transitionProperty || one.animationName || 'moved')), []);
+  const rings = await page.evaluate(() => {
+    const running = document.querySelector('#rail').getAnimations({ subtree: true }).filter(one => one.playState === 'running');
+    return [...new Set(running.map(one => one.transitionProperty || one.animationName || 'moved'))].sort((a, b) => a.localeCompare(b));
+  });
+  assert.deepEqual(rings, ['halo-turn', 'wait-breathe'], 'only the rings: who works and who needs you (Rex: "I said calm not freeze")');
   await desk(page, 'Rex Desk').locator('.item', { hasText: 'Code Reviewer' }).click(); await at(page, 'run-review');
 
   const moves = () => page.evaluate(() => document.getAnimations().filter(one => one.playState === 'running' && one.effect.getTiming().iterations === Infinity).map(one => `${one.animationName} ${one.effect.target.className}`));
-  for (const skin of ['sakura', 'gojo', 'cyberpunk', 'tonle']) { await page.evaluate(skin => window.rexSkin.set(skin), skin); await page.waitForTimeout(1800); assert.deepEqual(await moves(), [], `${skin}: nothing in the whole window keeps moving`); assert.equal(await page.locator('.skin-fx i').count(), 0, 'no petals'); }
+  for (const skin of ['sakura', 'gojo', 'cyberpunk', 'tonle']) {
+    await page.evaluate(skin => window.rexSkin.set(skin), skin); await page.waitForTimeout(1800);
+    const all = await moves();
+    assert.deepEqual(all.filter(one => /^(petal|cp-|gojo-|tonle-|xm-|rc-|ais-|hand-up)/.test(one)), [], `${skin}: the background stands still`);
+    assert.ok(all.some(one => /^(halo-turn|cyber-blue)/.test(one)), `${skin}: who works still shows it`);
+    assert.equal(await page.locator('.skin-fx i').count(), 0, 'no petals');
+  }
   await page.evaluate(() => { window.rexCalm.set(false); window.rexSkin.set('sakura'); }); await page.locator('.skin-fx i').first().waitFor({ state: 'attached' }); assert.ok((await moves()).length > 10, 'Lively brings them back'); await page.evaluate(() => { window.rexSkin.set('midnight'); window.rexCalm.set(true); });
 
   await page.reload({ waitUntil: 'commit' }); await desk(page, 'Rex Desk').locator('.item').first().waitFor({ timeout: 60_000 }); assert.equal(await desk(page, 'Notes App').locator('.item').count(), 0, 'it stays Calm and folded');

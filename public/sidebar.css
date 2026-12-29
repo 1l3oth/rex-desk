@@ -177,16 +177,16 @@ html[data-theme=light] .desk-tag{background:color-mix(in srgb,var(--solid) 40%,#
   .rail .face,.rail .ghost,.rail .lamp,.rail .place::before,.rail .tool .ico,.rail .rail-tools .drop,.rail .past-fold svg{transition:none}
   .rail .seat .hand,.rail .echo::before,.rail .chair.talk::before,.rail .saying i,#rail-pane,.rail .rail-menu,.desk-tag{animation:none!important}
 }
-/* Calm (Settings, public/theme.js): the same things as plain lists. No desks, no drawn glass, and nothing moves. */
+/* Calm (Settings, public/theme.js): the same things as plain lists. No desks, no drawn glass, nothing slides or waves. The ring around the one that works keeps turning. */
 html[data-calm=on] .rail{--sheet:color-mix(in srgb,var(--ink) 5%,transparent);--sheet-edge:none;--drop:color-mix(in srgb,var(--ink) 10%,transparent);--drop-edge:none;--well:none;--well-edge:inset 0 0 0 1px color-mix(in srgb,var(--ink) 10%,transparent)}
-html[data-calm=on] .rail *,html[data-calm=on] .rail *::before,html[data-calm=on] .rail *::after{animation:none!important;transition:none!important}
+html[data-calm=on] .rail *,html[data-calm=on] .rail *::before,html[data-calm=on] .rail *::after{transition:none!important}html[data-calm=on] :is(#rail-pane,.rail .rail-menu,.rail .hand,.desk-tag){animation:none!important}
 html[data-calm=on] .rail :is(.tint,.sub .lit){display:none}
 html[data-calm=on] .rail .floor{gap:6px;padding-top:4px}
 html[data-calm=on] .rail .desk.open{background:none;box-shadow:none}
 html[data-calm=on] .rail .plate{height:var(--hit);padding:0 10px;border-radius:10px}html[data-calm=on] .rail .plate::after{display:none}html[data-calm=on] .rail .plate:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 html[data-calm=on] .rail .plate b{color:var(--muted);font-size:12.5px}html[data-calm=on] .rail .plate b+svg{margin:0 0 0 -4px;opacity:0}html[data-calm=on] .rail .plate:is(:hover,:focus-visible,[aria-expanded=false]) b+svg{opacity:1}html[data-calm=on] .rail .plate[aria-expanded=false] b+svg{transform:rotate(-90deg)}
 html[data-calm=on] .rail .desk-rows{padding:0}
-html[data-calm=on] .rail .halo::before,html[data-calm=on] .rail .chair.talk::before{border-color:var(--accent);filter:none}
+html[data-calm=on] .rail .halo::before,html[data-calm=on] .rail .chair.talk::before{border-right-color:color-mix(in srgb,var(--accent) 22%,transparent);filter:none}
 html[data-calm=on] .rail .round{box-shadow:none}html[data-calm=on] .rail .rail-tools .drop{display:none}
 html[data-calm=on] .rail .tool.up{background:var(--drop)}html[data-calm=on] .rail .tool.up .ico{transform:none}
 html.fx-rest .rail :is(.hand,.echo,.chair,.saying i),html.fx-rest .rail :is(.echo,.chair)::before{animation-play-state:paused}
