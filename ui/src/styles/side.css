@@ -31,7 +31,6 @@
 .wk-facts:hover { background: var(--lift); color: var(--ink); }
 .wk-facts span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wk-facts i { flex: none; width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .6; }
-.wk-live { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; margin: 8px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--lift); box-shadow: inset 0 0 0 1px var(--hair); }
 
 .wk-face { position: relative; display: grid; border-radius: 50%; }
 .wk-face .av { width: 30px; height: 30px; font-size: 12px; }
@@ -53,11 +52,11 @@
 .side.info.wk .wk-files .wt-side { flex: none; padding: 0; overflow: visible; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .wk-files .wt-side .scm { padding: 0 0 12px; }
 .wk-files .wt-side .prow { padding: 8px 0 0; }
-.wk-all { flex: none; display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 56px; margin: 8px -16px 0; padding: 8px 16px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--ink); font: 400 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
-.wk-all:hover { background: var(--lift); }
-.wk-all > svg { color: var(--muted); }
-.wk-all b { display: block; font-weight: 560; }
-.wk-all small { color: var(--muted); font-size: 13px; }
+.wk-every { flex: none; display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 56px; margin: 8px -16px 0; padding: 8px 16px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--ink); font: 400 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
+.wk-every:hover { background: var(--lift); }
+.wk-every > svg { color: var(--muted); }
+.wk-every b { display: block; font-weight: 560; }
+.wk-every small { color: var(--muted); font-size: 13px; }
 
 /* About: folded lists, one line each. */
 .wk .wk-fold { flex: none; border-top: 1px solid var(--hair); }

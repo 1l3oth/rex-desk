@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { say, saidLine, stepOf } from './doing-line.js';
 import { hideSecrets } from './hide-secrets.js';
-import { planNow } from './work-notes.js';
+import { planNow, walkTo } from './work-notes.js';
 
 // What an agent did in one chat, as short rows: one row per group of steps between two short lines of the agent. Nothing runs for a chat
 // nobody looks at: a list is made from the last events when a page asks for it, and from then on only the new events are read.
@@ -34,7 +34,7 @@ function titleOf(row) {
   return step.line;
 }
 
-const fresh = floor => ({ id: randomUUID().slice(0, 8), last: floor, cut: floor > 0, rev: 0, rows: [], open: null, said: '', answer: null, plan: null, team: new Map() });
+const fresh = floor => ({ id: randomUUID().slice(0, 8), last: floor, cut: floor > 0, rev: 0, moved: '', rows: [], open: null, said: '', answer: null, plan: null, team: new Map() });
 
 export class Doings {
   constructor(desk) { this.desk = desk; this.lists = new Map(); this.plans = new Map(); }
@@ -53,7 +53,8 @@ export class Doings {
   close(list, at) { if (list.open) { list.open.end = at; this.touch(list, list.open); } list.open = null; }
   take(list, event) {
     const { kind, sequence, createdAt: at } = event;
-    if (kind === 'agent-plan') { list.plan = event.steps?.length ? { steps: event.steps, at: event.at, changedAt: at } : null; list.rev++; return; }
+    if (kind === 'agent-plan') { list.plan = event.steps?.length ? walkTo(list.plan, event.steps, event.at, at) : null; list.rev++; return; }
+    list.moved = at;
     if (kind === 'human-message' || kind === 'app-message') {
       this.close(list, at); list.said = ''; list.answer = null;
       this.add(list, { id: String(sequence), kind: 'you', at, text: clip(event.text, 160) });
@@ -80,7 +81,7 @@ export class Doings {
     list.said = '';
     const row = list.open, names = change ? [change.file] : verb === 'Writing' ? [event.input?.file_path, ...(Array.isArray(event.input?.files) ? event.input.files : [])] : [];
     for (const name of names) if (name) row.files.add(nameOf(name));
-    row.steps.push({ id: String(event.sequence), call: event.id || '', at: event.createdAt, verb, line: words, ...(change ? { file: clip(nameOf(change.file), 80), added: change.added || 0, removed: change.removed || 0 } : {}) });
+    row.steps.push({ id: String(event.sequence), call: event.id || '', at: event.createdAt, verb, line: words, ...(event.input?.command || event.input?.cmd ? { shell: true } : {}), ...(change ? { file: clip(nameOf(change.file), 80), added: change.added || 0, removed: change.removed || 0 } : {}) });
     row.count++; if (row.steps.length > STEPS) row.steps.shift();
     if (verb === 'Testing') row.tests = { ended: false };
     this.touch(list, row);
@@ -91,7 +92,9 @@ export class Doings {
     for (let index = list.rows.length - 1; index >= Math.max(0, list.rows.length - 20) && !step; index--) { row = list.rows[index]; step = row.steps?.find(item => item.call === event.id); }
     if (!step) return;
     const test = step.verb === 'Testing', count = test ? testCount(event.text) : null, failed = Boolean(event.failed) || Boolean(count?.fail);
+    if (count) Object.assign(step, count);
     if (test) row.tests = { ended: true, failed, pass: count?.pass || 0, fail: count?.fail || 0 };
+    step.out = String(event.sequence);
     // A program or a test that failed stays red until one of its kind works: a test only until the tests pass.
     if (failed) { step.failed = true; row.failed = test ? 'test' : 'command'; row.fixed = false; }
     else if (test || step.verb === 'Running a command') for (const old of list.rows) if (old.failed && !old.fixed && (test || old.failed === 'command')) { old.fixed = true; this.touch(list, old); }
@@ -143,11 +146,13 @@ export class Doings {
   planOf(run, list) {
     const asked = list.rows.findLast(row => row.kind === 'you')?.at || '';
     const live = plan => plan && !(plan.at > plan.steps.length && asked > String(plan.changedAt || '')) ? plan : null;
-    const own = live(planNow(run?.workNotes?.plan)); if (own) return { from: 'notes', at: own.at, steps: own.steps };
-    const ai = live(list.plan); if (ai) return { from: 'ai', at: ai.at, steps: ai.steps.map(text => ({ text })) };
+    const own = live(planNow(run?.workNotes?.plan)); if (own) return { from: 'notes', ...own };
+    const ai = live(planNow(list.plan)); if (ai) return { from: 'ai', ...ai };
     const id = run && this.desk.stepTask(run.id), task = id && this.store.get('task', id); if (!task) return null;
     const { steps } = this.desk.memory.playbook(task.projectSlug || '', task.playbook), step = this.desk.localTasks.taskStep(task, steps);
-    return step.found ? { from: 'card', at: step.index + 1, steps: steps.map(item => ({ text: clip(item.name, 80) })) } : null;
+    if (!step.found) return null;
+    const moves = task.stepHistory || [], spent = id => moves.reduce((sum, move, index) => move.to === id ? sum + (Date.parse(moves[index + 1]?.at || '') || Date.now()) - Date.parse(move.at) : sum, 0);
+    return { from: 'card', at: step.index + 1, steps: steps.map(({ id, name }) => { const from = moves.find(move => move.to === id)?.at, seconds = Math.round(spent(id) / 1000); return { text: clip(name, 80), ...(from ? { from } : {}), ...(seconds > 0 ? { seconds } : {}) }; }) };
   }
   // events: the short copy of a chat that is on another computer, for when its talk is not kept here.
   // after and list are what the page got last time: it gets only the rows that changed since, or all when the list was made anew.
@@ -156,6 +161,6 @@ export class Doings {
     if (!list.rows.length && events.length) { list = fresh(0); for (const event of events) if (KINDS.includes(event.kind)) this.take(list, event); }
     const whole = known !== list.id, team = this.teamRows(list, runId);
     const rows = [...list.rows.map(row => this.view(list, row)), ...team].filter(row => whole || row.rev > after).sort((a, b) => String(a.at).localeCompare(String(b.at)));
-    return { list: list.id, rev: list.rev, whole, rows, plan: this.planOf(run, list) };
+    return { list: list.id, rev: list.rev, whole, rows, plan: this.planOf(run, list), moved: list.moved, now: new Date().toISOString() };
   }
 }

@@ -124,11 +124,12 @@ test('steps in the notes: time per step, kept while the work is the same, shown 
   assert.deepEqual(planNow(plan, Date.parse(t(10))).steps.map(step => step.seconds), [360, 240, undefined]);
   plan = planFrom(plan, { goal: 'Names', steps: [steps[0], 'Look at the desk', ...steps.slice(1)], at: 3 }, t(12));
   assert.deepEqual(planNow(plan, Date.parse(t(13))).steps.map(step => step.seconds), [360, undefined, 420, undefined]);
+  assert.deepEqual(planNow(plan).steps.map(step => step.from), [t(0), undefined, t(6), undefined], 'when each step began for the first time');
   assert.equal(planFrom(plan, { goal: 'Something else' }), undefined);
   assert.equal(planFrom(plan, { goal: 'Names', steps: ['x'.repeat(200), 'b'] }).steps[0].text.length, 48);
 
   const { desk, event, read } = setup();
-  event('agent-plan', { steps: ['Its own'], at: 1 }, false); assert.deepEqual([read().plan.from, read().plan.steps], ['ai', [{ text: 'Its own' }]]);
+  event('agent-plan', { steps: ['Its own'], at: 1 }, false); assert.deepEqual([read().plan.from, read().plan.steps.map(step => step.text)], ['ai', ['Its own']]); assert.ok(read().plan.steps[0].from, 'when it began');
   const { file } = desk.saveWorkNotes('run-shop', { goal: 'Names', next: 'Go on', steps, at: 2 });
   assert.match(readFileSync(file, 'utf8'), /## Steps\n1\. Find the place \(done\)\n2\. Make six names fit \(now\)\n3\. Show it to you\n/);
   assert.deepEqual([read().plan.from, read().plan.at], ['notes', 2]); assert.equal(desk.doings.stepNow('run-shop'), 'Make six names fit');

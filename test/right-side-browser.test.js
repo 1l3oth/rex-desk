@@ -60,7 +60,7 @@ test('the right side has five tabs in words, and everything it showed before has
     const talk = await side.locator('#side-page').innerText();
     assert.ok(talk.indexOf('Which colour?') < talk.indexOf('Task new') && talk.indexOf('Task new') < talk.indexOf('Task old'), `the open question first, then the newest: ${talk}`);
     await pick('files'); await side.getByText('All files').waitFor();
-    await side.locator('.wk-all').click(); await page.locator('.fw .fl').waitFor({ timeout: 15000 });
+    await side.locator('.wk-every').click(); await page.locator('.fw .fl').waitFor({ timeout: 15000 });
     await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelector('.fw')?.remove());
     await pick('terminal'); assert.match(await side.locator('#side-page').innerText(), /Runs the tests|npm test/);
     await pick('about');

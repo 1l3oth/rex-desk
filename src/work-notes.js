@@ -5,6 +5,7 @@ import { titleForPrompt } from './outside.js';
 export const NOTES_RULE = 'On work with several steps, keep short live notes: after each step or decision, rewrite them with desk_task_notes (goal, done, decisions and why, next step, files, and in steps the whole way in 2 to 7 everyday phrases with at = the step you are on). A fresh start reads only these notes and git.';
 
 const STEP_MAX = 48;
+// from: when the work on a step began for the first time, so what was done can stand at its step.
 const sameSteps = (left, right) => left?.length === right?.length && left.every((step, index) => step.text === right[index].text);
 // The steps of the work and how long each took: ms so far, and since for the one it is on.
 export function planFrom(old, input = {}, at = new Date().toISOString()) {
@@ -12,17 +13,21 @@ export function planFrom(old, input = {}, at = new Date().toISOString()) {
   if (!texts.length && !old) return undefined;
   // Notes without steps keep them while the work is the same.
   if (!texts.length && !input.at && (input.goal || '') !== (old.goal || '')) return undefined;
+  return { ...walkTo(old, texts, input.at, at), goal: input.goal || old?.goal || '' };
+}
+// The same list with another step in work: how long each took goes along.
+export function walkTo(old, texts, to, at) {
   const steps = texts.length ? texts.map(text => ({ text, ms: 0, ...old?.steps.find(step => step.text === text) })) : old.steps.map(step => ({ ...step }));
-  const same = sameSteps(steps, old?.steps), on = Math.min(steps.length + 1, Math.max(1, Math.trunc(Number(input.at) || (same ? old.at : 1))));
-  if (same && on === old.at) return { ...old, goal: input.goal || old.goal };
+  const same = sameSteps(steps, old?.steps), on = Math.min(steps.length + 1, Math.max(1, Math.trunc(Number(to) || (same ? old.at : 1))));
+  if (same && on === old.at) return { ...old };
   for (const [index, step] of steps.entries()) {
     if (step.since && index !== on - 1) { step.ms += Math.max(0, Date.parse(at) - Date.parse(step.since)); delete step.since; }
-    else if (index === on - 1) step.since ||= at;
+    else if (index === on - 1) { step.since ||= at; step.from ||= at; }
   }
-  return { goal: input.goal || old?.goal || '', steps, at: on, changedAt: at };
+  return { steps, at: on, changedAt: at };
 }
 // For showing: whole seconds per step.
-export const planNow = (plan, now = Date.now()) => plan?.steps?.length ? { at: plan.at, changedAt: plan.changedAt, steps: plan.steps.map(({ text, ms = 0, since }) => ({ text, ...(ms || since ? { seconds: Math.round((ms + (since ? Math.max(0, now - Date.parse(since)) : 0)) / 1000) } : {}) })) } : null;
+export const planNow = (plan, now = Date.now()) => plan?.steps?.length ? { at: plan.at, changedAt: plan.changedAt, steps: plan.steps.map(({ text, ms = 0, since, from }) => ({ text, ...(from || since ? { from: from || since } : {}), ...(ms || since ? { seconds: Math.round((ms + (since ? Math.max(0, now - Date.parse(since)) : 0)) / 1000) } : {}) })) } : null;
 
 export function writeWorkNotes(directory, { key, task = null, notes = {}, plan = null }) {
   const list = values => (values || []).map(value => String(value).replace(/\s+/g, ' ').trim()).filter(Boolean).map(value => `- ${value}`).join('\n') || '- (nothing yet)';

@@ -30,7 +30,9 @@ import { AgentHabit } from '../../features/new-agent/habit';
 import { showWeek } from '../../features/welcome/week';
 import { beginFirstJob } from '../../features/welcome/first-job';
 import { PhoneCard } from '../webpush';
-import { ClassicSide, useSideTab } from '../../classic/side';
+import { ClassicSide } from '../../classic/side';
+import { useSideTab } from '../../classic/side-tab';
+import { WhatItDoes } from '../../classic/side-activity';
 import { Terminal } from './activity';
 import { CloneStrip, cloneInfo } from './clones';
 import { BabysitPill, openBabysit, turnOff, useBabysit } from './babysit';
@@ -224,7 +226,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const avatar = clone ? <span className="ch-clone">{face}<span className="ch-shadow" title={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} aria-label={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} /></span> : face;
   const headEl = <ChatHead title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
     working={stopping} onStop={() => void stop()} onProfile={run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined} menu={menu}
-    pill={sitter ? <BabysitPill sitter={sitter} /> : null} app={inAppOf(run)} />;
+    pill={<>{sitter ? <BabysitPill sitter={sitter} /> : null}{agent && !sideOn ? <WhatItDoes face={face} asks={run.state === 'waiting' || pending.length > 0} /> : null}</>} app={inAppOf(run)} />;
   const ring = <ContextRing run={run} working={working} />;
   const banner = run.main ? <>{snap.welcome ? null : <SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} />}<PhoneCard /></> : null;
   const typingName = provider(run.provider);

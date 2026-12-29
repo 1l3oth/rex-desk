@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { SharedList, collectShared, withChatLinks, type ChatLink } from '../components/files/shared';
-import { SubAgentCard, jumpToSub, saveSideTab, subagentsFromEvents } from '../components/chat/sidebits';
+import { ActivityTab } from './side-activity';
+import { useSideTab } from './side-tab';
 import { Terminal } from '../components/chat/activity';
 import { api } from '../lib/api';
 import { t, statusText } from '../lib/i18n';
@@ -28,7 +29,7 @@ import { showList } from '../components/files/window';
 import type { HeadTask, Plan } from '../lib/chat-head';
 
 // The right side of an agent's chat: what it does (Activity), what agents write to each other (Messages), Files, Terminal and About.
-// Its frame is side-frame.tsx. What the classic page kept in its ui object lives here.
+// Its frame is side-frame.tsx, Activity is side-activity.tsx. What the classic page kept in its ui object lives here.
 const memo: any = {};
 const useTick = create<{ n: number; bump: () => void }>(set => ({ n: 0, bump: () => set(state => ({ n: state.n + 1 })) }));
 export function classicCtx(snap: any, extra: Record<string, unknown> = {}) {
@@ -124,14 +125,6 @@ function WhereLine({ snap, agent }: { snap: any; agent: any }) {
   );
 }
 
-const readTab = () => { try { return localStorage.getItem('rex-side-tab-chat') || ''; } catch { return ''; } };
-const readShared = () => { try { return localStorage.getItem('rex-side-shared-chat') || 'media'; } catch { return 'media'; } };
-export const useSideTab = create<{ tab: string; part: string; set: (tab: string) => void; setPart: (part: string) => void }>(set => ({
-  tab: readTab(), part: readShared(),
-  set: tab => set({ tab: saveSideTab('chat', tab) }),
-  setPart: part => { try { localStorage.setItem('rex-side-shared-chat', part); } catch { /* private window */ } set({ part }); },
-}));
-
 // One click handler for everything drawn from classic HTML in the side panel.
 function useSideClicks(box: React.RefObject<HTMLElement | null>, { run, events }: { run: any; events: any[] }) {
   const open = useClassicOpen();
@@ -198,7 +191,7 @@ function SideIn({ snap, run, agent, events, shells, close, task, plan }: SidePro
       <Grip />
       <Tabs tab={tab} waits={team.owed} pick={set} close={close} />
       <div ref={page} className="wk-page" id="side-page" role="tabpanel" aria-labelledby={`side-tab-${tab}`} key={tab}>
-        {tab === 'activity' ? <ActivityTab snap={snap} run={run} agent={agent} events={events} working={working} title={title} doing={doing} face={face} />
+        {tab === 'activity' ? <ActivityTab key={run.id} snap={snap} run={run} agent={agent} events={events} working={working} stopped={guardStopped(run)} title={title} doing={doing} face={face} facts={[provider(agent.provider || 'claude'), agent.model ? modelOf(snap, agent) : '', placeOf(snap, agent)].filter(Boolean)} after={waitsAfter(snap, agent.id, String(task?.id || ''))} />
           : tab === 'messages' ? <div className="side-body">{team.tasks.length ? <TeamTasks agent={agent} tasks={team.tasks} /> : <p className="wk-none">{t`Nothing yet. When ${agent.name} and another agent write to each other, you read it here.`}</p>}</div>
           : tab === 'files' ? <FilesTab snap={snap} run={run} agent={agent} />
           : tab === 'terminal' ? <Terminal entries={shells} />
@@ -210,26 +203,16 @@ function SideIn({ snap, run, agent, events, shells, close, task, plan }: SidePro
 }
 
 const placeOf = (snap: any, agent: any) => { const self = snap.devices?.self || {}, node = agent.node || self.id || 'here'; return agent.device || (node === (self.id || 'here') ? self.name || t('This computer') : (snap.devices?.peers || []).find((peer: any) => peer.id === node)?.name || t('Another computer')); };
+// What stands in the agent's line behind the task it is on.
+const waitsAfter = (snap: any, agentId: string, now: string) => ((snap.lanes?.[agentId] || []) as string[]).filter(id => id !== now).slice(0, 3).flatMap(id => { const task = (snap.tasks || []).find((one: any) => one.id === id); return task ? [{ id, title: String(task.titleEn || task.title || '') }] : []; });
 const modelOf = (snap: any, agent: any) => { const ai = aiKey(agent.provider); return agent.model ? ((snap.choices?.providers?.[ai] || snap.choices || {}).models || []).find((item: any) => item.id === agent.model)?.label || agent.model : t('Default'); };
-
-function ActivityTab({ snap, run, agent, events, working, title, doing, face }: { snap: any; run: any; agent: any; events: any[]; working: boolean; title: string; doing: Doing; face: ReactNode }) {
-  const subs = subagentsFromEvents(events, { runId: run.id }).reverse(), facts = [provider(agent.provider || 'claude'), agent.model ? modelOf(snap, agent) : '', placeOf(snap, agent)].filter(Boolean);
-  return (
-    <div className="side-body">
-      <h2 className="wk-job">{title || agent.name}</h2>
-      <button type="button" className="wk-facts" onClick={() => useSideTab.getState().set('about')} title={t('Its AI and computer')}>{facts.map((fact, index) => <span key={index} style={{ display: 'contents' }}>{index ? <i aria-hidden="true" /> : null}<span>{fact}</span></span>)}</button>
-      <div className={`wk-live ${doing.tone}`} role="status"><span className={`wk-face ${doing.tone}`}>{face}</span><span className="wk-words"><b>{doing.line}</b>{doing.step && doing.step !== title ? <small>{doing.step.replace(`, ${title}`, '')}</small> : null}</span></div>
-      {subs.length ? <section className="sa-list"><h3 className="wk-h">{t('Helpers')}<span>{subs.length}</span></h3>{subs.map(item => <SubAgentCard key={item.id} item={item} live={working} onJump={jumpToSub} />)}</section> : null}
-    </div>
-  );
-}
 
 function FilesTab({ snap, run, agent }: { snap: any; run: any; agent: any }) {
   const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
   return (
     <div className="side-body wk-files">
       {trees.length ? <WorktreeSide list={trees} /> : <p className="wk-none">{t`No own copy of the project yet. When ${agent.name} makes one, its changes show here.`}</p>}
-      <button type="button" className="wk-all" onClick={showList}><FolderIcon size={18} /><span><b>{t('All files')}</b><small>{t('Opens the Files window')}</small></span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button>
+      <button type="button" className="wk-every" onClick={showList}><FolderIcon size={18} /><span><b>{t('All files')}</b><small>{t('Opens the Files window')}</small></span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button>
     </div>
   );
 }
