@@ -217,7 +217,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
       if (runIdNow) this.store.event(runIdNow, 'message', { text: `**Task from ${manager}: ${outsideText(next.title)}**\n\n${clip(next.text, 2000)}`, team: short(next.id) }, true);
     } catch (error) { this.finish(next.id, 'failed', `It could not start: ${error.message}`); }
   }
-  busy(run) { return Boolean(run && (this.desk.live.has(run.id) || this.desk.starting?.has(run.id) || ['queued', 'starting', 'running', 'verifying'].includes(run.state))); }
+  busy(run) { return Boolean(run && (this.desk.atLimit?.(run) || this.desk.live.has(run.id) || this.desk.starting?.has(run.id) || ['queued', 'starting', 'running', 'verifying'].includes(run.state))); }
   async workerTurn(workerId, taskId, prompt) {
     const before = this.store.get('specialist', workerId)?.runId, run = before ? this.store.get('run', before) : null;
     if (run) this.store.put('run', run.id, { ...run, teamTurn: taskId });

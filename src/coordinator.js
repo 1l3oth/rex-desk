@@ -127,7 +127,6 @@ function limitResetFrom(text, at = Date.now()) {
   return when.getTime();
 }
 const LIMIT_BACKOFF = [2, 30, 60, 120, 240].map(minutes => minutes * 60000);
-export const LIMIT_MAX_TRIES = LIMIT_BACKOFF.length;
 // The shared file a review answer is about, so the agent knows exactly which piece the person meant (L745).
 const pieceLink = item => { const urls = (item.request?.pictures || []).map(picture => picture?.url).filter(Boolean); return urls.length ? ` (${urls.join(', ')})` : ''; };
 const firstTaskReview = project => `This is the first task on ${project} whose workflow the person has not checked yet. When the work is done and verified, before your final report: write the workflow you actually followed as a short numbered list (where you branched from, how you set it up, how you tested and verified, where the pull request goes, who reviews, anything you avoided touching). Ask the person with desk_ask whether to change anything, with the options "Looks right" and "Change something" plus a text box for what to change. Save each step they confirm or correct with desk_learn_workflow (one short rule each), then call desk_confirm_workflow so every agent on ${project} follows it from now on and nobody asks again.`;
@@ -474,7 +473,7 @@ export class Desk {
     this.store.put('run', runId, { ...run, ...restore, queued: [...back, ...(run.queued || [])], queuedRooms: [...returned, ...(run.queuedRooms || [])] });
     this.store.event(runId, 'inbox-returned', {});
     const waiting = this.store.get('run', runId);
-    if (!this.live.has(runId) && !this.closed && ['needs_evidence', 'finished'].includes(waiting.state)) this.resumeQueued(runId, waiting);
+    if (!this.live.has(runId) && !this.closed && !this.atLimit(waiting) && ['needs_evidence', 'finished'].includes(waiting.state)) this.resumeQueued(runId, waiting);
   }
   takeInbox(runId) {
     const run = this.store.get('run', runId); if (!run?.queued?.length) return [];
@@ -596,10 +595,6 @@ export class Desk {
     return at.toISOString();
   }
   limitWait(runId, { why = 'all', title = 'Claude', profiles = null, reset = 0 } = {}) {
-    if ((Number(this.store.get('run', runId)?.limitTries) || 0) >= LIMIT_MAX_TRIES) {
-      this.patchRun(runId, { limitTries: undefined, resumeAt: '', limitReplyTo: undefined });
-      return { wait: false, gaveUp: `${title} hit its usage limit ${LIMIT_MAX_TRIES} times in a row, so Rex Desk stopped trying again by itself. Send a message to try again.` };
-    }
     const resumeAt = this.resumeAfterLimit(runId, profiles, reset), time = new Date(resumeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const head = why === 'one' ? `This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : why === 'gemini' ? `${title} hit its usage limit.` : `Every signed-in ${title} account has hit its usage limit.`;
     const limited = this.store.get('run', runId)?.specialistId;
@@ -607,6 +602,8 @@ export class Desk {
     this.store.event(runId, 'account-limit', { text: `${head} It tries again by itself at ${time}, or send a message to try sooner.`, why, title, resumeAt }, true);
     return { wait: true, resumeAt };
   }
+  // The chat waits for its usage limit to end: only the person's own message tries sooner, all else would end at the same limit and add a line.
+  atLimit(run) { return Boolean(run?.resumeAt && !run.signInWait); }
   accountChanged(provider = 'claude', agentId = '') {
     const idle = run => !this.live.has(run.id) && !['starting', 'running', 'queued', 'verifying'].includes(run.state);
     const mine = run => !agentId || run.specialistId === agentId || run.roomAgent === agentId || (agentId === 'main' && run.role === 'coordinator');
@@ -1267,7 +1264,6 @@ ${message}` : message;
       }
       const limited = await this.switchIfLimited(runId, '', turnKey);
       if (limited === true) { handedOn = true; return; }
-      if (limited?.gaveUp) throw Object.assign(new Error(limited.gaveUp), { limitGaveUp: true });
       limitWait = Boolean(limited?.wait);
       turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult) && !this.hasTidied(runId);
       // An AI that names no session of its own has read it with its answer.
@@ -1286,10 +1282,9 @@ ${message}` : message;
         if (over === true) { handedOn = true; return; }
         if (over) { limitWait = true; signInWaits = over === 'waits'; return; }
       }
-      const limited = !controller.signal.aborted && !error.limitGaveUp && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
+      const limited = !controller.signal.aborted && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
       if (limited === true) { handedOn = true; return; }
       if (limited?.wait) { limitWait = true; this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
-      if (limited?.gaveUp) error.message = limited.gaveUp;
       if (!controller.signal.aborted && LIMIT.test(error.message) && this.hasTidied(runId)) { this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
       if (!controller.signal.aborted && MODEL_MISSING.test(error.message) && !run.modelFallback && !isLocalModel(run.model)) {
         const agentId = run.roomAgent || run.specialistId, agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
@@ -1667,7 +1662,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (key && run.woken?.includes(key)) return 'duplicate';
     const queued = { ...run, queued: [...(run.queued || []), prompt], wokeAt: now(), ...(key ? { woken: [...(run.woken || []), key].slice(-200) } : {}) };
     this.store.put('run', runId, queued);
-    if (this.live.has(runId) || this.closed || this.starting?.has(runId)) return 'queued';
+    if (this.live.has(runId) || this.closed || this.starting?.has(runId) || this.atLimit(run)) return 'queued';
     this.resumeQueued(runId, queued);
     return 'started';
   }
@@ -1787,7 +1782,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async compactSweep(at = Date.now()) {
     const started = [];
     for (const run of this.store.list('run')) {
-      if (this.closed || !this.compactDue(run, at) || this.sessionAway(run, 'claude')) continue;
+      if (this.closed || this.atLimit(run) || !this.compactDue(run, at) || this.sessionAway(run, 'claude')) continue;
       this.patchRun(run.id, { compactTurn: 'idle', compactedFor: run.endedAt });
       started.push(run.id);
       void this.resume(run.id, { prompt: '/compact', silent: true }).catch(error => { this.patchRun(run.id, { compactTurn: undefined }); this.store.event(run.id, 'error', { message: `Compact failed: ${error.message}` }, true); });
@@ -2041,7 +2036,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now. One that is told to go on goes
     // on however its chat ended, as after an answer of the person; at a usage limit it does so with the limit.
     const goesOn = item => ['finished', 'needs_evidence'].includes(item.state) || (told.has(item.id) && terminalStates.has(item.state) && item.state !== 'stopped' && !item.resumeAt);
-    for (const run of this.store.list('run').filter(item => item.queued?.length && item.wokeAt && Date.now() - Date.parse(item.wokeAt) < 86400000 && goesOn(item) && !item.external && !this.live.has(item.id))) this.resumeQueued(run.id, run);
+    for (const run of this.store.list('run').filter(item => item.queued?.length && item.wokeAt && Date.now() - Date.parse(item.wokeAt) < 86400000 && goesOn(item) && !this.atLimit(item) && !item.external && !this.live.has(item.id))) this.resumeQueued(run.id, run);
   }
   async englishName(taskId) {
     const task = this.task(taskId);

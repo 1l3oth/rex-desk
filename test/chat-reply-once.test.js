@@ -8,7 +8,7 @@ function loadTranscript() {
   const source = readFileSync(new URL('../ui/src/lib/chat.ts', import.meta.url), 'utf8').replace(/\r/g, '');
   const start = source.indexOf('const at = (event'), end = source.indexOf('\n}', source.indexOf('export function transcript(')) + 2;
   const body = stripTypeScriptTypes(source.slice(start, end)).replace('export function', 'function');
-  const stubs = "const t = (text, ...rest) => Array.isArray(text) ? String.raw(text, ...rest) : text, provider = () => 'Agent', tokenText = usage => usage ? 'tokens' : '', limitWaitText = () => '';"
+  const stubs = "const t = (text, ...rest) => Array.isArray(text) ? String.raw(text, ...rest) : text, provider = () => 'Agent', tokenText = usage => usage ? 'tokens' : '', limitWaitText = event => `Goes on at ${event.resumeAt}`;"
     + " const spokenText = text => ({ text: String(text || ''), voice: false });";
   return new Function(`${stubs}\n${body}\nreturn transcript;`)();
 }
@@ -39,4 +39,13 @@ test('the same words in a later turn, or two different replies in one turn, all 
     { kind: 'agent-text', text: 'Done.', createdAt: at(4) },
   ]);
   assert.deepEqual(items.filter(item => item.role === 'agent').map(item => item.text), ['Done.', 'Also checked the tests.', 'Done.']);
+});
+
+test('a usage limit that lasts stays one line that changes, without the raw words of each try', () => {
+  const transcript = loadTranscript(), hit = "You've hit your 5-hour limit", events = [{ kind: 'human-message', text: 'Build it.', createdAt: at(0) }, { kind: 'agent-text', text: 'I started.', uid: 'a', createdAt: at(1) }];
+  for (let n = 0; n < 6; n++) events.push({ kind: 'turn-start', createdAt: at(2 + n * 4) }, { kind: 'agent-text', text: hit, uid: `h${n}`, createdAt: at(3 + n * 4) }, { kind: 'account-limit', visible: true, resumeAt: `time ${n}`, createdAt: at(4 + n * 4) }, ...(n < 5 ? [{ kind: 'limit-resumed', visible: true, createdAt: at(5 + n * 4) }] : []));
+  const { items } = transcript(events), lines = items.map(item => item.text);
+  assert.deepEqual(lines.filter(text => /^Goes on/.test(text)), ['Goes on at time 5']); assert.ok(!lines.includes(hit)); assert.ok(lines.includes('I started.'));
+  const after = transcript([...events, { kind: 'limit-resumed', visible: true, createdAt: at(40) }, { kind: 'agent-text', text: 'Done.', uid: 'z', createdAt: at(41) }]).items.map(item => item.text);
+  assert.deepEqual(after.slice(-3), ['Goes on at time 5', 'The usage limit reset. Carrying on where it stopped.', 'Done.'], 'and the chat says when it went on');
 });

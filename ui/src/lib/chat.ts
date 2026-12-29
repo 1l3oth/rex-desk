@@ -49,7 +49,7 @@ export type Sub = { role: 'subagent'; id: string; input: Record<string, unknown>
 export type Item =
   | { role: 'human'; text: string; voice: boolean; at: string; sequence?: number }
   | { role: 'agent'; text: string; at: string; uid: string; tokens?: Tokens }
-  | { role: 'status'; text: string; at: string; why?: string; account?: string; tokens?: Tokens | number | null }
+  | { role: 'status'; text: string; at: string; limit?: boolean; why?: string; account?: string; tokens?: Tokens | number | null }
   | { role: 'cleared'; text: string; why?: string; minutes?: number; keep?: boolean; at: string; earlier: boolean; tokens?: Tokens | number | null }
   | { role: 'stuck'; at: string }
   | { role: 'error'; text: string; why?: string; account?: string; at: string }
@@ -123,6 +123,15 @@ const sameReplyThisTurn = (items: Item[], text: string) => {
 };
 const lastReply = (items: Item[]) => [...items].reverse().find(item => item.role === 'agent') as Extract<Item, { role: 'agent' }> | undefined;
 
+// A usage limit that is still there after another try: its older line goes, and so does what the failed tries left behind.
+const RAW_LIMIT = /usage limit|limit reached|5-hour limit|weekly limit|hit your .{0,20}limit/i;
+const dropOldLimit = (items: Item[]) => {
+  const raw = (item: Item) => item.role === 'agent' && item.text.length <= 240 && RAW_LIMIT.test(item.text);
+  let from = items.length; while (from > 0 && (items[from - 1].role === 'status' || raw(items[from - 1]))) from--;
+  const tail = items.splice(from), old = tail.findIndex(item => item.role === 'status' && item.limit);
+  items.push(...(old < 0 ? tail : tail.slice(0, old)).filter(item => !raw(item)));
+};
+
 // The same reading of a run's events as the classic chat: messages, steps, helpers, notes, in time order.
 export function transcript(all: ChatEvent[], showEarlier = false): { items: Item[]; hasEarlier: boolean } {
   const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && at(event) > latest ? at(event) : latest, '');
@@ -176,7 +185,8 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
     else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, account: event.account, at: when });
     else if (event.kind === 'signin-resumed') items.push({ role: 'status', text: t('A Claude account is ready again. The work goes on.'), at: when });
     else if (event.kind === 'task-report') items.push({ role: 'report', report: event, at: when });
-    else if (event.kind === 'account-limit' && event.resumeAt) items.push({ role: 'status', text: limitWaitText(event), at: when });
+    else if (event.kind === 'account-limit' && event.resumeAt) { dropOldLimit(items); items.push({ role: 'status', text: limitWaitText(event), limit: true, at: when }); }
+    else if (event.kind === 'limit-resumed') items.push({ role: 'status', text: t('The usage limit reset. Carrying on where it stopped.'), at: when });
     else if (['provider-switch', 'account-switched', 'compacted'].includes(event.kind)) { const item = { role: 'status' as const, text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, account: event.account, at: when, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
     else if (event.visible) items.push({ role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: when });
   }
