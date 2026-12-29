@@ -237,7 +237,6 @@ export class HostRunner {
       try { await (ask ? this.post('/answer', { id: ask.id, answer: ask.answer }) : this.post('/inbox', letter)); }
       catch (error) {
         if (ask) { if (error.message !== 'No such question.') return; }
-        else if (error.status === 409) { this.letterGone(letter.id); this.options.requeue?.(letter.text, letter.handover); continue; }
         else if (!this.state.letters && /timeout|aborted/i.test(`${error.name} ${error.message}`)) { this.letterGone(letter.id); continue; }
         else return;
       }
@@ -249,6 +248,11 @@ export class HostRunner {
     if (letter) this.save({ sending: this.state.sending.filter(item => item !== letter) });
     return letter;
   }
+  // Each one goes to the front of the line, so the newest goes first. What never arrived was written after what the program had.
+  giveBack(had = []) {
+    const letters = this.state.sending || []; if (letters.length) this.save({ sending: [] });
+    for (const item of [...had, ...letters].reverse()) this.options.requeue?.(item.text, item.handover ?? null);
+  }
   letterTaken(id) { const letter = this.letterGone(id); if (letter?.handover) this.options.event?.('handover-delivered', { handover: letter.handover }); }
   follow() {
     return new Promise((resolve, reject) => {
@@ -258,7 +262,7 @@ export class HostRunner {
         clearInterval(this.timer); this.timer = null; this.over = true;
         void Promise.resolve(this.delivering).then(() => {
           // The journal is read to its end: what it does not call taken never reached the program.
-          for (const letter of [...(this.state.sending || [])].reverse()) { this.letterGone(letter.id); this.options.requeue?.(letter.text, letter.handover); }
+          this.giveBack();
         }).catch(() => {}).then(() => { this.cleanup(); fn(value); });
       };
       const handOver = (text, handover) => this.save({ sending: [...(this.state.sending || []), { id: randomBytes(12).toString('hex'), text, handover }] });
@@ -283,7 +287,7 @@ export class HostRunner {
               if (!['unread', 'taken'].includes(entry.type)) this.heard = true;
               if (entry.type === 'taken') this.letterTaken(entry.id);
               else if (entry.type === 'event') this.options.event(entry.kind, entry.data);
-              else if (entry.type === 'unread') { if (Array.isArray(entry.items)) for (const item of entry.items) this.options.requeue?.(item.text, item.handover ?? null); else this.options.requeue?.(entry.text); }
+              else if (entry.type === 'unread') this.giveBack(Array.isArray(entry.items) ? entry.items : [{ text: entry.text }]);
               else if (entry.type === 'ask' && !(this.state.asks || []).some(item => item.id === entry.id)) { this.save({ asks: [...(this.state.asks || []), { id: entry.id, request: entry.request }] }); this.answer(entry.id, entry.request); }
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
               else if (entry.type === 'error') { this.save({ offset }); if (lost && this.copy) { this.leaveCopy([lost]); return finish(reject, new Error(lostText(lost))); } return finish(reject, lost && !this.heard ? unread(missingText(lost)) : new Error(lost ? missingText(lost) : entry.message)); }

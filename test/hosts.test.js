@@ -382,3 +382,13 @@ test('a program of an older version gets a message once', async () => {
   await new Promise(resolve => setTimeout(resolve, 2500)); appendFileSync(journal, '{"type":"done"}\n'); await turn;
   assert.deepEqual(sent, ['hello']);
 });
+
+for (const second of ['also reached the program', 'never arrived']) test(`messages written while an agent ends its reply are read in the order written (the second ${second})`, async () => {
+  const { store, desk, run, release } = await working('host-order'), wire = await between(desk, run.id), read = [], resume = desk.resume.bind(desk);
+  desk.resume = (id, options = {}) => { read.push(options.prompt); return resume(id, options); };
+  const { runner } = desk.live.get(run.id), sent = count => waitFor(() => wire.got.filter(url => url === '/inbox').length >= count && (wire.mode === 'deaf' || !runner.state.sending?.length), 'the message to leave');
+  await desk.say(run.id, 'ONE'); await sent(1); if (second === 'never arrived') wire.mode = 'deaf';
+  await desk.say(run.id, 'TWO'); await sent(2); writeFileSync(release, 'go');
+  await waitFor(() => read.length, 'the next turn'); assert.equal(read[0], 'ONE\nTWO');
+  wire.close(); await desk.shutdown(); store.close();
+});
