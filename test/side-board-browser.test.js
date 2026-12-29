@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { STATES, activityDesk, ago, openActivity } from './activity-desk.js';
+import { becomes } from './becomes.js';
 
 // The board on the right side of a chat (ui/src/side).
 const SHOTS = process.env.BOARD_SHOTS || '';
@@ -21,14 +22,14 @@ test('the board shows five blocks with what the agent does, and says nothing twi
   await app.card(); app.work(); app.now();
   const { page, errors } = await open(browser, app), now = page.locator('.b.t-now');
   await now.getByText('2 steps done').waitFor({ timeout: 20000 });
-  assert.deepEqual(await names(page), ['Now', 'Messages', 'Files', 'Terminal', 'About']);
+  await becomes(() => names(page), ['Now', 'Messages', 'Files', 'Terminal', 'About']);
   const says = ['Search finds every note', '41 min so far', 'Put the best match first', 'Putting notes with the word in the title first', 'Try it with 2,000 notes', 'Show it to you'];
-  assert.match(await now.innerText(), new RegExp(says.join('[\\s\\S]*')));
-  assert.match(await page.locator('.b.t-messages').innerText(), /Code Reviewer[\s\S]*It is good\. One small thing/);
+  await becomes(() => now.innerText(), new RegExp(says.join('[\\s\\S]*')));
+  await becomes(() => page.locator('.b.t-messages').innerText(), /Code Reviewer[\s\S]*It is good\. One small thing/);
   const files = await page.locator('.b.t-files').innerText(); assert.ok(files.indexOf('score.ts') < files.indexOf('list.ts'), `the newest change first: ${files}`);
-  assert.match(await page.locator('.b.t-terminal').innerText(), /Runs all tests[\s\S]*148 passed/);
-  assert.match(await page.locator('.b.t-about').innerText(), /Claude[\s\S]*Home PC/);
-  assert.equal(await page.locator('[data-side-now]').count(), 0, 'the block Now says it already');
+  await becomes(() => page.locator('.b.t-terminal').innerText(), /Runs all tests[\s\S]*148 passed/);
+  await becomes(() => page.locator('.b.t-about').innerText(), /Claude[\s\S]*Home PC/);
+  await becomes(() => page.locator('[data-side-now]').count(), 0, 'the block Now says it already');
   const [left, right] = await Promise.all(['files', 'terminal'].map(type => page.locator(`.b.t-${type}`).boundingBox()));
   assert.ok(Math.abs(left.y - right.y) < 2 && right.x > left.x, 'two small blocks stand side by side');
   assert.deepEqual(errors, []);
@@ -38,38 +39,38 @@ test('Open shows a block over the whole panel, Back and Escape lead to the board
   app.work(); app.now();
   const { page } = await open(browser, app);
   for (const [type, want] of [['now', 'activity'], ['messages', 'messages'], ['files', 'files'], ['terminal', 'terminal'], ['about', 'about']]) {
-    await page.locator(`[data-block-open=${type}]`).click(); assert.equal(await pageOf(page), want);
-    assert.equal(await page.locator('[data-side-now]').count(), want === 'activity' ? 0 : 1, `${want}: what it does now stays in sight`);
+    await page.locator(`[data-block-open=${type}]`).click(); await becomes(() => pageOf(page), want);
+    await becomes(() => page.locator('[data-side-now]').count(), want === 'activity' ? 0 : 1, `${want}: what it does now stays in sight`);
     // The page moves the focus with its next picture, not within the press.
     await page.waitForFunction(() => document.activeElement?.id === 'side-page', null, { timeout: 10000 }).catch(() => { /* the check below says where the focus is instead */ });
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'side-page', 'the keyboard goes along');
+    await becomes(() => page.evaluate(() => document.activeElement.id), 'side-page', 'the keyboard goes along');
     if (type === 'files') await page.keyboard.press('Escape'); else await page.locator('[data-side-back]').click();
-    assert.equal(await pageOf(page), 'board');
+    await becomes(() => pageOf(page), 'board');
   }
-  await page.locator('[data-block-open=files]').click(); await page.reload(); await page.locator('#side-page').waitFor(); assert.equal(await pageOf(page), 'files');
-  await page.locator('[data-side-now]').click(); assert.equal(await pageOf(page), 'activity');
+  await page.locator('[data-block-open=files]').click(); await page.reload(); await page.locator('#side-page').waitFor(); await becomes(() => pageOf(page), 'files');
+  await page.locator('[data-side-now]').click(); await becomes(() => pageOf(page), 'activity');
   await page.goto(`${app.address}/#/chat/run-review`);
-  await page.locator('.wk-name h2', { hasText: 'Code Reviewer' }).waitFor(); assert.equal(await pageOf(page), 'board', 'another agent shows its board');
+  await page.locator('.wk-name h2', { hasText: 'Code Reviewer' }).waitFor(); await becomes(() => pageOf(page), 'board', 'another agent shows its board');
 }));
 
 test('old tab names lead to the same pages, and a person who had a tab open sees the board first', run(async (app, browser) => {
   const old = [['profile', 'about'], ['connectors', 'about'], ['team', 'messages'], ['worktrees', 'files'], ['subagents', 'activity'], ['nonsense', 'board'], ['', 'board']];
   for (const [name, now] of old) {
-    const { page, context } = await open(browser, app, { tab: name }); assert.equal(await pageOf(page), now, name); await context.close();
+    const { page, context } = await open(browser, app, { tab: name }); await becomes(() => pageOf(page), now, name); await context.close();
   }
   const { page } = await open(browser, app); await page.evaluate(() => { localStorage.setItem('rex-side-tab-chat', 'profile'); });
-  await page.reload(); await page.locator('#side-page').waitFor(); assert.equal(await pageOf(page), 'board');
+  await page.reload(); await page.locator('#side-page').waitFor(); await becomes(() => pageOf(page), 'board');
 }));
 
 test('every agent has its own board; one from a newer Rex Desk keeps its place and says so', run(async (app, browser) => {
   app.desk.specialists.update('app', { board: [block('weather', 'm', 'rain'), block('about', 's', 'short'), block('files', 'l', 'changes', { colour: 'green', look: 'solid' })] });
   app.work();
   const { page } = await open(browser, app); await page.getByText('This one comes with a newer Rex Desk.').waitFor();
-  assert.deepEqual(await names(page), ['New block', 'About', 'Files']);
-  assert.equal(await page.locator('.b.t-about.wide').count(), 1, 'a small block alone takes the whole width');
-  assert.match(await page.locator('.b.t-files').innerText(), /score\.ts[\s\S]*\+10[\s\S]*−1/);
-  assert.equal(await page.locator('[data-side-now]').count(), 1, 'a board without Now keeps the bar at the bottom');
-  await page.goto(`${app.address}/#/chat/run-review`); await page.locator('.b.t-now').waitFor(); assert.equal((await names(page)).length, 5, 'the other agent has the default');
+  await becomes(() => names(page), ['New block', 'About', 'Files']);
+  await becomes(() => page.locator('.b.t-about.wide').count(), 1, 'a small block alone takes the whole width');
+  await becomes(() => page.locator('.b.t-files').innerText(), /score\.ts[\s\S]*\+10[\s\S]*−1/);
+  await becomes(() => page.locator('[data-side-now]').count(), 1, 'a board without Now keeps the bar at the bottom');
+  await page.goto(`${app.address}/#/chat/run-review`); await page.locator('.b.t-now').waitFor(); await becomes(async () => (await names(page)).length, 5, 'the other agent has the default');
   app.desk.specialists.update('review', { board: [] }); app.store.emit('change', { kind: 'specialist', id: 'review' }); await page.getByText('This board is empty.').waitFor();
 }));
 

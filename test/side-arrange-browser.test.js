@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { activityDesk, openActivity } from './activity-desk.js';
+import { becomes } from './becomes.js';
 
 // Arranging the board on the right side of a chat (ui/src/side): by hand, with the keyboard, for one agent and for all.
 const SHOTS = process.env.BOARD_SHOTS || '';
@@ -34,14 +35,14 @@ test('a block follows the hand and stays where it is put, at every text size', r
   for (const size of ['compact', 'normal', 'large']) {
     app.desk.specialists.update('app', { board: null }); app.store.emit('change', { kind: 'specialist', id: 'app' });
     const { page, errors, context } = await start(browser, app, { size });
-    await drag(page, '.b.t-files header', '.b.t-messages', false);
+    await drag(page, '.b.t-files header', '.b.t-messages', false); await page.locator('.b.held').waitFor();
     const [x, y] = await page.evaluate(() => { const box = document.querySelector('.b.held').getBoundingClientRect(); return [box.x + box.width / 2, box.y]; });
     const [wantX, wantY] = await middle(page, '.b.t-messages'); assert.ok(Math.abs(y - wantY) < 260 && Math.abs(x - wantX) < 260, `${size}: it is at the hand`);
     if (size === 'compact') await shot(page, 'arrange-dragging');
-    await page.mouse.up(); assert.equal(await order(page), 'now files messages terminal about', size);
+    await page.mouse.up(); await becomes(() => order(page), 'now files messages terminal about', size);
     await until('the desk has it', () => kept(app)?.map(block => block.id).join(' ') === 'now files messages terminal about');
     await page.waitForTimeout(400); assert.equal(await order(page), 'now files messages terminal about');
-    assert.equal(await page.locator('.b[style*=translate]').count(), 0, 'nothing is left hanging'); assert.deepEqual(errors, []); await context.close();
+    await becomes(() => page.locator('.b[style*=translate]').count(), 0, 'nothing is left hanging'); assert.deepEqual(errors, []); await context.close();
   }
   assert.equal(kept(app, 'review'), undefined, 'the other agent keeps the default');
 }));
@@ -54,8 +55,8 @@ test('the held block is under the pointer all the way, also after the list chang
     const now = await node.boundingBox(); if (dx === 4) continue;
     assert.ok(Math.abs(now.x + grab[0] - at[0]) < 2 && Math.abs(now.y + grab[1] - at[1]) < 2, `at ${dx} ${dy}: ${now.x + grab[0] - at[0]} ${now.y + grab[1] - at[1]}`);
   }
-  await page.keyboard.press('Escape'); await page.mouse.up(); assert.equal(await order(page), 'now messages files terminal about', 'Escape puts it back');
-  assert.equal(await page.locator('.b-tray').count(), 1, 'and Arrange goes on'); assert.equal(kept(app), undefined);
+  await page.keyboard.press('Escape'); await page.mouse.up(); await becomes(() => order(page), 'now messages files terminal about', 'Escape puts it back');
+  await becomes(() => page.locator('.b-tray').count(), 1, 'and Arrange goes on'); assert.equal(kept(app), undefined);
 }));
 
 test('the corner makes a block smaller and larger', run(async (app, browser) => {
@@ -64,7 +65,7 @@ test('the corner makes a block smaller and larger', run(async (app, browser) => 
     const box = await page.locator('.b.t-files .b-corner').boundingBox(), x = box.x + 14, y = box.y + 14;
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 6 }); await page.mouse.up();
   };
-  await pull(70, 0); assert.match(await size(), /^b m/); await pull(0, 90); assert.match(await size(), /^b l/); await pull(-120, 0); assert.match(await size(), /^b s/);
+  await pull(70, 0); await becomes(() => size(), /^b m/); await pull(0, 90); await becomes(() => size(), /^b l/); await pull(-120, 0); await becomes(() => size(), /^b s/);
   await until('it is kept', () => kept(app)?.find(block => block.id === 'files').size === 's');
 }));
 
@@ -74,16 +75,17 @@ test('size and style open beside the panel, change at once, and Escape goes one 
     const { page, context } = await start(browser, app, { width, height }), pop = page.locator('.b-pop'), block = page.locator('.b.t-terminal');
     await block.locator('[data-pop=style]').click(); await pop.waitFor();
     for (const pick of ['view:commands', 'look:solid', 'colour:green']) {
-      await pop.locator(`[data-pick="${pick}"]`).click(); assert.equal(await pop.locator(`[data-pick="${pick}"]`).getAttribute('aria-pressed'), 'true');
+      await pop.locator(`[data-pick="${pick}"]`).click(); await becomes(() => pop.locator(`[data-pick="${pick}"]`).getAttribute('aria-pressed'), 'true');
     }
-    assert.match(await block.getAttribute('class'), /look-solid c-green/);
+    await becomes(() => block.getAttribute('class'), /look-solid c-green/);
     const box = await pop.boundingBox(), side = await page.locator('#side').boundingBox();
     assert.ok(box.x + box.width <= side.x && box.x >= 0 && box.y + box.height <= height, 'beside the panel, in the window');
     await shot(page, `arrange-style-${width}`);
     await until('it is kept', () => kept(app)?.find(one => one.id === 'terminal').colour === 'green');
-    await page.keyboard.press('Escape'); assert.equal(await pop.count(), 0); assert.equal(await page.evaluate(() => document.activeElement.dataset.pop), 'style', 'the keyboard is back on the button');
-    await block.locator('[data-pop=size]').click(); await pop.locator('[data-pick="size:l"]').click(); assert.match(await block.getAttribute('class'), /^b l/);
-    await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); assert.equal(await page.locator('.b-tray').count(), 0, 'Arrange ended');
+    await page.keyboard.press('Escape'); await becomes(() => pop.count(), 0);
+    await becomes(() => page.evaluate(() => document.activeElement.dataset.pop), 'style', 'the keyboard is back on the button');
+    await block.locator('[data-pop=size]').click(); await pop.locator('[data-pick="size:l"]').click(); await becomes(() => block.getAttribute('class'), /^b l/);
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await becomes(() => page.locator('.b-tray').count(), 0, 'Arrange ended');
     assert.ok(await page.evaluate(() => 'arrange' in document.activeElement.dataset)); await context.close();
   }
 }));
@@ -91,40 +93,40 @@ test('size and style open beside the panel, change at once, and Escape goes one 
 test('everything goes with the keyboard alone', run(async (app, browser) => {
   const { page } = await start(browser, app), on = () => page.evaluate(() => document.activeElement.getAttribute('aria-label'));
   const keys = async (...list) => { for (const key of list) await page.keyboard.press(key); };
-  await page.locator('.b.t-messages').focus(); assert.equal(await on(), 'Messages, 2 of 5');
-  await keys('ArrowDown', 'ArrowDown'); assert.equal(await on(), 'Messages, 4 of 5'); assert.equal(await order(page), 'now files terminal messages about');
-  assert.equal(await page.locator('.b-foot [aria-live]').innerText(), 'Messages, 4 of 5');
-  await keys('+'); assert.match(await page.locator('.b.t-messages').getAttribute('class'), /^b l/);
-  await keys('-', '-'); assert.match(await page.locator('.b.t-messages').getAttribute('class'), /^b s/);
-  await keys('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp'); assert.equal(await on(), 'Messages, 1 of 5', 'it stops at the top');
+  await page.locator('.b.t-messages').focus(); await becomes(() => on(), 'Messages, 2 of 5');
+  await keys('ArrowDown', 'ArrowDown'); await becomes(() => on(), 'Messages, 4 of 5'); await becomes(() => order(page), 'now files terminal messages about');
+  await becomes(() => page.locator('.b-foot [aria-live]').innerText(), 'Messages, 4 of 5');
+  await keys('+'); await becomes(() => page.locator('.b.t-messages').getAttribute('class'), /^b l/);
+  await keys('-', '-'); await becomes(() => page.locator('.b.t-messages').getAttribute('class'), /^b s/);
+  await keys('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp'); await becomes(() => on(), 'Messages, 1 of 5', 'it stops at the top');
   await keys('Enter'); await page.locator('.b-pop').waitFor(); await keys(...Array(12).fill('Tab'));
   assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.b-pop'))), true, 'Tab stays in the small window');
   await keys('Escape'); await page.locator('.b.t-messages').focus(); await keys('Delete');
-  assert.equal(await order(page), 'now files terminal about'); assert.equal(await on(), 'Now, 1 of 4'); await page.getByText('Messages block removed').first().waitFor();
+  await becomes(() => order(page), 'now files terminal about'); await becomes(() => on(), 'Now, 1 of 4'); await page.getByText('Messages block removed').first().waitFor();
   assert.equal(await page.locator('#draft').inputValue(), '', 'no key went to the message box');
-  await page.locator('[data-undo]').press('Enter'); assert.equal(await order(page), 'messages now files terminal about');
+  await page.locator('[data-undo]').press('Enter'); await becomes(() => order(page), 'messages now files terminal about');
   await until('it is kept', () => kept(app)?.length === 5);
 }));
 
 test('ready-made boards, adding, and an empty board; the default is not kept as a copy', run(async (app, browser) => {
-  const { page } = await start(browser, app); await shot(page, 'arrange'); assert.equal(await page.locator('[data-ready=default]').getAttribute('aria-pressed'), 'true');
-  await page.locator('[data-ready=builder]').click(); assert.equal(await order(page), 'now terminal files');
+  const { page } = await start(browser, app); await shot(page, 'arrange'); await becomes(() => page.locator('[data-ready=default]').getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-ready=builder]').click(); await becomes(() => order(page), 'now terminal files');
   await page.getByText('The board "Builder" is on').waitFor(); await shot(page, 'arrange-builder');
-  await page.locator('[data-undo]').click(); assert.equal(await order(page), 'now messages files terminal about'); await until('no copy is left', () => !kept(app));
+  await page.locator('[data-undo]').click(); await becomes(() => order(page), 'now messages files terminal about'); await until('no copy is left', () => !kept(app));
   await page.locator('[data-ready=essentials]').click(); await page.locator('.b-add').click(); await shot(page, 'arrange-add');
-  await page.locator('[data-add=files]').click(); assert.equal(await order(page), 'now files messages');
-  await page.locator('[data-add=files]').click(); assert.equal(await page.locator('.b').count(), 3, 'one that is there is only shown');
+  await page.locator('[data-add=files]').click(); await becomes(() => order(page), 'now files messages');
+  await page.locator('[data-add=files]').click(); await becomes(() => page.locator('.b').count(), 3, 'one that is there is only shown');
   for (const type of ['files', 'messages', 'now']) await page.locator(`.b.t-${type} [data-remove]`).click();
-  await page.getByText('This board is empty.').waitFor(); assert.equal(await page.evaluate(() => document.activeElement.classList.contains('b-add')), true);
+  await page.getByText('This board is empty.').waitFor(); await becomes(() => page.evaluate(() => document.activeElement.classList.contains('b-add')), true);
   await shot(page, 'arrange-empty'); await until('empty is kept', () => kept(app)?.length === 0);
-  await page.locator('[data-ready=default]').click(); await until('the default is no copy', () => !kept(app)); assert.equal(await page.locator('.b').count(), 5);
+  await page.locator('[data-ready=default]').click(); await until('the default is no copy', () => !kept(app)); await becomes(() => page.locator('.b').count(), 5);
 }));
 
 test('one board for all agents asks first when others have their own, and Undo gives those back', run(async (app, browser) => {
   const own = otherBoard(app);
   const { page } = await start(browser, app); await page.locator('[data-ready=builder]').click(); await until('it is kept', () => kept(app)?.length === 3);
   await page.locator('[data-scope=all]').click(); await page.getByText('This replaces the board of 1 agent.').waitFor(); await page.locator('[data-confirm=no]').click();
-  assert.equal(await page.locator('[data-scope=this]').getAttribute('aria-pressed'), 'true'); assert.deepEqual(kept(app, 'review'), own);
+  await becomes(() => page.locator('[data-scope=this]').getAttribute('aria-pressed'), 'true'); assert.deepEqual(kept(app, 'review'), own);
   await page.locator('[data-scope=all]').click(); await page.locator('[data-confirm=yes]').click(); await page.getByText('Every agent has this board now').waitFor();
   await until('all have it', () => !kept(app) && !kept(app, 'review')); assert.equal(app.store.get('sideboard', 'all').board.length, 3);
   await page.locator('.b.t-files [data-remove]').click(); await until('a change is for all', () => app.store.get('sideboard', 'all').board.length === 2); 
@@ -137,7 +139,7 @@ test('Undo after "For all agents" brings every board back', run(async (app, brow
   const { page } = await start(browser, app); await page.locator('[data-scope=all]').click(); await page.locator('[data-confirm=yes]').click();
   await page.locator('[data-undo]').click();
   await until('it is back', () => kept(app, 'review')?.length === 1); assert.deepEqual(kept(app, 'review'), own);
-  assert.equal(await page.locator('[data-scope=this]').getAttribute('aria-pressed'), 'true');
+  await becomes(() => page.locator('[data-scope=this]').getAttribute('aria-pressed'), 'true');
 }));
 
 test('"For all agents" that could not be saved goes back to this agent, so the next change leaves the others alone', run(async (app, browser) => {
@@ -152,7 +154,10 @@ test('"For all agents" that could not be saved goes back to this agent, so the n
 test('two windows arrange the same board; a change made while a block is held is not lost', run(async (app, browser) => {
   const { page } = await start(browser, app), { page: other } = await start(browser, app);
   await drag(page, '.b.t-files header', '.b.t-messages', false);
-  await other.locator('.b.t-about [data-remove]').click(); await until('the other window removed it', () => kept(app)?.length === 4); await page.waitForTimeout(600);
+  await other.locator('.b.t-about [data-remove]').click(); await until('the other window removed it', () => kept(app)?.length === 4);
+  // The page reads the desk up to three seconds after a change. The new name comes with the same reading, and it shows.
+  app.desk.specialists.rename('app', 'Search Agent'); app.store.emit('change', { kind: 'specialist', id: 'app' });
+  await page.locator('.wk-name h2', { hasText: 'Search Agent' }).waitFor();
   await page.mouse.up(); await until('both changes are there', () => kept(app)?.map(block => block.id).join(' ') === 'now files messages terminal');
   await until('the other window shows it', async () => await order(other) === 'now files messages terminal');
 }));
@@ -160,13 +165,13 @@ test('two windows arrange the same board; a change made while a block is held is
 test('a change the desk refuses goes back and says so; another agent ends Arrange', run(async (app, browser) => {
   const { page } = await start(browser, app); await page.route('**/api/specialists/app', route => route.fulfill({ status: 500, json: { error: 'No room left.' } }));
   await page.locator('.b.t-about [data-remove]').click(); await page.getByText('No room left.').waitFor(); await until('it is back', async () => await page.locator('.b').count() === 5);
-  await page.goto(`${app.address}/#/chat/run-review`); await page.locator('.wk-name h2', { hasText: 'Code Reviewer' }).waitFor(); assert.equal(await page.locator('.b-tray').count(), 0);
+  await page.goto(`${app.address}/#/chat/run-review`); await page.locator('.wk-name h2', { hasText: 'Code Reviewer' }).waitFor(); await becomes(() => page.locator('.b-tray').count(), 0);
 }));
 
 test('the line of the first visit goes with the first press and does not come back', run(async (app, browser) => {
   const { page } = await openActivity(browser, app, { tab: '' }), line = page.getByText('This side is yours. Press Arrange.'); await line.waitFor(); await shot(page, 'first-visit');
   await page.locator('[data-block-open=about]').click(); await page.locator('#side-page[data-side-page=about]').waitFor({ timeout: 3000 });
-  await page.locator('[data-side-back]').click(); assert.equal(await line.count(), 0); await page.reload(); await page.locator('.b.t-now').waitFor(); assert.equal(await line.count(), 0);
+  await page.locator('[data-side-back]').click(); await becomes(() => line.count(), 0); await page.reload(); await page.locator('.b.t-now').waitFor(); assert.equal(await line.count(), 0);
 }));
 
 test('a menu that slides under a still mouse stays closed, and opens when the mouse moves', run(async (app, browser) => {

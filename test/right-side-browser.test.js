@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
 import { quietRunner, shopProject, testFolder } from './test-desk.js';
+import { becomes } from './becomes.js';
 
 const SHOTS = process.env.RIGHT_SIDE_SHOTS || '';
 
@@ -67,10 +68,10 @@ test('a task from another agent stands whole in Messages, and the chat keeps all
     await side.locator('[data-block-open=messages]').click();
     const card = side.locator('.tm-task', { hasText: 'Water everything' }); await card.waitFor();
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'agent-talk.png') });
-    assert.match(await card.innerText(), /From Code Reviewer/);
+    await becomes(() => card.innerText(), /From Code Reviewer/);
     await card.locator('summary', { hasText: 'Task' }).click(); await card.getByText('The last word is compost.').waitFor({ timeout: 15000 });
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'agent-talk-open.png') });
-    assert.equal(await card.locator('p', { hasText: 'Water the beds.' }).textContent(), whole);
+    await becomes(() => card.locator('p', { hasText: 'Water the beds.' }).textContent(), whole);
     await card.locator('summary', { hasText: 'Result' }).click(); await card.getByText('One tulip is missing.').waitFor({ timeout: 15000 });
     const chat = await page.locator('.feed-flow').innerText();
     for (const words of ['Task from', 'Water the beds', 'An old task']) assert.ok(!chat.includes(words), `"${words}" is not in the chat: ${chat}`);
@@ -86,23 +87,25 @@ test('the right side has five pages behind its blocks, and everything it showed 
       const back = side.locator('[data-side-back]'); if (await back.count()) await back.click();
       await side.locator(`[data-block-open=${name}]`).click();
     };
-    assert.equal(await on(page), 'board'); assert.match(await side.locator('.b.t-messages').innerText(), /Waits for an answer|Which colour/);
-    await pick('now'); assert.equal(await on(page), 'activity');
-    assert.equal(await side.locator('[data-side-now]').count(), 0, 'Activity has no second line of the same');
-    assert.match(await side.locator('#side-page').innerText(), /Helpers[\s\S]*Look for old plans/);
+    await becomes(() => on(page), 'board'); await becomes(() => side.locator('.b.t-messages').innerText(), /Waits for an answer|Which colour/);
+    await pick('now'); await becomes(() => on(page), 'activity');
+    await becomes(() => side.locator('[data-side-now]').count(), 0, 'Activity has no second line of the same');
+    await becomes(() => side.locator('#side-page').innerText(), /Helpers[\s\S]*Look for old plans/);
     await pick('messages');
+    await becomes(() => side.locator('#side-page').innerText(), /Task old/);
     const talk = await side.locator('#side-page').innerText();
     assert.ok(talk.indexOf('Which colour?') < talk.indexOf('Task new') && talk.indexOf('Task new') < talk.indexOf('Task old'), `the open question first, then the newest: ${talk}`);
     await pick('files'); await side.getByText('All files').waitFor();
     await side.locator('.wk-every').click(); await page.locator('.fw .fl').waitFor({ timeout: 15000 });
     await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelector('.fw')?.remove());
-    await pick('terminal'); assert.match(await side.locator('#side-page').innerText(), /Runs the tests|npm test/);
+    await pick('terminal'); await becomes(() => side.locator('#side-page').innerText(), /Runs the tests|npm test/);
     await pick('about');
+    await becomes(() => side.locator('#side-page').innerText(), /Pinned/);
     const about = await side.locator('#side-page').innerText();
     for (const word of ['Garden Agent for the garden app.', 'Model', 'Account', 'Where it works', 'Tasks from', 'Connectors', 'Tools', 'Lessons learned', 'Shared here', 'Sent files', 'Links', 'Pinned']) assert.ok(about.includes(word), `About has "${word}"`);
     assert.equal(await side.locator('.cn').count(), 0, 'connectors are read only when they are opened');
     await side.locator('.wk-fold summary', { hasText: 'Connectors' }).click(); await side.locator('.cn').first().waitFor();
-    await side.locator('[data-side-now]').click(); assert.equal(await on(page), 'activity');
+    await side.locator('[data-side-now]').click(); await becomes(() => on(page), 'activity');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await app.close(); }
 });
@@ -113,8 +116,8 @@ test('while it works, the bar at the bottom says what it does and which step it 
     app.works(); app.copy();
     const { page } = await open(browser, app, { tab: 'files' }), bar = page.locator('[data-side-now]');
     await bar.getByText('Step 2 of 3').waitFor({ timeout: 15000 });
-    assert.equal(await bar.locator('b').innerText(), 'Reads beds.ts');
-    await page.locator('.scm-file', { hasText: 'beds.txt' }).waitFor({ timeout: 15000 }); assert.equal(await page.locator('.scm-file').count(), 2, 'the files it changed');
+    await becomes(() => bar.locator('b').innerText(), 'Reads beds.ts');
+    await page.locator('.scm-file', { hasText: 'beds.txt' }).waitFor({ timeout: 15000 }); await becomes(() => page.locator('.scm-file').count(), 2, 'the files it changed');
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -125,11 +128,11 @@ test('the edge makes the panel wider and is kept; a double click puts it back; t
       const { page } = await open(browser, app, { size }), first = await wide(page), grip = page.locator('.wk-grip');
       const drag = async by => { const box = await grip.boundingBox(), y = box.y + box.height / 2; await page.mouse.move(box.x + 4, y); await page.mouse.down(); await page.mouse.move(box.x + 4 + by, y, { steps: 5 }); await page.mouse.up(); };
       const scale = size === 'compact' ? 0.9 : 1;
-      await drag(-90); assert.ok(Math.abs(await wide(page) - first - 90 / scale) <= 2, `${size}: it follows the pointer: ${first} ${await wide(page)}`);
-      const kept = await wide(page); await page.reload(); await page.locator('.wk-grip').waitFor(); assert.equal(await wide(page), kept, 'it is kept');
-      await drag(-900); assert.equal(await wide(page), 560); await drag(900); assert.equal(await wide(page), 312);
-      await grip.dblclick(); assert.equal(await wide(page), first, 'a double click puts it back');
-      await grip.focus(); await page.keyboard.press('ArrowLeft'); assert.equal(await wide(page), first + 16);
+      await drag(-90); await becomes(async () => Math.abs(await wide(page) - first - 90 / scale) <= 2, true, `${size}: it follows the pointer`);
+      const kept = await wide(page); await page.reload(); await page.locator('.wk-grip').waitFor(); await becomes(() => wide(page), kept, 'it is kept');
+      await drag(-900); await becomes(() => wide(page), 560); await drag(900); await becomes(() => wide(page), 312);
+      await grip.dblclick(); await becomes(() => wide(page), first, 'a double click puts it back');
+      await grip.focus(); await page.keyboard.press('ArrowLeft'); await becomes(() => wide(page), first + 16);
       await page.keyboard.press('End'); await page.setViewportSize({ width: 1024, height: 640 }); await page.waitForTimeout(400);
       assert.ok(await page.evaluate(() => document.querySelector('.stage-main').offsetWidth) >= 380, 'a small window leaves the chat its room');
       await page.context().close();
@@ -144,7 +147,7 @@ test('a closed panel draws nothing and reads nothing', async () => {
     await page.locator('#draft').focus(); await page.keyboard.press('Control+.'); await page.waitForFunction(() => !document.querySelector('#side-page'));
     reads.length = 0; app.store.event('run-ann', 'agent-text', { text: 'One more bed.' }, true); await page.getByText('One more bed.').waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
     assert.deepEqual(reads.filter(at => /\/(links|doing|telegram|tools|agents)$/.test(at)), []);
-    await page.keyboard.press('Control+.'); await page.locator('#side-page').waitFor(); assert.equal(await on(page), 'about');
+    await page.keyboard.press('Control+.'); await page.locator('#side-page').waitFor(); await becomes(() => on(page), 'about');
   } finally { await browser.close(); await app.close(); }
 });
 

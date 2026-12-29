@@ -2721,7 +2721,6 @@
   "test/right-side-browser.test.js": {
    "eslint(max-depth)": 4,
    "eslint(no-shadow)": 5,
-   "rex(hasty-read)": 14,
    "rex(long-line)": 12
   },
   "test/room-delete-ui.test.js": {
@@ -2842,15 +2841,11 @@
    "rex(long-line)": 1
   },
   "test/side-activity-browser.test.js": {
-   "rex(hasty-read)": 5,
-   "rex(long-line)": 14,
+   "rex(long-line)": 9,
    "rex(silent-catch)": 1
   },
   "test/side-arrange-browser.test.js": {
-   "rex(hasty-read)": 31
-  },
-  "test/side-board-browser.test.js": {
-   "rex(hasty-read)": 4
+   "rex(hasty-read)": 1
   },
   "test/side-close-width.test.js": {
    "rex(long-line)": 2
