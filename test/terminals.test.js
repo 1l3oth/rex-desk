@@ -192,6 +192,9 @@ test('what runs in a terminal, in the words of its questions', () => {
   assert.equal(runs('node "C:\\dev\\npm-cli.js" run dev', 'cmd /d /s /c vite', 'node vite.js'), 'preview'); assert.equal(runs('npm start'), 'preview'); assert.equal(runs('npm run dev:ui'), 'preview');
   assert.equal(runs('node C:\\dev\\npm-cli.js test', 'node --test'), 'tests'); assert.equal(runs('node vitest.mjs'), 'tests');
   assert.equal(runs('git log'), 'command'); assert.equal(runs('node C:\\dev\\products\\start\\build.js'), 'command', 'a folder with such a name is no preview');
+  const at = (pid, ppid, started) => ({ pid, ppid, name: 'node.exe', cmd: 'node work.js', started }), since = { ...shell, started: '2026-12-29T09:00:05.000Z' };
+  assert.equal(runningIn([since, at(2, 1, '2026-12-29T09:00:01.000Z')], 1), '', 'Windows gives numbers out again: older than the shell is a program of somebody else');
+  assert.equal(runningIn([since, at(2, 1, '2026-12-29T09:00:05.000Z')], 1), 'command'); assert.equal(runningIn([since, at(2, 1, '')], 1), 'command');
   const bash = [{ pid: 1, ppid: 0, name: 'bash.exe', cmd: 'bash --login -i' }, { pid: 2, ppid: 1, name: 'bash.exe', cmd: 'bash --login -i' }]; assert.equal(runningIn(bash, 1), '', 'Git Bash is two programs'); assert.equal(runningIn([...bash, { pid: 3, ppid: 2, name: 'git.exe', cmd: 'git log' }], 1), 'command');
 });
 

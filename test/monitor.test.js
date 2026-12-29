@@ -39,3 +39,15 @@ test('a tool server (MCP) is not called a preview, and a shown command line carr
   assert.ok(!/rk_live_51Abc/.test(escaped), escaped);
   assert.ok(!/sk_test_9xyz123|ghp_abcdef1234/.test(hideSecrets('run sk_test_9xyz123 and ghp_abcdef1234')));
 });
+
+test('what runs in the person\'s own terminals is left out, but not a program that only has the number of an older parent', () => {
+  const list = [
+    { pid: 100, ppid: 1, name: 'node.exe', mb: 150, cmd: 'node src/server.js', started: '2026-12-29T08:00:00.000Z' },
+    { pid: 110, ppid: 1, name: 'node.exe', mb: 30, cmd: 'node src/terminal-host.js', started: '2026-12-29T09:00:00.000Z' },
+    { pid: 111, ppid: 110, name: 'powershell.exe', mb: 60, cmd: 'powershell -NoLogo', started: '2026-12-29T09:00:01.000Z' },
+    { pid: 112, ppid: 111, name: 'claude.exe', mb: 300, cmd: 'claude.exe', started: '2026-12-29T09:01:00.000Z' },
+    { pid: 120, ppid: 110, name: 'claude.exe', mb: 300, cmd: 'claude.exe --resume', started: '2026-12-29T08:30:00.000Z' },
+  ];
+  const groups = classify(list, { selfPid: 100, personal: 110 }), seen = Object.values(groups).flat().map(item => item.pid);
+  assert.deepEqual(seen, [120]);
+});

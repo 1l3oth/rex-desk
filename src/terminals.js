@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { processList } from './monitor.js';
+import { processList, startedBy } from './monitor.js';
 import { nativeProgram, runNative } from './native.js';
 import { personEnvironment, withSettings } from './person-env.js';
 
@@ -62,13 +62,13 @@ export async function programsBelow(pids, { platform = process.platform, program
 const SHOWN = /(?:^|\s)(?:dev|start|serve|preview|watch)(?::[\w-]+)?(?=[\s"]|$)/i, TESTS = /(?:^|\s)(?:--)?test(?::[\w-]+)?(?=[\s"]|$)|\b(?:jest|vitest|pytest|mocha)\b/i;
 const OF_THE_SHELL = /^(?:conhost|openconsole|gitstatusd.*)(?:\.exe)?$/i;
 export function runningIn(list, root) {
-  const nameOf = item => path.basename(String(item?.name || '')).replace(/^-/, '').replace(/\.exe$/i, '').toLowerCase(), shell = nameOf(list.find(item => item.pid === root));
-  const below = pid => list.filter(item => item.ppid === pid && item.pid !== pid && !OF_THE_SHELL.test(path.basename(item.name)));
-  let first = below(root);
+  const nameOf = item => path.basename(String(item?.name || '')).replace(/^-/, '').replace(/\.exe$/i, '').toLowerCase(), top = list.find(item => item.pid === root), shell = nameOf(top);
+  const below = parent => list.filter(item => startedBy(parent, item) && !OF_THE_SHELL.test(path.basename(item.name)));
+  let first = top ? below(top) : [];
   // Git Bash is two programs, one in the other.
-  while (first.length === 1 && shell && nameOf(first[0]) === shell && !/\s-c\s|\.sh\b/.test(first[0].cmd)) first = below(first[0].pid);
+  while (first.length === 1 && shell && nameOf(first[0]) === shell && !/\s-c\s|\.sh\b/.test(first[0].cmd)) first = below(first[0]);
   if (!first.length) return '';
-  const lines = []; for (const next = [...first], seen = new Set(); next.length;) { const item = next.shift(); if (seen.has(item.pid)) continue; seen.add(item.pid); lines.push(item.cmd); next.push(...below(item.pid)); }
+  const lines = []; for (const next = [...first], seen = new Set(); next.length;) { const item = next.shift(); if (seen.has(item.pid)) continue; seen.add(item.pid); lines.push(item.cmd); next.push(...below(item)); }
   return lines.some(line => TESTS.test(line)) ? 'tests' : lines.some(line => SHOWN.test(line)) ? 'preview' : 'command';
 }
 
