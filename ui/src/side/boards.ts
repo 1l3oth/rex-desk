@@ -1,0 +1,55 @@
+import type { Block, BoardAgent, BoardSnap, Size } from './types';
+
+// Which board an agent shows: its own, the person's default, or the one Rex Desk brings; and the ready-made ones.
+type Spec = [type: string, size: Size, view: string];
+const DEFAULT: Spec[] = [['now', 'm', 'line'], ['messages', 'm', 'talks'], ['files', 's', 'names'], ['terminal', 's', 'last'], ['about', 'm', 'short']];
+export type ReadyMade = 'default' | 'essentials' | 'builder';
+export const READY: Record<ReadyMade, Spec[]> = {
+  default: DEFAULT,
+  essentials: [['now', 'm', 'only'], ['messages', 'm', 'lines']],
+  builder: [['now', 'm', 'only'], ['terminal', 'l', 'last'], ['files', 'l', 'changes']],
+};
+
+const blockOf = ([type, size, view]: Spec): Block => ({ id: type, type, size, view, look: 'glass', colour: 'grey' });
+const BUILT_IN = DEFAULT.map(blockOf);
+
+const hasBoard = (agent?: BoardAgent) => agent?.board || null;
+/** A clone shows the board of the agent it is a clone of, until it has its own. */
+export function boardFor(snap: BoardSnap, agent: BoardAgent): Block[] {
+  const from = agent.shadowOf ? snap.specialists?.find(one => one.id === agent.shadowOf) : undefined;
+  return hasBoard(agent) || hasBoard(from) || snap.sideBoard || BUILT_IN;
+}
+/** The other agents that have a board of their own; clones go with theirs. */
+export const othersWithBoard = (snap: BoardSnap, id: string) => [snap.mainAgent, ...(snap.specialists || [])].filter(agent => agent?.board && agent.id !== id && !agent.shadowOf).length;
+
+/** The ready-made board; a block that was on the board keeps its own data and what it is called by. */
+export function readyMade(name: ReadyMade, old: Block[]): Block[] {
+  const left = [...old];
+  return READY[name].map(spec => {
+    const at = left.findIndex(block => block.type === spec[0]), had = at < 0 ? null : left.splice(at, 1)[0];
+    return { ...blockOf(spec), ...(had ? { id: had.id, ...(had.data ? { data: had.data } : {}) } : {}) };
+  });
+}
+const shapeOf = (list: { type: string; size: string; view: string }[]) => list.map(block => `${block.type} ${block.size} ${block.view}`).join();
+export const isReady = (name: ReadyMade, board: Block[]) => shapeOf(board) === shapeOf(READY[name].map(blockOf));
+
+const freeId = (type: string, board: Block[]) => { let id = type, count = 2; while (board.some(block => block.id === id)) id = `${type}-${count++}`; return id; };
+/** A new block stands second when the first one is Now, else in front. */
+export function withNew(type: string, view: string, board: Block[]): Block[] {
+  const size = DEFAULT.find(spec => spec[0] === type)?.[1] || 'm', next = [...board];
+  next.splice(board[0]?.type === 'now' ? 1 : 0, 0, { ...blockOf([type, size, view]), id: freeId(type, board) });
+  return next;
+}
+/** The block stands where the other one stood. */
+export function moved(board: Block[], id: string, to: number): Block[] {
+  const from = board.findIndex(block => block.id === id), next = [...board];
+  if (from < 0) return board;
+  next.splice(Math.max(0, Math.min(next.length - 1, to)), 0, ...next.splice(from, 1));
+  return next;
+}
+/** What was dragged, put onto the board as it is now: another window can have changed it meanwhile. */
+export function settled(preview: Block[], now: Block[], id: string): Block[] {
+  const place = new Map(preview.map((block, at) => [block.id, at])), size = preview.find(block => block.id === id)?.size;
+  const next = now.map(block => block.id === id && size ? { ...block, size } : block);
+  return next.sort((left, right) => (place.get(left.id) ?? preview.length) - (place.get(right.id) ?? preview.length));
+}

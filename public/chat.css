@@ -1669,7 +1669,6 @@ html:lang(km) :is(.btn,button,.chip,.tab,label,small){line-height:1.6}
 .subagent.flash{outline:2px solid var(--accent);outline-offset:2px}
 .sa-list .subagent{margin:6px 0}
 /* Team tab: a long step command or prompt wraps inside the card; the panel never scrolls sideways (L47). */
-.side-body.crew{overflow-x:hidden}
 .subagent,.sa-body,.sa-steps,.sa-steps li,.sa-text{min-width:0;max-width:100%}
 .sa-steps li{overflow-wrap:anywhere;word-break:break-word}
 .sa-steps li code,.sa-text pre,.sa-text code{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -1784,11 +1783,6 @@ html:lang(km) :is(.btn,button,.chip,.tab,label,small){line-height:1.6}
 .stab-n.owed{background:var(--accent);color:var(--accent-ink)}
 .stab-sep{width:1px;height:16px;background:var(--line);margin:0 4px;flex:none}
 .side-head.stabs .side-x{margin-left:auto}
-.side-body.crew{display:flex;flex-direction:column;gap:14px;padding:12px 14px;font-family:var(--sans)}
-.crew-part{display:flex;flex-direction:column;gap:6px}
-.crew-h{display:flex;align-items:center;gap:6px;margin:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.crew-h .cnt{font-size:10.5px;padding:0 6px;border-radius:999px;background:var(--raised);color:var(--muted);letter-spacing:0}
-.crew-part.tm .tm-sec{font-size:10.5px;margin:2px 0 0;opacity:.85}
 
 /* Pins: a Pin button on each thing in Media, Files and Links, the Pinned list, and the Pin button over a message's pictures, files and links. */
 .sh-cell{position:relative}.sh-cell .sh-thumb{width:100%}

@@ -137,6 +137,26 @@
     "rex(open-address)": 1,
     "jsx-a11y(no-noninteractive-element-interactions)": 2
    }
+  },
+  {
+   "day": "2026-12-29",
+   "why": "Join of the board and the small version: both lists were accepted before",
+   "added": {
+    "rex(long-line)": 100,
+    "eslint(complexity)": 6,
+    "eslint(no-nested-ternary)": 29,
+    "typescript(no-misused-spread)": 1,
+    "eslint(max-depth)": 5,
+    "rex(silent-catch)": 3,
+    "typescript(require-array-sort-compare)": 2,
+    "eslint(no-shadow)": 12,
+    "rex(sql-text)": 2,
+    "typescript(no-base-to-string)": 1,
+    "rex(disable-reason)": 1,
+    "react(no-array-index-key)": 3,
+    "typescript(no-non-null-assertion)": 12,
+    "jsx-a11y(no-noninteractive-tabindex)": 3
+   }
   }
  ],
  "files": {
@@ -644,9 +664,16 @@
    "rex(long-line)": 3
   },
   "src/doing-line.js": {
-   "eslint(no-nested-ternary)": 1,
+   "eslint(no-nested-ternary)": 2,
    "eslint(no-shadow)": 3,
-   "rex(long-line)": 6
+   "rex(long-line)": 7
+  },
+  "src/doings.js": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 3,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 6,
+   "rex(sql-text)": 2
   },
   "src/downloads.js": {
    "rex(long-line)": 2
@@ -719,7 +746,7 @@
    "eslint(no-empty)": 3,
    "eslint(no-shadow)": 4,
    "rex(end-by-number)": 3,
-   "rex(long-line)": 15,
+   "rex(long-line)": 14,
    "rex(silent-catch)": 4
   },
   "src/idle-check.js": {
@@ -1209,7 +1236,7 @@
   },
   "src/runners.js": {
    "eslint(complexity)": 4,
-   "eslint(max-depth)": 9,
+   "eslint(max-depth)": 10,
    "eslint(max-lines-per-function)": 1,
    "eslint(max-statements)": 1,
    "eslint(no-empty)": 3,
@@ -1217,7 +1244,7 @@
    "eslint(no-shadow)": 1,
    "oxc(no-accumulating-spread)": 1,
    "rex(end-by-number)": 2,
-   "rex(long-line)": 38,
+   "rex(long-line)": 39,
    "rex(silent-catch)": 1
   },
   "src/schedules.js": {
@@ -1496,7 +1523,8 @@
    "eslint(prefer-const)": 1
   },
   "src/work-notes.js": {
-   "rex(long-line)": 1
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3
   },
   "src/worktree-cleanup.js": {
    "eslint(complexity)": 1,
@@ -1555,6 +1583,10 @@
   },
   "test/accounts.test.js": {
    "rex(long-line)": 4
+  },
+  "test/activity-desk.js": {
+   "eslint(no-shadow)": 5,
+   "rex(long-line)": 19
   },
   "test/activity.test.js": {
    "rex(long-line)": 1
@@ -1907,6 +1939,10 @@
   "test/doing-line.test.js": {
    "rex(long-line)": 10
   },
+  "test/doings.test.js": {
+   "rex(long-line)": 4,
+   "typescript(require-array-sort-compare)": 1
+  },
   "test/door-key.test.js": {
    "rex(long-line)": 1
   },
@@ -2185,8 +2221,8 @@
    "eslint(max-depth)": 14,
    "eslint(no-empty)": 1,
    "eslint(no-shadow)": 2,
-   "rex(long-line)": 4,
-   "rex(silent-catch)": 2
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 4
   },
   "test/markdown-table-width.test.js": {
    "rex(long-line)": 1
@@ -2650,6 +2686,11 @@
    "rex(long-line)": 19,
    "rex(silent-catch)": 1
   },
+  "test/right-side-browser.test.js": {
+   "eslint(max-depth)": 4,
+   "eslint(no-shadow)": 5,
+   "rex(long-line)": 12
+  },
   "test/room-delete-ui.test.js": {
    "eslint(no-empty)": 1,
    "rex(long-line)": 1
@@ -2765,6 +2806,10 @@
   "test/shared-page.test.js": {
    "rex(long-line)": 1
   },
+  "test/side-activity-browser.test.js": {
+   "rex(long-line)": 14,
+   "rex(silent-catch)": 1
+  },
   "test/side-close-width.test.js": {
    "rex(long-line)": 2
   },
@@ -2776,7 +2821,7 @@
   },
   "test/sidebar-desks.test.js": {
    "eslint(no-shadow)": 10,
-   "rex(long-line)": 57,
+   "rex(long-line)": 56,
    "rex(silent-catch)": 1
   },
   "test/sign-in-again.test.js": {
@@ -3057,6 +3102,9 @@
    "eslint(no-shadow)": 1,
    "rex(long-line)": 3
   },
+  "test/way.test.js": {
+   "rex(long-line)": 1
+  },
   "test/webkit-turn.js": {
    "eslint(no-empty)": 2,
    "eslint(no-shadow)": 2,
@@ -3197,14 +3245,31 @@
    "eslint(complexity)": 1,
    "rex(long-line)": 6
   },
+  "ui/src/classic/side-activity.tsx": {
+   "eslint(complexity)": 4,
+   "eslint(no-nested-ternary)": 27,
+   "jsx-a11y(no-noninteractive-tabindex)": 2,
+   "react(no-array-index-key)": 3,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 34,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-misused-spread)": 1,
+   "typescript(no-non-null-assertion)": 11,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "ui/src/classic/side-frame.tsx": {
+   "jsx-a11y(no-noninteractive-tabindex)": 1,
+   "rex(long-line)": 4,
+   "typescript(no-non-null-assertion)": 1
+  },
   "ui/src/classic/side.tsx": {
    "eslint(complexity)": 1,
-   "eslint(no-nested-ternary)": 11,
+   "eslint(no-nested-ternary)": 6,
    "jsx-a11y(anchor-is-valid)": 1,
    "react(no-array-index-key)": 1,
    "react(refs)": 1,
    "rex(disable-reason)": 1,
-   "rex(long-line)": 31,
+   "rex(long-line)": 32,
    "typescript(no-misused-promises)": 2
   },
   "ui/src/classic/skins.ts": {
@@ -4623,6 +4688,10 @@
   },
   "ui/src/lib/warm.ts": {
    "rex(silent-catch)": 1
+  },
+  "ui/src/lib/way.ts": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 4
   },
   "ui/src/lib/webpush.ts": {
    "eslint(complexity)": 1,

@@ -33,7 +33,7 @@ const NOISE = /^(Shell cwd was reset to .*|\[This command modified .*)$/;
 const took = (from: string, to?: string) => { const seconds = Math.max(0, Math.round((new Date(to || '').getTime() - new Date(from).getTime()) / 1000)); return !to || !seconds ? '' : seconds < 60 ? t`${seconds}s` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 // "fail 0" and "0 failed" are good news.
 const tone = (text: string) => /\b(fail(?:ed|s)?\s*[:=]?\s*0|0\s+fail(?:ed|ures?)?)\b/i.test(text) ? 'ok' : /(error|exception|denied|not found|exceeded|✖|✗|\bfail)/i.test(text) ? 'bad' : /(\bpass|\bok\b|done|success|✔|✓)/i.test(text) ? 'ok' : '';
-const stateOf = (entry: TermEntry) => entry.output ? (entry.output.failed ? 'bad' : 'ok') : 'run';
+export const stateOf = (entry: TermEntry) => entry.output ? (entry.output.failed ? 'bad' : 'ok') : 'run';
 // A failed command that passed when it ran again later is no longer something to look at.
 const same = (entry: TermEntry) => `${entry.who || ''}|${String(entry.input?.command || '').replace(/\s+/g, ' ').trim()}`;
 function settledIn(entries: TermEntry[]) {
@@ -41,8 +41,8 @@ function settledIn(entries: TermEntry[]) {
   for (let at = entries.length - 1; at >= 0; at -= 1) { const entry = entries[at], state = stateOf(entry); if (!entry.input?.command) continue; if (state === 'ok') passed.add(same(entry)); else if (state === 'bad' && passed.has(same(entry))) settled.add(entry); }
   return settled;
 }
-const linesOf = (entry: TermEntry) => String(entry.output?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim()));
-const saidOf = (entry: TermEntry) => clip(hideSecrets(String(entry.input?.description || entry.input?.command || '')) || toolLine(entry), 90);
+export const linesOf = (entry: TermEntry) => String(entry.output?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim()));
+export const saidOf = (entry: TermEntry) => clip(hideSecrets(String(entry.input?.description || entry.input?.command || '')) || toolLine(entry), 90);
 
 function TermLine({ entry, face, settled }: { entry: TermEntry; face?: (entry: TermEntry) => ReactNode; settled: boolean }) {
   const id = entry.id || entry.at;

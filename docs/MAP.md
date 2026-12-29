@@ -139,12 +139,14 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Agents and teamwork
 
 - `src/specialists.js`: agent cards: name, rules, lessons, work hours
+- `src/side-board.js`: the board on the right side of a chat: its blocks checked and kept on the agent, and the one for all agents, which goes to the person's other computers
 - `src/agent-notes.js`: each agent's soul and memory
 - `src/agent-tools.js`: skills, commands, and MCP servers an agent has
 - `src/market.js`: Market: skills and MCP servers, switched on per agent or team
 - `src/team.js`: tasks one agent gives another
 - `src/rooms.js`: group chats, mentions, meetings (a room with a host; the meeting tools never touch an ordinary group chat); `writing` marks a member only while its run writes in that room
 - `src/waits.js`: waits on CI, processes, and files; background jobs
+- `src/doings.js`: what an agent did in a chat, as short rows with its steps, for the right side (`/api/runs/<id>/doing`)
 - `src/doing-line.js`: the plain sentence for what an agent does now, and for one tool call
 - `src/schedules.js`: scheduled messages
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work
@@ -352,7 +354,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/hover-grace.ts`: `useHoverGrace`, hover popups that open fast and stay a moment after the pointer leaves (plan trail, More menu)
 - `ui/src/components/files/shared.tsx`: media, files, and links of a chat
 - `ui/src/components/chat/pins.tsx`: pins
-- `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
+- `ui/src/components/chat/sidebits.tsx`: side tabs of a group chat, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
 - `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how many faces fit in a line with their whole names and how big they are (`seating`), where small copies may stand (`reach`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
 - `ui/src/classic/desks.tsx`: `Floor`, all desks: a closed one shows faces, an open one the rows (kept in this browser as `rex-desk-open`), the walk between them, the label beside the list for the face you point at, and the keys; `FreeDesk` for a desk with no agents yet
@@ -397,7 +399,14 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
 - `ui/src/components/pick-agents.tsx`: choose agents
-- `ui/src/classic/side.tsx`: which computer an agent works on
+- `ui/src/classic/side.tsx`: the pages Messages, Files and About of the right side of an agent's chat, and what its blocks share
+- `ui/src/side/side.tsx`: the right side of an agent's chat: the board, or one block over the whole panel; a closed one draws and reads nothing
+- `ui/src/side/board.tsx`: the board: blocks in the order of the list; one draws again only when its own data changed and it is in sight; style in `ui/src/styles/side-board.css`; which board an agent shows, the ready-made ones, and what moving a block does to the list: `ui/src/side/boards.ts`
+- `ui/src/side/arrange.ts`: arranging a board: what is saved for one agent or for all, the way back, and the line of the first visit; by hand and by the corner: `drag.ts`; blocks that glide to their place: `glide.ts`; the ready-made boards, the tray and the window for size and style: `tools.tsx`
+- `ui/src/side/blocks/`: one file per block (Now, Messages, Files, Terminal, About); `index.ts` is the list, `ui/src/side/types.ts` says what a block has; what they work out: `work.ts`, `same.ts`
+- `ui/src/classic/side-activity.tsx`: the page Activity: the line from the start to the answer with the face at the step it is on, the card of what it does now, rows that open, every other state, and "What it does" for a closed panel; where each row stands on the line: `ui/src/lib/way.ts`; style in `ui/src/styles/side-activity.css`; shared test desk: `test/activity-desk.js`
+- `ui/src/classic/side-tab.ts`: the page of the right side that is open; nothing is the board
+- `ui/src/classic/side-frame.tsx`: its frame: the head with Back, the page for a saved name also of the old tabs (`sidePage`), the edge that makes it wider (`rex-side-width`), the bar at the bottom that says what the agent does; style in `ui/src/styles/side.css`
 - `ui/src/classic/panes.ts`: the list and side panel shown or hidden; on a phone the side panel is a sheet that starts closed (Side panel in the chat head's More menu opens it); a hidden list comes back from a thin edge on the left (`RailEdge` in `ui/src/routes/__root.tsx`) or a swipe in from the left on a phone
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names

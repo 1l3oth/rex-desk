@@ -112,7 +112,7 @@ export class AgentBots {
     const record = this.record(id);
     if (!record || !this.token(id)) throw new Error('Connect this agent’s Telegram bot first.');
     const group = (record.groups || []).find(item => String(item.id) === gid);
-    if (!group) throw new Error('Allow this Telegram group in the agent’s Connectors tab first.');
+    if (!group) throw new Error('Allow this Telegram group in the agent first: open About, then Connectors.');
     const occupied = this.desk.rooms.list().find(item => item.id !== roomId && String(item.telegramSync?.groupId) === gid);
     if (occupied) throw new Error('This Telegram group is already linked to another room.');
     this.store.put('room', roomId, { ...room, telegramSync: { agentId: id, groupId: gid, groupTitle: group.title || gid, botUsername: record.botUsername || '' } });
@@ -260,7 +260,7 @@ export class AgentBots {
           this.store.emit?.('change', { kind: 'connector' });
           return say(chat.id, `Linked. You can talk to ${agentName} here.`);
         }
-        return say(chat.id, 'This bot is not set up yet. Send the code shown in Rex Desk, in the agent\'s Connectors tab.');
+        return say(chat.id, 'This bot is not set up yet. Send the code shown in Rex Desk, in the agent\'s About tab under Connectors.');
       }
       if (String(chat.id) !== String(record.ownerChatId)) return say(chat.id, 'This agent only talks to its owner.');
       if (!text) return this.textOnly(agentId, message, say);
@@ -342,16 +342,16 @@ export class AgentBots {
   }
   async send(agentId, text, to = 'owner', { runId = '' } = {}) {
     const record = this.record(agentId), token = this.token(agentId);
-    if (!record || !token) throw new Error('This agent has no Telegram bot. Connect one in its Connectors tab.');
+    if (!record || !token) throw new Error('This agent has no Telegram bot. Connect one in its About tab under Connectors.');
     const turn = runId ? this.store.get('tgturn', runId) : null;
     if (turn && !(turn.linkId === linkOf(agentId) && record.ownerChatId && String(turn.chatId) === String(record.ownerChatId))) throw new Error("Only the bot owner can ask you to text someone. Answer in the chat the message came from.");
     const body = String(text ?? '').trim(); if (!body) throw new Error('Write the message first.');
     let chatId = record.ownerChatId;
     if (to !== 'owner') {
       const group = (record.groups || []).find(item => String(item.id) === String(to) || (item.title && item.title.toLowerCase() === String(to).toLowerCase()));
-      if (!group) throw new Error('That group is not allowed for this bot. The person allows groups in the Connectors tab.');
+      if (!group) throw new Error('That group is not allowed for this bot. The person allows groups in its About tab under Connectors.');
       chatId = group.id;
-    } else if (!chatId) throw new Error('The owner has not linked this bot yet. They send the code from the Connectors tab to the bot.');
+    } else if (!chatId) throw new Error('The owner has not linked this bot yet. They send the bot the code that its About tab shows under Connectors.');
     await this.call(token, 'sendMessage', { chat_id: chatId, text: clip(body) });
     return { sent: true, to: to === 'owner' ? 'owner' : String(chatId) };
   }

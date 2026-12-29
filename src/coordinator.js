@@ -16,6 +16,7 @@ import { catalogItem, catalogItemByUrl } from './connector-catalog.js';
 import { Team } from './team.js';
 import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
 import { doingLine, plainLine, saidLine, stepOf } from './doing-line.js';
+import { Doings } from './doings.js';
 import { Schedules } from './schedules.js';
 import { Welcome } from './welcome.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
@@ -40,7 +41,7 @@ import { changedLines } from './notes-merge.js';
 import { ENDED_STATES } from './tool-views.js';
 // Signals that prove the work got as far as their step, so they jump a task still on an earlier step forward to it.
 const JUMP_SIGNALS = new Set(['publish']);
-import { writeWorkNotes, readWorkNotes, NOTES_RULE } from './work-notes.js';
+import { writeWorkNotes, readWorkNotes, planFrom, NOTES_RULE } from './work-notes.js';
 import { OrbitReporter } from './orbit-report.js';
 import { OrbitTriage } from './orbit-triage.js';
 import { Specialists, EVIDENCE_RULE, REPORT_RULE, LEAN_RULE, HANDOFF_RULE, ELI5_RULE, NOTICE_RULE, LEARN_RULE, WORKFLOW_RULE, inHours } from './specialists.js';
@@ -104,6 +105,7 @@ import { publishIntent } from './push-words.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
 import { hideTelegramTag, typedWords, TURN_FAILED, TURN_WAITS } from './telegram.js';
+import { boardForAll } from './side-board.js';
 const RUNTIME_DELAY_MS = 60000;
 const COPY_AGAIN_MS = 10 * 60000;
 
@@ -303,6 +305,7 @@ export class Desk {
     }, () => this.mcpUrl);
     this.peers = new Peers(this, { transport: peerTransport, tailscale });
     this.team = new Team(this);
+    this.doings = new Doings(this);
     this.waits = new Waits(this, waitCheck ? { checkRun: waitCheck } : {}); this.waits.start(WAIT_CHECK_MS);
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
@@ -422,7 +425,7 @@ export class Desk {
       work: this.reports.list(),
       teamTasks: this.store.list('team-task').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 200).map(task => ({ id: task.id, managerId: task.managerId, managerName: task.managerName || '', workerId: task.workerId, workerName: task.workerName, deskTaskId: task.deskTaskId || '', title: task.title, state: task.state, startedAt: task.startedAt || '', limitAt: task.limitAt || '', limitResumeAt: task.limitResumeAt || '', question: task.question || '', answer: String(task.answer || '').slice(0, 1500), remote: Boolean(task.remote), createdAt: task.createdAt, endedAt: task.endedAt || '' })),
       artifacts: this.sharedArtifacts(), pins: this.pins.list(), sync: this.store.list('sync').filter(item => this.store.config().sources.some(source => source.id === item.sourceId)), statuses: this.store.list('statuses'),
-      directories: this.store.list('directory'), catalog: this.store.list('repository').map(item => ({ id: item.id, name: item.name, path: item.path, configuredId: item.configuredId, branches: item.branches.length, scannedAt: item.scannedAt })), database: this.store.cloud.status(), syncing: this.sources.syncing, schedule: this.store.get('schedule', 'last') || null, projectRules: this.projectRules.list(), agentBrowser: this.agentBrowser.status(), agentReach: this.agentReach.status(), cli: this.cliUpdates.view(), choices: { models: modelList(this.store, this.store.config().provider), efforts: effortsFor(this.store.config().provider), modes: modesFor(this.store.config().provider), providers: Object.fromEntries(AI_PROVIDERS.map(provider => [provider, { models: pickerModels(this.store, provider), modelsError: this.modelLoads.get(provider)?.error || '', efforts: effortsFor(provider), modes: modesFor(provider) }])) }, mainAgent: (m => m && { ...m, status: this.specialists.status(m) })(this.store.get('specialist', 'main')), specialists: this.specialists.list().map(agent => ({ ...agent, status: this.specialists.status(agent), device: this.peers.deviceName(agent.node), remote: this.peers.isRemote(agent) })), shadow: { available: this.shadow.available(), ...this.shadow.limits() }, memory: { directory: this.memory.directory, projects: this.memory.list().length, scannedAt: this.memory.state().scannedAt || null, secondBrain: Boolean(this.memory.secondBrain()), brainCandidates: this.memory.secondBrain() ? [] : this.memory.secondBrainCandidates() }, ...this.rooms.snapshot() };
+      directories: this.store.list('directory'), catalog: this.store.list('repository').map(item => ({ id: item.id, name: item.name, path: item.path, configuredId: item.configuredId, branches: item.branches.length, scannedAt: item.scannedAt })), database: this.store.cloud.status(), syncing: this.sources.syncing, schedule: this.store.get('schedule', 'last') || null, projectRules: this.projectRules.list(), agentBrowser: this.agentBrowser.status(), agentReach: this.agentReach.status(), cli: this.cliUpdates.view(), choices: { models: modelList(this.store, this.store.config().provider), efforts: effortsFor(this.store.config().provider), modes: modesFor(this.store.config().provider), providers: Object.fromEntries(AI_PROVIDERS.map(provider => [provider, { models: pickerModels(this.store, provider), modelsError: this.modelLoads.get(provider)?.error || '', efforts: effortsFor(provider), modes: modesFor(provider) }])) }, sideBoard: boardForAll(this.store), mainAgent: (m => m && { ...m, status: this.specialists.status(m) })(this.store.get('specialist', 'main')), specialists: this.specialists.list().map(agent => ({ ...agent, status: this.specialists.status(agent), device: this.peers.deviceName(agent.node), remote: this.peers.isRemote(agent) })), shadow: { available: this.shadow.available(), ...this.shadow.limits() }, memory: { directory: this.memory.directory, projects: this.memory.list().length, scannedAt: this.memory.state().scannedAt || null, secondBrain: Boolean(this.memory.secondBrain()), brainCandidates: this.memory.secondBrain() ? [] : this.memory.secondBrainCandidates() }, ...this.rooms.snapshot() };
   }
   // Files shared in chats here, then those of chats on another computer that this one has not got a record of (L765).
   sharedArtifacts() {
@@ -1156,6 +1159,7 @@ export class Desk {
           if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking', '', data.text ? { writes: data.text } : {}); } return; }
           // What a connected tool said marks nothing, also for an agent that 0.1.0 started and that still runs.
           if (kind === 'agent-heard') return;
+          if (kind === 'agent-plan') { this.doings.heardPlan(runId, data); this.store.event(runId, kind, data); return; }
           if (kind === 'agent-step') { this.setActivity(runId, data.tool ? activityVerb(data.tool) : 'Thinking', toolName(data.tool), { starts: data.tool }); return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
@@ -1864,8 +1868,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   saveWorkNotes(runId, input = {}) {
     const run = this.run(runId), taskId = input.taskId || run.taskId || '';
-    const file = writeWorkNotes(this.store.directory, { key: taskId || runId, task: taskId ? this.store.get('task', taskId) : null, notes: input });
-    this.patchRun(runId, { workNotes: { file, taskId, at: now() } });
+    const plan = planFrom((run.workNotes?.taskId || '') === taskId ? run.workNotes?.plan : null, input);
+    const file = writeWorkNotes(this.store.directory, { key: taskId || runId, task: taskId ? this.store.get('task', taskId) : null, notes: input, plan });
+    this.patchRun(runId, { workNotes: { file, taskId, at: now(), ...(plan ? { plan } : {}) } });
     return { saved: true, file };
   }
   toolsInventory(run) {
@@ -2371,7 +2376,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     // A file takes the agent long to write, before its name is known. Other calls follow within a moment, with their own words.
     else if (news.starts && activityVerb(news.starts) === 'Writing') call = { tool: news.starts };
     else if (was?.verb) return was;
-    return { said, call, steps, saidAt, says: doingLine({ said, call }) || doingLine({ title: this.workTitle(runId) }) };
+    return { said, call, steps, saidAt, says: doingLine({ said, call }) || doingLine({ step: this.doings.stepNow(runId), title: this.workTitle(runId) }) };
   }
   // A line the agent wrote names the steps that follow it. Before its first step nothing shows yet, so the line waits.
   heardLine(runId, text) {
@@ -2409,6 +2414,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   doing(runId) { const live = this.liveStatus(runId); return !live ? '' : live.wait ? `Waiting on ${live.wait}` : plainLine(live.says) || live.verb; }
   clearActivity(runId) {
+    this.doings.forget(runId);
     if (!this.activity.delete(runId)) return;
     this.store.emit('activity', { runId, verb: '', at: now() });
     this.store.emit('change', { kind: 'activity', id: runId });
