@@ -50,7 +50,7 @@ test('the project list opens from the chat, shows files, and files and folders g
     assert.match(await page.locator('.fl-project').textContent(), /Notes App/);
     const fw = await page.locator('section.fw').boundingBox(), box = await page.locator('#composer .box2').boundingBox();
     assert.ok(fw.y + fw.height <= box.y, 'the first time it opens above the message box');
-    await row(page, 'drafts').click(); assert.match(await page.locator('.fl-note').textContent(), /This folder is empty/); await row(page, 'drafts').click();
+    await row(page, 'drafts').click(); await page.locator('.fl-note', { hasText: 'This folder is empty' }).waitFor(); await row(page, 'drafts').click();
     await row(page, 'src').click(); await row(page, 'src/colors.js').click(); await page.locator('.fw .CodeMirror-line').first().waitFor();
     assert.equal(await page.locator('.fw-path').textContent(), 'src/colors.js');
 

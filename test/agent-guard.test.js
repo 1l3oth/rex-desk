@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { refusal } from '../scripts/agent-guard.mjs';
@@ -39,7 +39,8 @@ test('npm install is refused only where node_modules is a link', () => {
 });
 
 // [refused, let through], each as this computer would hear it.
-const checkout = mkdtempSync(path.join(os.tmpdir(), 'guard-'));
+// The folder by its long name: GitHub's temporary folder is given as RUNNER~1.
+const checkout = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'guard-')));
 mkdirSync(path.join(checkout, 'test')); writeFileSync(path.join(checkout, 'test/setup-tmp.js'), '');
 const SETUP = '--import ./test/setup-tmp.js', WORK = 'D:/dev/products/rex-desk-work', TMP = `${WORK}/tmp`;
 const CASES = {

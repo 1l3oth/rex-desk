@@ -143,14 +143,19 @@ test('offline or a failing delete: the phone still stops listening, signs out, a
 
 test('every sign-out on a phone goes through signOutPhone first', async () => {
   const { readFile } = await import('node:fs/promises');
-  const chat = source('chat.js'), settings = source('chat-settings.js'), api = await readFile(new URL('../ui/src/lib/api.ts', import.meta.url), 'utf8');
-  assert.match(chat, /await signOutPhone\(api\); await api\('\/auth\/logout'/, 'the profile menu sign-out');
+  const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+  const api = await read('ui/src/lib/api.ts'), out = await read('ui/src/lib/sign-out.ts'), settings = source('chat-settings.js');
+  // The menu under your name and Settings, General sign out through this one place, and nowhere else.
+  assert.match(out, /await signOutPhone\(api\); await api\('\/auth\/logout'/, 'the sign-out itself');
+  for (const [place, code] of [['the profile menu', source('chat.js')], ['Settings', settings]]) {
+    assert.match(code, /import \{ signOutHere \} from '[./]+\/lib\/sign-out';/, place);
+    assert.doesNotMatch(code, /'\/auth\/logout'/, place);
+  }
   assert.match(api, /leaveDesk = async \(\) => \{[^\n]*module\.signOutPhone\(null\)\)\.catch\(\(\) => \{\}\); \};/, 'leaving a desk stops the notices');
   assert.match(api, /await leaveDesk\(\); location\.hash = '#\/signin';/, 'an ended sign-in too');
   assert.match(api, /await leaveDesk\(\); location\.reload\(\);/, 'and a phone signed out on the computer');
-  assert.match(settings, /await signOutPhone\(api\); await api\('\/auth\/logout'/);
   assert.match(settings, /const phone = await signOutPhone\(api\);\s*await api\('\/database\/account-signout'/);
-  const signin = await readFile(new URL('../ui/src/routes/signin.tsx', import.meta.url), 'utf8');
+  const signin = await read('ui/src/routes/signin.tsx');
   assert.match(signin, /sessionStorage\.getItem\('rex-signout-note'\)/);
 });
 

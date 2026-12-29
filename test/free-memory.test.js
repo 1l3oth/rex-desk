@@ -44,7 +44,8 @@ test('a new clone starts', t => {
 });
 
 test('the clean-up stays quiet, and the Memory page and the agents see the same number', async t => {
-  const { desk } = open(t), cleaned = [], monitor = desk.monitor; monitor.clean = async input => { cleaned.push(input.reason); };
+  const { desk } = open(t), cleaned = [], monitor = desk.monitor;
+  monitor.freed = (done, reason) => { cleaned.push(reason); };
   for (const [name, computer, gives] of COMPUTERS) { cleaned.length = 0; pretendMemory(computer); await monitor.tick(); assert.deepEqual(cleaned, gives ? [] : ['memory was low'], name); }
   pretendMemory(MAC); assert.equal((await monitor.snapshot({ fresh: true })).freeMb, 6144); assert.equal((await new Computer({ platform: process.platform, directory: temporary('free-memory-screen') }).systemInfo()).memoryFreeGB, 6);
 });
