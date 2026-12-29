@@ -8,7 +8,7 @@ import { namesAi } from '../lint/change-check.mjs';
 import { copiesIn } from '../lint/new-copies.mjs';
 import { missingImports } from '../lint/imports.mjs';
 import { testOf, testsFor } from '../lint/tests-for.mjs';
-import { breaksIn, countsOf, explain, grownRules, newOnes, root, shown } from '../lint/rules.mjs';
+import { asked, breaksIn, countsOf, explain, grownRules, newOnes, root, shown } from '../lint/rules.mjs';
 
 // The real settings on made-up files.
 async function found(file, text) {
@@ -98,6 +98,12 @@ test('only what is more than the list allows is new, and moving code does not ma
   const list = files => ({ grown: [], files });
   assert.deepEqual(grownRules(list(countsOf([one, two])), list({ 'src/a.js': { x: 1 }, 'src/b.js': { x: 1 } })), []);
   assert.deepEqual(grownRules(list(countsOf([one])), list(countsOf([one, two]))), [{ rule: 'x', from: 1, to: 2 }]);
+});
+
+test('every file that is named is looked at, also the first', () => {
+  const here = file => path.join(root, file);
+  assert.deepEqual(asked([here('src/a.js'), here('src/b.js')]), { files: ['src/a.js', 'src/b.js'], update: false, reason: '' });
+  assert.deepEqual(asked(['--update', '--grow', 'A new rule']), { files: [], update: true, reason: 'A new rule' });
 });
 
 test('a copy counts when most of it was written now', () => {

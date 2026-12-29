@@ -15,6 +15,13 @@ const QUIET = { cwd: root, encoding: 'utf8', maxBuffer: MOST_TEXT, windowsHide: 
 export const git = (...given) => execFileSync('git', ['-c', 'core.quotePath=false', ...given], QUIET);
 export const namesOf = text => text.split('\0').filter(Boolean);
 
+/** What `npm run lint -- ...` was asked: the files, and whether the list is written anew. */
+export function asked(given) {
+  const at = given.indexOf('--grow'), reason = at < 0 ? '' : given[at + 1] || '';
+  const names = given.filter((word, index) => !word.startsWith('--') && (at < 0 || index !== at + 1));
+  return { files: names.map(file => path.relative(root, path.resolve(file)).replaceAll('\\', '/')), update: given.includes('--update'), reason };
+}
+
 // The tool starts a program of its own for the types, so both have to end.
 function end(child) {
   // oxlint-disable-next-line rex/end-by-number -- it runs still, so the number is its own

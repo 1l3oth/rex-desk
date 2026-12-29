@@ -75,8 +75,9 @@ function change(range) {
   if (!range) changed.push(...namesOf(git('ls-files', '-z', '--others', '--exclude-standard')));
   // --function-context: a sentence can stand next to the changed line, in the same function.
   const code = changed.filter(file => /\.(?:[cm]?js|tsx?)$/.test(file) && !file.startsWith('test/'));
-  const touched = code.length ? git('diff', '--no-renames', '--function-context', ...given, '--', ...code).split('\n').filter(line => /^[-+ ](?![-+]{2} )/.test(line)).map(line => line.slice(1)).join('\n') : '';
-  return { changed, touched };
+  if (!code.length) return { changed, touched: '' };
+  const lines = git('diff', '--no-renames', '--function-context', ...given, '--', ...code).split('\n').filter(line => /^[-+ ](?![-+]{2} )/.test(line));
+  return { changed, touched: lines.map(line => line.slice(1)).join('\n') };
 }
 
 function main(given) {

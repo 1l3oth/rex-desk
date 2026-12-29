@@ -93,9 +93,6 @@
   }
  ],
  "files": {
-  "lint/tests-for.mjs": {
-   "rex(long-line)": 1
-  },
   "public/ai-logos.js": {
    "rex(long-line)": 6
   },
@@ -213,10 +210,6 @@
   "public/win-bar.js": {
    "rex(long-line)": 3,
    "rex(raw-html)": 1
-  },
-  "scripts/agent-guard.mjs": {
-   "eslint(no-empty)": 1,
-   "rex(long-line)": 1
   },
   "scripts/browser-test.js": {
    "eslint(no-empty)": 1,
