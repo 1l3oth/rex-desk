@@ -50,10 +50,17 @@ for (const mode of ['cut', 'empty', 'blip']) for (const { name, device } of DEVI
       app.store.event('side-chat', 'agent-text', { text: 'A later reply.' }, true);
       await page.waitForFunction(() => document.querySelector('.offline') || document.body.innerText.includes('That chat is gone'), null, { timeout: 30000 });
       if (process.env.RELAY_CUT_SHOT) await page.screenshot({ path: path.join(process.env.RELAY_CUT_SHOT, `${mode}-${name}.png`) });
-      const seen = await page.evaluate(() => document.body.innerText);
-      assert.ok(!seen.includes('That chat is gone'), 'a broken read is not a gone chat');
-      assert.ok(seen.includes('Side chat reply is here.'), 'the history stays on screen');
-      assert.ok(seen.includes('Cannot reach your computer'), 'it says the computer is not answering');
+      const look = async () => {
+        const seen = await page.evaluate(() => document.body.innerText);
+        assert.ok(!seen.includes('That chat is gone'), 'a broken read is not a gone chat');
+        assert.ok(seen.includes('Side chat reply is here.'), 'the history stays on screen');
+        return seen;
+      };
+      await look();
+      // The chat and the whole desk are two reads. When the chat's gives up first, its own line ("... was cut off. Trying again.") stands there until the desk's does too.
+      await page.waitForFunction(() => document.body.innerText.includes('Cannot reach your computer'), null, { timeout: 20000 }).catch(() => { /* the check below says what stands there instead */ });
+      const line = await page.evaluate(() => document.querySelector('.offline')?.textContent);
+      assert.ok((await look()).includes('Cannot reach your computer'), `it says the computer is not answering: ${line}`);
       // The relay is back: the next read lands and the line goes.
       proxy.state.mode = 'pass';
       app.store.event('side-chat', 'agent-text', { text: 'Back again.' }, true);

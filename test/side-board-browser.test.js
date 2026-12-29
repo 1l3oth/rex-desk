@@ -40,6 +40,8 @@ test('Open shows a block over the whole panel, Back and Escape lead to the board
   for (const [type, want] of [['now', 'activity'], ['messages', 'messages'], ['files', 'files'], ['terminal', 'terminal'], ['about', 'about']]) {
     await page.locator(`[data-block-open=${type}]`).click(); assert.equal(await pageOf(page), want);
     assert.equal(await page.locator('[data-side-now]').count(), want === 'activity' ? 0 : 1, `${want}: what it does now stays in sight`);
+    // The page moves the focus with its next picture, not within the press.
+    await page.waitForFunction(() => document.activeElement?.id === 'side-page', null, { timeout: 10000 }).catch(() => { /* the check below says where the focus is instead */ });
     assert.equal(await page.evaluate(() => document.activeElement.id), 'side-page', 'the keyboard goes along');
     if (type === 'files') await page.keyboard.press('Escape'); else await page.locator('[data-side-back]').click();
     assert.equal(await pageOf(page), 'board');
