@@ -293,7 +293,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
       if (!fresh.nudgedAt) {
         if (age(fresh.startedAt || fresh.createdAt) < NUDGE_AFTER) continue;
         this.store.put('team-task', fresh.id, { ...fresh, ownTurn: true, nudgedAt: new Date(at).toISOString(), startedAt: new Date(at).toISOString() });
-        const prompt = `You still have task ${short(fresh.id)} from ${this.managerName(fresh)} open: ${outsideText(fresh.title)}. Carry on with it now. Your last reply of this turn goes back as the result; if you are stuck, end with a line that starts with "NEED:" and your question.`;
+        const prompt = `You still have task ${short(fresh.id)} from ${this.managerName(fresh)} open: ${outsideText(fresh.title)}\n\nThe whole task, as it was given:\n${fresh.prompt || fresh.text}\n\nCarry on with it now. Your last reply of this turn goes back as the result; if you are stuck, end with a line that starts with "NEED:" and your question.`;
         try { const runId = await this.workerTurn(fresh.workerId, fresh.id, prompt); if (runId) this.store.put('team-task', fresh.id, { ...this.store.get('team-task', fresh.id), runId }); }
         catch (error) { this.finish(fresh.id, 'stalled', `It was nudged but could not carry on: ${error.message}`); }
       } else if (age(fresh.nudgedAt) > NUDGE_AFTER) this.finish(fresh.id, 'stalled', `No progress for ${Math.round(age(fresh.createdAt) / 60000)} minutes, even after a nudge.`);

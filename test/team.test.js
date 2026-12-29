@@ -179,9 +179,10 @@ test('the watch nudges a task with no live turn once, then flags it to its manag
     const managerRun = await desk.specialistTurn(manager.id, { prompt: 'hi', quiet: true });
     await waitFor(() => idle(store, desk), 'the manager turn');
     const old = new Date(Date.now() - 20 * 60000).toISOString();
-    store.put('team-task', 'lost-task', { id: 'lost-task', managerId: manager.id, managerRunId: managerRun.id, workerId: qa.id, workerName: 'QA', title: 'Check the phone', text: 'Check the phone', state: 'working', runId: 'gone', createdAt: old, startedAt: old });
+    store.put('team-task', 'lost-task', { id: 'lost-task', managerId: manager.id, managerRunId: managerRun.id, workerId: qa.id, workerName: 'QA', title: 'Check the phone', text: 'Check the phone', prompt: 'Check the phone.\n\nOut of scope: the tablet.', state: 'working', runId: 'gone', createdAt: old, startedAt: old });
     await desk.team.check();
     await waitFor(() => turns.some(turn => turn.run.specialistId === qa.id && /You still have task lost-tas from Manager open: Check the phone/.test(turn.prompt)), 'the nudge');
+    assert.ok(turns.some(turn => /You still have task lost-tas/.test(turn.prompt) && /Out of scope: the tablet\./.test(turn.prompt)), 'with the whole task, not only its title');
     assert.ok(store.get('team-task', 'lost-task').nudgedAt);
     await waitFor(() => idle(store, desk), 'settle');
     store.put('team-task', 'stuck-task', { id: 'stuck-task', managerId: manager.id, managerRunId: managerRun.id, workerId: qa.id, workerName: 'QA', title: 'Check the laptop', text: 'x', state: 'working', runId: 'gone', createdAt: old, startedAt: old, nudgedAt: old });
