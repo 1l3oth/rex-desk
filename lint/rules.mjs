@@ -8,10 +8,11 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const LIST = 'lint/old-breaks.json', BOOK = 'docs/CODE-RULES.md';
 const FOLDERS = ['src', 'test', 'scripts', 'public', 'ui/src', 'lint'], TOOL = 'node_modules/oxlint/bin/oxlint';
 const CODE = /^(?:src|test|scripts|public|ui\/src|lint)\/.*\.(?:[cm]?js|jsx|tsx?)$/;
-const MOST_NAMES = 100 * 1024 * 1024;
+const MOST_TEXT = 100 * 1024 * 1024;
 
 export const isCode = file => CODE.test(file) && !file.startsWith('public/app/') && !file.endsWith('.gen.ts');
-export const git = (...given) => execFileSync('git', ['-c', 'core.quotePath=false', ...given], { cwd: root, encoding: 'utf8', maxBuffer: MOST_NAMES, windowsHide: true });
+const QUIET = { cwd: root, encoding: 'utf8', maxBuffer: MOST_TEXT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] };
+export const git = (...given) => execFileSync('git', ['-c', 'core.quotePath=false', ...given], QUIET);
 export const namesOf = text => text.split('\0').filter(Boolean);
 
 function output(command, given, cwd) {
