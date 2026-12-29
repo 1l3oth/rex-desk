@@ -10,7 +10,7 @@ import type { Agent, Run, Snapshot } from '../lib/types';
 export type Size = 's' | 'm' | 'l';
 export type Look = 'glass' | 'solid' | 'none';
 export type Colour = 'grey' | 'blue' | 'green' | 'amber' | 'coral' | 'violet';
-export type Block = { id: string; type: string; size: Size; view: string; look: Look; colour: Colour; data?: Record<string, unknown> };
+export type Block = { id: string; type: string; size: Size; view: string; look: Look; colour: Colour; /** Stands on top and stays in sight. */ pinned?: boolean; data?: Record<string, unknown> };
 
 export type BoardAgent = Agent & { main?: boolean; effort?: string; profile?: string; lessons?: unknown[]; board?: Block[]; pinned?: boolean; node?: string };
 export type BoardRun = Run & {

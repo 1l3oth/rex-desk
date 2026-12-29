@@ -19,8 +19,8 @@ const NAMES: [ReadyMade, () => string][] = [['default', () => t('Default')], ['e
 const desk = () => queryClient.getQueryData<BoardSnap>(['state']);
 
 function pickReady(agent: string, name: ReadyMade, label: string) {
-  const back = wayBack(agent), snap = desk(), clone = snap?.specialists?.some(one => one.id === agent && one.shadowOf);
-  const next = readyMade(name, boardNow(agent)), plain = name === 'default' && !next.some(block => block.data);
+  const snap = desk(), clone = snap?.specialists?.some(one => one.id === agent && one.shadowOf);
+  const next = readyMade(name, boardNow(agent)), back = wayBack(agent, next), plain = name === 'default' && !next.some(block => block.data);
   // The board Rex Desk brings is not kept as a copy, so it goes along when a later version has a better one.
   const follows = plain && !clone && (useArrange.getState().scope === 'all' || !snap?.sideBoard);
   setPop(null); change(agent, next, follows ? null : next); tell(t`The board "${label}" is on`, back);

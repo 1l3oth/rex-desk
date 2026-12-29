@@ -10,7 +10,7 @@ import path from 'node:path';
 import { findProjectLogo } from './project-logo.js';
 import { fileURLToPath } from 'node:url';
 import { dropRepeats } from './notes-merge.js';
-import { cleanBoard } from './side-board.js';
+import { boardAfter } from './side-board.js';
 export const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const skillFile = name => path.join(SKILLS, name, 'SKILL.md');
 export const EXPLAIN_RENDER = `"${process.execPath}" "${path.join(SKILLS, 'rex-code-explainer', 'scripts', 'render.mjs')}"`;
@@ -171,13 +171,13 @@ export class Specialists {
     if (!path.isAbsolute(text) || !existsSync(text)) throw new Error('Give the full path of a folder that is on this computer, or leave it out.');
     return path.resolve(text);
   }
-  update(id, { rules, unsure, provider, model, effort, taskSources, profile, loop, avatar, cover, board }) {
+  update(id, { rules, unsure, provider, model, effort, taskSources, profile, loop, avatar, cover, board, base }) {
     const item = this.get(id);
     const selectedProvider = aiProvider(provider || item.provider || 'claude');
     const updated = { ...item, provider: selectedProvider, ...(selectedProvider !== item.provider ? { model: '', profile: '' } : {}), ...(rules !== undefined ? { rules: String(rules).slice(0, 4000) } : {}), ...(unsure !== undefined ? { unsure: [].concat(unsure).map(text => String(text).trim().slice(0, 300)).filter(Boolean).slice(0, 12) } : {}),
       ...(model !== undefined ? { model: this.cleanModel(model, { strict: true, provider: selectedProvider }) } : {}), ...(effort !== undefined ? { effort: this.cleanEffort(effort, selectedProvider) } : {}), ...(taskSources !== undefined ? { taskSources: this.cleanSources(taskSources) } : {}), ...(profile !== undefined ? { profile: String(profile || '').slice(0, 500) } : {}), ...(loop !== undefined ? { loop: { ...this.loopOf(item), ...cleanLoop(loop) } } : {}), ...(cover !== undefined ? { cover: this.cleanCover(cover) } : {}), ...(avatar !== undefined ? { avatar: this.cleanAvatar(avatar) || this.nextAvatar(id) } : {}), updatedAt: now() };
     if (model !== undefined) delete updated.wantModel;
-    if (board !== undefined) { const own = cleanBoard(board); if (own) updated.board = own; else delete updated.board; }
+    if (board !== undefined) { const own = boardAfter(this.store, item, { board, base }); if (own) updated.board = own; else delete updated.board; }
     this.store.put('specialist', id, updated); this.writeCard(updated); if (board !== undefined) this.desk.widgets?.tidy(id);
     if ((updated.model || '') !== (item.model || '') || updated.provider !== item.provider) this.syncRuns(updated);
     for (const clone of this.store.list('specialist').filter(other => other.shadowOf === id)) {

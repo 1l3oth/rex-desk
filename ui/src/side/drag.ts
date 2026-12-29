@@ -1,11 +1,14 @@
-import { boardNow, change, setPop, useArrange } from './arrange';
+import { t } from '../lib/i18n';
+import { boardNow, change, setPop, tell, useArrange, wayBack } from './arrange';
+import { nameOf } from './blocks';
 import { moved, settled } from './boards';
 import { holdPlaces, play, scaleOf } from './glide';
+import { covered } from './pins';
 import type { Block, Size } from './types';
 
 // Moving a block by hand, and pulling its corner. Our own small piece: a library stands beside the pointer when the page is drawn
 // smaller, and its styles are refused by our page rules. The held block moves with `transform` only; the list changes when the
-// pointer is over another block. The board catches the pointer, because the held block itself changes its place in the page.
+// pointer is over another block. The board catches the pointer, because the pointer leaves the title long before the block is where it goes. Outside of Arrange a block is held by its title line.
 type Point = { x: number; y: number };
 type Held = {
   id: string; agent: string; node: HTMLElement; board: HTMLElement; scroll: HTMLElement; scale: number; corner: boolean; size: Size; touch: boolean;
@@ -27,7 +30,9 @@ export function follow() {
 function under({ board, node, scale, at }: Held) {
   const base = board.getBoundingClientRect(), x = (at.x - base.left) / scale, y = (at.y - base.top) / scale;
   const inside = (one: HTMLElement) => x > one.offsetLeft && x < one.offsetLeft + one.offsetWidth && y > one.offsetTop + 8 && y < one.offsetTop + one.offsetHeight - 8;
-  return [...board.querySelectorAll<HTMLElement>(':scope > .b')].find(one => one !== node && inside(one))?.dataset.block || '';
+  const all = [...board.querySelectorAll<HTMLElement>(':scope > .b')], first = all.filter(one => one.classList.contains('pin'));
+  // The others slide away under the pinned ones.
+  return [...first, ...all].find(one => one !== node && inside(one))?.dataset.block || '';
 }
 function drag(now: Held) {
   const over = under(now);
@@ -48,22 +53,28 @@ function pull(now: Held) {
 }
 /** Near the upper or lower edge the board scrolls, also while the hand is still. */
 function scrolls() {
-  const now = held; if (!now?.on || now.corner) return;
+  const now = held; if (!now?.on || now.corner || now.node.classList.contains('pin')) return;
   const box = now.scroll.getBoundingClientRect(), before = now.scroll.scrollTop;
-  if (now.at.y < box.top + EDGE) now.scroll.scrollTop -= STEP;
+  if (now.at.y < box.top + covered(now.scroll) * now.scale + EDGE) now.scroll.scrollTop -= STEP;
   else if (now.at.y > box.bottom - EDGE) now.scroll.scrollTop += STEP;
   if (now.scroll.scrollTop !== before) drag(now);
   requestAnimationFrame(scrolls);
 }
+/** Escape puts it back, wherever the keyboard is. */
+function escape(event: KeyboardEvent) {
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); drop(false); }
+}
 function begin(now: Held) {
-  now.on = true; clearTimeout(now.hold); setPop(null); put({ held: now.id, preview: boardNow(now.agent) });
+  now.on = true; clearTimeout(now.hold); setPop(null); addEventListener('keydown', escape, true); put({ held: now.id, preview: boardNow(now.agent) });
   if (!now.corner) requestAnimationFrame(scrolls);
 }
 
+const PRESSED = 'button, a, input, select, textarea, [contenteditable]', PHONE = '(max-width: 760px)';
 export function grab(event: React.PointerEvent<HTMLElement>, agent: string) {
   const target = event.target instanceof Element ? event.target : null, node = target?.closest<HTMLElement>('.b');
   const board = event.currentTarget, scroll = board.closest<HTMLElement>('.b-scroll');
-  if (event.button || held || !node || !scroll || target?.closest('button')) return;
+  if (event.button || held || !node || !scroll || target?.closest(PRESSED)) return;
+  if (!useArrange.getState().on && (!target?.closest('.b > header') || matchMedia(PHONE).matches)) return;
   const rect = node.getBoundingClientRect(), at = { x: event.clientX, y: event.clientY }, id = node.dataset.block || '', touch = event.pointerType === 'touch';
   board.setPointerCapture(event.pointerId);
   const now: Held = {
@@ -74,16 +85,24 @@ export function grab(event: React.PointerEvent<HTMLElement>, agent: string) {
   held = now;
   if (touch) now.hold = window.setTimeout(() => { if (held === now) begin(now); }, HOLD);
 }
+const shapeOf = (board: Block[]) => board.map(block => `${block.id} ${block.size}`).join();
+/** Saves what the hand did; one that came back to its place changed nothing. */
+function keep({ agent, id, corner }: Held, preview: Block[]) {
+  const now = boardNow(agent), next = settled(preview, now, id), block = now.find(one => one.id === id);
+  if (!block || shapeOf(next) === shapeOf(now)) return;
+  const back = wayBack(agent, next); change(agent, next);
+  if (!corner) tell(t`${nameOf(block)} block moved`, back);
+}
 /** Ends it. A press without a move only picks the block for the keyboard. */
 export function drop(kept = true) {
   const now = held; if (!now) return;
-  held = null; clearTimeout(now.hold);
+  held = null; clearTimeout(now.hold); removeEventListener('keydown', escape, true);
   if (now.on) {
     const { preview } = useArrange.getState(), { x, y } = now.shift;
     now.node.style.transform = '';
     if (!now.corner) play(now.node, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]);
     put({ held: '', preview: null });
-    if (preview && kept) change(now.agent, settled(preview, boardNow(now.agent), now.id));
+    if (preview && kept) keep(now, preview);
   }
   now.node.focus({ preventScroll: true });
 }

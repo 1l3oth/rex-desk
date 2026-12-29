@@ -12,10 +12,11 @@ html[data-theme=light] :is(.side.wk, .b-pop) { --b-shade: color-mix(in srgb, bla
 .wk-word:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .b-scroll { position: relative; flex: 1; min-height: 0; padding: 10px 10px 14px; overflow: hidden auto; overscroll-behavior: contain; font: 400 13.5px/1.4 var(--sans); }
-.b-board { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: 8px; }
-.wk .b { --wc: var(--b-grey); --tint: transparent; position: relative; grid-column: span 2; display: flex; flex-direction: column; min-width: 0; padding: 4px 12px 12px; border-radius: 12px; }
-.wk .b.s { grid-column: span 1; }
-.wk .b.s.wide { grid-column: span 2; }
+/* Where a block stands is its `order` (board.tsx); the keyboard goes the same way. */
+.b-board { position: relative; flex: none; display: flex; flex-wrap: wrap; gap: 8px; reading-flow: flex-visual; }
+.wk .b { --wc: var(--b-grey); --tint: transparent; position: relative; flex: 0 0 100%; box-sizing: border-box; display: flex; flex-direction: column; min-width: 0; padding: 4px 12px 12px; border-radius: 12px; }
+.wk .b.s { flex-basis: calc(50% - 4px); }
+.wk .b.s.wide { flex-basis: 100%; }
 :is(.b, .b-pop i).c-blue { --wc: var(--b-blue); }
 :is(.b, .b-pop i).c-green { --wc: var(--b-green); }
 :is(.b, .b-pop i).c-amber { --wc: var(--b-amber); }
@@ -32,13 +33,15 @@ html[data-theme=light] .b.look-glass.c-grey { background: color-mix(in srgb, var
 .b > header { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .side.info.wk .b > header h3 { flex: 1; display: block; min-width: 0; margin: 0; overflow: hidden; color: var(--muted); font: 640 12.5px/1.3 var(--sans); letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
 .side.info.wk .b:not(.c-grey) > header h3 { color: color-mix(in srgb, var(--wc) 72%, var(--ink)); }
+.b > header { cursor: grab; user-select: none; -webkit-user-select: none; }
+.b-pin { flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .b-dot { display: none; flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--wc); }
 .b:not(.c-grey) .b-dot { display: block; }
 .b-open { flex: none; height: 32px; margin-right: -8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 560 12.5px/1 var(--sans); cursor: pointer; }
 .b-open:hover { background: var(--lift); color: var(--ink); }
 .b-body { flex: 1; min-width: 0; }
 .b :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.b-empty { grid-column: span 2; margin: 0; padding: 48px 16px; color: var(--muted); text-align: center; }
+.b-empty { flex: 1; margin: 0; padding: 48px 16px; color: var(--muted); text-align: center; }
 
 /* What stands in the blocks. */
 .side.wk .b-body p { margin: 0; }
@@ -147,6 +150,19 @@ html[data-theme=light] .b.look-glass.c-grey { background: color-mix(in srgb, var
 .b-page.big .b-open { margin: 0; padding: 0 12px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13.5px; }
 html.has-win-bar .b-page.big { top: 45px; }
 
+/* Pinned blocks stay on top (pins.ts). Once the others go under them, a solid plate stands behind. */
+.b-scroll { scroll-padding: calc(var(--pins, 0px) + 8px) 0 24px; }
+.wk .b-board:not([data-loose]) > .b.pin { position: sticky; top: var(--at, 0); z-index: 3; }
+.b-plate { position: sticky; top: 0; z-index: 2; flex: none; display: none; height: 0; }
+.b-scroll[data-scrolled]:has(> .b-board:not([data-loose]) > .b.pin) .b-plate { display: block; }
+.b-plate::before { content: ""; position: absolute; top: -10px; right: -10px; left: -10px; height: calc(var(--pins, 0px) + 10px); border-bottom: 1px solid var(--hair, transparent); background: var(--solid, var(--raised)); box-shadow: 0 16px 24px -20px var(--b-shade); }
+
+/* A block in the hand. */
+.wk .b.held { z-index: 6; cursor: grabbing; background: color-mix(in srgb, var(--ink) 9%, var(--solid, var(--raised))); box-shadow: inset 0 0 0 1.5px var(--accent), 0 20px 36px -14px var(--b-shade); }
+.wk .b-board > .b.held.pin { z-index: 6; }
+.dragging, .dragging .b > header { cursor: grabbing; }
+.dragging iframe { pointer-events: none; }
+
 /* Arrange: every block can be held, sized, styled and removed. */
 .side.wk .wk-word.main { background: var(--accent); box-shadow: none; color: var(--accent-ink, var(--bg)); }
 .side.wk .wk-word.main:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
@@ -157,8 +173,6 @@ html.has-win-bar .b-page.big { top: 45px; }
 .arr .b { cursor: grab; user-select: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
 .arr .b-body { opacity: .78; }
 .arr .b:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.arr .b.held { z-index: 6; cursor: grabbing; background: color-mix(in srgb, var(--ink) 9%, var(--solid, var(--raised))); box-shadow: inset 0 0 0 1.5px var(--accent), 0 20px 36px -14px var(--b-shade); }
-.dragging { cursor: grabbing; }
 .b > footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .b > footer button { flex: 1 1 auto; min-width: max-content; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 10%, var(--solid, var(--raised))); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font: 560 12.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
 .b > footer button:is(:hover, [aria-expanded=true]) { background: color-mix(in srgb, var(--ink) 18%, var(--solid, var(--raised))); }

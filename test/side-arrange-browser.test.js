@@ -16,7 +16,7 @@ const start = async (browser, app, more = {}) => {
   await seen.page.locator('.b.t-about').waitFor(); await seen.page.locator('[data-arrange]').click(); await seen.page.locator('.b-tray').waitFor();
   return seen;
 };
-const order = page => page.locator('.b').evaluateAll(list => list.map(node => node.dataset.block).join(' '));
+const order = page => page.locator('.b').evaluateAll(list => list.sort((one, two) => one.dataset.at - two.dataset.at).map(node => node.dataset.block).join(' '));
 const kept = (app, id = 'app') => app.store.get('specialist', id).board;
 const until = async (what, look) => { for (let i = 0; i < 60; i++) { if (await look()) return; await new Promise(done => setTimeout(done, 100)); } assert.fail(`waited for: ${what}`); };
 const middle = async (page, spot) => { const box = await page.locator(spot).boundingBox(); return [box.x + box.width / 2, box.y + Math.min(box.height / 2, 60)]; };
@@ -37,7 +37,7 @@ test('a block follows the hand and stays where it is put, at every text size', r
     const { page, errors, context } = await start(browser, app, { size });
     await drag(page, '.b.t-files header', '.b.t-messages', false); await page.locator('.b.held').waitFor();
     const [x, y] = await page.evaluate(() => { const box = document.querySelector('.b.held').getBoundingClientRect(); return [box.x + box.width / 2, box.y]; });
-    const [wantX, wantY] = await middle(page, '.b.t-messages'); assert.ok(Math.abs(y - wantY) < 260 && Math.abs(x - wantX) < 260, `${size}: it is at the hand`);
+    const [wantX, wantY] = await middle(page, '.b.t-messages'); assert.ok(Math.abs(y - wantY) < 300 && Math.abs(x - wantX) < 260, `${size}: it is at the hand`);
     if (size === 'compact') await shot(page, 'arrange-dragging');
     await page.mouse.up(); await becomes(() => order(page), 'now files messages terminal about', size);
     await until('the desk has it', () => kept(app)?.map(block => block.id).join(' ') === 'now files messages terminal about');

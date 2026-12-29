@@ -22,6 +22,22 @@ export function boardFor(snap: BoardSnap, agent: BoardAgent): Block[] {
 /** The other agents that have a board of their own; clones go with theirs. */
 export const othersWithBoard = (snap: BoardSnap, id: string) => [snap.mainAgent, ...(snap.specialists || [])].filter(agent => agent?.board && agent.id !== id && !agent.shadowOf).length;
 
+/** Pinned blocks stand first. The desk keeps it that way too (src/side-board.js). */
+export const pinsFirst = (board: Block[]) => [...board.filter(block => block.pinned), ...board.filter(block => !block.pinned)];
+/** Where each block stands: a small one takes the next small one beside it, one left over has the whole width. The pinned ones are laid on their own. */
+export function laid(board: Block[]) {
+  const order = new Map<string, number>(), rows: Block[][] = [];
+  for (const part of [board.filter(block => block.pinned), board.filter(block => !block.pinned)]) {
+    for (const [at, block] of part.entries()) {
+      if (order.has(block.id)) continue;
+      const beside = block.size === 's' ? part.slice(at + 1).find(one => one.size === 's' && !order.has(one.id)) : undefined, row = beside ? [block, beside] : [block];
+      for (const one of row) order.set(one.id, order.size);
+      rows.push(row);
+    }
+  }
+  return { order, rows };
+}
+
 /** The ready-made board; a block that was on the board keeps its own data and what it is called by. */
 export function readyMade(name: ReadyMade, old: Block[]): Block[] {
   const left = [...old];
@@ -38,24 +54,24 @@ const freeId = (type: string, board: Block[]) => { let id = type, count = 2; whi
 export function withNew(type: string, view: string, board: Block[]): Block[] {
   const size = DEFAULT.find(spec => spec[0] === type)?.[1] || 'm', next = [...board];
   next.splice(board[0]?.type === 'now' ? 1 : 0, 0, { ...blockOf([type, size, view]), id: freeId(type, board) });
-  return next;
+  return pinsFirst(next);
 }
 /** A widget an agent made, back on the board. */
 export function withMade(widget: string, board: Block[]): Block[] {
   const next = [...board];
   next.splice(board[0]?.type === 'now' ? 1 : 0, 0, { ...blockOf(['made', 'm', '']), id: widget, data: { widget } });
-  return next;
+  return pinsFirst(next);
 }
 /** The block stands where the other one stood. */
 export function moved(board: Block[], id: string, to: number): Block[] {
   const from = board.findIndex(block => block.id === id), next = [...board];
   if (from < 0) return board;
   next.splice(Math.max(0, Math.min(next.length - 1, to)), 0, ...next.splice(from, 1));
-  return next;
+  return pinsFirst(next);
 }
 /** What was dragged, put onto the board as it is now: another window can have changed it meanwhile. */
 export function settled(preview: Block[], now: Block[], id: string): Block[] {
   const place = new Map(preview.map((block, at) => [block.id, at])), size = preview.find(block => block.id === id)?.size;
   const next = now.map(block => block.id === id && size ? { ...block, size } : block);
-  return next.sort((left, right) => (place.get(left.id) ?? preview.length) - (place.get(right.id) ?? preview.length));
+  return pinsFirst(next.sort((left, right) => (place.get(left.id) ?? preview.length) - (place.get(right.id) ?? preview.length)));
 }

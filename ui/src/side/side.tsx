@@ -15,7 +15,6 @@ import { endHint, hush, idOf, sawHint, shownBoard, start, stop, useArrange } fro
 import { Board } from './board';
 import { kindOf } from './blocks';
 import { activityOf } from './blocks/now';
-import { drop } from './drag';
 import { Pop, TopStrip, closePop } from './tools';
 import type { BoardAgent, BoardRun, BoardSnap, BoardTask, SideInfo } from './types';
 
@@ -73,7 +72,6 @@ function useBack(box: RefObject<HTMLElement | null>, onBoard: boolean, back: () 
       if (event.key !== 'Escape' || event.defaultPrevented || !here) return;
       event.preventDefault();
       if (useArrange.getState().pop) closePop();
-      else if (useArrange.getState().held) drop(false);
       else if (on) { stop(); document.querySelector<HTMLElement>('[data-arrange]')?.focus(); }
       else latest.current();
     };
@@ -112,7 +110,7 @@ function SideIn(props: SideProps) {
         : <SideHead title={kindOf(PAGE_BLOCK[page])?.name() || ''} back={back} close={close} />}
       {onBoard && on ? <TopStrip agent={agent} board={board} /> : null}
       <div className="wk-page" id="side-page" data-side-page={page} tabIndex={-1} key={page}>
-        {onBoard ? <Board board={board} info={info} /> : <Page page={page} info={info} connectors={tab === 'connectors'} />}
+        {onBoard ? <Board key={agent} board={board} info={info} /> : <Page page={page} info={info} connectors={tab === 'connectors'} />}
       </div>
       {says ? null : <NowBar face={info.face} doing={info.doing} open={() => openSide('activity')} />}
       {onBoard && on ? <Pop agent={agent} board={board} /> : null}

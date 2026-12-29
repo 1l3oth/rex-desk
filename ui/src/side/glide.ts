@@ -1,4 +1,5 @@
 import { still } from '../lib/calm';
+import { covered } from './pins';
 
 // Blocks that change their place glide there. Only transform and opacity move, and nothing runs between two changes.
 const SOFT = 'cubic-bezier(.22, 1, .36, 1)';
@@ -36,7 +37,9 @@ export function glide(board: HTMLElement, held = '') {
 /** Scrolls only as far as needed to show the block. */
 export function show(id: string) {
   const node = document.querySelector<HTMLElement>(`.b[data-block="${CSS.escape(id)}"]`), box = node?.closest<HTMLElement>('.b-scroll'); if (!node || !box) return;
+  // A pinned one is always in sight, and the others go under the pinned ones.
+  const pins = covered(box); if (pins && node.classList.contains('pin')) return;
   const foot = box.querySelector<HTMLElement>('.b-foot')?.offsetHeight || 0, view = box.clientHeight - foot, top = node.offsetTop, bottom = top + node.offsetHeight;
-  if (top >= box.scrollTop && bottom <= box.scrollTop + view) return;
-  box.scrollTo({ top: Math.max(0, Math.min(top - 8, bottom - view + 24)), behavior: still() ? 'auto' : 'smooth' });
+  if (top >= box.scrollTop + pins && bottom <= box.scrollTop + view) return;
+  box.scrollTo({ top: Math.max(0, Math.min(top - pins - 8, bottom - view + 24)), behavior: still() ? 'auto' : 'smooth' });
 }

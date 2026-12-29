@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { BOARD, boardForAll, cleanBoard, setBoardForAll } from '../src/side-board.js';
+import { BOARD, boardForAll, cleanBoard, mergeBoard, setBoardForAll } from '../src/side-board.js';
 import { temporary } from './helpers.js';
 
 const block = (type, more = {}) => ({ id: type, type, size: 'm', view: 'line', look: 'glass', colour: 'grey', ...more });
@@ -98,4 +98,35 @@ test('the board goes to the other computer, and an older Rex Desk there that sav
   here.store.applyRemote('specialist', one.id, there.get('specialist', one.id));
   assert.equal(here.desk.specialists.get(one.id).rules, 'From an older version.');
   assert.deepEqual(here.desk.specialists.get(one.id).board, board);
+});
+
+test('what one window changed is put onto what the other one changed meanwhile', () => {
+  const base = ['now', 'messages', 'files', 'terminal', 'about'].map(type => block(type)), ids = list => list.map(one => one.id).join(' ');
+  const pick = (...names) => names.map(name => base.find(one => one.id === name)), without = name => base.filter(one => one.id !== name);
+  assert.equal(ids(mergeBoard(base, without('files'), without('about'))), 'now messages terminal', 'both removals');
+  const other = pick('about', 'now', 'messages', 'files', 'terminal');
+  assert.equal(ids(mergeBoard(base, pick('now', 'files', 'terminal', 'messages', 'about'), other)), 'about now files terminal messages', 'both moves');
+  assert.equal(ids(mergeBoard(base, without('files'), other)), 'about now messages terminal', 'a move and a removal');
+  const blue = base.map(one => one.id === 'now' ? { ...one, colour: 'blue' } : one), large = base.map(one => one.id === 'now' ? { ...one, size: 'l' } : one);
+  assert.deepEqual(mergeBoard(base, blue, large)[0], block('now', { size: 'l', colour: 'blue' }), 'two things of one block');
+  assert.equal(ids(mergeBoard(base, blue, without('now'))), 'messages files terminal about', 'one that was taken away stays away');
+  assert.equal(ids(mergeBoard(without('files'), base, pick('now', 'messages', 'terminal'))), 'now messages files terminal', 'Undo of a removal gives only that back');
+  assert.equal(ids(mergeBoard(base, [block('page'), ...base], without('now'))), 'page messages files terminal about', 'a new one in front');
+  assert.equal(ids(mergeBoard(base, [], [...base, block('page')])), 'page', 'an emptied board keeps what came meanwhile');
+});
+
+test('a late window changes only what it changed, for one agent, a clone and for all; pinned blocks stand first', () => {
+  const { desk: made, store, agent } = desk(), one = agent('Writer'), base = ['now', 'messages', 'about'].map(type => block(type)), ids = list => list.map(item => item.id).join(' ');
+  made.specialists.update(one.id, { board: base });
+  made.specialists.update(one.id, { board: base.slice(1), base }); made.specialists.update(one.id, { board: base.slice(0, 2), base });
+  assert.equal(ids(made.specialists.get(one.id).board), 'messages');
+  assert.equal('base' in made.specialists.get(one.id), false);
+  const pinned = [block('now'), block('messages', { pinned: true }), block('about', { pinned: 'yes' })];
+  made.specialists.update(one.id, { board: pinned });
+  assert.deepEqual(made.specialists.get(one.id).board, [block('messages', { pinned: true }), block('now'), block('about')]);
+  setBoardForAll(store, { board: base });
+  setBoardForAll(store, { board: base.slice(1), base, of: one.id }); setBoardForAll(store, { board: base.slice(0, 2), base, of: one.id });
+  assert.equal(ids(boardForAll(store)), 'messages');
+  made.specialists.update(one.id, { board: null, base: boardForAll(store) });
+  assert.equal('board' in made.specialists.get(one.id), false, 'the way back to no own board');
 });

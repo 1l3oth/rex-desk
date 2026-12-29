@@ -33,7 +33,9 @@ export function boardNow(id: string): Block[] {
 }
 
 // One save at a time, and of each place only the newest waits: arrow keys held down must not queue a save each.
-type Save = { path: string; data: unknown; done?: (answer: unknown) => void };
+// `base` is what the page showed before: the desk puts only the difference onto what it has, so another window's change stays.
+type Data = { board?: Block[] | null; base?: Block[]; of?: string };
+type Save = { path: string; data: Data; done?: (answer: unknown) => void };
 const waiting = new Map<string, Save>();
 let saving = false;
 async function sendOne(next: Save) {
@@ -56,10 +58,11 @@ async function send() {
   saving = false; holdPlaces(); put({ ahead: null });
 }
 function save(next: Save) {
-  const done = next.done || waiting.get(next.path)?.done;
-  waiting.delete(next.path); waiting.set(next.path, done ? { ...next, done } : next); void send();
+  const had = waiting.get(next.path), done = next.done || had?.done, data = had ? { ...next.data, base: had.data.base } : next.data;
+  waiting.delete(next.path); waiting.set(next.path, { path: next.path, data, ...(done ? { done } : {}) }); void send();
 }
-const saveFor = (id: string, scope: Scope, board: Block[] | null): Save => scope === 'all' ? { path: '/side-board', data: { board } } : { path: `/specialists/${id}`, data: { board } };
+const saveFor = (id: string, scope: Scope, board: Block[] | null, base: Block[]): Save => scope === 'all'
+  ? { path: '/side-board', data: { board, base, of: id } } : { path: `/specialists/${id}`, data: { board, base } };
 
 let clock = 0;
 export function tell(text: string, undo?: () => void) {
@@ -69,16 +72,16 @@ export const hush = () => { clearTimeout(clock); put({ note: null }); };
 
 /** Shows the board and keeps it, for this agent or for all. `kept` is what is saved when that is another thing (null: no own board). */
 export function change(id: string, board: Block[], kept: Block[] | null = board) {
-  const { scope } = get();
+  const { scope } = get(), base = boardNow(id);
   holdPlaces(); put({ ahead: { of: scope === 'all' ? 'all' : id, board }, preview: null });
-  save(saveFor(id, scope, kept));
+  save(saveFor(id, scope, kept, base));
 }
-/** The way back to how it is now; ask for it before the change. */
-export function wayBack(id: string) {
+/** The way back from `next` to how it is now; ask for it before the change. It takes back only that change, not what came after it. */
+export function wayBack(id: string, next: Block[]) {
   const { scope } = get(), board = boardNow(id), own = scope === 'all' ? board : ownOf(id), kept = get().ahead ? board : own;
   return () => {
     hush(); holdPlaces(); put({ ahead: { of: scope === 'all' ? 'all' : id, board }, preview: null, pop: null });
-    save(saveFor(id, scope, kept));
+    save(saveFor(id, scope, kept, next));
   };
 }
 
@@ -86,9 +89,9 @@ export function wayBack(id: string) {
 export function forAll(id: string) {
   const board = boardNow(id); put({ scope: 'all', ahead: { of: 'all', board } });
   const done = (before: unknown) => tell(t('Every agent has this board now'), () => {
-    hush(); put({ scope: 'this', pop: null }); save({ path: '/side-board', data: before });
+    hush(); put({ scope: 'this', pop: null }); save({ path: '/side-board', data: before as Data });
   });
-  save({ path: '/side-board', data: { board }, done });
+  save({ path: '/side-board', data: { board, base: board, of: id }, done });
 }
 export function forThis() { put({ scope: 'this' }); tell(t('Changes stay with this agent')); }
 
