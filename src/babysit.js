@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { outsideText } from './outside.js';
@@ -11,6 +11,7 @@ export const PAUSE_MS = 15 * 60000;
 export const IDLE_MS = 20 * 60000;
 const BATCH_MS = 30000;
 const TRIES = 2;
+const SAME_PROBLEM_MS = 4 * 60 * 60000;
 const DECIDE_MS = 10 * 60000;
 const LOG_KEEP = 400;
 const STATE_ORDER = { stuck: 0, waiting: 1, working: 2, idle: 3, done: 4 };
@@ -294,7 +295,7 @@ export class Babysit {
     if (item.event === 'idle' && this.known(record, item)) return null;
     const agent = this.agent(agentId), event = { id: randomUUID().slice(0, 8), agent: agentId, agentName: agent?.name || 'an agent', project: this.projectOf(agent), clone: Boolean(agent?.shadowOf), at: now(), node: this.store.nodeId, ...item, text: clip(item.text, 1200) };
     if (item.event === 'failed' && this.done(record.id, event)) return null;
-    const problem = this.problemKey(event), tries = this.log(record.id).filter(entry => entry.agent === agentId && entry.problem === problem && ['answered', 'acted'].includes(entry.action) && !entry.wrong).length;
+    const problem = this.problemKey(event), tries = this.log(record.id).filter(entry => entry.agent === agentId && entry.problem === problem && Date.now() - Date.parse(entry.at) < SAME_PROBLEM_MS && ['answered', 'acted'].includes(entry.action) && !entry.wrong).length;
     if (tries >= TRIES) return this.leave(record.id, event, `Tried ${tries} times on the same problem and it came back. Handing it to you instead of looping.`, { action: 'handed' });
     const limit = SIGN_IN.has(event.method) ? 'secrets or sign-in' : isAsk(event) ? limitOf(event.text) : '';
     if (limit && !this.allowingRule(event.project, limit, record.id)) return this.leave(record.id, event, LIMIT_WHY[limit], { limit });
@@ -304,7 +305,13 @@ export class Babysit {
     if (!this.timers.has(record.id)) { const timer = setTimeout(() => this.flush(record.id), this.batchMs); timer.unref?.(); this.timers.set(record.id, timer); }
     return event;
   }
-  problemKey(event) { return `${event.event}:${keyWords(event.text).slice(0, 8).sort().join('-')}`; }
+  // Every approval of one tool has the same title ("Approve Bash"), so the step itself tells them apart. Hashed: a command can hold a secret, and the log is kept.
+  problemKey(event) {
+    const [type, id] = String(event.ref).split(':'), request = type === 'interaction' && event.event === 'approval' ? this.store.get('interaction', id)?.request : null;
+    const step = request?.command || request?.input?.command || (request?.tool ? request.input || {} : null);
+    if (step) return `${event.event}:${createHash('sha256').update(JSON.stringify([request.tool || '', step])).digest('hex').slice(0, 16)}`;
+    return `${event.event}:${keyWords(event.text).slice(0, 8).sort().join('-')}`;
+  }
   flushTimer(sitterId) { clearTimeout(this.timers.get(sitterId)); this.timers.delete(sitterId); }
   pending(sitterId) { return this.queues.get(sitterId) || []; }
 
