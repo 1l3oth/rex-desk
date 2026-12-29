@@ -130,6 +130,8 @@ export function untaken(state) {
   if (!state || state.offset) return '';
   return (state.message && read(state.message)) || (specOf(state) && !existsSync(state.stateFile) ? read(specOf(state)) : '');
 }
+// What a program had and its AI never read, when that program ended without a word. After a stop only what the AI was not given.
+export const unreadOf = (held, stopped = false) => (held || []).filter(item => !(stopped && item.given));
 // For a program that has ended: nothing of it is read any more.
 export const forgetUntaken = state => { for (const file of [state?.message, specOf(state), state?.journal, state?.stateFile]) gone(file); };
 const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway', 'mcpOff', 'teamHooks', 'smallCopy'];
@@ -197,7 +199,7 @@ export class HostRunner {
     // Without a listener a program that is not there ends all of Rex Desk.
     try { child = this.spawner(at.node, [at.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: at.cwd }); child.on?.('error', error => { if (!child.pid) failed(error); }); } catch (error) { failed(error); }
     child?.unref?.();
-    this.save({ pid: child?.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], letters: true, ...(message ? { message } : {}), outside: at === this.own ? undefined : true });
+    this.save({ pid: child?.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], letters: true, reads: true, ...(message ? { message } : {}), outside: at === this.own ? undefined : true });
   }
   attach(state) {
     // A program of an older version (no letters) does not know a message it gets twice.
@@ -243,6 +245,8 @@ export class HostRunner {
       if (ask) this.save({ asks: this.state.asks.filter(item => item.id !== ask.id) }); else this.letterTaken(letter.id);
     }
   }
+  // reads: this program says when the AI has read a message. Until then it is held here too, for a program that ends without a word.
+  held(change) { if (this.state.held?.length) this.save({ held: change(this.state.held) }); }
   letterGone(id) {
     const letter = this.state.sending?.find(item => item.id === id);
     if (letter) this.save({ sending: this.state.sending.filter(item => item !== letter) });
@@ -253,16 +257,20 @@ export class HostRunner {
     const letters = this.state.sending || []; if (letters.length) this.save({ sending: [] });
     for (const item of [...had, ...letters].reverse()) this.options.requeue?.(item.text, item.handover ?? null);
   }
-  letterTaken(id) { const letter = this.letterGone(id); if (letter?.handover) this.options.event?.('handover-delivered', { handover: letter.handover }); }
+  letterTaken(id) {
+    const letter = this.state.sending?.find(item => item.id === id); if (!letter) return;
+    this.save({ sending: this.state.sending.filter(item => item !== letter), ...(this.state.reads ? { held: [...(this.state.held || []), letter] } : {}) });
+    if (letter.handover) this.options.event?.('handover-delivered', { handover: letter.handover });
+  }
   follow() {
     return new Promise((resolve, reject) => {
       let quiet = 0, inboxAt = 0, seen = 0;
       this.over = false;
-      const finish = (fn, value) => {
+      const finish = (fn, value, died = false) => {
         clearInterval(this.timer); this.timer = null; this.over = true;
         void Promise.resolve(this.delivering).then(() => {
           // The journal is read to its end: what it does not call taken never reached the program.
-          this.giveBack();
+          const held = died ? unreadOf(this.state.held, this.stopped) : []; this.held(() => []); this.giveBack(held);
         }).catch(() => {}).then(() => { this.cleanup(); fn(value); });
       };
       const handOver = (text, handover) => this.save({ sending: [...(this.state.sending || []), { id: randomBytes(12).toString('hex'), text, handover }] });
@@ -284,10 +292,12 @@ export class HostRunner {
               const entry = JSON.parse(line);
               const lost = entry.type === 'error' && entry.missing ? /'([^']+)'/.exec(entry.message)?.[1] || 'of Rex Desk' : '';
               if (lost && !this.heard && anew([lost])) return;
-              if (!['unread', 'taken'].includes(entry.type)) this.heard = true;
+              if (!['unread', 'taken', 'given', 'read'].includes(entry.type)) this.heard = true;
               if (entry.type === 'taken') this.letterTaken(entry.id);
               else if (entry.type === 'event') this.options.event(entry.kind, entry.data);
-              else if (entry.type === 'unread') this.giveBack(Array.isArray(entry.items) ? entry.items : [{ text: entry.text }]);
+              else if (entry.type === 'given') this.held(list => list.map(item => entry.ids.includes(item.id) ? { ...item, given: true } : item));
+              else if (entry.type === 'read') this.held(list => list.filter(item => !entry.ids.includes(item.id)));
+              else if (entry.type === 'unread') { this.held(() => []); this.giveBack(Array.isArray(entry.items) ? entry.items : [{ text: entry.text }]); }
               else if (entry.type === 'ask' && !(this.state.asks || []).some(item => item.id === entry.id)) { this.save({ asks: [...(this.state.asks || []), { id: entry.id, request: entry.request }] }); this.answer(entry.id, entry.request); }
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
               else if (entry.type === 'error') { this.save({ offset }); if (lost && this.copy) { this.leaveCopy([lost]); return finish(reject, new Error(lostText(lost))); } return finish(reject, lost && !this.heard ? unread(missingText(lost)) : new Error(lost ? missingText(lost) : entry.message)); }
@@ -297,7 +307,7 @@ export class HostRunner {
             // It writes its state file before anything else, so without one the message was never begun.
             const never = !size && !this.state.offset && !this.state.port && !existsSync(this.state.stateFile);
             if (never && anew()) return;
-            return finish(reject, never ? unread('The agent could not start: its program ended at once. A protection program (antivirus) may have stopped it.') : new Error('The agent process ended without finishing its reply.'));
+            return finish(reject, never ? unread('The agent could not start: its program ended at once. A protection program (antivirus) may have stopped it.') : new Error('The agent process ended without finishing its reply.'), true);
           }
         } catch (error) { finish(reject, error); }
       };

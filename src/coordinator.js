@@ -85,7 +85,7 @@ import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, untaken } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, unreadOf, untaken } from './hosts.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
@@ -783,7 +783,7 @@ export class Desk {
         if (kept && run.a2aTurn) deferA2a(this, run.a2aTurn);
         if (message) for (const item of this.store.list('delivery')) if (item.runId === run.id && item.state === 'turn' && !item.handedOver) this.setDelivery(item.id, { state: 'waiting' });
         this.patchRun(run.id, { ...(message ? { followUp: message } : {}), reattach: undefined, host: undefined, state: 'interrupted', endedAt: now(), error: 'Server restarted. Resume this run to continue.' });
-        for (const letter of [...(run.host?.sending || [])].reverse()) {
+        for (const letter of [...unreadOf(run.host?.held), ...(run.host?.sending || [])].reverse()) {
           const hands = [].concat(letter.handover || []);
           for (const ticket of hands.flatMap(item => item.tickets || [])) if (this.store.get('delivery', ticket)?.state === 'turn') this.setDelivery(ticket, { state: 'waiting' });
           this.requeue(run.id, hands.length ? hands.flatMap(item => item.entries || []) : letter.text);
@@ -1013,8 +1013,12 @@ export class Desk {
       for (const ticket of tickets) if (inTurn(ticket)) this.setDelivery(ticket, { state: 'taken' });
     };
     const bind = entries => { const tickets = []; for (const item of this.waitingDeliveries(this.store.get('run', runId), entries)) { bound.add(item.id); tickets.push(item.id); this.setDelivery(item.id, { state: 'turn', runId, handedOver: undefined }); } return tickets; };
-    // Another agent or a schedule hears that its work failed and gives it again: only what waited before this turn stays unread.
-    const senderGivesAgain = () => { const own = this.store.get('run', runId); if (own?.notRead && (bound.size || own.teamTurn || own.a2aTurn)) this.patchRun(runId, { notRead: run.notRead }); };
+    // Another agent or a schedule hears that its work failed and gives it again: only what waited before this turn, and what the person wrote beside it, stays unread.
+    const senderGivesAgain = () => {
+      const own = this.store.get('run', runId); if (!own?.notRead || !(bound.size || own.teamTurn || own.a2aTurn)) return;
+      const left = own.teamTurn || own.a2aTurn ? run.notRead || [] : addUnread(run.notRead, this.withoutSent(run.followUp, bound));
+      this.patchRun(runId, { notRead: left.length ? left : undefined });
+    };
     const turnAt = new Date().toISOString();
     const turnKey = id();
     { const replyTo = attach ? null : this.store.get('run', runId)?.replyTo || null; if (replyTo) this.patchRun(runId, { replyTo: undefined }); this.telegram?.onTurnStart?.(runId, turnKey, replyTo, { attach: Boolean(attach) }); }
@@ -1316,7 +1320,7 @@ ${message}` : message;
       }
       turnFailed = !controller.signal.aborted;
       senderGivesAgain();
-      if (turnFailed && error.unread) error.message += this.keepUnread(runId, run, bound.size) ? ' Your message is kept: the agent gets it with your next one.' : ' The agent did not read the message.';
+      if (turnFailed && error.unread) error.message += this.keepUnread(runId, run, bound) ? ' Your message is kept: the agent gets it with your next one.' : ' The agent did not read the message.';
       this.patchRun(runId, { state: controller.signal.aborted ? 'stopped' : 'failed', error: friendlyDiskError(error.message), endedAt: now() });
       // A schedule tried again with the same outcome: the chat has this error already.
       this.store.event(runId, 'error', { message: friendlyDiskError(error.message), ...(error.why ? { why: error.why } : {}) }, !(run.triedAgain && run.triedAgain === friendlyDiskError(error.message)));
@@ -1380,12 +1384,18 @@ ${message}` : message;
       if (!this.closed) this.readyPrograms.turnEnded(runId, hostPid);
     }
   }
+  // What a schedule or another agent sent, taken out of a text that holds words of the person too.
+  withoutSent(text, tickets) {
+    let left = `\n${text || ''}\n`;
+    for (const id of tickets) { const sent = this.store.get('delivery', id)?.text; if (sent) left = left.replace(`\n${sent}\n`, () => '\n'); }
+    return left.trim();
+  }
   // No program began with the message. One from the person waits in the chat; who else sent it hears of the failure and gives it again.
   keepUnread(runId, run, tickets) {
-    const own = this.store.get('run', runId); if (tickets || own.teamTurn || own.a2aTurn || own.memoryNudge || own.compactTurn) return false;
+    const own = this.store.get('run', runId), mine = this.withoutSent(run.followUp, tickets); if ((tickets.size && !mine) || own.teamTurn || own.a2aTurn || own.memoryNudge || own.compactTurn) return false;
     // The batch noted on the chat can be an old one, left there by a second failure or a usage limit: it counts only when it is what this turn was given.
     const said = String(run.followUp || ''), batch = own.wakeBatch || [], words = batch.join('\n').trim(), queued = own.queued || [], { roomId, messageId } = own.roomTurn || {};
-    const fromQueue = Boolean(words) && (said === words || (words.startsWith('/') && said === skillCall(words, this.slashTools(run)))), back = fromQueue ? batch : said ? [said] : [];
+    const fromQueue = Boolean(words) && (said === words || (words.startsWith('/') && said === skillCall(words, this.slashTools(run)))), back = !tickets.size ? fromQueue ? batch : said ? [said] : [] : fromQueue ? batch.map(entry => this.withoutSent(entry, tickets)).filter(Boolean) : [mine];
     // What came from the queue goes back to its front. A new message goes behind those kept before it, and in front of what came while it was tried.
     let at = 0; if (!fromQueue) while (at < queued.length && queued[at] === run.queued?.[at]) at++;
     this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, notRead: run.notRead, queued: [...queued.slice(0, at), ...back, ...queued.slice(at)], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });

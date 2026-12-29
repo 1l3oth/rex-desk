@@ -346,13 +346,13 @@ test('a short word to another AI is read also when the chat has it already', asy
 });
 
 // The first turn of another AI ends before it has a session. first: how it ends.
-async function firstTurn(first, { from = 'claude', to = 'codex', other = false, onMade = null } = {}) {
+async function firstTurn(first, { from = 'claude', to = 'codex', other = false, onMade = null, text = 'WORD-PUBLISH the page now' } = {}) {
   const made = await tidiedChat(cutOff), { desk, store, chat } = made, factory = desk.runnerFactory, quiet = () => waitFor(() => settled(store, desk) && !desk.starting?.size, 'quiet'); let hit = false; onMade?.(made);
   if (from !== 'claude') { await desk.say(chat, 'hello there', { provider: from }); await waitFor(() => made.read().length === 1, 'the first change'); await quiet(); }
   const before = made.read().length;
   if (other) desk.agents.alternative = async () => ({ profile: temporary('second-account'), label: 'two', account: 'two' });
   desk.runnerFactory = options => { const runner = factory(options); return hit ? runner : { ...runner, async start(prompt) { hit = true; made.turns.push(prompt); await first(options); } }; };
-  await desk.say(chat, 'WORD-PUBLISH the page now', { provider: to }); await waitFor(() => made.read().length > before, 'the first turn'); await quiet();
+  await desk.say(chat, text, { provider: to }); await waitFor(() => made.read().length > before, 'the first turn'); await quiet();
   const after = () => made.read().slice(before + 1), words = prompt => prompt.replace(/^\s*- .*$/gm, '').match(/WORD-\w+/g) || []; // not the notebook's "- Asked: ..."
   return { ...made, quiet, after, words, next: async () => { await waitFor(() => after().length, 'the next turn'); await quiet(); } };
 }
@@ -442,5 +442,14 @@ test('a message joined behind a line of Rex Desk is read, without that line', as
     await tick(made); await made.next(); assert.match(String(made.run().queued), /^You were cut off by a usage limit/); fail = false;
     const from = made.after().length; await ANSWER(made); await waitFor(() => made.after().length > from, 'the next message'); await made.quiet();
     assert.equal(made.after().at(-1).split(/What was not read yet[^\n]*\n/)[1], 'WORD-PUBLISH the page now\nWORD-GO and?'); assert.equal(made.run().notRead, undefined); assert.deepEqual(made.run().queued || [], []);
+  } finally { await close(made); }
+});
+
+for (const [name, first] of [['dies', dies], ['does not begin', notBegun]]) test(`words of the person beside a message of another agent stay when that first turn ${name}`, async () => {
+  const made = await firstTurn(first, { text: 'WORD-PERSON\nWORD-AGENT result', onMade: ({ desk, run }) => desk.expectDelivery('d1', { agentId: run().specialistId, text: 'WORD-AGENT result' }) });
+  try {
+    assert.equal(made.store.get('delivery', 'd1').state, 'lost', 'its sender hears of it and gives it again');
+    await ANSWER(made); await made.next(); assert.deepEqual(made.after().flatMap(made.words), ['WORD-PERSON', 'WORD-GO']);
+    assert.equal(made.run().notRead, undefined); assert.deepEqual(made.run().queued || [], []);
   } finally { await close(made); }
 });
