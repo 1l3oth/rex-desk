@@ -252,7 +252,9 @@ test('a message comes back to its box when the send fails, the page loads again,
     const go = (id, words) => page.evaluate(hash => { location.hash = hash; }, `#/run/${id}`).then(() => page.locator('#feed', { hasText: words }).waitFor());
     await go('other-chat', 'The second chat.'); await go('agent-chat', 'The colours are ready.'); await page.locator('.ref-gone').waitFor(); await box('First\nmore\nand', ['README.md']);
 
-    await page.locator('.attach.bad [aria-label^=Remove]').click(); fail = false; await draft.press('Enter'); while (!sent.length) await page.waitForTimeout(50);
+    await page.locator('.attach.bad [aria-label^=Remove]').click(); fail = false;
+    // A page that loads again before the answer is there cannot know that the message arrived: its words stay in the box.
+    const answered = page.waitForResponse('**/api/runs/*/resume'); await draft.press('Enter'); await answered; await page.waitForTimeout(300);
     assert.equal(sent[0], 'First\nmore\nand'); await page.reload(); await page.locator('#composer .box2').waitFor(); await page.waitForTimeout(500); assert.equal(await draft.inputValue(), '', 'a sent message does not come back'); assert.equal(await chips(page).count(), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await close(); }
