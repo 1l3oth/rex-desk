@@ -5,7 +5,7 @@ import path from 'node:path';
 export const FOLDER_MAX = 400, REFS_MAX = 200;
 const HEAVY = new Set(['.git', '.hg', '.svn', 'node_modules', 'bower_components', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.svelte-kit', '.turbo', '.cache', '.parcel-cache', '.gradle', 'dist', 'build', 'target', 'coverage']);
 const LEFTOVER = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
-const SECRET = /^(\.env(?!\.(example|sample|template)$)(\..*)?|\.credentials\.json|\.npmrc|\.netrc|\.pgpass|id_(rsa|dsa|ed25519|ecdsa)(\..*)?|.*\.(pem|key|p12|pfx))$/i;
+const SECRET = /^((?!\.env\.(example|sample|template)$)(.*\.env|\.env\..*)|\.envrc|\.ssh|\.aws|\.git-credentials|\.?credentials\.json|auth\.json|\.npmrc|\.netrc|\.pgpass|id_(rsa|dsa|ed25519|ecdsa)(\..*)?|.*\.(pem|key|p12|pfx|ppk|keystore))$/i;
 const keyOf = folder => process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder);
 const inside = (file, root) => { const relative = path.relative(root, file); return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)); };
 const refuse = text => Object.assign(new Error(text), { status: 400 });
@@ -29,13 +29,13 @@ export class ProjectFiles {
     const store = path.resolve(this.desk.store.directory);
     return inside(real, store) && !['artifacts', 'uploads'].some(name => inside(real, path.resolve(this.desk.store.media(name))));
   }
-  hiddenIn(relative) { return relative.split(/[\\/]/).filter(Boolean).some(part => HEAVY.has(part.toLowerCase()) || SECRET.test(part)); }
+  hiddenIn(relative, heavy = true) { return relative.split(/[\\/]/).filter(Boolean).some(part => (heavy && HEAVY.has(part.toLowerCase())) || SECRET.test(part)); }
   // Where a path of the project really is: a link that leads out of the project is refused.
-  async at(root, relative) {
+  async at(root, relative, heavy = true) {
     const full = path.resolve(root.path, relative);
-    if (!inside(full, root.path) || this.hiddenIn(path.relative(root.path, full))) throw refuse('That folder does not open here.');
+    if (!inside(full, root.path) || this.hiddenIn(path.relative(root.path, full), heavy)) throw refuse('That folder does not open here.');
     const real = await realpath(full).catch(() => { throw Object.assign(refuse('That folder is not there any more.'), { status: 404 }); });
-    if (!inside(real, root.real) || this.hiddenIn(path.relative(root.real, real)) || this.closed(real)) throw refuse('That folder does not open here.');
+    if (!inside(real, root.real) || this.hiddenIn(path.relative(root.real, real), heavy) || this.closed(real)) throw refuse('That folder does not open here.');
     return { full, real };
   }
   async folder(project, relative = '') {
@@ -55,13 +55,13 @@ export class ProjectFiles {
     entries.sort((left, right) => Number(right.dir) - Number(left.dir) || left.name.localeCompare(right.name, 'en', { sensitivity: 'base', numeric: true }));
     return { path: full, entries: entries.slice(0, FOLDER_MAX), more: Math.max(0, entries.length - FOLDER_MAX), keys };
   }
-  // Which of these files and folders of the person's projects are still there.
+  // Which of these files and folders of the person's projects are still there. The list leaves out dist and the like, but a file of theirs can be open and added.
   async there(paths) {
     const roots = this.projects(), out = {};
     for (const file of (Array.isArray(paths) ? paths : []).slice(0, REFS_MAX)) {
       if (typeof file !== 'string') continue;
       const home = roots.filter(item => inside(path.resolve(file), item.path)).sort((left, right) => right.path.length - left.path.length)[0];
-      out[file] = home ? await this.root(home.path).then(root => this.at(root, path.relative(root.path, path.resolve(file)))).then(() => true, () => false) : false;
+      out[file] = home ? await this.root(home.path).then(root => this.at(root, path.relative(root.path, path.resolve(file)), false)).then(() => true, () => false) : false;
     }
     return out;
   }

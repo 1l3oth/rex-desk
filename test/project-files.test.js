@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FOLDER_MAX, ProjectFiles } from '../src/project-files.js';
@@ -54,4 +54,23 @@ test('there tells which references still exist, and nothing about files outside'
   const { files, shop, other } = setup(), at = (...parts) => path.join(shop, ...parts), folder = `${at('src')}/`;
   assert.deepEqual(await files.there([at('src', 'app.js'), folder, at('gone.js'), at('.env'), path.join(other, 'plan.md'), 7]),
     { [at('src', 'app.js')]: true, [folder]: true, [at('gone.js')]: false, [at('.env')]: false, [path.join(other, 'plan.md')]: false });
+});
+
+test('a file of dist, build, target or coverage is still there, though the list leaves those folders out', async () => {
+  const { files, shop } = setup(), made = ['dist', 'build', 'target', 'coverage'].map(name => path.join(shop, name, 'out.txt'));
+  for (const file of made) { mkdirSync(path.dirname(file)); writeFileSync(file, 'x'); }
+  assert.deepEqual(await files.there([...made, path.join(shop, 'dist', 'gone.txt'), path.join(shop, 'dist', '.env')]), { ...Object.fromEntries(made.map(file => [file, true])), [path.join(shop, 'dist', 'gone.txt')]: false, [path.join(shop, 'dist', '.env')]: false });
+  assert.ok(!names(await files.folder(shop)).includes('dist')); await assert.rejects(files.folder(shop, 'dist'), /does not open here/);
+});
+
+test('files and folders that hold keys are left out by every usual name, and the window knows the same names', async () => {
+  const { files, shop } = setup(), keys = ['prod.env', '.env.production', '.envrc', '.git-credentials', 'credentials.json', '.credentials.json', 'auth.json', 'login.ppk', 'app.keystore'], before = await files.folder(shop);
+  for (const name of keys) writeFileSync(path.join(shop, name), 'x');
+  for (const name of ['.ssh', '.aws']) { mkdirSync(path.join(shop, name)); writeFileSync(path.join(shop, name, 'config'), 'x'); }
+  for (const name of ['env.js', 'author.json', 'keystore.md']) writeFileSync(path.join(shop, name), 'x');
+  const after = await files.folder(shop);
+  assert.deepEqual(names(after).filter(name => !names(before).includes(name)), ['author.json', 'env.js', 'keystore.md']); assert.equal(after.keys, before.keys + keys.length + 2);
+  await assert.rejects(files.folder(shop, '.ssh'), /does not open here/); assert.deepEqual(Object.values(await files.there([path.join(shop, '.aws', 'config'), path.join(shop, 'prod.env')])), [false, false]);
+  const rule = (file, name) => readFileSync(new URL(file, import.meta.url), 'utf8').match(new RegExp('^const ' + name + ' = (.*);\\r?$', 'm'))[1];
+  assert.equal(rule('../ui/src/components/files/window.tsx', 'KEYS'), rule('../src/project-files.js', 'SECRET'));
 });

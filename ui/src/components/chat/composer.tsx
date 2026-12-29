@@ -11,7 +11,7 @@ import { nav } from '../../classic/open';
 import { phone } from '../../lib/keyboard';
 import { openFile, saveFile, showList, unsavedFile, useFiles } from '../files/window';
 import { FolderIcon, openFolder, useProject, useSnap } from '../files/list';
-import { addRef, dropRef, refPath, refTag, setRefs, useRefs, useRefsOf } from '../../lib/refs';
+import { addRef, dropRef, refPath, refsOf, refTag, setRefs, useRefs, useRefsOf } from '../../lib/refs';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -67,6 +67,8 @@ export const seedFiles = (chatKey: string, paths: string[]) => { if (paths.lengt
 export const leftIn = (chatKey: string) => ({ text: (drafts.get(chatKey) || '').trim(), files: (returned.get(chatKey) || []).filter(file => file.path).map(file => file.path) });
 // For a page whose own buttons answer too: what is still in the box, and emptying it once it went along.
 export type BoxHandle = { read: () => { text: string; files: string[]; uploading: boolean }; clear: () => void };
+// A slow line must not hold a message back: without an answer in this time it goes as it is.
+const THERE_MS = 4000;
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 async function upload(file: File): Promise<Upload> {
@@ -177,15 +179,22 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     if (!typed && !ready.length && !refs.length) return;
     if (files.some(file => !file.path)) { say(t('Wait for the upload to finish.'), true); return; }
     setBusy(true);
+    const spokenIn = dictated.current, words = typed + (typed && spokenIn ? VOICE_NOTE : '');
+    // Emptied before anything is asked, so keys typed meanwhile start a new message instead of joining this one or getting lost.
+    empty();
     const ours = refs.filter(ref => ref.project);
     if (ours.length) {
       // The desk tells nothing about folders outside the projects, so those are not asked. The agent would look for a file that is gone. Without an answer the message goes as it is.
-      const { there } = await api<{ there: Record<string, boolean> }>('/files/there', { method: 'POST', data: { paths: ours.map(ref => ref.path) } }).catch(() => ({ there: {} as Record<string, boolean> })), gone = ours.filter(ref => there[ref.path] === false);
-      if (gone.length) { setRefs(chatKey, refs.map(ref => ({ ...ref, gone: there[ref.path] === false }))); setBusy(false); return; }
+      const { there } = await api<{ there: Record<string, boolean> }>('/files/there', { method: 'POST', timeout: THERE_MS, data: { paths: ours.map(ref => ref.path) } }).catch(() => ({ there: {} as Record<string, boolean> })), gone = ours.filter(ref => there[ref.path] === false);
+      if (gone.length) {
+        // All of it comes back, in front of what was typed or added meanwhile.
+        const since = drafts.get(chatKey) || '', whole = since.trim() ? `${text.trimEnd()}\n${since}` : text;
+        if (openChat.current === chatKey && shell.current) { change(whole); setFiles(current => [...ready, ...current]); if (spokenIn) dictated.current = true; }
+        else { setDraft(chatKey, whole); if (ready.length) returned.set(chatKey, [...ready, ...(returned.get(chatKey) || [])]); }
+        setRefs(chatKey, [...refs.map(ref => ({ ...ref, gone: there[ref.path] === false })), ...refsOf(chatKey).filter(ref => !refs.some(old => old.path === ref.path))]);
+        setBusy(false); return;
+      }
     }
-    const words = typed + (typed && dictated.current ? VOICE_NOTE : '');
-    // Emptied before the send answers, so keys typed meanwhile start a new message instead of joining this one.
-    empty();
     const sent = await onSend(words, [...refs.map(refPath), ...ready.map(file => file.path)]).catch(error => { say((error as Error).message, true); return false; });
     setBusy(false);
     if (!sent && !(drafts.get(chatKey) || '')) {

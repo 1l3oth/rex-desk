@@ -10,7 +10,9 @@ import { useUi } from '../../lib/ui-store';
 import { askConfirm } from './confirm';
 import { usePhone } from '../controls';
 import { codeMirror, extOf } from './codemirror';
-import { addRef, useRefs, useRefsOf, type Ref } from '../../lib/refs';
+import { queryClient } from '../../lib/query';
+import { homeOf, useRefs, useRefsOf, type Ref } from '../../lib/refs';
+import type { Snapshot } from '../../lib/types';
 import { PanelIcon, ProjectList, setList, toggleRef, useList, useProject, within } from './list';
 
 export type FileKind = 'text' | 'markdown' | 'html' | 'csv' | 'image' | 'video' | 'audio' | 'pdf' | 'sheet' | 'doc' | 'binary' | string;
@@ -41,7 +43,7 @@ type CM = {
 type Editor = { cm: CM | null; ready: Promise<CM | null>; marked: number[] };
 const editors = new Map<string, Editor>();
 // Key and sign-in files (src/project-files.js) never go in a message.
-const KEYS = /[\\/](\.env(?!\.(example|sample|template)$)(\.[^\\/]*)?|\.credentials\.json|\.npmrc|\.netrc|\.pgpass)$/i;
+const KEYS = /^((?!\.env\.(example|sample|template)$)(.*\.env|\.env\..*)|\.envrc|\.ssh|\.aws|\.git-credentials|\.?credentials\.json|auth\.json|\.npmrc|\.netrc|\.pgpass|id_(rsa|dsa|ed25519|ecdsa)(\..*)?|.*\.(pem|key|p12|pfx|ppk|keystore))$/i;
 const PREVIEW = new Set(['markdown', 'html', 'csv']);
 // Every window of the app shares this storage, so a chat in a window of its own keeps its own list of files, and its own place for them.
 const SAVED = detachedHere ? `rex-desk-files:${homePath}` : 'rex-desk-files', GEO = detachedHere ? 'rex-desk-files-geo-chat' : 'rex-desk-files-geo', DODGE = 'rex-desk-files-dodge';
@@ -66,10 +68,17 @@ channel?.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type === 'here') poppedAt = data.open ? Date.now() : 0;
   else if (data.type === 'open' && alone) { if (data.options?.front !== false) window.focus(); void openFile(data.path, data.options || {}); }
-  else if (data.type === 'ref' && !alone && !detachedHere) { const box = useRefs.getState().box; if (box && data.ref?.path) addRef(box.chat, data.ref); }
+  else if (data.type === 'ref' && !alone && !detachedHere && data.ref?.path) void takeRef(data.ref);
+  else if (data.type === 'say' && alone) useUi.getState().say(data.text, data.bad);
   else if (data.type === 'ask' && alone) channel!.postMessage({ type: 'here', open: true });
 });
 channel?.postMessage({ type: 'ask' });
+// The same way in as from the list here, and the answer is told in the window where the person pressed.
+async function takeRef(ref: Ref) {
+  const say = (text: string, bad = false) => channel?.postMessage({ type: 'say', text, bad }), away = homeOf(queryClient.getQueryData<Snapshot>(['state']), useRefs.getState().box?.chat || '').away;
+  try { if (await toggleRef({ path: ref.project, name: ref.projectName }, ref, away, true, say)) say(t`${ref.name} is in your message.`); }
+  catch (error) { say((error as Error).message, true); }
+}
 // The file window in a window of its own has no message box: the main window puts it in its chat.
 export function sendRef(ref: Ref) { if (!alone || !channel) return false; channel.postMessage({ type: 'ref', ref }); return true; }
 // Only the desktop app can raise another of its windows; a browser lets the page that opened it do so.
@@ -510,7 +519,7 @@ export function FileWindow() {
           <div className="fw-bar">
             <button type="button" className="fw-path" title={t('Copy the path')} onClick={act(async () => { await navigator.clipboard.writeText(tab.path); toast(t('Path copied.')); })}>{ownPath ?? tab.path}</button>
             <span className="muted small">{size(tab.size)}</span><span className="spacer" />
-            {home && (chat || alone) && !KEYS.test(tab.path) ? <button type="button" className="btn small fl-put" title={inMessage ? t('Take it out of your message') : t('Add to message')} aria-pressed={inMessage} onClick={act(() => toggleRef(home, { path: tab.path, name: tab.name, dir: false }, far))}>{inMessage ? tight ? t('Added') : t('In your message') : tight ? t('Add') : t('Add to message')}</button> : null}
+            {home && (chat || alone) && !(within(home.path, tab.path) || '').split('/').some(part => KEYS.test(part)) ? <button type="button" className="btn small fl-put" title={inMessage ? t('Take it out of your message') : t('Add to message')} aria-pressed={inMessage} onClick={act(() => toggleRef(home, { path: tab.path, name: tab.name, dir: false }, far))}>{inMessage ? tight ? t('Added') : t('In your message') : tight ? t('Add') : t('Add to message')}</button> : null}
             {PREVIEW.has(tab.kind) && tab.editable ? <div className="pseg fw-views">
               {(['code', 'preview', ...(tab.kind !== 'csv' ? ['split'] : [])] as Mode[]).map(view => <button key={view} type="button" className={`tab ${tab.view === view ? 'on' : ''}`} onClick={() => { tab.view = view; redraw(); }}>{view === 'code' ? t('Code') : view === 'preview' ? t('Preview') : t('Both')}</button>)}
             </div> : null}
@@ -575,7 +584,7 @@ export function fileWindowOrder({ action, place: where, file }: { action?: strin
 // The file window in a window of its own (/files): the files it was given arrive in the address (#{"paths":[...],"active":...}).
 // It tells the main window every 2 s that it is open, so new files come here instead.
 export function FilesAlone() {
-  const { tabs, active } = useFiles();
+  const { tabs, active } = useFiles(), note = useUi(state => state.toast);
   useEffect(() => {
     alone = true; document.body.classList.add('fw-alone'); put({ big: true, shown: true });
     let wanted: { paths?: string[]; active?: string } = {};
@@ -592,5 +601,5 @@ export function FilesAlone() {
     return () => { clearInterval(timer); removeEventListener('pagehide', gone); removeEventListener('beforeunload', guard); };
   }, []);
   useEffect(() => { const tab = tabs[active]; document.title = tab ? t`${shortName(tab.name)} · Rex Desk` : t('Files · Rex Desk'); }, [tabs, active]);
-  return <FileWindow />;
+  return <><FileWindow /><div id="toast" role="status" aria-live="polite" className={note ? `on${note.bad ? ' bad' : ''}` : ''}><span>{note?.text || ''}</span></div></>;
 }

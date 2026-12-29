@@ -66,17 +66,19 @@ export function useProject(on: boolean) {
 }
 
 /** Puts a file or folder of a project in the message, or takes it out again. */
-export async function toggleRef(project: Project, item: { path: string; name: string; dir: boolean }, away: string, only = false) {
-  const say = useUi.getState().say, box = useRefs.getState().box;
-  const ref: Ref = { ...item, project: project.path, projectName: project.name };
-  if (!box) { if (sendRef(ref)) say(t`${item.name} is in your message.`); else say(t('Open a chat first.'), true); return; }
-  if (useRefs.getState().all[box.chat]?.some(other => other.path === item.path)) { if (!only) dropRef(box.chat, item.path); return; }
+/** Puts a file or folder in the message, or takes it out. True when it went in. */
+export async function toggleRef(project: Pick<Project, 'path' | 'name'>, item: { path: string; name: string; dir: boolean }, away: string, only = false, say: (text: string, bad?: boolean) => void = useUi.getState().say) {
+  const box = useRefs.getState().box;
+  const ref: Ref = { path: item.path, name: item.name, dir: item.dir, project: project.path, projectName: project.name };
+  if (!box) { if (!sendRef(ref)) say(t('Open a chat first.'), true); return false; }
+  if (useRefs.getState().all[box.chat]?.some(other => other.path === item.path)) { if (!only) dropRef(box.chat, item.path); return only; }
   if (away) {
     // The path means nothing on another computer, so a file goes along as a copy, as with Attach.
-    if (item.dir) { say(t('The agent works on another computer, so a folder cannot be added. Add its files instead.'), true); return; }
-    const answer = await fetch(`/api/files/raw?path=${encodeURIComponent(item.path)}`); if (!answer.ok) { say(t`${item.name} could not be read.`, true); return; }
+    if (item.dir) { say(t('The agent works on another computer, so a folder cannot be added. Add its files instead.'), true); return false; }
+    const answer = await fetch(`/api/files/raw?path=${encodeURIComponent(item.path)}`); if (!answer.ok) { say(t`${item.name} could not be read.`, true); return false; }
     await box.add([new File([await answer.blob()], item.name)]); if (phone()) say(t`${item.name} is in your message.`);
   } else addRef(box.chat, ref);
+  return true;
 }
 
 /** Shows a folder in the list: its parents unfold and it gets the focus. */

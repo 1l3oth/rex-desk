@@ -106,7 +106,7 @@ test('same names, another project, a file that is gone, keys, a small window and
     assert.ok(await page.locator('.fw-bar').evaluate(bar => bar.offsetHeight < 60), 'one row for a Markdown file too'); assert.equal(tab.text, 'when-two-computers-change-one-note.md'); assert.equal(tab.end, 'ellipsis'); assert.ok(tab.cut); assert.match(tab.title, /when-two-computers-change-one-note\.md$/);
     await page.locator('.fw-tab.on .fw-tab-x').click(); await row(page, 'docs').click();
 
-    await row(page, 'docs').focus(); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500); await page.keyboard.press('ArrowDown');
+    await row(page, 'docs').focus(); await page.keyboard.press('ArrowRight'); await row(page, 'docs/how-it-works.md').waitFor(); await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.rel), 'docs/how-it-works.md');
     await page.keyboard.press('Enter'); await page.locator('.fw-tab.on').waitFor(); await page.keyboard.press('+'); assert.equal(await chips(page).count(), 3);
 
@@ -185,4 +185,49 @@ test('a folder outside the projects goes in as its path: in the chat, a room and
     const small = await open(browser, base, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await small.page.locator('[data-action=plus]').tap(); await small.page.locator('#menu button', { hasText: 'Attach from the project' }).waitFor(); assert.equal(await entry(small.page).count(), 0, 'not on a phone');
   } finally { await browser.close(); await close(app); }
+});
+
+test('words typed right after Send are kept on a slow line, a file that is gone puts everything back, and no answer sends it as it is', { skip: needsPage }, async () => {
+  const { shop, sent, base, close } = await desk('project-files-slow'), browser = await chromium.launch();
+  try {
+    const { page, errors } = await open(browser, base); let answer = 'late';
+    await page.route('**/api/files/there', async route => { if (answer === 'none') return; await new Promise(done => setTimeout(done, 1500)); await route.continue().catch(() => {}); });
+    await page.locator('.chat-head .head-more').click(); await page.locator('.ch-menu [data-item="project-files"]').click(); await row(page, 'src').click(); await row(page, 'src/main.js').waitFor();
+    const put = async rel => { await row(page, rel).hover(); await row(page, rel).locator('.fl-add').click(); }, draft = page.locator('#draft');
+    const send = async (words, next) => { await draft.fill(words); await draft.press('Enter'); await draft.pressSequentially(next); };
+
+    await put('README.md'); await send('First', 'and then'); assert.equal(await draft.inputValue(), 'and then', 'the box was empty at once');
+    while (!sent.length) await page.waitForTimeout(50);
+    assert.match(sent[0], /^First\n/); assert.match(sent[0], /README\.md/); assert.equal(await draft.inputValue(), 'and then'); assert.equal(await chips(page).count(), 0);
+
+    await put('src/main.js'); await put('README.md'); rmSync(path.join(shop, 'src/main.js')); await send('Second', 'more'); await put('package.json');
+    await page.locator('.ref-gone').waitFor(); assert.equal(await draft.inputValue(), 'Second\nmore'); assert.equal(sent.length, 1);
+    assert.deepEqual(await chips(page).evaluateAll(list => list.map(item => item.title.split(/[\\/]/).pop())), ['main.js', 'README.md', 'package.json']);
+    await page.locator('.attach.bad [aria-label^=Remove]').click();
+
+    answer = 'none'; await draft.press('Enter'); await page.waitForTimeout(300); const from = Date.now();
+    while (sent.length < 2 && Date.now() - from < 20000) await page.waitForTimeout(100);
+    assert.equal(sent.length, 2, 'a line that never answers holds nothing back'); assert.match(sent[1], /^Second\nmore\n/); assert.equal(await draft.inputValue(), '');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(); }
+});
+
+test('from the popped-out window: a file of dist goes in and out with the message, and an agent on another computer gets a copy', { skip: needsPage }, async () => {
+  const { shop, sent, base, close } = await desk('project-files-popped'), browser = await chromium.launch(), made = path.join(shop, 'dist', 'out.txt');
+  mkdirSync(path.dirname(made)); writeFileSync(made, 'built\n'); writeFileSync(path.join(shop, 'prod.env'), 'KEY=x');
+  try {
+    const { page, errors } = await open(browser, base), alone = await page.context().newPage(); alone.setDefaultTimeout(30000);
+    const show = async file => { await alone.goto('about:blank'); await alone.goto(base + '/files#' + encodeURIComponent(JSON.stringify({ paths: [file], active: file })), { timeout: 90000 }); await alone.locator('.fw-tab.on').waitFor(); };
+    await show(made); await alone.locator('.fl-put').click(); await alone.locator('#toast', { hasText: 'out.txt is in your message.' }).waitFor(); if (SHOTS) { await alone.waitForTimeout(400); await alone.screenshot({ path: path.join(SHOTS, 'popped-note.png') }); } await chips(page).first().waitFor();
+    await page.bringToFront(); await page.locator('#draft').fill('Read it.'); await page.locator('[data-action=send]').click(); await page.locator('.att-card').first().waitFor();
+    assert.equal(await page.locator('.ref-gone').count(), 0); assert.ok(sent[0].includes(made));
+
+    await page.route('**/api/state*', async route => { const headers = { ...route.request().headers() }; delete headers['if-none-match']; const response = await route.fetch({ headers }), state = await response.json(); await route.fulfill({ response, json: { ...state, specialists: state.specialists?.map(agent => ({ ...agent, remote: true, device: 'Laptop' })) } }); });
+    await page.reload(); await page.locator('#composer .box2').waitFor(); await page.waitForTimeout(1000);
+    await alone.bringToFront(); await alone.locator('.fl-put').click(); await chips(page).first().waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('rex-refs') || '{}'), '{}', 'a copy, not a path that computer does not have'); assert.match(await chips(page).first().textContent(), /out\.txt/);
+
+    await show(path.join(shop, 'prod.env')); await alone.waitForTimeout(1500); assert.equal(await alone.locator('.fl-put').count(), 0, 'no way in for a key file');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(); }
 });
