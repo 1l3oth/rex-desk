@@ -5258,5 +5258,8 @@
  "command for {0}": "ពាក្យបញ្ជាសម្រាប់ {0}",
  "command in {0}": "ពាក្យបញ្ជាក្នុង {0}",
  "This is no longer waiting.": "វាលែងរង់ចាំទៀតហើយ។",
- "This account is not on this computer any more.": "គណនីនេះលែងមាននៅលើកុំព្យូទ័រនេះទៀតហើយ។"
+ "This account is not on this computer any more.": "គណនីនេះលែងមាននៅលើកុំព្យូទ័រនេះទៀតហើយ។",
+ "It ran in your terminal and ended without an error.": "វាបានដំណើរការក្នុង Terminal របស់អ្នក ហើយបញ្ចប់ដោយគ្មានកំហុស។",
+ "You said it is done.": "អ្នកបាននិយាយថាវារួចរាល់ហើយ។",
+ "Another program than the card shows would start now, so nothing was started. Ask the agent for a new card.": "ឥឡូវនេះកម្មវិធីផ្សេងពីអ្វីដែលកាតបង្ហាញនឹងចាប់ផ្តើម ដូច្នេះមិនបានចាប់ផ្តើមអ្វីទេ។ សុំភ្នាក់ងារឲ្យដាក់កាតថ្មី។"
 }

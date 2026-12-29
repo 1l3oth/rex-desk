@@ -42,6 +42,18 @@ test('the window names a folder and a program by id, and nothing else counts', a
   } finally { await app.close(); }
 });
 
+test('the sign-in and the sign-out of one account are two terminals, and with eight open nothing is prepared for a ninth', async () => {
+  const { app, door } = await desk(); let made = 0, go; const ready = new Promise(done => { go = done; });
+  try {
+    app.desk.agents.terminalJob = async ({ provider, act }) => { made += 1; if (provider === 'codex') await ready; return { about: { kind: `ai-${act}`, what: provider }, cwd: app.store.directory, env: {}, file: 'x', args: [] }; };
+    const ai = (provider, act) => door('ai', { provider, profile: '', act }), out = await ai('gemini', 'out'), into = await ai('gemini', 'in');
+    assert.notEqual(into.body.id, out.body.id); assert.equal((await ai('gemini', 'in')).body.id, into.body.id, 'pressed again'); assert.equal(made, 2);
+    for (let count = 2; count < 7; count += 1) assert.equal((await door('open', { folder: 'home' })).status, 200);
+    const last = ai('codex', 'in'); await until(() => made === 3, 'the eighth is on its way'); assert.equal((await door('open', { folder: 'home' })).status, 409, 'its place is taken'); go(); assert.equal((await last).status, 200);
+    const ninth = await ai('claude', 'in'); assert.equal(ninth.status, 409); assert.equal(ninth.body.error, '8 terminals are open. Close one first.'); assert.equal(made, 3, 'its account is as it was');
+  } finally { go(); await app.close(); }
+});
+
 test('a window that comes back gets the kept text first, then a mark, then only what is new', async () => {
   const { app, hosts, door, look, list } = await desk();
   try {

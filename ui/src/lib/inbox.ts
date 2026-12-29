@@ -91,6 +91,7 @@ export function settledEntry(snap: Snapshot, id: string): Entry | null {
 }
 export function askOutcome(item: Interaction) {
   const action = item.answer?.action || '', said = Object.values(item.answer?.content || {}).map(value => Array.isArray(value) ? value.join(', ') : String(value ?? '')).filter(Boolean).join(' · ');
+  if (item.kind === 'terminal' && item.state === 'answered' && action === 'accept') return item.answer?.content?.ended ? t('It ran in your terminal and ended without an error.') : t('You said it is done.');
   if (item.state === 'answered' && action === 'accept') return said ? t`You answered: ${said}` : t('You approved it.');
   if (item.state === 'answered' && action === 'always') return t('You allowed it from now on.');
   if (item.state === 'answered') return t('You declined it.');

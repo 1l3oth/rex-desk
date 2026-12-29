@@ -109,7 +109,7 @@ export class Terminals {
     on('look', this.look, false); on('folders', this.where, false); on('size', this.size, false);
     on('open', this.open); on('type', this.type);
     on('card', ({ id, ...size }) => this.job(`card ${id}`, settings => this.jobs.card(String(id || ''), settings), size));
-    on('ai', ({ provider, profile, act, ...size }) => this.job(`ai ${provider} ${profile || ''}`, settings => this.jobs.ai({ provider, profile, act }, settings), size)); on('stop', this.stop); on('close', this.close);
+    on('ai', ({ provider, profile, act, ...size }) => this.job(`ai ${act === 'out' ? 'out' : 'in'} ${provider} ${profile || ''}`, settings => this.jobs.ai({ provider, profile, act }, settings), size)); on('stop', this.stop); on('close', this.close);
     door.onShut(() => void this.leave());
     this.held = () => door.held; door.onApp(held => this.watch(held ? 0 : this.goneAfter));
   }
@@ -146,9 +146,14 @@ export class Terminals {
     page.waits.clear();
   }
 
+  // Eight, with those whose program is still being looked for. One that ended gives its place to the next of the same key.
+  room(key) {
+    const open = [...this.all.values()], coming = [...this.starting.keys()].filter(other => other !== key && !open.some(item => item.key === other && item.state === 'open'));
+    if (open.filter(item => !key || item.key !== key).length + coming.length >= MOST) throw refuse('8 terminals are open. Close one first.', 'terminals_full', 409);
+  }
   // In the list at once, before its program has started.
   add(own) {
-    if (this.all.size >= MOST) throw refuse('8 terminals are open. Close one first.', 'terminals_full', 409);
+    this.room(own.key);
     const item = { id: randomUUID(), folder: null, shell: { name: '' }, state: 'open', running: '', code: null, trouble: '', text: [], size: 0, pid: 0, startedAt: Date.now(), typedAt: Date.now(), ...own };
     this.all.set(item.id, item); this.told(); if (!this.alone && !this.held()) this.watch(this.neverAfter);
     return item;
@@ -173,6 +178,8 @@ export class Terminals {
     const open = [...this.all.values()].find(item => item.key === key && item.state === 'open'); if (open) return { id: open.id };
     if (this.starting.has(key)) return this.starting.get(key);
     const { turn } = this, going = (async () => {
+      // First: getting an AI's sign-in ready can already sign its account out.
+      this.room(key);
       const { file, args, env, cwd, about, waits = () => true, ended } = await make(await this.settings());
       // Signed out, or the question was answered, while the program was looked for.
       if (turn !== this.turn) throw refuse('This terminal is closed.', 'terminal_closed', 404);

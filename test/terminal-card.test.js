@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AgentProfiles } from '../src/agents.js';
@@ -35,7 +35,7 @@ test('a sign-in of an agent without a project: one press, one program in the hom
     await until(() => list(page)?.length, 'it is in the list'); const [item] = list(page);
     assert.deepEqual(item.about, { kind: 'sign-in', ask: id, what: 'Supabase', agent: 'Rex Agent', agentId: 'main' }); assert.equal(item.running, 'command', 'closing it asks');
     hosts[0].says({ id: terminal, text: 'Token: ' }); assert.equal((await door('type', { id: terminal, text: 'abc\r' })).status, 200); assert.equal(state(id), 'pending');
-    hosts[0].says({ id: terminal, ended: true, code: 0 }); const told = await asked; assert.equal(told.done, true); assert.match(told.note, /ended without an error/);
+    hosts[0].says({ id: terminal, ended: true, code: 0 }); const told = await asked; assert.equal(told.done, true); assert.equal(told.folder, os.homedir()); assert.match(told.note, /ended without an error/);
     await until(() => list(page)[0]?.about.end === 'told', 'it says so'); assert.equal(list(page)[0].state, 'ended'); assert.equal(state(id), 'answered');
     assert.equal((await door('type', { id: terminal, text: 'x' })).status, 404); assert.match((await door('card', { id })).body.error, /no longer waiting/); assert.equal(opened().length, 1);
   } finally { await app.close(); }
@@ -115,6 +115,15 @@ test('a program that is not there is said at once, to the agent; one that went a
     assert.equal(store.list('interaction').length, 0); const { id } = await card('r1', { command: 'gh auth login' }), file = path.join(places[0].path, 'bin', win ? 'vercel.exe' : 'vercel').replaceAll('\\', '/');
     assert.equal((await card('r1', { command: `"${file}" login` })).request.program, path.resolve(file), 'named by its file, it is shown');
     rmSync(fileOf(tools, 'gh')); const pressed = await door('card', { id }); assert.equal(pressed.status, 400); assert.match(pressed.body.error, /gh was not found/); assert.equal(hosts.length, 0); assert.equal(store.get('interaction', id).state, 'pending');
+  } finally { await app.close(); }
+});
+
+test('what the card shows is what starts: another file that would be taken now is not started', { skip: !win && 'only Windows completes a name' }, async () => {
+  const { app, places, run, card, door, hosts, opened, state } = await cards();
+  try {
+    run('r1', { main: true }); const bin = programsIn(path.join(places[0].path, 'bin'), 'sign'), { id, request } = await card('r1', { command: `"${path.join(bin, 'sign').replaceAll('\\', '/')}" login` }); assert.equal(path.basename(request.program), 'sign.exe');
+    const other = path.join(bin, 'sign.com'); writeFileSync(other, ''); const pressed = await door('card', { id }); assert.equal(pressed.status, 400); assert.match(pressed.body.error, /Another program than the card shows/); assert.equal(hosts.length, 0); assert.equal(state(id), 'pending');
+    rmSync(other); assert.equal((await door('card', { id })).status, 200); assert.equal(opened()[0].file, request.program);
   } finally { await app.close(); }
 });
 

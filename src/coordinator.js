@@ -1570,14 +1570,14 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!/\b(login|log-in|auth|signin|sign-in|connect|setup-token|configure)\b/i.test(text) || text.length > 300 || !plainCommand(text)) throw new Error('Only a single sign-in command, like "supabase login" or "gh auth login", can be opened for the person.');
     const { cwd: folder, program } = await this.cardCommand(this.run(runId), { command: text, cwd });
     const answer = await this.ask(runId, { kind: 'terminal', method: 'terminal', title: String(why || `Sign in for ${text.split(/\s+/)[0]}`).slice(0, 300), request: { command: text, cwd: folder, ...(program ? { program } : {}) } });
-    return answer.action === 'accept' ? { done: true, note: `${answer.content?.ended ? 'The sign-in command ended without an error.' : 'The person says they signed in.'} Check it with a read-only command before going on.` } : { done: false, reason: 'The person could not sign in now. Put it under "Waiting for you" and carry on with other work.' };
+    return answer.action === 'accept' ? { done: true, folder, note: `${answer.content?.ended ? 'The sign-in command ended without an error.' : 'The person says they signed in.'} Check it with a read-only command before going on.` } : { done: false, reason: 'The person could not sign in now. Put it under "Waiting for you" and carry on with other work.' };
   }
   async runForPerson(runId, { command, why = '', cwd = '' }) {
     const text = String(command || '').trim();
     if (!text || text.length > 500 || !plainCommand(text)) throw new Error('Pass one single command (no ;, &, |, <, > or new lines). Split the work into separate calls.');
     const { cwd: folder, program } = await this.cardCommand(this.run(runId), { command: text, cwd });
     const answer = await this.ask(runId, { kind: 'terminal', method: 'terminal', title: String(why || `Run ${text.split(/\s+/)[0]}`).slice(0, 300), request: { command: text, cwd: folder, purpose: 'run', ...(program ? { program } : {}) } });
-    return answer.action === 'accept' ? { done: true, note: `${answer.content?.ended ? 'The command ended without an error.' : 'The person says it is done.'} Check the result yourself before going on.` } : { done: false, reason: 'The person could not do it now. Put it under "Waiting for you" and carry on with other work.' };
+    return answer.action === 'accept' ? { done: true, folder, note: `${answer.content?.ended ? 'The command ended without an error.' : 'The person says it is done.'} Check the result yourself before going on.` } : { done: false, reason: 'The person could not do it now. Put it under "Waiting for you" and carry on with other work.' };
   }
   // What the terminal of a card starts (src/terminals.js). It comes from the saved question and is looked at once more; the page sends
   // only which card.
@@ -1585,7 +1585,8 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const waits = () => { const item = this.store.get('interaction', interactionId); return item?.kind === 'terminal' && item.state === 'pending'; };
     if (!waits()) throw new Error('This is no longer waiting.');
     const { runId, request } = this.store.get('interaction', interactionId), run = this.run(runId), agentId = runAgentId(run);
-    const { file, args, env, cwd } = await this.cardCommand(run, request, settings);
+    const { file, args, env, cwd, program } = await this.cardCommand(run, request, settings);
+    if (program !== request.program) throw new Error('Another program than the card shows would start now, so nothing was started. Ask the agent for a new card.');
     return {
       file, args, env, cwd, waits,
       about: { kind: request.purpose === 'run' ? 'run' : 'sign-in', ask: interactionId, what: SIGN_INS[request.command.split(' ')[0].toLowerCase()] || request.command.split(' ')[0], agent: this.store.get('specialist', agentId)?.name || 'Rex Agent', agentId },
@@ -1632,7 +1633,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (interaction.a2aTask) { void answerHeldA2a(this, interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `A2A: ${error.message}` }, true)); return { answered: true, delivered: false }; }
     const change = String(answer.content?.change || '').trim();
     if (interaction.cloneOk && answer.action === 'accept') void this.shadow.approved(interaction).catch(error => this.store.event(interaction.runId, 'error', { message: `Shadow Clone: ${error.message}` }, true));
-    if (answer.action === 'accept' && !change && interaction.kind !== 'question' && !interaction.cloneOk && this.reviewsAllOk(interaction)) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person', taskId: interaction.kind === 'review' ? interaction.taskId || '' : '' });
+    if (answer.action === 'accept' && !change && !['question', 'terminal', 'file'].includes(interaction.kind) && !interaction.cloneOk && this.reviewsAllOk(interaction)) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person', taskId: interaction.kind === 'review' ? interaction.taskId || '' : '' });
     if (!waiter) { if (!quiet) this.deliverAnswer(interaction, answer, by); return { answered: true, delivered: !quiet }; }
     this.waiters.delete(interactionId); waiter.resolve(answer);
     // Runners whose answer has no room for words (Codex and Antigravity approvals) get the person's feedback as their next message.
