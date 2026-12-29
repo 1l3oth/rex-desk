@@ -37,16 +37,6 @@ export function SideTabs({ tabs, current, onPick, close }: { tabs: SideTab[]; cu
 export const savedSideTab = (key: string) => { try { return localStorage.getItem(`rex-side-tab-${key}`) || ''; } catch { return ''; } };
 export const saveSideTab = (key: string, tab: string) => { try { localStorage.setItem(`rex-side-tab-${key}`, String(tab || '')); } catch { /* private window */ } return tab; };
 
-// The Team tab: tasks handed to or from this agent, then its sub-agents; a friendly note when there is neither.
-export function Crew({ tasks, taskCount, subs, subCount, empty }: { tasks: ReactNode; taskCount: number; subs: ReactNode; subCount: number; empty: ReactNode }) {
-  if (!taskCount && !subCount) return <>{empty}</>;
-  return (
-    <div className="side-body crew">
-      {taskCount ? <section className="crew-part tm"><h3 className="crew-h">{t('Team tasks')}<span className="cnt">{taskCount}</span></h3>{tasks}</section> : null}
-      {subCount ? <section className="crew-part sa-list"><h3 className="crew-h">{t('Sub-agents')}<span className="cnt">{subCount}</span></h3>{subs}</section> : null}
-    </div>
-  );
-}
 export const SideEmpty = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => <div className="side-body"><div className="side-empty">{icon}<p>{children}</p></div></div>;
 const TEAM_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3" /><circle cx="5.5" cy="17" r="2.5" /><circle cx="18.5" cy="17" r="2.5" /><path d="M10.5 9.6 7 14.6M13.5 9.6 17 14.6" /></svg>;
 

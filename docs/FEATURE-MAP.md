@@ -112,9 +112,9 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/setup-checklist.test.js`, `test/setup.test.js`.
 
 ### Side panel (`side-panel`)
-- **Words on screen:** "Chat info", "Activity", "Team", "Terminal", "Close the side panel", "Media, files and links", "Tools", "Checking…".
-- **UI:** `ui/src/classic/side.tsx` (`ClassicSide`), `ui/src/classic/panes.ts`, `ui/src/features/pages/worktrees.tsx` (its Worktrees tab). Opens with Ctrl+. on desktop.
-- **Tests:** `test/main-agent-side.test.js`, `test/side-close-width.test.js`, `test/phone-side-close.test.js`.
+- **Words on screen:** an agent's chat: "Activity", "Messages", "Files", "Terminal", "About", "Waits for an answer", "Helpers", "All files", "Its AI and computer", "What it can use and knows", "Connectors", "Tools", "Lessons learned", "Shared here", "Step 2 of 3"; a group chat: "Chat info", "Activity", "Team", "Worktrees", "Terminal"; "Close the side panel".
+- **UI:** `ui/src/classic/side.tsx` (`ClassicSide`), `ui/src/classic/side-frame.tsx` (tabs, width, the bar at the bottom), `ui/src/styles/side.css`, `ui/src/classic/panes.ts`, `ui/src/features/pages/worktrees.tsx` (the copies of the project under Files), `ui/src/components/rooms/side.tsx` (a group chat). Opens with Ctrl+. on desktop.
+- **Tests:** `test/right-side-browser.test.js`, `test/main-agent-side.test.js`, `test/side-close-width.test.js`, `test/phone-side-close.test.js`.
 ## Lists and shell
 
 ### Sidebar (`rail`)

@@ -6,7 +6,7 @@ import { queryClient } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 import { askConfirm } from '../../../../public/confirm.js';
 
-// An agent's own Telegram bot (the side panel's Connectors tab): connect it, link its owner, allow it in groups.
+// An agent's own Telegram bot (the About tab, under Connectors): connect it, link its owner, allow it in groups.
 type Group = { id: string | number; title?: string };
 type ReadBy = { kind?: string; name?: string };
 type Bot = { connected: boolean; botUsername?: string; owner?: string; ownerLinked?: boolean; pairCode?: string; pending: Group[]; groups: Group[]; readBy?: ReadBy | null; why?: string };

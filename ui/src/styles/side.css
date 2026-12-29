@@ -1,0 +1,85 @@
+/* The right side of an agent's chat (classic/side.tsx, side-frame.tsx). Colours come from the look's own tokens; only transform and opacity move. */
+.side.wk { --side-w: clamp(312px, var(--side-pick, clamp(312px, 26vw, 380px)), max(312px, 100vw - 720px)); --hair: color-mix(in srgb, var(--ink) 11%, transparent); --lift: color-mix(in srgb, var(--ink) 6%, transparent); container: wk / inline-size; font-size: 14px; line-height: 1.4; }
+.wk-grip { position: absolute; inset: 0 auto 0 0; z-index: 9; width: 8px; cursor: col-resize; touch-action: none; }
+.wk-grip::after { content: ""; position: absolute; left: 2px; top: calc(50% - 22px); width: 3px; height: 44px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 38%, transparent); opacity: 0; transition: opacity .15s; }
+.wk-grip:is(:hover, :focus-visible, .on)::after { opacity: 1; }
+.wk-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.side.info.wk .wk-bar { display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 10px; border-bottom: 1px solid var(--hair); }
+.wk-tabs { flex: 1; display: flex; min-width: 0; padding: 4px; overflow-x: auto; scrollbar-width: none; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--hair); }
+.wk-tabs::-webkit-scrollbar { display: none; }
+.wk-tabs button { position: relative; flex: 1 0 auto; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 560 13px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.wk-tabs button:hover { color: var(--ink); }
+.wk-tabs button[aria-selected=true] { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--ink); }
+.wk-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.wk-tabs i { position: absolute; right: 1px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.wk-bar .side-x { width: 34px; height: 34px; margin: 0; }
+@container wk (max-width: 345px) { .wk-tabs button { padding: 0 4px; font-size: 12px; } .side.info.wk .wk-bar { padding-left: 6px; gap: 2px; } }
+
+.wk-page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.wk-page:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.side.info.wk .side-body { padding: 16px 16px 20px; }
+.side.info.wk .side-body.tl-list { padding: 4px 10px 12px; }
+.side.wk .wk-h { display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 8px 0 0; color: var(--muted); font: 600 12.5px/1.3 var(--sans); letter-spacing: 0; text-transform: none; }
+.side.wk .wk-h:first-child { margin-top: -6px; }
+.side.wk .wk-h span { margin-left: auto; font-weight: 450; }
+.wk .wk-none { margin: 4px 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+
+/* Activity: what it works on, with what, and the one thing it does now. */
+.wk .wk-job { margin: 0; color: var(--ink); font: 640 19px/1.25 var(--sans); letter-spacing: -.012em; text-transform: none; text-wrap: balance; overflow-wrap: anywhere; }
+.wk-facts { display: flex; align-items: center; gap: 8px; align-self: flex-start; max-width: calc(100% + 16px); min-height: 32px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 400 13px/1.3 var(--sans); white-space: nowrap; cursor: pointer; }
+.wk-facts:hover { background: var(--lift); color: var(--ink); }
+.wk-facts span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wk-facts i { flex: none; width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .6; }
+.wk-live { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; margin: 8px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--lift); box-shadow: inset 0 0 0 1px var(--hair); }
+
+.wk-face { position: relative; display: grid; border-radius: 50%; }
+.wk-face .av { width: 30px; height: 30px; font-size: 12px; }
+.wk-face::before { content: ""; position: absolute; inset: -4px; border: 2px solid transparent; border-radius: 50%; }
+.wk-face.on::before { border-color: var(--accent) var(--accent) color-mix(in srgb, var(--accent) 24%, transparent) color-mix(in srgb, var(--accent) 24%, transparent); animation: halo-turn 1.1s linear infinite; }
+.wk-face.ask::before { border-color: var(--warn); }
+.wk-words { min-width: 0; }
+.wk-words b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.wk-words small { display: block; overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.ask > .wk-words b { color: var(--warn); }
+
+/* What it does now, on every other tab. */
+.wk-now { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 8px 16px; border: 0; border-top: 1px solid var(--hair); background: color-mix(in srgb, var(--ink) 3%, transparent); color: var(--ink); font: 400 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
+.wk-now:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.wk-now:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.wk-now b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Files */
+.side.info.wk .wk-files .wt-side { flex: none; padding: 0; overflow: visible; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.wk-files .wt-side .scm { padding: 0 0 12px; }
+.wk-files .wt-side .prow { padding: 8px 0 0; }
+.wk-all { flex: none; display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 56px; margin: 8px -16px 0; padding: 8px 16px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--ink); font: 400 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
+.wk-all:hover { background: var(--lift); }
+.wk-all > svg { color: var(--muted); }
+.wk-all b { display: block; font-weight: 560; }
+.wk-all small { color: var(--muted); font-size: 13px; }
+
+/* About: folded lists, one line each. */
+.wk .wk-fold { flex: none; border-top: 1px solid var(--hair); }
+.wk .wk-fold > summary { display: flex; align-items: center; gap: 10px; min-height: 46px; cursor: pointer; list-style: none; font-weight: 600; }
+.wk-fold > summary::-webkit-details-marker { display: none; }
+.wk-fold > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg); transition: transform .15s; }
+.wk-fold[open] > summary::before { transform: rotate(45deg); }
+.wk-fold > summary span { min-width: 0; margin-left: auto; overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.wk-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.wk .wk-fold .side-body { padding: 0 0 12px; overflow: visible; }
+.wk .wk-fold .aps-sec:first-child { padding-top: 0; border-top: 0; }
+/* The heading of the folded lists: the first list draws the line under it. */
+.side.wk .aps .wk-uses { padding: 12px 0 8px; }
+.wk .wk-fold > :is(ul, .aps-list) { padding-bottom: 12px; }
+
+@media (min-width: 981px) { html:not(.detached) .side.wk { position: relative; } }
+@media (max-width: 980px) {
+  .wk-grip { display: none; }
+  /* A sheet over the chat: the looks (themes.css) put every panel back into the page, and see-through glass would show the chat behind. */
+  html:not(.detached) .stage > .side.on { position: fixed; background: var(--solid, var(--bg)); }
+}
+html.detached .wk-grip { display: none; }
+@media (max-width: 760px) { .side.info.wk .wk-bar { padding-top: calc(8px + var(--sat, 0px)); } .wk-tabs button { height: 44px; padding: 0 6px; } .wk-bar .side-x { width: 44px; height: 44px; } .wk-facts { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .wk-face.on::before { animation: none; } .wk-fold > summary::before { transition: none; } }
+html[data-calm=on] .wk-face.on::before { animation: none; }

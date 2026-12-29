@@ -116,8 +116,8 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
   const pauseWhy = (reason: string) => ({
     member_removed: t('Sync paused: the bot agent is no longer in this room.'),
     bot_disconnected: t('Sync paused: the bot is disconnected.'),
-    group_removed: t('Sync paused: this group is no longer allowed in the agent Connectors tab.'),
-    bot_not_reading: t('Sync paused: this bot is not reading messages. Check its Connectors tab.'),
+    group_removed: t('Sync paused: this group is no longer allowed. Allow it again in the agent: About, Connectors.'),
+    bot_not_reading: t('Sync paused: this bot is not reading messages. Check it in the agent: About, Connectors.'),
   } as Record<string, string>)[reason] || t('Sync paused: Telegram link is not available.');
   const mentioned = [...new Set(messages.flatMap(message => message.tasks || []))].map(id => ((snap.tasks || []) as any[]).find(task => task.id === id)).filter(Boolean);
   const free = [{ id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', status: { label: t('Knows every project') } }, ...specialists].filter(agent => !room.members.some((member: any) => member.id === agent.id));
@@ -170,7 +170,7 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
       </ul> : null}
       {choices.length ? <><label className="ra-field rtelegram-field"><span>{t('Allowed bot and group')}</span><Picker id="room-telegram-link" label={t('Allowed bot and group')} value={telegramValue} placeholder={t('Choose an allowed bot and group')} items={[{ value: '', label: t('Not linked') }, ...choices]} onChange={setTelegramDraft} /></label>
         <div className="rtelegram-actions"><button type="button" className="btn small primary" onClick={() => void linkTelegram()}>{t('Link Telegram group')}</button>{link ? <button type="button" className="btn small" onClick={() => void unlinkTelegram()}>{t('Unlink')}</button> : null}</div></>
-        : <p className="muted small">{t('Add a Telegram bot to this room and allow its group in the agent Connectors tab first.')}</p>}
+        : <p className="muted small">{t('Add a Telegram bot to this room and allow its group in the agent first: About, Connectors.')}</p>}
       <h3>{t('Media, files and links')}</h3>
       <div className="pshared">
         <div className="pseg">{[['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]].map(([key, label]) => <button key={key} type="button" className={`tab ${shared === key ? 'on' : ''}`} onClick={() => setShared(key)}>{label}{count[key] ? <span className="tcount quiet">{count[key]}</span> : null}</button>)}</div>

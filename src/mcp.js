@@ -879,7 +879,7 @@ export function createMcp(desk, scope) {
       if (theirs && theirs.id !== scope.runId) readMarked(desk.store, scope.runId, theirs.id, theirs.marked?.seq, theirs.marked?.from);
       return { messages: desk.personalChat(agent.id, input.limit) };
     }, true);
-  tool('desk_text_person', 'Text someone through your own Telegram bot (set up in your Connectors tab): your owner by default, or one group the person allowed. Use it only when the person asked you to message them there or something needs their attention away from the app.',
+  tool('desk_text_person', 'Text someone through your own Telegram bot (set up in your About tab under Connectors): your owner by default, or one group the person allowed. Use it only when the person asked you to message them there or something needs their attention away from the app.',
     { text: z.string().min(1).max(3800), to: z.string().max(80).default('owner').describe('"owner", or the id or name of an allowed group.') }, input => { requireEnglish(input.text, 'this message'); return desk.agentBots.send(myAgent().id, input.text, input.to, { runId: scope.runId || '' }); });
   tool('desk_room_history', 'Read the recent messages of one of your group chats, as a person catching up on a chat would.', { roomId: z.string().optional().describe('Omit it when you are in one room.'), limit: z.number().int().min(1).max(100).default(30) }, input => {
     const agent = myAgent(), own = desk.store.get('run', scope.runId)?.roomOf, rooms = desk.rooms.roomsOf(agent.id).filter(item => !own || item.id === own);

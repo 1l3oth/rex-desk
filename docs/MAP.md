@@ -341,7 +341,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/hover-grace.ts`: `useHoverGrace`, hover popups that open fast and stay a moment after the pointer leaves (plan trail, More menu)
 - `ui/src/components/files/shared.tsx`: media, files, and links of a chat
 - `ui/src/components/chat/pins.tsx`: pins
-- `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
+- `ui/src/components/chat/sidebits.tsx`: side tabs of a group chat, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
 - `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how many faces fit in a line with their whole names and how big they are (`seating`), where small copies may stand (`reach`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
 - `ui/src/classic/desks.tsx`: `Floor`, all desks: a closed one shows faces, an open one the rows (kept in this browser as `rex-desk-open`), the walk between them, the label beside the list for the face you point at, and the keys; `FreeDesk` for a desk with no agents yet
@@ -382,7 +382,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
 - `ui/src/components/pick-agents.tsx`: choose agents
-- `ui/src/classic/side.tsx`: which computer an agent works on
+- `ui/src/classic/side.tsx`: the right side of an agent's chat with its five tabs (Activity, Messages, Files, Terminal, About); a closed one draws and reads nothing
+- `ui/src/classic/side-frame.tsx`: its frame: the tabs with their keys and the old names (`sideTab`), the edge that makes it wider (`rex-side-width`), the bar at the bottom that says what the agent does; style in `ui/src/styles/side.css`
 - `ui/src/classic/panes.ts`: the list and side panel shown or hidden; on a phone the side panel is a sheet that starts closed (Side panel in the chat head's More menu opens it); a hidden list comes back from a thin edge on the left (`RailEdge` in `ui/src/routes/__root.tsx`) or a swipe in from the left on a phone
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names
