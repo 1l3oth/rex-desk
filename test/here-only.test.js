@@ -11,10 +11,10 @@ const send = (app, route, { method = 'POST', data = {}, headers = {} } = {}) => 
 });
 
 test('what opens a window on this computer is done only from this computer', async () => {
-  const app = await accountApp(temporary('here-only'), { requireAccount: false });
+  const did = [], app = await accountApp(temporary('here-only'), { requireAccount: false, githubLogin: async ({ browser }) => { did.push(`github${browser ? '' : ' without the browser'}`); return { state: 'waiting', code: 'ABCD-1234' }; } });
   try {
     const { cookies } = await send(app, '/api/auth/create', { data: { email: 'owner@example.com', passphrase } }), here = { cookie: cookies.join('; ') };
-    const { desk } = app, relay = desk.phoneRelay, did = [];
+    const { desk } = app, relay = desk.phoneRelay;
     // Nothing real opens: only what would have been done is written down.
     desk.openSignInTerminal = id => { did.push(`terminal ${id}`); return { opened: true }; };
     desk.agents.login = (provider, profile, { background = false } = {}) => { did.push(`login ${provider}${background ? ' hidden' : ''}`); return { started: true }; };
@@ -36,6 +36,9 @@ test('what opens a window on this computer is done only from this computer', asy
       for (const [route, data] of opens) { const answer = await send(app, route, { data, headers }); assert.equal(answer.status, 403, `${who}: ${route}`); assert.equal(JSON.parse(answer.body).code, 'here_only'); }
     }
     assert.deepEqual(did, [], 'nothing was started or made');
+    // The code is in the answer, so a phone can sign in to GitHub; only the browser of this computer stays closed.
+    for (const [who, headers] of Object.entries(far)) { const answer = await send(app, '/api/github/login', { headers }); assert.equal(answer.status, 200, who); assert.equal(JSON.parse(answer.body).code, 'ABCD-1234'); assert.deepEqual(did.splice(0), ['github without the browser'], who); }
+    assert.equal((await send(app, '/api/github/login', { headers: here })).status, 200); assert.deepEqual(did.splice(0), ['github']);
     // What opens no window stays as it was.
     assert.equal((await send(app, '/api/agents/login', { data: { provider: 'claude', background: true }, headers: line })).status, 200);
     assert.equal((await send(app, '/api/agents/signout', { data: { provider: 'claude' }, headers: line })).status, 200);

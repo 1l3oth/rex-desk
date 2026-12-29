@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSy
 import path from 'node:path';
 import { temporary } from './helpers.js';
 import { accountApp } from './fake-cloud.js';
+import { followDataMove, planDataMove } from '../src/folders.js';
 
 const passphrase = 'correct horse battery', dpapi = { seal: async data => Buffer.from(data), unseal: async data => Buffer.from(data) };
 const old = 'k'.repeat(43), read = folder => { try { return readFileSync(path.join(folder, 'window.key'), 'utf8').trim(); } catch { return ''; } };
@@ -47,6 +48,30 @@ test('a window that sends the keys of both places is let in, in either order, an
     }
     assert.equal(cookie(await ask(app, `/?window=${old}&window=guess`), 'rex_window'), '');
   } finally { await app.close(); }
+}));
+
+test('a desk that moves out of the own folder gets a new window key, once', () => installed(async own => {
+  mkdirSync(own, { recursive: true }); writeFileSync(path.join(own, 'window.key'), old);
+  let app = await start(own); try { await signUp(app); } finally { await app.close(); }
+  const to = path.join(temporary('moved'), 'desk'); planDataMove(own, to);
+  assert.equal(await followDataMove(own, { home: temporary('home') }), to); assert.equal(read(to), old, 'the move copies the whole folder');
+  app = await start(to); let key = '';
+  try {
+    key = read(own); assert.notEqual(key, old); assert.equal(read(to), '');
+    assert.equal(cookie(await ask(app, `/?window=${old}`), 'rex_window'), ''); assert.equal(await letIn(app, `rex_window=${old}`), false);
+    // What the app's own window sends: the key beside the desk, then the one of the own folder.
+    const now = cookie(await ask(app, `/?window=${key}`), 'rex_window'); assert.equal(now, `rex_window=${key}`); assert.equal(await letIn(app, now), true);
+  } finally { await app.close(); }
+  app = await start(to); try { assert.equal(read(own), key, 'the next start keeps it'); assert.equal(await letIn(app, `rex_window=${key}`), true); } finally { await app.close(); }
+}));
+
+test('when the own folder takes no key, the one beside the desk stays, and an open window stays signed in', () => installed(async own => {
+  // A file where the folder should be: nothing can be written there, on any system.
+  writeFileSync(own, 'in the way');
+  const root = temporary('no-own-folder'); mkdirSync(root, { recursive: true });
+  let app = await start(root), key = '';
+  try { key = read(root); assert.ok(key.length >= 32); await signUp(app); assert.equal(await letIn(app, `rex_window=${key}`), true); } finally { await app.close(); }
+  app = await start(root); try { assert.equal(read(root), key); assert.equal(await letIn(app, `rex_window=${key}`), true); } finally { await app.close(); }
 }));
 
 test('a desk in the own folder keeps the key it has, also when it is reached by another name', () => installed(async own => {

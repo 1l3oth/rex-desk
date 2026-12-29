@@ -100,7 +100,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/reach.js`: network settings for slow lines and office certificates, why a call failed, one safe retry
 - `src/cut-log.js`: logs every connection the server cuts or that ends before its answer
 - `src/one-desk.js`: one server per data folder (`runtime.lock`): whose process number is in it, after a hard stop too. The window asks the same in `desktop/src-tauri/src/owner.rs`, and starts the new server as soon as an old one that closes slowly is gone (`takeover.rs`)
-- `src/window-key.js`: the key a window of this computer needs for "stay signed in", in the app's own folder; the desktop app sends it in the address (`desktop/src-tauri/src/window_key.rs`)
+- `src/window-key.js`: the key a window of this computer needs for "stay signed in", in the app's own folder; new when the desk moves out of that folder; the desktop app sends it in the address (`desktop/src-tauri/src/window_key.rs`)
 - `src/terminal-door.js`: the one entrance to the terminals: every `/api/door/` address, who gets in, and what ends at sign-out
 - `src/door-key.js`: the key of that entrance, new at every start, in a folder of this person alone; with it the server also proves itself to the desktop app
   - In the desktop app: `desktop/src-tauri/src/door.rs` checks the server and, on Windows, writes the key file; `opening.rs` is the one way the desk is opened in a window (prove, clear, load); `leftovers.rs` clears what an earlier page left. The start page (`desktop/loading/index.html`) only asks for it
@@ -257,7 +257,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/keychain.js`: macOS Keychain
 - `src/native.js`: the app's own Windows program: sealing and staying awake
 - `src/node-version.js`: which Node versions are unsafe, for the installer build and a start from source
-- `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out
+- `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out. A sign-in from a phone gets the code, and opens no browser here
 - `src/turso.js`: cloud sync
 - `src/cloud-lock.js`: what a locked entry of the cloud copy looks like, made and opened
 - `src/cloud-switch.js`: locks the cloud copy: writes a second, locked one next to it and turns over to that, or takes it back

@@ -44,7 +44,6 @@ const DETACHED = [
   ['coordinator.js', "spawn('x-terminal-emulator'", 'Linux only'],
   ['local-ai.js', 'spawn(command, args, { cwd: os.homedir()', 'on Windows cmd only runs "start", which gives Ollama a hidden console'],
   ['computer.js', "spawn('say'", 'macOS only'],
-  ['github.js', "'start', '', current.url", 'cmd only opens the browser'],
   ['server.js', "spawn(process.platform === 'win32' ? 'explorer.exe'", 'Explorer'],
   ['open-default.js', 'spawner(command, args, { detached: true', 'Explorer, or the link handler, opening the file or page the person picked; never cmd'],
   ['server.js', "spawn(process.execPath, ['src/server.js']", 'macOS and Linux only'],
