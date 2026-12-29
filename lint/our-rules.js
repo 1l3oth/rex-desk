@@ -87,4 +87,5 @@ const disableReason = {
   }),
 };
 
-export default { meta: { name: 'rex' }, rules: { 'shell-text': shellText, 'silent-catch': silentCatch, 'raw-html': rawHtml, 'sql-text': sqlText, 'long-line': longLine, 'disable-reason': disableReason } };
+const rules = { 'shell-text': shellText, 'silent-catch': silentCatch, 'raw-html': rawHtml, 'sql-text': sqlText, 'long-line': longLine, 'disable-reason': disableReason };
+export default { meta: { name: 'rex' }, rules };

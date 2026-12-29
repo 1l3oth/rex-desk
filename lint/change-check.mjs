@@ -26,9 +26,12 @@ async function halfStaged(files) {
   } finally { rmSync(place, { recursive: true, force: true }); }
 }
 
+// A commit waits for this on a busy computer too. CI has no limit.
+const TYPES_MS = 10_000;
 async function code(files, { staged, against }) {
   const changed = staged ? new Set(namesOf(git('diff', '-z', '--name-only'))) : new Set();
-  const [whole, half] = await Promise.all([breaksIn(files.filter(file => !changed.has(file))), halfStaged(files.filter(file => changed.has(file)))]);
+  const [whole, half] = await Promise.all([breaksIn(files.filter(file => !changed.has(file)), { limit: staged ? TYPES_MS : 0 }), halfStaged(files.filter(file => changed.has(file)))]);
+  if (whole.late) console.error('This computer is busy, so the rules about promises and types were left out here. CI checks them.');
   const fresh = newOnes([...whole.breaks, ...half], loadList().files);
   if (!fresh.length) return '';
   return `New code breaks a rule. Repair these lines, stage them and commit again (the rules stand in ${BOOK}):\n${explain(shown(fresh, changedLines(...against)))}`;

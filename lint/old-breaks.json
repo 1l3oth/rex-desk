@@ -82,9 +82,6 @@
   }
  ],
  "files": {
-  "lint/our-rules.js": {
-   "rex(long-line)": 1
-  },
   "public/ai-logos.js": {
    "rex(long-line)": 6
   },

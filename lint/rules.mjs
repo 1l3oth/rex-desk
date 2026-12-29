@@ -15,24 +15,32 @@ const QUIET = { cwd: root, encoding: 'utf8', maxBuffer: MOST_TEXT, windowsHide: 
 export const git = (...given) => execFileSync('git', ['-c', 'core.quotePath=false', ...given], QUIET);
 export const namesOf = text => text.split('\0').filter(Boolean);
 
-function output(command, given, cwd) {
+// The tool starts a program of its own for the types, so both have to end.
+function end(child) {
+  if (process.platform === 'win32') spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).once('error', () => child.kill());
+  else child.kill();
+}
+function output(command, given, { cwd, limit }) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, given, { cwd, windowsHide: true });
+    let late = false;
+    const timer = limit ? setTimeout(() => { late = true; end(child); }, limit) : undefined;
     const parts = [], trouble = [];
     child.stdout.on('data', part => parts.push(part));
     child.stderr.on('data', part => trouble.push(part));
     child.once('error', reject);
-    child.once('close', () => resolve({ text: Buffer.concat(parts).toString('utf8'), trouble: Buffer.concat(trouble).toString('utf8') }));
+    child.once('close', () => { clearTimeout(timer); resolve({ late, text: Buffer.concat(parts).toString('utf8'), trouble: Buffer.concat(trouble).toString('utf8') }); });
   });
 }
 
-/** Every break in these files (all code without a list), as { file, line, rule, says }. */
-export async function breaksIn(files = FOLDERS, { cwd = root, types = true } = {}) {
+/** Every break in these files (all code without a list), as { file, line, rule, says }. limit: after so long the rules that need types are left out (late). */
+export async function breaksIn(files = FOLDERS, { cwd = root, types = true, limit = 0 } = {}) {
   if (!files.length) return { breaks: [], rules: 0 };
   const tool = path.join(root, TOOL);
   if (!existsSync(tool)) throw new Error('The code check is not installed here. Link node_modules to the shared packages (see CLAUDE.md, Packages), then try again.');
   const given = [tool, ...(types ? ['--type-aware'] : []), '--no-error-on-unmatched-pattern', '-f', 'json'];
-  const { text, trouble } = await output(process.execPath, [...given, ...files], cwd);
+  const { text, trouble, late } = await output(process.execPath, [...given, ...files], { cwd, limit });
+  if (late) return { ...await breaksIn(files, { cwd, types: false }), late };
   let told;
   try { told = JSON.parse(text); } catch { throw new Error(`The code check could not run:\n${(trouble || text).slice(0, 2000)}`); }
   const breaks = told.diagnostics.map(item => ({
