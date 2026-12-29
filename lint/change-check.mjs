@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { BOOK, LIST, breaksIn, changedLines, explain, git, grownRules, isCode, loadList, namesOf, newOnes, readList, root, shown } from './rules.mjs';
+import { missingImports } from './imports.mjs';
 import { newCopies } from './new-copies.mjs';
 
 const AI_AUTHOR = /^\s*co-authored-by:.*(?:claude|anthropic|openai|chatgpt|codex|gemini|copilot|cursor|devin)|generated with \[?(?:claude|codex|cursor|gemini)/im;
@@ -59,9 +60,18 @@ async function khmer(files) {
   return missing.length ? `Text without Khmer. Add it to public/i18n/km.json:\n${missing.slice(0, 20).map(([key, places]) => `  ${places[0]}  ${JSON.stringify(key)}`).join('\n')}` : '';
 }
 
+async function imports(files, { staged }) {
+  const named = files.filter(isCode);
+  if (!named.length) return '';
+  const half = staged ? new Set(namesOf(git('diff', '-z', '--name-only'))) : new Set();
+  const texts = named.map(file => [file, half.has(file) ? git('show', `:${file}`) : readFileSync(path.join(root, file), 'utf8')]);
+  const missing = missingImports(texts, new Set(namesOf(git('ls-files', '-z'))));
+  return missing.length ? `A file this change needs is not in it. Add it with git add <file>:\n${missing.map(({ file, wanted }) => `  ${file} imports ${wanted}`).join('\n')}` : '';
+}
+
 async function nextCommit() {
   const files = namesOf(git('diff', '--cached', '-z', '--name-only', '--diff-filter=ACMR'));
-  const found = await Promise.all([code(files.filter(isCode), { staged: true, against: ['--cached'] }), design(files), khmer(files)]);
+  const found = await Promise.all([code(files.filter(isCode), { staged: true, against: ['--cached'] }), design(files), khmer(files), imports(files, { staged: true })]);
   return files.includes(LIST) ? [...found, list('HEAD')] : found;
 }
 
@@ -72,7 +82,7 @@ function realBase(base) {
 async function since(given) {
   const base = realBase(given), files = namesOf(git('diff', '-z', '--name-only', '--diff-filter=ACMR', base, 'HEAD')).filter(file => existsSync(path.join(root, file)));
   const messages = git('log', '--no-merges', '--format=%B%x00', `${base}..HEAD`).split('\0');
-  const found = await Promise.all([code(files.filter(isCode), { against: [base, 'HEAD'] }), design(files), khmer(files)]);
+  const found = await Promise.all([code(files.filter(isCode), { against: [base, 'HEAD'] }), design(files), khmer(files), imports(files, { staged: false })]);
   return [...found, list(base), newCopies(base), messages.some(namesAi) ? AI_LINE : ''];
 }
 

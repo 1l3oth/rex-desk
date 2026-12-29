@@ -77,9 +77,14 @@
     "rex/raw-html": "error",
     "rex/sql-text": "error",
     "rex/long-line": "error",
-    "rex/disable-reason": "error"
+    "rex/disable-reason": "error",
+    "rex/end-by-number": "error",
+    "rex/open-address": "error",
+    "rex/khmer-signs": "error"
   },
   "overrides": [
+    { "files": ["src/**"], "rules": { "rex/call-limit": "error" } },
+    { "files": ["test/**"], "rules": { "rex/tight-clock": "error", "rex/end-by-number": "off" } },
     // Names that start with "use" are plain functions on the server.
     { "files": ["src/**", "public/**", "scripts/**", "test/**"], "rules": { "react/rules-of-hooks": "off", "react/exhaustive-deps": "off" } },
     { "files": ["**/*.cjs"], "env": { "commonjs": true, "node": true } },

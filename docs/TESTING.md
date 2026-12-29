@@ -6,6 +6,7 @@ Run only the files your change touches. GitHub CI runs everything on every push 
 |---|---|
 | One or more test files | `npm run test:one -- test/team.test.js test/waits.test.js` |
 | One test by name | `npm run test:one -- --test-name-pattern="part of the name" test/team.test.js` |
+| Which tests a change can break | `node lint/tests-for.mjs <from>..<to>` (nothing behind it: what is not committed yet) |
 | Lint | `npm run lint`, or `npm run lint -- src/team.js` for one file (rules: [CODE-RULES.md](CODE-RULES.md)) |
 | Everything (slow, leave it to CI) | `npm test`, then `npm run test:browser` |
 

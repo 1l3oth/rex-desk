@@ -5,10 +5,9 @@
 //   npm run lint -- --update --grow "<reason>"   for the owner of the rules only: a new rule, or work from before the rules came in
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { BOOK, LIST, breaksIn, changedLines, countsOf, explain, grownRules, isCode, loadList, newOnes, root, shown, totals } from './rules.mjs';
+import { BOOK, LIST, asked, breaksIn, changedLines, countsOf, explain, grownRules, isCode, loadList, newOnes, root, shown, totals } from './rules.mjs';
 
-const given = process.argv.slice(2), update = given.includes('--update'), growAt = given.indexOf('--grow'), reason = growAt < 0 ? '' : given[growAt + 1] || '';
-const named = given.filter((word, index) => !word.startsWith('--') && index !== growAt + 1).map(file => path.relative(root, path.resolve(file)).replaceAll('\\', '/'));
+const { files: named, update, reason } = asked(process.argv.slice(2));
 const sorted = object => Object.fromEntries(Object.entries(object).sort(([a], [b]) => a < b ? -1 : 1));
 
 function save(breaks, old) {

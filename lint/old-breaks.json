@@ -79,6 +79,17 @@
     "react(jsx-key)": 1,
     "react(jsx-no-target-blank)": 6
    }
+  },
+  {
+   "day": "2026-12-29",
+   "why": "Five new checks from the faults of the last days; what stood there before is on the list",
+   "added": {
+    "rex(long-line)": 1,
+    "rex(end-by-number)": 12,
+    "rex(khmer-signs)": 1,
+    "rex(tight-clock)": 5,
+    "rex(open-address)": 22
+   }
   }
  ],
  "files": {
@@ -200,10 +211,6 @@
    "rex(long-line)": 3,
    "rex(raw-html)": 1
   },
-  "scripts/agent-guard.mjs": {
-   "eslint(no-empty)": 1,
-   "rex(long-line)": 1
-  },
   "scripts/browser-test.js": {
    "eslint(no-empty)": 1,
    "eslint(no-nested-ternary)": 1,
@@ -268,6 +275,7 @@
    "eslint(no-empty)": 1
   },
   "scripts/try-held-update.mjs": {
+   "rex(end-by-number)": 1,
    "rex(long-line)": 6,
    "rex(silent-catch)": 1
   },
@@ -481,6 +489,7 @@
    "rex(silent-catch)": 2
   },
   "src/cloud-key.js": {
+   "rex(khmer-signs)": 1,
    "typescript(no-misused-spread)": 1
   },
   "src/cloud-lock.js": {
@@ -654,6 +663,7 @@
    "eslint(max-statements)": 1,
    "eslint(no-empty)": 3,
    "eslint(no-shadow)": 4,
+   "rex(end-by-number)": 3,
    "rex(long-line)": 16,
    "rex(silent-catch)": 4
   },
@@ -815,6 +825,7 @@
   "src/monitor.js": {
    "eslint(complexity)": 1,
    "eslint(no-nested-ternary)": 8,
+   "rex(end-by-number)": 2,
    "rex(long-line)": 14,
    "rex(silent-catch)": 2,
    "unicorn(no-useless-spread)": 2
@@ -1028,6 +1039,7 @@
   },
   "src/processes.js": {
    "eslint(no-nested-ternary)": 1,
+   "rex(end-by-number)": 2,
    "rex(long-line)": 2
   },
   "src/project-detect.js": {
@@ -1146,6 +1158,7 @@
    "eslint(no-nested-ternary)": 5,
    "eslint(no-shadow)": 1,
    "oxc(no-accumulating-spread)": 1,
+   "rex(end-by-number)": 2,
    "rex(long-line)": 38,
    "rex(silent-catch)": 1
   },
@@ -1387,6 +1400,7 @@
    "eslint(no-empty)": 1,
    "eslint(no-nested-ternary)": 2,
    "eslint(no-useless-assignment)": 1,
+   "rex(end-by-number)": 2,
    "rex(long-line)": 10,
    "rex(silent-catch)": 1,
    "unicorn(no-useless-fallback-in-spread)": 2
@@ -1447,7 +1461,8 @@
   },
   "test/accounts-phone-relay-browser.test.js": {
    "eslint(no-shadow)": 2,
-   "rex(long-line)": 7
+   "rex(long-line)": 7,
+   "rex(tight-clock)": 1
   },
   "test/accounts-remove.test.js": {
    "eslint(no-nested-ternary)": 1,
@@ -2623,6 +2638,7 @@
   "test/shared-chat.test.js": {
    "eslint(no-nested-ternary)": 1,
    "rex(long-line)": 12,
+   "rex(tight-clock)": 1,
    "typescript(no-misused-promises)": 1,
    "typescript(require-array-sort-compare)": 1
   },
@@ -2739,7 +2755,8 @@
    "rex(long-line)": 10
   },
   "test/storage.test.js": {
-   "rex(long-line)": 7
+   "rex(long-line)": 7,
+   "rex(tight-clock)": 2
   },
   "test/stuck-steps.test.js": {
    "rex(long-line)": 18,
@@ -2868,7 +2885,8 @@
   },
   "test/voice-briefing.test.js": {
    "rex(long-line)": 6,
-   "rex(silent-catch)": 1
+   "rex(silent-catch)": 1,
+   "rex(tight-clock)": 1
   },
   "test/voice-timing.mjs": {
    "eslint(no-shadow)": 2,
@@ -3147,6 +3165,7 @@
    "jsx-a11y(no-static-element-interactions)": 1,
    "react(button-has-type)": 1,
    "rex(long-line)": 9,
+   "rex(open-address)": 1,
    "typescript(no-non-null-assertion)": 1
   },
   "ui/src/components/chat/head.tsx": {
@@ -3248,6 +3267,7 @@
    "react-hooks(exhaustive-deps)": 1,
    "rex(disable-reason)": 5,
    "rex(long-line)": 40,
+   "rex(open-address)": 1,
    "rex(silent-catch)": 6,
    "typescript(no-base-to-string)": 1,
    "typescript(no-misused-promises)": 3,
@@ -3316,6 +3336,7 @@
    "react(no-array-index-key)": 3,
    "react(no-danger)": 1,
    "rex(long-line)": 42,
+   "rex(open-address)": 1,
    "typescript(no-non-null-assertion)": 8,
    "typescript(no-redundant-type-constituents)": 11,
    "unicorn(prefer-string-starts-ends-with)": 4
@@ -3393,6 +3414,7 @@
    "react(set-state-in-effect)": 1,
    "react-hooks(exhaustive-deps)": 1,
    "rex(long-line)": 3,
+   "rex(open-address)": 2,
    "rex(silent-catch)": 1
   },
   "ui/src/components/quoted.tsx": {
@@ -3475,6 +3497,7 @@
    "react(no-array-index-key)": 1,
    "react(refs)": 2,
    "rex(long-line)": 45,
+   "rex(open-address)": 1,
    "rex(silent-catch)": 2,
    "typescript(no-base-to-string)": 1,
    "typescript(no-non-null-assertion)": 1
@@ -3488,7 +3511,8 @@
    "typescript(no-non-null-assertion)": 3
   },
   "ui/src/components/tasks/desk-pictures.tsx": {
-   "rex(long-line)": 3
+   "rex(long-line)": 3,
+   "rex(open-address)": 1
   },
   "ui/src/components/tasks/desk-sheet.tsx": {
    "eslint(complexity)": 1,
@@ -3692,6 +3716,7 @@
   "ui/src/features/net/data.ts": {
    "eslint(no-nested-ternary)": 4,
    "rex(long-line)": 11,
+   "rex(open-address)": 1,
    "rex(silent-catch)": 1,
    "typescript(no-misused-promises)": 1
   },
@@ -3700,6 +3725,7 @@
    "eslint(no-nested-ternary)": 17,
    "react(no-array-index-key)": 3,
    "rex(long-line)": 16,
+   "rex(open-address)": 1,
    "typescript(no-non-null-assertion)": 9
   },
   "ui/src/features/net/limits.tsx": {
@@ -3767,6 +3793,7 @@
   },
   "ui/src/features/offer/offer.ts": {
    "rex(long-line)": 1,
+   "rex(open-address)": 1,
    "typescript(no-misused-promises)": 2
   },
   "ui/src/features/offer/side-card.tsx": {
@@ -3777,6 +3804,7 @@
    "eslint(no-nested-ternary)": 26,
    "jsx-a11y(no-noninteractive-element-interactions)": 1,
    "rex(long-line)": 41,
+   "rex(open-address)": 1,
    "typescript(no-non-null-assertion)": 2,
    "unicorn(prefer-string-starts-ends-with)": 1
   },
@@ -3945,6 +3973,7 @@
    "react(purity)": 2,
    "rex(disable-reason)": 1,
    "rex(long-line)": 50,
+   "rex(open-address)": 3,
    "typescript(no-misused-promises)": 4,
    "unicorn(prefer-string-starts-ends-with)": 2
   },
@@ -3963,6 +3992,7 @@
    "react(refs)": 1,
    "rex(disable-reason)": 2,
    "rex(long-line)": 62,
+   "rex(open-address)": 2,
    "typescript(no-base-to-string)": 1,
    "typescript(no-non-null-assertion)": 15,
    "unicorn(no-useless-fallback-in-spread)": 5,
@@ -4046,6 +4076,7 @@
    "eslint(complexity)": 1,
    "eslint(no-nested-ternary)": 1,
    "rex(long-line)": 8,
+   "rex(open-address)": 1,
    "typescript(no-base-to-string)": 1,
    "typescript(no-misused-promises)": 1
   },
@@ -4074,6 +4105,7 @@
    "react(purity)": 1,
    "react(refs)": 2,
    "rex(long-line)": 17,
+   "rex(open-address)": 3,
    "rex(silent-catch)": 6,
    "typescript(no-non-null-assertion)": 1,
    "typescript(no-useless-default-assignment)": 2
@@ -4349,6 +4381,7 @@
    "eslint(no-nested-ternary)": 3,
    "react(refs)": 1,
    "rex(long-line)": 1,
+   "rex(open-address)": 1,
    "rex(silent-catch)": 1
   },
   "ui/src/lib/speak.ts": {
@@ -4389,6 +4422,7 @@
   "ui/src/lib/update.ts": {
    "eslint(no-nested-ternary)": 4,
    "rex(long-line)": 8,
+   "rex(open-address)": 1,
    "rex(silent-catch)": 1,
    "typescript(no-base-to-string)": 1,
    "unicorn(prefer-string-starts-ends-with)": 1

@@ -49,7 +49,11 @@ const MOVED = {
   'files-window.js': ['ui/src/components/files/window.tsx', 'ui/src/main.tsx'],
   'chat-voice': ['ui/src/components/chat/voice.tsx'],
 };
+// lint/tests-for.mjs asks this too.
+export function filesOf(name) {
+  const moved = MOVED[name];
+  return typeof moved === 'function' ? moved() : moved || [`public/${name}`];
+}
 export function source(file) {
-  const moved = MOVED[file], files = typeof moved === 'function' ? moved() : moved || [`public/${file}`];
-  return files.filter(name => existsSync(new URL(`../${name}`, import.meta.url))).map(name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')).join('\n');
+  return filesOf(file).filter(name => existsSync(new URL(`../${name}`, import.meta.url))).map(name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')).join('\n');
 }
