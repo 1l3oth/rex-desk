@@ -1098,6 +1098,8 @@ export class Desk {
           run = this.run(runId);
         }
       }
+      // A new session has nothing to tidy. The handoff stays for the next message; what was kept goes on below.
+      if (!attach && run.compactTurn && !run.sessionId) { this.patchRun(runId, { state: 'finished', followUp: '', endedAt: now() }); return; }
       const remoteOn = Boolean(this.store.get('run', runId)?.inApp?.on) && (run.provider || 'claude') === 'claude';
       const ownEffort = !run.effort && this.store.get('specialist', run.roomAgent || run.specialistId || '')?.effort, ran = ownEffort && effortsFor(run.provider || 'claude').includes(ownEffort) ? { ...run, effort: ownEffort } : run;
       // Codex and Gemini have no check before each step: a marked chat asks first there, whatever mode was picked.
@@ -1237,7 +1239,7 @@ export class Desk {
       // A new chat keeps its first message in instructions; later ones come as followUp.
       const rules = linked ? this.rulesFor(run, String(run.followUp || (reopened ? '' : run.instructions) || run.prompt || ''), { fresh: !reopened }) : '';
       const digest = [this.sessionDigest(run), personUpdate, workflowUpdate, lessonsUpdate, notesUpdate, rules, styleReminder, memoryReminder].filter(Boolean).join('\n\n'), base = reopened ? '' : this.prompt(run),
-        latest = !reopened && !run.handoffFile && run.followUp && !base.includes(String(run.followUp).trim()) ? `The person's new message:\n${run.followUp}` : '',
+        latest = reopened || run.handoffFile || !run.followUp ? '' : run.unreadFirst ? `What was not read yet, in the order it was written:\n${run.followUp}` : !base.includes(String(run.followUp).trim()) ? `The person's new message:\n${run.followUp}` : '',
         message = reopened ? run.followUp : [base, latest, run.handoffFile ? `Your earlier conversation was cleared to give you a fresh start. First read the handoff ${run.handoffFile} with the Read tool, then answer this:\n${run.followUp || '(no new message: say in one line that you read the handoff and are ready)'}` : ''].filter(Boolean).join('\n\n');
       const compacting = Boolean(this.store.get('run', runId)?.compactTurn);
       const sending = remoteOn ? '' : compacting ? '/compact' : digest ? `${digest}
@@ -2628,6 +2630,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   // onward: the chat carries on by itself, nobody wrote. Anything else is a new message, and its sender is told of an ended sign-in again.
   async resume(runId, { prompt = '', targetBranch, execution, silent = false, again = false, onward = false, next = false, roomTurn, greeting = false, telegram, sendId, a2a = '', ...picked } = {}) {
     let run = this.run(runId);
+    const waited = Boolean(run.resumeAt);
     if ((run.resumeAt || run.limitReplyTo) && !this.live.has(runId)) {
       telegram ||= run.limitReplyTo || undefined;
       this.patchRun(runId, { resumeAt: '', limitReplyTo: undefined }); run = this.run(runId);
@@ -2651,14 +2654,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       prompt = [...(run.queued || []), String(prompt).trim()].filter(Boolean).join('\n'); silent = true;
       this.patchRun(runId, { queued: [], freshRetry: undefined, threadUnchecked: undefined, freshBatch: [prompt], ...this.sentMark(runId, sendId) }); run = this.run(runId);
     }
-    // Messages kept because the agent could not start, or because its tidying was cut off, were written before this one, so they are read before it.
-    if (!starting && (run.state === 'failed' || run.compactTurn) && run.queued?.length && String(prompt).trim() && String(prompt).trim() !== TIDY && !next && !again && !onward && !a2a && !run.teamTurn && !run.memoryNudge) {
+    // Messages kept because the agent could not start, met a usage limit, or had its tidying cut off, were written before this one, so they are read before it.
+    if (!starting && (run.state === 'failed' || run.compactTurn || waited) && run.queued?.length && String(prompt).trim() && String(prompt).trim() !== TIDY && !next && !again && !onward && !a2a && !run.teamTurn && !run.memoryNudge) {
       const text = String(prompt).trim(), entry = skillCall(text, text.startsWith('/') ? this.slashTools(run) : null);
       this.store.transaction(() => {
         if (!silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
         this.patchRun(runId, { queued: [...run.queued, entry], queueRetried: undefined, ...(roomTurn?.roomId ? { queuedRooms: [...(run.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) });
       });
-      this.resumeQueued(runId, this.run(runId), undefined, { ...picked, provider, targetBranch, execution }); return this.run(runId);
+      this.resumeQueued(runId, this.run(runId), telegram, { ...picked, provider, targetBranch, execution }); return this.run(runId);
     }
     const away = starting ? null : idle || this.sessionAway(run, provider);
     if (starting || away) {
@@ -2689,16 +2692,16 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
     // The mark of a tidying that was cut off ends with the next message: with it, /compact would go out in the place of the message.
     const words = String(prompt).trim(), batchDone = { ...(words && words !== TIDY ? { compactTurn: undefined } : {}), triedAgain: again ? run.error || '' : undefined, ...(onward ? {} : { signInTold: undefined }), ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
-    // Another AI starts from the first text of the chat, so what it has to read now goes along with that, whole.
-    const unread = !sameProvider && String(prompt).trim() && String(prompt).trim() !== '/compact' && (run.role === 'specialist' || silent) ? `\nWhat was not read yet, in the order it was written:\n${prompt}` : '';
+    // Another AI starts from the first text of the chat. What it has to read now goes beside that, whole and for this turn only.
+    const unread = (!sameProvider || (run.unreadFirst && !run.sessionId)) && words && words !== '/compact' && (run.role === 'specialist' || silent);
     if (run.handoffFile && !run.sessionId) {
       this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null), ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}), endedAt: null, ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), execution: 'headless' });
       void this.drain(); return this.run(runId);
     }
-    this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
+    this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, unreadFirst: unread || undefined, followUp: unread ? words : sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
       ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}),
-      instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}${unread}` : run.role === 'coordinator' ? growText(run.instructions, `${carried}${silent ? '' : `\nContinue from the recorded work and evidence. ${prompt}`}`) + unread : `${run.instructions || ''}${carried}\nContinue from the recorded work and evidence. ${prompt}`, targetBranch: targetBranch || run.targetBranch, endedAt: null,
-      ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), ...(run.role === 'coordinator' && !roomTurn ? { prompt: growText(run.prompt, `${carried}${silent ? '' : `\n${prompt}`}`) + unread } : {}), execution: 'headless' });
+      instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}` : run.role === 'coordinator' ? growText(run.instructions, `${carried}${silent ? '' : `\nContinue from the recorded work and evidence. ${prompt}`}`) : `${run.instructions || ''}${carried}\nContinue from the recorded work and evidence. ${prompt}`, targetBranch: targetBranch || run.targetBranch, endedAt: null,
+      ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), ...(run.role === 'coordinator' && !roomTurn ? { prompt: growText(run.prompt, `${carried}${silent ? '' : `\n${prompt}`}`) } : {}), execution: 'headless' });
     void this.drain(); return this.run(runId);
   }
   async verify(runId, { command: proposed = '' } = {}) {

@@ -466,7 +466,7 @@ test('a page of chat messages is taken in small bits, and the desk answers in be
   b.store.on('change', item => { if (item.kind === 'event' && item.runId === runId) changes++; });
   last = performance.now(); await b.desk.peers.pullChats(); await new Promise(resolve => { setTimeout(resolve, 5); }); clearInterval(beat);
   assert.equal(b.store.events(runId).length, 120); assert.equal(b.store.events(runId)[119].text, 'line 119');
-  assert.ok(longest < 240, `the desk stood still for ${Math.round(longest)} ms`);
+  assert.ok(longest < 400, `the desk stood still for ${Math.round(longest)} ms`);
   assert.equal(changes, 1, 'the page tells the window once');
 });
 

@@ -293,3 +293,40 @@ for (const how of ['said', 'thrown']) test(`old limit lines that come once more 
     assert.ok(!made.store.events(made.chat, { visible: true }).some(event => event.kind === 'error'), 'and no error');
   } finally { await close(made); }
 });
+
+test('a message kept at a usage limit is read before the one written after it', async () => {
+  let go; const gate = new Promise(resolve => { go = resolve; }), made = await tidiedChat(cutOff), { store, desk, chat } = made, factory = desk.runnerFactory; let hit = false;
+  desk.runnerFactory = options => { const runner = factory(options), start = runner.start; return { ...runner, async start(prompt) { if (hit || !/WORD-WORK/.test(prompt)) return start(prompt); hit = true; made.turns.push(prompt); await gate; await cutOff(options); } }; };
+  try {
+    await desk.say(chat, 'WORD-WORK'); await waitFor(() => hit, 'the work'); await desk.say(chat, 'WORD-ONE delete it'); go();
+    await waitFor(() => waiting(store, chat) && settled(store, desk), 'the limit wait');
+    await desk.say(chat, 'WORD-TWO no, leave it'); await waitFor(() => made.order().length > 2 && settled(store, desk), `both, read: ${made.read()}`);
+    assert.deepEqual(made.order(), ['WORD-WORK', 'WORD-ONE', 'WORD-TWO']);
+  } finally { await close(made); }
+});
+
+for (const kept of [false, true]) test(`a tidying that meets the limit while another Codex account is free leaves the new session its handoff (${kept ? 'a message was kept' : 'nothing was kept'})`, async () => {
+  let go; const gate = new Promise(resolve => { go = resolve; }), made = await tidiedChat(async options => { await gate; options.event('agent-text', { text: "You've hit your 5-hour limit" }); }), { store, desk, chat } = made;
+  try {
+    store.put('specialist', made.dev.id, { ...store.get('specialist', made.dev.id), provider: 'codex' }); store.put('run', chat, { ...made.run(), provider: 'codex' });
+    desk.agents.alternative = async () => ({ profile: temporary('second-account'), label: 'two', account: 'two' });
+    await made.start(); await waitFor(() => made.read().length, 'the tidying'); if (kept) await desk.say(chat, 'WORD-ONE'); go();
+    if (!kept) { await waitFor(() => made.run().handoffFile && settled(store, desk), 'the move'); assert.deepEqual(made.read(), ['/compact'], 'an empty session is not tidied'); await desk.say(chat, 'WORD-ONE'); }
+    await waitFor(() => made.order().length && settled(store, desk), `the message, read: ${made.read()}`);
+    assert.equal(made.read().length, 2, String(made.read())); assert.match(made.read()[1], /First read the handoff[\s\S]*WORD-ONE/); assert.ok(!made.run().compactTurn); assert.ok(!made.run().handoffFile);
+  } finally { await close(made); }
+});
+
+test('what another AI had to read is given to it once, never again to a later session', async () => {
+  const made = await tidiedChat(cutOff), { desk, store, chat } = made, turn = async (text, picked) => { const from = made.read().length; await desk.say(chat, text, picked); await waitFor(() => made.read().length > from && settled(store, desk), text); return made.read().at(-1); };
+  try {
+    assert.match(await turn('WORD-PUBLISH the page now', { provider: 'codex' }), /What was not read yet[^\n]*\nWORD-PUBLISH/);
+    await desk.freshStart(chat); assert.doesNotMatch(await turn('WORD-NEXT'), /What was not read yet/);
+    const back = await turn('WORD-BACK', { provider: 'claude' }); assert.equal(back.split('What was not read yet').length, 2); assert.match(back, /What was not read yet[^\n]*\nWORD-BACK/);
+  } finally { await close(made); }
+});
+
+test('a short word to another AI is read also when the chat has it already', async () => {
+  const made = await tidiedChat(cutOff), { desk, store, chat } = made;
+  try { await desk.say(chat, 'hello', { provider: 'codex' }); await waitFor(() => made.read().length && settled(store, desk), 'the turn'); assert.match(made.read()[0], /What was not read yet[^\n]*\nhello$/); } finally { await close(made); }
+});
