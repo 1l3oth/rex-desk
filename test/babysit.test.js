@@ -594,3 +594,22 @@ test('A checked result stays in the list until the person has seen or answered i
     desk.answer(review, { action: 'accept', content: { answer: 'Yes' } }); assert.deepEqual(left(), []); assert.equal(store.get('notice', notice.id).read, true);
   } finally { await desk.shutdown(); store.close(); }
 });
+
+test('Babysit: only the same command counts as the same problem, and only for some hours', async () => {
+  const { store, desk, manager, app } = setup();
+  try {
+    desk.memory.learnWorkflow('shop', 'Agents may run the tests of the shop', { by: 'person' });
+    desk.babysit.set(manager.id, { agents: [app.id], runId: manager.chat });
+    const approve = async (command, description = '') => { const id = desk.beginAsk(app.chat, { kind: 'approval', title: 'Approve Bash', request: { tool: 'Bash', input: { command, description } }, method: 'claude-permission' }, { parked: true }).id; await wait(30); return id; };
+    const handed = id => desk.babysit.log(manager.id).some(entry => entry.ref === `interaction:${id}` && entry.action === 'handed');
+    const answered = id => desk.babysit.write(manager.id, eventFor(store, manager.id, id), { action: 'answered', reason: 'test' });
+
+    for (const command of ['npm run one', 'npm run two', 'npm run three', 'npm run four']) { const id = await approve(command); assert.equal(handed(id), false, `${command} is a step of its own`); answered(id); }
+    const again = await approve('npm run one', 'said in other words'); assert.equal(handed(again), false); answered(again);
+    assert.equal(handed(await approve('npm run one')), true, 'the same command a third time goes to the person');
+    assert.ok(!JSON.stringify(desk.babysit.log(manager.id).map(entry => entry.problem)).includes('npm'), 'the command itself is not in the log');
+
+    for (const entry of desk.babysit.log(manager.id)) store.put('babysit-log', entry.id, { ...entry, at: new Date(Date.now() - 5 * 60 * 60000).toISOString() });
+    assert.equal(handed(await approve('npm run one')), false, 'hours later it is a new problem');
+  } finally { await desk.shutdown?.(); store.close(); }
+});

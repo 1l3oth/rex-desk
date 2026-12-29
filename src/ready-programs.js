@@ -16,18 +16,19 @@ export const readyPlaces = free => (free < 1.5 * GB ? 0 : free > 6 * GB ? 2 : 1)
 const TICK_MS = 30000, PAUSE_MS = 10 * 60000;
 // Everything of the chat that the runner reads when it starts Claude Code.
 const RUN_PARTS = ['id', 'provider', 'role', 'main', 'specialistId', 'sessionId', 'permissionMode', 'effort', 'maxSteps', 'locked', 'task', 'sealed'];
-const OPTION_PARTS = ['cwd', 'projectDirectory', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'guard', 'gateway', 'remote', 'mcpOff', 'teamHooks'];
+const OPTION_PARTS = ['cwd', 'projectDirectory', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'guard', 'gateway', 'remote', 'mcpOff', 'teamHooks', 'smallCopy'];
 const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
 export const logOf = options => path.join(configOf(options.agentEnv), 'projects', path.resolve(options.cwd).replace(/[^a-zA-Z0-9]/g, '-'), `${options.run.sessionId}.jsonl`);
 
 const accountIn = env => { try { return JSON.parse(readFileSync(path.join(env?.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json'), 'utf8')).oauthAccount?.accountUuid || ''; } catch { return ''; } };
 const memoryOf = options => { const folder = path.join(path.dirname(logOf(options)), 'memory'); return [folder, path.join(folder, 'MEMORY.md')]; };
 // One short sign for each part, so the journal can name what changed without its words.
-export async function keyOf(options) {
+// account: also who is signed in and the connections, from Claude Code's own file. Only when the program is made and when it is used, never on the timer.
+export async function keyOf(options, { account = true } = {}) {
   const program = resolveCommand('claude').command;
   const servers = Object.fromEntries(Object.entries(options.extraMcp || {}).map(([name, server]) => [name, { ...server, headers: undefined }]));
   const parts = { ...Object.fromEntries(RUN_PARTS.map(name => [name, options.run[name]])), ...Object.fromEntries(OPTION_PARTS.map(name => [name, options[name]])), servers,
-    program: [program, await mark(program)], account: accountIn(options.agentEnv), connections: existingMcpConnections(options.sourcePath, options.agentEnv?.CLAUDE_CONFIG_DIR), files: await filesNow(options, memoryOf(options)),
+    program: [program, await mark(program)], ...(account ? { account: accountIn(options.agentEnv), connections: existingMcpConnections(options.sourcePath, options.agentEnv?.CLAUDE_CONFIG_DIR) } : {}), files: await filesNow(options, memoryOf(options)),
     day: new Date().toDateString() }; // Claude Code takes the date when it starts
   return Object.fromEntries(Object.entries(parts).map(([name, value]) => [name, createHash('sha256').update(JSON.stringify(sorted(value)) ?? '').digest('hex').slice(0, 24)]));
 }
@@ -84,7 +85,7 @@ export class ReadyPrograms {
       const places = readyPlaces(this.free()); if (!places) return;
       const { options: before, place } = known, token = randomBytes(32).toString('base64url');
       const extraMcp = Object.fromEntries(Object.entries(before.extraMcp || {}).map(([name, server]) => [name, { ...server, headers: { Authorization: `Bearer ${token}` } }]));
-      const options = { ...before, token, extraMcp, run: { ...before.run, sessionId: run.sessionId } }, log = logOf(options);
+      const options = { ...before, token, extraMcp, run: { ...before.run, sessionId: run.sessionId }, smallCopy: this.desk.copyDue(run) || undefined }, log = logOf(options);
       if (!existsSync(log)) return;
       const logMark = await mark(log), key = await keyOf(options);
       if (!still() || this.items.has(runId)) return;
@@ -141,7 +142,7 @@ export class ReadyPrograms {
       const item = this.items.get(runId); if (!item) continue;
       const run = this.desk.store.get('run', runId);
       const why = at > item.until ? 'it waited too long' : !hostAlive(item.state.pid) ? 'it had ended' : !this.quiet(run) || !this.allowed(run) || run.sessionId !== item.host.options.run.sessionId ? 'the chat has changed'
-        : changed(item.key, await keyOf(item.host.options)).join(', ').replace(/^(?=.)/, 'changed: ');
+        : changed(item.key, { ...item.key, ...await keyOf(item.host.options, { account: false }) }).join(', ').replace(/^(?=.)/, 'changed: ');
       if (!why || this.items.get(runId) !== item || this.desk.live.has(runId)) continue;
       this.drop(runId, why);
       if (why === 'changed: day') void this.make(runId).catch(() => {});

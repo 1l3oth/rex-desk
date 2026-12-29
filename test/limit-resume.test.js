@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
-import { Desk, LIMIT_MAX_TRIES } from '../src/coordinator.js';
+import { Desk } from '../src/coordinator.js';
 
 const temporary = label => mkdtempSync(path.join(process.env.REX_TEST_TMP || os.tmpdir(), `rex-desk-${label}-`));
 const waitFor = async (check, what = 'it') => { for (let attempt = 0; attempt < 400; attempt++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`timed out waiting for ${what}`); };
@@ -133,8 +133,9 @@ test('with no reset time known it tries once soon (2 minutes), then backs off to
   } finally { await close(made); }
 });
 
-test('a team task that keeps hitting the limit gives up after a few waits and reports the failure with the reason', async () => {
-  const made = setup(prompt => /Task \w+ from Rex Agent|Continue exactly where you left off/.test(prompt) ? LIMITED : 'Noted.');
+test('a team task that keeps hitting the limit waits however often it is tried, and is done when the limit is over', async () => {
+  let over = false;
+  const made = setup(prompt => /Task \w+ from Rex Agent|Continue exactly where you left off/.test(prompt) ? over ? 'Built the login page.' : LIMITED : 'Noted.');
   const { store, desk } = made;
   try {
     desk.specialists.create({ name: 'Dev', purpose: 'Builds features' });
@@ -144,19 +145,30 @@ test('a team task that keeps hitting the limit gives up after a few waits and re
     const task = () => desk.team.tasks()[0];
     await waitFor(() => task().runId && waiting(store, task().runId) && settled(store, desk), 'the first limit');
     const worker = task().runId, turns = () => made.turns.filter(turn => turn.run.id === worker).length;
-    for (let wait = 1; wait < LIMIT_MAX_TRIES; wait++) {
-      assert.equal(task().state, 'working', `still open after wait ${wait}`);
+    for (let wait = 1; wait <= 7; wait++) {
       await desk.resumeTick(due(store, worker));
       await waitFor(() => turns() === wait + 1 && waiting(store, worker) && settled(store, desk), `limit ${wait + 1}`);
+      assert.equal(task().state, 'working', `still open after wait ${wait}`);
     }
-    await desk.resumeTick(due(store, worker));
-    await waitFor(() => task().state === 'failed', 'the task to give up');
-    assert.equal(turns(), LIMIT_MAX_TRIES + 1, 'one first try and one retry per wait, no more');
-    assert.match(task().answer, /usage limit \d+ times in a row/);
-    assert.equal(store.get('run', worker).state, 'failed');
-    assert.ok(!store.get('run', worker).resumeAt, 'no retry is left');
-    await desk.resumeTick(Date.now() + 24 * 3600000);
-    assert.equal(turns(), LIMIT_MAX_TRIES + 1, 'nothing retries after giving up');
+    over = true; await desk.resumeTick(due(store, worker));
+    await waitFor(() => task().state === 'done', 'the task after the limit');
+    assert.equal(task().answer, 'Built the login page.');
+  } finally { await close(made); }
+});
+
+test('nothing automatic starts a chat that waits for its limit: tasks, reports and wake-ups stay and are read once it is over', async () => {
+  const made = await tidiedChat(async () => {}), { store, desk, chat } = made, dev = made.dev.id;
+  try {
+    store.put('run', chat, { ...made.run(), resumeAt: new Date(Date.now() + 3600000).toISOString(), resumeSetAt: new Date().toISOString() });
+    await desk.team.delegate(made.rex.id, { agent: 'Dev', task: 'Do WORD-TASK', title: 'Shop' });
+    store.put('team-report', 'r1', { id: 'r1', managerId: dev, roomId: '', taskId: 'x', at: new Date().toISOString(), prompt: 'WORD-REPORT' });
+    assert.equal(desk.wake(chat, 'WORD-WAKE'), 'queued');
+    for (let look = 1; look <= 4; look++) await desk.team.check(Date.now() + look * 5 * 60000);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.deepEqual(made.read(), [], 'no try while it waits'); assert.equal(desk.team.tasks()[0].state, 'queued');
+    await desk.resumeTick(due(store, chat));
+    await waitFor(() => made.order().length >= 3 && settled(store, desk), `all three, read: ${made.read()}`);
+    assert.deepEqual(made.order().sort(), ['WORD-REPORT', 'WORD-TASK', 'WORD-WAKE'], 'each once');
   } finally { await close(made); }
 });
 
@@ -257,6 +269,8 @@ test('a task of another agent is read after a tidying that the usage limit cut o
   try {
     await made.start(); await waitFor(() => waiting(made.store, made.chat) && settled(made.store, made.desk), 'the limit wait');
     await made.desk.team.delegate(made.rex.id, { agent: 'Dev', task: 'Do WORD-TASK', title: 'Shop' });
+    assert.deepEqual(made.order(), [], 'it waits for the limit too');
+    await made.desk.resumeTick(due(made.store, made.chat));
     await waitFor(() => made.desk.team.tasks()[0].state === 'done', `the task, read: ${made.read()}`);
     assert.deepEqual(made.order(), ['WORD-TASK']);
   } finally { await close(made); }
@@ -332,13 +346,13 @@ test('a short word to another AI is read also when the chat has it already', asy
 });
 
 // The first turn of another AI ends before it has a session. first: how it ends.
-async function firstTurn(first, { from = 'claude', to = 'codex', other = false, onMade = null } = {}) {
+async function firstTurn(first, { from = 'claude', to = 'codex', other = false, onMade = null, text = 'WORD-PUBLISH the page now' } = {}) {
   const made = await tidiedChat(cutOff), { desk, store, chat } = made, factory = desk.runnerFactory, quiet = () => waitFor(() => settled(store, desk) && !desk.starting?.size, 'quiet'); let hit = false; onMade?.(made);
   if (from !== 'claude') { await desk.say(chat, 'hello there', { provider: from }); await waitFor(() => made.read().length === 1, 'the first change'); await quiet(); }
   const before = made.read().length;
   if (other) desk.agents.alternative = async () => ({ profile: temporary('second-account'), label: 'two', account: 'two' });
   desk.runnerFactory = options => { const runner = factory(options); return hit ? runner : { ...runner, async start(prompt) { hit = true; made.turns.push(prompt); await first(options); } }; };
-  await desk.say(chat, 'WORD-PUBLISH the page now', { provider: to }); await waitFor(() => made.read().length > before, 'the first turn'); await quiet();
+  await desk.say(chat, text, { provider: to }); await waitFor(() => made.read().length > before, 'the first turn'); await quiet();
   const after = () => made.read().slice(before + 1), words = prompt => prompt.replace(/^\s*- .*$/gm, '').match(/WORD-\w+/g) || []; // not the notebook's "- Asked: ..."
   return { ...made, quiet, after, words, next: async () => { await waitFor(() => after().length, 'the next turn'); await quiet(); } };
 }
@@ -428,5 +442,14 @@ test('a message joined behind a line of Rex Desk is read, without that line', as
     await tick(made); await made.next(); assert.match(String(made.run().queued), /^You were cut off by a usage limit/); fail = false;
     const from = made.after().length; await ANSWER(made); await waitFor(() => made.after().length > from, 'the next message'); await made.quiet();
     assert.equal(made.after().at(-1).split(/What was not read yet[^\n]*\n/)[1], 'WORD-PUBLISH the page now\nWORD-GO and?'); assert.equal(made.run().notRead, undefined); assert.deepEqual(made.run().queued || [], []);
+  } finally { await close(made); }
+});
+
+for (const [name, first] of [['dies', dies], ['does not begin', notBegun]]) test(`words of the person beside a message of another agent stay when that first turn ${name}`, async () => {
+  const made = await firstTurn(first, { text: 'WORD-PERSON\nWORD-AGENT result', onMade: ({ desk, run }) => desk.expectDelivery('d1', { agentId: run().specialistId, text: 'WORD-AGENT result' }) });
+  try {
+    assert.equal(made.store.get('delivery', 'd1').state, 'lost', 'its sender hears of it and gives it again');
+    await ANSWER(made); await made.next(); assert.deepEqual(made.after().flatMap(made.words), ['WORD-PERSON', 'WORD-GO']);
+    assert.equal(made.run().notRead, undefined); assert.deepEqual(made.run().queued || [], []);
   } finally { await close(made); }
 });

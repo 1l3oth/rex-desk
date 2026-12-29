@@ -109,6 +109,39 @@ test('a chat whose copy was read first: its sums still know which answers were c
   const counter = open(); await counter.pass(await files()); assert.deepEqual([total(counter).in, total(counter).answers], [12, 1]); counter.close();
 });
 
+// The old record: two answers of 1000, and 500 in calls without an answer, each with its own total. The copy takes the total along, then one answer and a title of 200.
+const talk = { start: '2026-12-05T10:00:00.000Z', at: minute => `2026-12-05T10:${minute}:00.000Z` };
+const totalOf = (session, input) => ({ type: 'cost-state', sessionId: session, startTime: Date.parse(talk.start), modelUsage: { 'model-1': { inputTokens: input, outputTokens: 0 } } });
+const answerOf = (session, id, minute) => claude(id, used(1000, 0), { timestamp: talk.at(minute), sessionId: session });
+const oldRecord = [answerOf('s1', 'm1', '05'), totalOf('s1', 1000), answerOf('s1', 'm2', '10'), ...[2000, 2100, 2200, 2300, 2400, 2500].map(sum => totalOf('s1', sum))];
+const writtenAt = (file, rows, hours) => { writeFileSync(file, lines(rows)); const at = Date.now() / 1000 - hours * 3600; utimesSync(file, at, at); };
+
+for (const [what, taken] of [['with the old answers', ['m1', 'm2']], ['shortened, without them', []], ['shortened to the last one', ['m2']]]) test(`a chat that goes on in a small copy, ${what}, counts nothing twice, whichever is read first`, async () => {
+  const copy = [...taken.map(id => answerOf('s2', id, id === 'm1' ? '05' : '10')), answerOf('s2', 'm3', '20'), totalOf('s2', 3700)];
+  for (const order of ['old first', 'copy first', 'old before the copy was made']) {
+    const { project, open, files } = setup(), old = path.join(project, 's1.jsonl'), next = path.join(project, 's2.jsonl');
+    writtenAt(old, oldRecord, order === 'old first' ? 2 : 3); let counter = open();
+    if (order === 'old before the copy was made') { await counter.pass(await files()); assert.equal(total(counter).in, 2500, 'before'); counter.close(); counter = open(); }
+    writtenAt(next, copy, order === 'old first' ? 3 : 2); await counter.pass(await files());
+    assert.deepEqual([total(counter).in, total(counter).answers], [3700, 3], order);
+    writtenAt(next, [...copy, answerOf('s2', 'm4', '30'), totalOf('s2', 4900)], 1); await counter.pass(await files());
+    assert.deepEqual([total(counter).in, total(counter).answers], [4900, 4], `${order}, one more turn`); counter.close();
+  }
+});
+
+test('a chat counted by the version before goes on in a small copy: its total is known from what was saved', async () => {
+  const { project, open, files } = setup(); writtenAt(path.join(project, 's1.jsonl'), oldRecord, 3);
+  let counter = open(); await counter.pass(await files()); counter.db.exec("DROP TABLE total; DELETE FROM about WHERE name = 'totals'"); counter.close();
+  writtenAt(path.join(project, 's2.jsonl'), [answerOf('s2', 'm3', '20'), totalOf('s2', 3700)], 2);
+  counter = open(); await counter.pass(await files()); assert.equal(total(counter).in, 3700); counter.close();
+});
+
+test('the old record and its copy both go on: each counts what it did itself', async () => {
+  const { project, open, files } = setup(); writtenAt(path.join(project, 's1.jsonl'), [...oldRecord, answerOf('s1', 'm5', '40'), totalOf('s1', 3500)], 1);
+  writtenAt(path.join(project, 's2.jsonl'), [answerOf('s2', 'm3', '20'), totalOf('s2', 3700)], 2);
+  const counter = open(); await counter.pass(await files()); assert.equal(total(counter).in, 2500 + 1000 + 1200); counter.close();
+});
+
 test('Codex: the line per answer counts, the running sum only where that line is missing', async () => {
   const { folder, open } = setup(), sessions = path.join(folder, 'sessions', '2026'); mkdirSync(sessions, { recursive: true });
   const usage = (input, cached, output) => ({ input_tokens: input, cached_input_tokens: cached, output_tokens: output, total_tokens: input + output });

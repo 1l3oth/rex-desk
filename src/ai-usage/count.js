@@ -15,12 +15,16 @@ CREATE TABLE IF NOT EXISTS file(path TEXT PRIMARY KEY, at INTEGER, state TEXT) W
 CREATE TABLE IF NOT EXISTS seen(key INTEGER PRIMARY KEY, ${NUMBERS.map(key => `"${key}" INTEGER`).join(',')}, session TEXT, at TEXT, model TEXT);
 CREATE INDEX IF NOT EXISTS seen_at ON seen(session, at);
 CREATE TABLE IF NOT EXISTS sum(key INTEGER PRIMARY KEY, session TEXT, start TEXT, stop TEXT, file TEXT, value TEXT);
+CREATE TABLE IF NOT EXISTS total(key INTEGER PRIMARY KEY, start TEXT, at TEXT, value TEXT);
+CREATE INDEX IF NOT EXISTS total_at ON total(start, at);
 CREATE TABLE IF NOT EXISTS turn(session TEXT, at TEXT, value TEXT, PRIMARY KEY(session, at)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS owner(session TEXT, at TEXT, account TEXT, PRIMARY KEY(session, at)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS used(day TEXT, agent TEXT, ${WHAT.map(key => `"${key}"`).join(',')}, ${[...NUMBERS, 'answers'].map(key => `"${key}" INTEGER`).join(',')}, PRIMARY KEY(day, agent, ${names(WHAT)})) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS changed(day TEXT, agent TEXT, mark INTEGER, PRIMARY KEY(day, agent)) WITHOUT ROWID;`;
 // SQLite says so when the file is malformed (11) or no database at all (26).
 export const damaged = error => [11, 26].includes(error?.errcode & 255);
+// The key claudeSum gives it.
+const totalKey = ({ start, used }) => keyOf(`claude sum ${start} ${JSON.stringify(used)}`);
 const two = number => String(number).padStart(2, '0');
 export const dayOf = at => { const date = new Date(at); return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`; };
 
@@ -33,12 +37,19 @@ export class Counter {
     db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=8000; PRAGMA busy_timeout=5000; ${TABLES}`);
     const priced = book.empty ? '' : '1', about = Object.fromEntries(db.prepare('SELECT name, value FROM about').all().map(row => [row.name, row.value]));
     // Counted before any price list was known: which answers were long, and so dearer, was not known either.
-    if (about.id && priced && !about.priced) db.exec('DELETE FROM file; DELETE FROM seen; DELETE FROM sum; DELETE FROM turn; DELETE FROM owner; DELETE FROM used; DELETE FROM changed; DELETE FROM about');
+    if (about.id && priced && !about.priced) db.exec('DELETE FROM file; DELETE FROM seen; DELETE FROM sum; DELETE FROM total; DELETE FROM turn; DELETE FROM owner; DELETE FROM used; DELETE FROM changed; DELETE FROM about');
     if (!about.id || (priced && !about.priced)) { const add = db.prepare('INSERT INTO about VALUES (?, ?)'); this.id = randomUUID().slice(0, 8); add.run('id', this.id); add.run('priced', priced); } else this.id = about.id;
+    // Logs read before the totals were kept: the last one of each is in its state.
+    if (!db.prepare("SELECT 1 FROM about WHERE name = 'totals'").get()) {
+      const add = db.prepare('INSERT OR IGNORE INTO total VALUES (?, ?, ?, ?)');
+      for (const row of db.prepare('SELECT state FROM file').all()) { const { sum, last } = JSON.parse(row.state); if (sum?.start) add.run(totalKey(sum), sum.start, last || '', JSON.stringify(sum.used)); }
+      db.exec("INSERT INTO about VALUES ('totals', '1')");
+    }
     this.sql = {
       file: db.prepare('SELECT at, state FROM file WHERE path = ?'), saveFile: db.prepare('INSERT OR REPLACE INTO file VALUES (?, ?, ?)'),
       seen: db.prepare(`SELECT ${names(NUMBERS)}, session FROM seen WHERE key = ?`), see: db.prepare(`INSERT OR REPLACE INTO seen VALUES (?, ${marks(NUMBERS)}, ?, ?, ?)`),
       sum: db.prepare('INSERT INTO sum VALUES (?, ?, ?, ?, ?, ?)'), ends: db.prepare("UPDATE sum SET stop = ? WHERE session = ? AND stop = ''"), sums: db.prepare('SELECT * FROM sum'), summed: db.prepare('DELETE FROM sum WHERE key = ?'),
+      saveTotal: db.prepare('INSERT OR IGNORE INTO total VALUES (?, ?, ?, ?)'), totals: db.prepare('SELECT at, value FROM total WHERE start = ? AND at <= ? AND key <> ?'),
       between: db.prepare(`SELECT model, ${NUMBERS.map(key => `SUM("${key}") AS "${key}"`).join(', ')} FROM seen WHERE session = ? AND at >= ? AND at < ? GROUP BY model`),
       turn: db.prepare('SELECT value FROM turn WHERE session = ? AND at <= ? ORDER BY at DESC LIMIT 1'), saveTurn: db.prepare('INSERT OR REPLACE INTO turn VALUES (?, ?, ?)'),
       owner: db.prepare('SELECT account FROM owner WHERE session = ? AND at <= ? ORDER BY at DESC LIMIT 1'), saveOwner: db.prepare('INSERT OR REPLACE INTO owner VALUES (?, ?, ?)'),
@@ -55,6 +66,7 @@ export class Counter {
     if (answer.sum) {
       if (this.sql.seen.get(answer.key)) return;
       this.sql.see.run(answer.key, 0, 0, 0, 0, 0, '', '', '');
+      this.sql.saveTotal.run(totalKey(answer.all), answer.all.start, answer.at, JSON.stringify(answer.all.used));
       this.sql.sum.run(answer.key, answer.session, answer.from, '', file.path, JSON.stringify({ ...answer, file: { folder: file.folder, ai: file.ai, pay: file.pay }, state })); return;
     }
     if (!allTokens(answer)) return;
@@ -85,16 +97,25 @@ export class Counter {
       at = next.at;
     }
   }
+  // A chat that goes on from a copy takes the total along: its first one holds what the log before had used. All logs are read by now, whichever came first.
+  carried({ all, at }) {
+    if (!all?.first) return null;
+    const size = used => Object.values(used).reduce((sum, item) => sum + allTokens(item), 0);
+    // Shortening a chat adds to the total and writes no answer, so two totals can have the same time: the larger is the later one.
+    return this.sql.totals.all(all.start, at, totalKey(all)).map(row => ({ at: row.at, used: JSON.parse(row.value) }))
+      .filter(({ used }) => Object.entries(used).every(([model, sum]) => NUMBERS.every(key => sum[key] <= (all.used[model]?.[key] || 0))))
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : size(b.used) - size(a.used)))[0] || null;
+  }
   // What Claude Code used beyond its answers. Only for a part that ended before this pass began: by then every helper's answer in it is
   // counted, so none can come later and count twice.
   settle(files, began) {
     const written = new Map(files.map(file => [file.path, file.at])), start = new Date(began).toISOString();
     for (const row of this.sql.sums.all()) {
       const quiet = !row.stop && began - (written.get(row.file) || 0) > 10 * 60000, stop = row.stop || (quiet ? start : ''); if (!stop || stop > start) continue;
-      const known = {}; for (const part of this.sql.between.all(row.session, row.start, stop)) { const sum = known[plainName(part.model)] ||= {}; for (const key of NUMBERS) sum[key] = (sum[key] || 0) + part[key]; }
-      const { sum, file, state, ...answer } = JSON.parse(row.value);
+      const { sum, file, state, ...answer } = JSON.parse(row.value), before = this.carried(answer);
+      const known = {}; for (const part of this.sql.between.all(row.session, before?.at ? [row.start, `${before.at}~`].sort().at(-1) : row.start, stop)) { const sum = known[plainName(part.model)] ||= {}; for (const key of NUMBERS) sum[key] = (sum[key] || 0) + part[key]; }
       this.saved(() => {
-        for (const [model, used] of Object.entries(sum)) this.take({ ...answer, ends: '', extra: true, key: keyOf(`${row.key} ${model}`), model, ...Object.fromEntries(NUMBERS.map(key => [key, Math.max(0, used[key] - (known[plainName(model)]?.[key] || 0))])) }, { ...file, helper: true }, state);
+        for (const [model, used] of Object.entries(sum)) this.take({ ...answer, ends: '', extra: true, key: keyOf(`${row.key} ${model}`), model, ...Object.fromEntries(NUMBERS.map(key => [key, Math.max(0, used[key] - (before?.used[model]?.[key] || 0) - (known[plainName(model)]?.[key] || 0))])) }, { ...file, helper: true }, state);
         this.sql.summed.run(row.key);
       });
     }

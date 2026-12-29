@@ -22,11 +22,12 @@ function claudeSum(row, state) {
     const before = state.sum?.start === start ? state.sum.used[model] : null; more[model] = Object.fromEntries(Object.entries(used[model]).map(([key, value]) => [key, Math.max(0, value - (before?.[key] || 0))]));
   }
   if (!start || !Object.values(more).some(allTokens)) return null;
+  const first = state.sum?.start !== start;
   // The part before ends right after the last answer; "~" sorts behind the time itself.
   const ends = state.open ? `${state.last}~` : '';
   Object.assign(state, { sum: { start, used }, open: true, ...(ends ? { from: ends } : {}) });
   const from = [state.from || '', start].sort().at(-1);
-  return { sum: more, ends, from, key: keyOf(`claude sum ${start} ${JSON.stringify(used)}`), at: [state.last || '', start].sort().at(-1), session: text(row.sessionId), cwd: state.cwd || '', branch: state.branch || '' };
+  return { sum: more, all: { start, used, first }, ends, from, key: keyOf(`claude sum ${start} ${JSON.stringify(used)}`), at: [state.last || '', start].sort().at(-1), session: text(row.sessionId), cwd: state.cwd || '', branch: state.branch || '' };
 }
 
 export const claudeLog = {

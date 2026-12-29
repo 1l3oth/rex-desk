@@ -69,11 +69,13 @@ export async function makeRuntime({ directory, version, execPath, appRoot, left,
     const gb = bytes => (Math.max(0, bytes) / 2 ** 30).toFixed(1);
     return { low: `${driveName(directory)} has only ${gb(left)} GB free, so Rex Desk did not make its private copy for agents (${gb(size)} GB); it keeps at least ${gb(reserve)} GB free. Agents still work, but an update will stop them while it installs. Free some space or move Rex Desk's files to another drive in Settings, Folders.` };
   }
+  // Files that went from a finished copy of this install were taken away: they are not put back.
+  const taken = readyOf(ready), [away] = taken && (taken[2] || '') === install ? goneOf(files.map(file => file.to)) : []; if (away) return { missing: [away] };
   if (files.length) rmSync(ready, { force: true });
   for (const folder of new Set(files.map(file => path.dirname(file.to)))) mkdirSync(folder, { recursive: true });
   for (const { from, to, size: whole } of files) {
     const part = `${to}.new-${process.pid}`;
-    try { await copyFile(from, part); if (statSync(part).size !== whole) throw new Error(`${to} was not copied whole.`); await rename(part, to); } catch (error) { rmSync(part, { force: true }); throw error; }
+    try { await copyFile(from, part); if (statSync(part).size !== whole) throw new Error(`${to} was not copied whole.`); await rename(part, to); } catch (error) { rmSync(part, { force: true }); if (error.code === 'ENOENT' && existsSync(from) && installOf(appRoot) === install) return { missing: [to] }; throw error; }
   }
   // Files of two installs make no copy, and the copy itself is looked at before it counts.
   if (installing(appRoot) || installOf(appRoot) !== install) { rmSync(ready, { force: true }); return { busy: true }; }
@@ -102,19 +104,20 @@ export async function dropCopy(folder) {
 }
 
 // Windows cannot replace a running program, so agents run from a private copy of this version; skipped under 5 GB free.
-// check: look at every file again, also when the copy says it is ready; who asks for that knows of the loss. onLost: a file of the copy itself is gone; false leaves it as it is.
-export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {}, onMissing = () => {}, onLost = () => true, check = false } = {}) {
+// check: look at every file again, also when the copy says it is ready. onLost: a file of the copy itself was taken away. It is not put back: agents start from the installed files until the next install.
+export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {}, onMissing = () => {}, onLost = () => {}, check = false } = {}) {
   if (!version || platform !== 'win32' || !/^[\w.-]+$/.test(version)) return null;
   const { freeBytes } = await import('./disk.js');
   const target = path.join(directory, version), ready = path.join(target, 'ready');
   const paths = { node: path.join(target, 'node', path.basename(execPath)), script: path.join(target, 'app', 'src', 'agent-host.js'), cwd: path.join(target, 'app') };
-  const whole = () => existsSync(ready) && !missingOf(paths).length, known = readyOf(ready), gone = known ? missingOf(paths) : [];
-  if (gone.length && !check && !onLost(gone)) return null;
+  const whole = () => existsSync(ready) && !missingOf(paths).length, known = readyOf(ready), same = (known?.[2] || '') === installOf(appRoot), gone = known && same ? missingOf(paths) : [];
+  if (gone.length) { onLost(gone); return null; }
   const [copier] = goneOf([COPIER]); if (copier) onMissing([copier]);
-  if (check || !known || gone.length || (known[2] || '') !== installOf(appRoot)) {
+  if (check || !known || !same) {
     const left = (free || freeBytes)(directory), result = await copyInChild({ directory, version, execPath, appRoot, left: Number.isFinite(left) ? left : Number.MAX_SAFE_INTEGER, reserve });
     if (result.low) { onLowSpace(result.low); return null; }
-    if (result.missing) (result.missing[0].startsWith(target + path.sep) ? onLost : onMissing)(result.missing);
+    if (result.missing?.[0].startsWith(target + path.sep)) { onLost(result.missing); return null; }
+    if (result.missing) onMissing(result.missing);
     if (!whole()) return null;
   }
   for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) await dropCopy(path.join(directory, name));
@@ -130,9 +133,11 @@ export function untaken(state) {
   if (!state || state.offset) return '';
   return (state.message && read(state.message)) || (specOf(state) && !existsSync(state.stateFile) ? read(specOf(state)) : '');
 }
+// What a program had and its AI never read, when that program ended without a word. After a stop only what the AI was not given.
+export const unreadOf = (held, stopped = false) => (held || []).filter(item => !(stopped && item.given));
 // For a program that has ended: nothing of it is read any more.
 export const forgetUntaken = state => { for (const file of [state?.message, specOf(state), state?.journal, state?.stateFile]) gone(file); };
-const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway', 'mcpOff', 'teamHooks'];
+const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway', 'mcpOff', 'teamHooks', 'smallCopy'];
 
 export class HostRunner {
   constructor(options, { directory, onState, spawner = spawn, node = process.execPath, pollMs = 250, sdkModule = '', runtime = null, script = HOST_SCRIPT, onDamaged = null }) {
@@ -197,7 +202,7 @@ export class HostRunner {
     // Without a listener a program that is not there ends all of Rex Desk.
     try { child = this.spawner(at.node, [at.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: at.cwd }); child.on?.('error', error => { if (!child.pid) failed(error); }); } catch (error) { failed(error); }
     child?.unref?.();
-    this.save({ pid: child?.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], letters: true, ...(message ? { message } : {}), outside: at === this.own ? undefined : true });
+    this.save({ pid: child?.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], letters: true, reads: true, ...(message ? { message } : {}), outside: at === this.own ? undefined : true });
   }
   attach(state) {
     // A program of an older version (no letters) does not know a message it gets twice.
@@ -243,6 +248,8 @@ export class HostRunner {
       if (ask) this.save({ asks: this.state.asks.filter(item => item.id !== ask.id) }); else this.letterTaken(letter.id);
     }
   }
+  // reads: this program says when the AI has read a message. Until then it is held here too, for a program that ends without a word.
+  held(change) { if (this.state.held?.length) this.save({ held: change(this.state.held) }); }
   letterGone(id) {
     const letter = this.state.sending?.find(item => item.id === id);
     if (letter) this.save({ sending: this.state.sending.filter(item => item !== letter) });
@@ -253,16 +260,20 @@ export class HostRunner {
     const letters = this.state.sending || []; if (letters.length) this.save({ sending: [] });
     for (const item of [...had, ...letters].reverse()) this.options.requeue?.(item.text, item.handover ?? null);
   }
-  letterTaken(id) { const letter = this.letterGone(id); if (letter?.handover) this.options.event?.('handover-delivered', { handover: letter.handover }); }
+  letterTaken(id) {
+    const letter = this.state.sending?.find(item => item.id === id); if (!letter) return;
+    this.save({ sending: this.state.sending.filter(item => item !== letter), ...(this.state.reads ? { held: [...(this.state.held || []), letter] } : {}) });
+    if (letter.handover) this.options.event?.('handover-delivered', { handover: letter.handover });
+  }
   follow() {
     return new Promise((resolve, reject) => {
       let quiet = 0, inboxAt = 0, seen = 0;
       this.over = false;
-      const finish = (fn, value) => {
+      const finish = (fn, value, died = false) => {
         clearInterval(this.timer); this.timer = null; this.over = true;
         void Promise.resolve(this.delivering).then(() => {
           // The journal is read to its end: what it does not call taken never reached the program.
-          this.giveBack();
+          const held = died ? unreadOf(this.state.held, this.stopped) : []; this.held(() => []); this.giveBack(held);
         }).catch(() => {}).then(() => { this.cleanup(); fn(value); });
       };
       const handOver = (text, handover) => this.save({ sending: [...(this.state.sending || []), { id: randomBytes(12).toString('hex'), text, handover }] });
@@ -284,10 +295,12 @@ export class HostRunner {
               const entry = JSON.parse(line);
               const lost = entry.type === 'error' && entry.missing ? /'([^']+)'/.exec(entry.message)?.[1] || 'of Rex Desk' : '';
               if (lost && !this.heard && anew([lost])) return;
-              if (!['unread', 'taken'].includes(entry.type)) this.heard = true;
+              if (!['unread', 'taken', 'given', 'read'].includes(entry.type)) this.heard = true;
               if (entry.type === 'taken') this.letterTaken(entry.id);
               else if (entry.type === 'event') this.options.event(entry.kind, entry.data);
-              else if (entry.type === 'unread') this.giveBack(Array.isArray(entry.items) ? entry.items : [{ text: entry.text }]);
+              else if (entry.type === 'given') this.held(list => list.map(item => entry.ids.includes(item.id) ? { ...item, given: true } : item));
+              else if (entry.type === 'read') this.held(list => list.filter(item => !entry.ids.includes(item.id)));
+              else if (entry.type === 'unread') { this.held(() => []); this.giveBack(Array.isArray(entry.items) ? entry.items : [{ text: entry.text }]); }
               else if (entry.type === 'ask' && !(this.state.asks || []).some(item => item.id === entry.id)) { this.save({ asks: [...(this.state.asks || []), { id: entry.id, request: entry.request }] }); this.answer(entry.id, entry.request); }
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
               else if (entry.type === 'error') { this.save({ offset }); if (lost && this.copy) { this.leaveCopy([lost]); return finish(reject, new Error(lostText(lost))); } return finish(reject, lost && !this.heard ? unread(missingText(lost)) : new Error(lost ? missingText(lost) : entry.message)); }
@@ -297,7 +310,7 @@ export class HostRunner {
             // It writes its state file before anything else, so without one the message was never begun.
             const never = !size && !this.state.offset && !this.state.port && !existsSync(this.state.stateFile);
             if (never && anew()) return;
-            return finish(reject, never ? unread('The agent could not start: its program ended at once. A protection program (antivirus) may have stopped it.') : new Error('The agent process ended without finishing its reply.'));
+            return finish(reject, never ? unread('The agent could not start: its program ended at once. A protection program (antivirus) may have stopped it.') : new Error('The agent process ended without finishing its reply.'), true);
           }
         } catch (error) { finish(reject, error); }
       };

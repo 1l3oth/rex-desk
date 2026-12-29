@@ -4,8 +4,8 @@ import type { Agent, Run, Snapshot } from './types';
 
 // Files and folders of a project that wait in the message box of a chat. The agent gets their path, never a copy.
 export type Ref = { path: string; name: string; dir: boolean; /** Empty for a folder outside the projects. */ project: string; projectName: string; gone?: boolean };
-/** The message box on the screen: which chat it writes to, and how it takes a copy of a file. */
-export type Box = { chat: string; add: (files: File[]) => Promise<void> };
+/** The message box on the screen: which chat it writes to, and how it takes a copy of a file (false when that failed). */
+export type Box = { chat: string; add: (files: File[]) => Promise<boolean> };
 const KEY = 'rex-refs';
 const isRef = (item: Ref) => Boolean(item) && typeof item.path === 'string' && typeof item.name === 'string';
 const kept = (): Record<string, Ref[]> => { try { return Object.fromEntries(Object.entries(JSON.parse(sessionStorage.getItem(KEY) || '{}') as Record<string, Ref[]>).filter(([, list]) => Array.isArray(list)).map(([chat, list]) => [chat, list.filter(isRef)])); } catch { return {}; } };
@@ -13,9 +13,16 @@ export const useRefs = create<{ all: Record<string, Ref[]>; box: Box | null }>((
 const NONE: Ref[] = [];
 export const refsOf = (chat: string) => useRefs.getState().all[chat] || NONE;
 export const useRefsOf = (chat: string) => useRefs(state => state.all[chat] || NONE);
+// References of a message that is not on its way yet stay stored, for a page that loads again right then.
+const held = new Map<string, Ref[]>();
+export const holdRefs = (chat: string, list: Ref[]) => { if (list.length) held.set(chat, list); else held.delete(chat); keep(); };
+function keep() {
+  const all = { ...useRefs.getState().all }; for (const [chat, list] of held) all[chat] = [...list, ...(all[chat] || []).filter(ref => !list.some(old => old.path === ref.path))];
+  try { sessionStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage full or blocked */ }
+}
 export function setRefs(chat: string, list: Ref[]) {
   const all = { ...useRefs.getState().all }; if (list.length) all[chat] = list; else delete all[chat];
-  useRefs.setState({ all }); try { sessionStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage full or blocked */ }
+  useRefs.setState({ all }); keep();
 }
 export const addRef = (chat: string, ref: Ref) => { const list = refsOf(chat); if (!list.some(item => item.path === ref.path)) setRefs(chat, [...list, ref]); };
 export const dropRef = (chat: string, path: string) => setRefs(chat, refsOf(chat).filter(item => item.path !== path));

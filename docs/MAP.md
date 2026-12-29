@@ -111,9 +111,11 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/local-runner.js`: short-prompt runner for local models
 - `src/local-ai.js`: local models through Ollama and the API bridge
 - `src/openrouter.js`: OpenRouter keys and models
-- `src/hosts.js`: runs an agent in its own process; a message lies in a file beside its program until that takes it, so one that nobody took is sent again after a restart (`untaken`). An answer, or a message written while the agent works, stays in the state of the run (`asks`, `sending`) until the program has it, and is sent again until then; the program knows a message it already has by its id. An agent starts from the private copy while that is whole (`missingOf`), else from the installed files; a start that failed before the message was begun is tried once more there, and the copy is mended (`Desk.copyDamaged`). Files that go again within a day leave it alone until the next install, and the person is told once (`Desk.copyLost`). `OWN_PROGRAMS` lists every file of ours that is started as a program; what the installed Rex Desk lacks of them is said once. A message whose agent could not start stays in the chat (`Desk.keepUnread`)
+- `src/hosts.js`: runs an agent in its own process; a message lies in a file beside its program until that takes it, so one that nobody took is sent again after a restart (`untaken`). An answer, or a message written while the agent works, stays in the state of the run (`asks`, `sending`) until the program has it, and is sent again until then; the program knows a message it already has by its id. A message it has stays in `held` until the AI read it (`given` and `read` in the journal), so it comes back when the program dies before that. An agent starts from the private copy while that is whole (`missingOf`), else from the installed files; a start that failed before the message was begun is tried once more there (`Desk.copyDamaged`). A copy that lost a file is not made anew before the next install, and the person is told once (`Desk.copyLost`). `OWN_PROGRAMS` lists every file of ours that is started as a program; what the installed Rex Desk lacks of them is said once. A message whose agent could not start stays in the chat (`Desk.keepUnread`)
 - `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start. Only missing or changed files are copied; an older copy goes only when nobody works in it (`dropCopy`). No copy is made while the installer works, and it counts only when its two main files are really there
 - `src/agent-host.js`: that separate process
+- `src/small-copy.js`: when a long talk with Claude Code starts as a small copy of its record, so an old chat answers as fast as a new one, and whether a copy is whole. The way back to the old record is in `coordinator.js` (`copyDue`, `copyKept`, `copyBack`)
+- `src/start-files.js`: takes repeated lines out of the start-up files of a chat (`session-env`) before Claude Code starts, so its Bash commands stay short enough for Windows
 - `src/ready-programs.js`: starts the next Claude Code of the chat in use before the message comes, when it may be used, and when it is thrown away. The person's own SessionStart and SessionEnd steps of Claude Code run for such a program too, also when no message comes: that is meant to be
 - `src/claude-files.js`: the files Claude Code reads when it starts (settings, rules, skills, helpers, commands, what CLAUDE.md takes in), looked at by size and time
 - `src/line-rpc.js`: JSON-RPC client over a program's stdin and stdout
@@ -174,7 +176,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/ai-usage/desk.js`: `AiUsage` (`desk.usage`): starts the counting process every ten minutes, saves its sums as one `aiday` record for each computer, day and agent (they sync, and follow an agent out of the cloud), works out the report with names, and lets the counting begin anew when its database is damaged
 - `src/ai-usage/child.js`: the counting process: low priority, pauses four times as long as the disk was reading, ends when it is through. It never opens the desk's database
-- `src/ai-usage/count.js`: `Counter`: its own small database `ai-usage.sqlite` with how far each log was read, which answers were counted and the sums, saved together so a stop never counts twice
+- `src/ai-usage/count.js`: `Counter`: its own small database `ai-usage.sqlite` with how far each log was read, which answers were counted and the sums, saved together so a stop never counts twice. A chat that goes on in a copy takes its running total along: `carried` finds what the record before had used
 - `src/ai-usage/read.js`: what is taken out of a log of Claude Code or Codex: numbers, the model and ids, never a word somebody wrote; `readOn` reads a log on in pieces
 - `src/ai-usage/files.js`: every log once, today's first, a chat before its helpers
 - `src/ai-usage/who.js`: `whose`: the agent, chat, task and project of an answer
@@ -309,7 +311,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/about.js`: facts for Settings, About
 - `src/autostart.js`: starts at Windows sign-in
 - `src/awake.js`: keeps the computer awake
-- `src/monitor.js`: Memory page: running programs
+- `src/monitor.js`: Memory page: running programs. By itself, when memory is low, it ends only what Rex Desk started and knows by id (`freeOwn`); the list of all processes is made only when somebody asks (`clean`, `snapshot`)
 - `src/hide-secrets.js`: cuts keys out of a text before a page shows it
 - `src/open-default.js`: opens a file or link in its usual program, and shows a file selected in its folder
 - `src/dev-setup.js`: development switch that skips setup
@@ -418,7 +420,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/warm.ts`: loads the other pages one after the other once the desk shows, never while the person presses or types
 - `ui/src/lib/full-height.ts`: an installed iPhone app on iOS 26+ whose page stops above the home bar gets `ios-short` (no bottom inset added); `kb-open` while the on-screen keyboard is up (small bottom gap)
 - `ui/src/lib/stale-build.ts`: a phone page left open on an old desk build loads the new one, once per build
-- `public/presence.js`: is this window in front
+- `public/presence.js`: is this window in front, and is it seen at all. Only while a page is seen are the limits of the Claude accounts asked for, at most every five minutes (`Desk.limitsSeen`): that opens their sign-in files, so no timer may do it (`test/sign-in-files.test.js`)
 
 ### Voice
 

@@ -365,6 +365,69 @@ test('the same when it dies while Rex Desk is closed', async () => {
   wire.close(); await desk.shutdown(); store.close();
 });
 
+test('after a restart the messages that were kept are read before a new one, each once', async () => {
+  for (const [kept, order] of [[{ queued: ['ONE'] }, 'ONE\nTWO'], [{ followUp: 'ZERO', queued: ['ONE'] }, 'ZERO\nONE\nTWO'], [{ followUp: 'ZERO' }, 'ZERO\nTWO'], [{ followUp: 'You were cut off by a usage limit. Continue exactly where you left off.' }, 'TWO']]) {
+    const { store, desk, run, release } = await working('host-restart-order'), read = []; writeFileSync(release, 'go');
+    await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the first turn');
+    store.put('run', run.id, { ...store.get('run', run.id), state: 'interrupted', error: 'Server restarted. Resume this run to continue.', ...kept });
+    const resume = desk.resume.bind(desk); desk.resume = (id, options = {}) => { read.push(options.prompt); return resume(id, options); };
+    await desk.say(run.id, 'TWO'); assert.equal(read.at(-1), order);
+    await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the next turn');
+    assert.deepEqual(store.get('run', run.id).queued || [], []); assert.equal(store.get('run', run.id).followUp || '', '');
+    await desk.shutdown(); store.close();
+  }
+});
+
+// ONE is with the program. how: what the program does with it then ('' leaves it unread in its line).
+async function took(name, how = '') {
+  const made = await working(name), { release, store, desk, run } = made, host = () => store.get('run', run.id).host;
+  await desk.say(run.id, 'ONE'); await waitFor(() => host().held?.length, 'the program to have the message');
+  // All that the program wrote so far is read, so what is left of it after a restart is the same each time.
+  const readAll = () => waitFor(() => host().offset === statSync(host().journal).size, 'the journal to be read');
+  if (how) writeFileSync(`${release}-hand`, how);
+  if (how === 'given') await waitFor(() => host().held[0]?.given, 'the AI to be given it');
+  if (how === 'read') await waitFor(() => said(store, run.id).includes('read it') && !host().held.length, 'the AI to have read it');
+  if (how !== 'crash') await readAll();
+  return { ...made, host };
+}
+for (const how of ['', 'given']) {
+  const name = how ? 'was given to the AI but not read' : 'the program had';
+  test(`a message that ${name} comes back when that program dies`, async () => {
+    const { store, desk, run, host } = await took('host-had-dies', how); await kill(host().pid);
+    await waitFor(() => said(store, run.id).filter(text => text === 'step one').length === 2, 'a new turn to start with it');
+    assert.equal(count(store, run.id, 'inbox-returned'), 1);
+    await desk.shutdown(); store.close();
+  });
+  test(`a message that ${name} comes back when that program dies while Rex Desk is closed, before a newer one`, async () => {
+    let { directory, store, desk, run, host } = await took('host-had-dies-closed', how); const { pid } = host();
+    await desk.shutdown(); store.close(); await kill(pid);
+    ({ store, desk } = open(directory)); desk.reattachHosts();
+    await waitFor(() => ['failed', 'interrupted'].includes(store.get('run', run.id).state), 'the turn to end');
+    assert.deepEqual(store.get('run', run.id).queued, ['ONE']);
+    const read = [], resume = desk.resume.bind(desk); desk.resume = (id, options = {}) => { read.push(options.prompt); return resume(id, options); };
+    await desk.say(run.id, 'TWO'); assert.equal(read.at(-1), 'ONE\nTWO'); assert.deepEqual(store.get('run', run.id).queued, []);
+    await desk.shutdown(); store.close();
+  });
+}
+test('a message comes back when only the AI program inside dies', async () => {
+  const { store, desk, run } = await took('host-had-crash', 'crash');
+  await waitFor(() => said(store, run.id).filter(text => text === 'step one').length === 2, 'a new turn to start with it');
+  assert.equal(count(store, run.id, 'inbox-returned'), 1);
+  await desk.shutdown(); store.close();
+});
+test('a message the AI has read does not come back when its program dies', async () => {
+  const { store, desk, run, host } = await took('host-had-read', 'read'); await kill(host().pid);
+  await waitFor(() => store.get('run', run.id).state === 'failed', 'the turn to end');
+  assert.equal(count(store, run.id, 'inbox-returned'), 0); assert.deepEqual(store.get('run', run.id).queued || [], []);
+  await desk.shutdown(); store.close();
+});
+test('a message the AI was given does not come back after a stop', async () => {
+  const { store, desk, run } = await took('host-had-stop', 'given'); await desk.stop(run.id);
+  await waitFor(() => !desk.live.has(run.id), 'the turn to end');
+  assert.equal(count(store, run.id, 'inbox-returned'), 0); assert.deepEqual(store.get('run', run.id).queued || [], []);
+  await desk.shutdown(); store.close();
+});
+
 test('the turn ends when the program dies with an answer on its way', async () => {
   const { store, desk, run, question } = await asking('host-answer-dies'), wire = await between(desk, run.id);
   wire.mode = 'deaf'; desk.answer(question.id, YES); await waitFor(() => wire.got.length, 'the first try');

@@ -61,6 +61,7 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { promptHints, currentBase } from './connectors.js';
 import { now, id, thisComputer, latestLocalMain, modelName, deskStatus, deskStatusLabels, keepLines } from './store.js';
 import { Sources } from './providers.js';
+import { mayCopy, grown, talkFile, wholeCopy } from './small-copy.js';
 import { AgentProfiles, conversationHere, codexThreadHere, canonical as canonicalProfile } from './agents.js';
 import { Evidence } from './browser.js';
 import { Monitor } from './monitor.js';
@@ -84,7 +85,7 @@ import { workFolder, runtimeFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, untaken } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, unreadOf, untaken } from './hosts.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
@@ -126,8 +127,9 @@ function limitResetFrom(text, at = Date.now()) {
   if (when.getTime() <= at) when.setDate(when.getDate() + 1);
   return when.getTime();
 }
+// How old the limits of a Claude account may get while somebody looks at them, or when one is hit.
+const LIMITS_OLD_MS = 5 * 60000;
 const LIMIT_BACKOFF = [2, 30, 60, 120, 240].map(minutes => minutes * 60000);
-export const LIMIT_MAX_TRIES = LIMIT_BACKOFF.length;
 // The shared file a review answer is about, so the agent knows exactly which piece the person meant (L745).
 const pieceLink = item => { const urls = (item.request?.pictures || []).map(picture => picture?.url).filter(Boolean); return urls.length ? ` (${urls.join(', ')})` : ''; };
 const firstTaskReview = project => `This is the first task on ${project} whose workflow the person has not checked yet. When the work is done and verified, before your final report: write the workflow you actually followed as a short numbered list (where you branched from, how you set it up, how you tested and verified, where the pull request goes, who reviews, anything you avoided touching). Ask the person with desk_ask whether to change anything, with the options "Looks right" and "Change something" plus a text box for what to change. Save each step they confirm or correct with desk_learn_workflow (one short rule each), then call desk_confirm_workflow so every agent on ${project} follows it from now on and nobody asks again.`;
@@ -474,7 +476,7 @@ export class Desk {
     this.store.put('run', runId, { ...run, ...restore, queued: [...back, ...(run.queued || [])], queuedRooms: [...returned, ...(run.queuedRooms || [])] });
     this.store.event(runId, 'inbox-returned', {});
     const waiting = this.store.get('run', runId);
-    if (!this.live.has(runId) && !this.closed && ['needs_evidence', 'finished'].includes(waiting.state)) this.resumeQueued(runId, waiting);
+    if (!this.live.has(runId) && !this.closed && !this.atLimit(waiting) && ['needs_evidence', 'finished'].includes(waiting.state)) this.resumeQueued(runId, waiting);
   }
   takeInbox(runId) {
     const run = this.store.get('run', runId); if (!run?.queued?.length) return [];
@@ -596,10 +598,6 @@ export class Desk {
     return at.toISOString();
   }
   limitWait(runId, { why = 'all', title = 'Claude', profiles = null, reset = 0 } = {}) {
-    if ((Number(this.store.get('run', runId)?.limitTries) || 0) >= LIMIT_MAX_TRIES) {
-      this.patchRun(runId, { limitTries: undefined, resumeAt: '', limitReplyTo: undefined });
-      return { wait: false, gaveUp: `${title} hit its usage limit ${LIMIT_MAX_TRIES} times in a row, so Rex Desk stopped trying again by itself. Send a message to try again.` };
-    }
     const resumeAt = this.resumeAfterLimit(runId, profiles, reset), time = new Date(resumeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const head = why === 'one' ? `This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : why === 'gemini' ? `${title} hit its usage limit.` : `Every signed-in ${title} account has hit its usage limit.`;
     const limited = this.store.get('run', runId)?.specialistId;
@@ -607,6 +605,8 @@ export class Desk {
     this.store.event(runId, 'account-limit', { text: `${head} It tries again by itself at ${time}, or send a message to try sooner.`, why, title, resumeAt }, true);
     return { wait: true, resumeAt };
   }
+  // The chat waits for its usage limit to end: only the person's own message tries sooner, all else would end at the same limit and add a line.
+  atLimit(run) { return Boolean(run?.resumeAt && !run.signInWait); }
   accountChanged(provider = 'claude', agentId = '') {
     const idle = run => !this.live.has(run.id) && !['starting', 'running', 'queued', 'verifying'].includes(run.state);
     const mine = run => !agentId || run.specialistId === agentId || run.roomAgent === agentId || (agentId === 'main' && run.role === 'coordinator');
@@ -693,6 +693,8 @@ export class Desk {
     if (!hit) return false;
     this.patchRun(runId, { limitSeenAt: now() });
     const pinned = this.accountFor(run), current = typeof run.turnAccount === 'string' ? run.turnAccount : pinned || this.agents.selected(provider);
+    // Which limit it was, and when it ends: with no page open nobody has looked for a while.
+    if (provider === 'claude') await this.refreshClaudeUsage({ only: current || '', maxAge: LIMITS_OLD_MS, wait: 3000, refused: true }).catch(() => {});
     const usage = this.store.get('usage', `${provider}:${current || 'default'}`)?.windows || {};
     const reset = Math.max(0, limitResetFrom(hit), ...Object.values(usage).filter(window => window?.status === 'rejected' || Number(window?.used) >= 100).map(window => Number(window.resetsAt) || 0));
     this.agents.markLimited(current, reset, provider);
@@ -785,7 +787,7 @@ export class Desk {
         if (kept && run.a2aTurn) deferA2a(this, run.a2aTurn);
         if (message) for (const item of this.store.list('delivery')) if (item.runId === run.id && item.state === 'turn' && !item.handedOver) this.setDelivery(item.id, { state: 'waiting' });
         this.patchRun(run.id, { ...(message ? { followUp: message } : {}), reattach: undefined, host: undefined, state: 'interrupted', endedAt: now(), error: 'Server restarted. Resume this run to continue.' });
-        for (const letter of [...(run.host?.sending || [])].reverse()) {
+        for (const letter of [...unreadOf(run.host?.held), ...(run.host?.sending || [])].reverse()) {
           const hands = [].concat(letter.handover || []);
           for (const ticket of hands.flatMap(item => item.tickets || [])) if (this.store.get('delivery', ticket)?.state === 'turn') this.setDelivery(ticket, { state: 'waiting' });
           this.requeue(run.id, hands.length ? hands.flatMap(item => item.entries || []) : letter.text);
@@ -1005,7 +1007,7 @@ export class Desk {
     if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
     if (this.cliUpdates.holding.size) await this.cliUpdates.ready(this.store.get('run', runId)?.provider || 'claude');
-    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount, signInGone = false, signInWaits = false, worked = false, begun = false, written = () => {};
+    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount, signInGone = false, signInWaits = false, worked = false, begun = false, copying = false, written = () => {};
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
     const unconfirmed = new Set(), delivered = new Set();
@@ -1015,8 +1017,12 @@ export class Desk {
       for (const ticket of tickets) if (inTurn(ticket)) this.setDelivery(ticket, { state: 'taken' });
     };
     const bind = entries => { const tickets = []; for (const item of this.waitingDeliveries(this.store.get('run', runId), entries)) { bound.add(item.id); tickets.push(item.id); this.setDelivery(item.id, { state: 'turn', runId, handedOver: undefined }); } return tickets; };
-    // Another agent or a schedule hears that its work failed and gives it again: only what waited before this turn stays unread.
-    const senderGivesAgain = () => { const own = this.store.get('run', runId); if (own?.notRead && (bound.size || own.teamTurn || own.a2aTurn)) this.patchRun(runId, { notRead: run.notRead }); };
+    // Another agent or a schedule hears that its work failed and gives it again: only what waited before this turn, and what the person wrote beside it, stays unread.
+    const senderGivesAgain = () => {
+      const own = this.store.get('run', runId); if (!own?.notRead || !(bound.size || own.teamTurn || own.a2aTurn)) return;
+      const left = own.teamTurn || own.a2aTurn ? run.notRead || [] : addUnread(run.notRead, this.withoutSent(run.followUp, bound));
+      this.patchRun(runId, { notRead: left.length ? left : undefined });
+    };
     const turnAt = new Date().toISOString();
     const turnKey = id();
     { const replyTo = attach ? null : this.store.get('run', runId)?.replyTo || null; if (replyTo) this.patchRun(runId, { replyTo: undefined }); this.telegram?.onTurnStart?.(runId, turnKey, replyTo, { attach: Boolean(attach) }); }
@@ -1108,12 +1114,13 @@ export class Desk {
       }
       // A new session has nothing to tidy. The handoff stays for the next message; what was kept goes on below.
       if (!attach && run.compactTurn && !run.sessionId) { this.patchRun(runId, { state: 'finished', followUp: '', endedAt: now() }); return; }
+      if (!attach) run = this.copyBack(run, { starting: true });
       const remoteOn = Boolean(this.store.get('run', runId)?.inApp?.on) && (run.provider || 'claude') === 'claude';
       const ownEffort = !run.effort && this.store.get('specialist', run.roomAgent || run.specialistId || '')?.effort, ran = ownEffort && effortsFor(run.provider || 'claude').includes(ownEffort) ? { ...run, effort: ownEffort } : run;
       // Codex and Gemini have no check before each step: a marked chat asks first there, whatever mode was picked.
       const careful = ['codex', 'gemini'].includes(run.provider) && held(this.store, runId) ? { permissionMode: 'manual' } : {};
       const options = { run: { ...(ran.permissionMode ? ran : { ...ran, permissionMode: defaultModeFor(run.provider || 'claude', this.store.config().defaultMode) }), ...careful }, cwd,
-        ...(remoteOn ? { remote: this.remoteName(runId) } : {}),
+        ...(remoteOn ? { remote: this.remoteName(runId) } : {}), ...(!attach && this.copyDue(run) ? { smallCopy: true } : {}),
         guard: { data: process.env.REX_DATA_DIR || this.store.directory, install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : '', serverPid: process.pid }, projectDirectory: run.projectPath && existsSync(run.projectPath) ? run.projectPath : projectHere, token,
         sourcePath: this.store.config().repositories.find(item => item.id === run.repositoryId)?.path,
         mcpOff: [...toolsOff(this.store, runAgentId(run))].filter(key => key.startsWith('mcp:')).map(key => key.slice(4)),
@@ -1150,7 +1157,7 @@ export class Desk {
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
           if (kind === 'agent-tool' && !data.parent && !data.failed) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool), { call: data });
           if (kind === 'agent-text' && !reading && !this.store.get('run', runId)?.compactTurn) this.heardLine(runId, data.text);
-          if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, notRead: undefined, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
+          if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, notRead: undefined, ...this.pastTalks(this.store.get('run', runId), data.sessionId), ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
           if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { compactCheck: true, contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: this.store.get('run', runId)?.compactTurn === 'idle' ? COMPACTED_LINE : COMPACTED_NOW_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
           if (kind === 'link-lost') { this.patchRun(runId, { linkLost: true }); this.store.event(runId, kind, data); return; }
@@ -1260,6 +1267,7 @@ ${message}` : message;
       begun = true;
       // A talk that had begun gets the whole text again. A new one makes its first text anew, and a turn of Rex Desk's own is not repeated.
       const own = this.store.get('run', runId);
+      if (options.smallCopy) { copying = true; this.patchRun(runId, { copy: { from: run.sessionId, at: now() } }); }
       await runner.start(sending, { said: compacting || own?.memoryNudge ? '' : reopened ? undefined : given });
       markLaunched(null, { final: true });
       if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
@@ -1267,11 +1275,11 @@ ${message}` : message;
       }
       const limited = await this.switchIfLimited(runId, '', turnKey);
       if (limited === true) { handedOn = true; return; }
-      if (limited?.gaveUp) throw Object.assign(new Error(limited.gaveUp), { limitGaveUp: true });
       limitWait = Boolean(limited?.wait);
       turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult) && !this.hasTidied(runId);
       // An AI that names no session of its own has read it with its answer.
       if (controller.signal.aborted) senderGivesAgain(); else if (!limitWait && !turnFailed && this.store.get('run', runId)?.notRead) this.patchRun(runId, { notRead: undefined });
+      if (!limitWait && !turnFailed) this.copyKept(runId);
       if (!limitWait && !turnFailed && this.store.get('run', runId)?.limitTries) this.patchRun(runId, { limitTries: undefined });
       if (this.store.get('run', runId)?.signInRetried) this.patchRun(runId, { signInRetried: undefined });
       if (this.store.get('run', runId)?.sessionLostRetry) this.patchRun(runId, { sessionLostRetry: undefined });
@@ -1286,10 +1294,9 @@ ${message}` : message;
         if (over === true) { handedOn = true; return; }
         if (over) { limitWait = true; signInWaits = over === 'waits'; return; }
       }
-      const limited = !controller.signal.aborted && !error.limitGaveUp && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
+      const limited = !controller.signal.aborted && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
       if (limited === true) { handedOn = true; return; }
       if (limited?.wait) { limitWait = true; this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
-      if (limited?.gaveUp) error.message = limited.gaveUp;
       if (!controller.signal.aborted && LIMIT.test(error.message) && this.hasTidied(runId)) { this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
       if (!controller.signal.aborted && MODEL_MISSING.test(error.message) && !run.modelFallback && !isLocalModel(run.model)) {
         const agentId = run.roomAgent || run.specialistId, agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
@@ -1302,6 +1309,12 @@ ${message}` : message;
         this.store.event(runId, 'message', { text: `The model this agent was set to is not available on this ${run.provider === 'codex' ? 'Codex (ChatGPT)' : run.provider === 'gemini' ? 'Antigravity (Google)' : 'Claude'} account, so it now uses the account's default model. Pick another one on the agent's card if you want.` }, true);
         return;
       }
+      // The small copy did not start and nothing was done in it: the same message goes to the talk as it was. A copy of an earlier turn holds that turn's work and stays.
+      if (copying && !controller.signal.aborted && !attach && !worked && !error.unread && this.store.get('run', runId)?.copy && !this.copyBack(this.store.get('run', runId), { starting: true, failed: true }).copy) {
+        this.patchRun(runId, { state: 'queued', followUp: run.followUp || '', error: '', endedAt: null });
+        handedOn = true;
+        return;
+      }
       if (!controller.signal.aborted && SESSION_LOST.test(error.message) && (run.provider || 'claude') === 'claude' && !run.sessionLostRetry) {
         await this.freshStart(runId, { inTurn: true, why: 'session-lost', reason: 'because Claude Code could not find the earlier conversation',
           notice: 'Claude Code could not find the earlier conversation, so this chat carries on in a fresh session that first reads a handoff of this chat. Your message is sent again.' });
@@ -1311,7 +1324,7 @@ ${message}` : message;
       }
       turnFailed = !controller.signal.aborted;
       senderGivesAgain();
-      if (turnFailed && error.unread) error.message += this.keepUnread(runId, run, bound.size) ? ' Your message is kept: the agent gets it with your next one.' : ' The agent did not read the message.';
+      if (turnFailed && error.unread) error.message += this.keepUnread(runId, run, bound) ? ' Your message is kept: the agent gets it with your next one.' : ' The agent did not read the message.';
       this.patchRun(runId, { state: controller.signal.aborted ? 'stopped' : 'failed', error: friendlyDiskError(error.message), endedAt: now() });
       // A schedule tried again with the same outcome: the chat has this error already.
       this.store.event(runId, 'error', { message: friendlyDiskError(error.message), ...(error.why ? { why: error.why } : {}) }, !(run.triedAgain && run.triedAgain === friendlyDiskError(error.message)));
@@ -1375,12 +1388,18 @@ ${message}` : message;
       if (!this.closed) this.readyPrograms.turnEnded(runId, hostPid);
     }
   }
+  // What a schedule or another agent sent, taken out of a text that holds words of the person too.
+  withoutSent(text, tickets) {
+    let left = `\n${text || ''}\n`;
+    for (const id of tickets) { const sent = this.store.get('delivery', id)?.text; if (sent) left = left.replace(`\n${sent}\n`, () => '\n'); }
+    return left.trim();
+  }
   // No program began with the message. One from the person waits in the chat; who else sent it hears of the failure and gives it again.
   keepUnread(runId, run, tickets) {
-    const own = this.store.get('run', runId); if (tickets || own.teamTurn || own.a2aTurn || own.memoryNudge || own.compactTurn) return false;
+    const own = this.store.get('run', runId), mine = this.withoutSent(run.followUp, tickets); if ((tickets.size && !mine) || own.teamTurn || own.a2aTurn || own.memoryNudge || own.compactTurn) return false;
     // The batch noted on the chat can be an old one, left there by a second failure or a usage limit: it counts only when it is what this turn was given.
     const said = String(run.followUp || ''), batch = own.wakeBatch || [], words = batch.join('\n').trim(), queued = own.queued || [], { roomId, messageId } = own.roomTurn || {};
-    const fromQueue = Boolean(words) && (said === words || (words.startsWith('/') && said === skillCall(words, this.slashTools(run)))), back = fromQueue ? batch : said ? [said] : [];
+    const fromQueue = Boolean(words) && (said === words || (words.startsWith('/') && said === skillCall(words, this.slashTools(run)))), back = !tickets.size ? fromQueue ? batch : said ? [said] : [] : fromQueue ? batch.map(entry => this.withoutSent(entry, tickets)).filter(Boolean) : [mine];
     // What came from the queue goes back to its front. A new message goes behind those kept before it, and in front of what came while it was tried.
     let at = 0; if (!fromQueue) while (at < queued.length && queued[at] === run.queued?.[at]) at++;
     this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, notRead: run.notRead, queued: [...queued.slice(0, at), ...back, ...queued.slice(at)], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });
@@ -1667,7 +1686,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (key && run.woken?.includes(key)) return 'duplicate';
     const queued = { ...run, queued: [...(run.queued || []), prompt], wokeAt: now(), ...(key ? { woken: [...(run.woken || []), key].slice(-200) } : {}) };
     this.store.put('run', runId, queued);
-    if (this.live.has(runId) || this.closed || this.starting?.has(runId)) return 'queued';
+    if (this.live.has(runId) || this.closed || this.starting?.has(runId) || this.atLimit(run)) return 'queued';
     this.resumeQueued(runId, queued);
     return 'started';
   }
@@ -1787,7 +1806,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async compactSweep(at = Date.now()) {
     const started = [];
     for (const run of this.store.list('run')) {
-      if (this.closed || !this.compactDue(run, at) || this.sessionAway(run, 'claude')) continue;
+      if (this.closed || this.atLimit(run) || !this.compactDue(run, at) || this.sessionAway(run, 'claude')) continue;
       this.patchRun(run.id, { compactTurn: 'idle', compactedFor: run.endedAt });
       started.push(run.id);
       void this.resume(run.id, { prompt: '/compact', silent: true }).catch(error => { this.patchRun(run.id, { compactTurn: undefined }); this.store.event(run.id, 'error', { message: `Compact failed: ${error.message}` }, true); });
@@ -1881,7 +1900,34 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (asks.length) parts.push(`Open in Needs you:\n${asks.join('\n')}`);
     return parts.length ? `## Facts from Rex Desk (read from git and the task list when this was written)\n${parts.join('\n\n')}` : '';
   }
+  // The next turn starts as a small copy of the talk (small-copy.js).
+  copyDue(run) { return mayCopy(run) && !this.usesLocalModel(run) && grown(this.talkFile(run.sessionId)?.size || 0, run.smallCopy?.id === run.sessionId ? run.smallCopy.size : 0); }
+  talkFile(sessionId) { return talkFile(sessionId); }
+  // Every id the talk ever had, for the counter: what was used under the old one stays with the agent.
+  pastTalks(run, next) { return run?.copy && run.sessionId && run.sessionId !== next ? { pastTalks: [...new Set([...run.pastTalks || [], run.sessionId])].filter(id => id !== next) } : {}; }
+  // A turn in the copy ended well and its record is there: from now on the copy is the talk.
+  copyKept(runId) {
+    const run = this.store.get('run', runId); if (!run?.copy) return;
+    if (run.sessionId === run.copy.from) { this.patchRun(runId, { copy: undefined, copyTriedAt: run.copy.at }); return; }
+    const record = this.talkFile(run.sessionId); if (!record) return;
+    this.patchRun(runId, { copy: undefined, copyTriedAt: undefined, smallCopy: { id: run.sessionId, size: record.size } });
+    this.store.event('', 'small-copy', { chat: runId, text: 'This talk goes on as a small copy', from: run.copy.from, size: record.size }, false);
+  }
+  // Until then the talk goes back to its old record when the copy is missing or not whole. failed: nothing was done in it.
+  copyBack(run, { starting = false, failed = false } = {}) {
+    if (!run?.copy || (this.live.has(run.id) && !starting)) return run;
+    const { from, at } = run.copy;
+    if (run.sessionId !== from) {
+      const old = this.talkFile(from), made = failed ? null : this.talkFile(run.sessionId);
+      if (!old || (made && wholeCopy(old.file, made.file))) return run;
+      this.store.event('', 'small-copy', { chat: run.id, text: 'The small copy was not used: the talk goes on in its old record', from }, false);
+    }
+    return this.patchRun(run.id, { ...this.pastTalks(run, from), sessionId: from, copy: undefined, copyTriedAt: at });
+  }
   sessionAway(run, provider) {
+    // Its record is being written right now.
+    if (run.copy && this.live.has(run.id)) return null;
+    run = this.copyBack(run);
     if (provider !== 'claude' || run.provider !== provider || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || ''))) return null;
     return !this.runnerFactory && !conversationHere(run.sessionId)
       ? { reason: 'because its earlier conversation is on another computer', notice: 'This conversation started on another computer, so it continues here in a fresh session that first reads a handoff of this chat.', keep: true } : null;
@@ -1931,7 +1977,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const directory = path.join(this.store.directory, 'handoffs'); mkdirSync(directory, { recursive: true });
     const file = path.join(directory, `${runId}-${Date.now()}.md`); writeFileSync(file, handoff);
     if (agentId) this.distillHandoff(agentId, { note: note || notes, task, lines: newest, file });
-    this.patchRun(runId, { contextUsed: 0, handoffHint: undefined, compactCheck: undefined, compactNoHelp: undefined, ...(inTurn ? {} : { contextResetAt: now() }), helpers: undefined, stuckStopped: undefined, sessionId: undefined, sessionAccount: undefined, mirror: undefined, ...(inTurn ? {} : { followUp: '' }), handoffFile: file, modelFallback: undefined, error: '', ...(['failed', 'stopped', 'interrupted'].includes(run.state) ? { state: 'finished' } : {}) });
+    this.patchRun(runId, { contextUsed: 0, handoffHint: undefined, compactCheck: undefined, compactNoHelp: undefined, ...(inTurn ? {} : { contextResetAt: now() }), helpers: undefined, stuckStopped: undefined, sessionId: undefined, copy: undefined, smallCopy: undefined, sessionAccount: undefined, mirror: undefined, ...(inTurn ? {} : { followUp: '' }), handoffFile: file, modelFallback: undefined, error: '', ...(['failed', 'stopped', 'interrupted'].includes(run.state) ? { state: 'finished' } : {}) });
     this.store.event(runId, inTurn ? 'account-switched' : 'chat-cleared', { ...(why ? { why } : {}), ...(minutes ? { minutes } : {}), ...(keep ? { keep: true } : {}), text: notice ? notice : reason ? `${name} starts fresh with your next message and reads a handoff of this chat first.` : `${name} starts fresh with your next message and reads a handoff of what was said before.`, auto: Boolean(reason) }, true);
     return { cleared: true, handoff: file };
   }
@@ -2041,7 +2087,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now. One that is told to go on goes
     // on however its chat ended, as after an answer of the person; at a usage limit it does so with the limit.
     const goesOn = item => ['finished', 'needs_evidence'].includes(item.state) || (told.has(item.id) && terminalStates.has(item.state) && item.state !== 'stopped' && !item.resumeAt);
-    for (const run of this.store.list('run').filter(item => item.queued?.length && item.wokeAt && Date.now() - Date.parse(item.wokeAt) < 86400000 && goesOn(item) && !item.external && !this.live.has(item.id))) this.resumeQueued(run.id, run);
+    for (const run of this.store.list('run').filter(item => item.queued?.length && item.wokeAt && Date.now() - Date.parse(item.wokeAt) < 86400000 && goesOn(item) && !this.atLimit(item) && !item.external && !this.live.has(item.id))) this.resumeQueued(run.id, run);
   }
   async englishName(taskId) {
     const task = this.task(taskId);
@@ -2699,15 +2745,18 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       prompt = [...(run.queued || []), String(prompt).trim()].filter(Boolean).join('\n'); silent = true;
       this.patchRun(runId, { queued: [], freshRetry: undefined, threadUnchecked: undefined, freshBatch: [prompt], ...this.sentMark(runId, sendId) }); run = this.run(runId);
     }
-    // Messages kept because the agent could not start, met a usage limit, or had its tidying cut off, were written before this one, so they are read before it.
-    if (!starting && (run.state === 'failed' || run.compactTurn || waited) && run.queued?.length && String(prompt).trim() && String(prompt).trim() !== TIDY && !next && !again && !onward && !a2a && !run.teamTurn && !run.memoryNudge) {
+    // Messages kept because the agent could not start, met a usage limit, had its tidying cut off, or ended with a restart, were written before this one, so they are read before it.
+    // One that was about to start then stands in followUp.
+    const cut = run.state === 'interrupted', unsent = cut && !run.a2aNext && run.followUp && run.followUp !== TIDY && !OWN_LINES.has(run.followUp) ? [run.followUp] : [], kept = [...unsent, ...(run.queued || [])];
+    if (!starting && (run.state === 'failed' || cut || run.compactTurn || waited) && kept.length && String(prompt).trim() && String(prompt).trim() !== TIDY && !next && !again && !onward && !a2a && !run.teamTurn && !run.memoryNudge) {
       const text = String(prompt).trim(), entry = skillCall(text, text.startsWith('/') ? this.slashTools(run) : null);
       this.store.transaction(() => {
         if (!silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
-        this.patchRun(runId, { queued: [...run.queued, entry], queueRetried: undefined, ...(roomTurn?.roomId ? { queuedRooms: [...(run.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) });
+        this.patchRun(runId, { queued: [...kept, entry], ...(unsent.length ? { followUp: '' } : {}), queueRetried: undefined, ...(roomTurn?.roomId ? { queuedRooms: [...(run.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) });
       });
       this.resumeQueued(runId, this.run(runId), telegram, { ...picked, provider, targetBranch, execution }); return this.run(runId);
     }
+    if (!starting) run = this.copyBack(run);
     const away = starting ? null : idle || this.sessionAway(run, provider);
     if (starting || away) {
       if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}), ...saidBy(picked) }, true);
@@ -2743,7 +2792,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null), ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}), endedAt: null, ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), execution: 'headless' });
       void this.drain(); return this.run(runId);
     }
-    this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, unreadFirst: unread || undefined, followUp: unread ? words : sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
+    this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, unreadFirst: unread || undefined, followUp: unread ? words : sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { copy: undefined, smallCopy: undefined, model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
       ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}),
       instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}` : run.role === 'coordinator' ? growText(run.instructions, `${carried}${silent ? '' : `\nContinue from the recorded work and evidence. ${prompt}`}`) : `${run.instructions || ''}${carried}\nContinue from the recorded work and evidence. ${prompt}`, targetBranch: targetBranch || run.targetBranch, endedAt: null,
       ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), ...(run.role === 'coordinator' && !roomTurn ? { prompt: growText(run.prompt, `${carried}${silent ? '' : `\n${prompt}`}`) } : {}), execution: 'headless' });
@@ -2863,26 +2912,41 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { const tools = filterSlash(agentTools({ profile: this.accountFor(run) || agent?.profile || this.agents.selected(run.provider || 'claude') || '', projectPath: this.specialists.folder(agent) || [run.projectPath].find(folder => folder && existsSync(folder)) || '' }), toolsOff(this.store, runAgentId(run))); return tools ? { ...tools, provider: run.provider || 'claude' } : tools; } catch { return null; }
   }
   // Rate-limit reports during a turn only carry a share near a limit, so without this the bars read 0%.
-  async refreshClaudeUsage({ fetcher = fetch } = {}) {
+  // This reads the sign-in of an account, so only while somebody sees the limits (limitsSeen, the page "Your AIs") or when one was hit, never on a timer.
+  // only: one account. maxAge: a younger answer will do, unless somebody signed in there since. refused: what was just refused stays marked so.
+  async refreshClaudeUsage({ fetcher = this.limitsFetcher || fetch, only, maxAge = 0, wait = 8000, refused = false } = {}) {
     if (fetcher === fetch && process.env.NODE_TEST_CONTEXT) return; // A test must never ask with the account that is really signed in on this computer.
-    const profiles = (await this.agents.overview().catch(() => ({})))?.claude?.profiles || [];
-    await Promise.all(profiles.filter(item => item.loggedIn).map(async item => {
-      let oauth; try { oauth = JSON.parse(readFileSync(path.join(item.profile || path.join(os.homedir(), '.claude'), '.credentials.json'), 'utf8')).claudeAiOauth; } catch { return; }
-      if (!oauth?.accessToken || (oauth.expiresAt && oauth.expiresAt < Date.now())) return;
-      const response = await fetcher('https://api.anthropic.com/api/oauth/usage', { headers: { Authorization: `Bearer ${oauth.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' }, signal: AbortSignal.timeout(8000) }).catch(() => null);
-      if (!response?.ok) return;
-      const data = await response.json().catch(() => null); if (!data) return;
-      const windows = {}, when = value => value ? Date.parse(value) || null : null;
-      for (const limit of data.limits || []) {
-        const model = limit.scope?.model?.display_name || '';
-        const key = limit.kind === 'session' ? 'five_hour' : limit.kind === 'weekly_all' ? 'seven_day' : `seven_day_${String(model || limit.kind).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-        windows[key] = { used: Math.round(Number(limit.percent) || 0), resetsAt: when(limit.resets_at), label: model ? `Week, ${model}` : '', at: now() };
-      }
-      if (!data.limits) for (const key of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) if (data[key]) windows[key] = { used: Math.round(Number(data[key].utilization) || 0), resetsAt: when(data[key].resets_at), at: now() };
-      if (!Object.keys(windows).length) return;
-      const key = `claude:${item.profile || 'default'}`, saved = this.store.get('usage', key) || { id: key, provider: 'claude', profile: item.profile || '' };
-      this.store.put('usage', key, { ...saved, windows, source: 'anthropic', at: now() });
+    const profiles = only !== undefined ? [{ profile: only }] : ((await this.agents.overview().catch(() => ({})))?.claude?.profiles || []).filter(item => item.loggedIn);
+    const asked = this.limitsAsked ||= new Map();
+    await Promise.all(profiles.map(item => {
+      const id = item.profile || '', sign = this.agents.signOf('claude', id), last = asked.get(id);
+      if (last?.sign === sign && (last.running || Date.now() - last.at < maxAge)) return last.work;
+      const look = { sign, at: Date.now(), running: true }; asked.set(id, look);
+      return look.work = this.askClaudeLimits(item, { fetcher, wait, refused }).finally(() => { look.running = false; });
     }));
+  }
+  // A page that shows the limits is on a screen now; it says so every 15 s. True when they were asked for.
+  async limitsSeen() {
+    if (Date.now() - (this.limitsSeenAt || 0) < LIMITS_OLD_MS) return false;
+    this.limitsSeenAt = Date.now(); await this.refreshClaudeUsage({ maxAge: 60000 }); return true;
+  }
+  async askClaudeLimits(item, { fetcher, wait, refused }) {
+    let oauth; try { oauth = JSON.parse(readFileSync(path.join(item.profile || path.join(os.homedir(), '.claude'), '.credentials.json'), 'utf8')).claudeAiOauth; } catch { return; }
+    if (!oauth?.accessToken || (oauth.expiresAt && oauth.expiresAt < Date.now())) return;
+    const response = await fetcher('https://api.anthropic.com/api/oauth/usage', { headers: { Authorization: `Bearer ${oauth.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' }, signal: AbortSignal.timeout(wait) }).catch(() => null);
+    if (!response?.ok) return;
+    const data = await response.json().catch(() => null); if (!data) return;
+    const windows = {}, when = value => value ? Date.parse(value) || null : null;
+    for (const limit of data.limits || []) {
+      const model = limit.scope?.model?.display_name || '';
+      const key = limit.kind === 'session' ? 'five_hour' : limit.kind === 'weekly_all' ? 'seven_day' : `seven_day_${String(model || limit.kind).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+      windows[key] = { used: Math.round(Number(limit.percent) || 0), resetsAt: when(limit.resets_at), label: model ? `Week, ${model}` : '', at: now() };
+    }
+    if (!data.limits) for (const key of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) if (data[key]) windows[key] = { used: Math.round(Number(data[key].utilization) || 0), resetsAt: when(data[key].resets_at), at: now() };
+    if (!Object.keys(windows).length) return;
+    const key = `claude:${item.profile || 'default'}`, saved = this.store.get('usage', key) || { id: key, provider: 'claude', profile: item.profile || '' };
+    if (refused) for (const [name, window] of Object.entries(saved.windows || {})) if (window?.status === 'rejected' && window.resetsAt > Date.now()) windows[name] = { ...window, ...windows[name], resetsAt: windows[name]?.resetsAt || window.resetsAt };
+    this.store.put('usage', key, { ...saved, windows, source: 'anthropic', at: now() });
   }
   recordUsage(provider, profile, data = {}) {
     const key = `${provider}:${profile || 'default'}`, saved = this.store.get('usage', key) || { id: key, provider, profile: profile || '', windows: {} };
@@ -3181,24 +3245,24 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return this.copyMaking ||= (async () => {
       const lost = this.store.get('meta', 'copy-lost'), left = lost?.stopped && lost.key === installKey();
       const runtime = left ? null : await prepareRuntime(this.runtimeDirectory(), { ...more, onLost: ([file]) => this.copyLost(file), onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);
-      if (this.closed) return; this.runtime = runtime; this.dropOldRuntime();
+      const since = this.store.get('meta', 'copy-lost'); // a file can go while the copy is made
+      if (this.closed) return; this.runtime = since?.stopped && since.key === installKey() ? null : runtime; this.dropOldRuntime();
     })().finally(() => { this.copyMaking = null; this.copyMadeAt = Date.now(); });
   }
-  // Agents start from the installed files until the copy is whole again.
+  // Agents start from the installed files at once. A copy that lost a file stays as it is until the next install.
   copyDamaged([file] = []) {
-    this.runtime = null; if (this.closed || this.copyMaking) return;
-    if (file && !this.copyLost(file)) return;
+    this.runtime = null; if (this.closed) return;
+    if (file) { this.copyLost(file); return; }
+    if (this.copyMaking) return;
     // Nothing is gone, only a start that failed: looked at again, but not after each one.
-    const wait = file ? 0 : Math.max(0, (this.copyMadeAt || 0) + COPY_AGAIN_MS - Date.now());
+    const wait = Math.max(0, (this.copyMadeAt || 0) + COPY_AGAIN_MS - Date.now());
     clearTimeout(this.copyTimer); if (wait) { this.copyTimer = setTimeout(() => { if (!this.closed) void this.prepareCopy({ check: true }); }, wait); this.copyTimer.unref(); } else void this.prepareCopy({ check: true });
   }
-  // Whether the copy may be made again. Files that go a second time within a day are taken by something: then it is left alone until Rex Desk is installed anew.
   copyLost(file) {
-    const last = this.store.get('meta', 'copy-lost') || {}, key = installKey(), stopped = last.key === key && (Boolean(last.stopped) || Date.now() - last.at < 24 * 3600000);
-    console.error(`${now()} A file of the agents' copy is gone${stopped ? ' again, so it is not made anew' : ''}: ${file}`);
-    this.store.put('meta', 'copy-lost', { key, at: Date.now(), stopped, file });
-    if (stopped && !last.stopped) this.notifier.notify({ kind: 'failed', title: "A protection program probably removes Rex Desk's files", body: `${file} was gone from the agents' copy of Rex Desk again. Your agents go on from the installed files. Allow Rex Desk in your protection program (antivirus), then install Rex Desk again.`, target: { type: 'notices', id: '' } });
-    return !stopped;
+    const last = this.store.get('meta', 'copy-lost') || {}, key = installKey(); if (last.stopped && last.key === key) return;
+    console.error(`${now()} A file of the agents' copy is gone, so it is left alone until the next install: ${file}`);
+    clearTimeout(this.copyTimer); this.store.put('meta', 'copy-lost', { key, at: Date.now(), stopped: true, file });
+    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk was taken away', body: `Your agents go on working. The file ${file} is gone, probably removed by a protection program (antivirus). Allow Rex Desk in that program, then install Rex Desk again.`, target: { type: 'notices', id: '' } });
   }
   tellMissing([file] = []) {
     if (!file || this.missingTold) return; this.missingTold = true; console.error(`${now()} A file of Rex Desk is missing: ${file}`);

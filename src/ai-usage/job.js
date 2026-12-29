@@ -20,10 +20,11 @@ export function whoMap(store) {
   for (const task of store.list('task')) if (task.local && task.taskNumber) tasks[String(task.taskNumber).replace(/\D/g, '')] = task.id;
   const runs = new Map(store.list('run').map(run => [run.id, run]));
   for (const run of runs.values()) {
-    if (!run.sessionId) continue;
+    // A talk that went on as a small copy has more than one id.
+    const talks = [...run.pastTalks || [], run.sessionId].filter(Boolean); if (!talks.length) continue;
     let owner = run, seen = 0; while (owner.parentRunId && runs.has(owner.parentRunId) && seen++ < 5) owner = runs.get(owner.parentRunId);
     const id = owner.netAgent || runAgentId(owner);
-    chats[run.sessionId] = { chat: owner.id, agent: agents[id]?.agent || id, task: owner.taskId || agents[id]?.task || '', ai: run.provider || 'claude' };
+    for (const talk of talks) chats[talk] = { chat: owner.id, agent: agents[id]?.agent || id, task: owner.taskId || agents[id]?.task || '', ai: run.provider || 'claude' };
   }
   for (const item of store.list('team-task')) { const task = item.deskTaskId || item.boardTaskId; if (task && item.workerId && item.startedAt) work.push([agents[item.workerId]?.agent || item.workerId, item.startedAt, item.endedAt || '9999', task]); }
   return { desk: path.basename(store.directory || ''), agents, slugs, chats, tasks, projects: projects.sort((left, right) => right[0].length - left[0].length), work: work.sort((left, right) => (left[1] < right[1] ? 1 : -1)) };

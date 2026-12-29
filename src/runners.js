@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { resolveCommand } from './processes.js';
 import { carrySession } from './agents.js';
+import { thinStartFiles } from './start-files.js';
 import { guardTool } from './app-guard.js';
 import { fromServer } from './doing-line.js';
 import { outsideDoor } from './outside.js';
@@ -214,7 +215,7 @@ export class ClaudeRunner {
     const connections = existingMcpConnections(this.sourcePath, env.CLAUDE_CONFIG_DIR), allowedTools = new Set();
     delete connections.rex_desk;
     const mode = sdkMode(this.run.permissionMode), resume = sessionId(this.run.sessionId);
-    if (resume) { try { carrySession(resume, this.cwd, env.CLAUDE_CONFIG_DIR || ''); } catch {} }
+    if (resume) { try { carrySession(resume, this.cwd, env.CLAUDE_CONFIG_DIR || ''); } catch {} thinStartFiles(resume, env.CLAUDE_CONFIG_DIR || ''); }
     const ownSpawn = this.sdk ? {} : { spawnClaudeCodeProcess: ({ command, args, cwd, env: childEnv, signal }) => {
       const child = spawn(command, args, { cwd, env: childEnv, signal, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
       this.childPid = child.pid; child.once('exit', () => { this.childGone = child.pid; }); return child;
@@ -252,7 +253,7 @@ export class ClaudeRunner {
         return text ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } } : {};
       })] }] },
       ...(executable.command.includes('/') || executable.command.includes('\\') ? { pathToClaudeCodeExecutable: executable.command } : {}),
-      ...(this.model ? { model: this.model } : {}), ...(resume ? { resume } : {}),
+      ...(this.model ? { model: this.model } : {}), ...(resume ? { resume, ...(this.smallCopy ? { forkSession: true } : {}) } : {}),
       strictMcpConfig: true,
       mcpServers: this.run?.locked ? {} : { ...(this.gateway ? {} : withoutOff(connections, this.mcpOff)), ...withoutOff(this.extraMcp || {}, this.mcpOff), rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } },
       onElicitation: this.held(async request => {

@@ -12,7 +12,7 @@ const write = entry => appendFileSync(spec.journal, `${JSON.stringify({ seq: ++s
 const APP = fileURLToPath(new URL('..', import.meta.url));
 // missing: a file of Rex Desk itself is gone, a part of the program or one that it reads.
 const failure = error => ({ type: 'error', message: String(error?.message || error), ...(/^(ERR_)?MODULE_NOT_FOUND$/.test(error?.code) || (error?.code === 'ENOENT' && String(error.path || '').startsWith(APP)) ? { missing: true } : {}) });
-const asks = new Map(), inbox = [], letters = new Set(), controller = new AbortController();
+const asks = new Map(), inbox = [], given = [], letters = new Set(), controller = new AbortController();
 let finished = false;
 // An error nobody caught ends this program: the chat is told why.
 process.on('uncaughtExceptionMonitor', error => { if (!finished) try { handBack(); write(failure(error)); } catch { /* nothing left to write to */ } });
@@ -37,7 +37,7 @@ const server = http.createServer(async (request, response) => {
     if (letters.has(input.id)) return send(200, { ok: true });
     if (finished) return send(409, { error: 'The reply is over.' });
     if (input.id) { try { write({ type: 'taken', id: input.id }); } catch (error) { return send(500, { error: error.message }); } letters.add(input.id); }
-    if (input.text) inbox.push({ text: String(input.text), handover: input.handover ?? null });
+    if (input.text) inbox.push({ ...(input.id ? { id: input.id } : {}), text: String(input.text), handover: input.handover ?? null });
     return send(200, { ok: true });
   }
   if (url.pathname === '/go') {
@@ -68,8 +68,19 @@ async function leave() {
   controller.abort();
   for (const file of [spec.journal, spec.stateFile]) { try { unlinkSync(file); } catch { /* gone already */ } }
 }
-// What came for this program and it never read goes back to the chat, also when a part of it is missing.
-const handBack = () => { finished = true; if (inbox.length) { const items = inbox.splice(0); write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items }); } };
+const note = (type, items) => { const ids = items.map(item => item.id).filter(Boolean); if (ids.length) write({ type, ids }); };
+// Codex says which message it took. Claude reads all it was given with its next words, and what a result ends stands in its own record.
+function noteRead(kind, data) {
+  const hands = [].concat(data?.handover ?? []); if (!given.length || !(kind === 'prompt-accepted' || ['agent-result', 'signin-ended'].includes(kind))) return;
+  const read = given.filter(item => hands.length ? hands.includes(item.hand) : !item.named);
+  for (const item of read) given.splice(given.indexOf(item), 1);
+  note('read', read);
+}
+// What came for this program and the AI never read goes back to the chat, also when a part of it is missing. After a stop only what was not given yet.
+const handBack = () => {
+  finished = true; const items = [...given.splice(0).filter(() => !controller.signal.aborted), ...inbox.splice(0)].map(({ id, text, handover }) => ({ ...(id ? { id } : {}), text, handover }));
+  if (items.length) write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items });
+};
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const tell = more => writeFileSync(spec.stateFile, JSON.stringify({ pid: process.pid, port: server.address().port, ...more }), { mode: 0o600 });
@@ -80,13 +91,18 @@ async function main() {
   const Runner = spec.options.run.provider === 'codex' ? CodexRunner : spec.options.run.provider === 'gemini' ? AntigravityRunner : ClaudeRunner;
   const sdk = spec.sdkModule ? await import(pathToFileURL(spec.sdkModule).href) : undefined;
   runner = new Runner({ ...spec.options, ...(sdk ? { sdk } : {}), controller, signal: controller.signal,
-    event: (kind, data) => write({ type: 'event', kind, data }),
+    event: (kind, data) => { write({ type: 'event', kind, data }); noteRead(kind, data); },
     ask: request => new Promise(resolve => { const id = randomUUID(); asks.set(id, resolve); write({ type: 'ask', id, request }); }),
     inbox: ({ withId = false } = {}) => {
-      const items = inbox.splice(0), text = items.map(item => item.text).join('\n\n');
-      return withId ? { text, handover: items.length ? items.map(item => item.handover ?? { entries: [item.text], tickets: [] }) : null } : text;
+      const items = inbox.splice(0).map(item => ({ ...item, named: withId, hand: item.handover ?? { entries: [item.text], tickets: [] } })), text = items.map(item => item.text).join('\n\n');
+      given.push(...items); note('given', items);
+      return withId ? { text, handover: items.length ? items.map(item => item.hand) : null } : text;
     },
-    requeue: (text, handover = null) => { if (String(text || '').trim()) inbox.push({ text: String(text), handover }); } });
+    requeue: (text, handover = null) => {
+      const hands = [].concat(handover ?? []), back = given.filter(item => hands.includes(item.hand));
+      for (const item of back) given.splice(given.indexOf(item), 1);
+      if (back.length) inbox.push(...back); else if (String(text || '').trim()) inbox.push({ text: String(text), handover });
+    } });
   let prompt = spec.prompt;
   if (spec.ready) {
     const turn = await waitForTurn(tell);
