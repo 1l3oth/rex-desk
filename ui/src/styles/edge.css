@@ -1,0 +1,22 @@
+/* The edges between the list, the chat and the side panel (classic/edge.tsx). They lie in the gap, so they cover nothing; the widths are in public/glass.css. */
+.edge { display: none; }
+@media (min-width: 761px) {
+  .rail { grid-area: 1 / 1; }
+  .stage > .side { grid-area: 1 / 2; }
+  .edge { z-index: 8; display: grid; place-items: center; width: 14px; cursor: col-resize; touch-action: none; }
+  .edge.of-rail { grid-area: 1 / 1; justify-self: end; margin-right: -12px; }
+  .edge.of-side { grid-area: 1 / 2; justify-self: start; margin-left: -12px; }
+  .edge::after { content: ""; width: 4px; height: 48px; border-radius: 2px; background: var(--ink); opacity: .32; transition: opacity .15s, transform .15s; }
+  .edge:is(:hover, :focus-visible, .on)::after { opacity: .75; transform: scaleY(1.5); }
+  .edge.on::after { background: var(--accent); opacity: 1; }
+  .edge:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+  html.rail-off .edge.of-rail, html.side-off .edge.of-side { display: none; }
+}
+/* There the side panel lies over the chat. */
+@media (max-width: 980px) { .edge.of-side { display: none; } }
+html:is(.detached, .embed) .edge { display: none; }
+/* A page in the side panel must not take the pointer while it passes over it. */
+html.edge-drag, html.edge-drag * { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+html.edge-drag iframe { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .edge::after { transition: none; } }
+html[data-calm=on] .edge::after { transition: none; }

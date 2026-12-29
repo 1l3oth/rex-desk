@@ -33,8 +33,16 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
   radial-gradient(60vw 50vh at 46% 112%,var(--glow-c),transparent 62%)}
 .boot{background:var(--canvas)}
 
+/* The widths of the list and the side panel. --left-pick and --side-pick are what the person dragged (ui/src/classic/edge.tsx). In a smaller window
+   both give way, so the chat keeps 400px; 30px and 10px are the gaps. Beside the chat the side panel always has room for its 312px. */
+html{--wide:calc(100vw / var(--zoomed,1));--left-room:0px;--side-now:clamp(312px,var(--side-pick,clamp(312px,26vw,380px)),max(312px,var(--wide) - 430px - var(--left-room)))}
 @media (min-width:761px){
-  .chat-shell{padding:10px;gap:10px;grid-template-columns:292px minmax(0,1fr)}
+  html{--left-now:clamp(272px,var(--left-pick,292px),max(292px,var(--wide) - 430px));--left-room:calc(var(--left-now) + 10px)}
+  html.rail-off{--left-room:0px}
+}
+@media (min-width:981px){html{--left-now:clamp(272px,var(--left-pick,292px),max(292px,var(--wide) - 752px))}}
+@media (min-width:761px){
+  .chat-shell{padding:10px;gap:10px;grid-template-columns:var(--left-now) minmax(0,1fr)}
   .rail,.stage-main,.stage>.side{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.16),inset 0 1px 0 var(--glass-edge)}
   .stage{gap:10px}
   .stage-main{background:var(--panel);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
@@ -85,11 +93,12 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 }
 
 @media (min-width:761px){
-  .chat-shell{transition:grid-template-columns .32s cubic-bezier(.22,1,.36,1),gap .32s cubic-bezier(.22,1,.36,1)}
-  .rail{width:292px;transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .22s ease;will-change:transform}
+  html.rail-glide .chat-shell{transition:grid-template-columns .32s cubic-bezier(.22,1,.36,1),gap .32s cubic-bezier(.22,1,.36,1)}
+  .rail{width:var(--left-now);transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .22s ease;will-change:transform}
   html.rail-off .chat-shell{grid-template-columns:0px minmax(0,1fr);gap:0}
   html.rail-off .rail{transform:translateX(calc(-100% - 14px));opacity:0;pointer-events:none}
   .stage>.side.on{transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .22s ease,margin-right .32s cubic-bezier(.22,1,.36,1);will-change:transform}
+  html.rail-glide .stage>.side.on{transition:width .32s cubic-bezier(.22,1,.36,1)}
   /* The panel's own width (--side-w on .side) and the gap before it both go, so the chat reaches the window edge. */
   .stage{transition:column-gap .32s cubic-bezier(.22,1,.36,1)}
   html.side-off .stage{column-gap:0}

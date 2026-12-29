@@ -1,9 +1,5 @@
-/* The right side of an agent's chat (classic/side.tsx, side-frame.tsx). Colours come from the look's own tokens; only transform and opacity move. */
-.side.wk { --side-w: clamp(312px, var(--side-pick, clamp(312px, 26vw, 380px)), max(312px, 100vw - 720px)); --hair: color-mix(in srgb, var(--ink) 11%, transparent); --lift: color-mix(in srgb, var(--ink) 6%, transparent); container: wk / inline-size; font-size: 14px; line-height: 1.4; }
-.wk-grip { position: absolute; inset: 0 auto 0 0; z-index: 9; width: 8px; cursor: col-resize; touch-action: none; }
-.wk-grip::after { content: ""; position: absolute; left: 2px; top: calc(50% - 22px); width: 3px; height: 44px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 38%, transparent); opacity: 0; transition: opacity .15s; }
-.wk-grip:is(:hover, :focus-visible, .on)::after { opacity: 1; }
-.wk-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The right side of an agent's chat (classic/side.tsx, side-frame.tsx; its edge: edge.css). Colours come from the look's own tokens; only transform and opacity move. */
+.side.wk { --side-w: var(--side-now); --hair: color-mix(in srgb, var(--ink) 11%, transparent); --lift: color-mix(in srgb, var(--ink) 6%, transparent); container: wk / inline-size; font-size: 14px; line-height: 1.4; }
 
 .side.info.wk .wk-bar { display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 10px; border-bottom: 1px solid var(--hair); }
 .wk-bar .side-x { width: 34px; height: 34px; margin: 0; }
@@ -67,11 +63,9 @@
 
 @media (min-width: 981px) { html:not(.detached) .side.wk { position: relative; } }
 @media (max-width: 980px) {
-  .wk-grip { display: none; }
   /* A sheet over the chat: the looks (themes.css) put every panel back into the page, and see-through glass would show the chat behind. */
   html:not(.detached) .stage > .side.on { position: fixed; background: var(--solid, var(--bg)); }
 }
-html.detached .wk-grip { display: none; }
 @media (max-width: 760px) { .side.info.wk .wk-bar { padding-top: calc(8px + var(--sat, 0px)); } .wk-bar .side-x { width: 44px; height: 44px; } .wk-facts { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .wk-face.on::before { animation: none; } .wk-fold > summary::before { transition: none; } }
 html[data-calm=on] .wk-face.on::before { animation: none; }

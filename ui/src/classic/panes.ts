@@ -14,11 +14,14 @@ const small = typeof matchMedia === 'function' ? matchMedia('(max-width: 980px)'
 const over = () => detachedHere || Boolean(small?.matches);
 const beside = () => !over() && read('rex-side-off') !== '1';
 const apply = (pane: Pane, off: boolean) => document.documentElement.classList.toggle(`${pane}-off`, off);
+// The columns glide only when the list comes or goes; at the edge (edge.tsx) they follow the pointer at once.
+let gliding: ReturnType<typeof setTimeout> | undefined;
+function glide() { document.documentElement.classList.add('rail-glide'); clearTimeout(gliding); gliding = setTimeout(() => document.documentElement.classList.remove('rail-glide'), 400); }
 
 export const usePanes = create<{ rail: boolean; side: boolean; toggle: (pane: Pane) => void }>(set => ({
   rail: read('rex-rail-off') !== '1',
   side: beside(),
-  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); if (pane === 'side') sideRoom(on); if (!(pane === 'side' && over())) save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
+  toggle: pane => set(state => { const on = !state[pane]; if (pane === 'rail') glide(); apply(pane, !on); if (pane === 'side') sideRoom(on); if (!(pane === 'side' && over())) save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
 }));
 
 // The glass level the classic look keeps (Settings, Transparency); 72 when never set.

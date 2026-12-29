@@ -1,6 +1,7 @@
 import { t } from '../lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
+import { SideEdge } from './edge';
 import { usePanes } from './panes';
 import { useSnapshot } from '../lib/query';
 import { chatKey, detach, detachedHere, mainRunOf } from '../lib/detach';
@@ -102,6 +103,7 @@ export function Stage({ members = null, banner = null, children, composer = null
         {top ? null : toEnd}
       </div>
       <aside className={`side${side ? ' on' : ''} ${sideClass}`.trim()} id="side">{side}</aside>
+      {side && sideClass.includes('wk') ? <SideEdge /> : null}
     </>
   );
   return (

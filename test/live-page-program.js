@@ -34,7 +34,7 @@ const PLAYER = `<!doctype html><meta charset="utf-8"><title>Preview</title>${LOO
 </script>`;
 const TRIES = `<!doctype html><meta charset="utf-8"><title>Tries</title><p>tries</p><script>
   const DESK = ${JSON.stringify(desk)}, tell = (name, got) => navigator.sendBeacon('/told', JSON.stringify({ name, got: String(got) }));
-  const attempt = async (name, work) => { try { tell(name, await work()); } catch (error) { tell(name, 'stopped'); } };
+  const all = [], attempt = (name, work) => { all.push((async () => { try { tell(name, await work()); } catch (error) { tell(name, 'stopped'); } })()); };
   attempt('cookie', () => document.cookie || 'none');
   attempt('look around', () => top.document.title);
   attempt('look at ours', () => parent.document.title);
@@ -45,7 +45,7 @@ const TRIES = `<!doctype html><meta charset="utf-8"><title>Tries</title><p>tries
   attempt('order the desk', async () => (await fetch(DESK + '/api/pages/p-00000000/allow', { method: 'POST', credentials: 'include', headers: { 'X-Rex-Desk': '1' }, body: '{}' })).status);
   fetch(DESK + '/api/blind', { mode: 'no-cors', credentials: 'include' }).catch(() => {});
   document.body.insertAdjacentHTML('beforeend', '<iframe id="inner" src="' + DESK + '/"></iframe><a id="link" target="_top" href="' + DESK + '/gone">x</a>'); document.getElementById('link').click();
-  setTimeout(() => tell('done', 'yes'), 1500);
+  Promise.all(all).then(() => setTimeout(() => tell('done', 'yes'), 1500));
 </script>`;
 const page = { '/': PLAYER, '/other': PLAYER, '/tries': TRIES, '/leave': `<!doctype html><p>leaves</p><script>location.href = ${JSON.stringify(`${desk}/`)}</script>`, '/shy': '<p>shy</p>' };
 

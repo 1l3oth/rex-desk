@@ -5279,6 +5279,7 @@
   "Helpers": "도우미",
   "Shared here": "여기서 공유한 것",
   "Show what it does": "무엇을 하는지 보기",
+  "Width of the list": "목록 너비",
   "Width of the side panel": "사이드 패널 너비",
   "Drag to make it wider. Double-click puts it back.": "끌어서 넓히세요. 두 번 클릭하면 원래대로 돌아가요.",
   "Nothing yet. When {0} and another agent write to each other, you read it here.": "아직 없어요. {0} 에이전트가 다른 에이전트와 주고받는 글을 여기서 읽을 수 있어요.",

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ActivityTab } from '../classic/side-activity';
 import { About, FilesTab, TeamTasks, teamOf, useSheetEscape, useSideClicks, useTick } from '../classic/side';
-import { Grip, NowBar, SideHead, sidePage, type Doing, type SidePage } from '../classic/side-frame';
+import { NowBar, SideHead, sidePage, type Doing, type SidePage } from '../classic/side-frame';
 import { openSide, useSideTab } from '../classic/side-tab';
 import { Av, RexCore } from '../classic/av';
 import { usePanes } from '../classic/panes';
@@ -107,7 +107,6 @@ function SideIn(props: SideProps) {
   const says = onBoard ? board.some(block => block.type === 'now') : page === 'activity';
   return (
     <div ref={box} data-feature="side-panel" className="md-in">
-      <Grip />
       {onBoard
         ? <SideHead title={info.agent.name} note={on ? t('Arrange') : t('Board')} close={close}><ArrangeButton /></SideHead>
         : <SideHead title={kindOf(PAGE_BLOCK[page])?.name() || ''} back={back} close={close} />}

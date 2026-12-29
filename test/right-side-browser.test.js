@@ -125,12 +125,14 @@ test('the edge makes the panel wider and is kept; a double click puts it back; t
   const app = await desk(), browser = await chromium.launch();
   try {
     for (const size of ['normal', 'compact']) {
-      const { page } = await open(browser, app, { size }), first = await wide(page), grip = page.locator('.wk-grip');
-      const drag = async by => { const box = await grip.boundingBox(), y = box.y + box.height / 2; await page.mouse.move(box.x + 4, y); await page.mouse.down(); await page.mouse.move(box.x + 4 + by, y, { steps: 5 }); await page.mouse.up(); };
+      const { page } = await open(browser, app, { size }), first = await wide(page), grip = page.locator('.edge.of-side');
+      const drag = async by => { const box = await grip.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+        await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + by, y, { steps: 5 }); await page.mouse.up(); };
       const scale = size === 'compact' ? 0.9 : 1;
       await drag(-90); await becomes(async () => Math.abs(await wide(page) - first - 90 / scale) <= 2, true, `${size}: it follows the pointer`);
-      const kept = await wide(page); await page.reload(); await page.locator('.wk-grip').waitFor(); await becomes(() => wide(page), kept, 'it is kept');
-      await drag(-900); await becomes(() => wide(page), 560); await drag(900); await becomes(() => wide(page), 312);
+      const kept = await wide(page); await page.reload(); await page.locator('.edge.of-side').waitFor(); await becomes(() => wide(page), kept, 'it is kept');
+      await drag(-900);
+      await becomes(() => page.evaluate(() => Math.abs(document.querySelector('.stage-main').offsetWidth - 400) <= 1), true, 'as wide as the chat allows'); await drag(1200); await becomes(() => wide(page), 312);
       await grip.dblclick(); await becomes(() => wide(page), first, 'a double click puts it back');
       await grip.focus(); await page.keyboard.press('ArrowLeft'); await becomes(() => wide(page), first + 16);
       await page.keyboard.press('End'); await page.setViewportSize({ width: 1024, height: 640 }); await page.waitForTimeout(400);

@@ -14,6 +14,7 @@ import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
 import { useTaskUi } from '../lib/task-store';
 import '../lib/downloads';
+import { ListEdge } from '../classic/edge';
 import { Rail } from '../classic/rail';
 import { usePaneKeys, usePanes } from '../classic/panes';
 import { LeadButtons } from '../classic/stage';
@@ -107,6 +108,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       {winBarKind() ? null : <NoteBar />}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         {detachedHere ? null : <aside data-feature="rail" data-spot="list" className="rail" id="rail"><Rail /></aside>}
+        {detachedHere ? null : <ListEdge />}
         <main className="stage" id="stage">{away ? <DetachedNote chat={away} name={chatName(snap, away)} /> : children ?? <Outlet />}</main>
       </div>
       <ProfilePopHost />
