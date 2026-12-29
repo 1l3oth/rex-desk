@@ -55,6 +55,8 @@ test('a copy counts when most of it was written now', () => {
   const place = name => ({ name: path.join(root, name), start: 10, end: 20 }), report = { duplicates: [{ firstFile: place('src/a.js'), secondFile: place('src/b.js') }] };
   assert.equal(copiesIn(report, new Map([['src/b.js', [[1, 40]]]])).length, 1);
   assert.equal(copiesIn(report, new Map([['src/b.js', [[12, 13]]]])).length, 0);
+  const long = process.platform === 'win32' ? '\\\\?\\' : '', told = { duplicates: [{ firstFile: { ...place('src/a.js'), name: long + place('src/a.js').name }, secondFile: place('src/b.js') }] };
+  assert.equal(copiesIn(told, new Map([['src/a.js', [[1, 40]]]]))[0][0].file, 'src/a.js');
 });
 
 test('an AI is no author of a commit, a person is', () => {

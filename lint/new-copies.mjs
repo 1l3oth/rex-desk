@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { changedLines, root, touches } from './rules.mjs';
 
-const placeOf = ({ name, start, end }) => ({ file: path.relative(root, path.resolve(root, name)).replaceAll('\\', '/'), start, end });
+// On Windows the tool writes \\?\ before a full path.
+const placeOf = ({ name, start, end }) => ({ file: path.relative(root, path.resolve(root, name.replace(/^\\\\\?\\/, ''))).replaceAll('\\', '/'), start, end });
 const MOST_SHOWN = 10;
 
 export function copiesIn(report, lines) {

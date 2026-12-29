@@ -17,6 +17,7 @@
   "minTokens": 70,
   "ignore": [
     "**/node_modules/**",
+    "**/test/fixtures/**",
     "**/i18n/**",
     "**/fonts/**",
     "**/guides/voice/**"
