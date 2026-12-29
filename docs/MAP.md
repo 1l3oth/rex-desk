@@ -130,6 +130,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Agents and teamwork
 
 - `src/specialists.js`: agent cards: name, rules, lessons, work hours
+- `src/side-board.js`: the board on the right side of a chat: its blocks checked and kept on the agent, and the one for all agents, which goes to the person's other computers
 - `src/agent-notes.js`: each agent's soul and memory
 - `src/agent-tools.js`: skills, commands, and MCP servers an agent has
 - `src/market.js`: Market: skills and MCP servers, switched on per agent or team

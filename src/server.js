@@ -153,6 +153,7 @@ import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTe
 import { devSkipSetup } from './dev-setup.js';
 import { allChatLinks, copiedLinks } from './chat-links.js';
 import { chatPage, chatSteps } from './chat-page.js';
+import { setBoardForAll } from './side-board.js';
 
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1719,6 +1720,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const scheduleMatch = url.pathname.match(/^\/api\/schedules\/([^/]+)$/);
       if (scheduleMatch && request.method === 'DELETE') return json(response, 200, sentOver ? desk.schedules.remove(scheduleMatch[1]) : await desk.schedules.removeFrom(scheduleMatch[1]));
       if (scheduleMatch && request.method === 'PUT') { const input = await body(request); return json(response, 200, sentOver ? desk.schedules.change(scheduleMatch[1], input) : await desk.schedules.changeFrom(scheduleMatch[1], input)); }
+      if (url.pathname === '/api/side-board' && request.method === 'PUT') return json(response, 200, setBoardForAll(store, await body(request)));
       const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules|manager|always-on))?$/);
       if (specialistMatch) {
         const [, specialistId, part] = specialistMatch;
