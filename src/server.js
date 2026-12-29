@@ -442,8 +442,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.question = new Question(desk);
     // A test never looks for the programs of the person who runs it.
     desk.outside = new Outside(desk, { programs: process.env.NODE_TEST_CONTEXT ? null : new Programs() }); new Tasks(desk.outside); signMarked(desk); signFixed(desk);
-    // Two numbers and no way in: Monitor leaves the person's terminals out, and an update waits for what runs in them.
-    desk.terminals = { get pid() { return terminals.pid; }, get running() { return terminals.running; } };
+    // No way in: Monitor leaves the person's terminals out, an update waits for what runs in them, and a work folder goes only without them.
+    desk.terminals = { get pid() { return terminals.pid; }, get running() { return terminals.running; }, leaves: folder => terminals.leaves(folder) };
+    desk.personSettings = () => terminals.settings();
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
     // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.
@@ -520,7 +521,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // The key opens only that run's shared files, nothing else.
   const artifactKey = runId => createHmac('sha256', windowKey()).update(`artifacts:${runId}`).digest('base64url').slice(0, 32);
   const door = new TerminalDoor({ sessionOf: () => (accounts && session && !waiting() ? session : null), cookieOf, hands: after => Boolean(session?.desk.question?.agentAtWork(after)) });
-  const terminals = new Terminals({ folders: trees => foldersOf(session?.desk, trees), ...terminalOptions }); terminals.attach(door);
+  const terminals = new Terminals({ folders: trees => foldersOf(session?.desk, trees), jobs: { card: (id, settings) => session.desk.terminalJob(id, settings), ai: (input, settings) => session.desk.agents.terminalJob(input, settings) }, ...terminalOptions }); terminals.attach(door);
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
   // A cloud copy that cannot be asked is no reason to offer a new desk.
   async function workspaceFor(email, database) {
@@ -1273,7 +1274,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/market' && request.method === 'GET') return json(response, 200, marketList(desk));
       if (url.pathname === '/api/market/switch' && request.method === 'POST') { const input = await body(request); setToolOff(store, String(input.agent || ''), String(input.key || ''), input.on === false); return json(response, 200, marketList(desk)); }
       if (url.pathname === '/api/market/team' && request.method === 'POST') { const input = await body(request), key = String(input.key || ''), team = String(input.team || ''); if (key.startsWith('hook:')) setHookTeam(desk, key.slice(5), team); else setItemTeam(store, key, team); return json(response, 200, marketList(desk)); }
-      if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request), background = input.background === true; if (!background && !atThisComputer(request, response)) return json(response, 403, HERE_ONLY); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''), { background })); }
+      if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request), background = input.background === true; if (!background && !atThisComputer(request, response)) return json(response, 403, HERE_ONLY); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''))); }
       if (url.pathname === '/api/agents/login' && request.method === 'GET') return json(response, 200, desk.agents.loginJob(aiProvider(url.searchParams.get('provider') || 'claude')));
       // The sign-in code goes to the hidden first-run sign-in (never kept or logged); Cancel stops it.
       if (url.pathname === '/api/agents/login/code' && request.method === 'POST') { const input = await body(request); try { return json(response, 200, desk.agents.sendLoginCode(aiProvider(input.provider || 'claude'), input.code)); } catch (error) { return json(response, 400, { error: error.message }); } }
@@ -1290,7 +1291,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/agents/openrouter-key' && request.method === 'DELETE') { store.delete('secret', 'openrouter'); desk.agents.invalidate('openrouter'); return json(response, 200, { ok: true }); }
       if (url.pathname === '/api/agents/signout' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); if (provider === 'gemini' && !atThisComputer(request, response)) return json(response, 403, HERE_ONLY); return json(response, 200, await desk.agents.signOut(provider, String(input.profile || ''))); }
       if (url.pathname === '/api/agents/remove' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.removeAccount(aiProvider(input.provider || 'claude'), String(input.profile || ''))); }
-      if (url.pathname === '/api/agents/add' && request.method === 'POST') { if (!atThisComputer(request, response)) return json(response, 403, HERE_ONLY); const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
+      if (url.pathname === '/api/agents/add' && request.method === 'POST') { if (!atThisComputer(request, response)) return json(response, 403, HERE_ONLY); const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored || input.terminal ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
       if (url.pathname === '/api/accounts/auto' && request.method === 'GET') return json(response, 200, { on: !store.get('accounts', 'auto')?.off });
       if (url.pathname === '/api/accounts/auto' && request.method === 'POST') { const on = (await body(request)).on !== false; store.put('accounts', 'auto', { id: 'auto', off: !on }); return json(response, 200, { on }); }
       if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage().then(notify, () => {}); const overview = await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') });
@@ -1526,8 +1527,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const branches = (await git(repository.path, ['for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin'])).split('\n').filter(Boolean);
         return json(response, 200, { branches });
       }
-      const terminalMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/terminal$/);
-      if (terminalMatch && request.method === 'POST') return atThisComputer(request, response) ? json(response, 200, desk.openSignInTerminal(terminalMatch[1])) : json(response, 403, HERE_ONLY);
       const fileMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/file$/);
       const sealedMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/sealed$/);
       if (sealedMatch && request.method === 'POST') { const copy = desk.peers.askCopy(sealedMatch[1]); if (!copy) return json(response, 404, { error: 'This file is no longer waiting to be filled in.' }); return json(response, 200, desk.peers.sealFileAnswer(copy, sealedMatch[1], (await body(request)).values)); }

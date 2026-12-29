@@ -526,6 +526,7 @@ export class ShadowClones {
   async dropWorktree(clone, folder, home = '', branch = '', base = '') {
     const repository = home || this.store.config().repositories.find(item => item.id === clone.repositoryId)?.path;
     if (!repository) return;
+    if (await this.desk.terminals?.leaves(folder) === false) return;
     try { await safeRemoveWorktree(repository, folder); } catch { return; }
     if (branch && base) { try { await git(repository, ['merge-base', '--is-ancestor', branch, base]); await git(repository, ['branch', '-D', branch]); } catch {} }
   }

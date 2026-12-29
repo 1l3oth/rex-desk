@@ -104,7 +104,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/terminal-door.js`: the one entrance to the terminals: every `/api/door/` address, who gets in, and what ends at sign-out
 - `src/door-key.js`: the key of that entrance, new at every start, in a folder of this person alone; with it the server also proves itself to the desktop app
   - In the desktop app: `desktop/src-tauri/src/door.rs` checks the server and, on Windows, writes the key file; `opening.rs` is the one way the desk is opened in a window (prove, ask every window for text nobody saved, clear, load); `leftovers.rs` clears what an earlier page left. The start page (`desktop/loading/index.html`) only asks for it
-- `src/terminals.js`: the person's own terminals: open, type, close, what runs in them, the text to draw again, how they end. Kept in memory only
+- `src/terminals.js`: the person's own terminals: open, type, close, what runs in them, the text to draw again, how they end. Kept in memory only. One program for one purpose, without a shell, is a `job`: the command of a card (`terminalJob` in `src/coordinator.js`) or the sign-in of an AI (`terminalJob` in `src/agents.js`). A work folder is only removed once `leaves` says so
+  - `src/card-command.js`: which program the command of a card starts and with which words; what it refuses. No shell reads it
   - `src/terminal-host.js` is the process of its own that holds the shells (`node-pty`); on Windows `desktop/src-tauri/src/terminals.rs` starts it in a Job, reads the person's fresh settings and lists what runs
   - `desktop/terminal-files.mjs`: which files of `node-pty` go into the app
 - `src/person-env.js`: the settings of a program that is the person's own, without those of Rex Desk and its agents
@@ -130,7 +131,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/ollama-library.js`: model suggestions for Local AI, read from Ollama's library
 - `src/model-match.js`: finds the AI and model a person names in plain words ("Astra 6.3") across every AI
 - `src/choices.js`: effort and mode lists, and the models each AI last listed
-- `src/agents.js`: sign-in, status, and sign-out of AI accounts; which Claude sign-ins have ended (`markEnded`, `stillEnded`) and which account stands in
+- `src/agents.js`: sign-in (in a terminal of the app with `terminalJob`, else unseen with `login`), status, and sign-out of AI accounts; which Claude sign-ins have ended (`markEnded`, `stillEnded`) and which account stands in
 - `src/typesafe.js`: typed AI questions through OpenRouter
 
 ### Agents and teamwork

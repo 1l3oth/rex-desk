@@ -3,7 +3,8 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { resolveCommand, stopTree } from './processes.js';
+import { resolveCommand, stopTree, winArg } from './processes.js';
+import { personEnvironment } from './person-env.js';
 import { agyCommand, antigravityMcpInstalled, antigravityModels, parseAgyModels } from './antigravity.js';
 import { checkOpenRouterKey, openrouterEnvironment, openrouterHome } from './openrouter.js';
 
@@ -11,7 +12,7 @@ import { checkOpenRouterKey, openrouterEnvironment, openrouterHome } from './ope
 export const cli = provider => provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider);
 const statusArgs = { claude: ['auth', 'status', '--json'], codex: ['login', 'status'], gemini: ['models'] };
 const loginArgs = { claude: ['auth', 'login'], codex: ['login'], gemini: ['acp', '--login'] };
-// Antigravity has no sign-out command (type /logout in the agy prompt), so Rex Desk opens agy in a window and says so.
+// Antigravity has no sign-out command (type /logout in the agy prompt), so agy runs in a terminal of the person and Rex Desk says so.
 const logoutArgs = { claude: ['auth', 'logout'], codex: ['logout'] };
 const CODEX_WINDOWS_INSTALL = "$rexArch = if (($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) -contains 'ARM64') { 'Arm64' } else { 'X64' }; "
   + "iex ([string](irm https://chatgpt.com/codex/install.ps1)).Replace('[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture', \"'$rexArch'\")";
@@ -34,11 +35,11 @@ export const cliFound = ({ command, args = [] }, exists = existsSync) => {
   if (path.isAbsolute(command)) return exists(command);
   try { execFileSync(process.platform === 'win32' ? 'where' : 'which', [command], { windowsHide: true, stdio: 'ignore', timeout: 10000 }); return true; } catch { return false; }
 };
-// The person's own terminal for a sign-in: without the markers of an AI agent, which make CLIs refuse to ask questions.
-const terminalEnvironment = (env, keep) => Object.fromEntries(Object.entries(env).filter(([key]) => key === keep || !/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_AGENT.*|ANTHROPIC_.*|REX_.*|AI_AGENT|AGENT|CI|NODE_TEST_CONTEXT)$/i.test(key)));
+// A sign-in is the person's own: their settings, on the folder of the chosen account.
+const signInEnvironment = (provider, profile, settings) => { const { REX_AI_PROVIDER: _ours, ...env } = profileEnvironment(provider, profile, settings); return env; };
 const psQuote = value => `'${String(value).replace(/'/g, "''")}'`;
 const shQuote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
-const signedInLine = 'When the browser says you are signed in, close this window and go back to Rex Desk.';
+const signedInLine = 'When the browser says you are signed in, you are done here.';
 const notFoundLine = name => `${name} sign-in failed: ${name} was not found. Press Set up or Sign in in Rex Desk again to install it.`;
 const exitLine = name => `${name} sign-in failed. Read the message above, then press Sign in again in Rex Desk.`;
 const runFile = ({ command, args = [] }) => args.find(arg => /\.(c|m)?js$/i.test(String(arg))) || command;
@@ -50,7 +51,6 @@ export function signInWindowScript({ name, found, install, executable, bare, arg
     ? `if (Test-Path -LiteralPath ${psQuote(file)}) { ${call}; $rexCode = $LASTEXITCODE } else { $rexCode = 127 }`
     : `try { ${call}; $rexCode = $LASTEXITCODE } catch { $rexCode = 127 }`;
   return [
-    "$Host.UI.RawUI.WindowTitle = 'Rex Desk sign-in'",
     `Write-Host ${psQuote(`Rex Desk: signing in to ${name}. Your browser opens next.`)}`, "Write-Host ''",
     ...(found ? [] : [`Write-Host ${psQuote(`${name} is not on this computer yet. Installing it first...`)}`, install,
       "$env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $env:Path",
@@ -58,7 +58,7 @@ export function signInWindowScript({ name, found, install, executable, bare, arg
     run, "Write-Host ''",
     `if ($rexCode -eq 0) { Write-Host ${psQuote(signedInLine)} }`,
     `elseif ($rexCode -eq 127) { Write-Host ${psQuote(notFoundLine(name))}; Write-Host 'Or run its official installer in PowerShell:'; Write-Host ${psQuote(install)} }`,
-    `else { Write-Host ${psQuote(exitLine(name))} }`
+    `else { Write-Host ${psQuote(exitLine(name))} }`, 'exit $rexCode'
   ].join('\n');
 }
 export function signInShellLine({ name, found, install, executable, bare, args }) {
@@ -66,7 +66,7 @@ export function signInShellLine({ name, found, install, executable, bare, args }
   const file = found && runFile(executable);
   const run = file && file.startsWith('/') ? `if [ -e ${shQuote(file)} ]; then ${call}; rc=$?; else rc=127; fi` : `${call}; rc=$?`;
   return `echo ${shQuote(`Rex Desk: signing in to ${name}.`)}; ${found ? '' : `${install}; export PATH="$HOME/.local/bin:$PATH"; `}${run}; echo; `
-    + `if [ $rc -eq 0 ]; then echo ${shQuote(signedInLine)}; elif [ $rc -eq 127 ]; then echo ${shQuote(notFoundLine(name))}; echo 'Or run its official installer:'; echo ${shQuote(install)}; else echo ${shQuote(exitLine(name))}; fi`;
+    + `if [ $rc -eq 0 ]; then echo ${shQuote(signedInLine)}; elif [ $rc -eq 127 ]; then echo ${shQuote(notFoundLine(name))}; echo 'Or run its official installer:'; echo ${shQuote(install)}; else echo ${shQuote(exitLine(name))}; fi; exit $rc`;
 }
 
 const home = os.homedir();
@@ -220,7 +220,7 @@ const SIGN_IN_HOSTS = { codex: ['openai.com', 'chatgpt.com'], claude: ['anthropi
 const NO_FILE_MS = 30 * 60000;
 const accountKey = status => status?.loggedIn && status.account ? `${String(status.account).toLowerCase()}|${status.organization || ''}` : '';
 export class AgentProfiles {
-  constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, stopProcessTree = stopTree, checkKey = checkOpenRouterKey, openWindow = null, roots = { home }, found = cliFound } = {}) { this.openWindow = openWindow; this.roots = roots; this.found = found; this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.stopTree = child => { try { stopProcessTree(child); } catch {} }; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
+  constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, stopProcessTree = stopTree, checkKey = checkOpenRouterKey, roots = { home }, found = cliFound } = {}) { this.roots = roots; this.found = found; this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.stopTree = child => { try { stopProcessTree(child); } catch {} }; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
   openrouterKey() { const saved = this.store.get?.('secret', 'openrouter'); try { return saved ? this.store.decrypt(saved) : process.env.OPENROUTER_API_KEY || ''; } catch { return ''; } }
   withKey(provider, env) { return provider === 'openrouter' ? openrouterEnvironment(env, this.openrouterKey(), this.store.directory ? openrouterHome(this.store.directory) : '') : env; }
   here(profile) { return profile && directory(profile) ? profile : ''; }
@@ -380,31 +380,36 @@ export class AgentProfiles {
       : `${name} profile ${fresh.label} is not signed in. Open Setup and choose a signed-in ${name} profile, then continue this run. No agent turn was started.`);
   }
   // home: a sign-in of its own in this folder, beside the person's (Codex answering an AI from outside).
-  login(provider, profile, { background = false, home = '' } = {}) {
+  signInParts(provider, profile, { home = '', settings = personEnvironment() } = {}) {
     if (provider === 'openrouter') throw new Error('OpenRouter has no sign-in: add your OpenRouter key instead.');
-    const executable = cli(provider), env = { ...profileEnvironment(provider, profile), ...(home ? { [profileKey(provider)]: home } : {}) }, found = cliFound(executable), name = providerTitle(provider);
+    const executable = cli(provider), env = { ...signInEnvironment(provider, profile, settings), ...(home ? { [profileKey(provider)]: home } : {}) }, found = this.found(executable), name = providerTitle(provider);
     const install = (installCommands[process.platform === 'win32' ? 'win32' : 'other'] || {})[provider] || '';
     if (!found && !install) throw new Error(`${name} is not installed on this computer, and Rex Desk cannot install it here. Install it, then press Sign in again.`);
     // Codex keeps the saved account when it is asked to log in again, so a person who changed plan or account must be signed out first.
     if (provider === 'codex' && found) { try { execFileSync(executable.command, [...executable.args, 'logout'], { env, windowsHide: true, timeout: 15000, stdio: 'ignore' }); } catch {} }
-    const terminalEnv = terminalEnvironment(env, profileKey(aiProvider(provider))), args = loginArgs[provider];
-    if (background) return this.loginHidden({ provider, profile, executable, found, install, name, env: terminalEnv, args });
-    let child;
-    if (process.platform === 'win32') {
-      const script = signInWindowScript({ name, found, install, executable, bare: bareName[provider], args });
-      // `start` gives a console its own window, and the encoded script passes through cmd untouched. Works from the home folder:
-      // an open window in Rex Desk's own folder blocks an update rename.
-      child = spawn('cmd.exe', ['/c', 'start', 'Rex Desk sign-in', 'powershell.exe', '-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: terminalEnv, windowsHide: false, cwd: os.homedir(), detached: true, stdio: 'ignore' });
-    } else {
-      const key = profileKey(aiProvider(provider)), profileSet = env[key] ? `export ${key}=${shQuote(env[key])}; ` : '';
-      const line = profileSet + signInShellLine({ name, found, install, executable, bare: bareName[provider], args });
-      child = process.platform === 'darwin'
-        ? spawn('osascript', ['-e', `tell application "Terminal" to do script ${JSON.stringify(line)}`, '-e', 'tell application "Terminal" to activate'], { env: terminalEnv, detached: true, stdio: 'ignore' })
-        : spawn('x-terminal-emulator', ['-e', 'bash', '-lc', `${line}; exec bash`], { env: terminalEnv, detached: true, stdio: 'ignore' });
+    return { executable, found, install, name, env, args: loginArgs[provider] };
+  }
+  login(provider, profile, { home = '' } = {}) { return this.loginHidden({ provider, profile, ...this.signInParts(provider, profile, { home }) }); }
+  // What a terminal of the person starts for an AI account (src/terminals.js): its sign-in, installed first when it is missing, or
+  // Antigravity's own prompt to sign out. The page names one of the accounts of this computer, never another folder.
+  terminalJob({ provider: asked, profile: wanted = '', act = 'in' }, settings) {
+    const provider = aiProvider(asked || 'claude'), chosen = this.profiles(provider).find(item => (item.profile ? canonical(item.profile) : '') === (wanted ? canonical(String(wanted)) : ''));
+    if (!chosen) throw new Error('This account is not on this computer any more.');
+    const { profile } = chosen, name = providerTitle(provider), about = { kind: act === 'out' ? 'ai-out' : 'ai-in', what: { claude: 'Claude', gemini: 'Antigravity' }[provider] || name };
+    const ended = good => { if (good && act !== 'out') this.clearEnded(provider, profile); this.invalidate(provider); return false; };
+    if (act === 'out') {
+      if (provider !== 'gemini') throw new Error(`${name} signs out by itself. Press Sign out.`);
+      const executable = cli(provider);
+      if (!this.found(executable)) throw new Error(`${name} is not installed on this computer, so there is nothing to sign out of.`);
+      return { about, ended, cwd: home, env: signInEnvironment(provider, profile, settings), file: executable.command, args: executable.args };
     }
-    child.on('error', error => { this.loginError = { provider, message: `Rex Desk could not open the sign-in window: ${error.message}`, at: Date.now() }; this.invalidate(provider); });
-    child.unref(); this.invalidate(provider);
-    return { started: true, installing: !found, profile, label: profileLabel(provider, profile) };
+    const { env, ...parts } = this.signInParts(provider, profile, { settings }), say = { ...parts, bare: bareName[provider] };
+    this.invalidate(provider);
+    const [file, args] = process.platform === 'win32'
+      ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(signInWindowScript(say), 'utf16le').toString('base64')].map(winArg).join(' ')]
+      // The person's own profile file runs first and could name another account.
+      : ['/bin/bash', ['-lc', `${Object.entries(signInEnvironment(provider, profile, {})).map(([key, value]) => `export ${key}=${shQuote(value)}; `).join('')}${signInShellLine(say)}`]];
+    return { about: { ...about, ...(parts.found ? {} : { installs: true }) }, ended, cwd: home, env, file, args };
   }
   loginHidden({ provider, profile, executable, found, install, name, env, args }) {
     this.jobs ||= new Map();
@@ -516,12 +521,12 @@ export class AgentProfiles {
     const config = canonical(path.join(roots.home, '.config')), folder = canonical(profile), name = folder.slice(config.length + 1);
     return folder.startsWith(`${config}/`) && !name.includes('/') && name.startsWith(`${aiProvider(provider)}-`) && name.length > aiProvider(provider).length + 1 && !/shared-history/i.test(name);
   }
-  // Gemini (Antigravity) only signs out inside its prompt: a window opens with agy and the line to type.
+  // Gemini (Antigravity) only signs out inside its prompt: in a terminal of the app (terminalJob), elsewhere by hand.
   async signOut(provider, profile) {
     if (provider === 'openrouter') throw new Error('OpenRouter has no sign-in: remove the key instead.');
     const name = providerTitle(provider), executable = cli(provider), env = profileEnvironment(provider, profile);
     if (!this.found(executable)) throw new Error(`${name} is not installed on this computer, so there is nothing to sign out of.`);
-    if (provider === 'gemini') { this.openLogoutWindow(executable, env); this.invalidate(provider); return { window: true }; }
+    if (provider === 'gemini') { this.invalidate(provider); return { byHand: bareName[provider] }; }
     const result = await this.run(executable.command, [...executable.args, ...logoutArgs[provider]], env, 30000).catch(error => ({ code: -1, stdout: '', stderr: '', error }));
     this.invalidate(provider);
     const check = await this.run(executable.command, [...executable.args, ...statusArgs[provider]], env, 30000).catch(error => ({ code: -1, stdout: '', stderr: '', error }));
@@ -535,21 +540,6 @@ export class AgentProfiles {
     if (result.code !== 0 || result.error || !confirmedOut) throw new Error('Rex Desk could not confirm the sign-out. Press Check again to see if this account is still signed in.');
     for (const [key, value] of this.standIn) if (canonical(value || '') === canonical(profile || '')) this.standIn.delete(key);
     return { signedOut: true };
-  }
-  openLogoutWindow(executable, env) {
-    const line = 'Rex Desk: to sign out of Antigravity, type /logout and press Enter, then close this window.';
-    if (this.openWindow) return this.openWindow({ executable, env, line });
-    let child;
-    if (process.platform === 'win32') {
-      const script = ["$Host.UI.RawUI.WindowTitle = 'Rex Desk sign-out'", `Write-Host ${psQuote(line)}`, "Write-Host ''", `& ${[executable.command, ...executable.args].map(psQuote).join(' ')}`].join('\n');
-      child = spawn('cmd.exe', ['/c', 'start', 'Rex Desk sign-out', 'powershell.exe', '-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env, windowsHide: false, cwd: os.homedir(), detached: true, stdio: 'ignore' });
-    } else {
-      const shell = `echo ${shQuote(line)}; ${[executable.command, ...executable.args].map(shQuote).join(' ')}`;
-      child = process.platform === 'darwin'
-        ? spawn('osascript', ['-e', `tell application "Terminal" to do script ${JSON.stringify(shell)}`, '-e', 'tell application "Terminal" to activate'], { env, detached: true, stdio: 'ignore' })
-        : spawn('x-terminal-emulator', ['-e', 'bash', '-lc', `${shell}; exec bash`], { env, detached: true, stdio: 'ignore' });
-    }
-    child.on('error', () => {}); child.unref();
   }
   invalidate(provider) { for (const key of this.cache.keys()) if (!provider || key.startsWith(`${provider}:`)) this.cache.delete(key); }
   mcpInstalled(provider, profile = this.selected(provider)) {

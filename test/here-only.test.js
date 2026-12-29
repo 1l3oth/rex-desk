@@ -16,8 +16,7 @@ test('what opens a window on this computer is done only from this computer', asy
     const { cookies } = await send(app, '/api/auth/create', { data: { email: 'owner@example.com', passphrase } }), here = { cookie: cookies.join('; ') };
     const { desk } = app, relay = desk.phoneRelay;
     // Nothing real opens: only what would have been done is written down.
-    desk.openSignInTerminal = id => { did.push(`terminal ${id}`); return { opened: true }; };
-    desk.agents.login = (provider, profile, { background = false } = {}) => { did.push(`login ${provider}${background ? ' hidden' : ''}`); return { started: true }; };
+    desk.agents.login = provider => { did.push(`login ${provider}`); return { started: true }; }; desk.agents.terminalJob = desk.terminalJob = () => { did.push('terminal'); throw new Error('Not here.'); };
     desk.agents.signOut = async provider => { did.push(`signout ${provider}`); return {}; };
     desk.agents.addProfile = provider => { did.push(`add ${provider}`); return { profile: 'x' }; };
     relay.save({ enabled: true });
@@ -30,11 +29,13 @@ test('what opens a window on this computer is done only from this computer', asy
       'another computer': { host: 'mylaptop.tail1234.ts.net', 'x-rex-peer-key': desk.peers.key() },
       'a call passed on by a program here': { ...here, 'x-forwarded-for': '100.64.0.7' },
     };
-    const opens = [['/api/interactions/q1/terminal', {}, ['terminal q1']], ['/api/agents/login', { provider: 'claude' }, ['login claude']], ['/api/agents/add', { provider: 'codex', name: 'work' }, ['add codex', 'login codex']], ['/api/agents/signout', { provider: 'gemini' }, ['signout gemini']]];
+    const opens = [['/api/agents/login', { provider: 'claude' }, ['login claude']], ['/api/agents/add', { provider: 'codex', name: 'work' }, ['add codex', 'login codex']], ['/api/agents/signout', { provider: 'gemini' }, ['signout gemini']]];
     for (const [who, headers] of Object.entries(far)) {
       assert.equal((await send(app, '/api/state', { method: 'GET', headers })).status, 200, `${who} is let in`);
       for (const [route, data] of opens) { const answer = await send(app, route, { data, headers }); assert.equal(answer.status, 403, `${who}: ${route}`); assert.equal(JSON.parse(answer.body).code, 'here_only'); }
     }
+    // A terminal needs the key of the app's window as well (test/terminal-door.test.js), so not even a browser of this computer gets one.
+    for (const headers of [...Object.values(far), here]) for (const [route, data] of [['/api/door/card', { id: 'q1' }], ['/api/door/ai', { provider: 'claude' }]]) assert.equal((await send(app, route, { data, headers })).status, 403, route);
     assert.deepEqual(did, [], 'nothing was started or made');
     // The code is in the answer, so a phone can sign in to GitHub; only the browser of this computer stays closed.
     for (const [who, headers] of Object.entries(far)) { const answer = await send(app, '/api/github/login', { headers }); assert.equal(answer.status, 200, who); assert.equal(JSON.parse(answer.body).code, 'ABCD-1234'); assert.deepEqual(did.splice(0), ['github without the browser'], who); }
@@ -42,7 +43,7 @@ test('what opens a window on this computer is done only from this computer', asy
     // What opens no window stays as it was.
     assert.equal((await send(app, '/api/agents/login', { data: { provider: 'claude', background: true }, headers: line })).status, 200);
     assert.equal((await send(app, '/api/agents/signout', { data: { provider: 'claude' }, headers: line })).status, 200);
-    assert.deepEqual(did.splice(0), ['login claude hidden', 'signout claude']);
+    assert.deepEqual(did.splice(0), ['login claude', 'signout claude']);
     for (const [route, data, done] of opens) { assert.equal((await send(app, route, { data, headers: here })).status, 200, `here: ${route}`); assert.deepEqual(did.splice(0), done); }
   } finally { await app.close(); }
 });

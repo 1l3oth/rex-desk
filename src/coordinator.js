@@ -56,7 +56,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, renameSync, rmSync, realpathSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { promptHints, currentBase } from './connectors.js';
 import { now, id, thisComputer, latestLocalMain, modelName, deskStatus, deskStatusLabels, keepLines } from './store.js';
@@ -81,7 +81,9 @@ import { AiUsage } from './ai-usage/desk.js';
 import { noted } from './ai-usage/notes.js';
 import { lowDiskMessage, friendlyDiskError, watchDisk } from './disk.js';
 import { workFolder, runtimeFolder } from './work-folder.js';
-import { worktreeList, removeMerged, inside, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
+import { worktreeList, removeMerged, inside, realPath, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
+import { plainCommand, startOf } from './card-command.js';
+import { settingsHere } from './terminals.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
 import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, untaken } from './hosts.js';
@@ -157,6 +159,8 @@ ${feedback}` : '';
   if (entries.length === 1) return `${entries[0][1]}${note}`;
   return `${entries.map(([key, value]) => `${key}: ${value}`).join('; ')}${note}`;
 }
+// How the tab of a sign-in is called; any other program keeps its own name.
+const SIGN_INS = { gh: 'GitHub', glab: 'GitLab', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', gcloud: 'Google Cloud', firebase: 'Firebase', az: 'Azure', aws: 'AWS', docker: 'Docker', wrangler: 'Cloudflare', heroku: 'Heroku', fly: 'Fly.io', flyctl: 'Fly.io', railway: 'Railway', stripe: 'Stripe', turso: 'Turso' };
 export function validateAnswer(interaction, answer) {
   if (!['accept', 'decline', 'cancel'].includes(answer.action)) throw new Error('Choose accept, decline, or cancel.');
   if (answer.action !== 'accept') return;
@@ -1542,33 +1546,52 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const result = answer.content || {};
     return { saved: true, path: checked.path, keysWithValues: result.keys || [], missing: wanted.filter(key => !(result.keys || []).includes(key)), note: 'You cannot see what the person typed. Read the file yourself only if the task needs it, and never print secret values.' };
   }
+  // What a program of the person's own gets (the server gives the one the terminals use).
+  personSettings() { return settingsHere(); }
+  // Where the command of a card works: a project of this computer, a work folder of that agent, or the person's home folder. Never the
+  // folder of the chat by itself: Rex Agent and the managers have no project, and a sign-in needs none.
+  cardFolder(run, wanted) {
+    const agentId = runAgentId(run), own = this.store.get('specialist', agentId)?.projectPath || '', home = os.homedir(), asked = String(wanted || '').trim();
+    const isFolder = folder => { try { return statSync(folder).isDirectory(); } catch { return false; } };
+    if (!asked) return own && isFolder(own) ? path.resolve(own) : home;
+    const chats = new Set(this.store.list('run').filter(item => runAgentId(item) === agentId).map(item => `run:${item.id}`));
+    const allowed = [...this.projectFolders(), ...this.worktrees.all().filter(item => item.state !== 'gone' && (item.chats || []).some(chat => chats.has(chat))).map(item => item.path)];
+    const same = (left, right) => realPath(left).toLowerCase() === realPath(right).toLowerCase();
+    if (path.isAbsolute(asked) && isFolder(asked) && (same(asked, home) || allowed.some(folder => same(folder, asked) || inside(folder, asked)))) return path.resolve(asked);
+    throw new Error('That folder is no project of this computer and no work folder of yours. Leave cwd out, or name one of those.');
+  }
+  projectFolders() { return [...(this.store.config().repositories || []).map(item => item.path), ...this.store.list('specialist').map(item => item.projectPath)].filter(Boolean); }
+  async cardCommand(run, { command, cwd }, settings = null) {
+    const folder = this.cardFolder(run, cwd), own = [...this.projectFolders(), ...this.worktrees.all().map(item => item.path)];
+    return { ...startOf(command, { cwd: folder, own, env: settings || await this.personSettings() }), cwd: folder };
+  }
   async signInTerminal(runId, { command, why = '', cwd = '' }) {
     const text = String(command || '').trim();
-    if (!/\b(login|log-in|auth|signin|sign-in|connect|setup-token|configure)\b/i.test(text) || text.length > 300 || /[;&|<>`]|\$\(/.test(text)) throw new Error('Only a single sign-in command, like "supabase login" or "gh auth login", can be opened for the person.');
-    const folder = cwd && existsSync(cwd) ? cwd : this.run(runId).cwd || this.store.directory;
-    const answer = await this.ask(runId, { kind: 'terminal', method: 'terminal', title: String(why || `Sign in for ${text.split(/\s+/)[0]}`).slice(0, 300), request: { command: text, cwd: folder } });
-    return answer.action === 'accept' ? { done: true, note: 'The person says they signed in. Check it with a read-only command before going on.' } : { done: false, reason: 'The person could not sign in now. Put it under "Waiting for you" and carry on with other work.' };
+    if (!/\b(login|log-in|auth|signin|sign-in|connect|setup-token|configure)\b/i.test(text) || text.length > 300 || !plainCommand(text)) throw new Error('Only a single sign-in command, like "supabase login" or "gh auth login", can be opened for the person.');
+    const { cwd: folder, program } = await this.cardCommand(this.run(runId), { command: text, cwd });
+    const answer = await this.ask(runId, { kind: 'terminal', method: 'terminal', title: String(why || `Sign in for ${text.split(/\s+/)[0]}`).slice(0, 300), request: { command: text, cwd: folder, ...(program ? { program } : {}) } });
+    return answer.action === 'accept' ? { done: true, note: `${answer.content?.ended ? 'The sign-in command ended without an error.' : 'The person says they signed in.'} Check it with a read-only command before going on.` } : { done: false, reason: 'The person could not sign in now. Put it under "Waiting for you" and carry on with other work.' };
   }
   async runForPerson(runId, { command, why = '', cwd = '' }) {
     const text = String(command || '').trim();
-    if (!text || text.length > 500 || /[\r\n;|<>`&]|\$\(/.test(text)) throw new Error('Pass one single command (no ;, &, |, <, > or new lines). Split the work into separate calls.');
-    const folder = cwd && existsSync(cwd) ? cwd : this.run(runId).cwd || this.store.directory;
-    const answer = await this.ask(runId, { kind: 'terminal', method: 'terminal', title: String(why || `Run ${text.split(/\s+/)[0]}`).slice(0, 300), request: { command: text, cwd: folder, purpose: 'run' } });
-    return answer.action === 'accept' ? { done: true, note: 'The person says it is done. Check the result yourself before going on.' } : { done: false, reason: 'The person could not do it now. Put it under "Waiting for you" and carry on with other work.' };
+    if (!text || text.length > 500 || !plainCommand(text)) throw new Error('Pass one single command (no ;, &, |, <, > or new lines). Split the work into separate calls.');
+    const { cwd: folder, program } = await this.cardCommand(this.run(runId), { command: text, cwd });
+    const answer = await this.ask(runId, { kind: 'terminal', method: 'terminal', title: String(why || `Run ${text.split(/\s+/)[0]}`).slice(0, 300), request: { command: text, cwd: folder, purpose: 'run', ...(program ? { program } : {}) } });
+    return answer.action === 'accept' ? { done: true, note: `${answer.content?.ended ? 'The command ended without an error.' : 'The person says it is done.'} Check the result yourself before going on.` } : { done: false, reason: 'The person could not do it now. Put it under "Waiting for you" and carry on with other work.' };
   }
-  openSignInTerminal(interactionId) {
-    const item = this.store.get('interaction', interactionId);
-    if (!item || item.kind !== 'terminal' || item.state !== 'pending') throw new Error('This sign-in is no longer waiting.');
-    const { command, cwd } = item.request;
-    // The person's own terminal: no AI-agent or build-server markers, which make tools like the Supabase CLI refuse to prompt.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_AGENT.*|CLAUDE_CONFIG_DIR|ANTHROPIC_.*|REX_.*|AI_AGENT|AGENT|CURSOR_.*|CODEX_.*|CI|CONTINUOUS_INTEGRATION|BUILD_NUMBER|GITHUB_ACTIONS|NODE_TEST_CONTEXT)$/i.test(key)));
-    let child;
-    if (process.platform === 'win32') child = spawn('cmd.exe', ['/c', 'start', item.request.purpose === 'run' ? 'Rex Desk' : 'Rex Desk sign-in', 'cmd.exe', '/k', item.request.purpose === 'run' ? `echo Rex Desk is running this for your agent. When it is finished, go back to Rex Desk and press Done. && echo. && ${command}` : `echo Rex Desk: sign in below, then go back to Rex Desk and press I'm signed in. && echo. && ${command}`], { cwd, env, detached: true, stdio: 'ignore', windowsHide: false });
-    else if (process.platform === 'darwin') child = spawn('osascript', ['-e', `tell application "Terminal" to do script "cd ${JSON.stringify(cwd).slice(1, -1)} && ${command.replace(/"/g, '\\"')}"`, '-e', 'tell application "Terminal" to activate'], { env, detached: true, stdio: 'ignore' });
-    else child = spawn('x-terminal-emulator', ['-e', `bash -lc "${command}; exec bash"`], { cwd, env, detached: true, stdio: 'ignore' });
-    child.on('error', error => this.store.event(item.runId, 'error', { message: `Rex Desk could not open the terminal window: ${error.message}` }, true)); child.unref();
-    this.store.event(item.runId, 'sign-in-terminal', { command });
-    return { opened: true };
+  // What the terminal of a card starts (src/terminals.js). It comes from the saved question and is looked at once more; the page sends
+  // only which card.
+  async terminalJob(interactionId, settings) {
+    const waits = () => { const item = this.store.get('interaction', interactionId); return item?.kind === 'terminal' && item.state === 'pending'; };
+    if (!waits()) throw new Error('This is no longer waiting.');
+    const { runId, request } = this.store.get('interaction', interactionId), run = this.run(runId), agentId = runAgentId(run);
+    const { file, args, env, cwd } = await this.cardCommand(run, request, settings);
+    return {
+      file, args, env, cwd, waits,
+      about: { kind: request.purpose === 'run' ? 'run' : 'sign-in', ask: interactionId, what: SIGN_INS[request.command.split(' ')[0].toLowerCase()] || request.command.split(' ')[0], agent: this.store.get('specialist', agentId)?.name || 'Rex Agent', agentId },
+      // Ended by itself without an error: that answers the card. Any other end leaves it, and it can be started again.
+      ended: good => { if (!good || !waits()) return false; this.answer(interactionId, { action: 'accept', content: { ended: true } }); return true; },
+    };
   }
   fileForPerson(interactionId) {
     const item = this.store.get('interaction', interactionId);
@@ -3169,7 +3192,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const root = this.worktreeRootFor(repository);
       try {
         const items = (await worktreeList(repository.path)).filter(item => inside(root, item.path));
-        results.push({ repository: repository.name, ...await removeMerged(repository.path, items, { base: `origin/${repository.targetBranch || repository.baseBranch || 'master'}`, keep: used, seen, stop }) });
+        results.push({ repository: repository.name, ...await removeMerged(repository.path, items, { base: `origin/${repository.targetBranch || repository.baseBranch || 'master'}`, keep: used, clear: item => this.terminals?.leaves(item.path) ?? true, seen, stop }) });
       } catch {}
     }
     if (results.some(result => result.removed.length)) void this.worktrees.scan({ force: true }).catch(() => {});

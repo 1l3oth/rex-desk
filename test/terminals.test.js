@@ -1,51 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
 import http from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { temporary } from './helpers.js';
-import { accountApp } from './fake-cloud.js';
+import { pretend, terminalDesk as desk, until } from './pretend-terminals.js';
 import { classify } from '../src/monitor.js';
 import { personEnvironment, withSettings } from '../src/person-env.js';
 import { runningIn, settingsHere, shellsHere, Terminals } from '../src/terminals.js';
-
-const write = async (file, key) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, key); };
-const until = async (what, why) => { for (const end = Date.now() + 20_000; Date.now() < end; await new Promise(done => setTimeout(done, 10))) { const found = what(); if (found) return found; } throw new Error(`Never came: ${why}`); };
-
-// Stands for the process that holds the terminals: what it was told, and what it says when the test wants it to.
-function pretend() {
-  const hosts = [];
-  const make = ({ onSay, onGone }) => {
-    let tell; const host = { told: [], pid: 4000 + hosts.length, gone: new Promise(done => { tell = done; }), killed: false, kill() { this.killed = true; tell(); }, say: what => { host.told.push(what); if (what.do === 'leave') tell(); }, says: onSay, ends(why = 'It stopped.') { tell(); onGone(why); } };
-    hosts.push(host); return host;
-  };
-  return { hosts, make };
-}
-
-// The installed app with an account signed in, two projects, and its own window.
-async function desk({ neverAfter = 60_000 } = {}) {
-  const { hosts, make } = pretend(), folder = temporary('terminals'), below = { list: [] };
-  const app = await accountApp(folder, { requireAccount: false, door: { folder: path.join(temporary('terminal-keys'), 'own'), ...(process.platform === 'win32' ? { write } : {}) },
-    terminals: { host: make, shells: () => [{ id: 'one', name: 'Shell One', file: '/shell/one', args: ['-x'] }, { id: 'two', name: 'Shell Two', file: '/shell/two', args: [] }], settings: async () => ({ HOME: '/home' }), programs: async () => below.list, lookAfter: 5, lookAgain: 20, goneAfter: 200, neverAfter } });
-  await app.door.ready;
-  const host = `127.0.0.1:${app.server.address().port}`, places = ['notes', 'shop'].map(name => { const at = path.join(folder, name); mkdirSync(at, { recursive: true }); return { id: name, name: name === 'notes' ? 'Notes App' : 'Shop', path: at }; });
-  const ask = (route, data, headers) => new Promise((resolve, reject) => {
-    const request = http.request(`http://${host}${route}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rex-desk': '1', ...headers } }, response => { let text = ''; response.on('data', chunk => { text += chunk; }); response.on('end', () => resolve({ status: response.statusCode, cookies: (response.headers['set-cookie'] || []).map(item => item.split(';')[0]), ...(text ? { body: JSON.parse(text) } : {}) })); });
-    request.on('error', reject); request.end(JSON.stringify(data));
-  });
-  const { cookies } = await ask('/api/auth/create', { email: 'owner@example.com', passphrase: 'correct horse battery' });
-  app.store.saveConfig({ ...app.store.publicConfig(), repositories: [...places, { id: 'gone', name: 'Gone', path: path.join(folder, 'not-here') }] });
-  const own = { host, cookie: cookies.join('; '), origin: `http://${host}`, 'x-rex-door': app.door.key.page };
-  const door = (name, data = {}) => ask(`/api/door/${name}`, data, own);
-  // The window that draws: everything it was sent, in order.
-  const look = () => new Promise((resolve, reject) => {
-    const page = { got: [], over: false }; let rest = '';
-    page.request = http.request(`http://${host}/api/door/look`, { method: 'POST', headers: { 'x-rex-desk': '1', ...own } }, response => { response.setEncoding('utf8'); response.on('data', part => { const lines = (rest + part).split('\n'); rest = lines.pop(); page.got.push(...lines.map(line => JSON.parse(line))); }); response.on('close', () => { page.over = true; }); resolve(page); });
-    page.request.on('error', error => { page.over = true; reject(error); }); page.request.end('{}');
-  });
-  const list = page => page.got.filter(item => item.terminals).at(-1)?.terminals;
-  return { app, hosts, below, places, door, ask, own, look, list };
-}
 
 test('a terminal opens in a folder of this computer, what it prints reaches the window in order, and typing reaches it', async () => {
   const { app, hosts, places, door, look, list } = await desk();
@@ -113,6 +75,22 @@ test('closing asks while something runs, and says what it is', async () => {
   } finally { await app.close(); }
 });
 
+test('a program that starts between two looks, or long after Enter, is noticed too', async () => {
+  const { app, hosts, below, door, look, list } = await desk();
+  try {
+    const page = await look(), { id } = (await door('open', { folder: 'project:notes' })).body; hosts[0].says({ id, pid: 77 });
+    const shell = { pid: 77, ppid: 1, name: 'pwsh.exe', cmd: 'pwsh' }, program = { pid: 78, ppid: 77, name: 'node.exe', cmd: 'node server.js' }; let looks = 0;
+    // The first look falls between "npm test" and "npm run dev".
+    Object.defineProperty(below, 'list', { configurable: true, get: () => (looks += 1) > 1 ? [shell, program] : [shell] });
+    await door('type', { id, text: 'npm test; npm run dev\r' }); await until(() => list(page)[0].running, 'the second of two programs');
+    Object.defineProperty(below, 'list', { configurable: true, writable: true, value: [shell] }); await until(() => list(page)[0].running === '', 'it ended');
+    await new Promise(done => setTimeout(done, 200)); below.list = [shell, program]; await new Promise(done => setTimeout(done, 100));
+    assert.equal(list(page)[0].running, '', 'nothing is looked up while nothing happens');
+    hosts[0].says({ id, text: 'ready\r\n' }); await until(() => list(page)[0].running, 'one that says something long after Enter');
+    page.request.destroy();
+  } finally { await app.close(); }
+});
+
 test('"exit" takes the tab away; a terminal that could not start stays and says why', async () => {
   const { app, hosts, door, look, list } = await desk();
   try {
@@ -174,7 +152,7 @@ test('nobody else hears of them: not the page\'s data, not Monitor, and agents h
     const { body: { id } } = await door('open', { folder: 'project:notes' }); hosts[0].says({ id, text: 'only for me' });
     const state = await new Promise(resolve => http.get(`http://${own.host}/api/state`, { headers: own }, response => { let text = ''; response.on('data', chunk => { text += chunk; }); response.on('end', () => resolve(text)); }));
     assert.ok(state.length > 100); assert.ok(!state.includes(id)); assert.ok(!state.includes('only for me'));
-    assert.deepEqual(Object.keys(app.desk.terminals), ['pid', 'running']); assert.equal((await ask('/api/door/look', {}, { ...own, 'x-rex-door': 'x' })).status, 403);
+    assert.deepEqual(Object.keys(app.desk.terminals), ['pid', 'running', 'leaves']); assert.equal((await ask('/api/door/look', {}, { ...own, 'x-rex-door': 'x' })).status, 403);
     const dev = [{ pid: 10, ppid: 1, name: 'node', cmd: 'server.js' }, { pid: 4000, ppid: 10, name: 'node', cmd: 'terminal-host.js' }, { pid: 11, ppid: 4000, name: 'zsh', cmd: '-zsh' }, { pid: 12, ppid: 11, name: 'node', cmd: 'vite' }, { pid: 13, ppid: 10, name: 'node', cmd: 'vite' }];
     assert.deepEqual(classify(dev, { selfPid: 10, personal: 4000 }).previews.map(item => item.pid), [13]);
   } finally { await app.close(); }
@@ -199,6 +177,15 @@ test('a chat\'s worktree is a folder too, with its branch, as long as it is ther
     const { folders } = (await door('folders', { trees: ['w1', 'w2', 'w3'] })).body; assert.deepEqual(folders.filter(item => item.id.startsWith('tree:')), [{ id: 'tree:w1', name: 'Shop', branch: 'temp/blue', path: places[1].path }]);
     const page = await look(); assert.equal((await door('open', { folder: 'tree:w2' })).status, 400); assert.equal((await door('open', { folder: 'tree:w1' })).status, 200);
     assert.equal(hosts[0].told[0].cwd, places[1].path); await until(() => list(page).length, 'the terminal'); assert.equal(list(page)[0].branch, 'temp/blue');
+  } finally { await app.close(); }
+});
+
+test('an agent whose project is not in the list has its folder too, once', async () => {
+  const { app, places, door } = await desk(), folder = temporary('agents-own'); mkdirSync(folder, { recursive: true });
+  try {
+    for (const [id, projectPath] of [['a1', folder], ['a2', folder], ['a3', places[0].path], ['a4', path.join(folder, 'not-here')], ['a5', '']]) app.store.put('specialist', id, { id, name: id, projectSlug: 'garden', projectPath });
+    assert.deepEqual((await door('folders')).body.folders.map(item => [item.id, item.name]).slice(2), [['agent:a1', 'garden'], ['home', '']]);
+    assert.equal((await door('open', { folder: 'agent:a1' })).status, 200);
   } finally { await app.close(); }
 });
 

@@ -126,6 +126,10 @@ test('a chat that resumes in a worktree during the Git checks keeps it', async (
   assert.equal(asked, 2, 'asked again right before removing');
   assert.equal(result.removed.length, 0); assert.match(result.kept[0].reason, /still working/);
   assert.ok(existsSync(tree));
+  // The person's terminals are asked last, because those that only wait are closed for it.
+  const cleared = [], held = await removeMerged(project, await worktreeList(project), { base: 'master', keep: () => { cleared.push('keep'); return false; }, clear: async item => { cleared.push(path.basename(item.path)); return false; } });
+  assert.deepEqual(cleared, ['keep', 'keep', '301']); assert.equal(held.removed.length, 0); assert.match(held.kept[0].reason, /terminal is running/); assert.ok(existsSync(tree));
+  const gone = await removeMerged(project, await worktreeList(project), { base: 'master', clear: async () => true }); assert.equal(gone.removed.length, 1); assert.ok(!existsSync(tree));
 });
 
 test('removal holds a lock through its last live check, and an agent starting in the worktree waits for it', async () => {

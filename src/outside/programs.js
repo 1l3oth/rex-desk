@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cliFound } from '../agents.js';
-import { resolveCommand, stopTree } from '../processes.js';
+import { resolveCommand, stopTree, winArg } from '../processes.js';
 
 const APPS = { 'claude-code': 'claude', codex: 'codex' };
 const AGENT_ONLY = /^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_AGENT.*|ANTHROPIC_.*|REX_.*|AI_AGENT|AGENT|CI|NODE_TEST_CONTEXT)$/i;
@@ -24,13 +24,11 @@ function findProgram(name, platform) {
 
 const psQuote = value => `'${String(value).replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
 const shQuote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
-// Start-Process joins its arguments with spaces, so each one is quoted here the way Windows programs read them.
-const winArg = value => (/^[\w\-.:\\/=]+$/.test(value) ? value : `"${String(value).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`);
 
 // Claude Code signs in only in a real terminal, also when it opens the browser itself: it gets one that nobody sees.
 export function inTerminal(platform, command, args) {
   if (platform === 'win32') {
-    // Not -Wait: that also waits for a browser the program opened. The handle is read so the exit code is kept.
+    // Start-Process joins its arguments with spaces, so each one is quoted first. Not -Wait: that also waits for a browser the program opened. The handle is read so the exit code is kept.
     const script = ["$ErrorActionPreference = 'Stop'", "$ProgressPreference = 'SilentlyContinue'",
       `try { $p = Start-Process -FilePath ${psQuote(command)} -ArgumentList ${psQuote(args.map(winArg).join(' '))} -WindowStyle Hidden -PassThru; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode } catch { exit 127 }`].join('\n');
     return [path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),

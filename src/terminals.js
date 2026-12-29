@@ -7,19 +7,26 @@ import { fileURLToPath } from 'node:url';
 import { processList, startedBy } from './monitor.js';
 import { nativeProgram, runNative } from './native.js';
 import { personEnvironment, withSettings } from './person-env.js';
+import { inside, realPath } from './worktree-cleanup.js';
 
 // The person's own terminals. The shells run in a process of their own (src/terminal-host.js); this side knows whose they are, what
 // they are called, what runs in them and the text to draw again. Reached only through the door (src/terminal-door.js), nothing of it
 // is kept on disk, and nothing else in the app reads it.
-const MOST = 8, KEPT = 1024 * 1024, TYPED = 64 * 1024, TOGETHER_MS = 16, BEHIND_MS = 10_000, STARTS_MS = 20_000, LEAVES_MS = 6000, GONE_MS = 5000, NEVER_MS = 60_000;
+const MOST = 8, KEPT = 1024 * 1024, TYPED = 64 * 1024, TOGETHER_MS = 16, BEHIND_MS = 10_000, STARTS_MS = 20_000, LEAVES_MS = 6000, ENDS_MS = 4500, GONE_MS = 5000, NEVER_MS = 60_000;
+// Ctrl+C, Ctrl+D, Ctrl+Z and Ctrl+\: the person may have ended it, whatever number it ends with.
+const BREAKS = /[\x03\x04\x1a\x1c]/;
 const HOST = fileURLToPath(new URL('./terminal-host.js', import.meta.url));
 const refuse = (message, code, status = 400) => Object.assign(new Error(message), { code, status });
 const whole = (value, least, most) => { const number = Math.round(Number(value)); return Number.isFinite(number) ? Math.min(Math.max(number, least), most) : least; };
 
 const isFolder = folder => { try { return statSync(folder).isDirectory(); } catch { return false; } };
-// Where a terminal can start: the projects on this computer, the chat's worktrees, the home folder. The page only sends the id of one.
-export const foldersOf = (desk, trees = []) => [
-  ...(desk?.store.config().repositories || []).map(({ id, name, path: folder }) => ({ id: `project:${id}`, name, path: folder })),
+// Where a terminal can start: the projects on this computer, those of agents that are not in that list, the chat's worktrees, the home
+// folder. The page only sends the id of one.
+const samePlace = (left, right) => path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase();
+export const foldersOf = (desk, trees = [], projects = desk?.store.config().repositories || []) => [
+  ...projects.map(({ id, name, path: folder }) => ({ id: `project:${id}`, name, path: folder })),
+  ...(desk?.store.list('specialist') || []).filter((agent, at, all) => agent.projectPath && !projects.some(item => item.path && samePlace(item.path, agent.projectPath)) && all.findIndex(other => other.projectPath && samePlace(other.projectPath, agent.projectPath)) === at)
+    .map(agent => ({ id: `agent:${agent.id}`, name: agent.projectSlug || path.basename(agent.projectPath), path: agent.projectPath })),
   ...trees.map(id => desk?.store.get('worktree', String(id))).filter(item => item && item.state !== 'gone').map(item => ({ id: `tree:${item.id}`, name: item.project || path.basename(item.path), branch: item.branch || '', path: item.path })),
   { id: 'home', name: '', path: os.homedir() },
 ].filter(item => item.path && isFolder(item.path));
@@ -93,18 +100,20 @@ export function startHost({ onSay, onGone, program = nativeProgram(), start = sp
 }
 
 export class Terminals {
-  // folders: the server's own list, with these worktrees in it.
-  constructor({ folders, shells = shellsHere, settings = settingsHere, programs = programsBelow, host = startHost, log = text => console.error(text), lookAfter = 400, lookAgain = 2000, goneAfter = GONE_MS, neverAfter = NEVER_MS, behindFor = BEHIND_MS }) {
-    Object.assign(this, { folders, shells, settings, programs, makeHost: host, log, lookAfter, lookAgain, goneAfter, neverAfter, behindFor, all: new Map(), host: null, page: null, leaving: new Set(), timer: null, looking: null, alone: null, held: () => true });
+  // folders: the server's own list, with these worktrees in it. jobs: what a card or the sign-in of an AI starts, by its id.
+  constructor({ folders, jobs = {}, shells = shellsHere, settings = settingsHere, programs = programsBelow, host = startHost, log = text => console.error(text), lookAfter = 400, lookAgain = 2000, echoFor = 1000, goneAfter = GONE_MS, neverAfter = NEVER_MS, behindFor = BEHIND_MS }) {
+    Object.assign(this, { folders, jobs, shells, settings, programs, makeHost: host, log, lookAfter, lookAgain, echoFor, goneAfter, neverAfter, behindFor, all: new Map(), starting: new Map(), ending: new Map(), turn: 0, host: null, page: null, leaving: new Set(), timer: null, looking: null, twice: false, alone: null, held: () => true });
   }
   attach(door) {
     const on = (name, run, changes = true) => door.on(name, (input, call) => run.call(this, input, call), { changes });
     on('look', this.look, false); on('folders', this.where, false); on('size', this.size, false);
-    on('open', this.open); on('type', this.type); on('stop', this.stop); on('close', this.close);
+    on('open', this.open); on('type', this.type);
+    on('card', ({ id, ...size }) => this.job(`card ${id}`, settings => this.jobs.card(String(id || ''), settings), size));
+    on('ai', ({ provider, profile, act, ...size }) => this.job(`ai ${provider} ${profile || ''}`, settings => this.jobs.ai({ provider, profile, act }, settings), size)); on('stop', this.stop); on('close', this.close);
     door.onShut(() => void this.leave());
     this.held = () => door.held; door.onApp(held => this.watch(held ? 0 : this.goneAfter));
   }
-  shown(item) { const { id, folder, shell, running, state, code, trouble } = item; return { id, folder: folder.id, name: folder.name, branch: folder.branch || '', path: folder.path, shell: shell.name, running, state, code, trouble }; }
+  shown(item) { const { id, folder, shell, running, state, code, trouble, about } = item; return { id, folder: folder.id, name: folder.name, branch: folder.branch || '', path: folder.path, shell: shell.name, running, state, code, trouble, ...(about ? { about } : {}) }; }
   list() { return [...this.all.values()].map(item => this.shown(item)); }
   one(id) { const item = this.all.get(String(id || '')); if (!item) throw refuse('This terminal is closed.', 'terminal_closed', 404); return item; }
   // The process that holds them: Monitor leaves out what runs below it.
@@ -137,19 +146,41 @@ export class Terminals {
     page.waits.clear();
   }
 
+  // In the list at once, before its program has started.
+  add(own) {
+    if (this.all.size >= MOST) throw refuse('8 terminals are open. Close one first.', 'terminals_full', 409);
+    const item = { id: randomUUID(), folder: null, shell: { name: '' }, state: 'open', running: '', code: null, trouble: '', text: [], size: 0, pid: 0, startedAt: Date.now(), typedAt: Date.now(), ...own };
+    this.all.set(item.id, item); this.told(); if (!this.alone && !this.held()) this.watch(this.neverAfter);
+    return item;
+  }
+  begin(item, { file, args, env, cols, rows }) {
+    this.host ||= this.starts();
+    this.host.say({ do: 'open', id: item.id, file, args, cwd: item.folder.path, env, cols: whole(cols, 20, 500), rows: whole(rows, 5, 300) });
+    return { id: item.id };
+  }
   async open({ folder, shell, cols, rows }) {
-    if (this.all.size >= MOST) throw refuse(`${MOST} terminals are open. Close one first.`, 'terminals_full', 409);
     const wanted = String(folder || ''), place = this.folders(wanted.startsWith('tree:') ? [wanted.slice(5)] : []).find(item => item.id === wanted), choice = shell ? this.shells().find(item => item.id === shell) : this.shells()[0];
     if (!place) throw refuse('This folder is not there any more.', 'folder_gone');
     if (!choice) throw refuse('This program is not there any more.', 'shell_gone');
-    const item = { id: randomUUID(), folder: place, shell: choice, state: 'open', running: '', code: null, trouble: '', text: [], size: 0, pid: 0, startedAt: Date.now() };
-    this.all.set(item.id, item); this.told(); if (!this.alone && !this.held()) this.watch(this.neverAfter);
-    const env = await this.settings();
+    const item = this.add({ folder: place, shell: choice }), env = await this.settings();
     // Signed out, or closed again, while the settings were read.
     if (this.all.get(item.id) !== item) throw refuse('This terminal is closed.', 'terminal_closed', 404);
-    this.host ||= this.starts();
-    this.host.say({ do: 'open', id: item.id, file: choice.file, args: choice.args, cwd: place.path, env, cols: whole(cols, 20, 500), rows: whole(rows, 5, 300) });
-    return { id: item.id };
+    return this.begin(item, { file: choice.file, args: choice.args, env, cols, rows });
+  }
+  // One program for one purpose: the command of a card, or the sign-in of an AI. No shell stays behind it. Pressed twice, or in two
+  // windows, there is still one; pressed again after it ended, the new one takes its place.
+  job(key, make, size) {
+    const open = [...this.all.values()].find(item => item.key === key && item.state === 'open'); if (open) return { id: open.id };
+    if (this.starting.has(key)) return this.starting.get(key);
+    const { turn } = this, going = (async () => {
+      const { file, args, env, cwd, about, waits = () => true, ended } = await make(await this.settings());
+      // Signed out, or the question was answered, while the program was looked for.
+      if (turn !== this.turn) throw refuse('This terminal is closed.', 'terminal_closed', 404);
+      if (!waits()) throw refuse('This is no longer waiting.', 'not_waiting', 409);
+      for (const item of this.all.values()) if (item.key === key) this.drop(item);
+      return this.begin(this.add({ key, about, ended, running: 'command', folder: { id: '', name: '', path: cwd } }), { file, args, env, ...size });
+    })().finally(() => { if (this.starting.get(key) === going) this.starting.delete(key); });
+    this.starting.set(key, going); return going;
   }
   starts() {
     const host = this.makeHost({ onSay: what => { if (this.host === host) this.heard(what); }, onGone: why => { if (this.host === host) this.lost(why); } });
@@ -157,10 +188,17 @@ export class Terminals {
   }
   heard({ id, text, pid, ended, code, failed, trouble }) {
     if (trouble) this.log(`Terminal: ${trouble}`);
+    if (ended) this.ending.get(id)?.();
     const item = this.all.get(id); if (!item) return;
     if (pid) item.pid = pid;
     if (text) this.keep(item, text);
     if (!ended) return;
+    if (item.about) {
+      // Only the number it ended with counts, never what stood on the screen, and many programs end with 0 after Ctrl+C.
+      const good = !failed && code === 0 && !item.broken; let told = false;
+      try { told = item.ended?.(good) === true; } catch (error) { this.log(`Terminal: ${error.message}`); }
+      Object.assign(item, { state: 'ended', running: '', code, trouble: failed || '', about: { ...item.about, end: good ? told ? 'told' : 'good' : 'bad' } }); this.told(); return;
+    }
     // Left by its own "exit": the tab goes. One that never got going stays and says why.
     if (failed || (code && Date.now() - item.startedAt < 3000)) { Object.assign(item, { state: 'ended', running: '', code, trouble: failed || '' }); this.told(); }
     else this.drop(item);
@@ -173,7 +211,8 @@ export class Terminals {
       const at = item.text.findIndex(part => part.includes('\n'));
       if (at >= 0) { const from = item.text[at].indexOf('\n') + 1; item.text.splice(0, at); item.text[0] = item.text[0].slice(from); item.size = item.text.reduce((sum, part) => sum + part.length, 0); }
     }
-    if (item.running && !this.looking) this.soon(this.lookAfter);
+    // Printed long after the last key, so no echo of it: a program may have started.
+    if (!item.about && (item.running || Date.now() - item.typedAt > this.echoFor)) this.soon(item.running ? this.lookAfter : this.lookAgain);
     if (!this.page) return;
     const parts = this.page.waits.get(item.id); if (parts) parts.push(text); else this.page.waits.set(item.id, [text]);
     this.timer ||= setTimeout(() => this.send(), TOGETHER_MS);
@@ -192,20 +231,23 @@ export class Terminals {
     const item = this.one(id), typed = String(text ?? '');
     if (typed.length > TYPED) throw refuse('That is too much text at once.', 'terminal_text');
     if (item.state !== 'open') throw refuse('This terminal is closed.', 'terminal_closed', 404);
-    this.host?.say({ do: 'type', id: item.id, text: typed });
-    if (/[\r\n]/.test(typed)) this.soon(this.lookAfter);
+    this.host?.say({ do: 'type', id: item.id, text: typed }); item.typedAt = Date.now();
+    if (item.about) { if (BREAKS.test(typed)) item.broken = true; return; }
+    // Enter starts something, Ctrl+C ends it.
+    if (/[\r\n\x03]/.test(typed)) { this.twice = true; this.soon(this.lookAfter); }
   }
   size({ id, cols, rows }) { this.host?.say({ do: 'size', id: this.one(id).id, cols: whole(cols, 20, 500), rows: whole(rows, 5, 300) }); }
-  stop({ id }) { this.host?.say({ do: 'type', id: this.one(id).id, text: '\x03' }); this.soon(this.lookAfter); }
+  stop({ id }) { const item = this.one(id); item.broken = true; this.host?.say({ do: 'type', id: item.id, text: '\x03' }); this.soon(this.lookAfter); }
 
-  // Looks what runs after something was typed, and again only while something does: a terminal that waits costs nothing.
+  // Looks what runs after something was typed, once more because the first look can fall between two programs, and then only while
+  // something does: a terminal that waits costs nothing.
   soon(after) { if (this.looking) return; this.looking = setTimeout(() => { this.looking = null; void this.check().catch(error => this.log(`Terminal: ${error.message}`)); }, after); this.looking.unref?.(); }
   async check() {
-    const items = [...this.all.values()].filter(item => item.pid && item.state === 'open'); if (!items.length) return;
+    const twice = this.twice, items = [...this.all.values()].filter(item => item.pid && item.state === 'open' && !item.about); this.twice = false; if (!items.length) return;
     const list = await this.programs(items.map(item => item.pid)); let changed = false;
     for (const item of items) { const running = runningIn(list, item.pid); if (running !== item.running && this.all.get(item.id) === item) { item.running = running; changed = true; } }
     if (changed) this.told();
-    if (this.running) this.soon(this.lookAgain);
+    if (twice || items.some(item => item.running)) this.soon(this.lookAgain);
   }
 
   // sure: the person was asked. Without it, a terminal in which something runs stays, and the page asks.
@@ -215,11 +257,21 @@ export class Terminals {
     for (const item of items) { if (item.state === 'open') this.host?.say({ do: 'end', id: item.id, idle: !item.running }); this.all.delete(item.id); this.page?.waits.delete(item.id); }
     this.told(); return {};
   }
+  // A work folder is about to be removed, and on Windows an open terminal holds it. Those that only wait are closed; false when
+  // something runs in one, so the folder stays.
+  async leaves(folder) {
+    const here = () => [...this.all.values()].filter(item => realPath(item.folder.path) === realPath(folder) || inside(folder, item.folder.path));
+    if (!here().length) return true;
+    await this.check(); const items = here(); if (items.some(item => item.running)) return false;
+    const ends = items.filter(item => item.state === 'open').map(item => new Promise(done => { this.ending.set(item.id, done); setTimeout(done, ENDS_MS).unref?.(); }).then(() => this.ending.delete(item.id)));
+    for (const item of items) await this.close({ id: item.id, sure: true });
+    await Promise.all(ends); return true;
+  }
 
   // Signed out, another desk, or Rex Desk ends: nothing is left to see or to type into from this moment. Done when the programs are gone.
   leave() {
     const host = this.host, idle = [...this.all.values()].filter(item => !item.running).map(item => item.id);
-    this.host = null; this.all.clear(); clearTimeout(this.timer); clearTimeout(this.looking); clearTimeout(this.alone); this.timer = this.looking = this.alone = null;
+    this.turn += 1; this.starting.clear(); this.host = null; this.all.clear(); clearTimeout(this.timer); clearTimeout(this.looking); clearTimeout(this.alone); this.timer = this.looking = this.alone = null;
     this.page?.end();
     if (host) {
       host.say({ do: 'leave', idle });
