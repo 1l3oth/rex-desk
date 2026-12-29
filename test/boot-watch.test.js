@@ -314,4 +314,15 @@ test('presence keeps one report in flight, so reports waiting for an opening des
   assert.equal(calls.length, 2, 'the waiting report goes once the first is answered, once');
   handlers.pagehide({ type: 'pagehide' });
   assert.equal(calls.length, 3, 'leaving the page reports at once, even with one waiting');
+  assert.deepEqual(calls.map(call => call.seen), [true, true, false], 'a page that is left is not seen any more');
+});
+
+test('presence says whether the page is seen: beside another window yes, minimized or behind others no, and at once when it is back', async () => {
+  const calls = [], handlers = {}, sandbox = { document: { visibilityState: 'visible', hasFocus: () => false }, window: { rexView: '', addEventListener: (name, fn) => { handlers[name] = fn; } }, setInterval: () => 1,
+    fetch: async (_url, options) => { const { focused, seen } = JSON.parse(options.body); calls.push([focused, seen]); } }, next = () => new Promise(done => setTimeout(done, 5));
+  vm.runInNewContext(readFileSync(new URL('../public/presence.js', import.meta.url), 'utf8'), sandbox); await next();
+  sandbox.window.__rexOutOfSight = true; handlers['rex-sight']({ type: 'rex-sight' }); await next();
+  sandbox.window.__rexOutOfSight = false; handlers['rex-sight']({ type: 'rex-sight' }); await next();
+  sandbox.document.visibilityState = 'hidden'; handlers.visibilitychange({ type: 'visibilitychange' }); await next();
+  assert.deepEqual(calls, [[false, true], [false, false], [false, true], [false, false]]);
 });

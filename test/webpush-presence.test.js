@@ -19,9 +19,9 @@ async function deskWithPhone() {
 }
 
 test('the phone app open in front does not hold back phone notices for stopped work and Needs you', async () => {
-  const kit = await deskWithPhone();
+  const kit = await deskWithPhone(); let limits = 0; kit.desk.limitsSeen = async () => { limits += 1; return false; };
   try {
-    assert.equal((await kit.presence(kit.phone, { focused: true, view: 'main:' })).status, 200);
+    assert.equal((await kit.presence(kit.phone, { focused: true, seen: true, view: 'main:' })).status, 200); assert.equal(limits, 1, 'the phone shows what is left on each AI too');
     kit.desk.notifier.notify({ kind: 'failed', title: 'Dara stopped', body: 'Not signed in.', target: { type: 'run', id: 'r2' }, source: 'msg:a' });
     kit.desk.notifier.notify({ kind: 'ask', title: 'Needs your answer', body: 'Which name?', target: { type: 'inbox', id: '' }, source: 'ask:b' });
     assert.deepEqual(kit.sent, ['Dara stopped', 'Needs your answer']);

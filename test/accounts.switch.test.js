@@ -276,3 +276,20 @@ test('a Claude chat whose earlier conversation is gone starts fresh with a hando
   assert.equal(desk.run(run.id).sessionLostRetry, undefined);
   desk.closed = true;
 });
+
+test('a limit that is hit while no page is open: the account is asked once, so the chat knows when it ends, and it still counts as empty', async () => {
+  const store = new Store(temporary('acct-ask')), desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory'), runnerFactory: () => ({ start: async () => {}, interrupt() {}, close() {} }) });
+  const { accounts } = threeAccounts(store, desk), [first] = accounts, ends = Date.now() + 3 * 86400000, asked = [], started = new Date(Date.now() - 5000).toISOString();
+  writeFileSync(path.join(first, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'made-up' } }));
+  desk.limitsFetcher = async url => { asked.push(url); return { ok: true, json: async () => ({ five_hour: { utilization: 30, resets_at: new Date(Date.now() + 3600000).toISOString() }, seven_day: { utilization: 99.4, resets_at: new Date(ends).toISOString() } }) }; };
+  store.saveConfig({ ...store.publicConfig(), agentProfiles: { claude: first } }); store.put('accounts', 'auto', { id: 'auto', off: true });
+  store.put('run', 'one', { id: 'one', role: 'coordinator', main: true, provider: 'claude', state: 'running', turnStartedAt: started, turnAccount: first, createdAt: started });
+  desk.recordUsage('claude', first, { rateLimitType: 'seven_day', status: 'rejected', resetsAt: ends });
+  store.event('one', 'agent-text', { text: "You've hit your weekly limit · resets Thu 9am" }, true);
+  assert.deepEqual(asked, [], 'not before a limit is hit');
+  assert.equal((await desk.switchIfLimited('one')).wait, true); assert.equal(asked.length, 1);
+  assert.equal(store.get('accounts', 'limited').until[keyOf(first)], ends);
+  const { windows } = store.get('usage', `claude:${first}`); assert.equal(windows.seven_day.status, 'rejected'); assert.equal(windows.five_hour.used, 30);
+  store.event('one', 'agent-text', { text: 'Claude AI usage limit reached.' }, true); await desk.switchIfLimited('one'); assert.equal(asked.length, 1, 'the answer is still fresh');
+  desk.closed = true;
+});

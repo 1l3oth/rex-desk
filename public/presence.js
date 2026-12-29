@@ -6,12 +6,14 @@
   const send = (event) => {
     if (pending && event?.type !== 'pagehide') { again = true; return; }
     pending = true; again = false;
-    const focused = document.visibilityState === 'visible' && document.hasFocus();
-    fetch('/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ focused, view: window.rexView || '' }), keepalive: true })
+    const visible = document.visibilityState === 'visible', focused = visible && document.hasFocus();
+    // __rexOutOfSight: the desktop window is minimized, in the tray or behind others.
+    const seen = visible && !window.__rexOutOfSight && event?.type !== 'pagehide';
+    fetch('/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ focused, seen, view: window.rexView || '' }), keepalive: true })
       .catch(() => {})
       .finally(() => { pending = false; if (again) send(); });
   };
-  for (const name of ['focus', 'blur', 'visibilitychange', 'pagehide']) window.addEventListener(name, send);
+  for (const name of ['focus', 'blur', 'visibilitychange', 'pagehide', 'rex-sight']) window.addEventListener(name, send);
   window.rexPresence = send;
   setInterval(send, 15000); send();
 })();

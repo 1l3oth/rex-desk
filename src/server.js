@@ -1287,7 +1287,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/agents/add' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
       if (url.pathname === '/api/accounts/auto' && request.method === 'GET') return json(response, 200, { on: !store.get('accounts', 'auto')?.off });
       if (url.pathname === '/api/accounts/auto' && request.method === 'POST') { const on = (await body(request)).on !== false; store.put('accounts', 'auto', { id: 'auto', off: !on }); return json(response, 200, { on }); }
-      if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage().then(notify, () => {}); const overview = await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') });
+      if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage({ maxAge: url.searchParams.has('refresh') ? 0 : 60000 }).then(notify, () => {}); const overview = await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') });
         if (!process.env.NODE_TEST_CONTEXT) void desk.loadMissingModels(Object.keys(overview).filter(provider => overview[provider]?.profiles?.some(item => item.loggedIn))).then(ran => { if (ran) notify(); }, () => {});
         return json(response, 200, overview); }
       if (url.pathname === '/api/models/refresh' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude');
@@ -1781,6 +1781,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname === '/api/presence' && request.method === 'POST') {
         const input = await body(request), view = String(input.view ?? desk.presence.view ?? '').slice(0, 200);
+        // The left bar shows what is left on each AI: seen on a screen here or on the phone, also when another window has the keyboard.
+        if (input.seen ?? input.focused) void desk.limitsSeen().then(asked => { if (asked) notify(); }, () => {});
         // Only this computer's own window says the person is at the computer: a phone app open in front must not hold notices back.
         if (response.rexRemote) { if (input.focused && input.view) desk.notifier.read({ key: String(input.view).slice(0, 200) }); return json(response, 200, { ok: true }); }
         // A chat the person opens, once per look: its next answer is made ready.
@@ -2054,7 +2056,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (ticks % 4 === 0) void desk.worktrees.scan().catch(() => {});
     if (ticks % 20 === 3) void sendSurvey();
     if (ticks % 240 === 7) void checkPlan(); // a plan granted in the admin dashboard: once an hour is enough
-    if (ticks % 20 === 1) void desk.refreshClaudeUsage().then(notify, () => {});
     awake.set(desk.live.size > 0 || Boolean(desk.peers.settings().remote));
     if (ticks % 12 === 0) void desk.monitor.tick().catch(error => store.event('', 'monitor-error', { message: error.message }, true));
   }, 15000);

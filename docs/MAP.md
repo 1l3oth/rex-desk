@@ -420,7 +420,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/warm.ts`: loads the other pages one after the other once the desk shows, never while the person presses or types
 - `ui/src/lib/full-height.ts`: an installed iPhone app on iOS 26+ whose page stops above the home bar gets `ios-short` (no bottom inset added); `kb-open` while the on-screen keyboard is up (small bottom gap)
 - `ui/src/lib/stale-build.ts`: a phone page left open on an old desk build loads the new one, once per build
-- `public/presence.js`: is this window in front
+- `public/presence.js`: is this window in front, and is it seen at all. Only while a page is seen are the limits of the Claude accounts asked for, at most every five minutes (`Desk.limitsSeen`): that opens their sign-in files, so no timer may do it (`test/sign-in-files.test.js`)
 
 ### Voice
 

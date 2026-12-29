@@ -127,6 +127,8 @@ function limitResetFrom(text, at = Date.now()) {
   if (when.getTime() <= at) when.setDate(when.getDate() + 1);
   return when.getTime();
 }
+// How old the limits of a Claude account may get while somebody looks at them, or when one is hit.
+const LIMITS_OLD_MS = 5 * 60000;
 const LIMIT_BACKOFF = [2, 30, 60, 120, 240].map(minutes => minutes * 60000);
 // The shared file a review answer is about, so the agent knows exactly which piece the person meant (L745).
 const pieceLink = item => { const urls = (item.request?.pictures || []).map(picture => picture?.url).filter(Boolean); return urls.length ? ` (${urls.join(', ')})` : ''; };
@@ -691,6 +693,8 @@ export class Desk {
     if (!hit) return false;
     this.patchRun(runId, { limitSeenAt: now() });
     const pinned = this.accountFor(run), current = typeof run.turnAccount === 'string' ? run.turnAccount : pinned || this.agents.selected(provider);
+    // Which limit it was, and when it ends: with no page open nobody has looked for a while.
+    if (provider === 'claude') await this.refreshClaudeUsage({ only: current || '', maxAge: LIMITS_OLD_MS, wait: 3000, refused: true }).catch(() => {});
     const usage = this.store.get('usage', `${provider}:${current || 'default'}`)?.windows || {};
     const reset = Math.max(0, limitResetFrom(hit), ...Object.values(usage).filter(window => window?.status === 'rejected' || Number(window?.used) >= 100).map(window => Number(window.resetsAt) || 0));
     this.agents.markLimited(current, reset, provider);
@@ -2908,26 +2912,41 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { const tools = filterSlash(agentTools({ profile: this.accountFor(run) || agent?.profile || this.agents.selected(run.provider || 'claude') || '', projectPath: this.specialists.folder(agent) || [run.projectPath].find(folder => folder && existsSync(folder)) || '' }), toolsOff(this.store, runAgentId(run))); return tools ? { ...tools, provider: run.provider || 'claude' } : tools; } catch { return null; }
   }
   // Rate-limit reports during a turn only carry a share near a limit, so without this the bars read 0%.
-  async refreshClaudeUsage({ fetcher = fetch } = {}) {
+  // This reads the sign-in of an account, so only while somebody sees the limits (limitsSeen, the page "Your AIs") or when one was hit, never on a timer.
+  // only: one account. maxAge: a younger answer will do, unless somebody signed in there since. refused: what was just refused stays marked so.
+  async refreshClaudeUsage({ fetcher = this.limitsFetcher || fetch, only, maxAge = 0, wait = 8000, refused = false } = {}) {
     if (fetcher === fetch && process.env.NODE_TEST_CONTEXT) return; // A test must never ask with the account that is really signed in on this computer.
-    const profiles = (await this.agents.overview().catch(() => ({})))?.claude?.profiles || [];
-    await Promise.all(profiles.filter(item => item.loggedIn).map(async item => {
-      let oauth; try { oauth = JSON.parse(readFileSync(path.join(item.profile || path.join(os.homedir(), '.claude'), '.credentials.json'), 'utf8')).claudeAiOauth; } catch { return; }
-      if (!oauth?.accessToken || (oauth.expiresAt && oauth.expiresAt < Date.now())) return;
-      const response = await fetcher('https://api.anthropic.com/api/oauth/usage', { headers: { Authorization: `Bearer ${oauth.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' }, signal: AbortSignal.timeout(8000) }).catch(() => null);
-      if (!response?.ok) return;
-      const data = await response.json().catch(() => null); if (!data) return;
-      const windows = {}, when = value => value ? Date.parse(value) || null : null;
-      for (const limit of data.limits || []) {
-        const model = limit.scope?.model?.display_name || '';
-        const key = limit.kind === 'session' ? 'five_hour' : limit.kind === 'weekly_all' ? 'seven_day' : `seven_day_${String(model || limit.kind).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-        windows[key] = { used: Math.round(Number(limit.percent) || 0), resetsAt: when(limit.resets_at), label: model ? `Week, ${model}` : '', at: now() };
-      }
-      if (!data.limits) for (const key of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) if (data[key]) windows[key] = { used: Math.round(Number(data[key].utilization) || 0), resetsAt: when(data[key].resets_at), at: now() };
-      if (!Object.keys(windows).length) return;
-      const key = `claude:${item.profile || 'default'}`, saved = this.store.get('usage', key) || { id: key, provider: 'claude', profile: item.profile || '' };
-      this.store.put('usage', key, { ...saved, windows, source: 'anthropic', at: now() });
+    const profiles = only !== undefined ? [{ profile: only }] : ((await this.agents.overview().catch(() => ({})))?.claude?.profiles || []).filter(item => item.loggedIn);
+    const asked = this.limitsAsked ||= new Map();
+    await Promise.all(profiles.map(item => {
+      const id = item.profile || '', sign = this.agents.signOf('claude', id), last = asked.get(id);
+      if (last?.sign === sign && (last.running || Date.now() - last.at < maxAge)) return last.work;
+      const look = { sign, at: Date.now(), running: true }; asked.set(id, look);
+      return look.work = this.askClaudeLimits(item, { fetcher, wait, refused }).finally(() => { look.running = false; });
     }));
+  }
+  // A page that shows the limits is on a screen now; it says so every 15 s. True when they were asked for.
+  async limitsSeen() {
+    if (Date.now() - (this.limitsSeenAt || 0) < LIMITS_OLD_MS) return false;
+    this.limitsSeenAt = Date.now(); await this.refreshClaudeUsage({ maxAge: 60000 }); return true;
+  }
+  async askClaudeLimits(item, { fetcher, wait, refused }) {
+    let oauth; try { oauth = JSON.parse(readFileSync(path.join(item.profile || path.join(os.homedir(), '.claude'), '.credentials.json'), 'utf8')).claudeAiOauth; } catch { return; }
+    if (!oauth?.accessToken || (oauth.expiresAt && oauth.expiresAt < Date.now())) return;
+    const response = await fetcher('https://api.anthropic.com/api/oauth/usage', { headers: { Authorization: `Bearer ${oauth.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' }, signal: AbortSignal.timeout(wait) }).catch(() => null);
+    if (!response?.ok) return;
+    const data = await response.json().catch(() => null); if (!data) return;
+    const windows = {}, when = value => value ? Date.parse(value) || null : null;
+    for (const limit of data.limits || []) {
+      const model = limit.scope?.model?.display_name || '';
+      const key = limit.kind === 'session' ? 'five_hour' : limit.kind === 'weekly_all' ? 'seven_day' : `seven_day_${String(model || limit.kind).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+      windows[key] = { used: Math.round(Number(limit.percent) || 0), resetsAt: when(limit.resets_at), label: model ? `Week, ${model}` : '', at: now() };
+    }
+    if (!data.limits) for (const key of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) if (data[key]) windows[key] = { used: Math.round(Number(data[key].utilization) || 0), resetsAt: when(data[key].resets_at), at: now() };
+    if (!Object.keys(windows).length) return;
+    const key = `claude:${item.profile || 'default'}`, saved = this.store.get('usage', key) || { id: key, provider: 'claude', profile: item.profile || '' };
+    if (refused) for (const [name, window] of Object.entries(saved.windows || {})) if (window?.status === 'rejected' && window.resetsAt > Date.now()) windows[name] = { ...window, ...windows[name], resetsAt: windows[name]?.resetsAt || window.resetsAt };
+    this.store.put('usage', key, { ...saved, windows, source: 'anthropic', at: now() });
   }
   recordUsage(provider, profile, data = {}) {
     const key = `${provider}:${profile || 'default'}`, saved = this.store.get('usage', key) || { id: key, provider, profile: profile || '', windows: {} };
