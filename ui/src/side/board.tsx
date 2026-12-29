@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent 
 import { t } from '../lib/i18n';
 import { openSide } from '../classic/side-tab';
 import { boardNow, change, endHint, idOf, setPop, speak, tell, useArrange, useHint, wayBack } from './arrange';
-import { kindOf } from './blocks';
+import { kindOf, nameOf } from './blocks';
 import { moved } from './boards';
 import { drop, follow, grab, holdsPage, move } from './drag';
 import { glide, show } from './glide';
@@ -32,7 +32,6 @@ function useSeen() {
 }
 
 const SIZES: Size[] = ['s', 'm', 'l'], STEPS: Record<string, number> = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }, SIZE: Record<string, number> = { '+': 1, '=': 1, '-': -1 };
-export const nameOf = (block: Block) => kindOf(block.type)?.name() || t('New block');
 
 function remove(agent: string, block: Block) {
   const board = boardNow(agent), at = board.findIndex(one => one.id === block.id), name = nameOf(block), back = wayBack(agent);
@@ -79,7 +78,7 @@ function BlockFrame({ block, info, wide, at, count, on, held }: FrameProps) {
   return (
     <section ref={box} className={`b ${block.size}${wide ? ' wide' : ''}${held ? ' held' : ''} t-${block.type} look-${block.look} c-${block.colour}`}
       data-block={block.id} aria-label={on ? t`${name}, ${at} of ${count}` : name} {...arranged}>
-      <header><i className="b-dot" aria-hidden="true" /><h3>{name}</h3>
+      <header>{kind?.face?.(info, block) || <i className="b-dot" aria-hidden="true" />}<h3>{name}</h3>
         {page && !on ? <button type="button" className="b-open" data-block-open={block.type} aria-label={t`Open ${name}`} onClick={() => openSide(page)}>{t('Open')}</button> : null}
       </header>
       <div className="b-body" inert={on}>

@@ -81,7 +81,7 @@ export async function openActivity(browser, app, { width = 1536, height = 864, l
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => reads.push(new URL(request.url()).pathname));
   await page.route(url => url.pathname === '/api/agents/tools', route => route.fulfill({ json: TOOLS }));
   await page.route(url => url.pathname === '/api/state', route => answerState(route, bend));
-  await page.addInitScript(({ lang, look, skin, size, tab }) => { if (sessionStorage.getItem('set')) return; sessionStorage.setItem('set', '1'); for (const [key, value] of [['rex-tour-done', '1'], ['rex-install-guide-seen', '1'], ['rex-lang', lang], ['rex-desk-theme', look], ['rex-desk-skin', skin], ['rex-desk-size', size], ['rex-side-page', tab]]) localStorage.setItem(key, value); }, { lang, look, skin, size, tab });
+  await page.addInitScript(({ lang, look, skin, size, tab }) => { if (window.top !== window || sessionStorage.getItem('set')) return; sessionStorage.setItem('set', '1'); for (const [key, value] of [['rex-tour-done', '1'], ['rex-install-guide-seen', '1'], ['rex-lang', lang], ['rex-desk-theme', look], ['rex-desk-skin', skin], ['rex-desk-size', size], ['rex-side-page', tab]]) localStorage.setItem(key, value); }, { lang, look, skin, size, tab });
   await page.goto(`${app.address}/#/${hash || `chat/${chat}`}`);
   await page.locator('#side #side-page').waitFor({ timeout: 30000 });
   return { page, errors, reads, context };

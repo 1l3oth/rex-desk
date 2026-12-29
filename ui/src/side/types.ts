@@ -21,8 +21,13 @@ export type TeamTask = {
   id: string; title: string; state: string; managerId: string; workerId?: string; workerName?: string; managerName?: string;
   startedAt?: string; endedAt?: string; createdAt?: string; question?: string; answer?: string;
 };
+/** A live widget an agent made (src/widgets.js), without its page. `allowed`: what the person let it control on this computer. */
+export type Made = {
+  id: string; agentId: string; title: string; wants: string[]; does: string[]; wish?: string; createdAt: string; changedAt: string; valuesAt?: string;
+  bytes: number; allowed: string[];
+};
 export type BoardSnap = Snapshot & {
-  sideBoard?: Block[] | null; mainAgent?: BoardAgent; specialists?: BoardAgent[]; teamTasks?: TeamTask[]; usage?: AiUsage[];
+  widgets?: Made[]; sideBoard?: Block[] | null; mainAgent?: BoardAgent; specialists?: BoardAgent[]; teamTasks?: TeamTask[]; usage?: AiUsage[];
   config?: { agentProfiles?: Record<string, string | null>; shadowClone?: boolean };
 };
 
@@ -39,7 +44,9 @@ export type View = { id: string; name: () => string };
  * desk, so it only looks things up, and the block draws again only when the answer is another one.
  */
 export type BlockKind<Data> = {
-  type: string; name: () => string; views: View[]; page?: string;
+  type: string; name: (block?: Block) => string; views: View[]; page?: string;
+  /** Stands in front of the name. */
+  face?: (info: SideInfo, block: Block) => ReactNode;
   data: (info: SideInfo, block: Block) => Data;
   Body: (props: BodyProps<Data>) => ReactNode;
 };

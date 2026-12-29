@@ -68,6 +68,11 @@ const uploadsOf = (paths: string[]): Upload[] => paths.map(path => ({ name: name
 export const putBack = (chatKey: string, text: string, paths: string[] = []) => { setDraft(chatKey, text); returned.set(chatKey, uploadsOf(paths)); };
 // Files saved with an unfinished answer show in its box again, unless the box already knows better.
 export const seedFiles = (chatKey: string, paths: string[]) => { if (paths.length && !returned.has(chatKey)) returned.set(chatKey, uploadsOf(paths)); };
+/** Words a button elsewhere in the window puts into the box, behind what stands there. The person sends them. */
+export function addWords(chatKey: string, text: string) {
+  const whole = joined(drafts.get(chatKey) || '', text), show = boxes.get(chatKey);
+  if (show) show(whole, [], false); else setDraft(chatKey, whole);
+}
 // What was left in a box that is not on the screen now.
 export const leftIn = (chatKey: string) => ({ text: (drafts.get(chatKey) || '').trim(), files: (returned.get(chatKey) || []).filter(file => file.path).map(file => file.path) });
 // For a page whose own buttons answer too: what is still in the box, and emptying it once it went along.

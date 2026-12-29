@@ -40,6 +40,12 @@ export function withNew(type: string, view: string, board: Block[]): Block[] {
   next.splice(board[0]?.type === 'now' ? 1 : 0, 0, { ...blockOf([type, size, view]), id: freeId(type, board) });
   return next;
 }
+/** A widget an agent made, back on the board. */
+export function withMade(widget: string, board: Block[]): Block[] {
+  const next = [...board];
+  next.splice(board[0]?.type === 'now' ? 1 : 0, 0, { ...blockOf(['made', 'm', '']), id: widget, data: { widget } });
+  return next;
+}
 /** The block stands where the other one stood. */
 export function moved(board: Block[], id: string, to: number): Block[] {
   const from = board.findIndex(block => block.id === id), next = [...board];

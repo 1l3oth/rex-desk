@@ -95,5 +95,6 @@
   let height = 0;
   const measure = () => { const next = Math.ceil(document.body.getBoundingClientRect().height); if (next !== height) { height = next; post({ kind: 'height', height }); } };
   document.addEventListener('DOMContentLoaded', () => { new ResizeObserver(measure).observe(document.body); measure(); post({ kind: 'ready' }); });
-  listenForTrouble(); talk(); lockIn();
+  // From here on the page's own script runs: when nothing more is heard, it hangs.
+  listenForTrouble(); talk(); lockIn(); post({ kind: 'here' });
 })();

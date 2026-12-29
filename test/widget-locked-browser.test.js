@@ -142,8 +142,10 @@ for (const [name, engine] of [['Chromium', chromium], ['the iPhone\'s browser', 
     assert.ok(heard.filter(item => item.kind === 'trouble').length >= NAMES.length / 2, 'and the agent hears why it does not work');
     if (engine !== chromium) return;
     for (const [way, seen] of Object.entries(WORKS)) {
-      knocks.length = 0; const open = await visit(browser, `${address}open?n=${NAMES.indexOf(way)}`, 700); await open.close();
-      for (const knock of seen) assert.ok(knocks.some(one => one.startsWith(knock)), `${way}: ${knock} works in an open page`);
+      knocks.length = 0; const open = await visit(browser, `${address}open?n=${NAMES.indexOf(way)}`, 100), missing = () => seen.filter(knock => !knocks.some(one => one.startsWith(knock)));
+      // A busy computer takes seconds to set up a call.
+      for (const end = Date.now() + 15_000; missing().length && Date.now() < end;) await open.waitForTimeout(100);
+      await open.close(); assert.deepEqual(missing(), [], `${way}: this works in an open page`);
     }
   });
 }

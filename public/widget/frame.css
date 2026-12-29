@@ -2,7 +2,7 @@
 :root{--ink:#e8ecf2;--muted:#9aa5b5;--accent:#5aa2ff;--good:#62d29b;--warn:#f0b03c;--bad:#f0786c;--line:rgba(255,255,255,.1);--fill:rgba(255,255,255,.07)}
 *,*::before,*::after{box-sizing:border-box}
 html,body{background:transparent}
-body{margin:0;overflow:hidden;overflow-wrap:anywhere;color:var(--ink);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans Khmer","Khmer UI",sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flow-root;margin:0;overflow:hidden;overflow-wrap:anywhere;color:var(--ink);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans Khmer","Khmer UI",sans-serif;-webkit-user-select:none;user-select:none}
 h1,h2,h3,p,ul,ol,figure{margin:0;padding:0;font-size:inherit;font-weight:inherit}ul,ol{list-style:none}b,strong{font-weight:620}
 svg,canvas{display:block;max-width:100%}
 .big{font-size:34px;font-weight:640;line-height:1.12;letter-spacing:-.03em;font-variant-numeric:tabular-nums}[data-size=s] .big{font-size:26px}[data-size=l] .big{font-size:52px}

@@ -112,6 +112,28 @@ html[data-theme=light] .b.look-glass.c-grey { background: color-mix(in srgb, var
 .b-big.l p { font-size: 27px; }
 .side.info.wk .b .side-body { padding: 0; overflow: visible; }
 
+/* A widget the agent made: its locked frame, and what stands in its place (a question, or what went wrong). */
+.b > header .av { width: 18px; height: 18px; font-size: 11px; }
+.b-live { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.b-run { overflow: hidden; }
+.b-run.away { position: absolute; inset: 0 0 auto; visibility: hidden; }
+.b-run iframe { display: block; width: 100%; height: 100%; border: 0; background: none; color-scheme: light; }
+.b-run iframe.dark { color-scheme: dark; }
+.b-ask:focus:not(:focus-visible) { outline: none; }
+.b-ask:focus-visible { outline: 1px solid var(--hair); outline-offset: 7px; border-radius: 6px; }
+.side.wk .b-ask p :is(b, small) { display: block; overflow-wrap: anywhere; }
+.b-ask b { font-weight: 640; line-height: 1.35; text-wrap: pretty; }
+.b-ask small { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
+.b-broke small { font: 400 12px/1.5 var(--mono); }
+.b-ask > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.side.wk .b-ask .wk-word { height: auto; min-height: 34px; padding: 6px 12px; line-height: 1.3; white-space: normal; }
+.side.wk .b-ask .wk-word:disabled { opacity: .6; cursor: default; }
+.side.wk .b-body .b-late { animation: b-late .6s step-end; }
+@keyframes b-late { from { visibility: hidden; } }
+.side.wk .b-tray .b-none { margin: 10px 4px 2px; color: var(--muted); font-size: 12.5px; }
+.b-pop .b-may { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.b-pop .b-may span { margin: 0 0 0 4px; }
+
 /* Arrange: every block can be held, sized, styled and removed. */
 .side.wk .wk-word.main { background: var(--accent); box-shadow: none; color: var(--accent-ink, var(--bg)); }
 .side.wk .wk-word.main:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }

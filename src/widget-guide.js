@@ -62,10 +62,12 @@ Call rex.do only inside the handler of a press, one order for one press. The fir
 ask yourself. Show the new state when the answer is ok, not before.
 
 ## In the page
-- rex.on((data, info) => …) runs at once and again whenever something changed. Draw everything from data each time. info: { size, calm, computer }.
-- const { ok, why } = await rex.do('quiet', 25). why: "no" (the person said no), "here" (only at the computer itself), "off", "often", "failed".
+- rex.on((data, info) => …) runs at once and again whenever something changed. Draw everything from data each time. info: { size (s, m or l),
+  calm (the person wants no motion that is only for show), computer (its name) }.
+- const { ok, why } = await rex.do('quiet', 25). why: "no" (the person said no), "press" (nobody pressed anything), "here" (only at the
+  computer itself), "off", "often", "failed".
 - rex.write('…') puts words into the message box of the chat; the person sends them.
-- rex.num(1234.5, 1), rex.short(1284530) → 1.3M, rex.time(iso), rex.date(iso), rex.left(iso or minutes) → 2 hr 5 min, rex.sameDay(a, b).
+- rex.num(1234.5, 1), rex.short(1284530) → 1.3M, rex.time(iso), rex.date(iso), rex.left(iso or minutes) → 2 hr 5 min, rex.sameDay(a, b) (without b: today).
 - rex.week(-1) → { name, days (7 dates), from, to, within(iso) }: week 0 is the week of today and moves on by itself.
 - For what runs without new data (a countdown, "today") use setInterval. Never write a number, a date or a week into the page by hand.
 - There is no internet, no storage, no links, no alert(), no other script or font.

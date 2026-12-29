@@ -100,12 +100,12 @@ const SOURCES = {
   now: { read: now, says: 'what this agent does now: { name, state (working, asks, resting, off), line, since, task: { number, title }, step: { at, of, text } }' },
   agents: { read: agents, says: 'all agents: [{ name, state, line, clone }]' },
   tasks: { read: tasks, says: 'tasks of this agent and its project, 8 weeks back: [{ number, title, state, mine, who, from, changed, done, due }]; '
-    + 'state is backlog, todo, in_progress, in_review, blocked or done, the times are ISO texts or empty' },
+    + 'state is backlog, todo, in_progress, in_review, blocked or done; mine: this agent works on it; from, changed and done are ISO times or empty, done is when it was finished' },
   tokens: { read: tokens, again: COUNT_AGAIN, says: 'counted tokens of all agents: { today, week, month } (each { tokens, dollars }), mine: { today, week, month }, '
-    + 'days: [{ day, tokens, dollars }] (the last 30), counted (when; every ten minutes)' },
+    + 'days: [{ day ("2026-12-29"), tokens, dollars }] (the last 30, oldest first, none left out), counted (when; every ten minutes)' },
   limits: { read: limits, says: 'what is used of each AI account, in percent: [{ ai, mine, windows: [{ kind (five_hour, seven_day), used, until }] }]' },
-  quiet: { read: quiet, says: 'Do not disturb: { on, until }' },
-  battery: { read: battery, again: READ_AGAIN, says: 'the battery of the computer: { percent, charging, minutesLeft }' },
+  quiet: { read: quiet, says: 'Do not disturb: { on, until (ISO time, empty when it has no end) }' },
+  battery: { read: battery, again: READ_AGAIN, says: 'the battery of the computer: { percent, charging, minutesLeft (null while it charges or nobody knows) }' },
   radios: { read: radios, again: READ_AGAIN, says: 'Wi-Fi and Bluetooth of the computer: { wifi, bluetooth } (true, false, or null when it has none)' },
   sound: { read: sound, again: READ_AGAIN, says: 'the speakers: { volume (0 to 100), muted }' },
   system: { read: system, again: READ_AGAIN, says: 'how busy the computer is: { processor (percent), memoryFree, memoryTotal, diskFree, diskTotal (GB), onForHours }' },

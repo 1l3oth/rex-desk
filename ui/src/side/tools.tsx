@@ -4,9 +4,12 @@ import { askConfirm } from '../components/files/confirm';
 import { t } from '../lib/i18n';
 import { queryClient } from '../lib/query';
 import { boardNow, change, forAll, forThis, setPop, tell, useArrange, wayBack } from './arrange';
-import { BLOCKS, kindOf } from './blocks';
-import { isReady, othersWithBoard, readyMade, withNew, type ReadyMade } from './boards';
+import { BLOCKS, kindOf, nameOf } from './blocks';
+import { widgetOf } from './blocks/made';
+import { isReady, othersWithBoard, readyMade, withMade, withNew, type ReadyMade } from './boards';
 import { play, scaleOf, show } from './glide';
+import { allow } from './made-wire';
+import { controls } from './made-words';
 import type { Block, BoardSnap } from './types';
 
 // What stands around the board while it is arranged: the ready-made boards on top, the tray below, and the window for size and style.
@@ -49,6 +52,12 @@ function add(agent: string, type: string) {
   const next = withNew(type, kindOf(type)?.views[0].id || '', board), id = next.find(block => !board.includes(block))?.id || '';
   change(agent, next); requestAnimationFrame(() => show(id));
 }
+/** The agent's own widgets that are not on this board. */
+function Spare({ agent, board }: { agent: string; board: Block[] }) {
+  const spare = (desk()?.widgets || []).filter(one => one.agentId === agent && !board.some(block => block.data?.widget === one.id));
+  const back = (id: string) => { change(agent, withMade(id, boardNow(agent))); requestAnimationFrame(() => show(id)); };
+  return spare.map(one => <button key={one.id} type="button" data-add={one.id} onClick={() => back(one.id)}><b>{one.title}</b><small>{t('Add')}</small></button>);
+}
 function Tray({ agent, board }: { agent: string; board: Block[] }) {
   const open = useArrange(state => state.tray), turn = () => useArrange.setState({ tray: !open });
   if (!open) return (
@@ -60,12 +69,14 @@ function Tray({ agent, board }: { agent: string; board: Block[] }) {
         <button type="button" className="wk-word b-add" aria-expanded onClick={turn}>{t('Hide')}</button>
       </div>
       <div className="b-tiles">
-        {BLOCKS.map(kind => (
+        {BLOCKS.filter(kind => kind.type !== 'made').map(kind => (
           <button key={kind.type} type="button" data-add={kind.type} onClick={() => add(agent, kind.type)}>
             <b>{kind.name()}</b><small>{board.some(block => block.type === kind.type) ? t('Added') : t('Add')}</small>
           </button>
         ))}
+        <Spare agent={agent} board={board} />
       </div>
+      <p className="b-none">{t('Want another one? Tell your agent in the chat what you want to see. It builds it.')}</p>
     </div>
   );
 }
@@ -106,6 +117,17 @@ function Row({ label, field, list, block, agent }: RowProps) {
   );
 }
 
+/** What the person let a widget control on this computer, and the way back. */
+function Allowed({ block }: { block: Block }) {
+  const { id = '', allowed = [] } = widgetOf(block) || {};
+  if (!allowed.length) return null;
+  const back = async () => { if (await allow(id, false)) await queryClient.refetchQueries({ queryKey: ['state'] }); };
+  return (
+    <div className="b-row b-may"><span>{t`It may control ${controls(allowed)}`}</span>
+      <button type="button" className="b-open" data-take-back onClick={() => void back()}>{t('Take it back')}</button>
+    </div>
+  );
+}
 /** Closes the window for size and style; the keyboard goes back to the button that opened it. */
 export function closePop() {
   const { pop } = useArrange.getState(); if (!pop) return;
@@ -142,7 +164,7 @@ export function Pop({ agent, board }: { agent: string; board: Block[] }) {
   }, [id, kind]);
   const shell = document.querySelector('.chat-shell');
   if (!block || !shell) return null;
-  const name = kindOf(block.type)?.name() || t('New block'), views = (kindOf(block.type)?.views || []).map((view): Choice => [view.id, view.name()]), row = { block, agent };
+  const name = nameOf(block), views = (kindOf(block.type)?.views || []).map((view): Choice => [view.id, view.name()]), row = { block, agent };
   return createPortal(
     <div ref={box} className="b-pop" role="dialog" aria-label={`${kind === 'size' ? t('Size') : t('Style')}: ${name}`}>
       <div className="b-tray-head"><h4>{name}</h4><button type="button" className="b-open" onClick={closePop}>{t('Close')}</button></div>
@@ -151,6 +173,7 @@ export function Pop({ agent, board }: { agent: string; board: Block[] }) {
           {views.length ? <Row label={t('View')} field="view" list={views} {...row} /> : null}
           <Row label={t('Look')} field="look" list={LOOKS()} {...row} />
           <Row label={t('Colour')} field="colour" list={COLOURS()} {...row} />
+          {block.type === 'made' ? <Allowed block={block} /> : null}
         </>
       )}
     </div>, shell);
