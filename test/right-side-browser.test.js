@@ -55,6 +55,7 @@ test('a task from another agent stands whole in Messages, and the chat keeps all
     app.store.event('run-ann', 'message', { text: '**Task from Code Reviewer: Old work**\n\nAn old task.', team: '1a2b3c4d' }, true);
     await app.desk.team.delegate('run-bob', { agent: 'Garden Agent', title: 'Water everything', task: whole });
     const given = app.store.list('team-task').find(task => task.title === 'Water everything');
+    while (app.desk.team.busy(app.store.get('run', 'run-ann'))) await new Promise(done => { setTimeout(done, 50); });
     const kept = app.store.events('run-ann', { visible: true }).filter(event => event.team);
     assert.equal(kept.length, 2, 'the record keeps both tasks');
     app.store.put('team-task', given.id, { ...app.store.get('team-task', given.id), state: 'done', answer });
@@ -62,10 +63,11 @@ test('a task from another agent stands whole in Messages, and the chat keeps all
     const request = { message: ask, requestedSchema: { type: 'object', properties: { answer: { type: 'string', title: 'Your answer' } }, required: ['answer'] } };
     app.store.put('interaction', 'can', { id: 'can', runId: 'run-ann', kind: 'question', state: 'pending', title: ask, createdAt: new Date().toISOString(), request });
     const { page, errors } = await open(browser, app), side = page.locator('#side');
-    await page.getByText(ask).first().waitFor({ timeout: 15000 });
+    await page.locator('.qfloat').getByText(ask).first().waitFor({ timeout: 15000 });
     await side.locator('[data-block-open=messages]').click();
     const card = side.locator('.tm-task', { hasText: 'Water everything' }); await card.waitFor();
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'agent-talk.png') });
+    assert.match(await card.innerText(), /From Code Reviewer/);
     await card.locator('summary', { hasText: 'Task' }).click(); await card.getByText('The last word is compost.').waitFor({ timeout: 15000 });
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'agent-talk-open.png') });
     assert.equal(await card.locator('p', { hasText: 'Water the beds.' }).textContent(), whole);

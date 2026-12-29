@@ -21,6 +21,7 @@ import { Av, RexCore, avatarHtml } from './av';
 import { esc } from '../../../public/html.js';
 import { agentTone, guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
+import type { BoardSnap } from '../side/types';
 import { showList } from '../components/files/window';
 
 // Pages of the right side of an agent's chat: what agents write to each other (Messages), Files and About. The board and the
@@ -46,8 +47,10 @@ const aiKey = (value: string) => ['codex', 'gemini', 'openrouter'].includes(valu
 const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
 const OPEN_FULL = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>;
 
+const giverOf = (snap: BoardSnap, id: string) => (id === 'main' ? snap.mainAgent?.name || t('Rex Agent') : snap.specialists?.find(one => one.id === id)?.name);
 export function teamOf(snap: any, agentId: string) {
-  const tasks = (snap.teamTasks || []).filter((task: any) => task.managerId === agentId || task.workerId === agentId);
+  const tasks = (snap.teamTasks || []).filter((task: any) => task.managerId === agentId || task.workerId === agentId)
+    .map((task: TeamTask) => ({ ...task, managerName: task.managerName || giverOf(snap, task.managerId) }));
   return { tasks, open: tasks.filter((task: any) => TEAM_OPEN.has(task.state)).length, owed: tasks.some((task: any) => task.state === 'needs-manager' && task.managerId === agentId) };
 }
 const TEAM_LABEL = (): Record<string, string> => ({ queued: t('Waiting its turn'), working: t('Working'), 'needs-manager': t('Has a question'), done: t('Done'), failed: t('Failed'), stalled: t('Stalled'), canceled: t('Canceled') });
