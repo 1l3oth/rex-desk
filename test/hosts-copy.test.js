@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.js';
@@ -114,6 +115,21 @@ test('a new install of the same version checks the whole copy; so does a start t
   put(path.join(place.app, 'src', 'runners.js'), 'RUNNERS'); const later = new Date(Date.now() + 90000); utimesSync(path.join(place.app, 'src', 'runners.js'), later, later);
   place.reinstall(); assert.ok(await place.make({ check: true })); assert.equal(readFileSync(part, 'utf8'), 'RUNNERS', 'also a changed file of the same size');
   assert.deepEqual(readdirSync(path.join(copy.cwd, 'src')).sort(), ['agent-host.js', 'runners.js']);
+});
+
+test('a first copy never gives a file a second name; one that agents may be using does', async () => {
+  const place = installed(), target = path.join(place.runtime, '1.0.0'), names = [];
+  const job = { directory: place.runtime, version: '1.0.0', execPath: path.join(place.folder, 'node', 'node.exe'), appRoot: place.app, left: 1e12, reserve: 0,
+    copy: async (from, to) => { names.push(path.basename(to)); await copyFile(from, to); } };
+  assert.ok((await makeRuntime(job)).ok); assert.deepEqual(names.sort((left, right) => left.localeCompare(right)), ['agent-host.js', 'node.exe', 'package.json', 'runners.js']);
+  names.length = 0; writeFileSync(path.join(target, 'app', 'src', 'runners.js'), 'cut');
+  assert.ok((await makeRuntime(job)).ok); assert.deepEqual(names, [`runners.js.new-${process.pid}`]);
+  assert.equal(readFileSync(path.join(target, 'app', 'src', 'runners.js'), 'utf8'), 'runners');
+  // Cut off in the middle, by a power cut or by a protection program: what is there half is written once more, still under its own name.
+  names.length = 0; rmSync(path.join(target, 'ready')); writeFileSync(path.join(target, 'app', 'src', 'runners.js'), 'cu');
+  assert.ok((await makeRuntime(job)).ok); assert.deepEqual(names, ['runners.js']); assert.ok(existsSync(path.join(target, 'ready')));
+  await assert.rejects(makeRuntime({ ...job, version: '1.0.1', copy: async (from, to) => { writeFileSync(to, ''); } }), /was not copied whole/);
+  assert.ok(!existsSync(path.join(place.runtime, '1.0.1', 'ready')));
 });
 
 test('installed files that are damaged make no copy, and a whole copy stays in use', async () => {

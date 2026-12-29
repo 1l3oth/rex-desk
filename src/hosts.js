@@ -56,9 +56,20 @@ const unread = text => Object.assign(new Error(text), { unread: true });
 export const RUNTIME_RESERVE = 5 * 2 ** 30;
 const COPIER = fileURLToPath(new URL('./runtime-copy.js', import.meta.url));
 
+// A copy nobody works from yet is written straight to its place, as an installer does. Only one that agents may be using gets its files under a second name first:
+// hundreds of files that change their name right after they were made look like a program that locks people's files, and a protection program then takes them away.
+async function copyOne({ from, to, size }, { used, copy }) {
+  const part = used ? `${to}.new-${process.pid}` : to;
+  try {
+    await copy(from, part);
+    if (statSync(part).size !== size) throw new Error(`${to} was not copied whole.`);
+    if (used) await rename(part, to);
+  } catch (error) { rmSync(part, { force: true }); throw error; }
+}
+
 // Only what is missing or changed is copied, so a damaged copy is mended while agents still work from it.
 // Runs in its own process (src/runtime-copy.js): ~140 MB of walks, copies and checks on a slow disk froze the server for minutes after each update.
-export async function makeRuntime({ directory, version, execPath, appRoot, left, reserve }) {
+export async function makeRuntime({ directory, version, execPath, appRoot, left, reserve, copy = copyFile }) {
   const { driveName } = await import('./disk.js');
   const target = path.join(directory, version), nodeFrom = path.dirname(execPath), ready = path.join(target, 'ready'), install = installOf(appRoot);
   if (installing(appRoot)) return { busy: true };
@@ -71,11 +82,14 @@ export async function makeRuntime({ directory, version, execPath, appRoot, left,
   }
   // Files that went from a finished copy of this install were taken away: they are not put back.
   const taken = readyOf(ready), [away] = taken && (taken[2] || '') === install ? goneOf(files.map(file => file.to)) : []; if (away) return { missing: [away] };
+  const used = existsSync(ready);
   if (files.length) rmSync(ready, { force: true });
   for (const folder of new Set(files.map(file => path.dirname(file.to)))) mkdirSync(folder, { recursive: true });
-  for (const { from, to, size: whole } of files) {
-    const part = `${to}.new-${process.pid}`;
-    try { await copyFile(from, part); if (statSync(part).size !== whole) throw new Error(`${to} was not copied whole.`); await rename(part, to); } catch (error) { rmSync(part, { force: true }); if (error.code === 'ENOENT' && existsSync(from) && installOf(appRoot) === install) return { missing: [to] }; throw error; }
+  for (const file of files) {
+    try { await copyOne(file, { used, copy }); } catch (error) {
+      if (error.code === 'ENOENT' && existsSync(file.from) && installOf(appRoot) === install) return { missing: [file.to] };
+      throw error;
+    }
   }
   // Files of two installs make no copy, and the copy itself is looked at before it counts.
   if (installing(appRoot) || installOf(appRoot) !== install) { rmSync(ready, { force: true }); return { busy: true }; }
