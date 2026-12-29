@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { saveChanges, sharedGit } from '../src/clone-work.js';
 import { Desk } from '../src/coordinator.js';
 import { createApp } from '../src/server.js';
 import { Store, defaults } from '../src/store.js';
@@ -161,4 +162,59 @@ test('a folder that is not a work folder of git is never touched', async t => {
   store.put('task', clone.task.id, { ...store.get('task', clone.task.id), cloneFolder: repo }); await goAway(open, clone);
   assert.ok(existsSync(path.join(repo, 'list.js')) && existsSync(path.join(repo, 'node_modules', 'words', 'index.js')));
   assert.match(said(store), /was kept, because it is not a work folder git made/);
+});
+
+test('new files are saved also when git was told to leave them out of its list', async t => {
+  const open = await setup(t), { repo } = open, clone = await cloneOn(open, 'Quiet git');
+  git(repo, 'config', 'status.showUntrackedFiles', 'no');
+  writeFileSync(path.join(clone.folder, 'new.js'), 'new\n');
+  await goAway(open, clone);
+  assert.ok(!existsSync(clone.folder));
+  assert.equal(git(repo, 'show', `temp/rex/${clone.task.taskNumber}/open-${clone.mark}:new.js`), 'new');
+});
+
+test('a folder that holds a git project of its own is kept, also when only that project has changes', async t => {
+  const open = await setup(t), { dir, store } = open, clone = await cloneOn(open, 'With a part');
+  const part = path.join(dir, 'part'), inside = path.join(clone.folder, 'part');
+  mkdirSync(part);
+  writeFileSync(path.join(part, 'part.js'), 'part\n');
+  git(part, 'init', '-q'); git(part, 'add', '.'); git(part, 'commit', '-q', '-m', 'part');
+  git(clone.folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', part, 'part');
+  git(clone.folder, 'commit', '-q', '-m', 'with a part');
+  writeFileSync(path.join(inside, 'part.js'), 'changed\n');
+  await goAway(open, clone);
+  assert.equal(readFileSync(path.join(inside, 'part.js'), 'utf8'), 'changed\n');
+  assert.match(said(store), /was kept, because it holds a git project of its own/);
+});
+
+test('the project itself is refused, also when git keeps its files somewhere else', async t => {
+  const open = await setup(t), { dir } = open, apart = path.join(dir, 'apart');
+  mkdirSync(apart);
+  git(apart, 'init', '-q', '--separate-git-dir', path.join(dir, 'apart-git'));
+  writeFileSync(path.join(apart, 'a.js'), 'a\n');
+  git(apart, 'add', '.'); git(apart, 'commit', '-q', '-m', 'a');
+  await assert.rejects(sharedGit(apart), /git does not know it as a work folder/);
+});
+
+test('open changes that are on their branch already are not saved a second time', async t => {
+  const open = await setup(t), { repo } = open, clone = await cloneOn(open, 'Saved twice');
+  writeFileSync(path.join(clone.folder, 'list.js'), 'other\n');
+  assert.equal(await saveChanges(clone.folder, [], 'temp/rex/x/open'), 'temp/rex/x/open');
+  assert.equal(await saveChanges(clone.folder, [], 'temp/rex/x/open'), 'temp/rex/x/open');
+  writeFileSync(path.join(clone.folder, 'list.js'), 'more\n');
+  assert.equal(await saveChanges(clone.folder, [], 'temp/rex/x/open'), 'temp/rex/x/open-2');
+  assert.equal(git(repo, 'show', 'temp/rex/x/open:list.js'), 'other');
+});
+
+test('a folder in which a terminal of the person still runs something waits for the next try', async t => {
+  const open = await setup(t), { desk, store } = open, clone = await cloneOn(open, 'With a terminal'), asked = [];
+  let free = false;
+  desk.terminals = { leaves: async folder => { asked.push(folder); return free; } };
+  writeFileSync(path.join(clone.folder, 'half.js'), 'half\n');
+  await goAway(open, clone);
+  assert.deepEqual(asked, [clone.folder]);
+  assert.ok(existsSync(path.join(clone.folder, 'half.js')) && existsSync(path.join(clone.folder, 'node_modules', 'words')), 'nothing in it was touched');
+  free = true; desk.shadow.closing.wake(); await desk.shadow.closing.settled();
+  assert.ok(!existsSync(clone.folder)); assert.deepEqual(desk.shadow.closing.open(), []);
+  assert.equal(said(store).split('A clone finished').length, 2, 'said once');
 });

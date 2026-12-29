@@ -1,6 +1,6 @@
 // What becomes of the work in a finished clone's folder: open changes go on a branch of their own, commits stay where they stand or go to the
 // branch the clone was made from. After this nothing is in the folder that is not on a branch too.
-import { lstatSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { copyFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { git } from './processes.js';
@@ -25,15 +25,23 @@ export async function worktreesIn(folder, shared) {
   return all.filter(item => inside(real(item), real(folder)));
 }
 
+// A git project inside this one (a submodule) has changes and commits of its own, and they would go with the folder.
+async function holdsProject(folder) {
+  const entries = (await run(folder, ['ls-files', '--stage', '-z'])).split('\0');
+  return entries.some(entry => entry.startsWith('160000 ') && existsSync(path.join(folder, entry.slice(entry.indexOf('\t') + 1), '.git')));
+}
+
 /** Where git keeps the project of this folder. Throws KeepFolder where removing the folder would not be safe. */
 export async function sharedGit(folder) {
   if (!isOwnCopy(folder)) throw new KeepFolder('it is not a work folder git made');
   const shared = path.resolve(folder, await run(folder, ['rev-parse', '--git-common-dir']));
   const blocks = (await run(shared, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/);
-  const own = blocks.find(block => real(rows(block)[0]?.slice(9) || '') === real(folder));
+  // The first one is the project itself, never a folder made for a clone.
+  const own = blocks.slice(1).find(block => real(rows(block)[0]?.slice(9) || '') === real(folder));
   if (!own) throw new KeepFolder('git does not know it as a work folder');
   if (rows(own).some(line => /^locked\b/.test(line))) throw new KeepFolder('it is locked in git');
   if ((await worktreesIn(folder, shared)).length) throw new KeepFolder('another work folder stands inside it');
+  if (await holdsProject(folder)) throw new KeepFolder('it holds a git project of its own');
   return shared;
 }
 
@@ -65,7 +73,7 @@ export async function saveChanges(folder, links, wanted) {
   if (other) throw new KeepFolder('it holds changes in a git project of its own');
   for (let count = 1; ; count++) {
     const name = count === 1 ? wanted : `${wanted}-${count}`;
-    const there = await run(folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}^{tree}`, `refs/heads/${name}^`]).catch(() => '');
+    const there = await run(folder, ['log', '-1', '--format=%T%n%P', `refs/heads/${name}`, '--']).catch(() => '');
     // A stop right after the branch was made: it is there already.
     if (there && there === `${tree}\n${head}`) return name;
     const taken = await run(folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]).catch(() => '');
@@ -84,7 +92,8 @@ const branchesWith = async (where, commit, places) => rows(await run(where, ['fo
  */
 export async function settleWork(folder, { base, home, links, names, bringBack }) {
   const branch = await run(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '');
-  if (await run(folder, ['status', '--porcelain', ...allBut(folder, links)])) return { branch, saved: await saveChanges(folder, links, names.open) };
+  // A person can have told git to leave new files out of this list.
+  if (await run(folder, ['status', '--porcelain', '--untracked-files=normal', ...allBut(folder, links)])) return { branch, saved: await saveChanges(folder, links, names.open) };
   // Its own branch, here or pushed under the same name, is no other place.
   const same = ref => Boolean(branch) && (ref === `refs/heads/${branch}` || (ref.startsWith('refs/remotes/') && ref.endsWith(`/${branch}`)));
   const known = (await branchesWith(folder, 'HEAD', ['refs/heads', 'refs/remotes'])).filter(ref => !same(ref));
