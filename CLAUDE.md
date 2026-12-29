@@ -23,13 +23,14 @@ Rex Desk is a desktop app where a person works with AI agents: chats, group room
 | To | Run |
 |---|---|
 | Test what you changed | `npm run test:one -- test/<file>.test.js` (more in [docs/TESTING.md](docs/TESTING.md)) |
-| Lint one file | `npx eslint <file>` |
+| Lint one file | `npm run lint -- <file>` |
 | Find missing Khmer | `node scripts/i18n-keys.mjs` |
 | Run a separate copy | set `REX_DATA_DIR` to a test folder and `PORT` to 4318, then `npm run dev` |
 
 ## Rules
 
 - **Map:** a change to how something works updates `docs/MAP.md` in the same commit. `test/map.test.js` fails when a file is missing. A new screen, page, panel or `ui/src/features` file also gets an entry in `docs/FEATURE-MAP.md` and a `data-feature` on its root; `test/feature-map.test.js` fails without it.
+- **Code:** every change follows [docs/CODE-RULES.md](docs/CODE-RULES.md). The commit check refuses new breaks: repair the code, never get around the check (no `--no-verify`). Turn it on once per clone: `git config core.hooksPath .githooks`.
 - **Comments:** write none that repeat the code. Keep one line only for a reason the code cannot show: a trap, a security reason, or an outside limit. No task numbers or history.
 - **Live app:** port 4317 is the person's running Rex Desk. Never stop it, start another on it, or touch its data.
 - **Packages:** a clone's `node_modules` is a link to shared packages. Never run `npm ci` or `npm install` there, and never force-remove a worktree.

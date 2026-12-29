@@ -1,0 +1,4442 @@
+{
+ "grown": [
+  {
+   "day": "2026-12-29",
+   "why": "The rules came in; everything before them stands here once",
+   "added": {
+    "rex(long-line)": 8483,
+    "eslint(complexity)": 384,
+    "eslint(max-statements)": 134,
+    "eslint(no-empty)": 243,
+    "eslint(no-nested-ternary)": 1124,
+    "rex(raw-html)": 9,
+    "typescript(no-floating-promises)": 6,
+    "typescript(no-misused-promises)": 58,
+    "eslint(max-lines-per-function)": 30,
+    "typescript(no-misused-spread)": 34,
+    "eslint(max-depth)": 90,
+    "eslint(no-var)": 2,
+    "rex(silent-catch)": 338,
+    "typescript(require-array-sort-compare)": 67,
+    "eslint(no-shadow)": 355,
+    "eslint(prefer-const)": 26,
+    "eslint(no-useless-assignment)": 40,
+    "rex(shell-text)": 16,
+    "eslint(preserve-caught-error)": 19,
+    "promise(no-multiple-resolved)": 1,
+    "eslint(max-lines)": 13,
+    "rex(sql-text)": 22,
+    "unicorn(prefer-string-starts-ends-with)": 98,
+    "import(no-cycle)": 23,
+    "eslint(max-params)": 18,
+    "unicorn(no-useless-spread)": 22,
+    "oxc(no-accumulating-spread)": 6,
+    "unicorn(no-useless-fallback-in-spread)": 51,
+    "promise(no-callback-in-promise)": 5,
+    "typescript(no-meaningless-void-operator)": 21,
+    "eslint(no-duplicate-imports)": 16,
+    "eslint(no-unsafe-finally)": 9,
+    "eslint(no-unused-expressions)": 8,
+    "typescript(no-useless-default-assignment)": 3,
+    "eslint(no-loop-func)": 6,
+    "typescript(no-base-to-string)": 41,
+    "unicorn(no-new-array)": 1,
+    "unicorn(no-thenable)": 7,
+    "rex(disable-reason)": 61,
+    "typescript(only-throw-error)": 10,
+    "typescript(await-thenable)": 19,
+    "unicorn(error-message)": 2,
+    "eslint(no-new-func)": 9,
+    "typescript(no-implied-eval)": 11,
+    "eslint(no-script-url)": 4,
+    "promise(valid-params)": 1,
+    "unicorn(no-unnecessary-await)": 1,
+    "react(no-array-index-key)": 62,
+    "typescript(no-non-null-assertion)": 226,
+    "jsx-a11y(no-static-element-interactions)": 35,
+    "react(immutability)": 26,
+    "react(purity)": 18,
+    "typescript(ban-ts-comment)": 1,
+    "react(refs)": 49,
+    "react(set-state-in-effect)": 20,
+    "jsx-a11y(interactive-supports-focus)": 3,
+    "react(preserve-manual-memoization)": 7,
+    "react-hooks(exhaustive-deps)": 15,
+    "jsx-a11y(anchor-is-valid)": 3,
+    "react(button-has-type)": 33,
+    "react(no-danger)": 17,
+    "jsx-a11y(role-has-required-aria-props)": 3,
+    "typescript(no-explicit-any)": 9,
+    "jsx-a11y(click-events-have-key-events)": 20,
+    "jsx-a11y(no-noninteractive-tabindex)": 4,
+    "typescript(switch-exhaustiveness-check)": 2,
+    "jsx-a11y(control-has-associated-label)": 3,
+    "jsx-a11y(no-noninteractive-element-interactions)": 11,
+    "jsx-a11y(label-has-associated-control)": 11,
+    "typescript(unbound-method)": 2,
+    "typescript(no-redundant-type-constituents)": 12,
+    "jsx-a11y(no-noninteractive-element-to-interactive-role)": 3,
+    "react(jsx-key)": 1,
+    "react(jsx-no-target-blank)": 6
+   }
+  }
+ ],
+ "files": {
+  "lint/our-rules.js": {
+   "rex(long-line)": 1
+  },
+  "public/ai-logos.js": {
+   "rex(long-line)": 6
+  },
+  "public/boot-watch.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 3,
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 8,
+   "rex(raw-html)": 3,
+   "typescript(no-floating-promises)": 1,
+   "typescript(no-misused-promises)": 9
+  },
+  "public/confirm.js": {
+   "rex(long-line)": 3,
+   "rex(raw-html)": 1
+  },
+  "public/door/door.js": {
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 14,
+   "typescript(no-misused-spread)": 2
+  },
+  "public/graph-worker.js": {
+   "eslint(max-depth)": 3,
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 1
+  },
+  "public/guides/settings-tour-steps.js": {
+   "rex(long-line)": 3
+  },
+  "public/i18n-static.js": {
+   "eslint(no-var)": 2,
+   "rex(raw-html)": 1
+  },
+  "public/i18n.js": {
+   "eslint(no-empty)": 2,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1
+  },
+  "public/install-guide.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 18,
+   "rex(raw-html)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "public/phone-door.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2
+  },
+  "public/pin-motion.js": {
+   "rex(long-line)": 1,
+   "rex(raw-html)": 1,
+   "rex(silent-catch)": 2
+  },
+  "public/presence.js": {
+   "rex(silent-catch)": 1
+  },
+  "public/pwa.js": {
+   "rex(silent-catch)": 2
+  },
+  "public/recorder.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 2
+  },
+  "public/rex-core.js": {
+   "rex(long-line)": 1
+  },
+  "public/schedule-rule.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 4,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "public/see-through.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 3
+  },
+  "public/social-icons.js": {
+   "rex(long-line)": 11
+  },
+  "public/sw.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 1,
+   "typescript(no-floating-promises)": 1
+  },
+  "public/theme.js": {
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 9,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3
+  },
+  "public/voice-live.js": {
+   "eslint(no-shadow)": 2
+  },
+  "public/voice-orb.js": {
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(prefer-const)": 1
+  },
+  "public/voice-phrases.js": {
+   "eslint(no-nested-ternary)": 2
+  },
+  "public/voice-stream.js": {
+   "eslint(no-empty)": 2
+  },
+  "public/waterfest-scene.js": {
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 3
+  },
+  "public/win-bar.js": {
+   "rex(long-line)": 3,
+   "rex(raw-html)": 1
+  },
+  "scripts/agent-guard.mjs": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 1
+  },
+  "scripts/browser-test.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 10
+  },
+  "scripts/click-app/click-app.mjs": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 5,
+   "rex(silent-catch)": 1
+  },
+  "scripts/click-app/linux.mjs": {
+   "rex(silent-catch)": 1
+  },
+  "scripts/click-app/native.mjs": {
+   "rex(long-line)": 3
+  },
+  "scripts/click-app/ready.mjs": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1
+  },
+  "scripts/click-app/recorder.mjs": {
+   "rex(long-line)": 5
+  },
+  "scripts/click-app/report.mjs": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 4
+  },
+  "scripts/click-app/stand-ins.mjs": {
+   "typescript(no-misused-promises)": 1
+  },
+  "scripts/design-check.mjs": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 9
+  },
+  "scripts/electron-isolation.cjs": {
+   "eslint(no-empty)": 1
+  },
+  "scripts/i18n-keys.mjs": {
+   "eslint(max-depth)": 2,
+   "eslint(no-nested-ternary)": 1
+  },
+  "scripts/make-tour-voice.js": {
+   "rex(long-line)": 2
+  },
+  "scripts/model-ids-check.mjs": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 2
+  },
+  "scripts/release-bucket.mjs": {
+   "rex(long-line)": 1
+  },
+  "scripts/release-desktop.mjs": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 5
+  },
+  "scripts/review-check.mjs": {
+   "rex(long-line)": 2
+  },
+  "scripts/tidy-worktrees.mjs": {
+   "eslint(no-empty)": 1
+  },
+  "scripts/try-held-update.mjs": {
+   "rex(long-line)": 6,
+   "rex(silent-catch)": 1
+  },
+  "scripts/war-check.mjs": {
+   "rex(long-line)": 1
+  },
+  "scripts/war-setup.mjs": {
+   "rex(shell-text)": 1
+  },
+  "src/a2a.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 7,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 11,
+   "rex(silent-catch)": 2
+  },
+  "src/about.js": {
+   "eslint(no-empty)": 2,
+   "eslint(no-useless-assignment)": 1
+  },
+  "src/account-door.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 2
+  },
+  "src/accounts.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 7,
+   "rex(silent-catch)": 3
+  },
+  "src/agent-bots.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 13,
+   "rex(silent-catch)": 4
+  },
+  "src/agent-browser.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 8,
+   "rex(silent-catch)": 1
+  },
+  "src/agent-control.js": {
+   "rex(long-line)": 3
+  },
+  "src/agent-host.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 2,
+   "eslint(no-nested-ternary)": 1,
+   "promise(no-multiple-resolved)": 1,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "src/agent-notes.js": {
+   "eslint(no-useless-assignment)": 2,
+   "rex(long-line)": 6
+  },
+  "src/agent-reach.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 7
+  },
+  "src/agent-tools.js": {
+   "eslint(no-empty)": 5,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 4
+  },
+  "src/agents.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-depth)": 2,
+   "eslint(max-lines)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 7,
+   "eslint(no-nested-ternary)": 6,
+   "eslint(no-shadow)": 3,
+   "eslint(no-useless-assignment)": 3,
+   "rex(long-line)": 30,
+   "rex(silent-catch)": 1
+  },
+  "src/ai-usage/count.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 12,
+   "rex(sql-text)": 5
+  },
+  "src/ai-usage/desk.js": {
+   "rex(long-line)": 6,
+   "rex(silent-catch)": 1
+  },
+  "src/ai-usage/files.js": {
+   "rex(long-line)": 2
+  },
+  "src/ai-usage/job.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 2
+  },
+  "src/ai-usage/notes.js": {
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1
+  },
+  "src/ai-usage/prices.js": {
+   "rex(long-line)": 3
+  },
+  "src/ai-usage/read.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 4,
+   "typescript(require-array-sort-compare)": 2
+  },
+  "src/ai-usage/report.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1
+  },
+  "src/ai-usage/who.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 1
+  },
+  "src/antigravity.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 15,
+   "rex(silent-catch)": 2,
+   "unicorn(prefer-string-starts-ends-with)": 3
+  },
+  "src/app-guard.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 19
+  },
+  "src/autostart.js": {
+   "rex(long-line)": 1
+  },
+  "src/awake.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 1
+  },
+  "src/babysit.js": {
+   "eslint(complexity)": 6,
+   "eslint(max-lines)": 1,
+   "eslint(no-empty)": 9,
+   "eslint(no-nested-ternary)": 10,
+   "eslint(no-shadow)": 7,
+   "import(no-cycle)": 1,
+   "rex(long-line)": 69,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "src/bot-use.js": {
+   "eslint(max-params)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 2,
+   "unicorn(no-useless-spread)": 1
+  },
+  "src/branches.js": {
+   "rex(long-line)": 1
+  },
+  "src/browser-gate.js": {
+   "typescript(no-misused-promises)": 2
+  },
+  "src/browser-turns.js": {
+   "rex(long-line)": 1
+  },
+  "src/browser.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 4,
+   "eslint(no-shadow)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 12,
+   "rex(silent-catch)": 4,
+   "unicorn(no-useless-spread)": 1
+  },
+  "src/chat-page.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 3
+  },
+  "src/chat-reads.js": {
+   "oxc(no-accumulating-spread)": 1,
+   "rex(long-line)": 13,
+   "rex(sql-text)": 3,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/chat-split.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1
+  },
+  "src/choices.js": {
+   "eslint(no-nested-ternary)": 2,
+   "import(no-cycle)": 1,
+   "rex(long-line)": 2
+  },
+  "src/claude-files.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 4
+  },
+  "src/cli-updates.js": {
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 1
+  },
+  "src/cloud-join.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 17,
+   "rex(silent-catch)": 2
+  },
+  "src/cloud-key.js": {
+   "typescript(no-misused-spread)": 1
+  },
+  "src/cloud-lock.js": {
+   "rex(long-line)": 1
+  },
+  "src/cloud-statements.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "import(no-cycle)": 1,
+   "rex(long-line)": 16,
+   "typescript(no-misused-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "src/cloud-switch.js": {
+   "eslint(complexity)": 6,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "eslint(no-shadow)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "import(no-cycle)": 1,
+   "promise(no-callback-in-promise)": 1,
+   "rex(long-line)": 91,
+   "rex(silent-catch)": 5,
+   "rex(sql-text)": 2
+  },
+  "src/cloud-voice.js": {
+   "rex(long-line)": 1
+  },
+  "src/codex.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 2,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 14,
+   "rex(silent-catch)": 1,
+   "typescript(no-meaningless-void-operator)": 1,
+   "unicorn(no-useless-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 4
+  },
+  "src/computer.js": {
+   "eslint(max-lines)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 69,
+   "rex(silent-catch)": 1
+  },
+  "src/connector-catalog.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-depth)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 2,
+   "rex(long-line)": 8,
+   "rex(silent-catch)": 2
+  },
+  "src/connectors.js": {
+   "eslint(max-params)": 1,
+   "rex(long-line)": 7
+  },
+  "src/coordinator.js": {
+   "eslint(complexity)": 38,
+   "eslint(max-depth)": 2,
+   "eslint(max-lines)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 11,
+   "eslint(no-duplicate-imports)": 1,
+   "eslint(no-empty)": 12,
+   "eslint(no-nested-ternary)": 48,
+   "eslint(no-shadow)": 41,
+   "eslint(no-unsafe-finally)": 9,
+   "eslint(no-unused-expressions)": 1,
+   "eslint(no-useless-assignment)": 2,
+   "eslint(preserve-caught-error)": 3,
+   "rex(long-line)": 338,
+   "rex(shell-text)": 1,
+   "rex(silent-catch)": 21,
+   "typescript(no-meaningless-void-operator)": 1,
+   "typescript(no-misused-promises)": 4,
+   "typescript(no-useless-default-assignment)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 10,
+   "unicorn(no-useless-spread)": 1
+  },
+  "src/cut-log.js": {
+   "rex(long-line)": 1
+  },
+  "src/db-tidy.js": {
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 4,
+   "promise(no-callback-in-promise)": 1,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 1,
+   "rex(sql-text)": 3
+  },
+  "src/deploy.js": {
+   "eslint(complexity)": 2,
+   "rex(long-line)": 6
+  },
+  "src/disk.js": {
+   "rex(long-line)": 3
+  },
+  "src/doing-line.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 3,
+   "rex(long-line)": 3
+  },
+  "src/downloads.js": {
+   "rex(long-line)": 2
+  },
+  "src/electron-runtime.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2
+  },
+  "src/exit-log.js": {
+   "eslint(no-empty)": 3,
+   "eslint(no-loop-func)": 1,
+   "rex(long-line)": 1
+  },
+  "src/file-backup.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-depth)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 3,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "import(no-cycle)": 1,
+   "rex(long-line)": 8,
+   "typescript(no-base-to-string)": 1
+  },
+  "src/file-edit.js": {
+   "rex(long-line)": 1
+  },
+  "src/file-names.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-depth)": 3,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 18,
+   "unicorn(no-useless-spread)": 2
+  },
+  "src/files.js": {
+   "eslint(no-empty)": 3,
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 10
+  },
+  "src/flow-runtime.js": {
+   "rex(long-line)": 1
+  },
+  "src/folders.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 4,
+   "rex(long-line)": 5
+  },
+  "src/github.js": {
+   "rex(long-line)": 2,
+   "rex(shell-text)": 3,
+   "rex(silent-catch)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "src/handoff.js": {
+   "rex(long-line)": 2
+  },
+  "src/handover.js": {
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 2,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 8
+  },
+  "src/hosts.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-depth)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 3,
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 16,
+   "rex(silent-catch)": 4
+  },
+  "src/idle-check.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 11,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/images.js": {
+   "rex(long-line)": 1
+  },
+  "src/improve.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-empty)": 2,
+   "eslint(no-nested-ternary)": 2,
+   "import(no-cycle)": 1,
+   "rex(long-line)": 18
+  },
+  "src/join-calls.js": {
+   "rex(long-line)": 5
+  },
+  "src/keychain.js": {
+   "rex(shell-text)": 3
+  },
+  "src/knowledge.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 4,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(no-new-array)": 1
+  },
+  "src/line-rpc.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1
+  },
+  "src/linked-memory.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 16,
+   "rex(silent-catch)": 1,
+   "unicorn(no-useless-spread)": 1
+  },
+  "src/live-checkout.js": {
+   "rex(long-line)": 1
+  },
+  "src/local-ai.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-params)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 2,
+   "eslint(no-nested-ternary)": 5,
+   "rex(long-line)": 12,
+   "rex(silent-catch)": 2
+  },
+  "src/local-runner.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-depth)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "oxc(no-accumulating-spread)": 1,
+   "rex(long-line)": 5,
+   "rex(silent-catch)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/local-tasks.js": {
+   "eslint(complexity)": 2,
+   "eslint(no-empty)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 7
+  },
+  "src/lock-calls.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 1,
+   "unicorn(no-thenable)": 1
+  },
+  "src/market.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 6,
+   "eslint(no-nested-ternary)": 5,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 10,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "src/mcp-bridge.js": {
+   "eslint(max-params)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 1
+  },
+  "src/mcp-guard.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 3,
+   "eslint(no-nested-ternary)": 3,
+   "rex(silent-catch)": 1
+  },
+  "src/mcp-signin.js": {
+   "eslint(complexity)": 5,
+   "eslint(max-lines)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 2,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 23,
+   "rex(silent-catch)": 7,
+   "unicorn(no-useless-fallback-in-spread)": 2,
+   "unicorn(no-useless-spread)": 1
+  },
+  "src/mcp.js": {
+   "eslint(complexity)": 5,
+   "eslint(max-lines)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-nested-ternary)": 7,
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 214,
+   "rex(silent-catch)": 1
+  },
+  "src/memory-checkin.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 12
+  },
+  "src/memory-clash.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1
+  },
+  "src/memory-copy.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-depth)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 10
+  },
+  "src/memory.js": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 16,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "src/model-match.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 5
+  },
+  "src/models.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 3
+  },
+  "src/monitor.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "rex(long-line)": 14,
+   "rex(silent-catch)": 2,
+   "unicorn(no-useless-spread)": 2
+  },
+  "src/naming.js": {
+   "rex(long-line)": 2
+  },
+  "src/native.js": {
+   "eslint(no-empty)": 1
+  },
+  "src/net.js": {
+   "eslint(complexity)": 3,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 54,
+   "rex(silent-catch)": 9,
+   "typescript(no-meaningless-void-operator)": 6
+  },
+  "src/notes-merge.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 2,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "src/notify.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 5,
+   "import(no-cycle)": 1,
+   "rex(long-line)": 24,
+   "rex(silent-catch)": 3,
+   "unicorn(no-useless-fallback-in-spread)": 4
+  },
+  "src/ollama-library.js": {
+   "rex(long-line)": 1
+  },
+  "src/one-desk.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 6
+  },
+  "src/open-default.js": {
+   "typescript(no-misused-spread)": 2
+  },
+  "src/openrouter.js": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 4
+  },
+  "src/orbit-feedback.js": {
+   "rex(long-line)": 1
+  },
+  "src/orbit-report.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-depth)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(preserve-caught-error)": 2,
+   "rex(long-line)": 13,
+   "rex(silent-catch)": 1
+  },
+  "src/orbit-triage.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 3,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 17,
+   "rex(silent-catch)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "src/orbit.js": {
+   "rex(long-line)": 5
+  },
+  "src/outside.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3
+  },
+  "src/outside/box.js": {
+   "rex(long-line)": 1
+  },
+  "src/outside/calls.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 5,
+   "typescript(no-meaningless-void-operator)": 1
+  },
+  "src/outside/connections.js": {
+   "eslint(complexity)": 3,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 9,
+   "rex(silent-catch)": 8,
+   "unicorn(no-thenable)": 1
+  },
+  "src/outside/copy.js": {
+   "rex(long-line)": 1,
+   "typescript(no-misused-promises)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "src/outside/fixed.js": {
+   "eslint(no-nested-ternary)": 1
+  },
+  "src/outside/mark.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-params)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 14,
+   "rex(sql-text)": 1,
+   "unicorn(no-thenable)": 1
+  },
+  "src/outside/no-address.js": {
+   "typescript(no-misused-promises)": 1
+  },
+  "src/outside/page.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 5
+  },
+  "src/outside/programs.js": {
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1
+  },
+  "src/outside/question.js": {
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 1,
+   "unicorn(no-thenable)": 1
+  },
+  "src/outside/read-tools.js": {
+   "rex(long-line)": 2
+  },
+  "src/outside/talk.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 4
+  },
+  "src/outside/task.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 7,
+   "unicorn(no-thenable)": 1
+  },
+  "src/outside/text.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 3,
+   "typescript(no-misused-spread)": 4
+  },
+  "src/peer-files.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 5
+  },
+  "src/peers.js": {
+   "eslint(complexity)": 9,
+   "eslint(max-depth)": 2,
+   "eslint(max-lines)": 1,
+   "eslint(max-statements)": 4,
+   "eslint(no-empty)": 5,
+   "eslint(no-loop-func)": 2,
+   "eslint(no-nested-ternary)": 10,
+   "eslint(no-shadow)": 12,
+   "eslint(no-useless-assignment)": 2,
+   "promise(no-callback-in-promise)": 1,
+   "rex(long-line)": 53,
+   "rex(silent-catch)": 6,
+   "typescript(only-throw-error)": 2,
+   "typescript(require-array-sort-compare)": 2,
+   "unicorn(no-useless-spread)": 1
+  },
+  "src/phone-door.js": {
+   "rex(long-line)": 5,
+   "typescript(no-misused-spread)": 1
+  },
+  "src/phone-https.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1
+  },
+  "src/phone-list.js": {
+   "rex(long-line)": 1
+  },
+  "src/phone-relay-frame.js": {
+   "rex(long-line)": 1
+  },
+  "src/phone-relay.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 4,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 10
+  },
+  "src/pins.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 1
+  },
+  "src/placement.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 3
+  },
+  "src/poll-backoff.js": {
+   "eslint(no-nested-ternary)": 1
+  },
+  "src/processes.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2
+  },
+  "src/project-detect.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2
+  },
+  "src/project-files.js": {
+   "rex(long-line)": 3
+  },
+  "src/project-logo.js": {
+   "rex(long-line)": 3
+  },
+  "src/project-restore.js": {
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1
+  },
+  "src/project-rules.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-params)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 4,
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-shadow)": 1,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 19,
+   "rex(silent-catch)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/providers.js": {
+   "eslint(complexity)": 5,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 5,
+   "rex(long-line)": 14
+  },
+  "src/pulse.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 2,
+   "rex(sql-text)": 1
+  },
+  "src/push-problem.js": {
+   "rex(long-line)": 6,
+   "unicorn(prefer-string-starts-ends-with)": 4
+  },
+  "src/push-words.js": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 41
+  },
+  "src/query.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-depth)": 3,
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 9
+  },
+  "src/ready-programs.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 10,
+   "rex(long-line)": 7,
+   "rex(silent-catch)": 6,
+   "unicorn(no-useless-spread)": 3
+  },
+  "src/report.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 1,
+   "rex(shell-text)": 1
+  },
+  "src/reports.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 6,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 21
+  },
+  "src/repositories.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-empty)": 2,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(preserve-caught-error)": 4,
+   "rex(long-line)": 2,
+   "rex(shell-text)": 2,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "src/rexdesk-account.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 9,
+   "rex(silent-catch)": 2
+  },
+  "src/risk.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1
+  },
+  "src/rooms.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 42,
+   "rex(silent-catch)": 5,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/rule-check.js": {
+   "rex(long-line)": 2
+  },
+  "src/runners.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-depth)": 9,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 3,
+   "eslint(no-nested-ternary)": 5,
+   "eslint(no-shadow)": 1,
+   "oxc(no-accumulating-spread)": 1,
+   "rex(long-line)": 38,
+   "rex(silent-catch)": 1
+  },
+  "src/schedules.js": {
+   "eslint(complexity)": 8,
+   "eslint(max-params)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 11,
+   "eslint(no-shadow)": 1,
+   "import(no-cycle)": 2,
+   "rex(long-line)": 35,
+   "unicorn(no-useless-spread)": 1
+  },
+  "src/server.js": {
+   "eslint(complexity)": 7,
+   "eslint(max-depth)": 25,
+   "eslint(max-lines)": 1,
+   "eslint(max-lines-per-function)": 3,
+   "eslint(max-statements)": 7,
+   "eslint(no-duplicate-imports)": 2,
+   "eslint(no-empty)": 13,
+   "eslint(no-loop-func)": 1,
+   "eslint(no-nested-ternary)": 27,
+   "eslint(no-shadow)": 18,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 235,
+   "rex(shell-text)": 3,
+   "rex(silent-catch)": 18,
+   "typescript(no-misused-promises)": 4,
+   "unicorn(no-useless-fallback-in-spread)": 3,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "src/setup-prompt.js": {
+   "rex(long-line)": 1
+  },
+  "src/shadow-clone.js": {
+   "eslint(complexity)": 6,
+   "eslint(max-lines)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 7,
+   "eslint(no-nested-ternary)": 7,
+   "eslint(no-useless-assignment)": 2,
+   "rex(long-line)": 41,
+   "rex(silent-catch)": 5,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/signing.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 6
+  },
+  "src/sites.js": {
+   "eslint(no-empty)": 1
+  },
+  "src/specialists.js": {
+   "eslint(complexity)": 4,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "import(no-cycle)": 3,
+   "rex(long-line)": 41,
+   "rex(silent-catch)": 1,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "src/stall-watch.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 3
+  },
+  "src/start-copy.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-depth)": 2,
+   "eslint(max-statements)": 2,
+   "rex(long-line)": 5
+  },
+  "src/stdio.js": {
+   "rex(silent-catch)": 1
+  },
+  "src/storage-scan.js": {
+   "eslint(no-empty)": 2,
+   "eslint(no-shadow)": 4,
+   "eslint(no-useless-assignment)": 4,
+   "rex(long-line)": 8
+  },
+  "src/storage-worker.js": {
+   "typescript(await-thenable)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "src/storage.js": {
+   "eslint(complexity)": 4,
+   "eslint(no-empty)": 3,
+   "eslint(no-loop-func)": 1,
+   "eslint(prefer-const)": 1,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 13,
+   "rex(silent-catch)": 5,
+   "rex(sql-text)": 3,
+   "typescript(no-floating-promises)": 1
+  },
+  "src/store.js": {
+   "eslint(complexity)": 5,
+   "eslint(max-lines)": 1,
+   "eslint(max-params)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "eslint(no-shadow)": 10,
+   "import(no-cycle)": 1,
+   "oxc(no-accumulating-spread)": 1,
+   "rex(long-line)": 36,
+   "rex(sql-text)": 2,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(error-message)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/survey.js": {
+   "rex(long-line)": 1
+  },
+  "src/task-order.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1
+  },
+  "src/team.js": {
+   "eslint(complexity)": 4,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 28,
+   "rex(silent-catch)": 7
+  },
+  "src/telegram.js": {
+   "eslint(complexity)": 6,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 17,
+   "rex(silent-catch)": 9
+  },
+  "src/tool-views.js": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 1
+  },
+  "src/toolbox.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 5,
+   "eslint(no-nested-ternary)": 6,
+   "eslint(no-shadow)": 1,
+   "eslint(no-useless-assignment)": 2,
+   "rex(long-line)": 29,
+   "rex(silent-catch)": 2,
+   "unicorn(no-useless-fallback-in-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "src/tts.js": {
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 2,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "src/turso-setup.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-params)": 1,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 1
+  },
+  "src/turso.js": {
+   "eslint(complexity)": 9,
+   "eslint(max-depth)": 1,
+   "eslint(max-lines)": 1,
+   "eslint(max-statements)": 4,
+   "eslint(no-empty)": 3,
+   "eslint(no-nested-ternary)": 9,
+   "eslint(no-shadow)": 1,
+   "eslint(no-unused-expressions)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "import(no-cycle)": 5,
+   "rex(long-line)": 105,
+   "rex(silent-catch)": 11,
+   "typescript(no-base-to-string)": 15,
+   "unicorn(no-useless-fallback-in-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 5
+  },
+  "src/typesafe.js": {
+   "eslint(no-empty)": 1
+  },
+  "src/unsaved-notice.js": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 13
+  },
+  "src/updates.js": {
+   "eslint(complexity)": 3,
+   "eslint(max-depth)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-empty)": 2,
+   "eslint(no-nested-ternary)": 5,
+   "eslint(preserve-caught-error)": 1,
+   "rex(long-line)": 21,
+   "unicorn(prefer-string-starts-ends-with)": 4
+  },
+  "src/upload-queue.js": {
+   "eslint(complexity)": 3,
+   "eslint(max-depth)": 4,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 2,
+   "rex(long-line)": 19,
+   "rex(sql-text)": 2,
+   "typescript(only-throw-error)": 1,
+   "unicorn(no-useless-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 4
+  },
+  "src/vault-copies.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 9
+  },
+  "src/voice-briefing.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 5
+  },
+  "src/voice-out.js": {
+   "rex(long-line)": 1
+  },
+  "src/voice.js": {
+   "eslint(no-empty)": 3,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 6,
+   "unicorn(no-useless-spread)": 2
+  },
+  "src/waits.js": {
+   "eslint(complexity)": 2,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 10,
+   "rex(silent-catch)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "src/webpush.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 2
+  },
+  "src/welcome.js": {
+   "rex(long-line)": 2
+  },
+  "src/work-folder.js": {
+   "eslint(prefer-const)": 1
+  },
+  "src/work-notes.js": {
+   "rex(long-line)": 1
+  },
+  "src/worktree-cleanup.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-empty)": 2,
+   "eslint(no-shadow)": 3,
+   "typescript(await-thenable)": 3
+  },
+  "src/worktrees.js": {
+   "eslint(complexity)": 2,
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "eslint(no-shadow)": 2,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 9
+  },
+  "test/a2a-turns.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/a2a.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/about.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/account-door.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 40,
+   "rex(silent-catch)": 1
+  },
+  "test/account-limits.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/account-lock.test.js": {
+   "rex(long-line)": 17
+  },
+  "test/accounts-duplicate.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 5
+  },
+  "test/accounts-phone-relay-browser.test.js": {
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 7
+  },
+  "test/accounts-remove.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 9
+  },
+  "test/accounts.switch.test.js": {
+   "eslint(no-shadow)": 11,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 13
+  },
+  "test/accounts.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/activity.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/agent-bots.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/agent-control.test.js": {
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 15
+  },
+  "test/agent-groups.test.js": {
+   "eslint(no-empty)": 2,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 7
+  },
+  "test/agent-notes.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/agent-reach.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/ai-levels.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/ai-switch-next-turn.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/ai-usage-count.test.js": {
+   "rex(long-line)": 11
+  },
+  "test/ai-usage-desk.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 10
+  },
+  "test/ai-usage-price.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/always-on.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/animations-rest.test.js": {
+   "eslint(no-shadow)": 3,
+   "rex(long-line)": 7,
+   "rex(silent-catch)": 1
+  },
+  "test/answer-now-label.test.js": {
+   "eslint(no-new-func)": 1,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/antigravity.test.js": {
+   "eslint(no-duplicate-imports)": 1,
+   "rex(long-line)": 4
+  },
+  "test/any-folder.test.js": {
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 4
+  },
+  "test/app-guard.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/attach-folder.test.js": {
+   "rex(long-line)": 4,
+   "typescript(await-thenable)": 1
+  },
+  "test/automatic.test.js": {
+   "rex(long-line)": 8
+  },
+  "test/avatars.test.js": {
+   "eslint(no-script-url)": 1,
+   "rex(long-line)": 1
+  },
+  "test/awake.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/babysit-browser.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/babysit-look-browser.test.js": {
+   "eslint(no-shadow)": 2,
+   "eslint(prefer-const)": 2,
+   "rex(long-line)": 34
+  },
+  "test/babysit.test.js": {
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 33,
+   "typescript(await-thenable)": 1,
+   "typescript(require-array-sort-compare)": 2
+  },
+  "test/bar-notes-browser.test.js": {
+   "eslint(max-depth)": 2,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 21
+  },
+  "test/boot-watch.test.js": {
+   "eslint(no-nested-ternary)": 2,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 6
+  },
+  "test/browser-gate.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 4
+  },
+  "test/browser-turns.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 1
+  },
+  "test/cancelled-step.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/change-events.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/chat-attachments.test.js": {
+   "eslint(no-new-func)": 1,
+   "rex(long-line)": 1,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/chat-connectors.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/chat-first-open.test.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 3
+  },
+  "test/chat-head-ui.test.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-depth)": 5,
+   "eslint(no-empty)": 4,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 38,
+   "rex(silent-catch)": 4,
+   "typescript(no-floating-promises)": 1
+  },
+  "test/chat-last-desk.test.js": {
+   "rex(long-line)": 15
+  },
+  "test/chat-long-follow.test.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 1
+  },
+  "test/chat-older-messages.test.js": {
+   "eslint(no-new-func)": 1,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 15,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/chat-outbox.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/chat-picked-up-browser.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(silent-catch)": 1
+  },
+  "test/chat-reads.test.js": {
+   "rex(long-line)": 10
+  },
+  "test/chat-reply-once.test.js": {
+   "eslint(no-new-func)": 1,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/chat-slow-open.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/clear-cut.test.js": {
+   "eslint(no-new-func)": 1,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/cli-updates.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/click-app.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 2
+  },
+  "test/clone-folder-slow-disk.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/clone-rows.test.js": {
+   "eslint(no-shadow)": 9,
+   "rex(long-line)": 19
+  },
+  "test/cloud-door.test.js": {
+   "rex(long-line)": 11
+  },
+  "test/cloud-join.test.js": {
+   "rex(long-line)": 36
+  },
+  "test/cloud-key.test.js": {
+   "rex(long-line)": 11
+  },
+  "test/cloud-lock-moments.test.js": {
+   "rex(long-line)": 17,
+   "rex(silent-catch)": 1,
+   "typescript(await-thenable)": 1,
+   "typescript(no-meaningless-void-operator)": 1
+  },
+  "test/cloud-lock-no.test.js": {
+   "rex(long-line)": 17
+  },
+  "test/cloud-lock-password.test.js": {
+   "rex(long-line)": 5,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/cloud-lock-trouble.test.js": {
+   "rex(long-line)": 40,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/cloud-lock.test.js": {
+   "rex(long-line)": 31
+  },
+  "test/cloud-new-copy.test.js": {
+   "rex(long-line)": 16,
+   "typescript(await-thenable)": 1,
+   "typescript(no-meaningless-void-operator)": 1
+  },
+  "test/cloud-out.test.js": {
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 50,
+   "typescript(require-array-sort-compare)": 6,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/cloud-safety.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/cloud-switch-walks.test.js": {
+   "eslint(no-shadow)": 6,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 81,
+   "rex(silent-catch)": 6,
+   "typescript(await-thenable)": 1,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/cloud-switch.test.js": {
+   "rex(long-line)": 3,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/cloud-write.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 82,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/codex-account-history.test.js": {
+   "eslint(no-unused-expressions)": 1,
+   "rex(long-line)": 2,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/codex-mcp.test.js": {
+   "eslint(no-duplicate-imports)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 3,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/codex-modes.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 3
+  },
+  "test/codex-nudge.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/composer-ai-per-chat.test.js": {
+   "rex(long-line)": 8,
+   "rex(silent-catch)": 2
+  },
+  "test/composer-drafts.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/composer-gemini-local.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 4
+  },
+  "test/composer-settings-chip.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/composer.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/computer-password.test.js": {
+   "rex(long-line)": 11
+  },
+  "test/computers-page.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 3
+  },
+  "test/connector-catalog.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/connectors.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/copy-reply.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 4
+  },
+  "test/core.test.js": {
+   "rex(long-line)": 9,
+   "typescript(require-array-sort-compare)": 2,
+   "unicorn(no-useless-spread)": 1
+  },
+  "test/costs.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/cut-exit-log.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/db-log-elsewhere.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/db-tidy.test.js": {
+   "rex(long-line)": 8
+  },
+  "test/deploy.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/design-rules.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/desks.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/desktop-sign.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/detach-window.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/doing-line.test.js": {
+   "rex(long-line)": 8
+  },
+  "test/explain-skills.test.js": {
+   "rex(long-line)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/fake-account.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-shadow)": 2,
+   "eslint(no-unused-expressions)": 1,
+   "rex(long-line)": 24,
+   "rex(silent-catch)": 1
+  },
+  "test/fake-cloud.js": {
+   "eslint(no-unused-expressions)": 1,
+   "rex(long-line)": 2
+  },
+  "test/fake-door.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 4
+  },
+  "test/fake-outside.js": {
+   "eslint(no-nested-ternary)": 1,
+   "promise(valid-params)": 1,
+   "rex(long-line)": 12
+  },
+  "test/fake-signing.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 12
+  },
+  "test/feature-flags.test.js": {
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 2
+  },
+  "test/feature-map.test.js": {
+   "rex(long-line)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/file-backup.test.js": {
+   "rex(long-line)": 14,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/file-names-stops.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/file-names.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-unused-expressions)": 1,
+   "rex(long-line)": 77,
+   "typescript(await-thenable)": 1,
+   "typescript(require-array-sort-compare)": 2,
+   "unicorn(no-useless-spread)": 1
+  },
+  "test/file-window-place.test.js": {
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 9
+  },
+  "test/files.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/first-month-offer.test.js": {
+   "rex(long-line)": 21
+  },
+  "test/first-visit.test.js": {
+   "rex(long-line)": 34,
+   "typescript(no-misused-spread)": 2
+  },
+  "test/fixtures/fake-agy.mjs": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 6,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/fixtures/fake-claude.mjs": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 1
+  },
+  "test/fixtures/fake-sdk-ready.mjs": {
+   "rex(long-line)": 1
+  },
+  "test/fixtures/fake-sdk.mjs": {
+   "rex(long-line)": 1
+  },
+  "test/fixtures/schedules-0.0.218.js": {
+   "eslint(complexity)": 3,
+   "eslint(max-params)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "rex(long-line)": 20
+  },
+  "test/folder-cache.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/folders.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/free-memory.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/freeze-fix.test.js": {
+   "rex(long-line)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/fresh-restart-message.test.js": {
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 1
+  },
+  "test/full-height.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/gemini-codex-parity.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/google-connect.test.js": {
+   "rex(long-line)": 5,
+   "rex(silent-catch)": 2
+  },
+  "test/handed-job-card.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/handoff-hint-ui.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 4
+  },
+  "test/handoff.test.js": {
+   "rex(long-line)": 13
+  },
+  "test/handover.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/headless.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/helpers.js": {
+   "rex(long-line)": 5,
+   "typescript(no-meaningless-void-operator)": 1
+  },
+  "test/hosts-copy.test.js": {
+   "rex(long-line)": 31
+  },
+  "test/hosts.test.js": {
+   "eslint(no-shadow)": 5,
+   "rex(long-line)": 8,
+   "rex(silent-catch)": 3,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/i18n.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/idle-check.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/improve-browser.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/improve.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/iphone-app-composer-browser.test.js": {
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 1
+  },
+  "test/island-modes.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 12,
+   "rex(silent-catch)": 1
+  },
+  "test/island-progress.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/island-tap-area.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 1
+  },
+  "test/island-typing-still.test.js": {
+   "rex(long-line)": 6,
+   "rex(silent-catch)": 2
+  },
+  "test/island.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/join-calls.test.js": {
+   "rex(long-line)": 55
+  },
+  "test/keep-alive.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/keyboard-chats.test.js": {
+   "rex(long-line)": 7,
+   "rex(silent-catch)": 1
+  },
+  "test/lean-rules.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/limit-resume.test.js": {
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 26,
+   "rex(silent-catch)": 1,
+   "typescript(no-floating-promises)": 1,
+   "typescript(no-misused-spread)": 1
+  },
+  "test/line-diff.test.js": {
+   "eslint(no-new-func)": 1,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/link-guard.test.js": {
+   "rex(shell-text)": 1
+  },
+  "test/linked-memory-tools.test.js": {
+   "rex(long-line)": 6,
+   "rex(silent-catch)": 1
+  },
+  "test/linked-memory.test.js": {
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/live-checkout.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/live-reply-ui.test.js": {
+   "eslint(no-empty)": 2,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 1
+  },
+  "test/live-voice.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/local-ai.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/local-runner.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/lock-calls.test.js": {
+   "rex(long-line)": 36,
+   "typescript(await-thenable)": 1
+  },
+  "test/lock-desk.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 7,
+   "rex(silent-catch)": 1
+  },
+  "test/lock-page-browser.test.js": {
+   "rex(long-line)": 65,
+   "rex(silent-catch)": 1,
+   "typescript(no-misused-spread)": 2
+  },
+  "test/locked-cloud.js": {
+   "eslint(max-params)": 1,
+   "rex(long-line)": 6
+  },
+  "test/locked-desk.js": {
+   "rex(long-line)": 5,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/long-chat.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/long-words.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/mac-path.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/mac-signin.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/main-agent-side.test.js": {
+   "eslint(complexity)": 1,
+   "eslint(max-depth)": 14,
+   "eslint(no-empty)": 1,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 2
+  },
+  "test/markdown-table-width.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/markdown.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/market-store.test.js": {
+   "eslint(max-depth)": 1,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 1
+  },
+  "test/market.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/mcp-add-project.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/mcp-bridge.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 9,
+   "rex(silent-catch)": 2,
+   "typescript(no-meaningless-void-operator)": 1,
+   "typescript(no-misused-promises)": 2
+  },
+  "test/mcp-keepalive.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/mcp-pinned.test.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 7,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/mcp-signin-offline.test.js": {
+   "rex(long-line)": 3,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/mcp-signin-review.test.js": {
+   "rex(long-line)": 3,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/mcp-signin-review2.test.js": {
+   "rex(long-line)": 2,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/mcp-signin-review3.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/mcp-signin-review4.test.js": {
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1
+  },
+  "test/mcp-signin-review5.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/mcp-signin-review6.test.js": {
+   "rex(long-line)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/mcp-signin-review7.test.js": {
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/mcp-signin.test.js": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 6,
+   "typescript(no-misused-promises)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "test/memory-checkin.test.js": {
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 10,
+   "typescript(no-meaningless-void-operator)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/memory-copy.test.js": {
+   "rex(long-line)": 7,
+   "typescript(no-meaningless-void-operator)": 1
+  },
+  "test/memory-sync.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/memory.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/message-lines.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/model-ids.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/model-match.test.js": {
+   "rex(long-line)": 4,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/monitor.test.js": {
+   "typescript(require-array-sort-compare)": 2
+  },
+  "test/names-desk.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 8
+  },
+  "test/needs-you-steps.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 13
+  },
+  "test/needs-you-taps.test.js": {
+   "eslint(max-depth)": 1,
+   "eslint(no-shadow)": 5,
+   "rex(long-line)": 21,
+   "typescript(no-misused-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/net-page-browser.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 69
+  },
+  "test/net.test.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 2,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 33,
+   "rex(silent-catch)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/new-agent-window.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/new-computer.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 10
+  },
+  "test/new-look-chat.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/new-look-tasks.test.js": {
+   "eslint(no-shadow)": 11,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 56,
+   "rex(silent-catch)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 6
+  },
+  "test/new-look.test.js": {
+   "eslint(no-shadow)": 1
+  },
+  "test/newest-change.test.js": {
+   "eslint(no-unused-expressions)": 1,
+   "rex(long-line)": 3
+  },
+  "test/no-beta.test.js": {
+   "rex(long-line)": 2,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/node-version.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/note-pace.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/notice-one-home.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/notice-sender.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/notify.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/one-desk.test.js": {
+   "rex(long-line)": 8
+  },
+  "test/open-default.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/open-speed.test.js": {
+   "rex(long-line)": 4,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/openrouter-options.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/openrouter.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/orbit-report.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/orbit-triage.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 10
+  },
+  "test/orbit.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/outside-connect.test.js": {
+   "eslint(no-duplicate-imports)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 2,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/outside-copy.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/outside-envelope.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/outside-held.test.js": {
+   "eslint(no-script-url)": 1,
+   "rex(long-line)": 6
+  },
+  "test/outside-line.test.js": {
+   "rex(silent-catch)": 1
+  },
+  "test/outside-locked-real.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 25,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/outside-locked.test.js": {
+   "rex(long-line)": 10
+  },
+  "test/outside-page-browser.test.js": {
+   "eslint(no-shadow)": 9,
+   "rex(long-line)": 81
+  },
+  "test/outside-programs.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/outside-reply.test.js": {
+   "eslint(no-shadow)": 8,
+   "rex(long-line)": 32,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/outside-rules.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-script-url)": 1,
+   "eslint(no-shadow)": 3,
+   "rex(long-line)": 8,
+   "typescript(no-misused-spread)": 2
+  },
+  "test/outside-task.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 10,
+   "typescript(await-thenable)": 1,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(no-unnecessary-await)": 1
+  },
+  "test/outside-text.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/outside-yes.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/page-preview.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 5
+  },
+  "test/page-switch-fast.test.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-shadow)": 3,
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 2
+  },
+  "test/page-viewer-and-keys.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/parked-ask.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/peer-files-guard.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 3
+  },
+  "test/peer-files.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 3
+  },
+  "test/peers.test.js": {
+   "rex(long-line)": 15
+  },
+  "test/person-words.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/phone-door-browser.test.js": {
+   "rex(long-line)": 11
+  },
+  "test/phone-door.test.js": {
+   "eslint(no-new-func)": 1,
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 15,
+   "typescript(no-implied-eval)": 1,
+   "typescript(require-array-sort-compare)": 2
+  },
+  "test/phone-https.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/phone-relay.js": {
+   "rex(long-line)": 1
+  },
+  "test/phone-relay.test.js": {
+   "rex(long-line)": 9
+  },
+  "test/phone-side-close.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 2
+  },
+  "test/phone-typing-still.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 1
+  },
+  "test/phone-yes-browser.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 26
+  },
+  "test/phone-yes.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/pins.test.js": {
+   "eslint(no-script-url)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/placement.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/playbook-view.js": {
+   "rex(long-line)": 2
+  },
+  "test/poll-backoff.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/pretend-line.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 7,
+   "typescript(no-meaningless-void-operator)": 2
+  },
+  "test/pretend-model.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/project-files-browser.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 22,
+   "rex(silent-catch)": 1,
+   "typescript(await-thenable)": 1
+  },
+  "test/project-files.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/project-rules.test.js": {
+   "eslint(no-shadow)": 1,
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 49,
+   "rex(silent-catch)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 7
+  },
+  "test/prove-browser.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/provider-switch.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/public-logs.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/publish-consent.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "promise(no-callback-in-promise)": 2,
+   "rex(long-line)": 40
+  },
+  "test/pulse.test.js": {
+   "rex(long-line)": 10,
+   "typescript(await-thenable)": 2
+  },
+  "test/push-problem.test.js": {
+   "rex(long-line)": 9
+  },
+  "test/query-freshen.test.js": {
+   "oxc(no-accumulating-spread)": 2
+  },
+  "test/query.test.js": {
+   "eslint(max-params)": 1,
+   "rex(long-line)": 6
+  },
+  "test/raw-output.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 48,
+   "rex(shell-text)": 1,
+   "rex(silent-catch)": 1
+  },
+  "test/reach.test.js": {
+   "rex(long-line)": 5,
+   "unicorn(error-message)": 1
+  },
+  "test/read-aloud-switch.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2
+  },
+  "test/ready-programs.test.js": {
+   "rex(long-line)": 23,
+   "rex(silent-catch)": 1
+  },
+  "test/relay-cut-off.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/relay-slow-iphone.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/release-desktop.test.js": {
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 8,
+   "typescript(require-array-sort-compare)": 2,
+   "unicorn(no-useless-spread)": 1
+  },
+  "test/remove-agent.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/reports.test.js": {
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 1
+  },
+  "test/resend.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/review-check.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/review-pieces.test.js": {
+   "rex(long-line)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/rex-acts.test.js": {
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 4
+  },
+  "test/rex-desk-guide.test.js": {
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/rexdesk-account.test.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-shadow)": 2,
+   "eslint(prefer-const)": 2,
+   "rex(long-line)": 19,
+   "rex(silent-catch)": 1
+  },
+  "test/room-delete-ui.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 1
+  },
+  "test/rooms.test.js": {
+   "rex(long-line)": 18,
+   "rex(silent-catch)": 1,
+   "typescript(require-array-sort-compare)": 3
+  },
+  "test/rule-check.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/runtime.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/schedule-agents.test.js": {
+   "rex(long-line)": 11,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/schedule-due.test.js": {
+   "eslint(no-shadow)": 1,
+   "eslint(prefer-const)": 4,
+   "rex(long-line)": 62,
+   "rex(silent-catch)": 1,
+   "typescript(no-meaningless-void-operator)": 1,
+   "typescript(require-array-sort-compare)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/schedule-home.test.js": {
+   "eslint(no-nested-ternary)": 3,
+   "eslint(no-shadow)": 3,
+   "rex(long-line)": 62
+  },
+  "test/schedule-proof.test.js": {
+   "rex(long-line)": 3,
+   "unicorn(no-useless-fallback-in-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/schedule-rule.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/schedules.test.js": {
+   "rex(long-line)": 21
+  },
+  "test/see-through-ui.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/service-worker.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3,
+   "typescript(await-thenable)": 3
+  },
+  "test/settings-autosave.test.js": {
+   "eslint(no-empty)": 20,
+   "rex(long-line)": 4
+  },
+  "test/settings-other-systems.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/settings-project-memory.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/settings-repo-path.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 2
+  },
+  "test/setup-tmp.js": {
+   "unicorn(no-useless-fallback-in-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/setup.test.js": {
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 1
+  },
+  "test/shadow-clone-approve.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/shadow-clone-peers.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/shadow-clone-slots.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/shadow-clone.test.js": {
+   "rex(long-line)": 13
+  },
+  "test/share-files-freeze.test.js": {
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/share-usage-browser.test.js": {
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 6
+  },
+  "test/shared-chat.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 12,
+   "typescript(no-misused-promises)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/shared-copy.test.js": {
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/shared-download.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/shared-page-window.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/shared-page.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/side-close-width.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/sidebar-buttons.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/sidebar-cleanup.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/sidebar-desks.test.js": {
+   "eslint(no-shadow)": 7,
+   "rex(long-line)": 51
+  },
+  "test/sign-in-again.test.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 15
+  },
+  "test/sign-out-everywhere.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 4
+  },
+  "test/signin-audit.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 8
+  },
+  "test/signin-bench.js": {
+   "rex(long-line)": 8
+  },
+  "test/signin-code.test.js": {
+   "rex(long-line)": 9
+  },
+  "test/signin-door.test.js": {
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 29,
+   "rex(raw-html)": 1,
+   "rex(silent-catch)": 1
+  },
+  "test/signin-ended.test.js": {
+   "rex(long-line)": 30,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/signin-locked.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 49,
+   "rex(silent-catch)": 1,
+   "typescript(no-misused-spread)": 2
+  },
+  "test/signin-page.test.js": {
+   "eslint(max-depth)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 31,
+   "typescript(no-misused-spread)": 2
+  },
+  "test/signin-steps.test.js": {
+   "rex(long-line)": 11
+  },
+  "test/signin-window.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/signing-page-browser.test.js": {
+   "rex(long-line)": 34
+  },
+  "test/signing.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 24
+  },
+  "test/slow-first-load.test.js": {
+   "eslint(no-empty)": 1,
+   "rex(long-line)": 2,
+   "rex(silent-catch)": 1
+  },
+  "test/specialists.test.js": {
+   "rex(long-line)": 3,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/stall-watch.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/start-copy.test.js": {
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 23,
+   "typescript(await-thenable)": 1,
+   "typescript(require-array-sort-compare)": 4
+  },
+  "test/start-page.test.js": {
+   "rex(silent-catch)": 1
+  },
+  "test/status-words.test.js": {
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 5,
+   "typescript(no-misused-spread)": 1
+  },
+  "test/step-signals.test.js": {
+   "eslint(max-params)": 1,
+   "rex(long-line)": 7
+  },
+  "test/storage-pack.test.js": {
+   "rex(long-line)": 10
+  },
+  "test/storage.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/stuck-steps.test.js": {
+   "rex(long-line)": 18,
+   "typescript(no-implied-eval)": 2
+  },
+  "test/subagents.test.js": {
+   "eslint(no-new-func)": 1,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/switch-from-device.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 2
+  },
+  "test/switch-from-phone.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/sync-turns.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/sync-unsaved.test.js": {
+   "rex(long-line)": 41,
+   "rex(silent-catch)": 3
+  },
+  "test/task-graph.test.js": {
+   "rex(long-line)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/task-order.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/task-session.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/task-timeline.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/tasks-lanes-person.test.js": {
+   "eslint(no-empty)": 1
+  },
+  "test/tasks-page.js": {
+   "eslint(no-shadow)": 3,
+   "rex(long-line)": 12
+  },
+  "test/team-reports.test.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 3
+  },
+  "test/team.test.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 11
+  },
+  "test/telegram-review.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 5,
+   "typescript(require-array-sort-compare)": 3
+  },
+  "test/telegram-turns.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/telegram.test.js": {
+   "eslint(no-duplicate-imports)": 1,
+   "rex(long-line)": 7,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/test-desk.js": {
+   "rex(long-line)": 1
+  },
+  "test/theme-default.test.js": {
+   "eslint(no-duplicate-imports)": 1
+  },
+  "test/theme-menu.test.js": {
+   "eslint(no-unused-expressions)": 1
+  },
+  "test/toast-link.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/toolbox.test.js": {
+   "rex(long-line)": 8
+  },
+  "test/trim-hidden.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/try-installers.test.js": {
+   "eslint(no-empty)": 1,
+   "eslint(no-shadow)": 3,
+   "rex(long-line)": 7,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/tts.test.js": {
+   "rex(long-line)": 3
+  },
+  "test/turn-link.test.js": {
+   "rex(long-line)": 7
+  },
+  "test/turso-setup.test.js": {
+   "eslint(no-nested-ternary)": 2
+  },
+  "test/turso.test.js": {
+   "rex(long-line)": 9,
+   "rex(silent-catch)": 1,
+   "typescript(no-floating-promises)": 1
+  },
+  "test/typesafe.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/update-card.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/updates.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 8
+  },
+  "test/upload-queue.test.js": {
+   "eslint(prefer-const)": 1,
+   "rex(long-line)": 45,
+   "rex(silent-catch)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 4
+  },
+  "test/vault-copies-card.test.js": {
+   "rex(long-line)": 9,
+   "rex(silent-catch)": 1
+  },
+  "test/vault-copies.test.js": {
+   "rex(long-line)": 12,
+   "typescript(no-meaningless-void-operator)": 1
+  },
+  "test/voice-briefing.test.js": {
+   "rex(long-line)": 6,
+   "rex(silent-catch)": 1
+  },
+  "test/voice-timing.mjs": {
+   "eslint(no-shadow)": 2,
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "test/voice-timing.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/voice-wait.test.js": {
+   "eslint(max-params)": 1,
+   "eslint(no-new-func)": 1,
+   "rex(long-line)": 4,
+   "typescript(no-implied-eval)": 1
+  },
+  "test/waits-there.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/waits.test.js": {
+   "rex(long-line)": 2
+  },
+  "test/waterfest-rest.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 3
+  },
+  "test/webkit-turn.js": {
+   "eslint(no-empty)": 2,
+   "eslint(no-shadow)": 2,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/webpush-phone.test.js": {
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 13
+  },
+  "test/webpush-phones.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 11
+  },
+  "test/webpush-reinstall-browser.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/webpush-view.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 4
+  },
+  "test/webpush.test.js": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 5
+  },
+  "test/welcome-questions.test.js": {
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 1
+  },
+  "test/welcome-tour.test.js": {
+   "rex(long-line)": 5
+  },
+  "test/welcome-week.test.js": {
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 4
+  },
+  "test/welcome.test.js": {
+   "rex(long-line)": 6
+  },
+  "test/windows-popups.test.js": {
+   "rex(long-line)": 1
+  },
+  "test/work-folder.test.js": {
+   "eslint(no-shadow)": 2
+  },
+  "test/worktree-cleanup.test.js": {
+   "rex(long-line)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/worktrees.test.js": {
+   "rex(long-line)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "test/xmas-theme.test.js": {
+   "eslint(no-shadow)": 4,
+   "rex(long-line)": 4
+  },
+  "ui/src/classic/av.tsx": {
+   "react(no-array-index-key)": 1,
+   "rex(long-line)": 3,
+   "typescript(no-misused-spread)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/classic/clone-lines.tsx": {
+   "eslint(no-nested-ternary)": 5,
+   "rex(long-line)": 3
+  },
+  "ui/src/classic/desks.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 9,
+   "eslint(no-shadow)": 2,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(immutability)": 2,
+   "react(purity)": 1,
+   "rex(long-line)": 29,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/classic/icons.tsx": {
+   "rex(long-line)": 40
+  },
+  "ui/src/classic/island.tsx": {
+   "typescript(ban-ts-comment)": 1
+  },
+  "ui/src/classic/live.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "import(no-cycle)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 2,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "ui/src/classic/meetings.tsx": {
+   "rex(long-line)": 7
+  },
+  "ui/src/classic/open.ts": {
+   "react(immutability)": 1,
+   "rex(disable-reason)": 2,
+   "rex(long-line)": 1,
+   "typescript(no-meaningless-void-operator)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/classic/panes.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/classic/profile.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "react(immutability)": 1,
+   "react(refs)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 5
+  },
+  "ui/src/classic/rail-bar.tsx": {
+   "eslint(max-params)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "jsx-a11y(interactive-supports-focus)": 2,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "rex(long-line)": 13,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/classic/rail.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-params)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 34,
+   "import(no-cycle)": 1,
+   "react(immutability)": 1,
+   "react(preserve-manual-memoization)": 4,
+   "react(purity)": 1,
+   "react-hooks(exhaustive-deps)": 2,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 44
+  },
+  "ui/src/classic/rows.tsx": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 6
+  },
+  "ui/src/classic/side.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 11,
+   "jsx-a11y(anchor-is-valid)": 1,
+   "react(no-array-index-key)": 1,
+   "react(refs)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 30,
+   "typescript(no-misused-promises)": 2
+  },
+  "ui/src/classic/skins.ts": {
+   "rex(disable-reason)": 3,
+   "rex(long-line)": 6
+  },
+  "ui/src/classic/stage.tsx": {
+   "eslint(complexity)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(immutability)": 1,
+   "rex(long-line)": 8
+  },
+  "ui/src/classic/tour-ai.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 11,
+   "react(purity)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 7,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/classic/xmas.ts": {
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/components/ai-mini.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/components/ask-box.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/components/avatar-picker.tsx": {
+   "eslint(max-params)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "rex(long-line)": 7,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "ui/src/components/better.tsx": {
+   "rex(long-line)": 11
+  },
+  "ui/src/components/chat/activity.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 7,
+   "react(no-array-index-key)": 3,
+   "rex(long-line)": 12,
+   "typescript(no-base-to-string)": 3
+  },
+  "ui/src/components/chat/agent-bot.tsx": {
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 13
+  },
+  "ui/src/components/chat/babysit.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 9,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/components/chat/cards.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "react(button-has-type)": 1,
+   "react(no-danger)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 10,
+   "typescript(no-non-null-assertion)": 5
+  },
+  "ui/src/components/chat/clones.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 4
+  },
+  "ui/src/components/chat/composer.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-nested-ternary)": 4,
+   "eslint(no-shadow)": 3,
+   "jsx-a11y(role-has-required-aria-props)": 1,
+   "react(immutability)": 2,
+   "react(no-array-index-key)": 1,
+   "react(refs)": 7,
+   "react(set-state-in-effect)": 2,
+   "rex(long-line)": 19,
+   "typescript(no-explicit-any)": 1,
+   "typescript(no-meaningless-void-operator)": 1,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/components/chat/context-ring.tsx": {
+   "eslint(no-nested-ternary)": 5,
+   "rex(long-line)": 5
+  },
+  "ui/src/components/chat/copy.tsx": {
+   "rex(long-line)": 4
+  },
+  "ui/src/components/chat/decision.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 7,
+   "eslint(no-shadow)": 1,
+   "react(no-array-index-key)": 1,
+   "react(no-danger)": 1,
+   "rex(long-line)": 8,
+   "typescript(no-non-null-assertion)": 6
+  },
+  "ui/src/components/chat/extras.tsx": {
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(button-has-type)": 1,
+   "rex(long-line)": 9,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/chat/head.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-noninteractive-tabindex)": 1,
+   "jsx-a11y(no-static-element-interactions)": 3,
+   "react(no-array-index-key)": 2,
+   "react-hooks(exhaustive-deps)": 2,
+   "rex(long-line)": 20
+  },
+  "ui/src/components/chat/items.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 10,
+   "react(no-danger)": 4,
+   "rex(long-line)": 19,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-non-null-assertion)": 3,
+   "typescript(switch-exhaustiveness-check)": 1
+  },
+  "ui/src/components/chat/live-wait.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "react(no-array-index-key)": 2,
+   "rex(long-line)": 3
+  },
+  "ui/src/components/chat/options.tsx": {
+   "eslint(complexity)": 1,
+   "react-hooks(exhaustive-deps)": 2,
+   "rex(long-line)": 2
+  },
+  "ui/src/components/chat/page.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-duplicate-imports)": 1,
+   "eslint(no-nested-ternary)": 17,
+   "eslint(no-shadow)": 3,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(control-has-associated-label)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(no-danger)": 1,
+   "react(purity)": 2,
+   "react(refs)": 1,
+   "react-hooks(exhaustive-deps)": 2,
+   "rex(long-line)": 36,
+   "typescript(no-explicit-any)": 7,
+   "typescript(no-non-null-assertion)": 3,
+   "unicorn(no-useless-spread)": 1
+  },
+  "ui/src/components/chat/pins.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 13,
+   "rex(silent-catch)": 2,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/components/chat/settings-chip.tsx": {
+   "eslint(no-nested-ternary)": 4,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 9
+  },
+  "ui/src/components/chat/setup.tsx": {
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 6,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/components/chat/sidebits.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 9,
+   "eslint(no-shadow)": 1,
+   "react(no-array-index-key)": 1,
+   "react(no-danger)": 2,
+   "rex(long-line)": 13,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/chat/viewer.tsx": {
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-noninteractive-element-interactions)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(set-state-in-effect)": 1,
+   "react-hooks(exhaustive-deps)": 2,
+   "rex(long-line)": 8,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/components/chat/voice.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-lines)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 3,
+   "eslint(no-loop-func)": 1,
+   "eslint(no-nested-ternary)": 5,
+   "eslint(no-shadow)": 1,
+   "jsx-a11y(label-has-associated-control)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(refs)": 5,
+   "react(set-state-in-effect)": 2,
+   "react-hooks(exhaustive-deps)": 1,
+   "rex(disable-reason)": 5,
+   "rex(long-line)": 40,
+   "rex(silent-catch)": 6,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-misused-promises)": 3,
+   "typescript(no-non-null-assertion)": 2,
+   "typescript(unbound-method)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "ui/src/components/chatlist.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "eslint(no-shadow)": 2,
+   "rex(long-line)": 8,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/computer-chip.tsx": {
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/controls.tsx": {
+   "eslint(no-shadow)": 1,
+   "jsx-a11y(no-noninteractive-element-interactions)": 4,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(no-array-index-key)": 6,
+   "react(purity)": 2,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 21
+  },
+  "ui/src/components/desk-note.tsx": {
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/components/files/codemirror.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/components/files/confirm.ts": {
+   "rex(long-line)": 3
+  },
+  "ui/src/components/files/list.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "import(no-cycle)": 1,
+   "jsx-a11y(no-noninteractive-tabindex)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(no-array-index-key)": 1,
+   "react(refs)": 3,
+   "rex(long-line)": 20,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/components/files/shared.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 9,
+   "typescript(no-non-null-assertion)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "ui/src/components/files/window.tsx": {
+   "eslint(complexity)": 3,
+   "eslint(max-lines)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "eslint(no-shadow)": 4,
+   "import(no-cycle)": 1,
+   "jsx-a11y(no-noninteractive-element-interactions)": 1,
+   "react(no-array-index-key)": 3,
+   "react(no-danger)": 1,
+   "rex(long-line)": 42,
+   "typescript(no-non-null-assertion)": 8,
+   "typescript(no-redundant-type-constituents)": 11,
+   "unicorn(prefer-string-starts-ends-with)": 4
+  },
+  "ui/src/components/groups.tsx": {
+   "eslint(no-nested-ternary)": 4,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(no-array-index-key)": 3,
+   "rex(long-line)": 11,
+   "typescript(no-non-null-assertion)": 3,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "ui/src/components/icons.tsx": {
+   "rex(long-line)": 3
+  },
+  "ui/src/components/keys-help.tsx": {
+   "jsx-a11y(no-static-element-interactions)": 1
+  },
+  "ui/src/components/model-pick.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 5,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/components/more-sheet.tsx": {
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/components/notices.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-useless-assignment)": 1,
+   "import(no-cycle)": 1,
+   "jsx-a11y(no-noninteractive-element-interactions)": 1,
+   "react(purity)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 17,
+   "rex(silent-catch)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/palette.tsx": {
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-noninteractive-element-to-interactive-role)": 2,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "rex(long-line)": 11
+  },
+  "ui/src/components/phone-door.tsx": {
+   "rex(long-line)": 3
+  },
+  "ui/src/components/phone-yes.tsx": {
+   "rex(disable-reason)": 1,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/components/pick-agents.tsx": {
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(button-has-type)": 1,
+   "rex(long-line)": 8,
+   "typescript(no-base-to-string)": 1
+  },
+  "ui/src/components/picker.tsx": {
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "rex(long-line)": 6
+  },
+  "ui/src/components/playbook.tsx": {
+   "jsx-a11y(control-has-associated-label)": 2,
+   "react(immutability)": 1,
+   "react(no-danger)": 1,
+   "rex(long-line)": 14
+  },
+  "ui/src/components/prove.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-useless-assignment)": 1,
+   "react(set-state-in-effect)": 1,
+   "react-hooks(exhaustive-deps)": 1,
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/components/quoted.tsx": {
+   "react(no-array-index-key)": 1
+  },
+  "ui/src/components/rooms/away.tsx": {
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(button-has-type)": 1,
+   "rex(long-line)": 5
+  },
+  "ui/src/components/rooms/classic.ts": {
+   "eslint(no-duplicate-imports)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 1,
+   "typescript(no-misused-spread)": 1
+  },
+  "ui/src/components/rooms/room.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-duplicate-imports)": 2,
+   "eslint(no-nested-ternary)": 6,
+   "eslint(no-shadow)": 2,
+   "jsx-a11y(click-events-have-key-events)": 2,
+   "jsx-a11y(no-static-element-interactions)": 2,
+   "react(immutability)": 2,
+   "react(no-danger)": 1,
+   "react(refs)": 2,
+   "react-hooks(exhaustive-deps)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 37,
+   "typescript(no-non-null-assertion)": 3
+  },
+  "ui/src/components/rooms/side.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 9,
+   "jsx-a11y(click-events-have-key-events)": 2,
+   "jsx-a11y(label-has-associated-control)": 1,
+   "jsx-a11y(no-static-element-interactions)": 2,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 29,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/six.tsx": {
+   "rex(long-line)": 1
+  },
+  "ui/src/components/skeletons.tsx": {
+   "react(no-array-index-key)": 2,
+   "rex(long-line)": 2
+  },
+  "ui/src/components/solid-slider.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/components/star.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/components/study.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 7
+  },
+  "ui/src/components/tasks/activity.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "react(no-danger)": 1,
+   "rex(long-line)": 5,
+   "unicorn(prefer-string-starts-ends-with)": 4
+  },
+  "ui/src/components/tasks/bits.tsx": {
+   "eslint(no-nested-ternary)": 5,
+   "rex(long-line)": 6
+  },
+  "ui/src/components/tasks/desk-asks.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-params)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 10,
+   "eslint(no-shadow)": 1,
+   "react(no-array-index-key)": 1,
+   "react(refs)": 2,
+   "rex(long-line)": 45,
+   "rex(silent-catch)": 2,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/tasks/desk-outside.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "jsx-a11y(no-noninteractive-tabindex)": 1,
+   "rex(long-line)": 11,
+   "typescript(no-misused-spread)": 2,
+   "typescript(no-non-null-assertion)": 3
+  },
+  "ui/src/components/tasks/desk-pictures.tsx": {
+   "rex(long-line)": 3
+  },
+  "ui/src/components/tasks/desk-sheet.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "jsx-a11y(no-noninteractive-tabindex)": 1,
+   "react(no-danger)": 1,
+   "rex(long-line)": 12
+  },
+  "ui/src/components/tasks/filter.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 8
+  },
+  "ui/src/components/tasks/inbox.tsx": {
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "react(set-state-in-effect)": 1,
+   "rex(disable-reason)": 2,
+   "rex(long-line)": 17,
+   "rex(silent-catch)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/tasks/lanes.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "jsx-a11y(no-noninteractive-element-interactions)": 1,
+   "rex(long-line)": 15
+  },
+  "ui/src/components/tasks/list.tsx": {
+   "eslint(no-nested-ternary)": 7,
+   "jsx-a11y(no-noninteractive-element-interactions)": 1,
+   "react(button-has-type)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 12
+  },
+  "ui/src/components/tasks/outside-changes.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "react(no-array-index-key)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/components/tasks/pages.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1
+  },
+  "ui/src/components/tasks/task.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 7,
+   "jsx-a11y(anchor-is-valid)": 1,
+   "react(no-array-index-key)": 1,
+   "react(no-danger)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 34,
+   "typescript(no-non-null-assertion)": 4,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "ui/src/components/update.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 10,
+   "react(jsx-key)": 1,
+   "react(no-array-index-key)": 1,
+   "rex(long-line)": 14
+  },
+  "ui/src/components/views.tsx": {
+   "react(refs)": 1,
+   "typescript(no-base-to-string)": 2,
+   "typescript(no-misused-spread)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/webpush.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 3
+  },
+  "ui/src/features/agents/actions.tsx": {
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(button-has-type)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 3
+  },
+  "ui/src/features/agents/notes.tsx": {
+   "eslint(complexity)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 8
+  },
+  "ui/src/features/agents/page.tsx": {
+   "eslint(complexity)": 3,
+   "eslint(no-nested-ternary)": 18,
+   "jsx-a11y(anchor-is-valid)": 1,
+   "jsx-a11y(no-noninteractive-element-to-interactive-role)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "jsx-a11y(role-has-required-aria-props)": 1,
+   "react(button-has-type)": 7,
+   "react(no-array-index-key)": 3,
+   "react(purity)": 2,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 49,
+   "typescript(no-misused-promises)": 1,
+   "typescript(no-misused-spread)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "ui/src/features/agents/schedule-form.tsx": {
+   "eslint(complexity)": 3,
+   "eslint(no-nested-ternary)": 11,
+   "react(button-has-type)": 1,
+   "react(no-array-index-key)": 1,
+   "react(preserve-manual-memoization)": 1,
+   "react(purity)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 23,
+   "typescript(no-misused-promises)": 1,
+   "typescript(no-non-null-assertion)": 2,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "ui/src/features/ais/acts.ts": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 16
+  },
+  "ui/src/features/ais/add.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/features/ais/bits.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/features/ais/chart.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "react(preserve-manual-memoization)": 1,
+   "rex(long-line)": 7,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/ais/data.ts": {
+   "eslint(no-nested-ternary)": 9,
+   "rex(long-line)": 15,
+   "typescript(no-non-null-assertion)": 5
+  },
+  "ui/src/features/ais/detail.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 8,
+   "react(jsx-no-target-blank)": 1,
+   "rex(long-line)": 14
+  },
+  "ui/src/features/ais/left.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 5
+  },
+  "ui/src/features/ais/page.tsx": {
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 3
+  },
+  "ui/src/features/ais/slab.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 9,
+   "rex(long-line)": 15,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/ais/used.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 13
+  },
+  "ui/src/features/market/page.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 15,
+   "react(no-array-index-key)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 33
+  },
+  "ui/src/features/net/ai-bits.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "jsx-a11y(label-has-associated-control)": 1,
+   "rex(long-line)": 15,
+   "rex(silent-catch)": 1,
+   "typescript(no-misused-spread)": 1
+  },
+  "ui/src/features/net/ais.tsx": {
+   "eslint(no-nested-ternary)": 16,
+   "rex(long-line)": 21,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/net/bits.tsx": {
+   "jsx-a11y(role-has-required-aria-props)": 1,
+   "rex(long-line)": 8,
+   "typescript(no-misused-spread)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/net/cards.tsx": {
+   "eslint(no-nested-ternary)": 8,
+   "rex(long-line)": 9,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/net/connect.tsx": {
+   "eslint(no-nested-ternary)": 7,
+   "rex(long-line)": 13,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/net/data.ts": {
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 11,
+   "rex(silent-catch)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "ui/src/features/net/join.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 17,
+   "react(no-array-index-key)": 3,
+   "rex(long-line)": 16,
+   "typescript(no-non-null-assertion)": 9
+  },
+  "ui/src/features/net/limits.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 4,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/net/mine.tsx": {
+   "rex(long-line)": 11
+  },
+  "ui/src/features/net/one-ai.tsx": {
+   "eslint(no-nested-ternary)": 7,
+   "react(purity)": 1,
+   "rex(long-line)": 22,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/net/settings.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 15
+  },
+  "ui/src/features/net/talk.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 10,
+   "rex(long-line)": 18
+  },
+  "ui/src/features/new-agent/flight.tsx": {
+   "react(no-array-index-key)": 1,
+   "rex(long-line)": 7
+  },
+  "ui/src/features/new-agent/habit.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/features/new-agent/lineup.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 7,
+   "typescript(no-non-null-assertion)": 7
+  },
+  "ui/src/features/new-agent/make.ts": {
+   "rex(long-line)": 2
+  },
+  "ui/src/features/new-agent/open.tsx": {
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 2
+  },
+  "ui/src/features/new-agent/sign-in.tsx": {
+   "rex(silent-catch)": 1
+  },
+  "ui/src/features/new-agent/team.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/features/new-agent/window.tsx": {
+   "eslint(complexity)": 3,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 6,
+   "eslint(no-shadow)": 3,
+   "react(refs)": 2,
+   "rex(long-line)": 41,
+   "typescript(no-non-null-assertion)": 9
+  },
+  "ui/src/features/offer/claim.tsx": {
+   "eslint(no-nested-ternary)": 4,
+   "react(jsx-no-target-blank)": 1,
+   "rex(long-line)": 5
+  },
+  "ui/src/features/offer/offer.ts": {
+   "rex(long-line)": 1,
+   "typescript(no-misused-promises)": 2
+  },
+  "ui/src/features/offer/side-card.tsx": {
+   "eslint(no-nested-ternary)": 1
+  },
+  "ui/src/features/pages/babysit.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 26,
+   "jsx-a11y(no-noninteractive-element-interactions)": 1,
+   "rex(long-line)": 41,
+   "typescript(no-non-null-assertion)": 2,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "ui/src/features/pages/devices.tsx": {
+   "eslint(complexity)": 3,
+   "eslint(no-nested-ternary)": 9,
+   "eslint(no-shadow)": 3,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(label-has-associated-control)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(button-has-type)": 16,
+   "react(no-array-index-key)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 25,
+   "rex(silent-catch)": 1,
+   "typescript(no-non-null-assertion)": 3
+  },
+  "ui/src/features/pages/knowledge.tsx": {
+   "react(button-has-type)": 1,
+   "rex(long-line)": 25,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/pages/monitor.tsx": {
+   "eslint(no-nested-ternary)": 5,
+   "react(no-array-index-key)": 2,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 13
+  },
+  "ui/src/features/pages/name-computer.ts": {
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 3,
+   "typescript(no-misused-promises)": 1
+  },
+  "ui/src/features/pages/net.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 10
+  },
+  "ui/src/features/pages/playbooks.tsx": {
+   "react(no-array-index-key)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 2
+  },
+  "ui/src/features/pages/project.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "react(no-danger)": 1,
+   "rex(long-line)": 8
+  },
+  "ui/src/features/pages/worktrees.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 5,
+   "jsx-a11y(click-events-have-key-events)": 2,
+   "jsx-a11y(no-static-element-interactions)": 2,
+   "react(button-has-type)": 2,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 22,
+   "typescript(no-non-null-assertion)": 1,
+   "typescript(require-array-sort-compare)": 1
+  },
+  "ui/src/features/settings/bits.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 5
+  },
+  "ui/src/features/settings/ctx.ts": {
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 3,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/settings/dialog.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 3,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(refs)": 5,
+   "react(set-state-in-effect)": 1,
+   "rex(disable-reason)": 4,
+   "rex(long-line)": 11,
+   "rex(silent-catch)": 2,
+   "typescript(no-non-null-assertion)": 6,
+   "unicorn(no-useless-fallback-in-spread)": 2
+  },
+  "ui/src/features/settings/inner.tsx": {
+   "rex(long-line)": 3
+  },
+  "ui/src/features/settings/lock-bits.tsx": {
+   "rex(long-line)": 1
+  },
+  "ui/src/features/settings/lock-boxes.tsx": {
+   "rex(long-line)": 12
+  },
+  "ui/src/features/settings/lock-key.tsx": {
+   "eslint(no-duplicate-imports)": 2,
+   "rex(long-line)": 7
+  },
+  "ui/src/features/settings/lock-manage.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 8,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/features/settings/lock-row.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "react(immutability)": 1,
+   "react(purity)": 1,
+   "rex(long-line)": 19,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/settings/lock-setup.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(no-nested-ternary)": 8,
+   "react(refs)": 3,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 24,
+   "rex(silent-catch)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/settings/signing-do.tsx": {
+   "rex(long-line)": 13,
+   "unicorn(no-thenable)": 1
+  },
+  "ui/src/features/settings/signing-keys.tsx": {
+   "eslint(no-nested-ternary)": 2,
+   "react(purity)": 1,
+   "rex(long-line)": 21
+  },
+  "ui/src/features/settings/signing-left.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 6,
+   "unicorn(no-thenable)": 1
+  },
+  "ui/src/features/settings/signing-row.tsx": {
+   "rex(long-line)": 1
+  },
+  "ui/src/features/settings/signing.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 6,
+   "react(preserve-manual-memoization)": 1,
+   "rex(long-line)": 20
+  },
+  "ui/src/features/settings/tab-about.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 7
+  },
+  "ui/src/features/settings/tab-agents.tsx": {
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 14
+  },
+  "ui/src/features/settings/tab-ai.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "react(refs)": 1,
+   "rex(disable-reason)": 2,
+   "rex(long-line)": 22
+  },
+  "ui/src/features/settings/tab-backup.tsx": {
+   "eslint(complexity)": 2,
+   "eslint(max-lines-per-function)": 2,
+   "eslint(no-nested-ternary)": 12,
+   "jsx-a11y(label-has-associated-control)": 3,
+   "react(no-array-index-key)": 1,
+   "react(purity)": 2,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 50,
+   "typescript(no-misused-promises)": 4,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "ui/src/features/settings/tab-connectors.tsx": {
+   "eslint(complexity)": 5,
+   "eslint(max-depth)": 1,
+   "eslint(max-lines-per-function)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 18,
+   "eslint(no-shadow)": 1,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(label-has-associated-control)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(immutability)": 4,
+   "react(no-array-index-key)": 1,
+   "react(refs)": 1,
+   "rex(disable-reason)": 2,
+   "rex(long-line)": 62,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-non-null-assertion)": 15,
+   "unicorn(no-useless-fallback-in-spread)": 5,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "ui/src/features/settings/tab-general.tsx": {
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 11
+  },
+  "ui/src/features/settings/tab-notify.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(label-has-associated-control)": 2,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(no-array-index-key)": 1,
+   "react(purity)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 17,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/settings/tab-projects.tsx": {
+   "eslint(no-nested-ternary)": 4,
+   "jsx-a11y(label-has-associated-control)": 1,
+   "react(immutability)": 2,
+   "react(no-array-index-key)": 2,
+   "react(refs)": 2,
+   "rex(disable-reason)": 2,
+   "rex(long-line)": 23,
+   "typescript(no-base-to-string)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "ui/src/features/settings/tab-storage.tsx": {
+   "eslint(complexity)": 3,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 2,
+   "eslint(no-nested-ternary)": 19,
+   "jsx-a11y(click-events-have-key-events)": 1,
+   "jsx-a11y(no-static-element-interactions)": 1,
+   "react(immutability)": 1,
+   "react(jsx-no-target-blank)": 1,
+   "react(no-array-index-key)": 3,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 47,
+   "typescript(no-misused-promises)": 2,
+   "typescript(no-non-null-assertion)": 4
+  },
+  "ui/src/features/settings/tab-voice.tsx": {
+   "eslint(no-nested-ternary)": 4,
+   "react(jsx-no-target-blank)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 24,
+   "rex(silent-catch)": 1,
+   "typescript(no-non-null-assertion)": 1,
+   "typescript(only-throw-error)": 1,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "ui/src/features/settings/tour.ts": {
+   "eslint(no-empty)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/settings/vault-copies.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 6,
+   "rex(long-line)": 6
+  },
+  "ui/src/features/signin/calls.ts": {
+   "eslint(no-useless-assignment)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/features/signin/frame.tsx": {
+   "react(no-array-index-key)": 1,
+   "rex(long-line)": 3,
+   "typescript(no-non-null-assertion)": 6
+  },
+  "ui/src/features/signin/local.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 8,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-misused-promises)": 1
+  },
+  "ui/src/features/signin/parts.tsx": {
+   "react(refs)": 1,
+   "rex(long-line)": 13
+  },
+  "ui/src/features/signin/screens.tsx": {
+   "eslint(no-nested-ternary)": 11,
+   "rex(long-line)": 44,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-non-null-assertion)": 8
+  },
+  "ui/src/features/signin/steps.ts": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 6,
+   "rex(long-line)": 5,
+   "typescript(no-misused-spread)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/signin/use-signin.ts": {
+   "eslint(complexity)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "react(purity)": 1,
+   "react(refs)": 2,
+   "rex(long-line)": 17,
+   "rex(silent-catch)": 6,
+   "typescript(no-non-null-assertion)": 1,
+   "typescript(no-useless-default-assignment)": 2
+  },
+  "ui/src/features/signin/use-visit.ts": {
+   "eslint(no-useless-assignment)": 1,
+   "react(refs)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 7
+  },
+  "ui/src/features/signin/visit.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 9,
+   "typescript(no-base-to-string)": 1
+  },
+  "ui/src/features/signin/walk-in.ts": {
+   "rex(long-line)": 2
+  },
+  "ui/src/features/welcome/ai-step.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "react(jsx-no-target-blank)": 2,
+   "react(refs)": 2,
+   "rex(disable-reason)": 2,
+   "rex(long-line)": 11,
+   "rex(silent-catch)": 2,
+   "typescript(no-non-null-assertion)": 3
+  },
+  "ui/src/features/welcome/first-job.ts": {
+   "rex(long-line)": 1,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/welcome/gate.tsx": {
+   "react(refs)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/features/welcome/logo.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/features/welcome/nextstep.d.ts": {
+   "rex(long-line)": 5
+  },
+  "ui/src/features/welcome/opening.tsx": {
+   "react(refs)": 1,
+   "rex(long-line)": 4
+  },
+  "ui/src/features/welcome/preview.tsx": {
+   "rex(long-line)": 2
+  },
+  "ui/src/features/welcome/questions.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "rex(long-line)": 5,
+   "typescript(no-non-null-assertion)": 8
+  },
+  "ui/src/features/welcome/result.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "react(no-array-index-key)": 8,
+   "rex(long-line)": 6
+  },
+  "ui/src/features/welcome/starters.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 3
+  },
+  "ui/src/features/welcome/store.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/features/welcome/survey.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 8
+  },
+  "ui/src/features/welcome/tour.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "jsx-a11y(no-noninteractive-element-interactions)": 1,
+   "react(refs)": 1,
+   "rex(long-line)": 4,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/features/welcome/week.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "react(set-state-in-effect)": 1,
+   "rex(long-line)": 6,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/features/welcome/work.ts": {
+   "rex(long-line)": 41,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/ai-levels.ts": {
+   "rex(long-line)": 4
+  },
+  "ui/src/lib/answer.ts": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/api.ts": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 3,
+   "rex(silent-catch)": 3,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/ask-form.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 5
+  },
+  "ui/src/lib/chat-head.ts": {
+   "typescript(no-base-to-string)": 1
+  },
+  "ui/src/lib/chat-log.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1,
+   "typescript(no-non-null-assertion)": 12
+  },
+  "ui/src/lib/chat.ts": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 8,
+   "rex(long-line)": 22,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-non-null-assertion)": 8
+  },
+  "ui/src/lib/clones.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/computers.ts": {
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/desks.ts": {
+   "rex(long-line)": 7,
+   "typescript(no-non-null-assertion)": 4
+  },
+  "ui/src/lib/detach.ts": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/downloads.ts": {
+   "rex(long-line)": 4,
+   "typescript(switch-exhaustiveness-check)": 1
+  },
+  "ui/src/lib/follow-end.ts": {
+   "react(immutability)": 2,
+   "react-hooks(exhaustive-deps)": 2
+  },
+  "ui/src/lib/full-height.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/graph.ts": {
+   "eslint(complexity)": 3,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 4,
+   "eslint(no-nested-ternary)": 3,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 28,
+   "typescript(no-explicit-any)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/held.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/hover-grace.ts": {
+   "react(refs)": 1
+  },
+  "ui/src/lib/i18n.ts": {
+   "eslint(no-duplicate-imports)": 1,
+   "eslint(no-nested-ternary)": 9,
+   "rex(long-line)": 3
+  },
+  "ui/src/lib/inbox.ts": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 9,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/keep-on-top.ts": {
+   "eslint(no-nested-ternary)": 1
+  },
+  "ui/src/lib/keyboard.ts": {
+   "eslint(complexity)": 2,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3,
+   "typescript(no-misused-spread)": 1,
+   "typescript(no-non-null-assertion)": 4
+  },
+  "ui/src/lib/last-chat.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/last-desk.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 3,
+   "typescript(no-base-to-string)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/line-diff.ts": {
+   "rex(long-line)": 1,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/links.ts": {
+   "eslint(no-nested-ternary)": 1
+  },
+  "ui/src/lib/lock.ts": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 3
+  },
+  "ui/src/lib/markdown.ts": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 6,
+   "typescript(no-base-to-string)": 1
+  },
+  "ui/src/lib/net-words.ts": {
+   "eslint(no-nested-ternary)": 6,
+   "rex(long-line)": 2
+  },
+  "ui/src/lib/notices.ts": {
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 4,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/lib/older.ts": {
+   "react(immutability)": 5,
+   "react(refs)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/outbox.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/outside-words.ts": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 16
+  },
+  "ui/src/lib/outside.ts": {
+   "rex(long-line)": 4
+  },
+  "ui/src/lib/playbook.ts": {
+   "eslint(no-nested-ternary)": 5,
+   "rex(long-line)": 4,
+   "typescript(no-base-to-string)": 4,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/query.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 3
+  },
+  "ui/src/lib/refs.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2
+  },
+  "ui/src/lib/rest.ts": {
+   "typescript(unbound-method)": 1
+  },
+  "ui/src/lib/setup.ts": {
+   "eslint(complexity)": 1,
+   "rex(long-line)": 6
+  },
+  "ui/src/lib/sign-in.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/signing.ts": {
+   "eslint(no-nested-ternary)": 3,
+   "react(refs)": 1,
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1
+  },
+  "ui/src/lib/speak.ts": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "rex(long-line)": 11,
+   "rex(silent-catch)": 5,
+   "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "ui/src/lib/stop-clones.ts": {
+   "eslint(no-nested-ternary)": 2
+  },
+  "ui/src/lib/task-actions.ts": {
+   "eslint(no-nested-ternary)": 2,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 2,
+   "unicorn(no-useless-fallback-in-spread)": 1
+  },
+  "ui/src/lib/task-store.ts": {
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/task-types.ts": {
+   "rex(long-line)": 2
+  },
+  "ui/src/lib/tasks.ts": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 9,
+   "rex(long-line)": 4,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/tool-line.ts": {
+   "typescript(no-base-to-string)": 1
+  },
+  "ui/src/lib/ui-store.ts": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(long-line)": 1
+  },
+  "ui/src/lib/update.ts": {
+   "eslint(no-nested-ternary)": 4,
+   "rex(long-line)": 8,
+   "rex(silent-catch)": 1,
+   "typescript(no-base-to-string)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "ui/src/lib/waits-there.ts": {
+   "rex(long-line)": 1,
+   "typescript(no-non-null-assertion)": 3
+  },
+  "ui/src/lib/warm.ts": {
+   "rex(silent-catch)": 1
+  },
+  "ui/src/lib/webpush.ts": {
+   "eslint(complexity)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 6,
+   "rex(long-line)": 9,
+   "typescript(no-redundant-type-constituents)": 1
+  },
+  "ui/src/main.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 3,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/routes/$section.tsx": {
+   "rex(long-line)": 2,
+   "typescript(only-throw-error)": 2
+  },
+  "ui/src/routes/__root.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-duplicate-imports)": 1,
+   "jsx-a11y(interactive-supports-focus)": 1,
+   "react(no-danger)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 11,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/routes/chats.tsx": {
+   "typescript(only-throw-error)": 1
+  },
+  "ui/src/routes/index.tsx": {
+   "typescript(only-throw-error)": 3
+  },
+  "ui/src/routes/signin.tsx": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1
+  }
+ }
+}
