@@ -9,14 +9,17 @@ const own = text => ({ text });
 // An address can carry a key in any of its parts, and nobody reads a long one: only the site is named.
 const siteName = address => { try { return new URL(/^www\./i.test(address) ? `https://${address}` : address).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const noAddress = value => String(value ?? '').replace(/(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.)\S+/gi, found => { const end = /[.,;:!?)\]}'"`»”*]*$/.exec(found)[0]; return `${siteName(found.slice(0, found.length - end.length)) || '…'}${end}`; });
-// "The password is hunter": what follows the word is cut, in the languages Rex Desk speaks. For a key or a token only what looks like one.
-const TOLD = /((?:\bpass(?:word|phrase|code)|\bpwd)\b[^.,;!?]{0,24}?(?:\s(?:is|was|to|=)|:)\s+|(?:비밀번호|암호|ពាក្យសម្ងាត់|លេខសម្ងាត់)\S{0,3}\s*(?:គឺ|ជា|:)?\s*)\S.*$/iu;
+// What follows the word "password" is cut, in the languages Rex Desk speaks, unless it only names a part of the page. For a key or a token only what looks like one.
+const PASS = String.raw`\b(?:pass(?:word|phrase|code)s?|pwd)\b`, PART = String.raw`(?:field|page|box|form|reset|change|link|manager|screen|window|dialog|button|input|check|test|rule|prompt|error|e?mail)s?\b`, IS = String.raw`(?:is|are|was|were|be|to|=)`;
+const TOLD = new RegExp(String.raw`(${PASS}(?:\s+${IS}|:)\s+|${PASS}\s+(?!${PART})|${PASS}[^.,;!?"“”]{0,24}?(?:\s${IS}|:)\s+|(?:비밀번호|암호|ពាក្យសម្ងាត់|លេខសម្ងាត់)\S{0,3}\s*(?:គឺ|ជា|:)?\s*)\S.*$`, 'iu');
+// "I use hunter as the password".
+const TOLD_FIRST = new RegExp(String.raw`(?<!\S)(?!(?:this|that|it|here|there|what|which|where)\s)\S{1,80}(\s+(?:is|as)\s+(?:(?:the|a|my|your|our|new|old)\s+){0,2}${PASS})(?!\s+${PART})`, 'giu');
 const TOLD_KEY = /(\b(?:password|passcode|pin|token|secret|key)\s+(?:(?:is|was|to|=)\s+)?["'“]?)(?=\S*\d)[^\s"'”]{4,}/gi;
 // A long run that keeps changing between small letters, capitals and digits is a key nobody has a name for. Names of files and folders do not.
 const RUN = /[A-Za-z0-9+/=_-]{16,}/g, CHANGE = /[a-z](?=[A-Z0-9])|[A-Z](?=\d)|\d(?=[A-Za-z])/g;
 const looksMade = run => /\d/.test(run) && (/[A-Za-z0-9]{24,}/.test(run) || (run.match(CHANGE) || []).length >= 5);
 /** Without keys and addresses, for everything a person reads as a sentence. */
-export const clean = value => hideSecrets(noAddress(String(value ?? '').slice(0, 2000))).replace(TOLD, '$1…').replace(TOLD_KEY, '$1…').replace(RUN, run => looksMade(run) ? '…' : run);
+export const clean = value => hideSecrets(noAddress(String(value ?? '').slice(0, 2000))).replace(TOLD_FIRST, '…$1').replace(TOLD, '$1…').replace(TOLD_KEY, '$1…').replace(RUN, run => looksMade(run) ? '…' : run);
 // A command in the middle of a sentence: a flag, a pipe, a value that is set, or code with a space in it.
 const COMMAND = /(?:^|\s)--?[a-z][\w-]*(?=[\s=]|$)|&&|\|\||\s\||\$[({]|\b[A-Za-z_]\w*=\S|`[^`]*\s[^`]*`|\b(?:curl|wget|ssh|scp|psql|mysql|redis-cli|openssl)\s+\S/i;
 const isCommand = text => COMMAND.test(noAddress(text));
