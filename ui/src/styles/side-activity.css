@@ -117,7 +117,7 @@ button.wk-hd:hover b { color: var(--ink); }
 .wk-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wk-open .av { width: 24px; height: 24px; font-size: 11px; }
 .wk-open.ask .av { box-shadow: 0 0 0 2px var(--warn); }
-@container (max-width: 620px) { .ch-pill.wk-open { padding: 0 8px; } .wk-open > span:last-child { display: none; } }
+@container (max-width: 700px) { .ch-pill.wk-open { padding: 0 6px; } .wk-open > span:last-child { display: none; } }
 
 /* A notice at the bottom right stands above the bar that says what the agent does. */
 @media (min-width: 981px) { html:not(.side-off):has(.side.wk.on .wk-now) :is(.nt-stack, #update-card) { bottom: 84px; } html:not(.side-off):has(.side.wk.on .wk-now) #update-card { max-height: calc(100dvh - 104px); } }

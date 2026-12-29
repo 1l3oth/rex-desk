@@ -8,15 +8,17 @@ import { detachedHere, sideRoom } from '../lib/detach';
 const read = (key: string) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 type Pane = 'rail' | 'side';
-// A chat in its own window treats the side panel the same way: it slides over the chat and is not kept.
-const phone = () => detachedHere || (typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches);
+// Where the side panel lies over the chat (a small window or a phone: side.css, 980px; a chat in its own window), it starts closed and
+// its open state is not kept: the message box stays free.
+const small = typeof matchMedia === 'function' ? matchMedia('(max-width: 980px)') : null;
+const over = () => detachedHere || Boolean(small?.matches);
+const beside = () => !over() && read('rex-side-off') !== '1';
 const apply = (pane: Pane, off: boolean) => document.documentElement.classList.toggle(`${pane}-off`, off);
 
 export const usePanes = create<{ rail: boolean; side: boolean; toggle: (pane: Pane) => void }>(set => ({
   rail: read('rex-rail-off') !== '1',
-  // On a phone (or in a chat's own window) the side panel is a sheet over the chat: it starts closed and its open state is not kept.
-  side: !phone() && read('rex-side-off') !== '1',
-  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); if (pane === 'side') sideRoom(on); if (!(pane === 'side' && phone())) save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
+  side: beside(),
+  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); if (pane === 'side') sideRoom(on); if (!(pane === 'side' && over())) save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
 }));
 
 // The glass level the classic look keeps (Settings, Transparency); 72 when never set.
@@ -36,7 +38,9 @@ export function usePaneKeys() {
       // Ctrl+, (Cmd+, on a Mac) opens Settings, as in other desktop apps.
       else if (event.key === ',' && !document.querySelector('.st-nav')) { event.preventDefault(); nav.open?.('settings'); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // A window made that small closes it, and with room beside the chat again it is back.
+    const fit = () => { const side = beside(); if (detachedHere || side === usePanes.getState().side) return; apply('side', !side); usePanes.setState({ side }); };
+    window.addEventListener('keydown', onKey); small?.addEventListener('change', fit);
+    return () => { window.removeEventListener('keydown', onKey); small?.removeEventListener('change', fit); };
   }, []);
 }
