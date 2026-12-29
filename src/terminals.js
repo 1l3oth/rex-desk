@@ -169,8 +169,9 @@ export class Terminals {
     item.text.push(text); item.size += text.length;
     if (item.size > KEPT && item.text.length > 1) {
       while (item.size > KEPT && item.text.length > 1) item.size -= item.text.shift().length;
-      // From the start of a line: never from the middle of a colour.
-      const first = item.text[0], from = first.indexOf('\n') + 1; item.text[0] = first.slice(from); item.size -= from;
+      // From the start of a line: never from the middle of a colour. A line can come in many pieces.
+      const at = item.text.findIndex(part => part.includes('\n'));
+      if (at >= 0) { const from = item.text[at].indexOf('\n') + 1; item.text.splice(0, at); item.text[0] = item.text[0].slice(from); item.size = item.text.reduce((sum, part) => sum + part.length, 0); }
     }
     if (item.running && !this.looking) this.soon(this.lookAfter);
     if (!this.page) return;
@@ -179,7 +180,7 @@ export class Terminals {
   }
   drop(item) { this.all.delete(item.id); this.page?.waits.delete(item.id); this.told(); }
   // Without the desktop app there is no window to see them in or to end them from. It quit or crashed: they end.
-  watch(after) { clearTimeout(this.alone); this.alone = after ? setTimeout(() => { if (!this.held()) void this.leave(); }, after) : null; this.alone?.unref?.(); }
+  watch(after) { clearTimeout(this.alone); this.alone = after ? setTimeout(() => void this.leave(), after) : null; this.alone?.unref?.(); }
   // The holding process is gone, and every program in it.
   lost(why) {
     this.host = null; this.log(`Terminal: ${why}`);

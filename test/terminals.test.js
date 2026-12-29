@@ -23,10 +23,10 @@ function pretend() {
 }
 
 // The installed app with an account signed in, two projects, and its own window.
-async function desk() {
+async function desk({ neverAfter = 60_000 } = {}) {
   const { hosts, make } = pretend(), folder = temporary('terminals'), below = { list: [] };
   const app = await accountApp(folder, { requireAccount: false, door: { folder: path.join(temporary('terminal-keys'), 'own'), ...(process.platform === 'win32' ? { write } : {}) },
-    terminals: { host: make, shells: () => [{ id: 'one', name: 'Shell One', file: '/shell/one', args: ['-x'] }, { id: 'two', name: 'Shell Two', file: '/shell/two', args: [] }], settings: async () => ({ HOME: '/home' }), programs: async () => below.list, lookAfter: 5, lookAgain: 20, goneAfter: 40, neverAfter: 1500 } });
+    terminals: { host: make, shells: () => [{ id: 'one', name: 'Shell One', file: '/shell/one', args: ['-x'] }, { id: 'two', name: 'Shell Two', file: '/shell/two', args: [] }], settings: async () => ({ HOME: '/home' }), programs: async () => below.list, lookAfter: 5, lookAgain: 20, goneAfter: 200, neverAfter } });
   await app.door.ready;
   const host = `127.0.0.1:${app.server.address().port}`, places = ['notes', 'shop'].map(name => { const at = path.join(folder, name); mkdirSync(at, { recursive: true }); return { id: name, name: name === 'notes' ? 'Notes App' : 'Shop', path: at }; });
   const ask = (route, data, headers) => new Promise((resolve, reject) => {
@@ -88,7 +88,8 @@ test('a window that comes back gets the kept text first, then a mark, then only 
     const second = await look(); await until(() => first.over, 'the first window is let go'); await until(() => second.got.some(item => item.drawn), 'the mark');
     assert.deepEqual(second.got.slice(-2), [{ id, text: 'old one\r\n', old: true }, { drawn: true }]); assert.equal(list(second).length, 1);
     host.says({ id, text: 'new one' }); await until(() => second.got.at(-1).text === 'new one' && !second.got.at(-1).old, 'the new text');
-    for (let line = 0; line < 40; line += 1) host.says({ id, text: `${String(line).padStart(3, '0')}\x1b[31m${'x'.repeat(40_000)}\x1b[0m\r\n` });
+    // In pieces that end in the middle of a line, as a program prints them.
+    const long = Array.from({ length: 40 }, (_, line) => `${String(line).padStart(3, '0')}\x1b[31m${'x'.repeat(40_000)}\x1b[0m\r\n`).join(''); for (let at = 0; at < long.length; at += 7001) host.says({ id, text: long.slice(at, at + 7001) });
     const third = await look(); await until(() => third.got.some(item => item.drawn), 'the mark again');
     const { text } = third.got.find(item => item.old); assert.ok(text.length <= 1024 * 1024 && text.length > 900_000, `${text.length}`); assert.match(text, /^\d{3}\x1b\[31m/, 'from the start of a line'); assert.ok(text.endsWith('\r\n') && text.includes('039'));
   } finally { await app.close(); }
@@ -133,6 +134,9 @@ test('signing out ends them at once: nothing to see, nothing to type into, and t
     await out;
     const again = await ask('/api/auth/create', { email: 'second@example.com', passphrase: 'correct horse battery' }); own.cookie = again.cookies.join('; '); own['x-rex-door'] = app.door.key.page;
     const next = await look(); await until(() => next.got.some(item => item.drawn), 'the new window'); assert.deepEqual(next.got, [{ terminals: [] }, { drawn: true }]);
+    // The older process ends only now: the terminals of the next account are not its own.
+    const { body: { id: theirs } } = await door('open', { folder: 'home' }); assert.equal(hosts.length, 2);
+    host.says({ id: theirs, ended: true, code: 0 }); host.ends(); assert.equal((await door('type', { id: theirs, text: 'x' })).status, 200);
   } finally { await app.close(); }
 });
 
@@ -142,14 +146,15 @@ test('the app holds a line; when it quits or crashes the terminals end, and nobo
   try {
     for (const headers of [{ 'x-rex-door': own['x-rex-door'] }, { 'x-rex-door': '' }, { origin: own.origin }, { 'x-forwarded-for': '203.0.113.9' }, { 'x-rex-desk': '' }]) assert.equal((await line(headers)).status, 403, JSON.stringify(headers));
     assert.equal(app.door.held, false); const first = await line(), second = await line(); assert.equal(first.status, 200); assert.equal(app.door.held, true);
-    await door('open', { folder: 'project:notes' }); first.end(); await new Promise(done => setTimeout(done, 150)); assert.ok(!hosts[0].told.some(item => item.do === 'leave'), 'the other line still holds');
-    second.end(); await until(() => hosts[0].told.some(item => item.do === 'leave'), 'they end');
+    await door('open', { folder: 'project:notes' }); first.end(); await new Promise(done => setTimeout(done, 400)); assert.ok(!hosts[0].told.some(item => item.do === 'leave'), 'the other line still holds');
+    second.end(); await until(() => !app.door.held, 'the line is gone'); const third = await line(); await new Promise(done => setTimeout(done, 400)); assert.ok(!hosts[0].told.some(item => item.do === 'leave'), 'a line that comes back in time holds them');
+    third.end(); await until(() => hosts[0].told.some(item => item.do === 'leave'), 'they end');
     assert.equal((await door('folders')).status, 200, 'the door itself stays open');
   } finally { await app.close(); }
 });
 
 test('without the app\'s line a terminal does not stay for long', async () => {
-  const { app, hosts, door } = await desk();
+  const { app, hosts, door } = await desk({ neverAfter: 300 });
   try { await door('open', { folder: 'project:notes' }); await until(() => hosts[0].told.some(item => item.do === 'leave'), 'it ends'); } finally { await app.close(); }
 });
 
@@ -158,6 +163,7 @@ test('when the process that holds them is gone, the window says so and a new ter
   try {
     const page = await look(); await door('open', { folder: 'project:notes' }); hosts[0].ends('It stopped.');
     await until(() => page.got.some(item => item.stopped), 'the word that they stopped'); assert.deepEqual(page.got.at(-1), { terminals: [], stopped: true });
+    const later = await look(); await until(() => later.got.some(item => item.drawn), 'the window again'); assert.deepEqual(later.got, [{ terminals: [] }, { drawn: true }]);
     assert.equal((await door('open', { folder: 'project:notes' })).status, 200); assert.equal(hosts.length, 2); assert.equal(hosts[1].told[0].do, 'open');
   } finally { await app.close(); }
 });
@@ -184,6 +190,36 @@ test('a window that does not keep up makes the programs wait, and one that never
   full = false; listeners.drain(); assert.deepEqual(flows(), [false, true]); assert.equal(over, false);
   full = true; host.says({ id, text: 'more' }); await until(() => over, 'let go'); assert.deepEqual(flows(), [false, true, false, true], 'the programs go on without it');
   assert.equal(terminals.all.size, 1, 'and the terminal stays'); await terminals.leave(); assert.deepEqual(host.told.at(-1), { do: 'leave', idle: [id] });
+});
+
+test('a chat\'s worktree is a folder too, with its branch, as long as it is there', async () => {
+  const { app, hosts, places, door, look, list } = await desk();
+  try {
+    app.store.put('worktree', 'w1', { id: 'w1', path: places[1].path, project: 'Shop', branch: 'temp/blue', state: 'open' }); app.store.put('worktree', 'w2', { id: 'w2', path: places[0].path, project: 'Notes App', state: 'gone' });
+    const { folders } = (await door('folders', { trees: ['w1', 'w2', 'w3'] })).body; assert.deepEqual(folders.filter(item => item.id.startsWith('tree:')), [{ id: 'tree:w1', name: 'Shop', branch: 'temp/blue', path: places[1].path }]);
+    const page = await look(); assert.equal((await door('open', { folder: 'tree:w2' })).status, 400); assert.equal((await door('open', { folder: 'tree:w1' })).status, 200);
+    assert.equal(hosts[0].told[0].cwd, places[1].path); await until(() => list(page).length, 'the terminal'); assert.equal(list(page)[0].branch, 'temp/blue');
+  } finally { await app.close(); }
+});
+
+test('while an agent uses the mouse and keyboard, terminals can be seen but not used', async () => {
+  const { app, hosts, door, look } = await desk();
+  try {
+    const { body: { id } } = await door('open', { folder: 'project:notes' }), told = hosts[0].told.length; app.desk.question.agentAtWork = () => true;
+    for (const [name, data] of [['open', { folder: 'home' }], ['type', { id, text: 'x' }], ['stop', { id }], ['close', { id, sure: true }]]) assert.equal((await door(name, data)).body.code, 'agent_hands', name);
+    assert.equal(hosts[0].told.length, told); const page = await look(); await until(() => page.got.some(item => item.drawn), 'it is drawn'); assert.equal((await door('folders')).status, 200); assert.equal((await door('size', { id, cols: 80, rows: 24 })).status, 200);
+  } finally { await app.close(); }
+});
+
+test('signed out while a terminal opens: it never starts. A process that does not leave is ended', async context => {
+  const { hosts, make } = pretend(), stream = () => ({ write: () => true, end: () => { over += 1; }, on() {} }); let ready, over = 0, asked = 0;
+  const door = { held: true, on: (name, run) => { door[name] = run; }, onShut() {}, onApp() {} };
+  const terminals = new Terminals({ folders: trees => { asked = trees.length; return [{ id: 'home', name: '', path: process.cwd() }]; }, shells: () => [{ id: 'one', file: '/one', args: [] }], settings: () => new Promise(done => { ready = done; }), programs: async () => [], host: options => Object.assign(make(options), { say() {} }) }); terminals.attach(door);
+  const opening = door.open({ folder: 'home' }); await terminals.leave(); ready({}); await assert.rejects(opening, { code: 'terminal_closed' }); assert.equal(hosts.length, 0);
+  door.look({}, { stream }); const second = door.open({ folder: 'home' }); ready({}); await second; assert.equal(hosts.length, 1);
+  context.mock.timers.enable({ apis: ['setTimeout'] }); const left = terminals.leave(); assert.equal(over, 1, 'nothing more is drawn');
+  context.mock.timers.tick(5000); assert.equal(hosts[0].killed, false); context.mock.timers.tick(1500); assert.equal(hosts[0].killed, true); await left;
+  door.folders({ trees: Array.from({ length: 500 }, (_, at) => `t${at}`) }); assert.equal(asked, 50);
 });
 
 test('what runs in a terminal, in the words of its questions', () => {
