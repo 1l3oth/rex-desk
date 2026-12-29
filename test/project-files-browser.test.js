@@ -231,3 +231,29 @@ test('from the popped-out window: a file of dist goes in and out with the messag
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await close(); }
 });
+
+test('a message comes back to its box when the send fails, the page loads again, or its chat was left and opened again', { skip: needsPage }, async () => {
+  const { app, shop, sent, base, close } = await desk('project-files-back'), browser = await chromium.launch();
+  try {
+    app.store.put('run', 'other-chat', { ...app.store.get('run', 'agent-chat'), id: 'other-chat', title: 'Videos', repositoryId: 'r2' }); app.store.event('other-chat', 'agent-text', { text: 'The second chat.' }, true);
+    const { page, errors } = await open(browser, base), draft = page.locator('#draft'); let wait = 0, fail = true;
+    const names = () => chips(page).evaluateAll(list => list.map(item => item.title.split(/[\\/]/).pop())), box = async (words, files) => { await page.waitForFunction(value => document.querySelector('#draft')?.value === value, words); assert.deepEqual(await names(), files); };
+    await page.route('**/api/files/there', async route => { await new Promise(done => setTimeout(done, wait)); await route.continue().catch(() => {}); });
+    await page.route('**/api/runs/*/resume', async route => { if (!fail) return route.continue(); await new Promise(done => setTimeout(done, 1500)); await route.abort(); });
+    await page.locator('.chat-head .head-more').click(); await page.locator('.ch-menu [data-item="project-files"]').click(); await row(page, 'README.md').waitFor();
+    await row(page, 'README.md').hover(); await row(page, 'README.md').locator('.fl-add').click();
+
+    await draft.fill('First'); await draft.press('Enter'); await draft.pressSequentially('more'); assert.equal(await draft.inputValue(), 'more');
+    await box('First\nmore', ['README.md']); assert.equal(sent.length, 0);
+
+    wait = 3000; await draft.press('Enter'); await page.waitForFunction(() => !document.querySelector('#draft').value); await draft.pressSequentially('and'); await page.reload(); await box('First\nmore\nand', ['README.md']); assert.equal(sent.length, 0);
+
+    rmSync(path.join(shop, 'README.md')); await draft.press('Enter'); await page.waitForFunction(() => !document.querySelector('#draft').value);
+    const go = (id, words) => page.evaluate(hash => { location.hash = hash; }, `#/run/${id}`).then(() => page.locator('#feed', { hasText: words }).waitFor());
+    await go('other-chat', 'The second chat.'); await go('agent-chat', 'The colours are ready.'); await page.locator('.ref-gone').waitFor(); await box('First\nmore\nand', ['README.md']);
+
+    await page.locator('.attach.bad [aria-label^=Remove]').click(); fail = false; await draft.press('Enter'); while (!sent.length) await page.waitForTimeout(50);
+    assert.equal(sent[0], 'First\nmore\nand'); await page.reload(); await page.locator('#composer .box2').waitFor(); await page.waitForTimeout(500); assert.equal(await draft.inputValue(), '', 'a sent message does not come back'); assert.equal(await chips(page).count(), 0);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await close(); }
+});

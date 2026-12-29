@@ -11,7 +11,7 @@ import { nav } from '../../classic/open';
 import { phone } from '../../lib/keyboard';
 import { openFile, saveFile, showList, unsavedFile, useFiles } from '../files/window';
 import { FolderIcon, openFolder, useProject, useSnap } from '../files/list';
-import { addRef, dropRef, refPath, refsOf, refTag, setRefs, useRefs, useRefsOf } from '../../lib/refs';
+import { addRef, dropRef, holdRefs, refPath, refsOf, refTag, setRefs, useRefs, useRefsOf, type Ref } from '../../lib/refs';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -53,7 +53,12 @@ export type Tag = { name: string; hint?: string };
 const DRAFTS = 'rex-drafts';
 const drafts = new Map<string, string>((() => { try { return Object.entries(JSON.parse(sessionStorage.getItem(DRAFTS) || '{}')).filter(([, text]) => typeof text === 'string') as [string, string][]; } catch { return []; } })());
 let draftsTimer = 0;
-const saveDrafts = () => { clearTimeout(draftsTimer); try { sessionStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries([...drafts].filter(([, text]) => text)))); } catch { /* storage full or blocked */ } };
+// Words that left the box and are not sent yet: a page that loads again right then finds them in the box.
+const onTheWay = new Map<string, string>();
+const joined = (first: string, then: string) => !then.trim() ? first : first.trim() ? `${first.trimEnd()}\n${then}` : then;
+// The box on the screen for each chat, so what comes back shows there.
+const boxes = new Map<string, (text: string, files: Upload[], spoken: boolean) => void>();
+const saveDrafts = () => { clearTimeout(draftsTimer); try { sessionStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries([...new Set([...drafts.keys(), ...onTheWay.keys()])].map(chat => [chat, joined(onTheWay.get(chat) || '', drafts.get(chat) || '')]).filter(([, text]) => text)))); } catch { /* storage full or blocked */ } };
 const keepDrafts = () => { clearTimeout(draftsTimer); draftsTimer = window.setTimeout(saveDrafts, 300); };
 addEventListener('pagehide', saveDrafts);
 export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey, text); keepDrafts(); };
@@ -150,13 +155,23 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   useHoldToTalk({ enabled: !embedded && !text && !files.length && !refs.length && !disabled && !matches.length, box, anchor: shell, onStart: live.onStart, onLive: live.onLive, onText: spoken });
 
   async function add(list: FileList | File[]) {
+    let all = true;
     for (const file of Array.from(list)) {
       const entry: Upload = { name: file.name || 'pasted-file', path: '' };
       setFiles(current => [...current, entry]);
       try { const done = await upload(file); setFiles(current => current.map(item => item === entry ? done : item)); }
-      catch (error) { setFiles(current => current.filter(item => item !== entry)); say((error as Error).message, true); }
+      catch (error) { setFiles(current => current.filter(item => item !== entry)); say((error as Error).message, true); all = false; }
     }
+    return all;
   }
+
+  const show = useRef((_text: string, _files: Upload[], _spoken: boolean) => {});
+  show.current = (value, more, spokenIn) => { change(value); setFiles(current => [...more, ...current]); if (spokenIn) dictated.current = true; };
+  useEffect(() => {
+    if (embedded) return;
+    const mine = (...what: Parameters<typeof show.current>) => show.current(...what); boxes.set(chatKey, mine);
+    return () => { if (boxes.get(chatKey) === mine) boxes.delete(chatKey); };
+  }, [chatKey, embedded]);
 
   const take = useRef(add); take.current = add;
   useEffect(() => {
@@ -181,26 +196,30 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     setBusy(true);
     const spokenIn = dictated.current, words = typed + (typed && spokenIn ? VOICE_NOTE : '');
     // Emptied before anything is asked, so keys typed meanwhile start a new message instead of joining this one or getting lost.
-    empty();
     const ours = refs.filter(ref => ref.project);
+    if (ours.length) { onTheWay.set(chatKey, text); holdRefs(chatKey, refs); }
+    empty();
+    // All of it comes back, in front of what was typed or added meanwhile, also when another box shows this chat by now.
+    const bring = (list: Ref[]) => {
+      const whole = joined(text, drafts.get(chatKey) || ''), show = boxes.get(chatKey);
+      if (show) show(whole, ready, spokenIn); else { setDraft(chatKey, whole); if (ready.length) returned.set(chatKey, [...ready, ...(returned.get(chatKey) || [])]); }
+      setRefs(chatKey, [...list, ...refsOf(chatKey).filter(ref => !list.some(old => old.path === ref.path))]);
+    };
     if (ours.length) {
-      // The desk tells nothing about folders outside the projects, so those are not asked. The agent would look for a file that is gone. Without an answer the message goes as it is.
-      const { there } = await api<{ there: Record<string, boolean> }>('/files/there', { method: 'POST', timeout: THERE_MS, data: { paths: ours.map(ref => ref.path) } }).catch(() => ({ there: {} as Record<string, boolean> })), gone = ours.filter(ref => there[ref.path] === false);
+      saveDrafts();
+      // The desk tells nothing about folders outside the projects, so those are not asked. The agent would look for a file that is gone. Without an answer the message goes as it is. A page that loads again breaks the question off just before it goes: the pause keeps the words stored until then.
+      const { there } = await api<{ there: Record<string, boolean> }>('/files/there', { method: 'POST', timeout: THERE_MS, data: { paths: ours.map(ref => ref.path) } }).catch(async () => { await new Promise(done => setTimeout(done, 300)); return { there: {} as Record<string, boolean> }; }), gone = ours.filter(ref => there[ref.path] === false);
       if (gone.length) {
-        // All of it comes back, in front of what was typed or added meanwhile.
-        const since = drafts.get(chatKey) || '', whole = since.trim() ? `${text.trimEnd()}\n${since}` : text;
-        if (openChat.current === chatKey && shell.current) { change(whole); setFiles(current => [...ready, ...current]); if (spokenIn) dictated.current = true; }
-        else { setDraft(chatKey, whole); if (ready.length) returned.set(chatKey, [...ready, ...(returned.get(chatKey) || [])]); }
-        setRefs(chatKey, [...refs.map(ref => ({ ...ref, gone: there[ref.path] === false })), ...refsOf(chatKey).filter(ref => !refs.some(old => old.path === ref.path))]);
+        bring(refs.map(ref => ({ ...ref, gone: there[ref.path] === false }))); onTheWay.delete(chatKey); holdRefs(chatKey, []); saveDrafts();
         setBusy(false); return;
       }
+      onTheWay.delete(chatKey); holdRefs(chatKey, []); saveDrafts();
     }
     const sent = await onSend(words, [...refs.map(refPath), ...ready.map(file => file.path)]).catch(error => { say((error as Error).message, true); return false; });
     setBusy(false);
-    if (!sent && !(drafts.get(chatKey) || '')) {
-      if (openChat.current === chatKey) { change(text); setFiles(ready); } else setDraft(chatKey, text);
-      if (!embedded) setRefs(chatKey, refs);
-    }
+    if (!sent && !embedded) bring(refs);
+    // The page of a question puts its own words back.
+    else if (!sent && !(drafts.get(chatKey) || '')) { if (openChat.current === chatKey) { change(text); setFiles(ready); } else setDraft(chatKey, text); }
     box.current?.focus();
   }
 
