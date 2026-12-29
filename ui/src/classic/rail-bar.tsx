@@ -108,19 +108,20 @@ export function Below({ tab }: { tab: Tab }) {
 export type Tool = { type: string; name: string; word: string; hint: string; icon: ReactNode; mark?: boolean };
 /** The bottom row: a word under every picture, and a drop of glass that runs to the one you point at and rests on the open page. */
 export function Dock({ tools, path, act }: { tools: Tool[]; path: string; act: Act }) {
-  const [point, setPoint] = useState(-1), home = tools.findIndex(tool => path === `/${tool.type}`), at = point < 0 ? home : point;
+  const [point, setPoint] = useState({ at: 0, on: false }), home = tools.findIndex(tool => path === `/${tool.type}`), at = point.on ? point.at : home, away = () => setPoint(now => ({ ...now, on: false }));
   const drop = useRef<HTMLElement>(null), was = useRef<{ at: number; middle: number; wide: number } | null>(null), row = useRef<HTMLDivElement>(null);
-  // The drop lies in the column of its word, so it is as wide as that word needs.
+  // The drop lies in the column of its word, so it is as wide as that word needs. Sent on before it arrived, it goes on from where it is. With no place to rest it fades where it was.
   useLayoutEffect(() => {
     const node = drop.current, from = was.current; if (!node || from?.at === at) return;
-    const wide = node.offsetWidth, middle = node.offsetLeft + wide / 2; was.current = at < 0 ? null : { at, middle, wide }; if (at < 0 || still()) return;
-    if (from) slide(node, (from.middle - middle) / wide * 100, 0, [1 + Math.min(0.6, Math.abs(at - from.at) * 0.3), 0.84], 380, from.wide / wide);
+    const wide = node.offsetWidth, middle = node.offsetLeft + wide / 2, now = new DOMMatrix(getComputedStyle(node).transform); was.current = at < 0 ? null : { at, middle, wide }; if (at < 0 || still()) return;
+    if (from) slide(node, (from.middle + now.e * from.wide / wide - middle) / wide * 100, 0, [1 + Math.min(0.6, Math.abs(at - from.at) * 0.3), 0.84], 380, from.wide / wide * now.a);
     else node.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: SOFT });
   }, [at]);
-  const button = (index: number) => row.current?.querySelectorAll<HTMLElement>('.tool')[index];
-  return <div ref={row} className="rail-tools rail-glass" role="toolbar" aria-label={t('Tools')} onPointerLeave={() => setPoint(-1)} onBlur={() => setPoint(-1)}
+  // Both ends: a loose end of a floating child is the edge of the row, not of its column.
+  const column = (at < 0 ? point.at : at) + 1, button = (index: number) => row.current?.querySelectorAll<HTMLElement>('.tool')[index];
+  return <div ref={row} className="rail-tools rail-glass" role="toolbar" aria-label={t('Tools')} onPointerLeave={away} onBlur={away}
     onKeyDown={event => { const now = tools.findIndex((_, index) => button(index) === event.target), next = step(event, tools.length, now); if (next >= 0) button(next)?.focus(); }}>
-    <i ref={drop} className="drop" style={{ opacity: at < 0 ? 0 : 1, gridColumn: Math.max(0, at) + 1 }} aria-hidden="true" />
-    {tools.map((tool, index) => <button key={tool.type} type="button" className={`tool${index === at ? ' up' : ''}${tool.mark ? ' needs-name' : ''}`} data-open={tool.type} data-spot={tool.type === 'devices' ? 'phone' : undefined} tabIndex={index === Math.max(0, home) ? 0 : -1} aria-current={index === home ? 'page' : undefined} aria-label={tool.name} title={tool.hint} onClick={() => act.open(tool.type)} onPointerEnter={() => setPoint(index)} onFocus={() => setPoint(index)}><span className="ico">{tool.icon}</span><span className="word">{tool.word}</span></button>)}
+    <i ref={drop} className="drop" style={{ opacity: at < 0 ? 0 : 1, gridColumn: `${column} / ${column + 1}` }} aria-hidden="true" />
+    {tools.map((tool, index) => <button key={tool.type} type="button" className={`tool${index === at ? ' up' : ''}${tool.mark ? ' needs-name' : ''}`} data-open={tool.type} data-spot={tool.type === 'devices' ? 'phone' : undefined} tabIndex={index === Math.max(0, home) ? 0 : -1} aria-current={index === home ? 'page' : undefined} aria-label={tool.name} title={tool.hint} onClick={() => act.open(tool.type)} onPointerEnter={() => setPoint({ at: index, on: true })} onFocus={() => setPoint({ at: index, on: true })}><span className="ico">{tool.icon}</span><span className="word">{tool.word}</span></button>)}
   </div>;
 }

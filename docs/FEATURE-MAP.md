@@ -54,7 +54,7 @@ From a screenshot to the feature and its code, without searching.
 - **Words on screen:** "Needs your OK", "Approve once", "Always allow for this run", "Send answers", "Skip", "Open in Needs you".
 - **UI:** `ui/src/components/chat/decision.tsx`.
 - **Server:** `/api/interactions/:id/answer`, `/api/interactions/ok-all`; store `interaction`.
-- **Tests:** `test/answer-now-label.test.js`, `test/ask-schema.test.js`, `test/parked-ask.test.js`.
+- **Tests:** `test/answer-now-label.test.js`, `test/ask-schema.test.js`, `test/parked-ask.test.js`, `test/question-card.test.js`.
 
 ### Work report (`work-report`)
 - **Words on screen:** a note under the chat when handed work ends: "Done", "All done", "All finished: ... done, ... failed", "... done, ... not done", "1 still running", "2 still running", "Stopped on a usage limit", "It carries on by itself at", "Its Claude sign-in has ended", "It carries on by itself after a new sign-in", with an "Open" button.

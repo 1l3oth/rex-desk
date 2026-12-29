@@ -57,6 +57,11 @@ const crowded = page => page.evaluate(() => {
   if (list.bottom > tools.top - 4) wrong.push('the list runs under the tools');
   return wrong;
 });
+// How far a piece of moving glass stands off its button, left and right, once it has arrived.
+const offBy = (page, glass, button) => page.evaluate(async ([glass, button]) => {
+  const drop = document.querySelector(glass); await Promise.all(drop.getAnimations().map(one => one.finished.catch(() => {})));
+  const lies = drop.getBoundingClientRect(), under = document.querySelector(button).getBoundingClientRect(); return Math.max(Math.abs(lies.left - under.left), Math.abs(lies.right - under.right));
+}, [glass, button]);
 const face = (page, name) => page.locator(`#rail .seat[aria-label^="${name}"]`);
 const at = (page, id) => page.waitForFunction(id => location.hash.includes(id), id);
 
@@ -153,6 +158,21 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
     await page.keyboard.press('ArrowDown'); assert.ok(await page.evaluate(() => document.activeElement.matches('.desk.open .item')), 'Down goes into the rows');
     await page.keyboard.press('Escape'); await face(page, 'App Agent').waitFor(); assert.equal(await plate.evaluate(node => node === document.activeElement), true, 'Escape closes the desk and stays on it');
     assert.equal(await page.locator('.rail-tools [tabindex="0"]').count(), 1, 'the tools are one stop'); await page.locator('.rail-tools .tool').first().focus(); await page.keyboard.press('End'); assert.equal(await here(), 'Labs');
+  });
+
+  await t.test('the glass under the tools is as wide as the one you point at, and as the open page when nobody points', async () => {
+    const tools = await page.locator('.rail-tools .tool').evaluateAll(all => all.map(one => one.dataset.open)), rest = () => page.mouse.move(900, 450), under = async name => Math.round(await offBy(page, '.rail-tools .drop', `.tool[data-open=${name}]`) * 10) / 10, wrong = [];
+    assert.equal(tools.length, 6);
+    for (const name of tools) { await page.locator(`.tool[data-open=${name}]`).hover(); await page.locator(`.tool.up[data-open=${name}]`).waitFor(); if (await under(name) > 2) wrong.push(`pointing at ${name}: ${await under(name)} px off`); }
+    for (const name of tools) { await page.evaluate(name => { location.hash = `#/${name}`; }, name); await rest(); await page.locator(`.tool.up[aria-current=page][data-open=${name}]`).waitFor(); if (await under(name) > 2) wrong.push(`resting on ${name}: ${await under(name)} px off`); }
+    assert.deepEqual(wrong, []); await page.evaluate(() => { location.hash = '#/chat'; }); await page.locator('.tool[aria-current=page]').waitFor({ state: 'detached' });
+    await page.locator('.tool[data-open=market]').hover(); await rest(); await page.locator('.tool.up').waitFor({ state: 'detached' }); assert.ok(await under('market') <= 2, 'with no open page here it fades where it was, and does not run to the first one');
+    const jump = await page.evaluate(async () => {
+      const drop = document.querySelector('.rail-tools .drop'), all = document.querySelectorAll('.rail-tools .tool'), runs = () => drop.getAnimations().filter(one => one.effect.getKeyframes().length > 2), middle = () => { const box = drop.getBoundingClientRect(); return (box.left + box.right) / 2; };
+      all[0].focus(); await new Promise(done => setTimeout(done, 600)); all[5].focus(); while (!runs().some(one => one.currentTime > 90)) await new Promise(requestAnimationFrame);
+      const was = middle(); all[1].focus(); await new Promise(done => queueMicrotask(() => queueMicrotask(done))); return document.querySelectorAll('.tool')[1].classList.contains('up') ? Math.abs(middle() - was) : 'it did not turn round';
+    });
+    assert.ok(jump < 3, `sent somewhere else on its way it goes on from where it is: ${jump}`); await page.evaluate(() => { document.activeElement.blur(); location.hash = '#/tasks'; });
   });
 
   await t.test('every button of the sidebar is big enough to hit', async () => {

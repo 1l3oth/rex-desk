@@ -400,7 +400,8 @@ html[data-theme=light] .nc0{color:#3559c7}html[data-theme=light] .nc1{color:#c24
 
 /* ---- several questions: a floating card that slides from one question to the next ---- */
 .msg.qfloat{position:sticky;bottom:10px;z-index:6}
-.msg.qfloat .qcard{box-shadow:0 14px 40px rgba(0,0,0,.35),0 2px 8px rgba(0,0,0,.2);background:var(--panel)}
+/* The card is the surface, not its row, and solid: the chat runs on behind it. */
+.feed-flow .msg.qfloat :is(.card,.qcard){box-shadow:0 14px 40px rgba(0,0,0,.35),0 2px 8px rgba(0,0,0,.2);background:var(--solid)}
 .qcard.sliding .qslider{overflow:hidden}
 .qslide{display:none}
 .qslide.on{display:block;animation:qslide-in .26s cubic-bezier(.2,.7,.2,1)}
