@@ -34,6 +34,15 @@ test('nothing outside the project opens, by dots, a full path, a hidden folder o
   await assert.rejects(files.folder(shop, 'README.md'), /a file, not a folder/);
 });
 
+test('the data folder of Rex Desk stays closed when Rex Desk knows it by a link or a short name', async () => {
+  const { root, shop, files } = setup(), link = path.join(root, 'rex-data'), store = files.desk.store;
+  mkdirSync(path.join(shop, 'data', 'uploads')); writeFileSync(path.join(shop, 'data', 'uploads', 'photo.png'), 'x');
+  symlinkSync(path.join(shop, 'data'), link, 'junction'); store.directory = link; store.media = name => path.join(link, name);
+  assert.ok(!names(await files.folder(shop)).includes('data')); await assert.rejects(files.folder(shop, 'data'), /does not open here/);
+  assert.deepEqual(names(await files.folder(shop, 'data/uploads')), ['photo.png'], 'its uploads still open');
+  assert.deepEqual(Object.values(await files.there([path.join(shop, 'data', 'secrets.json')])), [false]);
+});
+
 test('a link that leads out of the project, or to a key folder, is left out and refused', async () => {
   const { files, shop, other } = setup();
   symlinkSync(other, path.join(shop, 'out'), 'junction'); symlinkSync(path.join(shop, '.git'), path.join(shop, 'inner'), 'junction'); symlinkSync(path.join(shop, 'docs'), path.join(shop, 'manual'), 'junction');

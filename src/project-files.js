@@ -1,5 +1,5 @@
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 export const FOLDER_MAX = 400, REFS_MAX = 200;
@@ -8,6 +8,8 @@ const LEFTOVER = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
 const SECRET = /^((?!\.env\.(example|sample|template)$)(.*\.env|\.env\..*)|\.envrc|\.ssh|\.aws|\.git-credentials|\.?credentials\.json|auth\.json|\.npmrc|\.netrc|\.pgpass|id_(rsa|dsa|ed25519|ecdsa)(\..*)?|.*\.(pem|key|p12|pfx|ppk|keystore))$/i;
 const keyOf = folder => process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder);
 const inside = (file, root) => { const relative = path.relative(root, file); return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)); };
+// A folder can be known by a link or a short Windows name (RUNNER~1): only real paths can be compared.
+const realOf = folder => { try { return realpathSync.native(folder); } catch { return path.resolve(folder); } };
 const refuse = text => Object.assign(new Error(text), { status: 400 });
 
 // The folders of the person's own projects, one folder at a time and read only. Nothing outside a project, no keys.
@@ -26,8 +28,8 @@ export class ProjectFiles {
     return { ...found, real: await realpath(found.path).catch(() => { throw refuse('The folder of this project is not on this computer.'); }) };
   }
   closed(real) {
-    const store = path.resolve(this.desk.store.directory);
-    return inside(real, store) && !['artifacts', 'uploads'].some(name => inside(real, path.resolve(this.desk.store.media(name))));
+    const store = realOf(this.desk.store.directory);
+    return inside(real, store) && !['artifacts', 'uploads'].some(name => inside(real, realOf(this.desk.store.media(name))));
   }
   hiddenIn(relative, heavy = true) { return relative.split(/[\\/]/).filter(Boolean).some(part => (heavy && HEAVY.has(part.toLowerCase())) || SECRET.test(part)); }
   // Where a path of the project really is: a link that leads out of the project is refused.
