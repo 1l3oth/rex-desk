@@ -32,7 +32,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Sidebar | `ui/src/classic/rail.tsx` puts it together (and draws the phone list); the desks in `desks.tsx`, the meetings in `meetings.tsx`, places, tabs, + and tools in `rail-bar.tsx`, one row in `rows.tsx`, all in `ui/src/classic`; who sits where and how big in `ui/src/lib/desks.ts`; styles in `public/sidebar.css`; the menus of an agent, a group and a room in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
-| Calm (plain lists, nothing moves anywhere) | saved in `public/theme.js`; `ui/src/lib/calm.ts` answers it: `useCalm` for a list, `still` and `onStill` for anything that moves; `ui/src/lib/rest.ts` holds every endless animation; style at the end of `public/sidebar.css` |
+| Calm (plain lists, nothing moves anywhere) | saved in `public/theme.js`, which also tells the other open windows; `ui/src/lib/calm.ts` answers it: `useCalm` for a list, `still` and `onStill` for anything that moves; `ui/src/lib/rest.ts` holds every endless animation; style at the end of `public/sidebar.css` |
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
 | MCP connector sign-in | `src/mcp-signin.js` `start`, `renew` |
 | Notifications | `src/notify.js` `Notifier`; phone push in `src/webpush.js` and `public/sw.js` |
@@ -345,7 +345,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how many faces fit in a line with their whole names and how big they are (`seating`), where small copies may stand (`reach`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
 - `ui/src/classic/desks.tsx`: `Floor`, all desks: a closed one shows faces, an open one the rows (kept in this browser as `rex-desk-open`), the walk between them, the label beside the list for the face you point at, and the keys; `FreeDesk` for a desk with no agents yet
 - `ui/src/classic/meetings.tsx`: the Meetings tab: a round table for the room where somebody writes, rows for the others, the ended ones folded
-- `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones, "2 more below" on the faded end of the list, and the row of tools at the bottom
+- `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones while a clone works, "2 more below" on the faded end of the list, and the row of tools at the bottom
 - `ui/src/classic/rows.tsx`: one row of the list (`RailItem`) and its pin (`PinRow`), the same for agents and rooms
 - `ui/src/classic/clone-lines.tsx`: the lines under an agent in the computer and phone lists, one per clone with its task and state; a click opens the clone
 - `ui/src/lib/stop-clones.ts`: Stop all clones: the question on the phone and in an agent's chat, and the five seconds with Undo in the list on a computer

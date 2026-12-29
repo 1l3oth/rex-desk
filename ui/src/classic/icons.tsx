@@ -57,4 +57,5 @@ export const RAIL = {
   group: line(<><path d="M12 10v6M9 13h6" /><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z" /></>),
   hand: line(<><path d="M18 11V6a2 2 0 0 0-4 0" /><path d="M14 10V4a2 2 0 0 0-4 0v2" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></>, 2.3),
   down: line(<path d="m8 10 4 4 4-4" />, 2.2),
+  stop: line(<><circle cx="12" cy="12" r="9.5" /><rect x="8.5" y="8.5" width="7" height="7" rx="1.5" fill="currentColor" stroke="none" /></>, 2),
 };

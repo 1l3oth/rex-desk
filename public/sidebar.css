@@ -67,7 +67,10 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) :is(.rail,.d
 @keyframes pane-in{from{opacity:0;transform:translateX(var(--from,-26px))}}
 .rail .rail-clones{display:flex;align-items:center;gap:8px;height:28px;padding:0 2px 0 4px;color:var(--muted);font-size:12px}
 .rail .rail-clones>i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent)}.rail .rail-clones>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
-.rail .rail-clones button{position:relative;flex:none;margin-left:auto;padding:4px 8px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:550;cursor:pointer;transition:color .15s}
+.rail .rail-clones button{position:relative;display:flex;align-items:center;justify-content:flex-end;flex:none;min-width:var(--hit);height:24px;margin-left:auto;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:550;cursor:pointer;transition:color .15s}
+/* Pressed rarely: a small square, and its words when the pointer or the keyboard comes to the line. */
+.rail .rail-clones svg{width:16px;height:16px}.rail .rail-clones b{max-width:0;margin:-3px 0;padding:3px 0;overflow:hidden;font-weight:inherit;white-space:nowrap;opacity:0;transition:max-width .3s var(--soft),opacity .2s,padding .3s var(--soft)}
+.rail .rail-clones:hover b,.rail .rail-clones button:focus-visible b{max-width:180px;padding-right:5px;opacity:1}@media (hover:none){.rail .rail-clones b{max-width:180px;padding-right:5px;opacity:1}}
 .rail .rail-clones button::after{content:"";position:absolute;inset:-6px 0}.rail .rail-clones button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--bad) 13%,transparent);color:color-mix(in srgb,var(--bad) 74%,var(--ink))}
 .rail .rail-clones.going{color:var(--ink)}.rail .rail-clones.going>i{background:var(--bad)}.rail .rail-clones.going button{color:var(--busy)}.rail .rail-clones.going button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--busy)}
 

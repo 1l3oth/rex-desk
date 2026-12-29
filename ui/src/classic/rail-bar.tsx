@@ -70,10 +70,9 @@ export function Add({ tab, canGroup, explain, act }: { tab: Tab; canGroup: boole
 }
 
 /** "Clones at work, Stop all clones": one line, with five seconds to take it back. It has no number: the desks say how many work, and two numbers could disagree. */
-export function ClonesLine({ working }: { working: boolean }) {
-  const left = useStopping(state => state.left), box = useRef<HTMLButtonElement>(null);
-  const words = left ? t`Stopping all clones in ${left}` : working ? t('Clones at work') : t('No clones at work');
-  return <div className={`rail-clones${left ? ' going' : ''}`}><i aria-hidden="true" /><span role={left ? 'timer' : undefined}>{words}</span><button ref={box} type="button" onClick={() => left ? keepClones() : stopSoon()}>{left ? t('Undo') : t('Stop all clones')}</button></div>;
+export function ClonesLine() {
+  const left = useStopping(state => state.left);
+  return <div className={`rail-clones${left ? ' going' : ''}`}><i aria-hidden="true" /><span role={left ? 'timer' : undefined}>{left ? t`Stopping all clones in ${left}` : t('Clones at work')}</span><button type="button" onClick={() => left ? keepClones() : stopSoon()}>{left ? t('Undo') : <><b>{t('Stop all clones')}</b>{RAIL.stop}</>}</button></div>;
 }
 
 /** Stands at the top of the scrolling list and marks it while that is out of sight, so the edge fades only when there is more. */

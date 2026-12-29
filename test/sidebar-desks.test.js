@@ -194,7 +194,11 @@ test('Calm, picked in Settings: the same agents and meetings as plain lists, and
     await page.evaluate(() => { location.hash = '#/settings?tab=general'; }); const choice = page.getByRole('radiogroup', { name: 'Lively or calm' }).getByRole('radio', { name, exact: true }); await choice.click({ timeout: 60_000 });
     assert.equal(await choice.getAttribute('aria-checked'), 'true'); await page.evaluate(() => { location.hash = '#/chat'; });
   };
+  const own = await page.context().newPage(), ownMoves = () => own.evaluate(() => [document.documentElement.dataset.calm, document.getAnimations().filter(one => one.playState === 'running' && one.effect.getTiming().iterations === Infinity).length]);
+  await own.addInitScript(() => localStorage.setItem('rex-desk-skin', 'sakura')); await own.goto(new URL('/?embed=1&detached=1#/chat/run-app', page.url()).href, { waitUntil: 'commit' }); await own.locator('.skin-fx i').first().waitFor({ state: 'attached', timeout: 60_000 }); assert.equal((await ownMoves())[0], 'off');
   await pick('Calm'); await desk(page, 'Rex Desk').locator('.item').first().waitFor();
+  await own.waitForFunction(() => document.documentElement.dataset.calm === 'on'); await own.waitForTimeout(1800); assert.deepEqual(await ownMoves(), ['on', 0], 'an own window that was open already is still too, without a reload');
+  await page.evaluate(() => window.rexCalm.set(false)); await own.locator('.skin-fx i').first().waitFor({ state: 'attached' }); assert.ok((await ownMoves())[1] > 0, 'and Lively comes back there'); await own.close(); await page.evaluate(() => { window.rexSkin.set('midnight'); window.rexCalm.set(true); });
   assert.equal(await page.locator('#rail :is(.seat, .board, .ghost, .echo)').count(), 0, 'no desk and nobody behind it');
   assert.equal(await page.locator('#rail .desk .item').count(), PEOPLE.length, 'everybody has a row'); assert.deepEqual((await crowded(page)).filter(one => one.startsWith('cut')), []); assert.deepEqual(await desk(page, 'Rex Desk').locator('.cl-task').allInnerTexts(), CLONES.map(([, title]) => title));
   assert.match(await desk(page, 'Rex Desk').locator('small').innerText(), /1 needs you.*2 working/);
