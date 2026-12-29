@@ -24,12 +24,13 @@ export function runtimeSkip(appRoot) {
 }
 const nodeSkip = from => source => path.dirname(source) !== from || statSync(source).isDirectory();
 // The files of folder that the copy in target lacks, or has in another size or from an older install.
-const lacking = (folder, target, skip, found = []) => {
+// exact: Windows gives a new file its whole size at the start and the time of the original at the end. So one that was cut off has the right size, and only its time tells.
+const lacking = (folder, target, skip, exact, found = []) => {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const from = path.join(folder, entry.name), to = path.join(target, entry.name);
     if (skip(from)) continue;
-    if (entry.isDirectory()) lacking(from, to, skip, found);
-    else if (entry.isFile()) { const { size, mtimeMs } = statSync(from), now = statSync(to, { throwIfNoEntry: false }); if (!now || now.size !== size || now.mtimeMs + 2000 < mtimeMs) found.push({ from, to, size }); }
+    if (entry.isDirectory()) lacking(from, to, skip, exact, found);
+    else if (entry.isFile()) { const { size, mtimeMs } = statSync(from), now = statSync(to, { throwIfNoEntry: false }); if (!now || now.size !== size || now.mtimeMs + 2000 < mtimeMs || (exact && now.mtimeMs - 2000 > mtimeMs)) found.push({ from, to, size }); }
   }
   return found;
 };
@@ -42,7 +43,7 @@ const readyOf = file => { try { return readFileSync(file, 'utf8').split(' '); } 
 export const goneOf = files => files.filter(file => { try { const info = statSync(file); return !info.isFile() || !info.size; } catch (error) { return ['ENOENT', 'ENOTDIR'].includes(error.code); } });
 export const missingOf = place => goneOf([place.node, place.script]);
 // Every file of ours that is started as a program of its own: what a protection program looks at first. A test keeps this list whole.
-export const OWN_PROGRAMS = ['src/server.js', 'src/agent-host.js', 'src/runtime-copy.js', 'src/stdio.js', 'src/storage-worker.js', 'src/ai-usage/child.js', 'src/outside/read-tools.js', 'scripts/electron-isolation.cjs', 'skills/rex-code-explainer/scripts/render.mjs', ...(process.platform === 'win32' ? ['scripts/computer-windows.ps1', 'scripts/start-flow-tomcat.ps1'] : [])];
+export const OWN_PROGRAMS = ['src/server.js', 'src/agent-host.js', 'src/runtime-copy.js', 'src/stdio.js', 'src/storage-worker.js', 'src/terminal-host.js', 'src/ai-usage/child.js', 'src/outside/read-tools.js', 'scripts/electron-isolation.cjs', 'skills/rex-code-explainer/scripts/render.mjs', ...(process.platform === 'win32' ? ['scripts/computer-windows.ps1', 'scripts/start-flow-tomcat.ps1'] : [])];
 export function installedGone(appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..')) { return installing(appRoot) ? [] : goneOf(OWN_PROGRAMS.map(name => path.join(appRoot, ...name.split('/')))); }
 // The connection to Rex Desk that Codex and Gemini start themselves: without it their turn ends in an error of theirs.
 const CONNECTS = { codex: ['stdio.js', 'outside/read-tools.js'], gemini: ['stdio.js'] };
@@ -67,23 +68,33 @@ async function copyOne({ from, to, size }, { used, copy }) {
   } catch (error) { rmSync(part, { force: true }); throw error; }
 }
 
+// What a copy says about itself. "ready": agents may start from it. "mending": it was ready before, so agents may still work from it.
+function marksOf(target) {
+  const ready = path.join(target, 'ready'), mending = path.join(target, 'mending'), used = existsSync(ready) || existsSync(mending);
+  return {
+    used, taken: readyOf(ready),
+    unready() { if (used) writeFileSync(mending, ''); rmSync(ready, { force: true }); },
+    done(install) { writeFileSync(ready, `${new Date().toISOString()} ${process.pid} ${install}`.trimEnd()); rmSync(mending, { force: true }); },
+  };
+}
+
 // Only what is missing or changed is copied, so a damaged copy is mended while agents still work from it.
 // Runs in its own process (src/runtime-copy.js): ~140 MB of walks, copies and checks on a slow disk froze the server for minutes after each update.
 export async function makeRuntime({ directory, version, execPath, appRoot, left, reserve, copy = copyFile }) {
   const { driveName } = await import('./disk.js');
-  const target = path.join(directory, version), nodeFrom = path.dirname(execPath), ready = path.join(target, 'ready'), install = installOf(appRoot);
+  const target = path.join(directory, version), nodeFrom = path.dirname(execPath), marks = marksOf(target), { used } = marks, install = installOf(appRoot);
   if (installing(appRoot)) return { busy: true };
   const missing = missingOf({ node: execPath, script: path.join(appRoot, 'src', 'agent-host.js') }); if (missing.length) return { missing };
   mkdirSync(directory, { recursive: true });
-  const files = [...lacking(nodeFrom, path.join(target, 'node'), nodeSkip(nodeFrom)), ...lacking(appRoot, path.join(target, 'app'), runtimeSkip(appRoot))], size = files.reduce((sum, file) => sum + file.size, 0);
+  const ofNode = lacking(nodeFrom, path.join(target, 'node'), nodeSkip(nodeFrom), !used);
+  const files = [...ofNode, ...lacking(appRoot, path.join(target, 'app'), runtimeSkip(appRoot), !used)], size = files.reduce((sum, file) => sum + file.size, 0);
   if (files.length && left - size < reserve) {
     const gb = bytes => (Math.max(0, bytes) / 2 ** 30).toFixed(1);
     return { low: `${driveName(directory)} has only ${gb(left)} GB free, so Rex Desk did not make its private copy for agents (${gb(size)} GB); it keeps at least ${gb(reserve)} GB free. Agents still work, but an update will stop them while it installs. Free some space or move Rex Desk's files to another drive in Settings, Folders.` };
   }
   // Files that went from a finished copy of this install were taken away: they are not put back.
-  const taken = readyOf(ready), [away] = taken && (taken[2] || '') === install ? goneOf(files.map(file => file.to)) : []; if (away) return { missing: [away] };
-  const used = existsSync(ready);
-  if (files.length) rmSync(ready, { force: true });
+  const [away] = marks.taken && (marks.taken[2] || '') === install ? goneOf(files.map(file => file.to)) : []; if (away) return { missing: [away] };
+  if (files.length) marks.unready();
   for (const folder of new Set(files.map(file => path.dirname(file.to)))) mkdirSync(folder, { recursive: true });
   for (const file of files) {
     try { await copyOne(file, { used, copy }); } catch (error) {
@@ -92,10 +103,10 @@ export async function makeRuntime({ directory, version, execPath, appRoot, left,
     }
   }
   // Files of two installs make no copy, and the copy itself is looked at before it counts.
-  if (installing(appRoot) || installOf(appRoot) !== install) { rmSync(ready, { force: true }); return { busy: true }; }
+  if (installing(appRoot) || installOf(appRoot) !== install) { marks.unready(); return { busy: true }; }
   const short = missingOf({ node: path.join(target, 'node', path.basename(execPath)), script: path.join(target, 'app', 'src', 'agent-host.js') });
-  if (short.length) { rmSync(ready, { force: true }); return { missing: short }; }
-  writeFileSync(ready, `${new Date().toISOString()} ${process.pid} ${install}`.trimEnd());
+  if (short.length) { marks.unready(); return { missing: short }; }
+  marks.done(install);
   return { ok: true };
 }
 
