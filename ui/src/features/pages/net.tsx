@@ -8,7 +8,7 @@ import { ICONS, usePhone } from '../../components/controls';
 import { known, reload, useNet, useOnce, usePanel, type Net } from '../net/data';
 import { again, change, Note, SIGNS } from '../net/ai-bits';
 import { canConnect, MyAis, News, Notes, Others, Start, Top, useElsewhere, Waits } from '../net/ais';
-import { ConnectList, useOldKey } from '../net/join';
+import { ConnectList, Guide, useOldKey } from '../net/join';
 import { OneAi } from '../net/one-ai';
 import { MinePanel } from '../net/mine';
 import { TalkPage } from '../net/talk';
@@ -22,7 +22,7 @@ const fresh = (net: Net, data: Outside | undefined, old = false) => Boolean(data
 
 function Another({ data }: { data: Outside }) {
   const title = data.mine.length ? t('Connect another AI') : t('Connect an AI');
-  return <section className="oai-part" aria-label={title}><header><h3>{title}</h3></header><ConnectList data={data} /></section>;
+  return <section className="oai-part" aria-label={title}><header><h3>{title}</h3><Guide /></header><ConnectList data={data} /></section>;
 }
 
 function Body({ net, data, elsewhere, start, failed, retry, from, acts }: { net: Net; data?: Outside; elsewhere: string[]; start: boolean; failed: boolean; retry: () => void; from: RefObject<HTMLButtonElement | null>; acts: React.ReactNode }) {

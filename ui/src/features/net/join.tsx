@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { queryClient } from '../../lib/query';
-import { t } from '../../lib/i18n';
+import { language, t } from '../../lib/i18n';
 import { appName } from '../../lib/outside-words';
 import { outside, useOutside, type Answer, type Door, type Outside } from '../../lib/outside';
 import { proven } from '../../components/prove';
@@ -41,6 +41,9 @@ const freeBox = (answer: Answer) => showBox(close => (
   <Box title={t('Your free account has room for one AI')} sub={t`${appName(answer.app)} is connected and stays connected.`} close={close} className="oai" foot={<><span /><button type="button" className="ctl" onClick={close}>{t('Not now')}</button><button type="button" className="ctl main" onClick={() => { close(); goSettings('plan'); }}>{t('See Plus')}</button></>}>
     <div className="oai-pair"><AiTile app={answer.app} name={appName(answer.app)} size={48} /><AiTile app="new" size={48} /></div><p className="oai-lead">{t('With Rex Desk Plus you connect as many as you like.')}</p><p className="oai-lead soft">{t`Or press Off at ${appName(answer.app)} and connect another one in its place.`}</p></Box>
 ));
+
+/** The guide on our website, in the person's language. */
+export const Guide = () => <a className="ctl text oai-guide" href={`https://rexdesk.app/${language() === 'en' ? '' : `${language()}/`}guides/connect`} target="_blank" rel="noopener noreferrer">{t('How to connect')}{ICONS.out}</a>;
 
 /** The press on Connect. what: {app}, or {id} for the same AI once more. On a phone the other app opens only by a press on its link. */
 export async function connect(what: { app: string } | { id: string }, phone: boolean, after?: () => void) {

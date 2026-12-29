@@ -373,7 +373,7 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/monitor-desktop.png) ![phone](feature-map/monitor-phone.png)
 
 ### Experimental (no own root)
-- **Words on screen:** "Experimental", "Connect another AI".
+- **Words on screen:** "Experimental", "Connect another AI", "How to connect" (opens the guide on the website).
 - **UI:** `ui/src/features/pages/exp.tsx` (shows the Outside AIs page).
 - **Server:** `src/feature-flags.js`.
 - **Tests:** `test/feature-flags.test.js`.

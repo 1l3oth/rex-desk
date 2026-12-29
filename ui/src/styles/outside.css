@@ -45,6 +45,8 @@ html[data-theme=dark] .oai-tile.dark { color: var(--ink); }
 .oai-on.off > .onl-cut::before { background: var(--muted); }
 .oai-foot { margin: 10px 0 0; color: var(--soft); font-size: 14px; line-height: 1.5; }
 .oai-link { margin: 0; padding: 4px 2px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.oai-guide { gap: 4px; }
+.oai-empty > .oai-guide { margin: -8px 0 12px; }
 .oai-link:hover { text-decoration: underline; }
 :is(.oai-link, .oai-back, .oai-more > summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 6px; }
 .oai-acts { display: flex; gap: 8px; margin: 0 0 20px; }

@@ -15,7 +15,7 @@ import { Own } from './bits';
 import { Short, Talks } from './cards';
 import { age, copy, known, online, signIn, useOnce, usePanel, type Net } from './data';
 import { openConnect, openFind } from './connect';
-import { ConnectList, openOldKey, useOldKey } from './join';
+import { ConnectList, Guide, openOldKey, useOldKey } from './join';
 import { openLimits } from './limits';
 import { pausedWhy } from './one-ai';
 
@@ -129,7 +129,7 @@ export function Start({ net, data, noAi, from }: { net: Net; data: Outside; noAi
   const list = canConnect(net, data);
   // With the list the page starts at the top: a row that opens must not move what is above it.
   return (
-    <div className={`oai-empty${list ? ' listed' : ''}`}><Duo /><h2>{t('Let your other AIs talk to your agents')}</h2><p>{t('Ask Rex Agent something from ChatGPT, Claude or Codex, or hand an agent a task. Nothing happens on your desk without your yes.')}</p>
+    <div className={`oai-empty${list ? ' listed' : ''}`}><Duo /><h2>{t('Let your other AIs talk to your agents')}</h2><p>{t('Ask Rex Agent something from ChatGPT, Claude or Codex, or hand an agent a task. Nothing happens on your desk without your yes.')}</p><Guide />
       {!net.signedIn ? <><p>{t('It goes through your Rex Desk account. Sign in once on this computer.')}</p><button type="button" className="ctl main" disabled={busy} onClick={() => void once(signIn)}>{t('Sign in')}</button></>
         : !data.on ? <button type="button" className="ctl main" disabled={busy} onClick={() => void once(() => change('all-on', {}))}>{SIGNS.go}{t('Turn on again')}</button> : list ? <ConnectList data={data} /> : <p>{t`Do this on ${data.home.name}`}</p>}
       {net.signedIn ? people : null}</div>

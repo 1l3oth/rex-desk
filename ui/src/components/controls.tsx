@@ -23,6 +23,7 @@ export const ICONS = {
   folder: line(<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />, 16, 1.8),
   warn: line(<><path d="M12 4 2.8 20h18.4z" /><path d="M12 10v4.5M12 17.3v.1" /></>, 24),
   step: line(<path d="M5 12h13M13 7l5 5-5 5" />),
+  out: line(<path d="M8 16 16 8M9.5 8H16v6.5" />, 14),
   link: line(<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" />),
 };
 

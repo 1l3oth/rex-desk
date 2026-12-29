@@ -94,7 +94,7 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
   await t.test('connected while looking away: the note with one thing to try, until it is put away', async () => {
     await go('inbox'); side.join(); await go(); await page.getByText('ChatGPT is connected').waitFor(); await page.getByText('Type @ there, pick Rex Desk, and ask: What is open today, Rex Agent?', { exact: true }).waitFor(); await seen('connected');
     await button('Copy').click(); await until(async () => await clip() === 'What is open today, Rex Agent?', 'the question');
-    assert.equal(await row('chatgpt').count(), 0, 'its row left the list'); await page.getByRole('heading', { name: 'Connect another AI' }).waitFor(); await seen('page-one');
+    assert.equal(await row('chatgpt').count(), 0, 'its row left the list'); await page.getByRole('heading', { name: 'Connect another AI' }).waitFor(); assert.equal(await page.getByRole('link', { name: 'How to connect' }).getAttribute('href'), 'https://rexdesk.app/guides/connect'); await seen('page-one');
     await button('Close').click(); await until(() => did('seen').length === 1, 'put away'); await until(async () => await page.getByText('ChatGPT is connected').count() === 0, 'the note to go');
   });
 
@@ -224,7 +224,7 @@ test('Outside AIs in a small window, in the dark, on a phone and in three langua
   for (const [name, options] of [['dark', {}], ['dark-phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]]) await t.test(name, async t => { const view = await browser(t, desk, { colorScheme: 'dark', ...options }); await all(view, name); assert.equal(await view.page.evaluate(() => document.documentElement.dataset.theme), 'dark'); assert.deepEqual(view.errors, []); });
   for (const lang of ['km', 'ko']) for (const [size, options] of [['wide', {}], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]]) await t.test(`${lang}, ${size}`, async t => {
     const view = await browser(t, desk, options), { page, go, seen } = view, name = `${lang}-${size}`; await page.addInitScript(code => { if (location.protocol !== 'about:') localStorage.setItem('rex-lang', code); }, lang);
-    side.set({ mine: [], waiting: [], door: null, on: true }); await go(); await page.locator('.oai-empty').waitFor(); await seen(`${name}-empty`);
+    side.set({ mine: [], waiting: [], door: null, on: true }); await go(); await page.locator('.oai-empty').waitFor(); assert.equal(await page.locator('.oai-guide').getAttribute('href'), `https://rexdesk.app/${lang}/guides/connect`); await seen(`${name}-empty`);
     for (const [app, more] of [['chatgpt'], ['claude'], ['codex', { step: 'failed', lines: ['codex mcp add rexdesk --url https://mcp.rexdesk.dev/cn_aaaaaaaaaaaaaaaaaaaaaaaa', 'codex mcp login rexdesk'] }]]) { side.door(app, more); await go(); await page.locator('.oai-app-open').waitFor(); await seen(`${name}-open-${app}`); }
     side.join(); await go(); await page.locator('.oai-note').first().waitFor(); assert.match(await page.locator('.oai-note').first().innerText(), lang === 'ko' ? /한 번 더 보내/ : /ផ្ញើម្ដងទៀត/, 'Codex may miss us in its first message'); await seen(`${name}-connected`); delete side.told.news;
     side.set({ mine: [], waiting: [], door: null }); delete side.told.ended;
