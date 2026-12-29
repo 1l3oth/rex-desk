@@ -8,6 +8,7 @@ import { takeFolder } from './one-desk.js';
 import { windowKeyOf } from './window-key.js';
 import { makeDoorKey } from './door-key.js';
 import { TerminalDoor } from './terminal-door.js';
+import { foldersOf, Terminals } from './terminals.js';
 import { nodeAdvice, unsafeNode } from './node-version.js';
 import { prepareNetwork } from './reach.js';
 import { openDefault } from './open-default.js';
@@ -275,7 +276,7 @@ const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Pr
 const typedHere = (desk, request, response) => !response.rexRemote || Boolean(desk.phoneRelay?.isRelayed(request) && desk.phoneRelay.approved(desk.phoneRelay.device(request).id));
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
-export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs, door: doorOptions = process.env.NODE_TEST_CONTEXT ? null : {} } = {}) {
+export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs, door: doorOptions = process.env.NODE_TEST_CONTEXT ? null : {}, terminals: terminalOptions = {} } = {}) {
   // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
   const ownDatabaseOnly = () => { if (!ownDatabase) throw Object.assign(new Error(ACCOUNT_ONLY), { status: 403 }); };
@@ -441,6 +442,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.question = new Question(desk);
     // A test never looks for the programs of the person who runs it.
     desk.outside = new Outside(desk, { programs: process.env.NODE_TEST_CONTEXT ? null : new Programs() }); new Tasks(desk.outside); signMarked(desk); signFixed(desk);
+    // Two numbers and no way in: Monitor leaves the person's terminals out, and an update waits for what runs in them.
+    desk.terminals = { get pid() { return terminals.pid; }, get running() { return terminals.running; } };
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
     // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.
@@ -517,6 +520,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // The key opens only that run's shared files, nothing else.
   const artifactKey = runId => createHmac('sha256', windowKey()).update(`artifacts:${runId}`).digest('base64url').slice(0, 32);
   const door = new TerminalDoor({ sessionOf: () => (accounts && session && !waiting() ? session : null), cookieOf, hands: after => Boolean(session?.desk.question?.agentAtWork(after)) });
+  const terminals = new Terminals({ folders: trees => foldersOf(session?.desk, trees), ...terminalOptions }); terminals.attach(door);
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
   // A cloud copy that cannot be asked is no reason to offer a new desk.
   async function workspaceFor(email, database) {
@@ -796,6 +800,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       .map(run => { const id = run.roomAgent || run.specialistId; return (id && id !== 'main' ? store.get('specialist', id)?.name : '') || (run.main || run.role === 'coordinator' ? 'Rex Agent' : run.title) || 'An agent'; });
     return [...new Set(names)];
   }
+  // What an update waits for. A phone does not hear of terminals, only that the computer is busy.
+  const busyNow = (store, remote = false) => [...busyAgents(store), ...(terminals.running ? [remote ? 'This computer' : 'Your terminal'] : [])];
   async function installNow(language = updateWhenIdle?.language) {
     updateWhenIdle = false;
     await updates.install({ language });
@@ -1001,7 +1007,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyNow(store, response.rexRemote) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -1218,7 +1224,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/update/check' && request.method === 'POST') { const status = await updates.check(); notify(); return json(response, 200, status); }
       if (url.pathname === '/api/update/reveal' && request.method === 'POST') return json(response, 200, await updates.reveal());
       if (url.pathname === '/api/update/install' && request.method === 'POST') {
-        const input = await body(request), busy = busyAgents(store);
+        const input = await body(request), busy = busyNow(store, response.rexRemote);
         if (input.cancel) { updateWhenIdle = false; notify(); return json(response, 200, { whenIdle: false }); }
         if (busy.length) {
           // Installing restarts Rex Desk and would cut agents off, so it can wait for them.
@@ -2036,7 +2042,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const timer = setInterval(() => {
     if (!session) { awake.set(false); return; }
     const { store, desk } = session;
-    if (updateWhenIdle && updates.state.ready && !busyAgents(store).length && ![...(desk.live?.keys?.() || [])].some(id => !store.get('run', id)?.inApp)) { installNow().catch(error => { updateWhenIdle = false; store.event('', 'update-error', { message: error.message }, true); notify(); }); return; }
+    if (updateWhenIdle && updates.state.ready && !busyNow(store).length && ![...(desk.live?.keys?.() || [])].some(id => !store.get('run', id)?.inApp)) { installNow().catch(error => { updateWhenIdle = false; store.event('', 'update-error', { message: error.message }, true); notify(); }); return; }
     const minutes = store.config().syncMinutes;
     if (minutes && Date.now() - lastSync >= minutes * 60000 && !desk.sources.syncing) {
       lastSync = Date.now(); void desk.sources.sync().catch(error => store.event('', 'sync-error', { message: error.message }));
@@ -2067,7 +2073,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const firstCheck = updates.state.supported ? setTimeout(() => void checkForUpdate(), 30000) : null;
   updateTimer?.unref(); firstCheck?.unref();
   const handle = { server, door, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
-    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); door.close(); await closeSession(); for (const client of clients) client.end();
+    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); door.close(); await closeSession(); await terminals.leave(); for (const client of clients) client.end();
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); leaveFolder();
   } };
   return handle;

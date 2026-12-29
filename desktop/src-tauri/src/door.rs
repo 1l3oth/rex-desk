@@ -38,6 +38,7 @@ fn hmac(key: &[u8], text: &[u8]) -> Vec<u8> {
 fn said(key: &str, what: &str) -> String { letters(&hmac(key.as_bytes(), format!("rexdesk door 1|{what}").as_bytes())) }
 fn proof(key: &str, nonce: &[u8], port: u16, pid: u64) -> String { said(key, &format!("prove|{}|{port}|{pid}", letters(nonce))) }
 pub fn page_key(key: &str) -> String { said(key, "page") }
+fn app_key(key: &str) -> String { said(key, "app") }
 
 fn good_key(text: &str) -> Option<String> {
     let key = text.trim();
@@ -75,6 +76,31 @@ fn proven_in(folders: &[PathBuf], port: u16) -> Option<String> {
         let mut nonce = [0u8; 32];
         getrandom::fill(&mut nonce).is_ok() && asked(port, &nonce).is_some_and(|(pid, answer)| answer == proof(key, &nonce, port, pid))
     })
+}
+
+// A line to the server for as long as this program runs. When it quits or crashes the system closes the line, and the server ends
+// the terminals: nobody could see them any more. A new server gets a new line.
+pub fn hold(port: u16) {
+    loop {
+        hold_once(&folders(), port);
+        std::thread::sleep(Duration::from_secs(3));
+    }
+}
+// Back when the line is gone. False when there was none.
+fn hold_once(folders: &[PathBuf], port: u16) -> bool {
+    let Some(key) = proven_in(folders, port) else { return false };
+    line(port, &key).is_some()
+}
+fn line(port: u16, key: &str) -> Option<()> {
+    let host = format!("127.0.0.1:{port}");
+    let mut stream = TcpStream::connect_timeout(&host.parse::<SocketAddr>().ok()?, Duration::from_secs(2)).ok()?;
+    stream.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
+    stream.write_all(format!("POST /api/door/app HTTP/1.0\r\nHost: {host}\r\nx-rex-desk: 1\r\nx-rex-door: {}\r\nContent-Length: 0\r\n\r\n", app_key(key)).as_bytes()).ok()?;
+    let mut part = [0u8; 512];
+    let mut size = stream.read(&mut part).ok()?;
+    if !String::from_utf8_lossy(&part[..size]).starts_with("HTTP/1.1 200") { return None; }
+    while size > 0 { size = stream.read(&mut part).unwrap_or(0); }
+    Some(())
 }
 
 pub trait Window {
@@ -306,6 +332,7 @@ mod tests {
         assert_eq!(letters(&[255]), "_w");
         assert_eq!(proof(&key, &nonce, 5001, 1234), "r7J8wEb0HPrStDpjJHczt8USmfhGwN6L9K3FNIfIwUo");
         assert_eq!(page_key(&key), "xR0PGOsmswQvygIn1kws7YgXd3kmWVelXZ5buJE_Qic");
+        assert_eq!(app_key(&key), "LRvWWkCoxX1Y6r0Az5soUO1LybUpA-Y9iC20xXdtfUM");
     }
 
     #[test]
@@ -315,7 +342,7 @@ mod tests {
     }
 
     // One server for one question. key: the one it answers with.
-    fn server(key: Option<String>) -> u16 {
+    fn server_with(key: Option<String>) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
@@ -338,16 +365,41 @@ mod tests {
     #[test]
     fn only_the_server_with_the_key_of_the_file_is_the_server() {
         let (folder, key) = (place("proof"), "a".repeat(43));
-        let good = server(Some(key.clone()));
+        let good = server_with(Some(key.clone()));
         assert_eq!(proven_in(&[folder.clone()], good), None, "no file");
-        let good = server(Some(key.clone()));
+        let good = server_with(Some(key.clone()));
         keep(&folder, good, &key);
         assert_eq!(proven_in(&[place("none"), folder.clone()], good), Some(key.clone()));
         for other in [Some("b".repeat(43)), None] {
-            let port = server(other);
+            let port = server_with(other);
             keep(&folder, port, &key);
             assert_eq!(proven_in(&[folder.clone()], port), None);
         }
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_line_stays_until_the_server_closes_it_and_only_a_proven_server_gets_one() {
+        let (folder, key) = (place("line"), "a".repeat(43));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let theirs = key.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut room = [0u8; 1024];
+            let size = stream.read(&mut room).unwrap();
+            let asked = String::from_utf8_lossy(&room[..size]).into_owned();
+            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n\n").unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            (asked.starts_with("POST /api/door/app HTTP/1.0\r\n") && asked.contains(&format!("x-rex-door: {}\r\n", app_key(&theirs))), asked.contains(&theirs))
+        });
+        let from = std::time::Instant::now();
+        assert_eq!(line(port, &key), Some(()));
+        assert!(from.elapsed() >= Duration::from_millis(400), "it waited for the end");
+        assert_eq!(server.join().unwrap(), (true, false), "with its own word, never the key itself");
+        let other = server_with(Some("b".repeat(43)));
+        keep(&folder, other, &key);
+        assert!(!hold_once(&[folder.clone()], other));
         let _ = fs::remove_dir_all(&folder);
     }
 

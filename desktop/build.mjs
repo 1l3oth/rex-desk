@@ -54,6 +54,15 @@ export function signArgs(env = process.env, platform = process.platform, find = 
   return ['--config', JSON.stringify({ bundle: { windows: { signCommand: signCommand(signtool, cert.Thumbprint) } } })];
 }
 
+// Native files that go into the app beside rex-desk.exe: Windows may refuse to load one without a signature (Smart App Control).
+export function signFiles(files, { env = process.env, platform = process.platform, find, run = spawnSync } = {}) {
+  const sign = signArgs(env, platform, find);
+  if (!sign.length) return;
+  const { cmd, args } = JSON.parse(sign[1]).bundle.windows.signCommand;
+  // signtool's own words name the certificate, so they stay out of the log.
+  for (const file of files) if (run(cmd, args.map(arg => arg === '%1' ? file : arg), { stdio: 'ignore' }).status !== 0) throw new Error(`Could not sign ${path.basename(file)}.`);
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const tauri = path.join(desktop, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
   const sign = signArgs(), result = spawnSync(process.execPath, [tauri, 'build', ...sign, ...process.argv.slice(2)], { cwd: desktop, stdio: 'inherit' });

@@ -20,11 +20,14 @@ async function read(request, most) {
 export class TerminalDoor {
   // sessionOf: the open desk of somebody signed in, or null. cookieOf: the sign-in a request carries.
   constructor({ sessionOf, cookieOf, hands = () => false }) {
-    Object.assign(this, { sessionOf, cookieOf, hands, port: 0, key: null, routes: new Map(), streams: new Set(), left: new WeakSet(), ends: [], closed: false });
+    Object.assign(this, { sessionOf, cookieOf, hands, port: 0, key: null, routes: new Map(), streams: new Set(), left: new WeakSet(), ends: [], apps: new Set(), watches: [], closed: false });
   }
   opened(port, key) { if (this.closed) key.close(); else Object.assign(this, { port, key }); }
   on(name, run, { changes = true } = {}) { this.routes.set(name, { run, changes }); }
   onShut(listener) { this.ends.push(listener); }
+  // Told true when the desktop app is there, false when it is gone.
+  onApp(listener) { this.watches.push(listener); }
+  get held() { return this.apps.size > 0; }
 
   here({ socket, headers }) {
     return LOCAL.has(socket.localAddress) && LOCAL.has(socket.remoteAddress)
@@ -40,6 +43,7 @@ export class TerminalDoor {
 
   async handle(request, response, name) {
     if (name === 'prove') return this.prove(request, response);
+    if (name === 'app') return this.app(request, response);
     const route = this.routes.get(name), session = this.let(request);
     if (!route || !session) return answer(response, 403, NO);
     const bytes = await read(request, MOST).catch(() => null);
@@ -59,10 +63,20 @@ export class TerminalDoor {
     const nonce = await read(request, 32).catch(() => null), proof = nonce?.length === 32 ? this.key?.prove(nonce) : null;
     return proof ? answer(response, 200, proof) : answer(response, 403, NO);
   }
+  // A line the app holds as long as it runs: when it quits or crashes, the system closes it, and that is how we know.
+  app(request, response) {
+    const { headers, method } = request, key = this.key?.app;
+    request.resume();
+    if (method !== 'POST' || !this.here(request) || headers['x-rex-desk'] !== '1' || headers.origin !== undefined || !same(headers['x-rex-door'], key)) return answer(response, 403, NO);
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); response.write('\n');
+    this.apps.add(response); this.watched();
+    response.once('close', () => { this.apps.delete(response); this.watched(); });
+  }
+  watched() { for (const listener of this.watches) listener(this.held); }
   stream(response) {
     response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     this.streams.add(response); response.once('close', () => this.streams.delete(response));
-    return { write: data => this.streams.has(response) && response.write(data), end: () => { this.streams.delete(response); response.end(); } };
+    return { write: data => this.streams.has(response) && response.write(data), end: () => { this.streams.delete(response); response.end(); }, on: (name, listener) => response.on(name, listener) };
   }
 
   // Somebody signs out, another desk comes in, or the server ends. Nothing here waits.

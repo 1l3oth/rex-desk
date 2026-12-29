@@ -104,6 +104,10 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/terminal-door.js`: the one entrance to the terminals: every `/api/door/` address, who gets in, and what ends at sign-out
 - `src/door-key.js`: the key of that entrance, new at every start, in a folder of this person alone; with it the server also proves itself to the desktop app
   - In the desktop app: `desktop/src-tauri/src/door.rs` checks the server and, on Windows, writes the key file; `opening.rs` is the one way the desk is opened in a window (prove, clear, load); `leftovers.rs` clears what an earlier page left. The start page (`desktop/loading/index.html`) only asks for it
+- `src/terminals.js`: the person's own terminals: open, type, close, what runs in them, the text to draw again, how they end. Kept in memory only
+  - `src/terminal-host.js` is the process of its own that holds the shells (`node-pty`); on Windows `desktop/src-tauri/src/terminals.rs` starts it in a Job, reads the person's fresh settings and lists what runs
+  - `desktop/terminal-files.mjs`: which files of `node-pty` go into the app
+- `src/person-env.js`: the settings of a program that is the person's own, without those of Rex Desk and its agents
 - `src/exit-log.js`: logs why the server exits, or that the last one was stopped from outside
 - `src/app-guard.js`: stops agents from harming Rex Desk itself
 

@@ -7,6 +7,8 @@ mod leftovers;
 mod link;
 mod opening;
 #[cfg(windows)]
+mod terminals;
+#[cfg(windows)]
 mod holders;
 #[cfg(windows)]
 mod native;
@@ -1037,6 +1039,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).accept_first_mouse(true);
             let window = builder.build()?;
+            thread::spawn(|| door::hold(port()));
             #[cfg(windows)]
             allow_own_microphone(&window);
             #[cfg(windows)]

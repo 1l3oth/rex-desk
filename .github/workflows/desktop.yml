@@ -263,7 +263,7 @@ jobs:
           REX_OFFICIAL_BUILD: ${{ github.repository == '1l3oth/rex-desk' && '1' || '' }}
       - name: Check the Windows signatures
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
-        run: node desktop/check-signed.mjs desktop/src-tauri/target/release
+        run: node desktop/check-signed.mjs desktop/src-tauri/target/release desktop/src-tauri/payload
       # Linux: every package gets a detached GPG signature (.asc) and the SHA256SUMS list is signed too, with the Rex Desk
       # release key (LINUX_GPG_PRIVATE_KEY, LINUX_GPG_PASSPHRASE). Its public key is desktop/keys/rex-desk-linux.asc and
       # ships beside them. Without the secrets (forks, pull requests) the packages build unsigned and the run still passes.

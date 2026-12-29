@@ -37,7 +37,7 @@ const viaProgram = program => program && (async (file, key) => { await runNative
 
 // Made once the server listens, new at every start. The app reads the file; the page gets `page`, which proves nothing about the server.
 export async function makeDoorKey({ folder = doorFolder(), port, platform = process.platform, write = platform === 'win32' ? viaProgram(nativeProgram()) : writeOwn, log = console.error }) {
-  const none = why => ({ why, page: '', prove: () => null, close() {} });
+  const none = why => ({ why, page: '', app: '', prove: () => null, close() {} });
   // On Windows only the desktop program can say who may read a file.
   if (!write) return none('no_app');
   const file = path.join(folder, `terminal-${port}.key`);
@@ -49,10 +49,10 @@ export async function makeDoorKey({ folder = doorFolder(), port, platform = proc
     return none('rights');
   }
   return {
-    why: '', page: said(key, 'page'),
+    why: '', page: said(key, 'page'), app: said(key, 'app'),
     prove(nonce) { return key ? { pid: process.pid, proof: proofOf(key, nonce, port, process.pid) } : null; },
     close() {
-      const last = key; key = ''; this.page = '';
+      const last = key; key = this.page = this.app = '';
       try { if (last && readFileSync(file, 'utf8').trim() === last) rmSync(file); } catch { /* gone, or a newer server's */ }
     },
   };

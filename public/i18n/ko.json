@@ -5171,5 +5171,6 @@
  "Show the files of the project": "프로젝트의 파일 보기",
  "In your message": "메시지에 있음",
  "Back to chat": "채팅으로 돌아가기",
- "{0} in your message": "메시지에 {0}개"
+ "{0} in your message": "메시지에 {0}개",
+ "Your terminal": "내 터미널"
 }
