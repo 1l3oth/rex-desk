@@ -2,16 +2,20 @@
 // everything a page could try against the desk around it. node test/live-page-program.js <port> [address of the desk] [as-desk]
 import http from 'node:http';
 
-const [, , port, desk = '', as = ''] = process.argv, seen = [], told = [];
+const [, , port, desk = '', as = ''] = process.argv, seen = [], told = [], streams = new Set();
 const LOOK = `<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#101418;color:#e8edf2;font:14px system-ui}
 canvas{flex:1;min-height:0;width:100%}video{display:none}
 footer{display:flex;gap:10px;align-items:center;padding:8px}
 button{height:36px;padding:0 14px;border:0;border-radius:8px;background:#2b3640;color:inherit;font:inherit}</style>`;
 const PLAYER = `<!doctype html><meta charset="utf-8"><title>Preview</title>${LOOK}
 <canvas id="film" width="640" height="400"></canvas><video id="video" muted autoplay playsinline></video>
-<footer><button id="play">Pause</button><span id="time">0.0 s</span><span id="presses">0</span></footer>
+<footer><button id="play">Pause</button><span id="time">0.0 s</span><span id="presses">0</span><button id="full">Full</button><span id="loads"></span></footer>
 <script>
   const at = id => document.getElementById(id), pen = at('film').getContext('2d'); let time = 0, runs = true, last = performance.now(), presses = 0;
+  sessionStorage.setItem('loads', Number(sessionStorage.getItem('loads') || 0) + 1); localStorage.setItem('kept', 'yes');
+  at('loads').textContent = sessionStorage.getItem('loads') + ' ' + localStorage.getItem('kept');
+  new EventSource('/events').onmessage = event => { if (event.data === 'reload') location.reload(); else document.title = event.data; };
+  at('full').onclick = () => { at('film').requestFullscreen().catch(error => { document.title = 'refused: ' + error.message; }); };
   const words = ['Your day,', 'in one short film', 'before it is saved'];
   function draw(now) {
     if (runs) time += (now - last) / 1000; last = now;
@@ -49,6 +53,8 @@ async function answer(request, response) {
   const { pathname } = new URL(request.url, 'http://x');
   if (pathname === '/seen') return response.end(JSON.stringify({ seen, told }));
   if (as && pathname === '/api/boot') return response.end('{"stage":"","ready":true}');
+  if (pathname === '/events') { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.write('data: heard\n\n'); streams.add(response); return; }
+  if (pathname === '/change') { for (const one of streams) one.write('data: reload\n\n'); streams.clear(); return response.end(); }
   seen.push({ path: pathname, cookie: request.headers.cookie || '', referer: request.headers.referer || '' });
   if (pathname === '/told') { let text = ''; for await (const part of request) text += part; told.push(JSON.parse(text)); return response.end(); }
   if (pathname === '/name') { response.writeHead(302, { Location: `http://127.0.0.1:${port}/caught` }); return response.end(); }

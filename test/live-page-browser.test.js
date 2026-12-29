@@ -65,6 +65,21 @@ test('it asks, runs after Allow, moves, takes a click, grows without starting ag
   assert.deepEqual(errors, []);
 }));
 
+test('a page of its own kind: storage, an event stream, full screen, the height of the panel, and it may reload itself', run(async ({ app, program, browser }) => {
+  const id = show(app, program.address, { size: 'l' }), { page, errors } = await openActivity(browser, app, { tab: '', width: 1600, height: 1000 }), block = blockOf(page, id);
+  await answer(page, id); await inside(page, id).getByText('1 yes').waitFor({ timeout: WAIT });
+  const frame = () => page.frames().find(one => one.url() === `http://localhost:${program.port}/`), heard = () => frame().waitForFunction(() => document.title === 'heard', null, { timeout: WAIT });
+  await heard(); await block.scrollIntoViewIfNeeded(); await block.evaluate(node => node.scrollIntoView({ block: 'start' })); await shot(page, 'tall');
+  const [high, room] = await block.evaluate(node => [node.offsetHeight, node.closest('.b-scroll').clientHeight]); assert.ok(high <= room && high > room - 60, `${high} of ${room}`);
+  const fits = await frame().evaluate(() => { const end = document.querySelector('footer').getBoundingClientRect().bottom; return end <= innerHeight + 1; }); assert.ok(fits, 'nothing is cut off');
+  await press(page, id, '#full'); await frame().waitForFunction(() => document.fullscreenElement?.id === 'film', null, { timeout: WAIT });
+  assert.ok(await page.evaluate(() => document.fullscreenElement?.tagName === 'IFRAME')); await frame().evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => !document.fullscreenElement); await block.locator('iframe').evaluate(node => { node.dataset.first = 'yes'; });
+  await fetch(`${program.address}change`); await inside(page, id).getByText('2 yes').waitFor({ timeout: WAIT }); await heard();
+  assert.equal(await block.locator('iframe[data-first]').count(), 1, 'the block stays');
+  assert.equal(await block.locator('[data-page-yes]').count(), 0, 'and does not ask again'); assert.deepEqual(errors, []);
+}));
+
 test('the yes can be taken back, and a phone or another computer says why it cannot show', run(async ({ app, program, browser }) => {
   const id = show(app, program.address), { page } = await openActivity(browser, app, { tab: '' }), block = blockOf(page, id);
   await answer(page, id); await inside(page, id).locator('#time').waitFor({ timeout: WAIT });

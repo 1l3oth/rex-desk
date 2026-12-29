@@ -8,7 +8,7 @@ import { DOES, WIDGET, doesText } from './widgets.js';
 
 const ABOUT = 'Live widgets on the right side of your chat: small pages you make when the person asks for one ("a widget for my battery", "a focus timer", '
   + '"my tasks of this week"). guide: read it first. make: a new one. change: one of yours. values: new numbers you looked up. read: your widgets, and what went wrong in one. '
-  + 'page: a web page that runs on this computer (a video preview, a dev server), shown there live: only its address and a title, no guide needed.';
+  + 'page: a web page that runs on this computer (a small one you built, a dev server), shown there live: only its address and a title, no guide needed.';
 
 // A page from a file: to change three lines of it is easier than to send it whole again.
 function pageFrom(file) {

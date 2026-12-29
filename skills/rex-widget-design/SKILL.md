@@ -7,6 +7,8 @@ description: Design a live widget for the right side of a chat, clear at one gla
 
 A widget answers one question in one glance. The person sees it from the side while they do something else. What it can show and switch, and an example, stand in the guide of `desk_widget` (action "guide").
 
+A player, a game, a moving chart or a site you work on needs more than a widget may do: build a small page of your own, start it on this computer and show it with action "page".
+
 ## Before you draw
 
 Say the question in one sentence, like "How long can I work without the charger?" That is the widget. Everything else stays out. Then pick the picture that is the thing itself:

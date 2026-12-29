@@ -9,6 +9,7 @@ import { Desk } from '../src/coordinator.js';
 import { framePage, livePageRoute, pageAddress, PAGE } from '../src/live-pages.js';
 import { createMcp } from '../src/mcp.js';
 import { Store } from '../src/store.js';
+import { WIDGET_RULES } from '../src/widget-page.js';
 import { temporary } from './helpers.js';
 import { pageProgram } from './live-page-world.js';
 
@@ -83,7 +84,7 @@ test('the page gets the other name of this computer, and only its own address is
   assert.match(html, /src="http:\/\/localhost:5173\//); assert.doesNotMatch(html, /<b>/); assert.match(framePage(address, 'localhost:4317').html, /src="http:\/\/127\.0\.0\.1:5173\//);
   assert.match(rules, /default-src 'none'; frame-src http:\/\/localhost:5173;/); assert.match(rules, /frame-ancestors 'self'/);
   for (const text of [rules, html]) assert.doesNotMatch(text, /allow-(top|popups|modals|downloads)/);
-  assert.match(headers['Permissions-Policy'], /camera=\(\)/);
+  assert.match(headers['Permissions-Policy'], /camera=\(\).*fullscreen=\(self "http:\/\/localhost:5173"\)/); assert.match(WIDGET_RULES['Permissions-Policy'], /fullscreen=\(\)/);
 });
 
 test('the tool: an agent can show a page and read how it stands, and has no way to answer', async () => {

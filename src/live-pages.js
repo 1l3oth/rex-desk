@@ -147,10 +147,12 @@ const BOX = 'allow-scripts allow-same-origin allow-forms';
 export function framePage(address, deskHost) {
   const url = new URL(address); url.hostname = deskHost.startsWith('127.') ? 'localhost' : '127.0.0.1';
   const rules = ["default-src 'none'", `frame-src ${url.origin}`, "style-src 'unsafe-inline'", "frame-ancestors 'self'", "form-action 'none'", "base-uri 'none'", `sandbox ${BOX}`];
-  const headers = { ...WIDGET_RULES, 'Content-Security-Policy': rules.join('; ') };
+  // Full screen is for the page's own button; everything else stays off as for a widget.
+  const may = WIDGET_RULES['Permissions-Policy'].replace('fullscreen=()', `fullscreen=(self "${url.origin}")`);
+  const headers = { ...WIDGET_RULES, 'Permissions-Policy': may, 'Content-Security-Policy': rules.join('; ') };
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page</title>
 <style>html,body{height:100%;margin:0;overflow:hidden;background:none}iframe{display:block;width:100%;height:100%;border:0}</style></head>
-<body><iframe sandbox="${BOX}" allow="autoplay" referrerpolicy="no-referrer" title="Page" src="${inQuotes(url.href)}"></iframe></body></html>`;
+<body><iframe sandbox="${BOX}" allow="autoplay; fullscreen" referrerpolicy="no-referrer" title="Page" src="${inQuotes(url.href)}"></iframe></body></html>`;
   return { headers, html };
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
@@ -10,7 +10,7 @@ import type { LivePage, Size } from './types';
 // A running web page of this computer at work on the board (src/live-pages.js): the question first, then the page itself, in a
 // frame inside an empty page of ours. It runs only while it is in sight, and comes back by itself when it was stopped.
 type State = 'away' | 'ask' | 'no' | 'off' | 'desk' | 'refuses' | 'on';
-const EVERY = 3000, BLINK = 500, HIGH: Record<Size, number> = { s: 170, m: 340, l: 640 };
+const EVERY = 3000, BLINK = 500, HIGH = { s: 170, m: 340 }, TALL = { least: 420, most: 1200, around: 74 };
 const BOX = 'allow-scripts allow-same-origin allow-forms';
 const WHY: Record<'away' | 'off' | 'desk' | 'refuses', () => string> = {
   away: () => t('This page runs on another computer. Open Rex Desk there to see it.'),
@@ -19,6 +19,17 @@ const WHY: Record<'away' | 'off' | 'desk' | 'refuses', () => string> = {
   refuses: () => t('This page does not let itself be shown here.'),
 };
 const short = (address: string) => address.replace(/^http:\/\/|\/$/g, '');
+
+/** How high the page stands. The largest size takes the room of the panel, so with its block it is in sight as a whole. */
+function useHigh(box: RefObject<HTMLElement | null>, size: Size) {
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const panel = box.current?.closest('.b-scroll'); if (!panel) return;
+    const look = new ResizeObserver(() => setRoom(panel.clientHeight));
+    look.observe(panel); return () => look.disconnect();
+  }, [box]);
+  return size === 'l' ? Math.max(TALL.least, Math.min(TALL.most, room - TALL.around)) : HIGH[size];
+}
 
 /** The person's answer for the address they saw; null takes the answer back. */
 export async function answerPage({ id, address }: LivePage, yes: boolean | null) {
@@ -67,36 +78,36 @@ function keepIn(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault(); all[event.shiftKey ? all.length - 1 : 0]?.focus();
 }
 
-function Runs({ page, size }: { page: LivePage; size: Size }) {
+function Runs({ page, high }: { page: LivePage; high: number }) {
   const { box, big, setBig } = useBig(), [turn, setTurn] = useState(0);
   const asDialog = big ? { role: 'dialog', 'aria-modal': true, 'aria-label': page.title, onKeyDown: keepIn } : {};
   return (
-    <div className="b-page-place" style={{ height: HIGH[size] }}>
+    <div className="b-page-place" style={{ height: high }}>
       <div ref={box} className={`b-page${big ? ' big' : ''}`} {...asDialog}>
         <div className="b-page-bar">{big ? <b>{page.title}</b> : null}
           <button type="button" className="b-open" data-page-reload onClick={() => setTurn(count => count + 1)}>{t('Reload')}</button>
           <button type="button" className="b-open" data-page-big onClick={() => setBig(!big)}>{big ? t('Close') : t('Make it bigger')}</button>
         </div>
-        <iframe key={turn} sandbox={BOX} allow="autoplay" referrerPolicy="no-referrer" title={page.title} src={`/api/pages/${page.id}/frame?v=${encodeURIComponent(page.address)}`} />
+        <iframe key={turn} sandbox={BOX} allow="autoplay; fullscreen" referrerPolicy="no-referrer" title={page.title} src={`/api/pages/${page.id}/frame?v=${encodeURIComponent(page.address)}`} />
       </div>
     </div>
   );
 }
 
-function Shown({ page, name, size }: { page: LivePage; name: string; size: Size }) {
+function Shown({ page, name, high }: { page: LivePage; name: string; high: number }) {
   const { data } = useQuery({
     queryKey: ['live-page', page.id, page.address, page.answer], queryFn: () => api<{ state: State; address?: string }>(`/pages/${page.id}/state`, { timeout: 10_000 }),
     staleTime: 0, refetchInterval: EVERY, refetchIntervalInBackground: false,
   });
   // The desk can already have a newer address than this page: its question must not stand here under the old one.
   if (!data || (data.address && data.address !== page.address)) return <p className="b-none b-late">{t('Loading…')}</p>;
-  if (data.state === 'on') return <Runs key={page.address} page={page} size={size} />;
+  if (data.state === 'on') return <Runs key={page.address} page={page} high={high} />;
   if (data.state === 'ask' || data.state === 'no') return <Ask key={`${page.address} ${data.state}`} page={page} name={name} no={data.state === 'no'} />;
   return <p className="b-none" role="status" data-page-why={data.state}>{WHY[data.state]()}</p>;
 }
 export function LivePageFrame({ page, name, size }: { page: LivePage | null; name: string; size: Size }) {
-  const box = useRef<HTMLDivElement>(null), near = useNear(box);
-  if (!page) return <p className="b-none">{WHY.away()}</p>;
+  const box = useRef<HTMLDivElement>(null), near = useNear(box), high = useHigh(box, size);
   // The place keeps its height while the page rests out of sight, so the board does not jump.
-  return <div ref={box} className="b-live" style={near || page.answer !== 'yes' ? undefined : { minHeight: HIGH[size] }}>{near ? <Shown page={page} name={name} size={size} /> : null}</div>;
+  if (!page) return <p className="b-none">{WHY.away()}</p>;
+  return <div ref={box} className="b-live" style={near || page.answer !== 'yes' ? undefined : { minHeight: high }}>{near ? <Shown page={page} name={name} high={high} /> : null}</div>;
 }

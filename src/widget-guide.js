@@ -83,10 +83,12 @@ ask yourself. Show the new state when the answer is ok, not before.
 ${design()}
 
 ## A page that already runs on this computer
-To let the person watch or use a real page (a video preview, a dev server, a game), use action "page" with address (http://127.0.0.1:5173/) and
-title. It runs in the block with sound and full click, and the person can make it bigger. Once per address they are asked there; you cannot
-answer. Keep one address: another one asks again. Action "read" says ask, no, off (nothing answers there), refuses (it forbids being
-shown in a frame) or on. It has about 280 px of width, so its layout must fit that.
+A locked widget is enough for numbers, lists and switches. For more (a player, a game, a moving chart, the site you work on), build a small page
+of your own, start it on this computer on a fixed port, and show it with action "page": address (http://127.0.0.1:5173/), title and size.
+Scripts, storage, fetch, event streams and full screen work in it, and it may reload itself. It runs in the block
+with sound and full click, and the person can make it bigger. Once per address they are asked there; you cannot answer. Keep one address:
+another one asks again. Action "read" says ask, no, off (nothing answers there), refuses (it forbids being shown in a frame) or on.
+Its layout must fit 270 to 500 px of width; it is 170 (s) or 340 px (m) high, and l takes the height of the panel.
 
 ## Afterwards
 Call desk_widget with action "read" and its id after a few seconds, repair what stands in wentWrong, then tell the person in one line what it
