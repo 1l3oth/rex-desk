@@ -1919,7 +1919,7 @@
     if (!nativeMenu) return false;
     if (/^\s*\/\w*$/.test(draft?.value || '')) return false;
     const btns = [...nativeMenu.querySelectorAll(':scope > button[role="option"]')];
-    if (btns.length !== 6 && btns.length !== 2) return false;
+    if (![1, 2, 5, 6].includes(btns.length)) return false;
     return btns.every(b => {
       if (b.querySelector('small')) return false;
       const txt = (b.querySelector('strong')?.textContent || '').trim();
@@ -2041,13 +2041,21 @@
           const live = host.querySelectorAll(':scope > .menu > button[role="option"]')[idx];
           if (live) live.click();
         };
+        const hasFolder = btns.length === 6 || btns.length === 2;
+        const actionOffset = hasFolder ? 2 : 1;
 
         list.append(
           makePlusItem(CLIP_SVG, 'Files', () => clickNative(0), { title: cleanCmdLabel(btns[0], 'Attach a file or image') }),
-          makePlusItem(FOLDER_SVG, 'Folder', () => clickNative(1), { title: cleanCmdLabel(btns[1], 'Attach a folder') }),
+          makePlusItem(FOLDER_SVG, 'Folder', () => {
+            if (hasFolder) { clickNative(1); return; }
+            const dirInput = host.closest('.box2')?.querySelector('input[type="file"][webkitdirectory]');
+            closePlusMenu(host);
+            if (dirInput) { dirInput.click(); return; }
+            void setOpen(true, 'files');
+          }, { title: hasFolder ? cleanCmdLabel(btns[1], 'Attach a folder') : 'Browse project folders' }),
         );
 
-        if (btns.length === 6) {
+        if (btns.length === 6 || btns.length === 5) {
           list.append(
             makePlusItem(AT_SVG, 'Mentions', () => insertMentionTrigger(host), { title: 'Mention an agent (@)' }),
           );
@@ -2057,10 +2065,10 @@
           sub.hidden = !plusActionsOpen;
 
           const actionSpecs = [
-            { idx: 2, icon: ROOM_SVG, fallback: 'Start a room' },
-            { idx: 3, icon: USER_PLUS_SVG, fallback: 'Create an agent' },
-            { idx: 4, icon: SCAN_SVG, fallback: 'Scan for projects' },
-            { idx: 5, icon: MIC_SVG, fallback: 'Voice engine and language' },
+            { idx: actionOffset, icon: ROOM_SVG, fallback: 'Start a room' },
+            { idx: actionOffset + 1, icon: USER_PLUS_SVG, fallback: 'Create an agent' },
+            { idx: actionOffset + 2, icon: SCAN_SVG, fallback: 'Scan for projects' },
+            { idx: actionOffset + 3, icon: MIC_SVG, fallback: 'Voice engine and language' },
           ];
           for (const spec of actionSpecs) {
             sub.appendChild(makePlusItem(spec.icon, cleanCmdLabel(btns[spec.idx], spec.fallback), () => clickNative(spec.idx)));
@@ -2446,60 +2454,466 @@
         syncButtonStates();
       }
       cleanFileLinks();
+      enhanceMdFileBadges();
+      enhanceFileTabs();
+      enhanceSteps();
+      syncMediaViewers();
       positionSplitters();
     });
   }
 
   function isOwnNode(node) {
     if (!node || node.nodeType !== 1) return false;
-    return node.id === PANEL_ID || node.id === 'rex-term-panel' || node.id === 'rex-term-toast' || node.classList?.contains('rex-ctx-chips') || node.classList?.contains('rxf-backdrop') || node.classList?.contains('rex-splitter') || node.classList?.contains('rex-file-chip') || node.classList?.contains('rex-plus-card') || node.classList?.contains('rex-mention-card') || node.classList?.contains('rex-top-tools') || node.classList?.contains('rex-top-rail-toggle') || Boolean(node.closest?.(`#${PANEL_ID}, #rex-term-panel, #rex-term-toast, .rex-ctx-chips, .rxf-backdrop, .rex-splitter, .rex-file-chip, .rex-plus-card, .rex-mention-card, .rex-top-tools, .rex-top-rail-toggle`));
+    return node.id === PANEL_ID || node.id === 'rex-term-panel' || node.id === 'rex-term-toast' || node.classList?.contains('rex-ctx-chips') || node.classList?.contains('rxf-backdrop') || node.classList?.contains('rex-splitter') || node.classList?.contains('rex-file-chip') || node.classList?.contains('rex-plus-card') || node.classList?.contains('rex-mention-card') || node.classList?.contains('rex-top-tools') || node.classList?.contains('rex-top-rail-toggle') || node.classList?.contains('rex-img-bar') || node.classList?.contains('rex-img-draw') || node.classList?.contains('rex-img-info') || Boolean(node.closest?.(`#${PANEL_ID}, #rex-term-panel, #rex-term-toast, .rex-ctx-chips, .rxf-backdrop, .rex-splitter, .rex-file-chip, .rex-plus-card, .rex-mention-card, .rex-top-tools, .rex-top-rail-toggle, .rex-img-bar, .rex-img-draw, .rex-img-info`));
   }
 
-  // ===== Clean ugly raw [name](file:///C:/...) & bare file:///... URLs into compact clickable file pills =====
-  const FILE_MD_RE = /\[([^\]\n]{1,120})\]\s*\((file:\/\/\/?[^\s)]+)\)/g;
+  // ===== Antigravity-style Extension Badges, Activity Drawer, Code Tabs & Interactive Image Viewer =====
+  const AG_EXT_LABEL = {
+    js: 'JS', mjs: 'JS', cjs: 'JS', jsx: 'JX', ts: 'TS', tsx: 'TX',
+    py: 'PY', java: 'JV', kt: 'KT', json: '{}', md: 'MD', css: 'CS',
+    scss: 'CS', html: 'HT', htm: 'HT', sql: 'SQ', yml: 'YM', yaml: 'YM',
+    xml: 'XM', sh: 'SH', ps1: 'PS', cmd: 'CM', bat: 'BT', txt: 'TX',
+    png: 'IM', jpg: 'IM', jpeg: 'IM', webp: 'IM', gif: 'IM', svg: 'SV',
+    pdf: 'PD', wav: 'AU', mp3: 'AU', m4a: 'AU', mp4: 'VD', webm: 'VD',
+    csv: 'CV', env: 'EN', toml: 'TM', ini: 'IN',
+  };
+
+  function fileExtKey(pathOrName) {
+    const clean = String(pathOrName || '').replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/:\d+(?:-\d+)?$/, '').trim();
+    const base = fileBasename(clean).toLowerCase();
+    if (base === 'dockerfile') return 'sh';
+    if (base.startsWith('.env')) return 'env';
+    const dot = base.lastIndexOf('.');
+    return dot > 0 ? base.slice(dot + 1) : '';
+  }
+
+  function badgeKeyFor(ext) {
+    if (ext === 'mjs' || ext === 'cjs') return 'js';
+    if (ext === 'htm') return 'html';
+    if (ext === 'yaml') return 'yml';
+    if (ext === 'jpeg' || ext === 'png' || ext === 'webp' || ext === 'gif') return 'img';
+    if (ext === 'mp3' || ext === 'wav' || ext === 'm4a') return 'aud';
+    if (ext === 'mp4' || ext === 'webm') return 'vid';
+    return AG_EXT_LABEL[ext] ? ext : '';
+  }
+
+  function badgeLabelFor(ext) {
+    return AG_EXT_LABEL[ext] || (ext && ext.length <= 3 ? ext.toUpperCase() : 'FI');
+  }
+
+  // ===== Clean ugly raw [name](file:///C:/...), [name](/E:/...), [name](E:/...), & bare file:///... URLs into compact clickable file pills =====
+  const FILE_MD_RE = /\[([^\]\n]{1,120})\]\s*\(((?:file:\/\/\/?|\/?[a-zA-Z]:[\\/])[^\s)]+)\)/g;
   const FILE_BARE_RE = /(file:\/\/\/?[^\s<>)"']+)/g;
+  const FILE_QUICK_RE = /(?:file:|\]\s*\(\/?[a-zA-Z]:[\\/])/i;
 
   function decodeFileUriToPath(uri) {
     try {
-      let clean = String(uri || '').split('#')[0].split('?')[0];
+      let clean = String(uri || '').trim();
+      let lineSuffix = '';
+      const hashMatch = clean.match(/(#L\d+(?:-L?\d+)?)$/i);
+      if (hashMatch) {
+        lineSuffix = hashMatch[1];
+        clean = clean.slice(0, -hashMatch[0].length);
+      } else {
+        const colonMatch = clean.match(/(:(\d+(?:-\d+)?))$/);
+        if (colonMatch && !/^[a-zA-Z]:$/.test(clean.slice(0, -colonMatch[0].length))) {
+          lineSuffix = colonMatch[1];
+          clean = clean.slice(0, -colonMatch[0].length);
+        }
+      }
+      clean = clean.split('#')[0].split('?')[0];
       clean = clean.replace(/^file:\/\/\/?/i, '');
       clean = decodeURIComponent(clean);
-      if (/^[a-zA-Z]:\//.test(clean)) return clean.replace(/\//g, '\\');
-      return clean;
+      clean = clean.replace(/^\/([a-zA-Z]:[\\/])/, '$1');
+      if (/^[a-zA-Z]:\//.test(clean)) clean = clean.replace(/\//g, '\\');
+      return `${clean}${lineSuffix}`;
     } catch {
-      return String(uri || '').replace(/^file:\/\/\/?/i, '').split('#')[0];
+      return String(uri || '').replace(/^file:\/\/\/?/i, '').replace(/^\/([a-zA-Z]:[\\/])/, '$1').split('#')[0];
     }
   }
 
   function fileBasename(fullPath) {
-    const parts = String(fullPath || '').replace(/\\/g, '/').split('/').filter(Boolean);
-    return parts.pop() || fullPath;
+    const clean = String(fullPath || '').replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/:\d+(?:-\d+)?$/, '');
+    const parts = clean.replace(/\\/g, '/').split('/').filter(Boolean);
+    return parts.pop() || clean;
+  }
+
+  function extractLineSuffix(fullPath) {
+    const s = String(fullPath || '');
+    const h = s.match(/#L(\d+(?:-L?\d+)?)$/i);
+    if (h) return `#L${h[1].replace(/L/gi, '')}`;
+    const c = s.match(/:(\d+(?:-\d+)?)$/);
+    if (c && !/^[a-zA-Z]:$/.test(s.slice(0, -c[0].length))) return `:${c[1]}`;
+    return '';
   }
 
   function makeFileChip(label, rawUri) {
     const fullPath = decodeFileUriToPath(rawUri);
-    const shortName = (label && !/file:\/\//i.test(label) && !/[\\/].*[\\/]/.test(label))
+    const suffix = extractLineSuffix(fullPath);
+    const ext = fileExtKey(fullPath);
+    const bKey = badgeKeyFor(ext);
+    const base = fileBasename(fullPath);
+    let shortName = (label && !/file:\/\//i.test(label) && !/[\\/].*[\\/]/.test(label))
       ? label.trim()
-      : fileBasename(fullPath);
+      : base;
+    if (suffix && !/#L\d+|:\d+$/.test(shortName)) {
+      shortName = `${shortName} ${suffix}`;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'rex-file-chip';
     btn.dataset.fileOpen = fullPath;
+    if (bKey) btn.dataset.agExt = bKey;
     btn.title = fullPath;
     btn.setAttribute('aria-label', `Open ${shortName}`);
-    const dot = document.createElement('span');
-    dot.className = 'rex-file-chip-ic';
-    dot.setAttribute('aria-hidden', 'true');
-    dot.textContent = '📄';
+    const badge = document.createElement('span');
+    badge.className = 'rex-file-chip-badge';
+    if (bKey) badge.dataset.agExt = bKey;
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = badgeLabelFor(ext);
     const txt = document.createElement('span');
+    txt.className = 'rex-file-chip-name';
     txt.textContent = shortName;
-    btn.append(dot, txt);
+    btn.append(badge, txt);
     return btn;
+  }
+
+  // Decorate native code.md-file pills (zero mutation of React text nodes!)
+  function enhanceMdFileBadges() {
+    document.querySelectorAll('.msg .md code.md-file, .bubble .md code.md-file').forEach(el => {
+      const target = el.dataset.fileOpen || el.textContent || '';
+      const ext = fileExtKey(target);
+      const bKey = badgeKeyFor(ext);
+      const wantLbl = badgeLabelFor(ext);
+      if (el.dataset.agExt !== (bKey || 'file')) el.dataset.agExt = bKey || 'file';
+      if (el.dataset.agBadge !== wantLbl) el.dataset.agBadge = wantLbl;
+    });
+  }
+
+  // Decorate code viewer tabs (.fw-tab-name) with Antigravity extension badges
+  function enhanceFileTabs() {
+    document.querySelectorAll('.fw-tab-name').forEach(btn => {
+      const pathStr = btn.getAttribute('title') || btn.textContent || '';
+      const ext = fileExtKey(pathStr);
+      const bKey = badgeKeyFor(ext);
+      const wantLbl = badgeLabelFor(ext);
+      if (btn.dataset.agExt !== (bKey || 'file')) btn.dataset.agExt = bKey || 'file';
+      if (btn.dataset.agBadge !== wantLbl) btn.dataset.agBadge = wantLbl;
+    });
+  }
+
+  // Parse "9:04" / "09:04:12" / "9:04 AM" into seconds-of-day for duration display
+  function parseWhenSec(text) {
+    const m = String(text || '').trim().match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    if (!m) return null;
+    let h = Number(m[1]);
+    const min = Number(m[2]);
+    const sec = Number(m[3] || 0);
+    const ap = (m[4] || '').toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12;
+    if (ap === 'AM' && h === 12) h = 0;
+    return h * 3600 + min * 60 + sec;
+  }
+
+  function formatDurationShort(totalSec) {
+    const s = Math.max(0, Math.round(totalSec));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return rem ? `${m}m ${rem}s` : `${m}m`;
+  }
+
+  function classifyStep(whatText, li) {
+    if (li.classList.contains('bad') || li.querySelector('.tstate.bad') || /^something failed/i.test(whatText)) return 'fail';
+    if (li.querySelector('.tstate.run')) return 'run';
+    if (li.querySelector('.tstate.ok, button.linkish') || /^(runs?|ran|shell|bash|powershell|exec)\b/i.test(whatText)) return 'cmd';
+    if (/^(reads?|read|analyzed?|checks?|checked|inspects?|views?|lists?|loads?)\b/i.test(whatText)) return 'read';
+    if (/^(writes?|wrote|creates?|created|edits?|edited|saves?|saved|updates?|patches?)\b/i.test(whatText)) return 'edit';
+    if (/^(searches?|searched|finds?|found|greps?|looks?\s+up)\b/i.test(whatText)) return 'search';
+    if (/^(asks?|sends?|posts?|messages?|replies?)\b/i.test(whatText)) return 'msg';
+    if (/^(sets?\s+progress|think|plan)/i.test(whatText)) return 'think';
+    return 'step';
+  }
+
+  // Upgrade details.steps into Antigravity-style Thinking / Worked accordion (zero mutation of React children!)
+  function enhanceSteps() {
+    document.querySelectorAll('details.steps').forEach(det => {
+      const items = [...det.querySelectorAll(':scope > ul > li.step')];
+      let hasRun = false;
+      let hasFail = false;
+      let firstSec = null;
+      let lastSec = null;
+      for (const li of items) {
+        const whatEl = li.querySelector('.what');
+        const whatText = (whatEl?.textContent || '').trim();
+        const kind = classifyStep(whatText, li);
+        if (kind === 'run') hasRun = true;
+        if (kind === 'fail') hasFail = true;
+        if (li.dataset.agKind !== kind) li.dataset.agKind = kind;
+        const fMatch = whatText.match(/([\w./\\-]+\.(?:js|mjs|cjs|jsx|ts|tsx|py|java|kt|json|md|css|scss|html|sql|yml|yaml|xml|sh|ps1|png|jpg|jpeg|webp|svg|pdf|mp3|wav|mp4|csv|txt))\b/i);
+        if (fMatch) {
+          const ext = fileExtKey(fMatch[1]);
+          const bKey = badgeKeyFor(ext);
+          const lbl = badgeLabelFor(ext);
+          if (li.dataset.agExt !== (bKey || '')) li.dataset.agExt = bKey || '';
+          if (li.dataset.agBadge !== lbl) li.dataset.agBadge = lbl;
+        } else if (li.dataset.agExt) {
+          delete li.dataset.agExt;
+          delete li.dataset.agBadge;
+        }
+        const sec = parseWhenSec(li.querySelector('.when')?.textContent || '');
+        if (sec !== null) {
+          if (firstSec === null) firstSec = sec;
+          lastSec = sec;
+        }
+      }
+      const state = hasRun ? 'run' : hasFail ? 'fail' : 'done';
+      if (det.dataset.agState !== state) det.dataset.agState = state;
+      if (hasRun && !det.dataset.agStart) det.dataset.agStart = String(Date.now());
+      let dur = '';
+      if (hasRun && det.dataset.agStart) {
+        dur = formatDurationShort((Date.now() - Number(det.dataset.agStart)) / 1000);
+      } else if (firstSec !== null && lastSec !== null) {
+        let diff = lastSec - firstSec;
+        if (diff < 0) diff += 86400;
+        if (diff > 0) dur = formatDurationShort(diff);
+      }
+      const summary = det.querySelector(':scope > summary');
+      if (summary) {
+        const label = hasRun
+          ? (dur ? `Thinking  ${dur}` : 'Thinking…')
+          : (dur ? `Worked for ${dur}` : 'Worked');
+        if (summary.dataset.agLabel !== label) summary.dataset.agLabel = label;
+      }
+    });
+  }
+
+  // ===== Antigravity Interactive Image Preview Viewer inside .fw-media =====
+  const IMG_COLORS = ['#ef4444', '#f59e0b', '#38bdf8', '#22c55e'];
+  const imgViewerStates = new WeakMap();
+
+  function applyImgTransform(st) {
+    const { media, img, pctBtn } = st;
+    if (!img) return;
+    img.style.transform = `translate(${Math.round(st.x)}px, ${Math.round(st.y)}px) scale(${st.scale.toFixed(3)})`;
+    if (pctBtn) pctBtn.textContent = `${Math.round(st.scale * 100)}%`;
+    media.classList.toggle('rex-img-pan', st.panMode || st.scale > 1.01);
+    media.classList.toggle('rex-img-annot', st.annotMode);
+    media.classList.toggle('rex-img-grid', st.gridMode);
+  }
+
+  function fitCanvasToMedia(st) {
+    const { media, canvas, ctx } = st;
+    if (!canvas || !media) return;
+    const rect = media.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    if (canvas.width !== w || canvas.height !== h) {
+      let saved = null;
+      if (st.hasStrokes && canvas.width > 0 && canvas.height > 0) {
+        saved = document.createElement('canvas');
+        saved.width = canvas.width;
+        saved.height = canvas.height;
+        saved.getContext('2d')?.drawImage(canvas, 0, 0);
+      }
+      canvas.width = w;
+      canvas.height = h;
+      if (saved && ctx) ctx.drawImage(saved, 0, 0, w, h);
+    }
+  }
+
+  function updateImgDims(st) {
+    const { img, dimEl } = st;
+    if (!img || !dimEl) return;
+    if (img.naturalWidth && img.naturalHeight) {
+      dimEl.textContent = `${img.naturalWidth} × ${img.naturalHeight}`;
+    } else {
+      dimEl.textContent = '';
+    }
+  }
+
+  function makeImgBtn(label, cls, onClick, title) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `rex-ibtn ${cls || ''}`.trim();
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener('click', e => { e.stopPropagation(); onClick(b); });
+    return b;
+  }
+
+  function syncMediaViewers() {
+    document.querySelectorAll('section.fw .fw-media').forEach(media => {
+      const img = media.querySelector(':scope > img');
+      if (!img) return;
+      let st = imgViewerStates.get(media);
+      if (st && st.img === img) {
+        updateImgDims(st);
+        return;
+      }
+      media.querySelectorAll('.rex-img-bar, .rex-img-draw').forEach(el => el.remove());
+
+      const bar = document.createElement('div');
+      bar.className = 'rex-img-bar';
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'rex-img-draw';
+
+      const ctx = canvas.getContext('2d');
+      st = {
+        media, img, bar, canvas, ctx,
+        scale: 1, x: 0, y: 0,
+        panMode: false, annotMode: false, gridMode: false,
+        colorIdx: 0, hasStrokes: false,
+        pctBtn: null, dimEl: null,
+      };
+      imgViewerStates.set(media, st);
+      media.classList.add('rex-img-enhanced');
+
+      const btnAnnot = makeImgBtn('Annotate', '', () => {
+        st.annotMode = !st.annotMode;
+        if (st.annotMode) {
+          st.panMode = false;
+          fitCanvasToMedia(st);
+        }
+        btnAnnot.classList.toggle('on', st.annotMode);
+        btnPan.classList.remove('on');
+        btnColor.hidden = !st.annotMode;
+        btnClear.hidden = !st.hasStrokes;
+        applyImgTransform(st);
+      }, 'Toggle freehand annotation');
+
+      const btnColor = makeImgBtn('●', 'rex-ibtn-dot', () => {
+        st.colorIdx = (st.colorIdx + 1) % IMG_COLORS.length;
+        btnColor.dataset.cidx = String(st.colorIdx);
+      }, 'Cycle pen color');
+      btnColor.dataset.cidx = '0';
+      btnColor.hidden = true;
+
+      const btnClear = makeImgBtn('Clear', '', () => {
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        st.hasStrokes = false;
+        btnClear.hidden = true;
+      }, 'Clear annotations');
+      btnClear.hidden = true;
+
+      const btnPan = makeImgBtn('Pan', '', () => {
+        st.panMode = !st.panMode;
+        if (st.panMode) st.annotMode = false;
+        btnPan.classList.toggle('on', st.panMode);
+        btnAnnot.classList.remove('on');
+        btnColor.hidden = true;
+        applyImgTransform(st);
+      }, 'Toggle drag to pan');
+
+      const btnGrid = makeImgBtn('Grid', '', () => {
+        st.gridMode = !st.gridMode;
+        btnGrid.classList.toggle('on', st.gridMode);
+        applyImgTransform(st);
+      }, 'Toggle transparency grid');
+
+      const sep = () => {
+        const s = document.createElement('span');
+        s.className = 'rex-isep';
+        return s;
+      };
+
+      const setZoom = next => {
+        st.scale = Math.max(0.25, Math.min(5, next));
+        if (st.scale <= 1.01) { st.x = 0; st.y = 0; }
+        applyImgTransform(st);
+      };
+
+      const btnMinus = makeImgBtn('−', 'rex-ibtn-sq', () => setZoom(st.scale - 0.25), 'Zoom out');
+      const pctBtn = makeImgBtn('100%', 'rex-ibtn-pct', () => { st.scale = 1; st.x = 0; st.y = 0; applyImgTransform(st); }, 'Reset zoom (100%)');
+      const btnPlus = makeImgBtn('+', 'rex-ibtn-sq', () => setZoom(st.scale + 0.25), 'Zoom in');
+      const btnFit = makeImgBtn('Fit', '', () => { st.scale = 1; st.x = 0; st.y = 0; applyImgTransform(st); }, 'Fit to pane');
+      const btnOne = makeImgBtn('1:1', '', () => {
+        const prevT = img.style.transform;
+        img.style.transform = 'none';
+        const rect = img.getBoundingClientRect();
+        img.style.transform = prevT;
+        if (rect.width > 0 && img.naturalWidth > 0) {
+          setZoom(Math.min(5, Math.max(0.25, img.naturalWidth / rect.width)));
+        } else {
+          setZoom(1);
+        }
+      }, 'Actual pixel size');
+
+      const dimEl = document.createElement('span');
+      dimEl.className = 'rex-img-info';
+      st.pctBtn = pctBtn;
+      st.dimEl = dimEl;
+
+      bar.append(btnAnnot, btnColor, btnClear, btnPan, btnGrid, sep(), btnMinus, pctBtn, btnPlus, sep(), btnFit, btnOne, dimEl);
+      media.append(bar, canvas);
+
+      img.addEventListener('load', () => updateImgDims(st));
+      updateImgDims(st);
+      applyImgTransform(st);
+
+      // Wheel zoom
+      media.addEventListener('wheel', e => {
+        if (e.target?.closest?.('.rex-img-bar')) return;
+        e.preventDefault();
+        setZoom(st.scale + (e.deltaY < 0 ? 0.15 : -0.15));
+      }, { passive: false });
+
+      // Pan drag
+      let panning = false, px = 0, py = 0, ox = 0, oy = 0;
+      media.addEventListener('pointerdown', e => {
+        if (st.annotMode || e.button !== 0 || e.target?.closest?.('.rex-img-bar')) return;
+        if (!st.panMode && st.scale <= 1.01) return;
+        panning = true;
+        px = e.clientX; py = e.clientY; ox = st.x; oy = st.y;
+        media.setPointerCapture?.(e.pointerId);
+      });
+      media.addEventListener('pointermove', e => {
+        if (!panning) return;
+        st.x = ox + (e.clientX - px);
+        st.y = oy + (e.clientY - py);
+        applyImgTransform(st);
+      });
+      const stopPan = () => { panning = false; };
+      media.addEventListener('pointerup', stopPan);
+      media.addEventListener('pointercancel', stopPan);
+
+      // Freehand annotation canvas
+      let drawing = false, lx = 0, ly = 0;
+      canvas.addEventListener('pointerdown', e => {
+        if (!st.annotMode || e.button !== 0) return;
+        fitCanvasToMedia(st);
+        const r = canvas.getBoundingClientRect();
+        drawing = true;
+        lx = e.clientX - r.left;
+        ly = e.clientY - r.top;
+        canvas.setPointerCapture?.(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (!drawing || !ctx) return;
+        const r = canvas.getBoundingClientRect();
+        const nx = e.clientX - r.left;
+        const ny = e.clientY - r.top;
+        ctx.strokeStyle = IMG_COLORS[st.colorIdx];
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+        lx = nx; ly = ny;
+        if (!st.hasStrokes) { st.hasStrokes = true; btnClear.hidden = false; }
+      });
+      const stopDraw = () => { drawing = false; };
+      canvas.addEventListener('pointerup', stopDraw);
+      canvas.addEventListener('pointercancel', stopDraw);
+    });
   }
 
   function replaceFileLinksInTextNode(textNode) {
     const raw = textNode.nodeValue;
-    if (!raw || !raw.includes('file:')) return false;
+    if (!raw || !FILE_QUICK_RE.test(raw)) return false;
     FILE_MD_RE.lastIndex = 0;
     FILE_BARE_RE.lastIndex = 0;
     const hasMd = FILE_MD_RE.test(raw);
@@ -2535,26 +2949,19 @@
   function cleanFileLinks() {
     const containers = document.querySelectorAll('.msg .md, .bubble .md');
     for (const root of containers) {
-      if (!root.textContent || !root.textContent.includes('file:')) {
-        // Also upgrade <a href="file://..."> whose label is clean or raw
-        const anchors = root.querySelectorAll('a[href^="file:"]');
-        for (const a of anchors) {
-          if (a.dataset.rexFileCleaned) continue;
-          a.dataset.rexFileCleaned = '1';
-          a.replaceWith(makeFileChip(a.textContent, a.getAttribute('href')));
-        }
-        continue;
-      }
-      for (const a of root.querySelectorAll('a[href^="file:"]')) {
+      for (const a of root.querySelectorAll('a[href]')) {
         if (a.dataset.rexFileCleaned) continue;
+        const href = a.getAttribute('href') || '';
+        if (!/^(?:file:|\/?[a-zA-Z]:[\\/])/i.test(href)) continue;
         a.dataset.rexFileCleaned = '1';
-        a.replaceWith(makeFileChip(a.textContent, a.getAttribute('href')));
+        a.replaceWith(makeFileChip(a.textContent, href));
       }
+      if (!root.textContent || !FILE_QUICK_RE.test(root.textContent)) continue;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
         acceptNode(n) {
           const p = n.parentElement;
           if (!p || p.closest('pre, code, script, style, .rex-file-chip, .rex-splitter, #' + PANEL_ID)) return NodeFilter.FILTER_REJECT;
-          return n.nodeValue && n.nodeValue.includes('file:') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+          return n.nodeValue && FILE_QUICK_RE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
         },
       });
       const hits = [];
@@ -2570,8 +2977,16 @@
     syncPlusMenus();
     wireMentionEvents();
     cleanFileLinks();
+    enhanceMdFileBadges();
+    enhanceFileTabs();
+    enhanceSteps();
+    syncMediaViewers();
     initSplitters();
     initAutoSave();
+    // Refresh live "Thinking  Xs" timer without triggering React re-renders
+    setInterval(() => {
+      if (document.querySelector('details.steps[data-ag-state="run"]')) enhanceSteps();
+    }, 1000);
     const obs = new MutationObserver(mutations => {
       for (const m of mutations) {
         if (isOwnNode(m.target)) continue;
