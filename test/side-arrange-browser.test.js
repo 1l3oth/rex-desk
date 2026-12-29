@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { activityDesk, openActivity } from './activity-desk.js';
-import { becomes } from './becomes.js';
+import { becomes, stands } from './becomes.js';
 
 // Arranging the board on the right side of a chat (ui/src/side): by hand, with the keyboard, for one agent and for all.
 const SHOTS = process.env.BOARD_SHOTS || '';
@@ -19,7 +19,7 @@ const start = async (browser, app, more = {}) => {
 const order = page => page.locator('.b').evaluateAll(list => list.sort((one, two) => one.dataset.at - two.dataset.at).map(node => node.dataset.block).join(' '));
 const kept = (app, id = 'app') => app.store.get('specialist', id).board;
 const until = async (what, look) => { for (let i = 0; i < 60; i++) { if (await look()) return; await new Promise(done => setTimeout(done, 100)); } assert.fail(`waited for: ${what}`); };
-const middle = async (page, spot) => { const box = await page.locator(spot).boundingBox(); return [box.x + box.width / 2, box.y + Math.min(box.height / 2, 60)]; };
+const middle = async (page, spot) => { const box = await stands(page.locator(spot)); return [box.x + box.width / 2, box.y + Math.min(box.height / 2, 60)]; };
 const otherBoard = app => {
   const block = { id: 'x', type: 'about', size: 'm', view: 'more', look: 'solid', colour: 'blue' }, { board } = app.desk.specialists.update('review', { board: [block] });
   app.store.emit('change', { kind: 'specialist', id: 'review' }); return board;
@@ -48,7 +48,7 @@ test('a block follows the hand and stays where it is put, at every text size', r
 }));
 
 test('the held block is under the pointer all the way, also after the list changed', run(async (app, browser) => {
-  const { page } = await start(browser, app), node = page.locator('.b.t-messages'), box = await node.boundingBox(), grab = [60, 14];
+  const { page } = await start(browser, app), node = page.locator('.b.t-messages'), box = await stands(node), grab = [60, 14];
   await page.mouse.move(box.x + grab[0], box.y + grab[1]); await page.mouse.down();
   for (const [dx, dy] of [[4, 6], [10, 60], [0, 160], [-20, -120], [0, 40]]) {
     const at = [box.x + grab[0] + dx, box.y + grab[1] + dy]; await page.mouse.move(at[0], at[1], { steps: 4 }); await page.waitForTimeout(60);
@@ -62,7 +62,7 @@ test('the held block is under the pointer all the way, also after the list chang
 test('the corner makes a block smaller and larger', run(async (app, browser) => {
   const { page } = await start(browser, app, { height: 1300 }), size = () => page.locator('.b.t-files').getAttribute('class');
   const pull = async (dx, dy) => {
-    const box = await page.locator('.b.t-files .b-corner').boundingBox(), x = box.x + 14, y = box.y + 14;
+    const box = await stands(page.locator('.b.t-files .b-corner')), x = box.x + 14, y = box.y + 14;
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 6 }); await page.mouse.up();
   };
   await pull(70, 0); await becomes(() => size(), /^b m/); await pull(0, 90); await becomes(() => size(), /^b l/); await pull(-120, 0); await becomes(() => size(), /^b s/);

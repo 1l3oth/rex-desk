@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { activityDesk, openActivity } from './activity-desk.js';
-import { becomes } from './becomes.js';
+import { becomes, stands } from './becomes.js';
 import { pageProgram } from './live-page-world.js';
 
 // Moving a block without Arrange, pinning one, and two windows at one board (ui/src/side), in a real browser.
@@ -18,7 +18,7 @@ const open = async (app, browser, more = {}) => {
 };
 const order = page => page.locator('.b').evaluateAll(list => list.sort((one, two) => one.dataset.at - two.dataset.at).map(node => node.dataset.block).join(' '));
 const kept = (app, id = 'app') => (app.store.get('specialist', id).board || []).map(block => `${block.id}${block.pinned ? '*' : ''}`).join(' ');
-const title = async (page, id) => { const box = await page.locator(`.b[data-block="${id}"] > header h3`).boundingBox(); return [box.x + 20, box.y + box.height / 2]; };
+const title = async (page, id) => { const box = await stands(page.locator(`.b[data-block="${id}"] > header h3`)); return [box.x + 20, box.y + box.height / 2]; };
 /** Takes a block by its title and carries it onto another one. */
 async function carry(page, id, onto, { ends = true } = {}) {
   const from = await title(page, id), to = await title(page, onto);
@@ -101,5 +101,15 @@ test('two windows change one board at the same moment, and both changes stay', r
   await other.locator('[data-undo]').click(); await becomes(() => kept(app), 'about now messages files terminal', 'Undo takes back only its own');
   for (const one of [page, other]) {
     await one.unroute('**/api/state'); await one.reload(); await one.locator('.b.t-about').waitFor(); await becomes(() => order(one), 'about now messages files terminal');
+  }
+}));
+
+test('a notice that comes after a move leaves Undo free', run(async (app, browser) => {
+  for (const width of [1536, 1024]) {
+    app.desk.specialists.update('app', { board: null }); app.store.emit('change', { kind: 'specialist', id: 'app' });
+    const { page, context } = await open(app, browser, { width }); await carry(page, 'files', 'now'); await page.locator('[data-undo]').waitFor();
+    await page.evaluate(() => { const notice = Object.assign(document.createElement('div'), { className: 'nt-stack' }); notice.style.height = '90px'; document.body.append(notice); });
+    const over = () => page.evaluate(() => document.querySelector('.nt-stack:last-child').getBoundingClientRect().right > document.querySelector('#side').getBoundingClientRect().left);
+    await becomes(over, false, `${width}: beside the panel`); await page.locator('[data-undo]').click({ timeout: 5000 }); await becomes(() => kept(app), '', 'Undo'); await context.close();
   }
 }));

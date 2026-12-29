@@ -211,9 +211,9 @@ html.has-win-bar .b-page.big { top: 45px; }
 .b-note span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .b-unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
-/* While the board is arranged, notices stand beside the panel, so its foot stays free. */
+/* While the board is arranged or offers Undo, notices stand beside the panel, so its foot stays free. */
 @media (min-width: 761px) {
-  html:not(.side-off):has(.b-scroll.arr) :is(.nt-stack, #update-card) {
+  html:not(.side-off):has(.b-scroll.arr, .b-note) :is(.nt-stack, #update-card) {
     right: calc((var(--side-now) + var(--arr-pop, 0px) + 22px) * var(--zoomed, 1));
   }
   html:has(.b-pop) :is(.nt-stack, #update-card) { --arr-pop: 284px; }
