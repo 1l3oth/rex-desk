@@ -20,6 +20,7 @@ New to the project? Start with [docs/ONBOARDING.md](docs/ONBOARDING.md).
 
 ## Code
 
+- Follow [docs/CODE-RULES.md](docs/CODE-RULES.md). Run `git config core.hooksPath .githooks` once, so each commit is checked before it is made.
 - Match the surrounding code: Node 24 ES modules, no build step for `public/`, and the existing naming. Write a comment only for a reason the code cannot show.
 - Dashboard text is plain English, written for someone who is not a developer.
 - Dashboard text goes through `t()` and has a Khmer translation in `public/i18n/km.json`; `npm test` fails until it does. See [docs/i18n](docs/i18n/README.md).

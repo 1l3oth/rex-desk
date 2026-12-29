@@ -6,7 +6,7 @@ Run only the files your change touches. GitHub CI runs everything on every push 
 |---|---|
 | One or more test files | `npm run test:one -- test/team.test.js test/waits.test.js` |
 | One test by name | `npm run test:one -- --test-name-pattern="part of the name" test/team.test.js` |
-| Lint | `npm run lint`, or `npx eslint src/team.js` for one file |
+| Lint | `npm run lint`, or `npm run lint -- src/team.js` for one file (rules: [CODE-RULES.md](CODE-RULES.md)) |
 | Everything (slow, leave it to CI) | `npm test`, then `npm run test:browser` |
 
 `test/outside-locked-real.test.js` (the locked talk on the installed Claude Code and Codex, against a pretend model) skips unless `LOCKED_REAL=1` is set; run it after a change to `src/outside/talk.js`, the locked parts of the two runners, or a new version of either program.

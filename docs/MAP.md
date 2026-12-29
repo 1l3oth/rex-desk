@@ -457,6 +457,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/black-screen-heal-test.ps1`: freezes a test desk's WebView2 GPU process (port 4337, never 4317) and checks the window draws again by itself (`desktop/src-tauri/src/heal.rs`)
 - `scripts/webview2-watch.ps1`: read-only log of which WebView2 process is replaced while the window heals
 - `scripts/review-check.mjs`: CI check that a ui/src change carries its Design review (and Layout review) answers in the commit message or pull request description
+- `lint/check.mjs`: `npm run lint`, all code against docs/CODE-RULES.md (settings in `.oxlintrc.json`); `lint/rules.mjs` runs Oxlint and compares with `lint/old-breaks.json`, the breaks from before the rules
+  - `lint/our-rules.js`: rules of our own, like text put together for a shell; `lint/change-check.mjs`: the check of one commit (`.githooks/`) or of a push (CI); `lint/new-copies.mjs`: code that was copied
 - `scripts/i18n-keys.mjs`: texts with no Khmer yet
 - `scripts/release-desktop.mjs`: publishes the installers of one system, corrects notes, cleans up old versions
 - `scripts/release-bucket.mjs`: reads and writes the downloads bucket; a write over a copy that changed meanwhile is refused

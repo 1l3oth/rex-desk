@@ -30,6 +30,8 @@ jobs:
       full: ${{ steps.passed.outputs.full }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Did this exact commit already pass on dev?
         id: passed
         env:
@@ -47,6 +49,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      # The same check as at each commit, plus copied code. A commit that passed it on dev is not asked again.
+      - name: New code keeps the rules
+        if: steps.passed.outputs.full == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node lint/change-check.mjs --base "$BASE"
       - run: npm run build:ui
       - run: npm run check:ui
 
