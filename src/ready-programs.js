@@ -16,7 +16,7 @@ export const readyPlaces = free => (free < 1.5 * GB ? 0 : free > 6 * GB ? 2 : 1)
 const TICK_MS = 30000, PAUSE_MS = 10 * 60000;
 // Everything of the chat that the runner reads when it starts Claude Code.
 const RUN_PARTS = ['id', 'provider', 'role', 'main', 'specialistId', 'sessionId', 'permissionMode', 'effort', 'maxSteps', 'locked', 'task', 'sealed'];
-const OPTION_PARTS = ['cwd', 'projectDirectory', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'guard', 'gateway', 'remote', 'mcpOff', 'teamHooks'];
+const OPTION_PARTS = ['cwd', 'projectDirectory', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'guard', 'gateway', 'remote', 'mcpOff', 'teamHooks', 'smallCopy'];
 const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
 export const logOf = options => path.join(configOf(options.agentEnv), 'projects', path.resolve(options.cwd).replace(/[^a-zA-Z0-9]/g, '-'), `${options.run.sessionId}.jsonl`);
 
@@ -84,7 +84,7 @@ export class ReadyPrograms {
       const places = readyPlaces(this.free()); if (!places) return;
       const { options: before, place } = known, token = randomBytes(32).toString('base64url');
       const extraMcp = Object.fromEntries(Object.entries(before.extraMcp || {}).map(([name, server]) => [name, { ...server, headers: { Authorization: `Bearer ${token}` } }]));
-      const options = { ...before, token, extraMcp, run: { ...before.run, sessionId: run.sessionId } }, log = logOf(options);
+      const options = { ...before, token, extraMcp, run: { ...before.run, sessionId: run.sessionId }, smallCopy: this.desk.copyDue(run) || undefined }, log = logOf(options);
       if (!existsSync(log)) return;
       const logMark = await mark(log), key = await keyOf(options);
       if (!still() || this.items.has(runId)) return;

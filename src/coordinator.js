@@ -61,6 +61,7 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { promptHints, currentBase } from './connectors.js';
 import { now, id, thisComputer, latestLocalMain, modelName, deskStatus, deskStatusLabels, keepLines } from './store.js';
 import { Sources } from './providers.js';
+import { mayCopy, grown, talkFile, wholeCopy } from './small-copy.js';
 import { AgentProfiles, conversationHere, codexThreadHere, canonical as canonicalProfile } from './agents.js';
 import { Evidence } from './browser.js';
 import { Monitor } from './monitor.js';
@@ -1105,12 +1106,13 @@ export class Desk {
       }
       // A new session has nothing to tidy. The handoff stays for the next message; what was kept goes on below.
       if (!attach && run.compactTurn && !run.sessionId) { this.patchRun(runId, { state: 'finished', followUp: '', endedAt: now() }); return; }
+      if (!attach) run = this.copyBack(run, { starting: true });
       const remoteOn = Boolean(this.store.get('run', runId)?.inApp?.on) && (run.provider || 'claude') === 'claude';
       const ownEffort = !run.effort && this.store.get('specialist', run.roomAgent || run.specialistId || '')?.effort, ran = ownEffort && effortsFor(run.provider || 'claude').includes(ownEffort) ? { ...run, effort: ownEffort } : run;
       // Codex and Gemini have no check before each step: a marked chat asks first there, whatever mode was picked.
       const careful = ['codex', 'gemini'].includes(run.provider) && held(this.store, runId) ? { permissionMode: 'manual' } : {};
       const options = { run: { ...(ran.permissionMode ? ran : { ...ran, permissionMode: defaultModeFor(run.provider || 'claude', this.store.config().defaultMode) }), ...careful }, cwd,
-        ...(remoteOn ? { remote: this.remoteName(runId) } : {}),
+        ...(remoteOn ? { remote: this.remoteName(runId) } : {}), ...(!attach && this.copyDue(run) ? { smallCopy: true } : {}),
         guard: { data: process.env.REX_DATA_DIR || this.store.directory, install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : '', serverPid: process.pid }, projectDirectory: run.projectPath && existsSync(run.projectPath) ? run.projectPath : projectHere, token,
         sourcePath: this.store.config().repositories.find(item => item.id === run.repositoryId)?.path,
         mcpOff: [...toolsOff(this.store, runAgentId(run))].filter(key => key.startsWith('mcp:')).map(key => key.slice(4)),
@@ -1147,7 +1149,7 @@ export class Desk {
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
           if (kind === 'agent-tool' && !data.parent && !data.failed) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool), { call: data });
           if (kind === 'agent-text' && !reading && !this.store.get('run', runId)?.compactTurn) this.heardLine(runId, data.text);
-          if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, notRead: undefined, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
+          if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, notRead: undefined, ...this.pastTalks(this.store.get('run', runId), data.sessionId), ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
           if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { compactCheck: true, contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: this.store.get('run', runId)?.compactTurn === 'idle' ? COMPACTED_LINE : COMPACTED_NOW_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
           if (kind === 'link-lost') { this.patchRun(runId, { linkLost: true }); this.store.event(runId, kind, data); return; }
@@ -1257,6 +1259,7 @@ ${message}` : message;
       begun = true;
       // A talk that had begun gets the whole text again. A new one makes its first text anew, and a turn of Rex Desk's own is not repeated.
       const own = this.store.get('run', runId);
+      if (options.smallCopy) this.patchRun(runId, { copy: { from: run.sessionId, at: now() } });
       await runner.start(sending, { said: compacting || own?.memoryNudge ? '' : reopened ? undefined : given });
       markLaunched(null, { final: true });
       if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
@@ -1268,6 +1271,7 @@ ${message}` : message;
       turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult) && !this.hasTidied(runId);
       // An AI that names no session of its own has read it with its answer.
       if (controller.signal.aborted) senderGivesAgain(); else if (!limitWait && !turnFailed && this.store.get('run', runId)?.notRead) this.patchRun(runId, { notRead: undefined });
+      if (!limitWait && !turnFailed) this.copyKept(runId);
       if (!limitWait && !turnFailed && this.store.get('run', runId)?.limitTries) this.patchRun(runId, { limitTries: undefined });
       if (this.store.get('run', runId)?.signInRetried) this.patchRun(runId, { signInRetried: undefined });
       if (this.store.get('run', runId)?.sessionLostRetry) this.patchRun(runId, { sessionLostRetry: undefined });
@@ -1295,6 +1299,12 @@ ${message}` : message;
         this.patchRun(runId, { modelFallback: true, model: undefined, state: 'queued', followUp: run.followUp || '', error: '', endedAt: null });
         handedOn = true;
         this.store.event(runId, 'message', { text: `The model this agent was set to is not available on this ${run.provider === 'codex' ? 'Codex (ChatGPT)' : run.provider === 'gemini' ? 'Antigravity (Google)' : 'Claude'} account, so it now uses the account's default model. Pick another one on the agent's card if you want.` }, true);
+        return;
+      }
+      // The small copy did not start and nothing was done in it: the same message goes to the talk as it was.
+      if (!controller.signal.aborted && !attach && !worked && !error.unread && this.store.get('run', runId)?.copy && !this.copyBack(this.store.get('run', runId), { starting: true, failed: true }).copy) {
+        this.patchRun(runId, { state: 'queued', followUp: run.followUp || '', error: '', endedAt: null });
+        handedOn = true;
         return;
       }
       if (!controller.signal.aborted && SESSION_LOST.test(error.message) && (run.provider || 'claude') === 'claude' && !run.sessionLostRetry) {
@@ -1876,7 +1886,34 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (asks.length) parts.push(`Open in Needs you:\n${asks.join('\n')}`);
     return parts.length ? `## Facts from Rex Desk (read from git and the task list when this was written)\n${parts.join('\n\n')}` : '';
   }
+  // The next turn starts as a small copy of the talk (small-copy.js).
+  copyDue(run) { return mayCopy(run) && !this.usesLocalModel(run) && grown(this.talkFile(run.sessionId)?.size || 0, run.smallCopy?.id === run.sessionId ? run.smallCopy.size : 0); }
+  talkFile(sessionId) { return talkFile(sessionId); }
+  // Every id the talk ever had, for the counter: what was used under the old one stays with the agent.
+  pastTalks(run, next) { return run?.copy && run.sessionId && run.sessionId !== next ? { pastTalks: [...new Set([...run.pastTalks || [], run.sessionId])].filter(id => id !== next) } : {}; }
+  // A turn in the copy ended well and its record is there: from now on the copy is the talk.
+  copyKept(runId) {
+    const run = this.store.get('run', runId); if (!run?.copy) return;
+    if (run.sessionId === run.copy.from) { this.patchRun(runId, { copy: undefined, copyTriedAt: run.copy.at }); return; }
+    const record = this.talkFile(run.sessionId); if (!record) return;
+    this.patchRun(runId, { copy: undefined, copyTriedAt: undefined, smallCopy: { id: run.sessionId, size: record.size } });
+    this.store.event('', 'small-copy', { chat: runId, text: 'This talk goes on as a small copy', from: run.copy.from, size: record.size }, false);
+  }
+  // Until then the talk goes back to its old record when the copy is missing or not whole. failed: nothing was done in it.
+  copyBack(run, { starting = false, failed = false } = {}) {
+    if (!run?.copy || (this.live.has(run.id) && !starting)) return run;
+    const { from, at } = run.copy;
+    if (run.sessionId !== from) {
+      const old = this.talkFile(from), made = failed ? null : this.talkFile(run.sessionId);
+      if (!old || (made && wholeCopy(old.file, made.file))) return run;
+      this.store.event('', 'small-copy', { chat: run.id, text: 'The small copy was not used: the talk goes on in its old record', from }, false);
+    }
+    return this.patchRun(run.id, { ...this.pastTalks(run, from), sessionId: from, copy: undefined, copyTriedAt: at });
+  }
   sessionAway(run, provider) {
+    // Its record is being written right now.
+    if (run.copy && this.live.has(run.id)) return null;
+    run = this.copyBack(run);
     if (provider !== 'claude' || run.provider !== provider || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || ''))) return null;
     return !this.runnerFactory && !conversationHere(run.sessionId)
       ? { reason: 'because its earlier conversation is on another computer', notice: 'This conversation started on another computer, so it continues here in a fresh session that first reads a handoff of this chat.', keep: true } : null;
@@ -1926,7 +1963,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const directory = path.join(this.store.directory, 'handoffs'); mkdirSync(directory, { recursive: true });
     const file = path.join(directory, `${runId}-${Date.now()}.md`); writeFileSync(file, handoff);
     if (agentId) this.distillHandoff(agentId, { note: note || notes, task, lines: newest, file });
-    this.patchRun(runId, { contextUsed: 0, handoffHint: undefined, compactCheck: undefined, compactNoHelp: undefined, ...(inTurn ? {} : { contextResetAt: now() }), helpers: undefined, stuckStopped: undefined, sessionId: undefined, sessionAccount: undefined, mirror: undefined, ...(inTurn ? {} : { followUp: '' }), handoffFile: file, modelFallback: undefined, error: '', ...(['failed', 'stopped', 'interrupted'].includes(run.state) ? { state: 'finished' } : {}) });
+    this.patchRun(runId, { contextUsed: 0, handoffHint: undefined, compactCheck: undefined, compactNoHelp: undefined, ...(inTurn ? {} : { contextResetAt: now() }), helpers: undefined, stuckStopped: undefined, sessionId: undefined, copy: undefined, smallCopy: undefined, sessionAccount: undefined, mirror: undefined, ...(inTurn ? {} : { followUp: '' }), handoffFile: file, modelFallback: undefined, error: '', ...(['failed', 'stopped', 'interrupted'].includes(run.state) ? { state: 'finished' } : {}) });
     this.store.event(runId, inTurn ? 'account-switched' : 'chat-cleared', { ...(why ? { why } : {}), ...(minutes ? { minutes } : {}), ...(keep ? { keep: true } : {}), text: notice ? notice : reason ? `${name} starts fresh with your next message and reads a handoff of this chat first.` : `${name} starts fresh with your next message and reads a handoff of what was said before.`, auto: Boolean(reason) }, true);
     return { cleared: true, handoff: file };
   }
@@ -2703,6 +2740,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       });
       this.resumeQueued(runId, this.run(runId), telegram, { ...picked, provider, targetBranch, execution }); return this.run(runId);
     }
+    if (!starting) run = this.copyBack(run);
     const away = starting ? null : idle || this.sessionAway(run, provider);
     if (starting || away) {
       if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}), ...saidBy(picked) }, true);
@@ -2738,7 +2776,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null), ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}), endedAt: null, ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), execution: 'headless' });
       void this.drain(); return this.run(runId);
     }
-    this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, unreadFirst: unread || undefined, followUp: unread ? words : sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
+    this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, unreadFirst: unread || undefined, followUp: unread ? words : sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { copy: undefined, smallCopy: undefined, model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
       ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}),
       instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}` : run.role === 'coordinator' ? growText(run.instructions, `${carried}${silent ? '' : `\nContinue from the recorded work and evidence. ${prompt}`}`) : `${run.instructions || ''}${carried}\nContinue from the recorded work and evidence. ${prompt}`, targetBranch: targetBranch || run.targetBranch, endedAt: null,
       ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), ...(run.role === 'coordinator' && !roomTurn ? { prompt: growText(run.prompt, `${carried}${silent ? '' : `\n${prompt}`}`) } : {}), execution: 'headless' });

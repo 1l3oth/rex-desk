@@ -253,7 +253,7 @@ export class ClaudeRunner {
         return text ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } } : {};
       })] }] },
       ...(executable.command.includes('/') || executable.command.includes('\\') ? { pathToClaudeCodeExecutable: executable.command } : {}),
-      ...(this.model ? { model: this.model } : {}), ...(resume ? { resume } : {}),
+      ...(this.model ? { model: this.model } : {}), ...(resume ? { resume, ...(this.smallCopy ? { forkSession: true } : {}) } : {}),
       strictMcpConfig: true,
       mcpServers: this.run?.locked ? {} : { ...(this.gateway ? {} : withoutOff(connections, this.mcpOff)), ...withoutOff(this.extraMcp || {}, this.mcpOff), rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } },
       onElicitation: this.held(async request => {
