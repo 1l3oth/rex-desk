@@ -66,13 +66,26 @@ export const leftIn = (chatKey: string) => ({ text: (drafts.get(chatKey) || '').
 // For a page whose own buttons answer too: what is still in the box, and emptying it once it went along.
 export type BoxHandle = { read: () => { text: string; files: string[]; uploading: boolean }; clear: () => void };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+const MAX_FOLDER_FILES = 20;
+const SKIP_FOLDER_PARTS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', '__pycache__', '.venv']);
+
+export function pickFolderFiles<T extends { name: string; webkitRelativePath?: string }>(list: ArrayLike<T>): { files: T[]; truncated: boolean } {
+  const kept: T[] = [];
+  for (const file of Array.from(list)) {
+    const parts = (file.webkitRelativePath || file.name).split(/[\\/]/).filter(Boolean);
+    if (parts.slice(0, -1).some(part => SKIP_FOLDER_PARTS.has(part))) continue;
+    kept.push(file);
+  }
+  return { files: kept.slice(0, MAX_FOLDER_FILES), truncated: kept.length > MAX_FOLDER_FILES };
+}
 
 async function upload(file: File): Promise<Upload> {
   const response = await fetch(`/api/uploads?name=${encodeURIComponent(file.name || 'pasted-file')}`, { method: 'POST', headers: { 'x-rex-desk': '1' }, body: file });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || !body.path) throw new Error(body.error ? t(body.error) : t('Upload failed.'));
-  names.set(body.path, body.name || file.name);
-  return { name: body.name || file.name, path: body.path };
+  const shown = file.webkitRelativePath || body.name || file.name;
+  names.set(body.path, shown);
+  return { name: shown, path: body.path };
 }
 
 export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false, handle, onRemove, onBox, noSend = false }: {
@@ -80,11 +93,11 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
   options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
   mentions?: Tag[]; tasks?: Tag[]; top?: React.ReactNode; foot?: React.ReactNode; onKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
-  /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean; handle?: React.Ref<BoxHandle>;
+  /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach file/folder in its + menu. */ embedded?: boolean; handle?: React.Ref<BoxHandle>;
   /** A file was taken out: whoever keeps the files of this box forgets it too. */ onRemove?: (path: string) => void; /** The words or the files in the box changed. */ onBox?: () => void; /** The page's own button sends what is in the box. */ noSend?: boolean;
 }) {
   const say = useUi(state => state.say);
-  const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), folderPicker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(() => drafts.get(chatKey) || '');
   const [files, setFiles] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
@@ -144,11 +157,18 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
 
   async function add(list: FileList | File[]) {
     for (const file of Array.from(list)) {
-      const entry: Upload = { name: file.name || 'pasted-file', path: '' };
+      const entry: Upload = { name: file.webkitRelativePath || file.name || 'pasted-file', path: '' };
       setFiles(current => [...current, entry]);
       try { const done = await upload(file); setFiles(current => current.map(item => item === entry ? done : item)); }
       catch (error) { setFiles(current => current.filter(item => item !== entry)); say((error as Error).message, true); }
     }
+  }
+
+  async function addFolder(list: FileList) {
+    const { files: picked, truncated } = pickFolderFiles(list);
+    if (!picked.length) { say(t('That folder has no files to attach.'), true); return; }
+    if (truncated) say(t('Too many files in that folder; attached the first 20.'), true);
+    await add(picked);
   }
 
   const empty = () => { endDictation(); live.reset(); change(''); setFiles([]); returned.delete(chatKey); inside.current = { text: '', files: [] }; };
@@ -181,8 +201,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   // nav.open, not the router hook: the box also draws in the island, outside the router.
   const open = (type: string, id = '') => nav.open?.(type, id);
   const attach: Command = { name: t('Attach a file or image'), hint: '', run: () => picker.current?.click() };
-  const plusItems: Command[] = embedded ? [attach] : [
+  const attachFolder: Command = { name: t('Attach a folder'), hint: '', run: () => folderPicker.current?.click() };
+  const plusItems: Command[] = embedded ? [attach, attachFolder] : [
     attach,
+    attachFolder,
     { name: t('Start a room'), hint: '', run: () => open('room-new') },
     { name: t('Create an agent'), hint: '', run: () => open('agent-new') },
     { name: t('Scan for projects'), hint: '', run: () => open('settings', 'projects') },
@@ -231,6 +253,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const voiceAndSend = <><MicButton onStart={live.onStart} onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
     {noSend ? null : <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}>{ICON.up}</button>}</>;
   const filePicker = <input ref={picker} type="file" id={embedded ? undefined : 'file-input'} multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />;
+  const folderInput = <input ref={folderPicker} type="file" id={embedded ? undefined : 'folder-input'} multiple hidden {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} onChange={event => { if (event.target.files) void addFolder(event.target.files); event.target.value = ''; }} />;
 
   return (
     <div data-feature="composer" data-spot={embedded ? undefined : 'say'} className={`composer${embedded ? ' composer-embedded' : ''}`} id={embedded ? undefined : 'composer'} ref={shell}
@@ -246,12 +269,12 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
             </span>
           ))}
         </div>
-        {embedded ? <div className="box2">{menuHost}{plusButton}{field}{voiceAndSend}{filePicker}</div> : (
+        {embedded ? <div className="box2">{menuHost}{plusButton}{field}{voiceAndSend}{filePicker}{folderInput}</div> : (
           <div className="box2 float-box">{menuHost}{field}
             <div className="float-bar">
               <span className="float-left">{plusButton}{options ? <SettingsChip chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}{ring}{foot}</span>
               <span className="float-right">{voiceAndSend}</span>
-            </div>{filePicker}
+            </div>{filePicker}{folderInput}
           </div>
         )}
         {embedded ? foot : null}

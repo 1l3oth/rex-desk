@@ -35,9 +35,9 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/chat-head-desktop.png) ![phone](feature-map/chat-head-phone.png)
 
 ### Message box (`composer`)
-- **Words on screen:** "Message, / for commands, hold Space to talk", "Attach a file or image", "Agent settings", "Context in this chat", "Start fresh".
+- **Words on screen:** "Message, / for commands, hold Space to talk", "Attach a file or image", "Attach a folder", "Agent settings", "Context in this chat", "Start fresh".
 - **UI:** `ui/src/components/chat/composer.tsx`, `ui/src/components/chat/settings-chip.tsx`, `ui/src/components/chat/context-ring.tsx`, `ui/src/components/chat/options.tsx`, `ui/src/components/chat/float-pop.tsx`.
-- **Tests:** `test/composer.test.js`, `test/composer-settings-chip.test.js`, `test/composer-ai-per-chat.test.js`, `test/composer-drafts.test.js`, `test/chat-attachments.test.js`.
+- **Tests:** `test/composer.test.js`, `test/composer-folder.test.js`, `test/composer-settings-chip.test.js`, `test/composer-ai-per-chat.test.js`, `test/composer-drafts.test.js`, `test/chat-attachments.test.js`.
 - **Shots:** ![desktop](feature-map/composer-desktop.png) ![phone](feature-map/composer-phone.png)
 
 ### Sending state (no own root; a `.msg.mine.sending` bubble in the chat)

@@ -488,6 +488,95 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   // A desk that is being signed out still works on its database until it is closed. The next one waits for that.
   // leaving: somebody signs out or another desk comes in, so an open door for an outside AI is closed first.
+  const termSessions = new Map();
+  const TERM_MARK = '__REX_CWD__:';
+  const killTermProc = proc => {
+    if (!proc || proc.exitCode !== null) return;
+    if (process.platform === 'win32' && proc.pid) {
+      try { execFile('taskkill.exe', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => {}); return; } catch {}
+    }
+    try { proc.kill(); } catch {}
+  };
+  const closeTerm = id => {
+    const s = termSessions.get(id);
+    if (!s) return null;
+    termSessions.delete(id);
+    clearTimeout(s.idle);
+    killTermProc(s.proc);
+    for (const res of s.clients) { try { res.end(); } catch {} }
+    s.clients.clear();
+    return s;
+  };
+  const emitTerm = (s, type, data) => {
+    const msg = `data: ${JSON.stringify({ type, data })}\n\n`;
+    if (type === 'out' || type === 'err' || type === 'cmd') {
+      s.history.push({ type, data });
+      if (s.history.length > 600) s.history.splice(0, s.history.length - 600);
+    }
+    for (const res of s.clients) {
+      try { res.write(msg); } catch { s.clients.delete(res); }
+    }
+  };
+  const bumpTermIdle = s => {
+    clearTimeout(s.idle);
+    s.idle = setTimeout(() => closeTerm(s.id), 30 * 60 * 1000);
+    s.idle.unref?.();
+  };
+  const spawnTerm = target => {
+    while (termSessions.size >= 4) {
+      const oldest = termSessions.keys().next().value;
+      if (oldest) closeTerm(oldest); else break;
+    }
+    const id = randomBytes(8).toString('hex');
+    const isWin = process.platform === 'win32';
+    const shell = isWin ? 'C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' : (process.env.SHELL || '/bin/bash');
+    const args = isWin ? ['-NoLogo', '-NoProfile', '-Command', '-'] : [];
+    const proc = spawn(isWin ? 'powershell.exe' : shell, args, { cwd: target, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' } });
+    const s = { id, proc, cwd: target, shell, history: [], clients: new Set(), outBuf: '', idle: null, busy: false };
+    termSessions.set(id, s);
+    bumpTermIdle(s);
+    const banner = isWin
+      ? 'Windows PowerShell 5.1\nCopyright (C) Microsoft Corporation. All rights reserved.\n'
+      : `Shell started in ${target}\n`;
+    s.history.push({ type: 'out', data: banner });
+    if (isWin) {
+      try { proc.stdin.write('[Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.Encoding]::UTF8\n'); } catch {}
+    }
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', chunk => {
+      s.outBuf += chunk;
+      const lines = s.outBuf.split(/\r?\n/);
+      s.outBuf = lines.pop() ?? '';
+      let out = '';
+      for (const line of lines) {
+        if (line.startsWith(TERM_MARK)) {
+          const nextCwd = line.slice(TERM_MARK.length).trim();
+          if (nextCwd) { s.cwd = nextCwd; emitTerm(s, 'cwd', nextCwd); }
+          s.busy = false;
+          emitTerm(s, 'done', s.cwd);
+        } else {
+          out += `${line}\n`;
+        }
+      }
+      if (out) emitTerm(s, 'out', out);
+      if (s.outBuf && !TERM_MARK.startsWith(s.outBuf) && !s.outBuf.startsWith(TERM_MARK)) {
+        emitTerm(s, 'out', s.outBuf);
+        s.outBuf = '';
+      }
+    });
+    proc.stderr.setEncoding('utf8');
+    proc.stderr.on('data', chunk => emitTerm(s, 'err', chunk));
+    proc.on('error', err => emitTerm(s, 'err', `${err.message}\n`));
+    proc.on('close', code => {
+      if (s.outBuf && !s.outBuf.startsWith(TERM_MARK)) { emitTerm(s, 'out', s.outBuf); s.outBuf = ''; }
+      emitTerm(s, 'exit', code ?? 0);
+      termSessions.delete(id);
+      clearTimeout(s.idle);
+      for (const res of s.clients) { try { res.end(); } catch {} }
+      s.clients.clear();
+    });
+    return s;
+  };
   let closing = Promise.resolve();
   function closeSession({ forget = false, leaving = forget } = {}) {
     if (!session) return closing;
@@ -499,6 +588,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const { desk, store, id, keeper } = session; session = null; joins.detach(); void signing.confirmStop();
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
+    for (const id of [...termSessions.keys()]) closeTerm(id);
     desk.peers?.goodbye?.(); desk.outside?.stop(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); await keeper.stop().catch(error => console.error(`Start copy: ${error.message}`)); store.close(); notify();
   }
   const speakerOf = () => (session.speaker ||= new Speaker(session.store));
@@ -1661,6 +1751,132 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const address = `http://127.0.0.1:${request.socket.localPort}${target}`;
         // Never through cmd.exe: a | or & in the address would run as a command (see open-default.js).
         return json(response, 200, openDefault(address, { url: true }));
+      }
+      if (url.pathname === '/api/files/roots' && request.method === 'GET') {
+        const seen = new Set(), roots = [];
+        for (const repo of [...(store.config().repositories || []), ...(store.list('repository') || [])]) {
+          if (!repo?.path) continue;
+          const full = path.resolve(repo.path), key = full.toLowerCase();
+          if (seen.has(key) || !existsSync(full)) continue;
+          seen.add(key);
+          roots.push({ name: repo.name || path.basename(full) || full, path: full });
+        }
+        return json(response, 200, { roots });
+      }
+      if (url.pathname === '/api/files/tree' && request.method === 'GET') {
+        const rawDir = String(url.searchParams.get('path') || '').trim();
+        if (!rawDir) return json(response, 400, { error: 'Missing path' });
+        let target;
+        try { target = desk.files.check(rawDir); } catch (e) { return json(response, 403, { error: e.message || 'Blocked path' }); }
+        const allowed = [...(store.config().repositories || []), ...(store.list('repository') || [])].map(r => r?.path).filter(Boolean).concat(desk.files.bases('', '')).map(p => path.resolve(p));
+        const inAllowed = allowed.some(base => { const rel = path.relative(base, target); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); });
+        if (!inAllowed) return json(response, 403, { error: 'Folder is outside configured projects.' });
+        if (!existsSync(target) || !statSync(target).isDirectory()) return json(response, 404, { error: 'Folder not found.' });
+        const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'target', '__pycache__', '.venv', 'venv', '.next', '.gradle', '.cache', '$RECYCLE.BIN', 'System Volume Information']);
+        const HIDE_FILE = /(^|[\\/])(\.credentials\.json|id_(rsa|ed25519|ecdsa)(\.pub)?|[^\\/]+\.(pem|key|p12|pfx))$/i;
+        let items = [];
+        try { items = readdirSync(target, { withFileTypes: true }); } catch { return json(response, 403, { error: 'Cannot read folder.' }); }
+        const entries = [];
+        for (const d of items) {
+          const isDir = d.isDirectory();
+          if (isDir && SKIP_DIRS.has(d.name)) continue;
+          const full = path.join(target, d.name);
+          if (!isDir && HIDE_FILE.test(full)) continue;
+          entries.push({ name: d.name, path: full, dir: isDir });
+        }
+        entries.sort((a, b) => (a.dir !== b.dir ? (a.dir ? -1 : 1) : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })));
+        return json(response, 200, { path: target, entries: entries.slice(0, 400), truncated: entries.length > 400 });
+      }
+      if (url.pathname === '/api/term/stream' && request.method === 'GET') {
+        if (remoteSocket) return json(response, 403, { error: 'Embedded terminal works only on this computer.' });
+        const id = String(url.searchParams.get('id') || '');
+        const s = termSessions.get(id);
+        if (!s) return json(response, 404, { error: 'Terminal session ended.' });
+        bumpTermIdle(s);
+        response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+        for (const item of s.history) response.write(`data: ${JSON.stringify(item)}\n\n`);
+        response.write(`data: ${JSON.stringify({ type: 'cwd', data: s.cwd })}\n\n`);
+        s.clients.add(response);
+        const ping = setInterval(() => { try { response.write(': ping\n\n'); } catch { clearInterval(ping); } }, 20000);
+        ping.unref?.();
+        request.on('close', () => { clearInterval(ping); s.clients.delete(response); });
+        return;
+      }
+      if (url.pathname === '/api/term/start' && request.method === 'POST') {
+        if (remoteSocket) return json(response, 403, { error: 'Embedded terminal works only on this computer.' });
+        const input = await body(request);
+        const configured = [...(store.config().repositories || []), ...(store.list('repository') || [])].map(r => r?.path).filter(Boolean);
+        const rawDir = String(input?.path || configured[0] || '').trim();
+        if (!rawDir) return json(response, 400, { error: 'No project folder configured.' });
+        let target;
+        try { target = desk.files.check(rawDir); } catch (e) { return json(response, 403, { error: e.message || 'Blocked path' }); }
+        const allowed = configured.concat(desk.files.bases('', '')).map(p => path.resolve(p));
+        const inAllowed = allowed.some(base => { const rel = path.relative(base, target); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); });
+        if (!inAllowed) return json(response, 403, { error: 'Folder is outside configured projects.' });
+        if (!existsSync(target) || !statSync(target).isDirectory()) return json(response, 404, { error: 'Folder not found.' });
+        const s = spawnTerm(target);
+        return json(response, 200, { id: s.id, cwd: s.cwd, shell: s.shell });
+      }
+      if (url.pathname === '/api/term/exec' && request.method === 'POST') {
+        if (remoteSocket) return json(response, 403, { error: 'Embedded terminal works only on this computer.' });
+        const input = await body(request);
+        const s = termSessions.get(String(input?.id || ''));
+        if (!s) return json(response, 404, { error: 'Terminal session ended.' });
+        const cmd = String(input?.cmd || '').replace(/\r?\n/g, '; ');
+        bumpTermIdle(s);
+        s.busy = true;
+        emitTerm(s, 'cmd', { cwd: s.cwd, cmd });
+        try {
+          if (process.platform === 'win32') {
+            s.proc.stdin.write(`${cmd}\n[Console]::Out.WriteLine()\n[Console]::Out.WriteLine('${TERM_MARK}' + (Get-Location).Path)\n`);
+          } else {
+            s.proc.stdin.write(`${cmd}\nprintf '\\n${TERM_MARK}%s\\n' "$PWD"\n`);
+          }
+          return json(response, 200, { ok: true });
+        } catch (err) {
+          s.busy = false;
+          return json(response, 500, { error: err.message || 'Failed to write command.' });
+        }
+      }
+      if (url.pathname === '/api/term/stop' && request.method === 'POST') {
+        if (remoteSocket) return json(response, 403, { error: 'Embedded terminal works only on this computer.' });
+        const input = await body(request);
+        const prev = closeTerm(String(input?.id || ''));
+        if (input?.restart) {
+          const fallback = [...(store.config().repositories || []), ...(store.list('repository') || [])].map(r => r?.path).filter(Boolean)[0] || process.cwd();
+          const next = spawnTerm(prev?.cwd && existsSync(prev.cwd) ? prev.cwd : fallback);
+          return json(response, 200, { ok: true, id: next.id, cwd: next.cwd, shell: next.shell });
+        }
+        return json(response, 200, { ok: true });
+      }
+      if (url.pathname === '/api/files/terminal' && request.method === 'POST') {
+        if (remoteSocket) return json(response, 403, { error: 'Opening a terminal works only on this computer.' });
+        const input = await body(request);
+        const configured = [...(store.config().repositories || []), ...(store.list('repository') || [])].map(r => r?.path).filter(Boolean);
+        const rawDir = String(input?.path || configured[0] || '').trim();
+        if (!rawDir) return json(response, 400, { error: 'No project folder configured.' });
+        let target;
+        try { target = desk.files.check(rawDir); } catch (e) { return json(response, 403, { error: e.message || 'Blocked path' }); }
+        const allowed = configured.concat(desk.files.bases('', '')).map(p => path.resolve(p));
+        const inAllowed = allowed.some(base => { const rel = path.relative(base, target); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); });
+        if (!inAllowed) return json(response, 403, { error: 'Folder is outside configured projects.' });
+        if (!existsSync(target) || !statSync(target).isDirectory()) return json(response, 404, { error: 'Folder not found.' });
+        try {
+          if (process.platform === 'win32') {
+            const script = "$raw = $env:REX_TERM_DIR; $d = $raw.TrimEnd('\\'); if ($d -match '^[A-Za-z]:$') { $d += '/' }; if (Get-Command wt.exe -ErrorAction SilentlyContinue) { Start-Process -FilePath 'wt.exe' -ArgumentList ('-d \"' + $d.Replace('\"','') + '\"'); Write-Output 'wt.exe' } else { Start-Process -FilePath 'powershell.exe' -WorkingDirectory $raw -ArgumentList '-NoExit','-NoProfile'; Write-Output 'powershell.exe' }";
+            const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], { windowsHide: true, timeout: 10000, env: { ...process.env, REX_TERM_DIR: target } });
+            const app = String(stdout || '').trim() || 'powershell.exe';
+            return json(response, 200, { ok: true, path: target, name: path.basename(target) || target, app });
+          }
+          const cmd = process.platform === 'darwin' ? 'open' : 'x-terminal-emulator';
+          const args = process.platform === 'darwin' ? ['-a', 'Terminal', target] : [];
+          const child = spawn(cmd, args, { cwd: target, detached: true, windowsHide: false, stdio: 'ignore' });
+          child.on('error', () => {});
+          child.unref();
+          return json(response, 200, { ok: true, path: target, name: path.basename(target) || target, app: cmd });
+        } catch (err) {
+          return json(response, 500, { error: err.message || 'Could not launch terminal.' });
+        }
       }
       if (url.pathname === '/api/files/open' && request.method === 'GET') return json(response, 200, await desk.files.openFetched(url.searchParams.get('path'), url.searchParams.get('run') || '', url.searchParams.get('room') || ''));
       if (url.pathname === '/api/files/raw' && request.method === 'GET') {
