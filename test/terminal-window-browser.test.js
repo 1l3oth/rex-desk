@@ -13,12 +13,12 @@ const SHELL = { pid: 700, ppid: 1, name: 'pwsh.exe', cmd: 'pwsh' };
 
 // The desktop app's main window on a chat of an agent with a project. The shells are made up: they print what the test says.
 async function bench(run, { shell = 'windows', lang = 'en', ...device } = {}) {
-  const { dir, remove } = testFolder('terminal-window'), { hosts, make } = pretend(), below = { list: [] }, at = new Date().toISOString();
+  const { dir, remove } = testFolder('terminal-window'), { hosts, make } = pretend(), below = { list: [] }, slow = { wait: null }, at = new Date().toISOString();
   let app, browser;
   try {
     const places = ['notes', 'shop'].map(name => { const folder = path.join(dir, name); mkdirSync(folder); return { id: name, name: name === 'notes' ? 'Notes App' : 'Shop', path: folder }; });
     app = await accountApp(path.join(dir, 'data'), { requireAccount: false, runnerFactory: quietRunner, door: doorIn(path.join(dir, 'keys')),
-      terminals: { host: make, shells: () => [{ id: 'one', name: 'Shell One', file: '/shell/one', args: [] }], settings: async () => ({ PATH: programsIn(path.join(dir, 'bin'), 'supabase', 'save-signin') }), programs: async () => below.list, lookAfter: 5, lookAgain: 20 } });
+      terminals: { host: make, shells: () => [{ id: 'one', name: 'Shell One', file: '/shell/one', args: [] }], settings: async () => ({ PATH: programsIn(path.join(dir, 'bin'), 'supabase', 'save-signin') }), programs: async () => { await slow.wait; return below.list; }, lookAfter: 5, lookAgain: 20 } });
     await app.door.ready;
     const base = `http://127.0.0.1:${app.server.address().port}`, made = await fetch(`${base}/api/auth/create`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ email: 'owner@example.com', passphrase: 'correct horse battery' }) });
     app.store.saveConfig({ ...app.store.config(), tourDismissed: true, repositories: places });
@@ -40,7 +40,7 @@ async function bench(run, { shell = 'windows', lang = 'en', ...device } = {}) {
     if (shell && !await page.locator('#side.on').count()) await page.keyboard.press('Control+.');
     const tw = page.locator('section.tw'), asks = tw.getByRole('alertdialog');
     const desk = {
-      app, page, tw, asks, hosts, below, places, told, tabs: () => tw.getByRole('tab').allInnerTexts(), rows: () => tw.locator('.xterm-rows').innerText().then(text => text.replace(/\u00a0/g, ' ')),
+      app, page, tw, asks, hosts, below, slow, places, told, tabs: () => tw.getByRole('tab').allInnerTexts(), rows: () => tw.locator('.xterm-rows').innerText().then(text => text.replace(/\u00a0/g, ' ')),
       typed: () => hosts[0].told.filter(item => item.do === 'type').map(item => item.text).join(''),
       inTerminal: () => page.evaluate(() => Boolean(document.activeElement?.closest('.tw-screen'))), inMessage: () => page.evaluate(() => Boolean(document.activeElement?.closest('#composer'))),
       // Presses "New terminal"; its shell says where it is. Gives back the terminal's id.
@@ -71,8 +71,11 @@ test('"New terminal" opens one in the chat\'s project; typing goes in, its text 
   await page.reload(); await tw.locator('.xterm-rows', { hasText: 'red' }).waitFor({ timeout: 30000 }); assert.equal(await inTerminal(), false);
 }));
 
-test('closing asks while something runs; the safe answer has the cursor, and Escape means the same', { skip: needsPage }, () => bench(async ({ page, tw, asks, hosts, below, open, runs, tabs, inTerminal }) => {
-  await open(); await runs('npm run dev'); await tw.getByRole('button', { name: 'Close Notes App' }).click();
+test('closing asks while something runs; the safe answer has the cursor, and Escape means the same', { skip: needsPage }, () => bench(async ({ page, tw, asks, hosts, below, slow, open, runs, tabs, inTerminal }) => {
+  await open(); await runs('npm run dev'); const sent = []; page.on('request', request => { if (request.url().endsWith('/api/door/close')) sent.push(request.url()); });
+  // The server looks what runs, and a busy computer takes a while: the tab shows that it was heard, and a second press is none.
+  slow.wait = new Promise(done => { slow.go = done; }); await tw.getByRole('button', { name: 'Close Notes App' }).click(); await tw.locator('.fw-tab.going').waitFor();
+  await tw.getByRole('button', { name: 'Close Notes App' }).click(); assert.equal(sent.length, 1); slow.go(); slow.wait = null;
   await asks.getByText('Your Notes App preview is still running.').waitFor(); assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Keep it running');
   await page.keyboard.press('Escape'); await asks.waitFor({ state: 'detached' }); assert.equal(await inTerminal(), true); assert.deepEqual(await tabs(), ['Notes App']);
   await tw.getByRole('button', { name: 'Stop command' }).click(); await until(() => hosts[0].told.at(-1).text === '\u0003', 'Ctrl+C');
@@ -89,17 +92,46 @@ test('several pasted lines ask first; one line goes straight in, without the sig
   await paste('one\ntwo\n'); await asks.getByText('Paste 2 lines? Each line runs.').waitFor(); assert.equal(typed(), 'git [31mstatus');
   await asks.getByRole('button', { name: 'Don\'t paste' }).click(); await until(inTerminal, 'the cursor back'); assert.equal(typed(), 'git [31mstatus');
   await paste('one\ntwo'); await asks.getByRole('button', { name: 'Paste', exact: true }).click(); await until(() => typed() === 'git [31mstatusone\rtwo\r', 'both lines');
+  await paste('\ufeffgit \u202epull\u2066 ខ្មែរ\u200bអក្សរ'); await until(() => typed().endsWith('\rgit pull ខ្មែរ\u200bអក្សរ'), 'without the signs that turn a line round, with those of Khmer');
   // A shell that knows about pasting keeps the lines until Enter, so the question does not say that they run.
   hosts[0].says({ id, text: '\u001b[?2004h$ ' }); await page.waitForTimeout(200); await paste('one\ntwo'); await asks.getByText('Paste 2 lines?', { exact: true }).waitFor();
+  // The program that kept them together ended while the question stood there.
+  const before = typed(); hosts[0].says({ id, text: '\u001b[?2004l' }); await page.waitForTimeout(200); await asks.getByRole('button', { name: 'Paste', exact: true }).click(); await asks.getByText('Paste 2 lines? Each line runs.').waitFor(); assert.equal(typed(), before);
+  await asks.getByRole('button', { name: 'Don\'t paste' }).click(); await until(inTerminal, 'the cursor back');
+  // Stop also stops what has not been typed yet.
+  let go; const held = new Promise(done => { go = done; }); await page.route('**/api/door/type', async route => { await held; await route.continue(); }); const waits = page.waitForRequest('**/api/door/type'); await paste('x'.repeat(100_000)); await waits;
+  await page.keyboard.press('Control+c'); go(); await until(() => typed().endsWith('\u0003'), 'Ctrl+C'); assert.ok(typed().length - before.length < 40_000, `${typed().length - before.length}`);
 }));
 
 test('an address opens with a click, and one that other words hide is shown first; a program cannot write the clipboard', { skip: needsPage }, () => bench(async ({ page, tw, asks, hosts, open }) => {
-  const id = await open(); await page.evaluate(() => navigator.clipboard.writeText('mine')); hosts[0].says({ id, text: '\r\nhttp://localhost:5173/ ready\r\n\u001b]8;;https://example.com/a\u001b\\press here\u001b]8;;\u001b\\\r\n\u001b]8;;file:///etc/hosts\u001b\\a file\u001b]8;;\u001b\\\r\n\u001b]52;c;aGFja2Vk\u0007end' });
+  const id = await open(); await page.evaluate(() => navigator.clipboard.writeText('mine')); hosts[0].says({ id, text: '\r\n\u001b[36mhttp://localhost:\u001b[1m5173\u001b[22m/\u001b[39m ready\r\n\u001b]8;;https://example.com/a\u001b\\press here\u001b]8;;\u001b\\\r\n\u001b]8;;file:///etc/hosts\u001b\\a file\u001b]8;;\u001b\\\r\n\u001b]52;c;aGFja2Vk\u0007end' });
   await tw.locator('.xterm-rows', { hasText: 'end' }).waitFor();
   const press = async words => { const at = await tw.locator('.xterm-rows > div', { hasText: words }).last().boundingBox(); await page.mouse.move(at.x + 60, at.y + 9); await page.mouse.move(at.x + 20, at.y + 9, { steps: 4 }); await page.waitForTimeout(400); await page.mouse.click(at.x + 20, at.y + 9); }, asked = () => page.evaluate(() => window.asked.filter(url => !url.startsWith('https://rexdesk.window/')));
   await press('localhost'); await until(async () => (await asked()).length === 1, 'the address'); assert.deepEqual(await asked(), ['http://localhost:5173/']);
-  await press('press'); await asks.getByText('https://example.com/a').waitFor(); assert.equal((await asked()).length, 1); await asks.getByRole('button', { name: 'Open', exact: true }).click(); assert.deepEqual(await asked(), ['http://localhost:5173/', 'https://example.com/a']);
+  await press('press'); await asks.getByText('Open example.com in your browser?').waitFor(); await asks.getByText('https://example.com/a', { exact: true }).waitFor(); assert.equal((await asked()).length, 1); await asks.getByRole('button', { name: 'Open', exact: true }).click(); assert.deepEqual(await asked(), ['http://localhost:5173/', 'https://example.com/a']);
   await press('file'); await page.waitForTimeout(300); assert.equal((await asked()).length, 2); assert.equal(await asks.count(), 0); assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'mine');
+}));
+
+test('an address opens whole, also over several rows; and one that does not show where it leads asks and says it', { skip: needsPage }, () => bench(async ({ app, page, tw, asks, hosts, open }) => {
+  const id = await open(); await page.waitForTimeout(300); const { cols } = hosts[0].told.findLast(item => item.cols), asked = () => page.evaluate(() => window.asked.filter(url => !/rexdesk\.window\/(?!door-again)/.test(url)));
+  // Clicks a little into the row that starts with these words, on a screen of its own.
+  const press = async (text, row) => {
+    await page.keyboard.press('Escape'); hosts[0].says({ id, text: `\u001b[2J\u001b[H${text}\r\n--end` }); await tw.locator('.xterm-rows > div', { hasText: /^--end/ }).waitFor();
+    const at = await tw.locator('.xterm-rows > div', { hasText: row }).first().boundingBox(); await page.mouse.move(at.x + 90, at.y + 60); await page.mouse.move(at.x + 30, at.y + 9, { steps: 4 }); await page.waitForTimeout(300); await page.mouse.click(at.x + 30, at.y + 9); await page.waitForTimeout(150);
+  };
+  const long = `https://login.example.com/?state=${'a'.repeat(cols * 2)}`;
+  await press(`Go to ${long} now`, /^a+$/); assert.deepEqual(await asked(), [long], 'from its second row'); assert.equal(await asks.count(), 0);
+  // The program broke it at the edge by itself: half of it is no address.
+  await press(`${long.slice(0, cols)}\r\n${'a'.repeat(20)}`, /^https/); assert.equal((await asked()).length, 1); assert.equal(await asks.count(), 0);
+  for (const [text, place] of [['https://github.com\u001b[8m@evil.example/x\u001b[0m', 'evil.example'], ['https://github.com\u001b[38;2;13;15;18m@evil.example/x\u001b[0m', 'evil.example'], [`https://accounts.example.com%20${'%20'.repeat(40)}@evil.example/x`, 'evil.example'], ['https://evil.example/https://github.com', 'evil.example']]) {
+    await press(text, /^https/); await asks.getByText(`Open ${place} in your browser?`).waitFor(); assert.equal((await asked()).length, 1, text); await asks.getByRole('button', { name: 'Don\'t open' }).click(); await asks.waitFor({ state: 'detached' });
+  }
+  for (const text of ['https://rexdesk.window/door-again', 'https://RexDesk.window./door-again', '\u001b]8;;https://rexdesk.window/door-again\u001b\\https here\u001b]8;;\u001b\\']) { await press(text, /^https/); assert.equal((await asked()).length, 1, text); assert.equal(await asks.count(), 0, text); }
+  await tw.getByRole('button', { name: 'Hide the terminal window' }).click();
+  for (const [name, opens] of [['the page', true], ['the order', false]]) {
+    app.store.event('notes-chat', 'agent-text', { text: `See [${name}](${opens ? 'https://example.com/' : 'https://rexdesk.window/door-again'}) here.` }, true); const link = page.getByRole('link', { name, exact: true }); await link.waitFor();
+    assert.equal(await link.evaluate(node => new Promise(done => { addEventListener('click', event => { const stopped = event.defaultPrevented; event.preventDefault(); done(stopped); }, { once: true }); node.click(); })), !opens, name);
+  }
 }));
 
 test('the window goes out of the way of the message box and comes back; other folders, eight at most, one that could not start', { skip: needsPage }, () => bench(async ({ page, tw, hosts, places, open, tabs }) => {
@@ -144,10 +176,11 @@ test('a sign-in from a card runs in the window with who asked on top; its end an
   await card.getByText('supabase login', { exact: true }).waitFor(); await card.getByText(`Folder: ${places[0].path}`).waitFor(); assert.equal(await tw.count(), 0, 'nothing starts by itself');
   await card.getByRole('button', { name: 'Sign in', exact: true }).click(); const { id, cwd } = await until(() => hosts[0]?.told.find(item => item.do === 'open'), 'its program'); assert.equal(cwd, places[0].path);
   await tw.getByText('Notes Agent asked you to sign in here.').waitFor(); assert.deepEqual(await tabs(), ['Supabase sign-in']); assert.equal(await inTerminal(), true, 'the cursor is in it');
+  const row = await tw.locator('.tw-ask').boundingBox(), face = await tw.locator('.tw-ask img').boundingBox(), words = await tw.locator('.tw-ask b').boundingBox(); assert.ok(face.y >= row.y && face.y + face.height <= row.y + row.height && face.x + face.width <= words.x, 'the face of the agent stands beside the words');
   await card.getByText('Waiting for you to sign in, above').waitFor(); hosts[0].says({ id, pid: 700, text: 'Token: ' }); await tw.locator('.xterm-rows', { hasText: 'Token:' }).waitFor();
   await page.keyboard.press('Control+Backquote'); await card.getByText('Waiting for you to sign in', { exact: true }).waitFor(); await card.getByRole('button', { name: 'Show it' }).click(); await until(inTerminal, 'shown again');
   await tw.getByRole('button', { name: 'Close Supabase sign-in' }).click(); await tw.getByText('Your Supabase sign-in is still running.').waitFor(); await page.keyboard.press('Enter');
-  hosts[0].says({ id, ended: true, code: 0 }); await tw.getByText('Done. Notes Agent goes on.').waitFor(); await card.waitFor({ state: 'detached' }); assert.equal((await asked).done, true);
+  hosts[0].says({ id, ended: true, code: 0 }); await tw.getByText('Done. Notes Agent goes on.').waitFor(); await card.waitFor({ state: 'detached' }); assert.equal((await asked).done, true); await page.locator('.msg.mine').getByText('Done', { exact: true }).waitFor();
   await tw.getByRole('button', { name: 'Close', exact: true }).click(); await tw.waitFor({ state: 'detached' });
 }));
 

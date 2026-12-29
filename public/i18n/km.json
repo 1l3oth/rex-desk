@@ -5162,7 +5162,7 @@
  "Could not start": "មិនអាចចាប់ផ្ដើមបាន",
  "Don't paste": "កុំបិទភ្ជាប់",
  "Paste": "បិទភ្ជាប់",
- "Open this address in your browser?": "បើកអាសយដ្ឋាននេះក្នុងកម្មវិធីរុករករបស់អ្នកឬ?",
+ "Open {0} in your browser?": "បើក {0} ក្នុងកម្មវិធីរុករករបស់អ្នកឬ?",
  "Don't open": "កុំបើក",
  "Keep them running": "ទុកឱ្យដំណើរការបន្ត",
  "Keep it running": "ទុកឱ្យវាដំណើរការបន្ត",

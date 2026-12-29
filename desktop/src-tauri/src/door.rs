@@ -135,12 +135,15 @@ pub struct Known {
     failed: Option<String>,
     // With this one the page was told to load anew. Not twice, or it could go on for ever.
     sent: Option<String>,
+    // It was told so and has not asked for it yet.
+    anew: bool,
 }
-impl Known { pub const fn new() -> Self { Self { key: None, failed: None, sent: None } } }
+impl Known { pub const fn new() -> Self { Self { key: None, failed: None, sent: None, anew: false } } }
 
 // Opens the desk. main: its main window too; a chat that gets its own window never sends the others away.
 // anyway: also without a proof, and then without a terminal.
 pub fn open(window: &mut impl Window, known: &mut Known, main: bool, anyway: bool) -> Opened {
+    known.anew = false;
     let Some(key) = window.proven() else {
         // Nothing is opened, so what the windows show still comes from the server that is known: it may only have been busy.
         if !anyway { return Opened::NotProven; }
@@ -175,9 +178,11 @@ pub fn answer(now: Option<String>, known: &mut Known, unsaved: impl FnOnce() -> 
     if known.key.as_ref() == Some(&key) { answer.key = Some(page_key(&key)); return answer; }
     if known.failed.as_ref() == Some(&key) { return answer; }
     answer.unsaved = unsaved();
-    if answer.unsaved.is_none() && known.sent.as_ref() != Some(&key) { known.sent = Some(key); answer.again = true; }
+    if answer.unsaved.is_none() && known.sent.as_ref() != Some(&key) { known.sent = Some(key); known.anew = true; answer.again = true; }
     answer
 }
+// The page asks for it only after it was told to, so nothing else loads the desk anew. Once each time.
+pub fn may_load_anew(known: &mut Known) -> bool { std::mem::take(&mut known.anew) }
 
 // Every page of the desk says which file has text nobody saved (ui/src/components/files/window.tsx): "+" and its name.
 pub const LOOK: &str = "location.host+'|'+(window.rexUnsaved?window.rexUnsaved():'')";
@@ -525,6 +530,22 @@ mod tests {
     fn heard(key: &str, known: &mut Known) -> Answer { answer(Some(key.into()), known, || None) }
     fn gets(key: &str) -> Answer { Answer { key: Some(page_key(key)), ..Answer::default() } }
     fn anew() -> Answer { Answer { again: true, ..Answer::default() } }
+
+    #[test]
+    fn the_desk_is_loaded_anew_only_after_the_page_was_told_to_ask_for_it() {
+        let mut known = with("one");
+        assert!(!may_load_anew(&mut known));
+        assert_eq!(heard("one", &mut known), gets("one"));
+        answer(Some("two".into()), &mut known, || Some("Notes.md".into()));
+        assert!(!may_load_anew(&mut known), "text somebody wrote comes first");
+        assert_eq!(heard("two", &mut known), anew());
+        assert!(may_load_anew(&mut known));
+        assert!(!may_load_anew(&mut known), "once");
+        // Opened for another reason meanwhile.
+        assert_eq!(heard("three", &mut known), anew());
+        open(&mut told(Some("three"), ""), &mut known, true, false);
+        assert!(!may_load_anew(&mut known));
+    }
 
     #[test]
     fn proves_then_clears_then_loads() {

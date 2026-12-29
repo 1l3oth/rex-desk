@@ -1,6 +1,7 @@
-import { Terminal, type ILink } from '@xterm/xterm';
+import { Terminal, type IBufferCell, type ILink } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { isOrder } from './detach';
 import { t } from './i18n';
 import { isMac } from './keyboard';
 import { answer, isToggle, resize, type, useTerminals } from './terminals';
@@ -18,9 +19,10 @@ let last = ROOM;
 /** The size the next terminal starts with: that of the one drawn last. */
 export const room = () => last;
 
-// Pasted text can hold signs that would act on the terminal itself. Tabs and line ends stay.
+// Pasted text can hold signs that would act on the terminal itself, or show a line in another order than it runs. Tabs and line ends
+// stay, and so do the signs of no width that Khmer puts between words.
 // eslint-disable-next-line no-control-regex
-const harmless = (text: string) => text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '');
+const harmless = (text: string) => text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
 export const linesOf = (text: string) => text.replace(/\n+$/, '').split('\n').length;
 // A shell that knows about pasting (bash, zsh) keeps several lines in its line until Enter; the others run each one as it comes.
 export const runsEach = (id: string) => !all.get(id)?.terminal.modes.bracketedPasteMode;
@@ -48,14 +50,46 @@ function keys(terminal: Terminal, event: KeyboardEvent) {
 }
 
 // An address in the text opens with a click, in the browser. Only http and https.
+const parsed = (text: string) => { try { const url = new URL(text); return /^https?:$/.test(url.protocol) && !isOrder(url.href) ? url : null; } catch { return null; } };
+/** Where it leads to; empty when it cannot be opened. */
+export const hostOf = (text: string) => parsed(text)?.host || '';
+export const openAddress = (text: string) => { const url = parsed(text); if (url) window.open(url.href, '_blank', 'noopener,noreferrer'); };
+const asks = (url: string) => { if (hostOf(url)) answer({ kind: 'link', url }); };
+
+// A line can go on over many rows: all its letters, each with its place. A line longer than this has no addresses.
+const MOST_ROWS = 60;
+type Letter = { sign: string; x: number; y: number; cell: IBufferCell };
+function lineAt(terminal: Terminal, row: number) {
+  const buffer = terminal.buffer.active, goesOn = (y: number) => Boolean(buffer.getLine(y)?.isWrapped), letters: Letter[] = []; let from = row - 1, to = row - 1;
+  while (from > 0 && goesOn(from)) from -= 1;
+  while (goesOn(to + 1)) to += 1;
+  if (to - from >= MOST_ROWS) return { letters, cut: false };
+  for (let y = from; y <= to; y += 1) for (let x = 0, line = buffer.getLine(y)!; x < terminal.cols; x += 1) {
+    const cell = line.getCell(x), signs = cell?.getChars() || '';
+    // The second half of a wide letter, and the last place of a row in which a wide one had no room.
+    if (!cell?.getWidth() || (!signs && y < to && x === terminal.cols - 1)) continue;
+    for (const sign of (signs || ' ').split('')) letters.push({ sign, x: x + 1, y: y + 1, cell });
+  }
+  // A program that breaks its lines itself: full to the edge, and the next row starts at once.
+  const next = buffer.getLine(to + 1)?.getCell(0)?.getChars() || ''; return { letters, cut: letters.at(-1)?.sign.trim() !== '' && next.trim() !== '' };
+}
+const lookOf = (cell: IBufferCell) => [cell.getFgColorMode(), cell.getFgColor(), cell.getBgColorMode(), cell.getBgColor(), cell.isInverse(), cell.isDim(), cell.isFgPalette() && !cell.getFgColor() && cell.isBold()].join();
+// What the person sees is where it leads: one look from end to end, and the place right after "//", once.
+function clear(text: string, letters: Letter[]) {
+  const url = parsed(text); if (!url) return false;
+  const start = `${url.protocol}//${url.host}`, rest = text.slice(start.length), look = lookOf(letters[0].cell);
+  return text.toLowerCase().startsWith(start) && /^(?:[/?#]|$)/.test(rest) && !rest.includes('://') && letters.every(({ cell }) => !cell.isInvisible() && lookOf(cell) === look);
+}
 const ADDRESS = /https?:\/\/[^\s"'<>`{}|\\^\u0000-\u001f]+[^\s"'<>`{}|\\^.,;:!?)\]\u0000-\u001f]/g;
-export const openAddress = (url: string) => { if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer'); };
 function links(terminal: Terminal) {
   terminal.registerLinkProvider({ provideLinks(row, tell) {
-    const line = terminal.buffer.active.getLine(row - 1), text = line?.translateToString(true) || '', found: ILink[] = [];
-    // Wide letters take two places, so each letter's place is counted.
-    const place: number[] = []; if (line) for (let x = 0; x < line.length; x += 1) { const cell = line.getCell(x); if (cell?.getWidth()) for (let at = 0; at < (cell.getChars().length || 1); at += 1) place.push(x + 1); }
-    for (const match of text.matchAll(ADDRESS)) found.push({ text: match[0], range: { start: { x: place[match.index], y: row }, end: { x: place[match.index + match[0].length - 1], y: row } }, activate: () => openAddress(match[0]) });
+    const { letters, cut } = lineAt(terminal, row), text = letters.map(letter => letter.sign).join(''), found: ILink[] = [];
+    for (const { 0: address, index } of text.matchAll(ADDRESS)) {
+      const end = index + address.length, own = letters.slice(index, end);
+      // Half an address leads nowhere.
+      if (!hostOf(address) || (cut && !/\s/.test(text.slice(end)))) continue;
+      found.push({ text: address, range: { start: { x: own[0].x, y: own[0].y }, end: { x: own.at(-1)!.x, y: own.at(-1)!.y } }, activate: () => (clear(address, own) ? openAddress(address) : asks(address)) });
+    }
     tell(found.length ? found : undefined);
   } });
 }
@@ -65,7 +99,7 @@ function make(id: string): Screen {
   const terminal = new Terminal({
     theme: theme(), fontFamily: token('--mono') || 'monospace', fontSize: 13, lineHeight: 1.25, scrollback: 10_000, cursorBlink: false, macOptionIsMeta: false,
     // An address behind other words is shown first.
-    linkHandler: { activate: (_event, url) => { if (/^https?:\/\//i.test(url)) answer({ kind: 'link', url }); }, allowNonHttpProtocols: false },
+    linkHandler: { activate: (_event, url) => asks(url), allowNonHttpProtocols: false },
   });
   const fit = new FitAddon(); terminal.loadAddon(fit); links(terminal);
   const screen: Screen = { terminal, fit, element, quiet: false, told: '', tell: 0 };

@@ -7,6 +7,11 @@ import type { Snapshot } from './types';
 export const detachedHere = typeof location !== 'undefined' && new URLSearchParams(location.search).has('detached');
 const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL || '';
 const ask = (action: string) => { window.open(`https://rexdesk.window/${action}`, '_blank'); };
+/** One of these, so no address to open. */
+export const isOrder = (url: string) => { try { return /(?:^|\.)rexdesk\.window\.?$/.test(new URL(url, location.href).hostname); } catch { return false; } };
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') for (const press of ['click', 'auxclick']) document.addEventListener(press, event => {
+  const link = (event.target as Element | null)?.closest?.('a[href]'); if (link && isOrder(link.getAttribute('href') || '')) event.preventDefault();
+}, true);
 
 let keys = new Set<string>();
 const listeners = new Set<() => void>();

@@ -105,6 +105,8 @@ pub fn open(app: &tauri::AppHandle, port: u16, labels: Vec<String>, must: bool, 
 pub fn waits_anew() { *UNPROVEN.lock().unwrap_or_else(|e| e.into_inner()) = None; }
 pub fn stuck() -> bool { UNPROVEN.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|since| since.elapsed() >= PATIENCE) }
 
+pub fn may_load_anew() -> bool { door::may_load_anew(&mut known()) }
+
 // The main window's page asks for its key when the person first needs a terminal.
 pub fn answer(app: &tauri::AppHandle, port: u16) {
     let Some(main) = app.get_webview_window("main") else { return };

@@ -5162,7 +5162,7 @@
  "Could not start": "시작하지 못함",
  "Don't paste": "붙여 넣지 않기",
  "Paste": "붙여 넣기",
- "Open this address in your browser?": "이 주소를 브라우저에서 열까요?",
+ "Open {0} in your browser?": "{0} 주소를 브라우저에서 열까요?",
  "Don't open": "열지 않기",
  "Keep them running": "계속 실행",
  "Keep it running": "계속 실행",

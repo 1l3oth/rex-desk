@@ -14,9 +14,9 @@ export type Folder = { id: string; name: string; branch?: string; path: string }
 export type Ask = { kind: 'close'; ids: string[] } | { kind: 'paste'; id: string; text: string } | { kind: 'link'; url: string } | null;
 // turn: counts what the person did to a terminal, so the cursor goes into it; one that only came back with the page never takes the cursor.
 // begun: those that have printed something, so the others can say that they are starting.
-// shut: why none can open now, in words.
-type Store = { terms: Term[]; active: string; shown: boolean; ask: Ask; shut: string; turn: number; begun: string[] };
-export const useTerminals = create<Store>(() => ({ terms: [], active: '', shown: false, ask: null, shut: '', turn: 0, begun: [] }));
+// closing: those whose ✕ was pressed, until the server has looked what runs in them. shut: why none can open now, in words.
+type Store = { terms: Term[]; active: string; shown: boolean; ask: Ask; shut: string; turn: number; begun: string[]; closing: string[] };
+export const useTerminals = create<Store>(() => ({ terms: [], active: '', shown: false, ask: null, shut: '', turn: 0, begun: [], closing: [] }));
 const st = () => useTerminals.getState();
 const put = (patch: Partial<Store>) => useTerminals.setState(patch);
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
@@ -142,7 +142,10 @@ export const foldersHere = (trees: string[] = []) => call<{ folders: Folder[] }>
 // Typing goes out in order, one request at a time, and what comes in meanwhile goes together.
 const typed: { id: string; text: string }[] = [], MOST_TYPED = 30_000;
 let sending = false;
+// What still waits is not typed any more once the person stops the program.
+const untype = (id: string) => { for (let at = typed.length - 1; at >= 0; at -= 1) if (typed[at].id === id) typed.splice(at, 1); };
 export async function type(id: string, text: string) {
+  if (text === '\x03') untype(id);
   const last = typed.at(-1); if (last?.id === id && last.text.length + text.length < MOST_TYPED) last.text += text;
   else for (let at = 0; at < text.length;) { let end = Math.min(at + MOST_TYPED, text.length); if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end -= 1; typed.push({ id, text: text.slice(at, end) }); at = end; }
   if (sending) return;
@@ -152,17 +155,21 @@ export async function type(id: string, text: string) {
   finally { sending = false; }
 }
 export const resize = (id: string, cols: number, rows: number) => void call('size', { id, cols, rows }).catch(() => { /* closed meanwhile */ });
-export const stopCommand = (id: string) => tried(() => call('stop', { id }));
+export const stopCommand = (id: string) => { untype(id); return tried(() => call('stop', { id })); };
 
 export const show = (id = st().active) => { put({ active: id, shown: true, ask: null, turn: st().turn + 1 }); remember(); };
 export const hide = () => { put({ shown: false, ask: null }); remember(); };
 export const answer = (ask: Ask) => put(ask ? { ask } : { ask, turn: st().turn + 1 });
 /** Without an id: all of them. The server looks what runs at this moment; when something does, the window asks first. */
-export const closeTerminal = (id?: string, sure = false) => tried(async () => {
-  const told = await call<{ asks?: boolean }>('close', { ...(id ? { id } : {}), ...(sure ? { sure } : {}) });
-  if (told.asks) put({ ask: { kind: 'close', ids: id ? [id] : st().terms.map(item => item.id) }, ...(id ? { active: id } : {}) });
-  else answer(null);
-});
+export async function closeTerminal(id?: string, sure = false) {
+  const ids = id ? [id] : st().terms.map(item => item.id); if (ids.every(one => st().closing.includes(one))) return;
+  put({ closing: [...st().closing, ...ids] });
+  await tried(async () => {
+    const told = await call<{ asks?: boolean }>('close', { ...(id ? { id } : {}), ...(sure ? { sure } : {}) });
+    if (told.asks) put({ ask: { kind: 'close', ids }, ...(id ? { active: id } : {}) }); else answer(null);
+  });
+  put({ closing: st().closing.filter(one => !ids.includes(one)) });
+}
 
 /** Shows or hides the window, wherever the cursor is; the one key the app keeps from the programs in a terminal. */
 export const isToggle = (event: KeyboardEvent) => event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.code === 'Backquote';

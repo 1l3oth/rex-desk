@@ -512,7 +512,10 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
                 // Another server answers than the one this page came from: the desk is opened anew.
                 "/door-again" if from == "main" => {
                     let app = app.clone();
-                    thread::spawn(move || if let (Some(main), Ok(runtime)) = (app.get_webview_window("main"), runtime()) { to_start_page(&main, "busy=1"); open_desk_again(&app, &runtime); });
+                    thread::spawn(move || {
+                        if !opening::may_load_anew() { return; }
+                        if let (Some(main), Ok(runtime)) = (app.get_webview_window("main"), runtime()) { to_start_page(&main, "busy=1"); open_desk_again(&app, &runtime); }
+                    });
                 }
                 // The page stopped painting while on screen (heal.rs): end the hung GPU process, or reload, and log it.
                 #[cfg(windows)]

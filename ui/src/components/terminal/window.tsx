@@ -6,7 +6,7 @@ import { focusHome } from '../../lib/keyboard';
 import { answer, closeTerminal, drawing, hide, isToggle, label, openTerminal, show, stillRuns, stopCommand, useTerminals, wakeTerminals, type About, type Ask, type Term } from '../../lib/terminals';
 import { useUi } from '../../lib/ui-store';
 import { holdWheel } from '../files/window';
-import { Avatar } from '../views';
+import { Av, RexCore } from '../../classic/av';
 import { usePhone } from '../controls';
 import { chatFolder } from './folder';
 import { dodge, follow, place, startMove, toggleAway, toggleBig, undodge, usePlace } from './place';
@@ -20,7 +20,7 @@ const copyPath = (path: string) => navigator.clipboard.writeText(path).then(() =
 const leave = () => { (document.activeElement as HTMLElement | null)?.blur(); hide(); setTimeout(focusHome, 0); };
 
 function Tabs({ terms, active }: { terms: Term[]; active: string }) {
-  const list = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null), closing = useTerminals(state => state.closing);
   // Many tabs: the open one stays in sight.
   useLayoutEffect(() => { list.current?.querySelector('.fw-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, terms.length]);
   const walk = (event: React.KeyboardEvent) => {
@@ -33,7 +33,7 @@ function Tabs({ terms, active }: { terms: Term[]; active: string }) {
       {terms.map(item => {
         const on = item.id === active, name = label(item, terms), state = item.running ? 'run' : item.state !== 'ended' ? '' : item.about?.end && item.about.end !== 'bad' ? 'good' : 'bad';
         return (
-          <div key={item.id} className={`fw-tab${on ? ' on' : ''}`} role="presentation">
+          <div key={item.id} className={`fw-tab${on ? ' on' : ''}${closing.includes(item.id) ? ' going' : ''}`} role="presentation">
             <button type="button" role="tab" aria-selected={on} aria-controls="terminal-text" tabIndex={on ? 0 : -1} className="fw-tab-name" title={item.branch ? `${item.path} · ${item.branch}` : item.path} onClick={() => show(item.id)}>
               <i className={`tw-dot ${state}`} role={state ? 'img' : undefined} aria-label={state === 'run' ? t('Running') : state === 'good' ? t('Done') : state ? item.about ? t('Stopped') : t('Could not start') : undefined} />{name}
             </button>
@@ -51,9 +51,11 @@ function Question({ ask, terms }: { ask: NonNullable<Ask>; terms: Term[] }) {
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, [ask]);
   let text = '', keep = '', go = '', run = () => {}, url = '';
   if (ask.kind === 'paste') {
-    text = drawing().runsEach(ask.id) ? t`Paste ${drawing().linesOf(ask.text)} lines? Each line runs.` : t`Paste ${drawing().linesOf(ask.text)} lines?`; keep = t('Don\'t paste'); go = t('Paste');
-    run = () => drawing().paste(ask.id, ask.text);
-  } else if (ask.kind === 'link') { text = t('Open this address in your browser?'); keep = t('Don\'t open'); go = t('Open'); url = ask.url; run = () => drawing().openAddress(ask.url); }
+    const each = drawing().runsEach(ask.id);
+    text = each ? t`Paste ${drawing().linesOf(ask.text)} lines? Each line runs.` : t`Paste ${drawing().linesOf(ask.text)} lines?`; keep = t('Don\'t paste'); go = t('Paste');
+    // The program that kept the lines together can have ended since: then the question is another one.
+    run = () => (drawing().runsEach(ask.id) === each ? drawing().paste(ask.id, ask.text) : answer({ ...ask }));
+  } else if (ask.kind === 'link') { text = t`Open ${drawing().hostOf(ask.url)} in your browser?`; keep = t('Don\'t open'); go = t('Open'); url = ask.url; run = () => drawing().openAddress(ask.url); }
   else {
     const runs = terms.filter(item => item.running && ask.ids.includes(item.id)); if (!runs.length) return null;
     text = stillRuns(runs); keep = runs.length > 1 || runs[0].running === 'tests' ? t('Keep them running') : t('Keep it running'); go = t('Stop and close');
@@ -97,7 +99,7 @@ function Purpose({ item, about }: { item: Term; about: About }) {
       : [t`Sign in to ${what}`, about.installs ? t`Rex Desk installs ${what} first. Then your browser opens.` : t('Your browser opens by itself.')];
   return (
     <div className={`tw-ask ${!end ? 'asks' : bad ? waits || !about.ask ? 'bad' : '' : 'good'}`} role="status">
-      {who ? <Avatar agent={who} size="sm" /> : null}<div><b>{text}</b><small>{more}</small></div>
+      {about.agentId === 'main' ? <RexCore size="sm" agents={(snap?.specialists || []).filter(one => one.kind !== 'main').length} /> : who ? <Av name={who.name} agent={who} size="sm" /> : null}<div><b>{text}</b><small>{more}</small></div>
       {end ? <button type="button" className="btn small" onClick={() => void closeTerminal(item.id)}>{t('Close')}</button> : null}
     </div>
   );
