@@ -86,7 +86,7 @@ test('closing asks while something runs; the safe answer has the cursor, and Esc
   assert.deepEqual(hosts[0].told.at(-1).do, 'end'); below.list = [];
 }));
 
-test('several pasted lines ask first; one line goes straight in, without the signs that would act on the terminal', { skip: needsPage }, () => bench(async ({ page, asks, hosts, open, typed, inTerminal }) => {
+test('several pasted lines ask first; one line goes straight in, without the signs that would act on the terminal', { skip: needsPage }, () => bench(async ({ page, asks, hosts, open, rows, typed, inTerminal }) => {
   const id = await open(), paste = async text => { await page.evaluate(words => navigator.clipboard.writeText(words), text); await page.keyboard.press('Control+v'); };
   await paste('git \u001b[31mstatus\u0003'); await until(() => typed() === 'git [31mstatus', 'one line');
   await paste('one\ntwo\n'); await asks.getByText('Paste 2 lines? Each line runs.').waitFor(); assert.equal(typed(), 'git [31mstatus');
@@ -94,9 +94,10 @@ test('several pasted lines ask first; one line goes straight in, without the sig
   await paste('one\ntwo'); await asks.getByRole('button', { name: 'Paste', exact: true }).click(); await until(() => typed() === 'git [31mstatusone\rtwo\r', 'both lines');
   await paste('\ufeffgit \u202epull\u2066 ខ្មែរ\u200bអក្សរ'); await until(() => typed().endsWith('\rgit pull ខ្មែរ\u200bអក្សរ'), 'without the signs that turn a line round, with those of Khmer');
   // A shell that knows about pasting keeps the lines until Enter, so the question does not say that they run.
-  hosts[0].says({ id, text: '\u001b[?2004h$ ' }); await page.waitForTimeout(200); await paste('one\ntwo'); await asks.getByText('Paste 2 lines?', { exact: true }).waitFor();
+  const shows = async (mode, mark) => { hosts[0].says({ id, text: `${mode}${mark}` }); await until(async () => (await rows()).includes(mark), mark); };
+  await shows('\u001b[?2004h', 'keeps$'); await paste('one\ntwo'); await asks.getByText('Paste 2 lines?', { exact: true }).waitFor();
   // The program that kept them together ended while the question stood there.
-  const before = typed(); hosts[0].says({ id, text: '\u001b[?2004l' }); await page.waitForTimeout(200); await asks.getByRole('button', { name: 'Paste', exact: true }).click(); await asks.getByText('Paste 2 lines? Each line runs.').waitFor(); assert.equal(typed(), before);
+  const before = typed(); await shows('\u001b[?2004l', 'ended$'); await asks.getByRole('button', { name: 'Paste', exact: true }).click(); await asks.getByText('Paste 2 lines? Each line runs.').waitFor(); assert.equal(typed(), before);
   await asks.getByRole('button', { name: 'Don\'t paste' }).click(); await until(inTerminal, 'the cursor back');
   // Stop also stops what has not been typed yet.
   let go; const held = new Promise(done => { go = done; }); await page.route('**/api/door/type', async route => { await held; await route.continue(); }); const waits = page.waitForRequest('**/api/door/type'); await paste('x'.repeat(100_000)); await waits;
@@ -140,7 +141,7 @@ test('the window goes out of the way of the message box and comes back; other fo
   await page.locator('#composer textarea').click({ position: { x: 5, y: 5 }, force: true }).catch(() => {}); await page.locator('#composer textarea').focus(); await page.keyboard.type('h'); await until(async () => await y() < moved, 'out of the way');
   const box = await page.locator('#composer .composer-inner').boundingBox(), at = await tw.boundingBox(); assert.ok(at.y + at.height <= box.y, 'the message box is free');
   await tw.locator('.xterm').click(); await until(async () => await y() === moved, 'where the person had put it');
-  await page.getByRole('button', { name: 'New terminal in another folder' }).click(); const menu = page.getByRole('menu', { name: 'New terminal in' }); assert.deepEqual(await menu.getByRole('menuitem').allInnerTexts().then(all => all.map(text => text.replace(/\s+/g, ' ').trim())), ['Notes App this chat', 'Shop', 'Home folder']);
+  await page.getByRole('button', { name: 'New terminal in another folder' }).click(); const menu = page.getByRole('menu', { name: 'New terminal in' }); await menu.getByRole('menuitem', { name: 'Shop' }).waitFor(); assert.deepEqual(await menu.getByRole('menuitem').allInnerTexts().then(all => all.map(text => text.replace(/\s+/g, ' ').trim())), ['Notes App this chat', 'Shop', 'Home folder']);
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await until(async () => (await tabs()).length === 2, 'the second'); assert.equal(hosts[0].told.findLast(item => item.do === 'open').cwd, places[1].path); assert.deepEqual(await tabs(), ['Notes App', 'Shop']);
   await tw.getByText('Starting Shell One…').waitFor(); hosts[0].says({ id: hosts[0].told.findLast(item => item.do === 'open').id, ended: true, failed: 'File not found.' });
   await tw.getByText('This terminal could not start.').waitFor(); await tw.getByText('File not found.').waitFor();
