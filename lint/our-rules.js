@@ -87,5 +87,76 @@ const disableReason = {
   }),
 };
 
-const rules = { 'shell-text': shellText, 'silent-catch': silentCatch, 'raw-html': rawHtml, 'sql-text': sqlText, 'long-line': longLine, 'disable-reason': disableReason };
+const isNumber = node => (node?.type === 'UnaryExpression' ? isNumber(node.argument) : node?.type === 'Literal' && typeof node.value === 'number');
+const STARTERS = new Set(['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'call']);
+const NUMBER_SAYS = 'The system gives the number of an ended program to the next one. Look first whether it is still the same program (its start time), or use the object you started it with.';
+const endByNumber = {
+  create: context => ({
+    CallExpression(node) {
+      const [first, signal] = node.arguments, called = nameOf(node.callee);
+      // Signal 0 only asks whether it is there.
+      const kills = called === 'kill' && nameOf(node.callee.object) === 'process' && !(isNumber(signal) && signal.value === 0);
+      const taskkill = STARTERS.has(called) && first?.type === 'Literal' && /^taskkill(?:\.exe)?$/i.test(first.value);
+      if (kills || taskkill) report(context, node, NUMBER_SAYS);
+    },
+  }),
+};
+
+const callLimit = {
+  create: context => ({
+    CallExpression(node) {
+      if (node.callee.type !== 'Identifier' || node.callee.name !== 'fetch' || node.arguments.some(item => item.type === 'SpreadElement')) return;
+      const [, options] = node.arguments, given = options?.properties?.map(item => item.type === 'SpreadElement' ? '...' : item.key.name || item.key.value);
+      const open = !options || (options.type === 'ObjectExpression' && !given.some(name => name === '...' || name === 'signal'));
+      if (open) report(context, node, 'This waits for ever when the other side is silent. Give it a limit for the whole answer: signal: AbortSignal.timeout(ms).');
+    },
+  }),
+};
+
+// `/page` and `https://one.site/${id}`: the place is ours, only what stands behind it changes.
+const OURS = /^(?:\/(?!\/)|https:\/\/[\w.-]+\/)/;
+function isOurPlace(node) {
+  if (node.type === 'Identifier') return /^[A-Z][A-Z_]+$/.test(node.name);
+  return isFixed(node) || (node.type === 'TemplateLiteral' && OURS.test(node.quasis[0].value.cooked || ''));
+}
+const openAddress = {
+  create: context => ({
+    CallExpression(node) {
+      const [address] = node.arguments;
+      if (nameOf(node.callee) !== 'open' || nameOf(node.callee.object) !== 'window' || !address || isOurPlace(address)) return;
+      report(context, node, 'An address from somewhere else opens only after a look at where it goes. Use the one function for that (openAddress).');
+    },
+  }),
+};
+
+// The Khmer sign for "a word ends here" cannot be seen, and without it the text breaks in the wrong place.
+const WORD_END = '\u200b';
+const khmerSigns = {
+  create: context => ({
+    CallExpression(node) {
+      const [pattern] = node.arguments;
+      if (!['replace', 'replaceAll'].includes(nameOf(node.callee)) || !(pattern?.value instanceof RegExp)) return;
+      const signs = new RegExp(pattern.value.source, pattern.value.flags.replace(/[gy]/g, ''));
+      // "All but letters" makes a name or a key: that is not the text a person reads.
+      if (signs.test(WORD_END) && !['\u1780', '!'].some(sign => signs.test(sign))) report(context, pattern, 'This takes U+200B out of the text. Khmer needs it between words: leave it in.');
+    },
+  }),
+};
+
+const SHORTEST = 1000;
+const tightClock = {
+  create: context => ({
+    CallExpression(node) {
+      const [claim] = node.arguments;
+      if (!/^(?:assert|ok)$/.test(nameOf(node.callee)) || claim?.type !== 'BinaryExpression' || !['<', '<='].includes(claim.operator)) return;
+      if (!isNumber(claim.right) || claim.right.value >= SHORTEST || !/\bnow\(\)|\} ms\b/.test(context.sourceCode.getText(node))) return;
+      report(context, node, 'A busy computer needs longer than that, and the test is red without a fault. Count the steps, or allow a second and more.');
+    },
+  }),
+};
+
+const rules = {
+  'shell-text': shellText, 'silent-catch': silentCatch, 'raw-html': rawHtml, 'sql-text': sqlText, 'long-line': longLine, 'disable-reason': disableReason,
+  'end-by-number': endByNumber, 'call-limit': callLimit, 'open-address': openAddress, 'khmer-signs': khmerSigns, 'tight-clock': tightClock,
+};
 export default { meta: { name: 'rex' }, rules };

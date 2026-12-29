@@ -465,7 +465,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/webview2-watch.ps1`: read-only log of which WebView2 process is replaced while the window heals
 - `scripts/review-check.mjs`: CI check that a ui/src change carries its Design review (and Layout review) answers in the commit message or pull request description
 - `lint/check.mjs`: `npm run lint`, all code against docs/CODE-RULES.md (settings in `.oxlintrc.json`); `lint/rules.mjs` runs Oxlint and compares with `lint/old-breaks.json`, the breaks from before the rules
-  - `lint/our-rules.js`: rules of our own, like text put together for a shell; `lint/change-check.mjs`: the check of one commit (`.githooks/`) or of a push (CI); `lint/new-copies.mjs`: code that was copied
+  - `lint/our-rules.js`: rules of our own, like text put together for a shell; `lint/change-check.mjs`: the check of one commit (`.githooks/`) or of a push (CI); `lint/new-copies.mjs`: code that was copied; `lint/imports.mjs`: a file a commit needs and does not hold
+  - `lint/tests-for.mjs`: names the tests a change can break: those that read a changed file as text, hold a sentence from the changed code or import it
 - `scripts/i18n-keys.mjs`: texts with no Khmer yet
 - `scripts/release-desktop.mjs`: publishes the installers of one system, corrects notes, cleans up old versions
 - `scripts/release-bucket.mjs`: reads and writes the downloads bucket; a write over a copy that changed meanwhile is refused
@@ -479,7 +480,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/electron-isolation.cjs`: keeps a tested Electron app apart
 - `scripts/tidy-worktrees.mjs`: removes old loose worktrees
 - `scripts/make-tour-voice.js`: voices the Settings tours
-- `scripts/agent-guard.mjs`: hook that refuses dangerous commands (`.claude/settings.json`)
+- `scripts/agent-guard.mjs`: hook that refuses dangerous commands and says what to do instead (`.claude/settings.json`); `scripts/guard-words.mjs` takes a command apart for it
 - `scripts/start-flow-tomcat.ps1`, `scripts/war-check.mjs`, `scripts/war-setup.mjs`: Flow and Morningmate projects
 - `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself; `desktop/build.mjs` runs `tauri build` and, with `REXDESK_SIGN=1`, signs the Windows app and installer with a certificate from the Windows store picked by `REXDESK_SIGN_THUMBPRINT` or `REXDESK_SIGN_SUBJECT`; `desktop/certum-login.mjs` logs SimplySign Desktop in on the Windows CI runner so it can sign; `desktop/check-signed.mjs` fails the build when a Windows file is not signed, without naming the certificate in the log; `desktop/check-log.mjs` is the last job of a build and fails the run when its public logs show who signs, a key or a token (`test/public-logs.test.js` also reads the workflow files for steps that could); `desktop/keys/rex-desk-linux.asc` is the public key that checks the signed Linux packages
 - `skills/`: skills that ship with Rex Desk
