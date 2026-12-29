@@ -7,6 +7,7 @@ There a test file that failed runs once more by itself (`test/twice.mjs`, at mos
 | To run | Command |
 |---|---|
 | One or more test files | `npm run test:one -- test/team.test.js test/waits.test.js` |
+| The browser tests of your change, twice on a slowed page: before you hand in | `npm run test:slow` |
 | One test by name | `npm run test:one -- --test-name-pattern="part of the name" test/team.test.js` |
 | Which tests a change can break | `node lint/tests-for.mjs <from>..<to>` (nothing behind it: what is not committed yet) |
 | Lint | `npm run lint`, or `npm run lint -- src/team.js` for one file (rules: [CODE-RULES.md](CODE-RULES.md)) |

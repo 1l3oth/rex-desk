@@ -41,13 +41,14 @@ try {
   let browserFile = false;
   try { browserFile = /^import .+ from '(?:playwright|\.\/test-browser\.js|\.\/tasks-page\.js|\.\/signin-bench\.js)';?\s*$/m.test(readFileSync(process.argv[1], 'utf8')); } catch { /* not a file */ }
   if (browserFile) await takeTurn(undefined, { onWait });
+  const { slowBrowser } = process.env.REXDESK_SLOW_PAGE ? await import('./slow-page.js') : {};
   for (const type of [chromium, webkit, firefox]) {
     const launch = type.launch.bind(type);
     type.launch = async (...args) => {
       const browser = await launch(...args), newContext = browser.newContext.bind(browser), newPage = browser.newPage.bind(browser);
       browser.newContext = options => newContext(still(options));
       browser.newPage = options => newPage(still(options));
-      return browser;
+      return slowBrowser ? slowBrowser(browser) : browser;
     };
   }
 } catch { /* tests without a browser */ }
