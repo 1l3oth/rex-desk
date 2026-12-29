@@ -1003,7 +1003,7 @@ export class Desk {
     if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
     if (this.cliUpdates.holding.size) await this.cliUpdates.ready(this.store.get('run', runId)?.provider || 'claude');
-    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount, signInGone = false, signInWaits = false, worked = false, begun = false, written = () => {};
+    let hostPid = 0, run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount, signInGone = false, signInWaits = false, worked = false, begun = false, copying = false, written = () => {};
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
     const unconfirmed = new Set(), delivered = new Set();
@@ -1263,7 +1263,7 @@ ${message}` : message;
       begun = true;
       // A talk that had begun gets the whole text again. A new one makes its first text anew, and a turn of Rex Desk's own is not repeated.
       const own = this.store.get('run', runId);
-      if (options.smallCopy) this.patchRun(runId, { copy: { from: run.sessionId, at: now() } });
+      if (options.smallCopy) { copying = true; this.patchRun(runId, { copy: { from: run.sessionId, at: now() } }); }
       await runner.start(sending, { said: compacting || own?.memoryNudge ? '' : reopened ? undefined : given });
       markLaunched(null, { final: true });
       if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
@@ -1305,8 +1305,8 @@ ${message}` : message;
         this.store.event(runId, 'message', { text: `The model this agent was set to is not available on this ${run.provider === 'codex' ? 'Codex (ChatGPT)' : run.provider === 'gemini' ? 'Antigravity (Google)' : 'Claude'} account, so it now uses the account's default model. Pick another one on the agent's card if you want.` }, true);
         return;
       }
-      // The small copy did not start and nothing was done in it: the same message goes to the talk as it was.
-      if (!controller.signal.aborted && !attach && !worked && !error.unread && this.store.get('run', runId)?.copy && !this.copyBack(this.store.get('run', runId), { starting: true, failed: true }).copy) {
+      // The small copy did not start and nothing was done in it: the same message goes to the talk as it was. A copy of an earlier turn holds that turn's work and stays.
+      if (copying && !controller.signal.aborted && !attach && !worked && !error.unread && this.store.get('run', runId)?.copy && !this.copyBack(this.store.get('run', runId), { starting: true, failed: true }).copy) {
         this.patchRun(runId, { state: 'queued', followUp: run.followUp || '', error: '', endedAt: null });
         handedOn = true;
         return;

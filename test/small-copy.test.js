@@ -99,6 +99,14 @@ test('a turn that was cut off in a whole copy goes on in the copy', async t => {
   assert.deepEqual([app.turns[2].from, app.turns[2].copy], [app.turns[1].talk, false]); assert.equal(app.run().copy, undefined, 'and a good turn settles it');
 });
 
+test('after a cut-off turn in a whole copy, one that fails before its first word stays there too: no work is forgotten', async t => {
+  const app = await open(t, { turn: count => count === 2 ? { after: 'The agent process ended without finishing its reply.' } : count === 3 ? { before: 'API Error: 529 Overloaded' } : {} });
+  app.big.add(app.first); await app.send('big WORK'); const copy = app.turns[1].talk;
+  await app.send('next'); await app.send('after');
+  assert.deepEqual(app.turns.slice(2).map(turn => turn.from === copy && !turn.copy), app.turns.slice(2).map(() => true)); assert.equal(app.run().sessionId, copy);
+  assert.ok(readFileSync(recordOf(copy), 'utf8').includes('msg_2'), 'the work of the cut-off turn is in it');
+});
+
 test('a copy that does not even start gives the same message to the old talk at once', async t => {
   const app = await open(t, { turn: count => count === 2 ? { before: 'unknown option --fork-session' } : {} });
   app.big.add(app.first); await app.desk.say(app.run().id, 'big'); await until(() => app.turns.length === 3 && app.run().state === 'finished', 'the second try');
