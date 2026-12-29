@@ -284,8 +284,8 @@ test('one brain: a lesson or memory note one clone saves is there for the origin
   } finally { await done(desk); }
 });
 
-test('the agent or any clone carries on from the step another reached, and a clone whose task is done goes away with its chat; only unsaved work keeps its folder', async () => {
-  const { desk, agent, store } = setup();
+test('the agent or any clone carries on from the step another reached, and a clone whose task is done goes away with its chat and folder; unsaved work is on a branch of its own', async () => {
+  const { desk, agent, store, repo } = setup();
   try {
     on(desk);
     // The clone lets go of the task in the first hand-over; the background cleanup would remove it before the second one.
@@ -303,7 +303,7 @@ test('the agent or any clone carries on from the step another reached, and a clo
     assert.ok(runs.length, 'the clone had a chat');
     for (const run of runs) store.put('run', run.id, { ...run, state: 'finished' });
     store.put('task', task.id, { ...store.get('task', task.id), status: 'done' });
-    const swept = await desk.shadow.sweep();
+    const swept = await desk.shadow.sweep(); await desk.shadow.closing.settled();
     assert.deepEqual(swept.removed, [one.clone]);
     assert.ok(!store.get('specialist', one.clone), 'the clone is gone');
     await assert.rejects(desk.shadow.handOver(task.id, one.clone), /That clone has finished and was removed/);
@@ -315,8 +315,9 @@ test('the agent or any clone carries on from the step another reached, and a clo
     writeFileSync(path.join(folder, 'tax.js'), 'export const tax = 0.1;\n');
     for (const run of store.list('run').filter(item => item.specialistId === two.clone)) store.put('run', run.id, { ...run, state: 'finished' });
     store.put('task', next.id, { ...store.get('task', next.id), status: 'done' });
-    const again = await desk.shadow.sweep();
-    assert.deepEqual(again.kept, [folder]); assert.ok(existsSync(path.join(folder, 'tax.js')));
+    const again = await desk.shadow.sweep(); await desk.shadow.closing.settled();
+    assert.deepEqual(again.removed, [two.clone]); assert.ok(!existsSync(folder), 'the folder goes too');
+    assert.match(gitIn(repo, 'show', `temp/rex/${next.taskNumber}/open-${two.clone.slice(0, 6)}:tax.js`), /tax = 0\.1/, 'the unsaved file is on a branch');
     assert.ok(!store.get('specialist', two.clone));
   } finally { await done(desk); }
 });
@@ -396,7 +397,7 @@ test('handing over brings the code: the folder and branch go with the task, so t
     for (const run of store.list('run').filter(item => item.specialistId === first.clone)) store.put('run', run.id, { ...run, state: 'finished' });
     await idle(desk); await desk.shadow.handOver(task.id, agent.id);
     assert.equal(store.get('specialist', first.clone).shadowFolder, '', 'the old clone let go of the folder');
-    await desk.shadow.sweep();
+    await desk.shadow.sweep(); await desk.shadow.closing.settled();
     assert.ok(existsSync(path.join(folder, 'coupon.js')), 'the old clone going away did not remove the work');
     for (let i = 0; i < 150 && desk.shadow.workingOn(store.get('task', task.id)); i++) await new Promise(resolve => setTimeout(resolve, 20));
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /itself holds/, 'the agent holds it now');
@@ -574,8 +575,8 @@ test('two clones edit the same file in different places: each works in its own w
     edit(first, text => text.replace('line 1\n', 'line 1 by clone one\n'), 'one');
     edit(second, text => text.replace('line 10\n', 'line 10 by clone two\n'), 'two');
     await idle(desk); finish(store, desk, one, two);
-    const swept = await desk.shadow.sweep();
-    assert.deepEqual(swept.kept, []);
+    const swept = await desk.shadow.sweep(); await desk.shadow.closing.settled();
+    assert.equal(swept.removed.length, 2);
     const cart = readFileSync(path.join(repo, 'cart.js'), 'utf8');
     assert.match(cart, /^line 1 by clone one\n/); assert.match(cart, /line 10 by clone two\n$/);
     assert.equal(gitIn(repo, 'show', 'dev:cart.js'), cart, 'committed on dev');
@@ -596,15 +597,14 @@ test('two clones edit the same line: the first comes back, the second stops on t
     const first = store.get('specialist', one.clone).shadowFolder, second = store.get('specialist', two.clone).shadowFolder;
     edit(first, text => text.replace('line 5\n', 'five from one\n'), 'one');
     edit(second, text => text.replace('line 5\n', 'five from two\n'), 'two');
-    const theirs = gitIn(second, 'rev-parse', 'HEAD').trim();
+    const theirs = gitIn(second, 'rev-parse', 'HEAD').trim(), branch = gitIn(second, 'symbolic-ref', '--short', 'HEAD').trim();
     await idle(desk); finish(store, desk, one, two);
-    const swept = await desk.shadow.sweep();
-    assert.deepEqual(swept.kept, [second]);
+    const swept = await desk.shadow.sweep(); await desk.shadow.closing.settled();
+    assert.equal(swept.removed.length, 2); assert.ok(!existsSync(second), 'its folder goes too');
     assert.match(gitIn(repo, 'show', 'dev:cart.js'), /five from one/);
-    assert.equal(gitIn(second, 'rev-parse', 'HEAD').trim(), theirs, 'the second clone work is where it was');
-    assert.equal(gitIn(second, 'status', '--porcelain').replace(/.*node_modules.*\n?/g, ''), '', 'no rebase left half done');
+    assert.equal(gitIn(repo, 'rev-parse', branch).trim(), theirs, 'the second clone work is where it was');
     const said = store.events(store.get('specialist', agent.id).runId, { limit: 50 }).map(event => event.message || '').join('\n');
-    assert.match(said, /conflict in cart\.js/); assert.match(said, new RegExp(second.replace(/\\/g, '\\\\')));
+    assert.match(said, /conflict in cart\.js/); assert.ok(said.includes(`stay on branch ${branch}`), said);
   } finally { await done(desk); }
 });
 test('a task a clone marks done moves its card step to the last step, so the card and the island show it finished (L447)', async () => {

@@ -22,7 +22,7 @@ Most tests are named after the file they cover: `src/waits.js` has `test/waits.t
 | Server start and the main desk | `core`, `runtime`, `app-session` |
 | Team handoffs | `team`, `team-reports`, `handed-job-card`, `task-session` |
 | Playbook steps and lanes | `playbook-steps`, `step-signals`, `stuck-steps`, `task-order`, `task-graph` |
-| Clones | `shadow-clone`, `shadow-clone-slots`, `shadow-clone-approve`, `shadow-clone-peers` |
+| Clones | `clone-close`, `shadow-clone`, `shadow-clone-slots`, `shadow-clone-approve`, `shadow-clone-peers` |
 | Fresh start and long chats | `handoff`, `fresh-restart-message`, `long-chat` |
 | MCP sign-in | `mcp-signin` and every `mcp-signin-*`, `mcp-bridge`, `mcp-pinned` |
 | Two computers | `peers`, `shared-chat`, `peer-files` |

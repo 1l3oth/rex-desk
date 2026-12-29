@@ -1,4 +1,5 @@
 import { lstatSync, readdirSync, realpathSync, rmdirSync, unlinkSync } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { git } from './processes.js';
 
@@ -8,24 +9,38 @@ const real = file => { try { return realpathSync.native(file); } catch { try { r
 const inside = (child, parent) => { const relative = path.relative(parent, child); return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)); };
 const isLink = file => { try { return lstatSync(file).isSymbolicLink(); } catch { return false; } };
 
-export function outsideLinks(folder, { depth = 8 } = {}) {
-  const root = real(folder), found = [];
-  const walk = (directory, level, inModules) => {
-    let entries; try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return; }
-    for (const entry of entries) {
-      const item = path.join(directory, entry.name);
-      if (entry.isSymbolicLink() || isLink(item)) {
-        let target = ''; try { target = real(item); } catch { /* dangling */ }
-        if (!target || !inside(target, root)) found.push({ path: item, target });
-        continue;
+// Asks for each folder's entries and for each entry whether it is a link, so the same search reads at once or in the background.
+function* search(folder, depth) {
+  const root = real(folder), found = [], open = [{ directory: root, level: 0, inModules: false }];
+  while (open.length) {
+    const { directory, level, inModules } = open.shift();
+    for (const entry of yield { list: directory }) {
+      const item = path.join(directory, entry.name), scope = inModules && entry.name.startsWith('@');
+      if (entry.isSymbolicLink() || (yield { link: item })) {
+        const target = real(item);
+        if (!inside(target, root)) found.push({ path: item, target });
+      } else if (entry.isDirectory() && entry.name !== '.git' && level < depth && (!inModules || scope)) {
+        open.push({ directory: item, level: level + 1, inModules: scope || entry.name === 'node_modules' });
       }
-      if (!entry.isDirectory() || entry.name === '.git' || level >= depth) continue;
-      if (inModules && !entry.name.startsWith('@')) continue;
-      walk(item, level + 1, entry.name === 'node_modules' || (inModules && entry.name.startsWith('@')));
     }
-  };
-  walk(root, 0, false);
+  }
   return found;
+}
+export function outsideLinks(folder, { depth = 8 } = {}) {
+  const steps = search(folder, depth), entries = directory => { try { return readdirSync(directory, { withFileTypes: true }); } catch { return []; } };
+  let step = steps.next();
+  while (!step.done) step = steps.next(step.value.list ? entries(step.value.list) : isLink(step.value.link));
+  return step.value;
+}
+/** The same, while the desk goes on answering: a slow disk takes seconds for a whole project. */
+export async function findOutsideLinks(folder, { depth = 8 } = {}) {
+  const steps = search(folder, depth);
+  let step = steps.next();
+  while (!step.done) {
+    const { list, link } = step.value;
+    step = steps.next(list ? await readdir(list, { withFileTypes: true }).catch(() => []) : await lstat(link).then(stat => stat.isSymbolicLink(), () => false));
+  }
+  return step.value;
 }
 
 export function dropLink(file) {
