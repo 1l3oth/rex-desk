@@ -65,33 +65,57 @@ test('both edges are found at sight, follow the hand over a running page, are ke
     await near(page, 'side', far.side, 'with room again it is back'); await near(page, 'list', far.list, 'with room again it is back');
 
     // The same keys and the same way back on both.
-    for (const [edge, name, wider, least] of [[SIDE, 'side', 'ArrowLeft', 312], [LIST, 'list', 'ArrowRight', 272]]) {
+    for (const [edge, name, wider] of [[SIDE, 'side', 'ArrowLeft'], [LIST, 'list', 'ArrowRight']]) {
       await page.locator(edge).dblclick(); await near(page, name, first[name], 'a double click puts it back');
       await page.locator(edge).focus(); await page.keyboard.press(wider); await near(page, name, first[name] + 16, 'an arrow key');
-      await page.keyboard.press('Home'); await near(page, name, least, 'the smallest'); await shot(page, `${name}-smallest`);
-      await becomes(() => page.evaluate(cutOff, PANELS[name]), [], 'no button is cut off'); await page.keyboard.press('End');
-      if (name === 'list') { await near(page, name, 480, 'the widest list'); await shot(page, 'list-widest'); }
       await page.keyboard.press('Enter'); await near(page, name, first[name], 'Enter puts it back');
     }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await program.stop(); await app.close(); }
 });
 
-// Words of one row that stand over each other. Runs in the page.
+test('each side stops at its smallest and its largest width, also when the hand goes on', { timeout: 180_000 }, async () => {
+  const app = await activityDesk({ others: 7 }), program = await pageProgram(app.address), browser = await chromium.launch({ args: ['--site-per-process'] });
+  try {
+    const id = app.desk.livePages.show('app', { address: program.address, title: 'Preview' }).id; app.desk.livePages.allow(id, { yes: true, address: program.address });
+    const { page, errors } = await openActivity(browser, app, { tab: '', width: 1920, height: 1000 });
+    const LIST = '.edge.of-rail', SIDE = '.edge.of-side', limits = [[LIST, 'list', 282, 420, 1], [SIDE, 'side', 312, 900, -1]];
+    await page.locator('[data-block="' + id + '"] iframe').waitFor({ timeout: WAIT });
+    for (const [which, at] of [['smallest', 2], ['largest', 3]]) {
+      for (const [edge, name, , , way] of limits) {
+        const wanted = limits.find(one => one[1] === name)[at], by = way * (which === 'smallest' ? -1 : 1);
+        // To the limit and far past it, held there: it stands still and nothing closes.
+        await drag(page, edge, [by * 700, by * 760], () => near(page, name, wanted, `the ${which}, still held`));
+        await near(page, name, wanted, `the ${which}`); await page.locator(edge).focus();
+        await page.keyboard.press(which === 'smallest' ? 'Home' : 'End'); await near(page, name, wanted, `the ${which} by key`);
+        await becomes(() => page.evaluate(cutOff, PANELS[name]), [], 'no button is cut off');
+      }
+      await page.locator('#draft').focus(); await shot(page, `both-${which}`);
+    }
+    // A width kept by hand outside the limits is held too.
+    await page.evaluate(() => { localStorage.setItem('rex-list-width', '100'); localStorage.setItem('rex-side-width', '3000'); });
+    await page.reload(); await page.locator(SIDE).waitFor(); await near(page, 'list', 282, 'kept too small'); await near(page, 'side', 900, 'kept too large');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await program.stop(); await app.close(); }
+});
+
+// Words of one row that stand over each other or outside of the row. Runs in the page.
 function overlaps(rows) {
   return rows.flatMap(row => {
     const words = [...document.querySelectorAll(`#rail ${row} > button`)].map(one => [...one.querySelectorAll('span')].at(-1) || one).filter(one => one.getClientRects().length);
-    return words.filter((one, at) => at && one.getBoundingClientRect().left < words[at - 1].getBoundingClientRect().right).map(one => one.textContent);
+    const { right } = document.querySelector(`#rail ${row}`).getBoundingClientRect(), box = one => one.getBoundingClientRect();
+    return words.filter((one, at) => box(one).right > right || (at && box(one).left < box(words[at - 1]).right)).map(one => one.textContent);
   });
 }
 
 test('the smallest list keeps its words apart in three languages', { timeout: 180_000 }, async () => {
   const app = await activityDesk({ others: 7 }), browser = await chromium.launch();
   try {
-    for (const lang of ['en', 'km', 'ko']) {
-      const { page, context, errors } = await openActivity(browser, app, { tab: '', lang });
-      await page.locator('.edge.of-rail').focus(); await page.keyboard.press('Home'); await near(page, 'list', 272, lang);
-      await becomes(() => page.evaluate(overlaps, ['.places', '.rail-tools']), [], `${lang}: words apart`); await shot(page, `smallest-${lang}`);
+    // The widest letters: Khmer in Crayon, English in Waterfest.
+    for (const [lang, skin] of [['en', 'midnight'], ['en', 'waterfest'], ['km', 'midnight'], ['km', 'crayon'], ['ko', 'midnight']]) {
+      const { page, context, errors } = await openActivity(browser, app, { tab: '', lang, skin });
+      await page.locator('.edge.of-rail').focus(); await page.keyboard.press('Home'); await near(page, 'list', 282, lang);
+      await becomes(() => page.evaluate(overlaps, ['.places', '.rail-tools']), [], `${lang} ${skin}: words apart`); await shot(page, `smallest-${lang}-${skin}`);
       assert.deepEqual(errors, []); await context.close();
     }
   } finally { await browser.close(); await app.close(); }

@@ -5,8 +5,8 @@ import { t } from '../lib/i18n';
 // The edges between the list, the chat and the side panel: drag one, or use the arrow keys; a double click puts it back.
 // public/glass.css turns the picked width into the shown one: in a smaller window it gives way and the pick stays.
 type Edge = { key: string; pick: string; panel: string; min: number; max: number; /** Which way makes the panel wider. */ way: 1 | -1 };
-const LIST: Edge = { key: 'rex-list-width', pick: '--left-pick', panel: 'rail', min: 272, max: 480, way: 1 };
-const SIDE: Edge = { key: 'rex-side-width', pick: '--side-pick', panel: 'side', min: 312, max: Infinity, way: -1 };
+const LIST: Edge = { key: 'rex-list-width', pick: '--left-pick', panel: 'rail', min: 282, max: 420, way: 1 };
+const SIDE: Edge = { key: 'rex-side-width', pick: '--side-pick', panel: 'side', min: 312, max: 900, way: -1 };
 const CHAT = 400, root = document.documentElement;
 const saved = ({ key }: Edge) => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } };
 const keep = ({ key }: Edge, width: number) => { try { if (width) localStorage.setItem(key, String(width)); else localStorage.removeItem(key); } catch { /* private window */ } };

@@ -132,7 +132,9 @@ test('the edge makes the panel wider and is kept; a double click puts it back; t
       await drag(-90); await becomes(async () => Math.abs(await wide(page) - first - 90 / scale) <= 2, true, `${size}: it follows the pointer`);
       const kept = await wide(page); await page.reload(); await page.locator('.edge.of-side').waitFor(); await becomes(() => wide(page), kept, 'it is kept');
       await drag(-900);
-      await becomes(() => page.evaluate(() => Math.abs(document.querySelector('.stage-main').offsetWidth - 400) <= 1), true, 'as wide as the chat allows'); await drag(1200); await becomes(() => wide(page), 312);
+      await becomes(() => page.evaluate(() => { const side = document.querySelector('#side').offsetWidth, chat = document.querySelector('.stage-main').offsetWidth;
+        return chat >= 399 && (side === 900 || chat <= 401); }), true, 'as wide as the chat allows, at most 900');
+      await drag(1200); await becomes(() => wide(page), 312);
       await grip.dblclick(); await becomes(() => wide(page), first, 'a double click puts it back');
       await grip.focus(); await page.keyboard.press('ArrowLeft'); await becomes(() => wide(page), first + 16);
       await page.keyboard.press('End'); await page.setViewportSize({ width: 1024, height: 640 }); await page.waitForTimeout(400);

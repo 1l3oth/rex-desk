@@ -35,12 +35,12 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
 
 /* The widths of the list and the side panel. --left-pick and --side-pick are what the person dragged (ui/src/classic/edge.tsx). In a smaller window
    both give way, so the chat keeps 400px; 30px and 10px are the gaps. Beside the chat the side panel always has room for its 312px. */
-html{--wide:calc(100vw / var(--zoomed,1));--left-room:0px;--side-now:clamp(312px,var(--side-pick,clamp(312px,26vw,380px)),max(312px,var(--wide) - 430px - var(--left-room)))}
+html{--wide:calc(100vw / var(--zoomed,1));--left-room:0px;--side-now:clamp(312px,var(--side-pick,clamp(312px,26vw,380px)),clamp(312px,var(--wide) - 430px - var(--left-room),900px))}
 @media (min-width:761px){
-  html{--left-now:clamp(272px,var(--left-pick,292px),max(292px,var(--wide) - 430px));--left-room:calc(var(--left-now) + 10px)}
+  html{--left-now:clamp(282px,var(--left-pick,292px),clamp(292px,var(--wide) - 430px,420px));--left-room:calc(var(--left-now) + 10px)}
   html.rail-off{--left-room:0px}
 }
-@media (min-width:981px){html{--left-now:clamp(272px,var(--left-pick,292px),max(292px,var(--wide) - 752px))}}
+@media (min-width:981px){html{--left-now:clamp(282px,var(--left-pick,292px),clamp(292px,var(--wide) - 752px,420px))}}
 @media (min-width:761px){
   .chat-shell{padding:10px;gap:10px;grid-template-columns:var(--left-now) minmax(0,1fr)}
   .rail,.stage-main,.stage>.side{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.16),inset 0 1px 0 var(--glass-edge)}
