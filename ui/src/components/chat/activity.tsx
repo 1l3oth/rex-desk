@@ -32,9 +32,9 @@ const NOISE = /^(Shell cwd was reset to .*|\[This command modified .*)$/;
 const took = (from: string, to?: string) => { const seconds = Math.max(0, Math.round((new Date(to || '').getTime() - new Date(from).getTime()) / 1000)); return !to || Number.isNaN(seconds) ? '' : seconds < 60 ? t`${seconds}s` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 // "fail 0" and "0 failed" are good news.
 const tone = (text: string) => /\b(fail(?:ed|s)?\s*[:=]?\s*0|0\s+fail(?:ed|ures?)?)\b/i.test(text) ? 'ok' : /(error|exception|denied|not found|exceeded|✖|✗|\bfail)/i.test(text) ? 'bad' : /(\bpass|\bok\b|done|success|✔|✓)/i.test(text) ? 'ok' : '';
-const stateOf = (entry: TermEntry) => entry.output ? (entry.output.failed ? 'bad' : 'ok') : 'run';
-const linesOf = (entry: TermEntry) => String(entry.output?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim()));
-const saidOf = (entry: TermEntry) => clip(hideSecrets(String(entry.input?.description || entry.input?.command || '')) || toolLine(entry), 90);
+export const stateOf = (entry: TermEntry) => entry.output ? (entry.output.failed ? 'bad' : 'ok') : 'run';
+export const linesOf = (entry: TermEntry) => String(entry.output?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim()));
+export const saidOf = (entry: TermEntry) => clip(hideSecrets(String(entry.input?.description || entry.input?.command || '')) || toolLine(entry), 90);
 
 function TermLine({ entry, face }: { entry: TermEntry; face?: (entry: TermEntry) => ReactNode }) {
   const id = entry.id || entry.at;

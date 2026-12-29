@@ -5,9 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { SharedList, collectShared, withChatLinks, type ChatLink } from '../components/files/shared';
-import { ActivityTab } from './side-activity';
 import { useSideTab } from './side-tab';
-import { Terminal } from '../components/chat/activity';
 import { api } from '../lib/api';
 import { t, statusText } from '../lib/i18n';
 import { hhmm, provider } from '../lib/chat';
@@ -21,17 +19,14 @@ import { PinnedList, chatPinsOf, pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, RexCore, avatarHtml } from './av';
 import { esc } from '../../../public/html.js';
-import { agentTone, guardStopped, nowText, stateLabel, stateTone } from './rail';
+import { agentTone, guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
-import { usePanes } from './panes';
-import { Grip, NowBar, Tabs, sideTab, type Doing } from './side-frame';
 import { showList } from '../components/files/window';
-import type { HeadTask, Plan } from '../lib/chat-head';
 
-// The right side of an agent's chat: what it does (Activity), what agents write to each other (Messages), Files, Terminal and About.
-// Its frame is side-frame.tsx, Activity is side-activity.tsx. What the classic page kept in its ui object lives here.
+// Pages of the right side of an agent's chat: what agents write to each other (Messages), Files and About. The board and the
+// frame around them are in ui/src/side, Activity is side-activity.tsx. What the classic page kept in its ui object lives here.
 const memo: any = {};
-const useTick = create<{ n: number; bump: () => void }>(set => ({ n: 0, bump: () => set(state => ({ n: state.n + 1 })) }));
+export const useTick = create<{ n: number; bump: () => void }>(set => ({ n: 0, bump: () => set(state => ({ n: state.n + 1 })) }));
 export function classicCtx(snap: any, extra: Record<string, unknown> = {}) {
   Object.assign(memo, { snap, ...extra });
   return {
@@ -51,13 +46,13 @@ const aiKey = (value: string) => ['codex', 'gemini', 'openrouter'].includes(valu
 const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
 const OPEN_FULL = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>;
 
-function teamOf(snap: any, agentId: string) {
+export function teamOf(snap: any, agentId: string) {
   const tasks = (snap.teamTasks || []).filter((task: any) => task.managerId === agentId || task.workerId === agentId);
   return { tasks, open: tasks.filter((task: any) => TEAM_OPEN.has(task.state)).length, owed: tasks.some((task: any) => task.state === 'needs-manager' && task.managerId === agentId) };
 }
 const TEAM_LABEL = (): Record<string, string> => ({ queued: t('Waiting its turn'), working: t('Working'), 'needs-manager': t('Has a question'), done: t('Done'), failed: t('Failed'), stalled: t('Stalled'), canceled: t('Canceled') });
 const TEAM_TONE: Record<string, string> = { working: 'live', 'needs-manager': 'owed', done: 'done', failed: 'bad', stalled: 'bad', queued: '', canceled: '' };
-type TeamTask = { id: string; title: string; state: string; managerId: string; workerId?: string; workerName?: string; managerName?: string; endedAt?: string; createdAt?: string; remote?: boolean; question?: string; answer?: string };
+export type TeamTask = { id: string; title: string; state: string; managerId: string; workerId?: string; workerName?: string; managerName?: string; endedAt?: string; createdAt?: string; remote?: boolean; question?: string; answer?: string };
 function TeamRow({ agent, task }: { agent: { id: string; name: string }; task: TeamTask }) {
   const [answer, setAnswer] = useState('');
   const mine = task.managerId === agent.id, other = mine ? task.workerName : task.managerName || t('its manager'), tone = TEAM_TONE[task.state] || '';
@@ -78,7 +73,7 @@ function TeamRow({ agent, task }: { agent: { id: string; name: string }; task: T
   );
 }
 const teamAt = (task: TeamTask) => String(task.endedAt || task.createdAt || '');
-function TeamTasks({ agent, tasks }: { agent: { id: string; name: string }; tasks: TeamTask[] }) {
+export function TeamTasks({ agent, tasks }: { agent: { id: string; name: string }; tasks: TeamTask[] }) {
   const all = [...tasks].sort((left, right) => teamAt(right).localeCompare(teamAt(left)));
   const waits = all.filter(task => task.state === 'needs-manager'), open = all.filter(task => TEAM_OPEN.has(task.state) && task.state !== 'needs-manager'), past = all.filter(task => !TEAM_OPEN.has(task.state));
   const part = (title: string, list: TeamTask[], shown = list) => list.length ? <><h3 className="wk-h">{title}<span>{list.length}</span></h3><ul className="tm-list">{shown.map(task => <TeamRow key={task.id} agent={agent} task={task} />)}</ul></> : null;
@@ -126,7 +121,7 @@ function WhereLine({ snap, agent }: { snap: any; agent: any }) {
 }
 
 // One click handler for everything drawn from classic HTML in the side panel.
-function useSideClicks(box: React.RefObject<HTMLElement | null>, { run, events }: { run: any; events: any[] }) {
+export function useSideClicks(box: React.RefObject<HTMLElement | null>, { run, events }: { run: any; events: any[] }) {
   const open = useClassicOpen();
   useEffect(() => {
     const root = box.current; if (!root) return;
@@ -161,53 +156,12 @@ export function useSheetEscape(close: () => void) {
   }, []);
 }
 
-type SideProps = { snap: any; run: any; agent: any; events: any[]; shells: any[]; close: () => void; task?: HeadTask | null; plan?: Plan | null };
-// The words and the step for the card on Activity and for the bar on the other tabs.
-function doingNow(run: any, agent: any, working: boolean, plan: Plan | null | undefined, title: string): Doing {
-  const own = run.workNotes?.plan, at = own?.steps?.length ? own.at : plan?.at, of = own?.steps?.length || plan?.of || 0;
-  const asks = run.state === 'waiting' || Boolean(run.activity?.wait), tone = asks ? 'ask' : working ? 'on' : '';
-  const line = asks ? t('Needs you') : guardStopped(run) ? t('Stopped') : working && nowText(run.activity) || statusText(agent.status?.label) || stateLabel(run);
-  return { line, tone, step: [working && at && at <= of ? t`Step ${at} of ${of}` : '', title].filter(Boolean).join(', ') };
-}
-
-/** A closed panel draws nothing and reads nothing; it stays for the moment it slides away. */
-export function ClassicSide(props: SideProps) {
-  const on = usePanes(state => state.side), [there, setThere] = useState(on);
-  useEffect(() => { if (on) { setThere(true); return; } const timer = setTimeout(() => setThere(false), 400); return () => clearTimeout(timer); }, [on]);
-  return on || there ? <SideIn {...props} /> : null;
-}
-
-function SideIn({ snap, run, agent, events, shells, close, task, plan }: SideProps) {
-  useTick(state => state.n);
-  const box = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
-  const { tab: saved, part, set } = useSideTab(), tab = sideTab(saved);
-  useSideClicks(box, { run, events });
-  useSheetEscape(close);
-  const working = stateTone(run) === 'working', team = teamOf(snap, agent.id), title = String((task as any)?.titleEn || (task as any)?.title || '');
-  const doing = doingNow(run, agent, working, plan, title);
-  const face = agent.main ? <RexCore size="sm" agents={(snap.specialists || []).filter((item: any) => item.kind !== 'main').length} /> : <Av name={agent.name} agent={agent} size="sm" />;
-  return (
-    <div ref={box} data-feature="side-panel" className="md-in">
-      <Grip />
-      <Tabs tab={tab} waits={team.owed} pick={set} close={close} />
-      <div ref={page} className="wk-page" id="side-page" role="tabpanel" aria-labelledby={`side-tab-${tab}`} key={tab}>
-        {tab === 'activity' ? <ActivityTab key={run.id} snap={snap} run={run} agent={agent} events={events} working={working} stopped={guardStopped(run)} title={title} doing={doing} face={face} facts={[provider(agent.provider || 'claude'), agent.model ? modelOf(snap, agent) : '', placeOf(snap, agent)].filter(Boolean)} after={waitsAfter(snap, agent.id, String(task?.id || ''))} />
-          : tab === 'messages' ? <div className="side-body">{team.tasks.length ? <TeamTasks agent={agent} tasks={team.tasks} /> : <p className="wk-none">{t`Nothing yet. When ${agent.name} and another agent write to each other, you read it here.`}</p>}</div>
-          : tab === 'files' ? <FilesTab snap={snap} run={run} agent={agent} />
-          : tab === 'terminal' ? <Terminal entries={shells} />
-          : <About snap={snap} run={run} agent={agent} events={events} part={part} connectors={saved === 'connectors'} />}
-      </div>
-      {tab === 'activity' ? null : <NowBar face={face} doing={doing} open={() => { set('activity'); requestAnimationFrame(() => document.getElementById('side-tab-activity')?.focus()); }} />}
-    </div>
-  );
-}
-
-const placeOf = (snap: any, agent: any) => { const self = snap.devices?.self || {}, node = agent.node || self.id || 'here'; return agent.device || (node === (self.id || 'here') ? self.name || t('This computer') : (snap.devices?.peers || []).find((peer: any) => peer.id === node)?.name || t('Another computer')); };
+export const placeOf = (snap: any, agent: any) => { const self = snap.devices?.self || {}, node = agent.node || self.id || 'here'; return agent.device || (node === (self.id || 'here') ? self.name || t('This computer') : (snap.devices?.peers || []).find((peer: any) => peer.id === node)?.name || t('Another computer')); };
 // What stands in the agent's line behind the task it is on.
-const waitsAfter = (snap: any, agentId: string, now: string) => ((snap.lanes?.[agentId] || []) as string[]).filter(id => id !== now).slice(0, 3).flatMap(id => { const task = (snap.tasks || []).find((one: any) => one.id === id); return task ? [{ id, title: String(task.titleEn || task.title || '') }] : []; });
-const modelOf = (snap: any, agent: any) => { const ai = aiKey(agent.provider); return agent.model ? ((snap.choices?.providers?.[ai] || snap.choices || {}).models || []).find((item: any) => item.id === agent.model)?.label || agent.model : t('Default'); };
+export const waitsAfter = (snap: any, agentId: string, now: string) => ((snap.lanes?.[agentId] || []) as string[]).filter(id => id !== now).slice(0, 3).flatMap(id => { const task = (snap.tasks || []).find((one: any) => one.id === id); return task ? [{ id, title: String(task.titleEn || task.title || '') }] : []; });
+export const modelOf = (snap: any, agent: any) => { const ai = aiKey(agent.provider); return agent.model ? ((snap.choices?.providers?.[ai] || snap.choices || {}).models || []).find((item: any) => item.id === agent.model)?.label || agent.model : t('Default'); };
 
-function FilesTab({ snap, run, agent }: { snap: any; run: any; agent: any }) {
+export function FilesTab({ snap, run, agent }: { snap: any; run: any; agent: any }) {
   const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
   return (
     <div className="side-body wk-files">
@@ -217,7 +171,7 @@ function FilesTab({ snap, run, agent }: { snap: any; run: any; agent: any }) {
   );
 }
 
-function About({ snap, run, agent, events, part: savedPart, connectors }: { snap: any; run: any; agent: any; events: any[]; part: string; connectors: boolean }) {
+export function About({ snap, run, agent, events, part: savedPart, connectors }: { snap: any; run: any; agent: any; events: any[]; part: string; connectors: boolean }) {
   const [bot, setBot] = useState(connectors);
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<any>('/agents'), staleTime: 60_000 });
   const part = ['media', 'files', 'links', 'pinned'].includes(savedPart) ? savedPart : 'media';

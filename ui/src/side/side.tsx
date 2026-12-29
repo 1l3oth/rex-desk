@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react';
+import { ActivityTab } from '../classic/side-activity';
+import { About, FilesTab, TeamTasks, teamOf, useSheetEscape, useSideClicks, useTick } from '../classic/side';
+import { Grip, NowBar, SideHead, sidePage, type Doing, type SidePage } from '../classic/side-frame';
+import { openSide, useSideTab } from '../classic/side-tab';
+import { Av, RexCore } from '../classic/av';
+import { usePanes } from '../classic/panes';
+import { guardStopped, nowText, stateLabel, stateTone } from '../classic/rail';
+import { Terminal, type TermEntry } from '../components/chat/activity';
+import type { Plan } from '../lib/chat-head';
+import type { ChatEvent } from '../lib/chat';
+import { statusText, t } from '../lib/i18n';
+import { Board } from './board';
+import { boardFor } from './boards';
+import { kindOf } from './blocks';
+import { activityOf } from './blocks/now';
+import type { BoardAgent, BoardRun, BoardSnap, BoardTask, SideInfo } from './types';
+
+// The right side of an agent's chat: its board, or one block of it over the whole panel. The head, the edge and the bar at the
+// bottom are in classic/side-frame.tsx.
+type SideProps = { snap: BoardSnap; run: BoardRun; agent: BoardAgent; events: ChatEvent[]; shells: TermEntry[]; close: () => void; task?: BoardTask | null; plan?: Plan | null };
+
+function toneOf(asks: boolean, working: boolean): Doing['tone'] {
+  if (asks) return 'ask';
+  return working ? 'on' : '';
+}
+/** The words and the step for the block Now and for the bar on the pages. */
+function stepOf({ run, plan }: SideProps) {
+  const own = run.workNotes?.plan, steps = own?.steps?.length || 0, at = steps ? own?.at || 0 : plan?.at || 0, of = steps || plan?.of || 0;
+  return at && at <= of ? t`Step ${at} of ${of}` : '';
+}
+function doingNow(props: SideProps, working: boolean, title: string): Doing {
+  const { run, agent } = props;
+  const asks = run.state === 'waiting' || Boolean(run.activity?.wait), rest = statusText(agent.status?.label) || stateLabel(run);
+  const now = guardStopped(run) ? t('Stopped') : (working && nowText(run.activity)) || rest;
+  return { line: asks ? t('Needs you') : now, tone: toneOf(asks, working), step: [working ? stepOf(props) : '', title].filter(Boolean).join(', ') };
+}
+function infoOf(props: SideProps): SideInfo {
+  const { snap, run, agent, events, shells, task = null, plan } = props;
+  const working = stateTone(run) === 'working', title = task?.titleEn || task?.title || '';
+  const face = agent.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={agent.name} agent={agent} size="sm" />;
+  return { snap, run, agent, events, shells, task, working, stopped: guardStopped(run), title, plan, doing: doingNow(props, working, title), face };
+}
+
+/** A closed panel draws nothing and reads nothing; it stays for the moment it slides away. */
+export function ChatSide(props: SideProps) {
+  const on = usePanes(state => state.side), [there, setThere] = useState(on);
+  useEffect(() => { const timer = setTimeout(() => setThere(on), on ? 0 : 400); return () => clearTimeout(timer); }, [on]);
+  return on || there ? <SideIn {...props} /> : null;
+}
+
+const PAGE_BLOCK: Record<Exclude<SidePage, 'board'>, string> = { activity: 'now', messages: 'messages', files: 'files', terminal: 'terminal', about: 'about' };
+function Page({ page, info, connectors }: { page: Exclude<SidePage, 'board'>; info: SideInfo; connectors: boolean }) {
+  const { snap, run, agent, events, shells } = info, part = useSideTab(state => state.part);
+  if (page === 'activity') return <ActivityTab key={run.id} {...activityOf(info)} />;
+  if (page === 'files') return <FilesTab snap={snap} run={run} agent={agent} />;
+  if (page === 'terminal') return <Terminal entries={shells} />;
+  if (page === 'about') return <About snap={snap} run={run} agent={agent} events={events} part={part} connectors={connectors} />;
+  const { tasks } = teamOf(snap, agent.id), none = t`Nothing yet. When ${agent.name} and another agent write to each other, you read it here.`;
+  return <div className="side-body">{tasks.length ? <TeamTasks agent={agent} tasks={tasks} /> : <p className="wk-none">{none}</p>}</div>;
+}
+
+let shown = '';
+function SideIn(props: SideProps) {
+  useTick(state => state.n);
+  const { run, events, close } = props, box = useRef<HTMLDivElement>(null), { tab, set } = useSideTab(), page = sidePage(tab);
+  useSideClicks(box, { run, events });
+  useSheetEscape(close);
+  // Another agent has another board, so that is what shows first.
+  useEffect(() => { if (shown && shown !== run.id && page !== 'board') set(''); shown = run.id; }, [run.id, page, set]);
+  const info = infoOf(props), board = boardFor(props.snap, props.agent), onBoard = page === 'board';
+  const back = () => openSide('');
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !box.current?.contains(document.activeElement)) return;
+      event.preventDefault(); openSide('');
+    };
+    if (!onBoard) document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [onBoard]);
+  const says = onBoard ? board.some(block => block.type === 'now') : page === 'activity';
+  return (
+    <div ref={box} data-feature="side-panel" className="md-in">
+      <Grip />
+      {onBoard ? <SideHead title={info.agent.name} note={t('Board')} close={close} /> : <SideHead title={kindOf(PAGE_BLOCK[page])?.name() || ''} back={back} close={close} />}
+      <div className="wk-page" id="side-page" data-side-page={page} tabIndex={-1} key={page}>
+        {onBoard ? <Board board={board} info={info} /> : <Page page={page} info={info} connectors={tab === 'connectors'} />}
+      </div>
+      {says ? null : <NowBar face={info.face} doing={info.doing} open={() => openSide('activity')} />}
+    </div>
+  );
+}

@@ -40,19 +40,21 @@ test('Rex Agent\'s side panel shows its profile like any other agent: picture, w
       await page.goto(`${base}/#/chat/${who === 'main' ? 'main-chat' : 'writer-chat'}`);
       const said = who === 'main' ? 'Hello from Rex Agent.' : 'Hello from Writer.';
       await page.waitForFunction(text => document.querySelector('#feed-inner')?.textContent.includes(text), said, { timeout: 15000 });
-      if (!await page.locator('#side .wk-tabs').isVisible()) {
+      if (!await page.locator('#side #side-page').isVisible()) {
         if (device === 'phone') { await page.locator('.head-more').click(); await page.locator('.ch-item[data-item="side"]').click(); } else await page.keyboard.press('Control+.');
-        await page.locator('#side .wk-tabs').waitFor({ timeout: 5000 }).catch(() => {});
+        await page.locator('#side #side-page').waitFor({ timeout: 5000 }).catch(() => {});
       }
-      await page.locator('[data-side-tab=about]').click({ timeout: 5000 }).catch(() => {}); await page.locator('.aps-head').waitFor({ timeout: 5000 }).catch(() => {});
+      const blocks = await page.locator('.b h3').allTextContents(); await page.locator('[data-block-open=about]').click({ timeout: 5000 }).catch(() => {});
+      await page.locator('.aps-head').waitFor({ timeout: 5000 }).catch(() => {});
       if (!await page.locator('.aps-head').isVisible()) failed.push(`${device} ${theme} ${who}: the side panel does not open`);
       const seen = await page.evaluate(() => ({
         head: !!document.querySelector('.aps-head .av'), core: !!document.querySelector('.aps-head .rex-core'), about: document.querySelector('.aps-about')?.textContent || '',
-        sections: [...document.querySelectorAll('.aps-sec h3')].map(item => item.textContent), tabs: [...document.querySelectorAll('.wk-tabs [role=tab]')].map(item => item.textContent),
+        sections: [...document.querySelectorAll('.aps-sec h3')].map(item => item.textContent),
       }));
       const label = `${device} ${theme} ${who}`;
-      tabsOf[label] = seen.tabs.join(', ');
-      if (who === 'writer' && tabsOf[`${device} ${theme} main`] !== tabsOf[label]) failed.push(`${device} ${theme}: Rex Agent's tabs (${tabsOf[`${device} ${theme} main`]}) differ from another agent's (${tabsOf[label]})`);
+      tabsOf[label] = blocks.join(', ');
+      const main = tabsOf[`${device} ${theme} main`];
+      if (who === 'writer' && main !== tabsOf[label]) failed.push(`${device} ${theme}: Rex Agent's board (${main}) differs from another agent's (${tabsOf[label]})`);
       if (!seen.head) failed.push(`${label}: no picture in the side panel`);
       if (who === 'main' && !seen.core) failed.push(`${label}: Rex Agent's own picture is missing`);
       if (!/Knows every project|Writes and edits/.test(seen.about)) failed.push(`${label}: no "what it is for" line (${JSON.stringify(seen.about)})`);

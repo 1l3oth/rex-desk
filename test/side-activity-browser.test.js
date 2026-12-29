@@ -45,7 +45,7 @@ test('without steps the line goes from the message to the answer', () => run(asy
   assert.match(await way.locator('.wk-stop').first().innerText(), /You wrote[\s\S]*Search does not find my old notes/); assert.match(await way.locator('.wk-stop').last().innerText(), /Answer to you/);
   assert.match(await way.innerText(), /Code Reviewer answered: It is good/); const few = await way.locator('.wk-stop').count();
   await way.locator('.more button').click(); assert.ok(await way.locator('.wk-stop').count() > few);
-  await way.getByRole('button', { name: /Code Reviewer answered/ }).click(); await way.getByRole('button', { name: 'Open the talk' }).click(); assert.equal(await page.locator('#side [aria-selected=true]').getAttribute('data-side-tab'), 'messages');
+  await way.getByRole('button', { name: /Code Reviewer answered/ }).click(); await way.getByRole('button', { name: 'Open the talk' }).click(); assert.equal(await page.locator('#side-page').getAttribute('data-side-page'), 'messages');
 }));
 
 test('every state says what is so, and a question is answered in the chat', () => run(async (app, browser) => {
@@ -60,11 +60,11 @@ test('every state says what is so, and a question is answered in the chat', () =
   seen = await read({ bend: STATES.meeting }); assert.match(seen.text, /In the meeting “How search should feel”[\s\S]*App Agent\s+Writes something now[\s\S]*Designer\s+Working[\s\S]*Code Reviewer\s+Asleep/); await seen.end();
 }));
 
-test('a closed panel leaves a button that opens it on what the agent does, and reads nothing', () => run(async (app, browser) => {
+test('a closed panel leaves a button that opens the board, and reads nothing', () => run(async (app, browser) => {
   app.work(); app.now(); const { page, reads } = await openActivity(browser, app, { tab: 'about' }), pill = page.locator('[data-open-side]');
-  assert.equal(await pill.count(), 0); await page.locator('#side .side-x').click(); await pill.waitFor(); await page.waitForFunction(() => !document.querySelector('#side .wk-tabs'));
+  assert.equal(await pill.count(), 0); await page.locator('#side .side-x').click(); await pill.waitFor(); await page.waitForFunction(() => !document.querySelector('#side-page'));
   reads.length = 0; app.event('app', 0, 'agent-text', { text: 'One more line.' }); await page.getByText('One more line.').waitFor({ timeout: 15000 }); await page.waitForTimeout(400); assert.deepEqual(reads.filter(at => at.endsWith('/doing')), []);
-  await pill.click(); await page.locator('.wk-way').waitFor(); assert.equal(await page.evaluate(() => document.activeElement.dataset.sideTab), 'activity');
+  await pill.click(); await page.locator('.b.t-now').waitFor(); assert.equal(await page.evaluate(() => document.activeElement.dataset.sidePage), 'board');
 }));
 
 test('a notice at the bottom right leaves the bar of the panel readable', () => run(async (app, browser) => {

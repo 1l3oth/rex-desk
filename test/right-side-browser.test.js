@@ -8,7 +8,6 @@ import { thisComputer } from '../src/store.js';
 import { quietRunner, shopProject, testFolder } from './test-desk.js';
 
 const SHOTS = process.env.RIGHT_SIDE_SHOTS || '';
-const NAMES = ['Activity', 'Messages', 'Files', 'Terminal', 'About'];
 
 async function desk() {
   const { dir, remove } = testFolder('right-side'), own = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]]); for (const [name] of own) delete process.env[name];
@@ -39,23 +38,25 @@ async function desk() {
 const open = async (browser, app, { width = 1536, height = 864, lang = 'en', look = 'dark', size = 'normal', skin = 'midnight', tab = '' } = {}) => {
   const page = await (await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' })).newPage(), errors = [], reads = [];
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => reads.push(new URL(request.url()).pathname));
-  await page.addInitScript(({ lang, look, size, skin, tab }) => { if (sessionStorage.getItem('set')) return; sessionStorage.setItem('set', '1'); localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', lang); localStorage.setItem('rex-desk-theme', look); localStorage.setItem('rex-desk-size', size); localStorage.setItem('rex-desk-skin', skin); if (tab) localStorage.setItem('rex-side-tab-chat', tab); }, { lang, look, size, skin, tab });
+  await page.addInitScript(({ lang, look, size, skin, tab }) => { if (sessionStorage.getItem('set')) return; sessionStorage.setItem('set', '1'); localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', lang); localStorage.setItem('rex-desk-theme', look); localStorage.setItem('rex-desk-size', size); localStorage.setItem('rex-desk-skin', skin); if (tab) localStorage.setItem('rex-side-page', tab); }, { lang, look, size, skin, tab });
   await page.goto(`${app.address}/#/chat/run-ann`);
-  await page.locator('#side .wk-tabs').waitFor({ timeout: 30000 });
+  await page.locator('#side #side-page').waitFor({ timeout: 30000 });
   return { page, errors, reads };
 };
-const on = page => page.locator('#side [role=tab][aria-selected=true]').getAttribute('data-side-tab');
+const on = page => page.locator('#side-page').getAttribute('data-side-page');
 const wide = page => page.evaluate(() => document.getElementById('side').offsetWidth);
 
-test('the right side has five tabs in words, and everything it showed before has its place', async () => {
+test('the right side has five pages behind its blocks, and everything it showed before has its place', async () => {
   const app = await desk(), browser = await chromium.launch();
   try {
-    const { page, errors } = await open(browser, app), side = page.locator('#side'), pick = name => side.locator(`[data-side-tab=${name}]`).click();
-    assert.deepEqual(await side.locator('[role=tab]').allTextContents(), NAMES);
-    assert.equal(await on(page), 'activity');
+    const { page, errors } = await open(browser, app), side = page.locator('#side'), pick = async name => {
+      const back = side.locator('[data-side-back]'); if (await back.count()) await back.click();
+      await side.locator(`[data-block-open=${name}]`).click();
+    };
+    assert.equal(await on(page), 'board'); assert.match(await side.locator('.b.t-messages').innerText(), /Waits for an answer|Which colour/);
+    await pick('now'); assert.equal(await on(page), 'activity');
     assert.equal(await side.locator('[data-side-now]').count(), 0, 'Activity has no second line of the same');
     assert.match(await side.locator('#side-page').innerText(), /Helpers[\s\S]*Look for old plans/);
-    assert.match(await side.locator('[data-side-tab=messages]').getAttribute('aria-label'), /Waits for an answer/);
     await pick('messages');
     const talk = await side.locator('#side-page').innerText();
     assert.ok(talk.indexOf('Which colour?') < talk.indexOf('Task new') && talk.indexOf('Task new') < talk.indexOf('Task old'), `the open question first, then the newest: ${talk}`);
@@ -70,15 +71,6 @@ test('the right side has five tabs in words, and everything it showed before has
     await side.locator('.wk-fold summary', { hasText: 'Connectors' }).click(); await side.locator('.cn').first().waitFor();
     await side.locator('[data-side-now]').click(); assert.equal(await on(page), 'activity');
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await app.close(); }
-});
-
-test('the names of the old tabs lead to the new ones, and the arrow keys walk through them', async () => {
-  const app = await desk(), browser = await chromium.launch();
-  try {
-    for (const [old, now] of [['profile', 'about'], ['connectors', 'about'], ['team', 'messages'], ['worktrees', 'files'], ['terminal', 'terminal'], ['', 'activity']]) { const { page } = await open(browser, app, { tab: old }); assert.equal(await on(page), now, old); await page.context().close(); }
-    const { page } = await open(browser, app); await page.locator('#side [role=tab][aria-selected=true]').focus();
-    for (const [key, want] of [['ArrowRight', 'messages'], ['End', 'about'], ['ArrowRight', 'activity'], ['ArrowLeft', 'about'], ['Home', 'activity']]) { await page.keyboard.press(key); assert.equal(await on(page), want, key); assert.equal(await page.evaluate(() => document.activeElement.dataset.sideTab), want, `${key} takes the focus along`); }
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -116,23 +108,23 @@ test('a closed panel draws nothing and reads nothing', async () => {
   const app = await desk(), browser = await chromium.launch();
   try {
     const { page, reads } = await open(browser, app, { tab: 'about' });
-    await page.locator('#draft').focus(); await page.keyboard.press('Control+.'); await page.waitForFunction(() => !document.querySelector('#side .wk-tabs'));
+    await page.locator('#draft').focus(); await page.keyboard.press('Control+.'); await page.waitForFunction(() => !document.querySelector('#side-page'));
     reads.length = 0; app.store.event('run-ann', 'agent-text', { text: 'One more bed.' }, true); await page.getByText('One more bed.').waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
     assert.deepEqual(reads.filter(at => /\/(links|doing|telegram|tools|agents)$/.test(at)), []);
-    await page.keyboard.press('Control+.'); await page.locator('#side .wk-tabs').waitFor(); assert.equal(await on(page), 'about');
+    await page.keyboard.press('Control+.'); await page.locator('#side-page').waitFor(); assert.equal(await on(page), 'about');
   } finally { await browser.close(); await app.close(); }
 });
 
-test('all five names are in sight at every width, in three languages', async () => {
+test('all five pages fit at every width, in three languages', async () => {
   const app = await desk(), browser = await chromium.launch(), cut = []; app.works(); app.copy();
   try {
     for (const lang of ['en', 'km', 'ko']) for (const [width, height] of [[1536, 864], [1024, 640]]) for (const look of lang === 'en' ? ['dark', 'light', 'lacquer'] : ['dark']) for (const size of ['compact', 'normal']) {
       const { page } = await open(browser, app, { width, height, lang, size, look: look === 'lacquer' ? 'dark' : look, skin: look === 'lacquer' ? look : 'midnight' });
       for (const name of ['activity', 'messages', 'files', 'terminal', 'about']) {
-        await page.locator(`[data-side-tab=${name}]`).click(); await page.waitForTimeout(SHOTS ? 700 : 50);
+        await page.evaluate(to => localStorage.setItem('rex-side-page', to), name); await page.reload(); await page.locator(`#side-page[data-side-page=${name}]`).waitFor(); await page.waitForTimeout(SHOTS ? 700 : 50);
         if (SHOTS && size === 'compact') await page.screenshot({ path: path.join(SHOTS, `${name}-${look}-${lang}-${width}.png`) });
-        const over = await page.evaluate(() => { const row = document.querySelector('.wk-tabs'), body = document.querySelector('#side-page .side-body'); return { tabs: row.scrollWidth - row.clientWidth, body: body.scrollWidth - body.clientWidth }; });
-        if (over.tabs > 1 || over.body > 1) cut.push(`${lang} ${look} ${size} ${width} ${name}: ${JSON.stringify(over)}`);
+        const over = await page.evaluate(() => { const row = document.querySelector('.wk-bar'), body = document.querySelector('#side-page .side-body'); return { head: row.scrollWidth - row.clientWidth, body: body.scrollWidth - body.clientWidth }; });
+        if (over.head > 1 || over.body > 1) cut.push(`${lang} ${look} ${size} ${width} ${name}: ${JSON.stringify(over)}`);
       }
       await page.context().close();
     }

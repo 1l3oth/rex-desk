@@ -6,15 +6,8 @@
 .wk-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .side.info.wk .wk-bar { display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 10px; border-bottom: 1px solid var(--hair); }
-.wk-tabs { flex: 1; display: flex; min-width: 0; padding: 4px; overflow-x: auto; scrollbar-width: none; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--hair); }
-.wk-tabs::-webkit-scrollbar { display: none; }
-.wk-tabs button { position: relative; flex: 1 0 auto; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 560 13px/1 var(--sans); white-space: nowrap; cursor: pointer; }
-.wk-tabs button:hover { color: var(--ink); }
-.wk-tabs button[aria-selected=true] { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--ink); }
-.wk-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.wk-tabs i { position: absolute; right: 1px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .wk-bar .side-x { width: 34px; height: 34px; margin: 0; }
-@container wk (max-width: 345px) { .wk-tabs button { padding: 0 4px; font-size: 12px; } .side.info.wk .wk-bar { padding-left: 6px; gap: 2px; } }
+@container wk (max-width: 345px) { .side.info.wk .wk-bar { padding-left: 6px; gap: 2px; } }
 
 .wk-page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .wk-page:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -79,6 +72,6 @@
   html:not(.detached) .stage > .side.on { position: fixed; background: var(--solid, var(--bg)); }
 }
 html.detached .wk-grip { display: none; }
-@media (max-width: 760px) { .side.info.wk .wk-bar { padding-top: calc(8px + var(--sat, 0px)); } .wk-tabs button { height: 44px; padding: 0 6px; } .wk-bar .side-x { width: 44px; height: 44px; } .wk-facts { min-height: 44px; } }
+@media (max-width: 760px) { .side.info.wk .wk-bar { padding-top: calc(8px + var(--sat, 0px)); } .wk-bar .side-x { width: 44px; height: 44px; } .wk-facts { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .wk-face.on::before { animation: none; } .wk-fold > summary::before { transition: none; } }
 html[data-calm=on] .wk-face.on::before { animation: none; }

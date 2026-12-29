@@ -32,9 +32,15 @@ const OFF = icon(<path d="M12 2.5v9M18.4 6.6a9 9 0 1 1-12.8 0" />, 2), PERSON = 
 const KIND: Record<string, Badge> = { Writing: 'edit', Reading: 'search', Testing: 'test', 'Running a command': 'command' };
 const iconOf = (row: DoneRow) => row.kind === 'trouble' || row.state === 'failed' ? BAD : row.kind === 'you' ? PERSON : ICONS[(row.steps && KIND[row.steps.at(-1)?.verb || '']) || 'think'];
 
-const long = (seconds = 0) => { const minutes = Math.round(seconds / 60); return minutes < 1 ? t('under 1 min') : minutes < 60 ? t`${minutes} min` : minutes < 1440 ? t`${Math.floor(minutes / 60)} h ${minutes % 60} min` : t`${Math.round(minutes / 1440)}d`; };
+export function long(seconds = 0) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 1) return t('under 1 min');
+  if (minutes < 60) return t`${minutes} min`;
+  return minutes < 1440 ? t`${Math.floor(minutes / 60)} h ${minutes % 60} min` : t`${Math.round(minutes / 1440)}d`;
+}
 const clock = (seconds: number) => `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : ''}${String(Math.floor(seconds / 60) % 60).padStart(seconds >= 3600 ? 2 : 1, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
+const askedFor = new Map<string, string>();
 /** The rows of this chat: read when Activity opens, then only what is new, together with the changes the page hears anyway. */
 export function useDoings(runId: string, mark: string) {
   const queryKey = ['doing', runId], query = useQuery({
@@ -48,12 +54,16 @@ export function useDoings(runId: string, mark: string) {
   const seen = useRef(mark);
   // What was kept from the last time may be old: opening the page reads once.
   useEffect(() => { if (queryClient.getQueryData(['doing', runId])) void freshen(queryClient, ['doing', runId]); }, [runId]);
-  useEffect(() => { if (seen.current === mark) return; seen.current = mark; void freshen(queryClient, ['doing', runId]); }, [mark, runId]);
+  useEffect(() => {
+    if (seen.current === mark) return;
+    seen.current = mark; if (askedFor.get(runId) === mark) return;
+    askedFor.set(runId, mark); void freshen(queryClient, ['doing', runId]);
+  }, [mark, runId]);
   return query;
 }
 
 /** Counts by itself, without drawing anything else again. */
-function Since({ at, ahead, show, every = 1000 }: { at: string; ahead: number; show: (seconds: number) => string; every?: number }) {
+export function Since({ at, ahead, show, every = 1000 }: { at: string; ahead: number; show: (seconds: number) => string; every?: number }) {
   const node = useRef<HTMLTimeElement>(null), words = () => show(Math.max(0, Math.floor((Date.now() + ahead - Date.parse(at)) / 1000)));
   useEffect(() => { const timer = setInterval(() => { if (node.current && !document.hidden) node.current.textContent = words(); }, every); return () => clearInterval(timer); });
   return Number.isNaN(Date.parse(at)) ? null : <time ref={node}>{words()}</time>;
@@ -105,7 +115,7 @@ const rowWords = (row: DoneRow): string => {
   return row.kind === 'you' ? t`You: ${row.text || ''}` : row.kind === 'answer' ? (row.to ? t`Answered ${who}: ${row.text || ''}` : t`Answered you: ${row.text || ''}`) : row.kind === 'trouble' ? row.text || '' : row.kind === 'sent' ? t`Asked ${who}: ${lineText(row.title)}`
     : row.kind === 'back' ? (row.state === 'needs-manager' ? t`${who} asks: ${row.text || ''}` : t`${who} answered: ${row.text || lineText(row.title)}`) : row.kind === 'got' ? t`${who} asked: ${lineText(row.title)}` : lineText(row.title);
 };
-type About = { runId: string; snap: any; talk: () => void };
+export type About = { runId: string; snap: any; talk: () => void };
 const whoOf = (snap: any, id = '') => id === 'main' ? null : (snap.specialists || []).find((agent: any) => agent.id === id);
 function Face({ snap, id, name }: { snap: any; id: string; name: string }) { return id === 'main' ? <RexCore size="xs" /> : <Av name={name} agent={whoOf(snap, id) || null} size="xs" />; }
 
@@ -127,7 +137,7 @@ function RowItem({ row, about, fresh }: { row: DoneRow; about: About; fresh: boo
 // ---- Where it is now
 const useShown = (() => { let on = false; const all = new Set<(value: boolean) => void>(); return () => { const [shown, set] = useState(on); useEffect(() => { all.add(set); set(on); return () => { all.delete(set); }; }, []); return [shown, () => { on = !on; all.forEach(tell => tell(on)); }] as const; }; })();
 const HANDS = new Set(['Asking another agent']);
-function LiveCard({ words, step, row, since, ahead, waits, about }: { words: string; step: DoneStep | null; row?: DoneRow; since: string; ahead: number; waits: boolean; about: About }) {
+export function LiveCard({ words, step, row, since, ahead, waits, about }: { words: string; step: DoneStep | null; row?: DoneRow; since: string; ahead: number; waits: boolean; about: About }) {
   const [shown, flip] = useShown(), can = canShow(step), hands = Boolean(step && HANDS.has(step.verb)), before = row?.steps ? row.steps.length - 1 + (row.earlier || 0) : 0, [list, flipList] = useKept(`now:${about.runId}:${row?.id || ''}`);
   const label = can ? shown ? t('Hide') : step!.file ? t('Show the code') : step!.verb === 'Testing' ? t('Show the tests') : t('Show what it runs') : '';
   // A long silence is said, not judged: a big answer or a slow program takes its time.
@@ -149,13 +159,16 @@ function toChat(id: string) {
     else { feed?.scrollTo({ top: feed.scrollHeight }); document.getElementById('draft')?.focus({ preventScroll: true }); }
   });
 }
-type Pose = { kind: 'works' | 'waits' | 'ask' | 'stopped' | 'off' | 'meeting' | 'asleep'; title: string; text?: string; since?: string; id?: string; room?: any };
-function AskCard({ pose }: { pose: Pose }) {
+export type Pose = { kind: 'works' | 'waits' | 'ask' | 'stopped' | 'off' | 'meeting' | 'asleep'; title: string; text?: string; since?: string; id?: string; room?: any };
+export function AskCard({ pose }: { pose: Pose }) {
   return <section className="wk-card ask"><div className="wk-top"><b>{pose.title}</b>{pose.since ? <time>{hhmm(pose.since)}</time> : null}</div>{pose.text ? <p>{pose.text}</p> : null}
     <button type="button" className="wk-more" onClick={() => toChat(pose.id || '')}>{pose.kind === 'ask' ? t('Answer in the chat') : t('Go on in the chat')}{NEXT}</button></section>;
 }
-function Rest({ pose }: { pose: Pose }) { return <div className="wk-rest"><div className="wk-top"><b role="status">{pose.title}</b>{pose.since ? <time>{t`since ${hhmm(pose.since)}`}</time> : null}</div><p>{pose.text}</p></div>; }
-function Meeting({ room, snap }: { room: any; snap: any }) {
+export function Rest({ pose }: { pose: Pose }) {
+  const since = pose.since ? <time>{t`since ${hhmm(pose.since)}`}</time> : null;
+  return <div className="wk-rest"><div className="wk-top"><b role="status">{pose.title}</b>{since}</div><p>{pose.text}</p></div>;
+}
+export function Meeting({ room, snap }: { room: any; snap: any }) {
   const said = (member: any) => member.state === 'waiting' ? t('Needs you') : member.writing ? t('Writes something now') : ['busy', 'replying'].includes(member.state) ? t('Working') : member.state === 'offline' ? t('Offline') : t('Asleep');
   return <section className="wk-card meet"><div className="wk-top"><b role="status">{t`In the meeting “${room.name}”`}</b></div>
     <ul>{(room.members || []).filter((member: any) => member.id !== 'you').map((member: any) => <li key={member.id} className={member.writing ? 'on' : ''}><Face snap={snap} id={member.id} name={member.name || ''} /><b>{member.name}</b><small>{said(member)}</small></li>)}</ul>
@@ -177,8 +190,11 @@ export function poseOf({ snap, run, agent, working, doing, stopped, last }: { sn
   return { kind: 'asleep', title: agent.status?.watching ? doing.line : t('Asleep'), text: t('It wakes up when you or another agent writes to it.'), since: last };
 }
 
-type Props = { snap: any; run: any; agent: any; events: ChatEvent[]; working: boolean; stopped: boolean; title: string; doing: Doing; face: ReactNode; facts: string[]; after: { id: string; title: string }[] };
-export function ActivityTab({ snap, run, agent, events, working, stopped, title, doing, face, facts, after }: Props) {
+export type ActivityProps = {
+  snap: any; run: any; agent: any; events: ChatEvent[]; working: boolean; stopped: boolean; title: string; doing: Doing; face: ReactNode; facts: string[];
+  after: { id: string; title: string }[];
+};
+export function ActivityTab({ snap, run, agent, events, working, stopped, title, doing, face, facts, after }: ActivityProps) {
   const talk = () => useSideTab.getState().set('messages'), about: About = { runId: run.id, snap, talk };
   const team = (snap.teamTasks || []).filter((task: any) => task.managerId === agent.id || task.workerId === agent.id).map((task: any) => `${task.id}${task.state}`).join();
   const { data, isPending } = useDoings(run.id, [events.findLast(event => event.sequence)?.sequence || 0, run.state, run.workNotes?.at || '', run.workNotes?.plan?.at || '', team].join('|'));
@@ -241,6 +257,6 @@ function useWalk(at: number) {
 
 /** Where the panel is closed: the way back to what the agent does. */
 export function WhatItDoes({ face, asks }: { face: ReactNode; asks: boolean }) {
-  const open = () => { useSideTab.getState().set('activity'); usePanes.getState().toggle('side'); requestAnimationFrame(() => document.getElementById('side-tab-activity')?.focus()); };
+  const open = () => { useSideTab.getState().set(''); usePanes.getState().toggle('side'); requestAnimationFrame(() => document.getElementById('side-page')?.focus()); };
   return <button type="button" className={`ch-pill wk-open${asks ? ' ask' : ''}`} data-open-side onClick={open} title={t('Show what it does')} aria-label={t('What it does')}>{face}<span>{t('What it does')}</span></button>;
 }

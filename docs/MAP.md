@@ -386,10 +386,13 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
 - `ui/src/components/pick-agents.tsx`: choose agents
-- `ui/src/classic/side.tsx`: the right side of an agent's chat with its five tabs (Activity, Messages, Files, Terminal, About); a closed one draws and reads nothing
-- `ui/src/classic/side-activity.tsx`: Activity: the line from the start to the answer with the face at the step it is on, the card of what it does now, rows that open, every other state, and "What it does" for a closed panel; where each row stands on the line: `ui/src/lib/way.ts`; style in `ui/src/styles/side-activity.css`; shared test desk: `test/activity-desk.js`
-- `ui/src/classic/side-tab.ts`: the tab that is open
-- `ui/src/classic/side-frame.tsx`: its frame: the tabs with their keys and the old names (`sideTab`), the edge that makes it wider (`rex-side-width`), the bar at the bottom that says what the agent does; style in `ui/src/styles/side.css`
+- `ui/src/classic/side.tsx`: the pages Messages, Files and About of the right side of an agent's chat, and what its blocks share
+- `ui/src/side/side.tsx`: the right side of an agent's chat: the board, or one block over the whole panel; a closed one draws and reads nothing
+- `ui/src/side/board.tsx`: the board: blocks in the order of the list; one draws again only when its own data changed and it is in sight; style in `ui/src/styles/side-board.css`; which board an agent shows and the one Rex Desk brings: `ui/src/side/boards.ts`
+- `ui/src/side/blocks/`: one file per block (Now, Messages, Files, Terminal, About); `index.ts` is the list, `ui/src/side/types.ts` says what a block has; what they work out: `work.ts`, `same.ts`
+- `ui/src/classic/side-activity.tsx`: the page Activity: the line from the start to the answer with the face at the step it is on, the card of what it does now, rows that open, every other state, and "What it does" for a closed panel; where each row stands on the line: `ui/src/lib/way.ts`; style in `ui/src/styles/side-activity.css`; shared test desk: `test/activity-desk.js`
+- `ui/src/classic/side-tab.ts`: the page of the right side that is open; nothing is the board
+- `ui/src/classic/side-frame.tsx`: its frame: the head with Back, the page for a saved name also of the old tabs (`sidePage`), the edge that makes it wider (`rex-side-width`), the bar at the bottom that says what the agent does; style in `ui/src/styles/side.css`
 - `ui/src/classic/panes.ts`: the list and side panel shown or hidden; on a phone the side panel is a sheet that starts closed (Side panel in the chat head's More menu opens it); a hidden list comes back from a thin edge on the left (`RailEdge` in `ui/src/routes/__root.tsx`) or a swipe in from the left on a phone
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names

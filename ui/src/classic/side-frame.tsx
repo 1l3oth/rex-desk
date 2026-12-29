@@ -2,30 +2,25 @@ import '../styles/side.css';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { t } from '../lib/i18n';
 
-// The frame of the right side of an agent's chat: its five tabs, the edge that makes it wider, and the bar at the bottom.
-export const SIDE_TABS = ['activity', 'messages', 'files', 'terminal', 'about'] as const;
-export type SideTab = typeof SIDE_TABS[number];
-const OLD: Record<string, SideTab> = { profile: 'about', connectors: 'about', team: 'messages', subagents: 'activity', worktrees: 'files' };
-/** The tab for a saved name, also one of an older Rex Desk. */
-export const sideTab = (saved: string): SideTab => SIDE_TABS.includes(saved as SideTab) ? saved as SideTab : OLD[saved] || 'activity';
-const words = (): Record<SideTab, string> => ({ activity: t('Activity'), messages: t('Messages'), files: t('Files'), terminal: t('Terminal'), about: t('About') });
+// The frame of the right side of an agent's chat: its head, the edge that makes it wider, and the bar at the bottom.
+export const SIDE_PAGES = ['activity', 'messages', 'files', 'terminal', 'about'] as const;
+export type SidePage = 'board' | typeof SIDE_PAGES[number];
+const OLD: Record<string, SidePage> = { profile: 'about', connectors: 'about', team: 'messages', subagents: 'activity', worktrees: 'files' };
+/** The page for a saved name, also a tab of an older Rex Desk; without one it is the board. */
+export const sidePage = (saved: string): SidePage => SIDE_PAGES.find(page => page === saved) || OLD[saved] || 'board';
 
-export function Tabs({ tab, waits, pick, close }: { tab: SideTab; waits: boolean; pick: (tab: SideTab) => void; close: () => void }) {
-  const names = words();
-  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    const at = SIDE_TABS.indexOf(tab), count = SIDE_TABS.length;
-    const next = ({ ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 } as Record<string, number>)[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    const to = (next + count) % count; pick(SIDE_TABS[to]); event.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[to]?.focus();
-  };
+const BACK = <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>;
+type HeadProps = { title: string; note?: string; back?: () => void; close: () => void; children?: ReactNode };
+/** Whose board this is, or the way back to it from a page. */
+export function SideHead({ title, note = '', back, close, children }: HeadProps) {
   return (
     <div className="side-head wk-bar">
-      <div className="wk-tabs" role="tablist" aria-label={t('Side panel')} onKeyDown={keys}>{SIDE_TABS.map(name => {
-        const on = name === tab, dot = name === 'messages' && waits && !on;
-        return <button key={name} type="button" role="tab" id={`side-tab-${name}`} data-side-tab={name} aria-selected={on} aria-controls={on ? 'side-page' : undefined} tabIndex={on ? 0 : -1} aria-label={dot ? `${names[name]}, ${t('Waits for an answer')}` : undefined} onClick={() => pick(name)}>{names[name]}{dot ? <i aria-hidden="true" /> : null}</button>;
-      })}</div>
-      <button type="button" className="side-x" onClick={close} aria-label={t('Close the side panel')} title={t('Close')}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
+      {back ? <button type="button" className="wk-word wk-back" data-side-back onClick={back}>{BACK}{t('Back')}</button> : null}
+      <div className="wk-name"><h2>{title}</h2>{note ? <span>{note}</span> : null}</div>
+      {children}
+      <button type="button" className="side-x" onClick={close} aria-label={t('Close the side panel')} title={t('Close')}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </button>
     </div>
   );
 }
@@ -61,7 +56,7 @@ export function Grip() {
 }
 
 export type Doing = { line: string; tone: '' | 'on' | 'ask'; step: string };
-/** What the agent does now, in sight on every tab but Activity. */
+/** What the agent does now, in sight where the board does not say it. */
 export function NowBar({ face, doing, open }: { face: ReactNode; doing: Doing; open: () => void }) {
   return <button type="button" className={`wk-now ${doing.tone}`} data-side-now onClick={open} title={t('Show what it does')}>
     <span className={`wk-face ${doing.tone}`}>{face}</span><span className="wk-words"><b>{doing.line}</b>{doing.step ? <small>{doing.step}</small> : null}</span>

@@ -29,5 +29,5 @@ test('the Sub-agents tab shows newest first, with a jump button only where the c
   assert.match(panel, /\.sort\(\(left, right\) => String\(right\.at\)\.localeCompare\(String\(left\.at\)\)\)/, 'newest first');
   assert.match(source, /\{onJump \? <button type="button" className="btn small quiet" onClick=\{\(\) => onJump\(item\)\}>\{t`Show in chat`\}<\/button> : null\}/, 'Show in chat only with a jump');
   assert.match(panel, /No sub-agents yet\. When an agent starts one, it is listed here\./);
-  assert.match(readFileSync(new URL('../ui/src/classic/side.tsx', import.meta.url), 'utf8'), /onJump=\{jumpToSub\}/, 'the chat side panel can jump; the room panel cannot');
+  assert.match(readFileSync(new URL('../ui/src/classic/side-activity.tsx', import.meta.url), 'utf8'), /onJump=\{jumpToSub\}/, 'the chat side panel can jump; the room panel cannot');
 });
