@@ -58,9 +58,11 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) .rail{--ask:
 @media (min-width:761px){
   .rail .rail-scroll{position:relative;margin:4px 0 6px;padding:8px 8px 14px;scrollbar-width:thin}
   .rail .rail-scroll.more-above{-webkit-mask:linear-gradient(transparent,#000 14px);mask:linear-gradient(transparent,#000 14px)}
-  .rail .rail-scroll.more-below{-webkit-mask:linear-gradient(#000 calc(100% - 30px),transparent);mask:linear-gradient(#000 calc(100% - 30px),transparent)}
-  .rail .rail-scroll.more-above.more-below{-webkit-mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 30px),transparent);mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 30px),transparent)}
+  .rail .rail-scroll.more-below{-webkit-mask:linear-gradient(#000 calc(100% - 72px),transparent calc(100% - 28px));mask:linear-gradient(#000 calc(100% - 72px),transparent calc(100% - 28px))}
+  .rail .rail-scroll.more-above.more-below{-webkit-mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 72px),transparent calc(100% - 28px));mask:linear-gradient(transparent,#000 14px,#000 calc(100% - 72px),transparent calc(100% - 28px))}
 }
+/* How much more there is, on the faded end of the list. */
+.rail .rail-more{position:relative;z-index:3;height:0}.rail .rail-more button{position:absolute;left:8px;right:8px;bottom:4px;display:flex;align-items:center;justify-content:center;gap:4px;height:var(--hit);padding:0;border:0;border-radius:10px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:550;cursor:pointer;transition:color .15s}.rail .rail-more button:hover{color:var(--ink)}.rail .rail-more svg{width:14px;height:14px}
 #rail-pane{animation:pane-in .32s var(--soft)}#rail-pane[data-on=rooms]{--from:26px}
 @keyframes pane-in{from{opacity:0;transform:translateX(var(--from,-26px))}}
 .rail .rail-clones{display:flex;align-items:center;gap:8px;height:28px;padding:0 2px 0 4px;color:var(--muted);font-size:12px}
@@ -103,7 +105,7 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) .rail{--ask:
 .rail .board{top:0;height:7px;clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 100%,0 100%);background:var(--board)}
 .rail .pane{top:7px;bottom:0;border-radius:3px 3px 13px 13px;background:var(--pane)}
 .rail .pane::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--pane-glare);box-shadow:var(--pane-edge)}
-.rail .pane::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;background:color-mix(in srgb,var(--ink) 7%,transparent);opacity:0;transition:opacity .15s}.rail .plate:hover .pane::before{opacity:1}
+.rail .pane::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;background:color-mix(in srgb,var(--ink) 7%,transparent);opacity:0;transition:opacity .15s}.rail .plate:not([aria-disabled]):hover .pane::before{opacity:1}
 .rail .plate::after{content:"";position:absolute;left:8px;right:8px;bottom:-5px;height:12px;border-radius:50%;background:var(--under);filter:blur(5px);z-index:-2}
 .rail .ghost{justify-self:center;width:var(--face);height:var(--face);margin-top:calc(var(--top)*-1 - 7px);transform:translateY(var(--y));transition:transform .55s var(--spring),opacity .5s;opacity:.32}
 .rail .ghost:is(.is-working,.is-waiting){opacity:.6}.rail .ghost.is-away{opacity:.1}.rail .ghost .av{filter:blur(5px) saturate(1.5)}html[data-theme=light] .ghost{opacity:.2}html[data-theme=light] .ghost:is(.is-working,.is-waiting){opacity:.5}
@@ -114,7 +116,7 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) .rail{--ask:
 .rail :is(.names i,.under){min-width:0;padding:0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-style:normal;font-size:11px;font-weight:550;line-height:15px;letter-spacing:-.02em;color:var(--name);text-shadow:0 0 3px var(--solid),0 0 5px var(--solid)}
 .rail :is(.names,.seat) .is-working{color:var(--ink);font-weight:650}.rail :is(.names,.seat) .is-waiting{color:var(--ask)}.rail :is(.names,.seat) .active{color:var(--ink);font-weight:700}
 .rail .under{position:absolute;left:0;right:0;top:calc(var(--top) + var(--face)*.42);display:block;text-shadow:none}
-.rail .plate>svg{flex:none;width:14px;height:14px;margin-right:-3px;color:var(--muted)}
+.rail :is(.plate,.sign)>svg{flex:none;width:14px;height:14px;margin-right:-3px;color:var(--muted)}
 /* A name is cut between two words, never inside one. On half a desk the count drops to a line nobody sees when both do not fit: the faces say it too. */
 .rail .sign{flex:1;min-width:0;display:flex;align-items:center;gap:0 8px}.rail .half .sign{flex-wrap:wrap;gap:0 5px;height:20px;overflow:hidden}.rail .sign>*{line-height:20px}
 .rail .plate b{flex:0 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;font-size:13px;font-weight:600}
@@ -125,13 +127,13 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) .rail{--ask:
 @media (hover:none){.rail .desk-more{opacity:1}.rail .desk:has(.desk-more) .plate{padding-right:40px}.rail .desk:has(.desk-more):hover .plate small{opacity:1}}
 .rail .nobody{grid-column:1/-1;justify-self:center;width:var(--big);height:var(--top);border:1.5px dashed color-mix(in srgb,var(--ink) 26%,transparent);border-bottom:0;border-radius:var(--big) var(--big) 0 0;transform:translateY(calc(var(--big)*.2))}
 .rail .seat.is-free>.face{display:grid;place-items:center;border:1.5px dashed color-mix(in srgb,var(--ink) 34%,transparent);border-radius:50%;background:var(--well);color:var(--muted)}.rail .seat.is-free svg{width:18px;height:18px}.rail .seat.is-free:is(:hover,:focus-visible)>.face{color:var(--accent);border-color:var(--accent)}
-.rail div.plate{cursor:default}
-/* The one you point at: its name and what it does, over its face. */
-.rail .desk-tag{position:absolute;z-index:20;left:8px;display:flex;align-items:baseline;gap:7px;width:max-content;max-width:calc(100% - 16px);padding:5px 10px 6px;border-radius:10px;background:color-mix(in srgb,var(--ink) 20%,var(--solid));color:var(--ink);white-space:nowrap;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent),0 8px 18px -6px var(--under);pointer-events:none;transform:translateY(-100%);animation:tag-in .16s var(--soft)}
+.rail :is(div.plate,.plate[aria-disabled]){cursor:default}
+/* The one you point at: its name and what it does, under its face and no wider than its desk. */
+.rail .desk-tag{position:absolute;z-index:20;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px;width:max-content;box-sizing:border-box;padding:5px 10px 6px;border-radius:10px;background:color-mix(in srgb,var(--ink) 20%,var(--solid));color:var(--ink);white-space:nowrap;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent),0 8px 18px -6px var(--under);pointer-events:none;animation:tag-in .16s var(--soft)}
 html[data-theme=light] .desk-tag{background:color-mix(in srgb,var(--solid) 40%,#fff)}
-@keyframes tag-in{from{opacity:0;transform:translateY(calc(-100% + 5px))}}
-.rail .desk-tag b{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:600}.rail .desk-tag small{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px}.rail .desk-tag.ask small{color:var(--ask)}
-.rail .desk-tag::after{content:"";position:absolute;left:calc(var(--tip,20px) - 5px);bottom:-4px;width:10px;height:10px;border-radius:0 0 3px 0;background:inherit;transform:rotate(45deg);z-index:-1}
+@keyframes tag-in{from{opacity:0;transform:translateY(-5px)}}
+.rail .desk-tag b{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:600}.rail .desk-tag small{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px}.rail .desk-tag.ask small{color:var(--ask)}
+.rail .desk-tag::after{content:"";position:absolute;left:calc(var(--tip,20px) - 5px);top:-4px;width:10px;height:10px;border-radius:3px 0 0;background:inherit;transform:rotate(45deg);z-index:-1}
 /* Open: the faces walk down into the rows. */
 .rail .desk.open{border-radius:13px;background:color-mix(in srgb,var(--ink) 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 7%,transparent)}
 .rail .desk.open .plate{height:var(--hit);padding-top:0}.rail .desk.open .board,.rail .desk.open .plate::after{display:none}.rail .desk.open .pane{top:0;border-radius:12px}

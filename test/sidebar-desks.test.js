@@ -79,6 +79,20 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
     assert.equal(await page.locator('#rail .names i').count(), PEOPLE.length); await page.setViewportSize({ width: 1280, height: 900 });
   });
 
+  await t.test('a small window says how much is below, and one press brings the last desk into full view above the tools', async () => {
+    await page.setViewportSize({ width: 1024, height: 560 }); const more = page.locator('.rail-more button'), end = () => page.evaluate(() => { const last = [...document.querySelectorAll('#rail .desk')].at(-1).getBoundingClientRect(), list = document.querySelector('.rail-scroll'); return last.bottom <= list.getBoundingClientRect().bottom && !list.classList.contains('more-below') && last.bottom < document.querySelector('.rail-tools').getBoundingClientRect().top; });
+    await more.waitFor(); assert.match(await more.innerText(), /^[12] more below$/); assert.equal(await end(), false);
+    for (let press = 0; press < 4 && await more.count(); press++) { await more.click(); await page.waitForTimeout(700); }
+    assert.equal(await end(), true); assert.equal(await more.count(), 0, 'nothing is below any more'); await page.setViewportSize({ width: 1280, height: 900 }); await more.waitFor({ state: 'detached' });
+  });
+
+  await t.test('the label of a face stands under it and covers no other desk', async () => {
+    for (const name of PEOPLE.map(([, name]) => name)) {
+      await face(page, name).hover(); await page.locator('.desk-tag b', { hasText: name }).waitFor(); await page.waitForTimeout(200);
+      assert.deepEqual(await page.evaluate(name => { const tag = document.querySelector('.desk-tag').getBoundingClientRect(), seat = document.querySelector(`#rail .seat[aria-label^="${name}"]`); return [...document.querySelectorAll('#rail .desk')].filter(desk => desk !== seat.closest('.desk')).filter(desk => { const box = desk.querySelector('.front').getBoundingClientRect(), top = Math.min(...[...desk.querySelectorAll('.avwrap')].map(one => one.getBoundingClientRect().top)); return tag.right > box.left + 1 && tag.left < box.right - 1 && tag.bottom > top && tag.top < box.bottom; }).map(desk => desk.dataset.desk); }, name), [], name);
+    }
+  });
+
   await t.test('a press on a face opens the chat, one on a small copy the chat of that clone, and pointing shows a label', async () => {
     await face(page, 'Code Reviewer').hover(); assert.equal((await page.locator('.desk-tag').innerText()).replace(/\s+/g, ' '), 'Code Reviewer Asleep');
     await face(page, 'Code Reviewer').click(); await at(page, 'run-review'); assert.equal(await face(page, 'Code Reviewer').getAttribute('aria-current'), 'page');
@@ -103,7 +117,8 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
     await filter.click(); assert.deepEqual((await page.locator('.rail-top .state-chip').allInnerTexts()).map(text => text.replace(/\s+/g, ' ')), ['Working 2', 'Needs you 1', 'Asleep 7', 'Stopped 1']);
     await chip('Needs you').click(); assert.deepEqual(await rows(), ['Release Agent']); assert.deepEqual(await names(), ['Rex Desk']);
     await chip('Working').click(); assert.deepEqual(await rows(), ['App Agent']); assert.deepEqual(await page.locator('#rail .desk .cl-task').allInnerTexts(), ['Closed groups stay closed'], 'only the clones that match');
-    await chip('Working').click(); assert.equal((await names()).length, 3, 'a second press brings everybody back'); await filter.click(); assert.equal(await chip('Working').count(), 0);
+    assert.equal(await desk(page, 'Rex Desk').locator('.plate').getAttribute('aria-disabled'), 'true', 'what the filter holds open is no button'); await desk(page, 'Rex Desk').locator('.plate').click({ force: true });
+    await chip('Working').click(); assert.equal((await names()).length, 3, 'a second press brings everybody back'); assert.equal(await desk(page, 'Rex Desk').locator('.item').count(), 0, 'and nothing was opened behind it'); await filter.click(); assert.equal(await chip('Working').count(), 0);
   });
 
   await t.test('Meetings has its own tab with a dot for news: one round table where somebody writes, rows, and the ended ones folded', async () => {
@@ -153,9 +168,11 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
   });
 
   await t.test('Stop all clones counts down first: Undo keeps them, and without it they stop after five seconds', async () => {
-    const line = page.locator('.rail-clones'), left = () => app.store.list('specialist').filter(one => one.shadowOf).length; assert.match(await line.innerText(), /2 clones · 1 working/);
-    await line.getByRole('button', { name: 'Stop all clones' }).click(); assert.match(await line.innerText(), /Stopping 2 clones in [54]/); await line.getByRole('button', { name: 'Undo' }).click();
-    await page.waitForTimeout(6000); assert.equal(left(), 2, 'Undo keeps them'); assert.match(await line.innerText(), /2 clones/);
+    const line = page.locator('.rail-clones'), left = () => app.store.list('specialist').filter(one => one.shadowOf).length; assert.match(await line.innerText(), /^1 clone working/, 'how many work, never how many there are');
+    await line.getByRole('button', { name: 'Stop all clones' }).click(); assert.match(await line.innerText(), /Stopping 2 clones in [54]/); // Pressed inside the page: on a busy computer two presses from here can take longer than the count.
+    await page.evaluate(async () => { document.querySelector('#rail-tab-rooms').click(); while (!document.querySelector('.meetings') || !document.querySelector('.rail-clones.going button')) await new Promise(requestAnimationFrame); document.querySelector('.rail-clones.going button').click(); });
+    await line.waitFor({ state: 'detached', timeout: 3000 }); assert.equal(left(), 2, 'Undo is on Meetings too, and the line goes with the count'); await page.getByRole('tab', { name: 'Agents' }).click();
+    await page.waitForTimeout(6000); assert.equal(left(), 2, 'Undo keeps them'); assert.match(await line.innerText(), /1 clone working/);
     await line.getByRole('button', { name: 'Stop all clones' }).click(); await page.waitForTimeout(2500); assert.equal(left(), 2, 'nothing stops while it counts');
     await line.waitFor({ state: 'detached', timeout: 30_000 }); assert.equal(left(), 0); assert.equal(await page.locator('.echo').count(), 0);
   });
@@ -175,7 +192,7 @@ test('Calm, picked in Settings: the same agents and meetings as plain lists, and
   };
   await pick('Calm'); await desk(page, 'Rex Desk').locator('.item').first().waitFor();
   assert.equal(await page.locator('#rail :is(.seat, .board, .ghost, .echo)').count(), 0, 'no desk and nobody behind it');
-  assert.equal(await page.locator('#rail .desk .item').count(), PEOPLE.length, 'everybody has a row'); assert.deepEqual(await desk(page, 'Rex Desk').locator('.cl-task').allInnerTexts(), CLONES.map(([, title]) => title));
+  assert.equal(await page.locator('#rail .desk .item').count(), PEOPLE.length, 'everybody has a row'); assert.deepEqual((await crowded(page)).filter(one => one.startsWith('cut')), []); assert.deepEqual(await desk(page, 'Rex Desk').locator('.cl-task').allInnerTexts(), CLONES.map(([, title]) => title));
   assert.match(await desk(page, 'Rex Desk').locator('small').innerText(), /1 needs you.*2 working/);
   await desk(page, 'Notes App').locator('.plate').click(); assert.equal(await desk(page, 'Notes App').locator('.item').count(), 0, 'a list folds away');
   assert.deepEqual(await page.evaluate(() => document.querySelector('#rail').getAnimations({ subtree: true }).map(one => one.transitionProperty || one.animationName || 'moved')), []);
@@ -184,6 +201,7 @@ test('Calm, picked in Settings: the same agents and meetings as plain lists, and
   const moves = () => page.evaluate(() => document.getAnimations().filter(one => one.playState === 'running' && one.effect.getTiming().iterations === Infinity).map(one => `${one.animationName} ${one.effect.target.className}`));
   for (const skin of ['sakura', 'gojo', 'cyberpunk', 'tonle']) { await page.evaluate(skin => window.rexSkin.set(skin), skin); await page.waitForTimeout(1800); assert.deepEqual(await moves(), [], `${skin}: nothing in the whole window keeps moving`); assert.equal(await page.locator('.skin-fx i').count(), 0, 'no petals'); }
   await page.evaluate(() => { window.rexCalm.set(false); window.rexSkin.set('sakura'); }); await page.locator('.skin-fx i').first().waitFor({ state: 'attached' }); assert.ok((await moves()).length > 10, 'Lively brings them back'); await page.evaluate(() => { window.rexSkin.set('midnight'); window.rexCalm.set(true); });
+
   await page.reload({ waitUntil: 'commit' }); await desk(page, 'Rex Desk').locator('.item').first().waitFor({ timeout: 60_000 }); assert.equal(await desk(page, 'Notes App').locator('.item').count(), 0, 'it stays Calm and folded');
   await desk(page, 'Rex Desk').locator('.item').first().focus(); await page.keyboard.press('Escape'); assert.equal(await desk(page, 'Rex Desk').locator('.item').count(), 4, 'Escape folds nothing here');
   await page.getByRole('tab', { name: 'Meetings' }).click(); assert.equal(await page.locator('.meet-now').count(), 0, 'no big table'); assert.equal(await page.locator('.meetings .item').count(), 2); await page.locator('.meetings .item', { hasText: 'Sidebar plan' }).click(); await at(page, rooms.plan.id);

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { t } from '../lib/i18n';
 import { isMac } from '../lib/keyboard';
 import { keepClones, stopSoon, useStopping } from '../lib/stop-clones';
-import { still } from './desks';
+import { still } from '../lib/calm';
 import { RAIL } from './icons';
 import type { Act } from './rows';
 
@@ -69,22 +69,41 @@ export function Add({ tab, canGroup, explain, act }: { tab: Tab; canGroup: boole
   </span>;
 }
 
-/** "2 clones working, Stop all clones": one line, with five seconds to take it back. */
+/** "2 clones working, Stop all clones": one line, with five seconds to take it back. It never says how many there are, only how many work. */
 export function ClonesLine({ count, working }: { count: number; working: number }) {
   const left = useStopping(state => state.left), box = useRef<HTMLButtonElement>(null);
-  const words = left ? count === 1 ? t`Stopping 1 clone in ${left}` : t`Stopping ${count} clones in ${left}` : working === count ? count === 1 ? t('1 clone working') : t`${count} clones working` : [count === 1 ? t('1 clone') : t`${count} clones`, working ? t`${working} working` : ''].filter(Boolean).join(' · ');
+  const words = left ? count === 1 ? t`Stopping 1 clone in ${left}` : t`Stopping ${count} clones in ${left}` : !working ? t('No clones working') : working === 1 ? t('1 clone working') : t`${working} clones working`;
   return <div className={`rail-clones${left ? ' going' : ''}`}><i aria-hidden="true" /><span role={left ? 'timer' : undefined}>{words}</span><button ref={box} type="button" onClick={() => left ? keepClones() : stopSoon()}>{left ? t('Undo') : t('Stop all clones')}</button></div>;
 }
 
-/** Stands at one end of the scrolling list and marks it while that end is out of sight, so the edge fades only when there is more. */
-export function Edge({ side }: { side: 'above' | 'below' }) {
+/** Stands at the top of the scrolling list and marks it while that is out of sight, so the edge fades only when there is more. */
+export function Edge() {
   const end = useRef<HTMLElement>(null);
   useEffect(() => {
     const list = end.current?.closest('.rail-scroll'); if (!list || !end.current) return;
-    const watch = new IntersectionObserver(([entry]) => list.classList.toggle(`more-${side}`, !entry.isIntersecting), { root: list });
+    const watch = new IntersectionObserver(([entry]) => list.classList.toggle('more-above', !entry.isIntersecting), { root: list });
     watch.observe(end.current); return () => watch.disconnect();
-  }, [side]);
+  }, []);
   return <i ref={end} className="rail-edge" aria-hidden="true" />;
+}
+
+// How much of the list the line below covers.
+const VEIL = 32;
+/** One quiet line where the list fades: how many desks or rows are further down, and a press goes there. */
+export function Below({ tab }: { tab: Tab }) {
+  const [count, setCount] = useState(0), box = useRef<HTMLDivElement>(null), list = () => box.current?.previousElementSibling as HTMLElement | null;
+  useEffect(() => {
+    const scroll = list(), pane = document.getElementById('rail-pane'); if (!scroll || !pane) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0; const scale = scroll.getBoundingClientRect().height / scroll.offsetHeight || 1, edge = scroll.getBoundingClientRect().bottom - VEIL * scale, end = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 2;
+      const more = end ? 0 : [...pane.querySelectorAll('.desk:not(.open), .item, .meet-now')].filter(one => { const { bottom, height } = one.getBoundingClientRect(); return height > 0 && bottom > edge; }).length;
+      scroll.classList.toggle('more-below', more > 0); setCount(more);
+    };
+    const soon = () => { frame ||= requestAnimationFrame(read); }, watch = new ResizeObserver(soon); watch.observe(scroll); watch.observe(pane); scroll.addEventListener('scroll', soon, { passive: true }); read();
+    return () => { cancelAnimationFrame(frame); watch.disconnect(); scroll.removeEventListener('scroll', soon); };
+  }, [tab]);
+  return <div ref={box} className="rail-desk rail-more">{count ? <button type="button" tabIndex={-1} onMouseDown={event => event.preventDefault()} onWheel={event => list()?.scrollBy({ top: event.deltaY })} onClick={() => list()?.scrollBy({ top: list()!.clientHeight - VEIL * 3, behavior: still() ? 'auto' : 'smooth' })}>{count === 1 ? t('1 more below') : t`${count} more below`}{RAIL.down}</button> : null}</div>;
 }
 
 export type Tool = { type: string; name: string; word: string; hint: string; icon: ReactNode; mark?: boolean };

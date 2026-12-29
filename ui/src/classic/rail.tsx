@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { t, statusText, waitText } from '../lib/i18n';
 import { clonesAtWork, mainAtWork, workingCount } from '../lib/clones';
-import { stopAllClones } from '../lib/stop-clones';
+import { stopAllClones, useStopping } from '../lib/stop-clones';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, RexCore, WithDot } from './av';
@@ -20,7 +20,7 @@ import { countsOf, desksOf, type Mood } from '../lib/desks';
 import { doingText } from '../lib/tool-line';
 import { Floor, FreeDesk, type Seat, type Team } from './desks';
 import { Meetings } from './meetings';
-import { Add, ClonesLine, Dock, Edge, Places, Tabs, type Tab } from './rail-bar';
+import { Add, Below, ClonesLine, Dock, Edge, Places, Tabs, type Tab } from './rail-bar';
 import { RailItem, type Act } from './rows';
 import { toggleNotices } from '../components/notices';
 import { openMoreSheet } from '../components/more-sheet';
@@ -148,7 +148,7 @@ export function Rail() {
   const sifted = (seat: Seat): Seat => { const clones = seat.clones.filter(clone => clone.mood === sift.mood); return { ...seat, clones, hidden: seat.mood !== sift.mood && !clones.length }; };
   const teams = sift.mood ? everyone.map(desk => ({ ...desk, list: desk.list.map(sifted) })) : everyone;
 
-  const clonesCount = specialists.filter(item => item.shadowOf).length;
+  const clonesCount = specialists.filter(item => item.shadowOf).length, stopping = useStopping(state => state.left > 0);
   const chip = (state: string, label: string) => { const count = state === 'working' ? workingCount(snap) : agents.flatMap(agent => [agent, ...clonesHere(agent)]).filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
   const groupsCount = (snap.sidebar?.groups || []).length, canGroup = agents.length > 1 || groupsCount > 0;
   const moodChip = (mood: Mood, label: string, count: number) => <button type="button" className={`state-chip${sift.mood === mood ? ' on' : ''}`} aria-pressed={sift.mood === mood} disabled={!count && sift.mood !== mood} onClick={() => setSift({ open: true, mood: sift.mood === mood ? '' : mood })}>{label}<span>{count}</span></button>;
@@ -241,15 +241,15 @@ export function Rail() {
         </div>
         {tab === 'agents' && sift.open ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{moodChip('working', t('Working'), workingCount(snap))}{moodChip('waiting', t('Needs you'), all.waiting)}{moodChip('asleep', t('Asleep'), asleep)}{all.stopped || sift.mood === 'stopped' ? moodChip('stopped', t('Stopped'), all.stopped) : null}</div> : null}
       </div>
-      <div className="rail-scroll"><Edge side="above" /><PhoneListCard />{phoneChats}
+      <div className="rail-scroll"><Edge /><PhoneListCard />{phoneChats}
         <div className="rail-desk" id="rail-pane" role="tabpanel" aria-labelledby={`rail-tab-${tab}`} data-on={tab} key={tab}>
+          {data && clonesCount && (stopping || tab === 'agents') ? <ClonesLine count={clonesCount} working={specialists.filter(item => item.shadowOf && stateOf(item) === 'working').length} /> : null}
           {!data ? null : tab === 'rooms' ? <Meetings rooms={rooms} saved={snap.sidebar?.rooms} messages={snap.messages || []} agents={specialists} current={/^\/room\/(.+)$/.exec(path)?.[1] || ''} unread={unread} detached={detached} ago={ago} act={act} /> : <>
-            {clonesCount ? <ClonesLine count={clonesCount} working={specialists.filter(item => item.shadowOf && stateOf(item) === 'working').length} /> : null}
             {agents.length || teams.length ? <Floor desks={teams} sifting={Boolean(sift.mood)} above={clonesCount ? 28 : 0} act={act} /> : <FreeDesk act={act} />}
             {sift.mood && teams.every(desk => desk.list.every(seat => seat.hidden)) ? <p className="rail-empty rail-none">{t('No agents match.')} <button type="button" className="rail-clear" onClick={() => setSift({ open: false, mood: '' })}>{t('Clear')}</button></p> : null}
           </>}
         </div>
-      <Edge side="below" /></div><WeekCard />{phoneTabs}{week ? null : <OfferCard />}
+      </div><Below tab={tab} /><WeekCard />{phoneTabs}{week ? null : <OfferCard />}
       <div className="rail-desk rail-end"><Dock path={path} act={act} tools={[
         { type: 'ais', name: t('Your AIs'), word: t('AIs'), hint: t('Your AIs: what is left and what was used'), icon: <AiMini levels={levelsNow(snap, aiAccounts)} /> },
         { type: 'playbooks', name: t('Playbooks'), word: t('Playbook'), hint: t('Playbooks: the steps each kind of task goes through'), icon: RAIL.steps },

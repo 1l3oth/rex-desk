@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../lib/i18n';
-import { calm as calmNow, useCalm } from '../lib/calm';
+import { calm as calmNow, still, useCalm } from '../lib/calm';
 import type { Agent } from '../lib/types';
 import { countsOf, reach, sameDesk, seating, shortName, type CloneLook, type Desk, type Mood, type SeatLook } from '../lib/desks';
 import { Av, WithDot } from './av';
@@ -18,7 +18,6 @@ const OPEN = 'rex-desk-open', SHUT = 'rex-desk-collapsed';
 const readKeys = (name: string) => { try { return new Set<string>(JSON.parse(localStorage.getItem(name) || '[]')); } catch { return new Set<string>(); } };
 const keepKeys = (name: string, keys: Set<string>) => { try { localStorage.setItem(name, JSON.stringify([...keys])); } catch { /* private window */ } };
 const SPRING = 'cubic-bezier(.3,1.32,.45,1)', SOFT = 'cubic-bezier(.22,1,.36,1)';
-export const still = () => calmNow() || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The page can be drawn smaller (Settings, text size): a place on the screen is not a place in the list.
 const scaleOf = (node: HTMLElement) => node.getBoundingClientRect().width / node.offsetWidth || 1;
 
@@ -57,14 +56,14 @@ function Counts({ seats, short }: { seats: Seat[]; short: boolean }) {
 }
 
 const nameOf = (desk: Team) => desk.kind === 'pinned' ? t('Pinned') : desk.kind === 'other' ? t('Other agents') : desk.kind === 'away' ? desk.name || t('On other computers') : desk.name;
-type TableProps = { desk: Team; name: string; /** Faces in one line, and how far the small copies may stand to the side. */ per: number; side: number; half: boolean; open: boolean; calm: boolean; toggle: (key: string) => void; act: Act };
+type TableProps = { desk: Team; name: string; /** Faces in one line, and how far the small copies may stand to the side. */ per: number; side: number; half: boolean; open: boolean; calm: boolean; /** Not there while the filter holds the desks open. */ toggle?: (key: string) => void; act: Act };
 // One team at its desk. Closed it draws only faces, open only rows, and it is drawn again only when somebody at it changed. In Calm there is no desk, only a heading over the rows.
 const Table = memo(function Table({ desk, name, per, side, half, open, calm, toggle, act }: TableProps) {
   const seats = desk.list, lines = Math.max(1, Math.ceil(seats.length / per)), front = seats.slice((lines - 1) * per), columns = { '--n': per } as CSSProperties;
   return <section className={`desk${half ? ' half' : ''}${open ? ' open' : ''}${lines > 1 && !calm ? ' deep' : ''}`} data-desk={desk.key} style={columns} aria-label={name || t('Agents')}>
     {open || calm ? null : <div className="seats">{seats.map((look, index) => <Face key={look.id} look={look} first={!index} side={side} under={index < (lines - 1) * per} act={act} />)}{seats.length ? null : <i className="nobody" aria-hidden="true" />}</div>}
     {calm && !name ? null : <div className="front">
-      <button type="button" className="plate" aria-expanded={open} title={name || undefined} aria-label={name ? undefined : t('Agents')} onClick={() => toggle(desk.key)}>
+      <button type="button" className="plate" aria-expanded={open} title={name || undefined} aria-label={name ? undefined : t('Agents')} aria-disabled={!toggle || undefined} onClick={() => toggle?.(desk.key)}>
         {calm ? null : <><span className="board" aria-hidden="true">{open ? null : front.map(look => <i key={look.id} className={`lamp is-${look.mood}${look.active ? ' active' : ''}`} />)}</span>
         <span className="pane" aria-hidden="true">{open ? null : front.map(look => <span key={look.id} className={`ghost is-${look.mood}`}><Av name={look.name} agent={look.agent} size="sm" /></span>)}</span></>}
         {open || calm || !seats.length ? null : <span className="names" aria-hidden="true">{front.map(look => <i key={look.id} className={`is-${look.mood}${look.active ? ' active' : ''}`}>{shortName(look.name)}</i>)}</span>}
@@ -113,20 +112,21 @@ function useWord(box: RefObject<HTMLElement | null>) {
   }, [letters]);
 }
 
-type Point = { id: string; clone: string; x: number; y: number };
-/** The label over the face you point at. It stands on the whole list, so the edge of the scrolling part never cuts it. */
+// x and y: where the face ends; from and wide: its desk, which the label never leaves.
+type Point = { id: string; clone: string; x: number; y: number; from: number; wide: number };
+/** The label under the face you point at, over the front of its own desk. It stands on the whole list, so the edge of the scrolling part never cuts it. */
 function Tag({ point, desks }: { point: Point; desks: Team[] }) {
   const box = useRef<HTMLSpanElement>(null), rail = document.getElementById('rail');
   const look = desks.flatMap(desk => desk.list).find(seat => seat.id === point.id), clone = look?.clones.find(one => one.id === point.clone);
   useLayoutEffect(() => {
     const node = box.current; if (!node || !rail) return;
-    const width = node.offsetWidth, left = Math.max(8, Math.min(rail.clientWidth - 8 - width, point.x - width / 2));
-    node.style.left = `${left}px`; node.style.setProperty('--tip', `${point.x - left}px`);
+    const width = node.offsetWidth, left = Math.max(point.from, Math.min(point.from + point.wide - width, point.x - width / 2)), list = document.querySelector<HTMLElement>('.rail-scroll');
+    node.style.left = `${left}px`; node.style.top = `${list ? Math.min(point.y, list.offsetTop + list.offsetHeight - node.offsetHeight) : point.y}px`; node.style.setProperty('--tip', `${point.x - left}px`);
   });
   if (!look || !rail) return null;
   const left = look.mood === 'asleep' && look.warm ? Math.round((Date.parse(look.warm) - Date.now()) / 1000) : 0;
   const says = clone ? (clone.task as Task | null)?.title || t('No task') : look.apart ? t('In its own window') : left > 0 ? t`Warm ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : look.text;
-  return createPortal(<span ref={box} className={`desk-tag${(clone || look).mood === 'waiting' ? ' ask' : ''}`} style={{ top: point.y }} aria-hidden="true"><b>{clone ? t('Clone') : look.name}</b>{says ? <small>{says}</small> : null}</span>, rail);
+  return createPortal(<span ref={box} className={`desk-tag${(clone || look).mood === 'waiting' ? ' ask' : ''}`} style={{ top: point.y, maxWidth: point.wide }} aria-hidden="true"><b>{clone ? t('Clone') : look.name}</b>{says ? <small>{says}</small> : null}</span>, rail);
 }
 
 /** All desks: they share the height of the list, so few teams get big faces and many teams small ones. The names are always there. */
@@ -160,8 +160,8 @@ export function Floor({ desks, sifting, above, act }: { desks: Team[]; sifting: 
     const id = seat.dataset.dragId || '', clone = target.closest<HTMLElement>('[data-clone]')?.dataset.clone || '';
     setPoint(now => {
       if (now?.id === id && now.clone === clone) return now;
-      const scale = scaleOf(rail), list = rail.getBoundingClientRect(), cell = seat.getBoundingClientRect(), size = seat.querySelector<HTMLElement>('.face')?.offsetWidth || 0;
-      return { id, clone, x: (cell.left + cell.width / 2 - list.left) / scale, y: (cell.bottom - list.top) / scale - size * 0.94 - (clone ? 26 : 10) };
+      const scale = scaleOf(rail), list = rail.getBoundingClientRect(), cell = seat.getBoundingClientRect(), own = seat.closest('.desk')!.getBoundingClientRect(), size = seat.querySelector<HTMLElement>('.face')?.offsetWidth || 0;
+      return { id, clone, x: (cell.left + cell.width / 2 - list.left) / scale, y: (cell.bottom - list.top) / scale + (seat.querySelector('.under') ? size * 0.42 + 21 : 31), from: (own.left - list.left) / scale, wide: own.width / scale };
     });
   };
   const keys = (event: KeyboardEvent) => {
@@ -176,7 +176,7 @@ export function Floor({ desks, sifting, above, act }: { desks: Team[]; sifting: 
     event.preventDefault(); next?.focus();
   };
   return <div ref={box} className="floor" style={calm ? undefined : { '--big': `${face}px`, rowGap: gap } as CSSProperties} onPointerOver={over} onPointerLeave={() => setPoint(null)} onFocus={over} onBlur={() => setPoint(null)} onKeyDown={keys}>
-    {list.map(desk => <Table key={desk.key} desk={desk} name={alone ? '' : nameOf(desk)} per={line.get(desk.key)!} side={reach(cell(desk.key), face)} half={!calm && half.has(desk.key)} open={isOpen(desk.key)} calm={calm} toggle={toggle} act={act} />)}
+    {list.map(desk => <Table key={desk.key} desk={desk} name={alone ? '' : nameOf(desk)} per={line.get(desk.key)!} side={reach(cell(desk.key), face)} half={!calm && half.has(desk.key)} open={isOpen(desk.key)} calm={calm} toggle={sifting ? undefined : toggle} act={act} />)}
     {point ? <Tag point={point} desks={list} /> : null}
   </div>;
 }

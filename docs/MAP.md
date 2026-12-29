@@ -344,7 +344,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how many faces fit in a line with their whole names and how big they are (`seating`), where small copies may stand (`reach`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
 - `ui/src/classic/desks.tsx`: `Floor`, all desks: a closed one shows faces, an open one the rows (kept in this browser as `rex-desk-open`), the walk between them, the label over a face, and the keys; `FreeDesk` for a desk with no agents yet
 - `ui/src/classic/meetings.tsx`: the Meetings tab: a round table for the room where somebody writes, rows for the others, the ended ones folded
-- `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones, and the row of tools at the bottom
+- `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones, "2 more below" on the faded end of the list, and the row of tools at the bottom
 - `ui/src/classic/rows.tsx`: one row of the list (`RailItem`) and its pin (`PinRow`), the same for agents and rooms
 - `ui/src/classic/clone-lines.tsx`: the lines under an agent in the computer and phone lists, one per clone with its task and state; a click opens the clone
 - `ui/src/lib/stop-clones.ts`: Stop all clones: the question on the phone and in an agent's chat, and the five seconds with Undo in the list on a computer
