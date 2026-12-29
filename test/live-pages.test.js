@@ -3,14 +3,12 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Desk } from '../src/coordinator.js';
 import { framePage, livePageRoute, pageAddress, PAGE } from '../src/live-pages.js';
-import { createMcp } from '../src/mcp.js';
 import { Store } from '../src/store.js';
 import { WIDGET_RULES } from '../src/widget-page.js';
 import { temporary } from './helpers.js';
+import { widgetToolOf } from './widget-tool-client.js';
 import { pageProgram } from './live-page-world.js';
 
 // A running web page of this computer on the right side of a chat (src/live-pages.js). In a real browser: live-page-browser.test.js.
@@ -89,13 +87,7 @@ test('the page gets the other name of this computer, and only its own address is
 
 test('the tool: an agent can show a page and read how it stands, and has no way to answer', async () => {
   const { desk: made, store, agent } = desk(), writer = agent('Writer');
-  store.put('run', 'run-1', { id: 'run-1', role: 'specialist', specialistId: writer.id, state: 'running', createdAt: new Date().toISOString() });
-  const server = createMcp(made, { role: 'specialist', runId: 'run-1' }), client = new Client({ name: 'test', version: '1' }), [here, there] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(there), client.connect(here)]);
-  const use = async input => {
-    const given = await client.callTool({ name: 'desk_widget', arguments: input }), text = given.content.map(part => part.text).join('');
-    return given.isError ? text : JSON.parse(text);
-  };
+  const { use, close } = await widgetToolOf(made, writer.id);
   const { id } = await use({ action: 'page', address: 'http://localhost:5999/', title: 'Film' });
   assert.equal((await use({ action: 'read', id })).state, 'ask'); assert.equal((await use({ action: 'read' })).pages.length, 1);
   assert.match(String(await use({ action: 'allow', id, yes: true })), /invalid/i);
@@ -103,5 +95,5 @@ test('the tool: an agent can show a page and read how it stands, and has no way 
   assert.match(await use({ action: 'page', address: 'https://example.com/' }), /runs on this computer/);
   for (let at = 1; at < PAGE.each; at++) await use({ action: 'page', address: `http://localhost:${6000 + at}/` });
   assert.match(await use({ action: 'page', address: 'http://localhost:7000/' }), /pages there already/);
-  await client.close(); store.close();
+  await close(); store.close();
 });

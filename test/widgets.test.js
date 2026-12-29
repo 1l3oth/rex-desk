@@ -2,10 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Desk } from '../src/coordinator.js';
-import { createMcp } from '../src/mcp.js';
 import { fromRequest, saidBy } from '../src/outside.js';
 import { toolAsks } from '../src/outside/mark.js';
 import { BUILT_IN, setBoardForAll } from '../src/side-board.js';
@@ -19,6 +16,7 @@ import { widgetRoute } from '../src/widget-routes.js';
 import { DOES, WIDGET } from '../src/widgets.js';
 import { boardFor } from '../ui/src/side/boards.ts';
 import { temporary } from './helpers.js';
+import { widgetToolOf } from './widget-tool-client.js';
 
 // Widgets an agent makes for the right side of its chat (src/widgets.js).
 const PAGE = '<p class="big" id="n"></p><script>rex.on(data => { document.getElementById("n").textContent = rex.num(data.tokens.today.tokens); });</script>';
@@ -219,13 +217,7 @@ test('the design skill ships with Rex Desk, is found in plain words, and is the 
 
 test('the tool: a guide with everything in it, a page from a file, and errors in plain words', async () => {
   const { desk: made, store, agent } = desk(), writer = agent('Writer'), folder = temporary('widget-file'), file = path.join(folder, 'week.html'); writeFileSync(file, EXAMPLE);
-  store.put('run', 'run-1', { id: 'run-1', role: 'specialist', specialistId: writer.id, state: 'running', createdAt: new Date().toISOString() });
-  const server = createMcp(made, { role: 'specialist', runId: 'run-1' }), client = new Client({ name: 'test', version: '1' }), [here, there] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(there), client.connect(here)]);
-  const use = async input => {
-    const given = await client.callTool({ name: 'desk_widget', arguments: input }), text = given.content.map(part => part.text).join('');
-    return given.isError ? text : JSON.parse(text);
-  };
+  const { use, close } = await widgetToolOf(made, writer.id);
   const { guide } = await use({}); for (const word of [...WANTS, ...DOES, 'rex.on', 'rex.do', 'textContent', 'desk_schedule']) assert.ok(guide.includes(word), word);
   assert.ok(guide.length < 11000, `${guide.length}`);
   const { id } = await use({ action: 'make', title: 'This week', file, wants: ['tasks'], wish: 'tasks of the week' }); assert.equal(store.get('widget', id).page, EXAMPLE);
@@ -236,7 +228,7 @@ test('the tool: a guide with everything in it, a page from a file, and errors in
   assert.equal((await use({ action: 'read' })).widgets.length, 1);
   assert.equal(toolAsks(store, 'run-1', 'desk_widget', { action: 'read' }), ''); assert.equal(toolAsks(store, 'run-1', 'desk_widget', {}), '');
   assert.equal(toolAsks(store, 'run-1', 'desk_widget', { action: 'make' }), 'settings', 'after words from outside a new widget asks first');
-  await client.close(); store.close();
+  await close(); store.close();
 });
 
 test('the board Rex Desk brings is the same one on the page and on the server', () => {
