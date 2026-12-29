@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { svgEl } from '../../lib/svg-el';
 import { api } from '../../lib/api';
 import { still as reduced } from '../../lib/calm';
+import { hhmm } from '../../lib/chat';
 import { locale, t } from '../../lib/i18n';
 import { queryClient, useSnapshot } from '../../lib/query';
 import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
+import { boardNow } from '../../side/arrange';
+import { openFile, openImage } from '../files/window';
 import '../../styles/chat-extra.css';
 
 // Local extension of the snapshot until the shared types gain "pins" (see the notes).
@@ -84,13 +87,25 @@ function leave(element?: Element | null) {
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 const ROWS = '.pin-list .pin-row', rowKey = (row: HTMLElement) => row.dataset.pinId || '';
 
+/** Also on a board that is scrolled: the tab can be past its edge. */
+function inSight(node: Element | null) {
+  const at = node?.getBoundingClientRect(), frame = node?.closest('.b-scroll')?.getBoundingClientRect();
+  return Boolean(at && onScreen(at) && (!frame || (at.top >= frame.top && at.bottom <= frame.bottom)));
+}
+/** Where a new pin is, when the person does not see it land. */
+function whereItIs(chat: string) {
+  const [place, id] = chat.split(':');
+  if (place !== 'agent') return t('Pinned. Find it in the Pinned tab.');
+  if (boardNow(id).some(block => block.type === 'gallery')) return t('Pinned. Find it in the Gallery on the right side.');
+  return t('Pinned. The Gallery is not on your board: press Arrange on the right side to add it.');
+}
 export async function addPin(data: NewPin, from: DOMRect | null = null) {
   const say = useUi.getState().say;
   try {
     await api('/pins', { method: 'POST', data });
     await flip(ROWS, rowKey, refresh);
     const tab = document.querySelector('[data-pin-tab]');
-    if (from && tab && tab.getBoundingClientRect().width) await fly(from, tab); else say(t('Pinned. Find it in the Pinned tab.'));
+    if (from && inSight(tab)) await fly(from, tab); else say(whereItIs(data.chat));
     bump(document.querySelector('[data-pin-tab] .tcount'));
   } catch (error) { say((error as Error).message, true); }
 }
@@ -121,7 +136,13 @@ export function PinButton({ chat, kind, item }: { chat: string; kind: Pin['kind'
       onClick={event => { press(event.currentTarget); void addPin({ chat, kind, url: item.url || '', path: item.path || '', name: item.name || item.host || '', from: item.from || '', at: item.at || '', video: Boolean(item.video) }, event.currentTarget.getBoundingClientRect()); }}><PinIcon /></button>;
 }
 
-const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
+/** Ten links of one site are told apart by their end: "github.com/…/pull/85". */
+export function linkName(url: string) {
+  try {
+    const { host, pathname } = new URL(url), parts = decodeURIComponent(pathname).split('/').filter(Boolean);
+    return [host.replace(/^www\./, ''), ...(parts.length > 2 ? ['…', ...parts.slice(-2)] : parts)].join('/');
+  } catch { return url; }
+}
 const pathOfUrl = (url?: string) => { const found = /[?&]path=([^&]+)/.exec(url || ''); return found ? decodeURIComponent(found[1]) : ''; };
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -152,25 +173,34 @@ async function showInChat(pin: Pin, loadOlder?: (step: number) => Promise<boolea
   row.classList.add('flash'); setTimeout(() => row?.classList.remove('flash'), 1600);
 }
 
+export const when = (at?: string) => at ? `${new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${hhmm(at)}` : '';
+/** Who shared it and when, in one line: a long name gives way, the time stays whole. */
+export const WhoWhen = ({ from, at }: { from?: string; at?: string }) => (
+  <small className="who-when">{from ? <span>{from}</span> : null}<span>{from ? ' · ' : ''}{when(at)}</span></small>
+);
+
 // The Pinned tab: every pin of one chat, newest first.
 export function PinnedList({ chat, loadOlder }: { chat: string; loadOlder?: (step: number) => Promise<boolean> }) {
-  const pins = useChatPins(chat);
+  const pins = useChatPins(chat), isPicture = (pin: Pin) => pin.kind === 'media' && !pin.video && Boolean(pin.url);
+  const open = (pin: Pin) => {
+    if (isPicture(pin)) openImage(pin.url || '', pins.filter(isPicture).map(one => ({ src: one.url || '', alt: one.name })));
+    else void openFile(pin.path || pathOfUrl(pin.url) || pin.url || '');
+  };
   if (!pins.length) return <p className="sh-empty">{t('Nothing pinned yet. Pin a file, picture or link from the chat.')}</p>;
-  const when = (at?: string) => at ? `${new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}` : '';
   return (
     <ul data-feature="pins" className="sh-list pin-list">
       {pins.map(pin => {
-        const link = pin.kind === 'link', picture = pin.kind === 'media' && !pin.video && pin.url;
-        const title = link ? (pin.name && pin.name !== pin.url ? pin.name : hostOf(pin.url || '')) : pin.name || '';
+        const link = pin.kind === 'link', picture = isPicture(pin);
+        const title = link ? (pin.name && pin.name !== pin.url ? pin.name : linkName(pin.url || '')) : pin.name || '';
         const thumb = picture ? <img className="pin-thumb" src={pin.url} alt="" loading="lazy" />
           : pin.kind === 'media' ? <span className="sh-icon pin-video" aria-hidden="true">{'▶'}</span>
           : link ? <span className="sh-icon link" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l.8-.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
           : <span className="sh-icon" aria-hidden="true">{(String(pin.name || '').split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>;
-        const body = <>{thumb}<span className="sh-text"><b>{title}</b><small>{[pin.from, when(pin.at || pin.pinnedAt)].filter(Boolean).join(' · ')}</small></span></>;
+        const body = <>{thumb}<span className="sh-text"><b>{title}</b><WhoWhen from={pin.from} at={pin.at || pin.pinnedAt} /></span></>;
         return (
           <li key={pin.id} className="pin-row" data-pin-id={pin.id}>
             {link ? <a className="pin-open" href={pin.url} target="_blank" rel="noopener noreferrer" title={pin.url}>{body}</a>
-              : <a className="pin-open" href={pin.url || '#'} target="_blank" rel="noopener noreferrer" title={pinTarget(pin)} onClick={pin.url ? undefined : event => event.preventDefault()}>{body}</a>}
+              : <button type="button" className="pin-open" title={pin.path || title} onClick={() => open(pin)}>{body}</button>}
             <span className="pin-acts">
               <button type="button" className="cpin" title={t('Show in chat')} aria-label={t('Show in chat')} onClick={event => { press(event.currentTarget); void showInChat(pin, loadOlder); }}><ShowIcon /></button>
               <button type="button" className="cpin on" title={t('Unpin')} aria-label={t`Unpin ${title}`} onClick={event => { press(event.currentTarget); void removePin(pin.id); }}><UnpinIcon /></button>

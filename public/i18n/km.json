@@ -5270,14 +5270,12 @@
   "Changed {0}": "បានកែ {0}",
   "Changed {0} files": "បានកែ {0} ឯកសារ",
   "Messages": "សារ",
-  "Sent files": "ឯកសារបានផ្ញើ",
   "Waits for an answer": "រង់ចាំចម្លើយ",
   "All files": "ឯកសារទាំងអស់",
   "Opens the Files window": "បើកបង្អួចឯកសារ",
   "Its AI and computer": "AI និងកុំព្យូទ័ររបស់វា",
   "What it can use and knows": "អ្វីដែលវាអាចប្រើ និងដឹង",
   "Helpers": "អ្នកជំនួយ",
-  "Shared here": "បានចែករំលែកនៅទីនេះ",
   "Show what it does": "បង្ហាញអ្វីដែលវាកំពុងធ្វើ",
   "Width of the list": "ទទឹងបញ្ជី",
   "Width of the side panel": "ទទឹងផ្ទាំងចំហៀង",
@@ -5417,5 +5415,10 @@
   "This page is not running right now. It comes back by itself.": "ទំព័រនេះមិនដំណើរការទេឥឡូវនេះ។ វានឹងត្រឡប់មកវិញដោយខ្លួនឯង។",
   "This address is Rex Desk itself, so it does not show here.": "អាសយដ្ឋាននេះគឺ Rex Desk ផ្ទាល់ ដូច្នេះវាមិនបង្ហាញនៅទីនេះទេ។",
   "This page does not let itself be shown here.": "ទំព័រនេះមិនអនុញ្ញាតឱ្យបង្ហាញនៅទីនេះទេ។",
-  "It may show {0}": "វាអាចបង្ហាញ {0}"
+  "It may show {0}": "វាអាចបង្ហាញ {0}",
+  "Gallery": "វិចិត្រសាល",
+  "No pictures yet.": "មិនទាន់មានរូបភាពទេ។",
+  "Download {0}": "ទាញយក {0}",
+  "Pinned. Find it in the Gallery on the right side.": "បានខ្ទាស់។ រកវាឃើញក្នុងវិចិត្រសាលនៅខាងស្តាំ។",
+  "Pinned. The Gallery is not on your board: press Arrange on the right side to add it.": "បានខ្ទាស់។ វិចិត្រសាលមិននៅលើក្តាររបស់អ្នកទេ៖ ចុច រៀបចំ នៅខាងស្តាំ ដើម្បីបន្ថែមវា។"
 }

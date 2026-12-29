@@ -4,8 +4,6 @@ import { openProfile } from '../features/agents/store';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
-import { SharedList, collectShared, withChatLinks, type ChatLink } from '../components/files/shared';
-import { useSideTab } from './side-tab';
 import { api } from '../lib/api';
 import { t, statusText } from '../lib/i18n';
 import { hhmm, provider } from '../lib/chat';
@@ -15,7 +13,7 @@ import { useUi } from '../lib/ui-store';
 import { Picker } from '../components/picker';
 import { openFile } from '../components/chat/viewer';
 import { FolderIcon } from '../components/files/list';
-import { PinnedList, chatPinsOf, pinClick } from '../components/chat/pins';
+import { pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, RexCore, avatarHtml } from './av';
 import { esc } from '../../../public/html.js';
@@ -95,7 +93,6 @@ export function TeamTasks({ agent, tasks }: { agent: { id: string; name: string 
 }
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="aps-row"><span>{label}</span><div>{children}</div></div>;
 const Sec = ({ title, count = 0, children }: { title: string; count?: number; children: ReactNode }) => <section className="aps-sec"><h3>{title}{count ? <> <span className="aps-count">{count}</span></> : null}</h3>{children}</section>;
-const SHARED_TABS = () => [['media', t('Media')], ['files', t('Sent files')], ['links', t('Links')], ['pinned', t('Pinned')]];
 
 // The MCP servers and skills an agent has; asked for once per agent.
 type ToolItem = { name: string; description?: string; error?: string; tools: string[] };
@@ -185,18 +182,13 @@ export function FilesTab({ snap, run, agent }: { snap: any; run: any; agent: any
   );
 }
 
-export function About({ snap, run, agent, events, part: savedPart, connectors }: { snap: any; run: any; agent: any; events: any[]; part: string; connectors: boolean }) {
+export function About({ snap, run, agent, connectors }: { snap: any; run: any; agent: any; connectors: boolean }) {
   const [bot, setBot] = useState(connectors);
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<any>('/agents'), staleTime: 60_000 });
-  const part = ['media', 'files', 'links', 'pinned'].includes(savedPart) ? savedPart : 'media';
-  const pinChat = `agent:${agent.id}`;
-  const chatLinks = useQuery({ queryKey: ['chat-links', run.id, events.length], queryFn: () => api<ChatLink[]>(`/runs/${encodeURIComponent(run.id)}/links`), staleTime: 30_000, placeholderData: (previous, last) => last?.queryKey[1] === run.id ? previous : undefined });
-  const shared = withChatLinks(collectShared(events, agent.name, (snap.artifacts || []).filter((item: any) => item.runId === run.id).map((item: any) => ({ ...item, from: agent.name }))), chatLinks.data, agent.name);
   const sources = (agent.taskSources || []).map((id: string) => id === 'local' ? t('Rex Desk tasks') : (snap.config?.sources || []).find((source: any) => source.id === id)?.name).filter(Boolean);
   const rooms = (snap.rooms || []).filter((room: any) => (room.members || []).some((member: any) => (member.id || member) === agent.id));
   const ai = aiKey(agent.provider);
   const lessons = [...(agent.lessons || [])].reverse();
-  const counts: Record<string, number> = { media: shared.media.length, files: shared.files.length, links: shared.links.length, pinned: chatPinsOf(snap, pinChat).length };
   const profiles = (accounts.data?.[ai === 'codex' ? 'codex' : 'claude']?.profiles || []).filter((item: any) => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || '')));
   const pickAccount = async (value: string) => {
     try { await api(`/specialists/${agent.id}`, { method: 'PUT', data: { profile: value } }); useUi.getState().say(value ? t`${agent.name} now uses that Claude account.` : t`${agent.name} uses the same account as everyone.`); await queryClient.refetchQueries({ queryKey: ['state'] }); }
@@ -225,10 +217,6 @@ export function About({ snap, run, agent, events, part: savedPart, connectors }:
         <details className="wk-fold" open={bot} onToggle={event => setBot(event.currentTarget.open)}><summary>{t('Connectors')}<span>Telegram</span></summary>{bot ? <AgentBot agent={agent} /> : null}</details>
         <Tools id={agent.main ? 'main' : agent.id} />
         {lessons.length ? <details className="wk-fold"><summary>{t('Lessons learned')}<span>{lessons.length}</span></summary><ul className="aps-list">{lessons.map((lesson: any, index: number) => <li key={index}>{lesson.text}</li>)}</ul></details> : null}
-        <Sec title={t('Shared here')}><div className="pshared">
-          <div className="pseg">{SHARED_TABS().map(([key, label]) => <button key={key} type="button" className={`tab ${part === key ? 'on' : ''}`} onClick={() => useSideTab.getState().setPart(key)}>{label}{counts[key] ? <span className="tcount quiet">{counts[key]}</span> : null}</button>)}</div>
-          <div className="shared">{part === 'pinned' ? <PinnedList chat={pinChat} /> : <SharedList shared={shared} tab={part as 'media' | 'files' | 'links'} pinChat={pinChat} />}</div>
-        </div></Sec>
         {rooms.length ? <Sec title={t('Meeting rooms')} count={rooms.length}><ul className="rtasks">{rooms.map((room: any) => <li key={room.id}><button type="button" className="rtask" data-open="room" data-id={room.id}><Av name={room.name} size="xs" members={(room.members || []).map((member: any) => member.id || member)} agents={snap.specialists || []} image={room.image} roomId={room.id} at={room.imageAt} /><span>{room.name}</span></button></li>)}</ul></Sec> : null}
         {agent.main ? null : <EarlierChats snap={snap} agent={agent} />}
       </span>

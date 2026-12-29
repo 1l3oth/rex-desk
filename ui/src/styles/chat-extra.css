@@ -2,3 +2,8 @@
 .opt-switch { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 14; display: grid; gap: var(--space-2); width: min(340px, calc(100vw - 24px)); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--glass-strong); backdrop-filter: var(--blur); box-shadow: var(--shadow-sm); font-size: var(--text-sm); color: var(--ink-2); }
 .opt-switch-text { white-space: pre-line; }
 .opt-switch-acts { display: flex; justify-content: flex-end; gap: var(--space-2); }
+/* A shared or pinned file is a button over its whole row (components/chat/pins.tsx, components/files/shared.tsx). */
+button.pin-open { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.who-when { display: flex; min-width: 0; white-space: pre; }
+.who-when span:not(:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.who-when span:last-child { flex: none; }

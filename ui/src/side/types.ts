@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { Doing } from '../classic/side-frame';
 import type { TermEntry } from '../components/chat/activity';
+import type { Pin } from '../components/chat/pins';
+import type { SharedArtifact } from '../components/files/shared';
 import type { AiUsage } from '../lib/ai-levels';
 import type { HeadTask, Plan } from '../lib/chat-head';
 import type { ChatEvent } from '../lib/chat';
@@ -29,6 +31,7 @@ export type Made = {
 /** A running web page of this computer an agent shows (src/live-pages.js). `answer`: what the person said, '' when nothing yet. */
 export type LivePage = { id: string; agentId: string; title: string; address: string; answer: '' | 'yes' | 'no' };
 export type BoardSnap = Snapshot & {
+  artifacts?: SharedArtifact[]; pins?: Pin[];
   livePages?: LivePage[]; widgets?: Made[]; sideBoard?: Block[] | null; mainAgent?: BoardAgent; specialists?: BoardAgent[]; teamTasks?: TeamTask[]; usage?: AiUsage[];
   config?: { agentProfiles?: Record<string, string | null>; shadowClone?: boolean };
 };

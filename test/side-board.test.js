@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { BOARD, boardForAll, cleanBoard, mergeBoard, setBoardForAll } from '../src/side-board.js';
+import { BOARD, boardForAll, boardOf, cleanBoard, mergeBoard, setBoardForAll } from '../src/side-board.js';
 import { temporary } from './helpers.js';
 
 const block = (type, more = {}) => ({ id: type, type, size: 'm', view: 'line', look: 'glass', colour: 'grey', ...more });
@@ -88,10 +88,34 @@ test('a board for all agents that stops in the middle changes nothing', () => {
   assert.deepEqual([one, two].map(item => made.specialists.get(item.id).board), [own, own]);
 });
 
+test('a board from before the Gallery gets it once, after Messages; taken off, it stays off', () => {
+  const { desk: made, store, agent } = desk(), one = agent('Writer'), types = board => board.map(item => item.type).join(' ');
+  const old = [block('terminal', { size: 's' }), block('messages', { size: 'l', colour: 'blue' }), block('made', { id: 'w-1', data: { widget: 'w-1' } }), block('now')];
+  const shown = (from = made) => from.snapshot().specialists.find(item => item.id === one.id).board;
+  store.put('specialist', 'main', { id: 'main', kind: 'main', name: 'Rex Agent' });
+  const was = (id, board) => store.put('specialist', id, { ...store.get('specialist', id), boardVersion: undefined, board });
+  was(one.id, old); was('main', old); store.put('sideboard', 'all', { id: 'all', board: [block('now'), block('about')] });
+  assert.equal(types(shown()), 'terminal messages gallery made now'); assert.equal(types(made.snapshot().mainAgent.board), 'terminal messages gallery made now');
+  assert.deepEqual(shown().filter(item => item.type !== 'gallery'), old, 'nothing else moved or changed');
+  assert.equal(shown().find(item => item.type === 'gallery').size, 'm');
+  assert.equal(types(made.snapshot().sideBoard), 'now gallery about', 'without Messages it stands after Now');
+
+  made.specialists.update(one.id, { board: old }); assert.deepEqual(shown(), old, 'the person took it off');
+  made.specialists.update(one.id, { rules: 'Write short.' });
+  const again = new Desk(store, { root: temporary('board-again'), memoryDirectory: temporary('board-memory') }); assert.deepEqual(shown(again), old, 'also after a new start');
+  const there = new Store(temporary('board-there')); there.nodeId = 'other-computer'; there.applyRemote('specialist', one.id, store.get('specialist', one.id));
+  assert.deepEqual(boardOf(there.get('specialist', one.id)), old, 'and on the other computer');
+
+  was('main', old); const undo = setBoardForAll(store, { board: [block('now')] }); assert.equal(types(made.snapshot().sideBoard), 'now');
+  assert.equal(types(undo.own.main), 'terminal messages gallery made now', 'Undo gives back what was on screen');
+  const full = Array.from({ length: BOARD.blocks }, (_, at) => block('notes', { id: `n${at}` }));
+  was(one.id, full); assert.deepEqual(shown(), full, 'a full board stays as it is');
+});
+
 test('the board goes to the other computer, and an older Rex Desk there that saves the agent keeps it', () => {
   const here = desk(), there = new Store(temporary('board-there')), one = here.agent('Writer'), board = [block('weather', { view: 'rain' })], all = [block('now')];
   there.nodeId = 'other-computer';
-  here.desk.specialists.update(one.id, { board }); here.store.put('sideboard', 'all', { id: 'all', board: all });
+  here.desk.specialists.update(one.id, { board }); here.store.put('sideboard', 'all', { id: 'all', board: all, boardVersion: 2 });
   for (const [kind, id] of [['specialist', one.id], ['sideboard', 'all']]) there.applyRemote(kind, id, here.store.get(kind, id));
   assert.deepEqual(boardForAll(there), all);
   const old = there.get('specialist', one.id); there.put('specialist', one.id, { ...old, rules: 'From an older version.' });

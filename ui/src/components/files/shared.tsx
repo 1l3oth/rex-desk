@@ -1,6 +1,6 @@
-import { t, locale } from '../../lib/i18n';
-import { hhmm, uploadUrl, type ChatEvent } from '../../lib/chat';
-import { PinButton } from '../chat/pins';
+import { t } from '../../lib/i18n';
+import { uploadUrl, type ChatEvent } from '../../lib/chat';
+import { PinButton, WhoWhen, linkName, when } from '../chat/pins';
 import { downloadUrl, openFile, openImage } from './window';
 import { openFolder } from './list';
 
@@ -15,7 +15,10 @@ const local = (url: string) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/(ap
 export type Shared = { name: string; path?: string; url: string; at: string; from: string; video?: boolean; host?: string };
 export type SharedEntry = { from: string; at: string; text: string };
 export type SharedArtifact = { runId: string; file: string; type?: string; createdAt?: string; from?: string };
-export const collectShared = (events: ChatEvent[], agentName: string, artifacts: SharedArtifact[] = []) => collectSharedEntries(events.filter(event => ['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind))
+const SAID = new Set(['human-message', 'app-message', 'message', 'agent-text']);
+/** What somebody said in the chat; the steps of the agent share nothing. */
+export const isSaid = (event: ChatEvent) => SAID.has(event.kind);
+export const collectShared = (events: ChatEvent[], agentName: string, artifacts: SharedArtifact[] = []) => collectSharedEntries(events.filter(isSaid)
   .map(event => ({ from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agentName, at: String(event.createdAt || ''), text: String(event.text || event.message || '') })), artifacts);
 export function collectSharedEntries(entries: SharedEntry[], artifacts: SharedArtifact[] = []) {
   const media: Shared[] = [], files: Shared[] = [], links: Shared[] = [], seen = new Set<string>();
@@ -59,16 +62,46 @@ export function withChatLinks(shared: ReturnType<typeof collectShared>, links: C
   return added.length ? { ...shared, links: [...shared.links, ...added].sort((left, right) => right.at.localeCompare(left.at)) } : shared;
 }
 
-const when = (at: string) => at ? `${new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${hhmm(at)}` : '';
 const kind = (name: string, fallback = '') => (name.split('.').pop() || fallback).slice(0, 4).toUpperCase();
 const LINK = <svg viewBox="0 0 16 16" width="14" height="14"><path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l.8-.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>;
 
-// The Media, Files and Links lists of a chat, in the classic markup (public/chat-media.js sharedTabsHtml).
-export function SharedList({ shared, tab, pinChat }: { shared: ReturnType<typeof collectShared>; tab: 'media' | 'files' | 'links'; pinChat?: string | null }) {
+const DOWNLOAD = (
+  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M8 2.5v7M5 7l3 3 3-3M3 13h10" />
+  </svg>
+);
+const openShared = (item: Shared) => void (/[\\/]$/.test(item.path || '') ? openFolder(item.path || '') : openFile(item.path || item.url));
+/** A file or link that opens wherever its row is pressed; the whole path or address is its tooltip. */
+function PressRow({ item, link, pinChat }: { item: Shared; link: boolean; pinChat?: string | null }) {
+  const name = link ? linkName(item.url) : item.name, words = (
+    <>
+      <span className={`sh-icon${link ? ' link' : ''}`} aria-hidden="true">{link ? LINK : kind(name, 'file')}</span>
+      <span className="sh-text"><b>{name}</b><WhoWhen from={item.from} at={item.at} /></span>
+    </>
+  );
+  return (
+    <li>
+      {link ? <a className="pin-open" href={item.url} target="_blank" rel="noopener noreferrer" title={item.url}>{words}</a>
+        : <button type="button" className="pin-open" title={item.path || name} onClick={() => openShared(item)}>{words}</button>}
+      <span className="pin-acts">
+        {link || !item.url ? null : <a className="cpin" href={downloadUrl(item.url)} download title={t('Download')} aria-label={t`Download ${name}`}>{DOWNLOAD}</a>}
+        {pinChat ? <PinButton chat={pinChat} kind={link ? 'link' : 'file'} item={item} /> : null}
+      </span>
+    </li>
+  );
+}
+
+// The Media, Files and Links lists of a chat, in the classic markup (public/chat-media.js sharedTabsHtml). `rows`: a file or link is one
+// row to press, for a narrow place. `most`: only so many pictures are drawn; next and previous still go through all.
+type ListProps = { shared: ReturnType<typeof collectShared>; tab: 'media' | 'files' | 'links'; pinChat?: string | null; rows?: boolean; most?: number };
+export function SharedList({ shared, tab, pinChat, rows = false, most = Infinity }: ListProps) {
+  if (rows && tab !== 'media' && shared[tab].length) {
+    return <ul className="sh-list">{shared[tab].map(item => <PressRow key={item.path || item.url} item={item} link={tab === 'links'} pinChat={pinChat} />)}</ul>;
+  }
   if (tab === 'media') {
     if (!shared.media.length) return <p className="sh-empty">{t('No pictures or videos yet. Attach one with + in the message box.')}</p>;
     const pictures = shared.media.filter(item => !item.video).map(item => ({ src: item.url, alt: item.name }));
-    return <div className="sh-grid">{shared.media.map(item => (
+    return <div className="sh-grid">{shared.media.slice(0, most).map(item => (
       <div key={item.url} className="sh-cell">
         <a className="sh-thumb" href={item.url} title={`${item.name} · ${item.from} · ${when(item.at)}`} onClick={event => { event.preventDefault(); if (item.video) void openFile(item.path || item.url); else openImage(item.url, pictures); }}>
           {item.video ? <><span className="sh-video" aria-hidden="true">▶</span><span className="sh-cap">{item.name}</span></> : <img src={item.url} alt={item.name} loading="lazy" />}
@@ -83,7 +116,7 @@ export function SharedList({ shared, tab, pinChat }: { shared: ReturnType<typeof
       <li key={item.path || item.url}>
         <span className="sh-icon" aria-hidden="true">{kind(item.name, 'file')}</span>
         <span className="sh-text"><b title={item.path || item.name}>{item.name}</b><small>{item.from} · {when(item.at)}</small>{item.url ? null : <code title={item.path}>{item.path}</code>}</span>
-        <button type="button" className="btn small" onClick={() => void (/[\\/]$/.test(item.path || '') ? openFolder(item.path!) : openFile(item.path || item.url))}>{t('Open')}</button>
+        <button type="button" className="btn small" onClick={() => openShared(item)}>{t('Open')}</button>
         {item.url ? <a className="btn small" href={downloadUrl(item.url)} download>{t('Download')}</a> : null}
         {pinChat ? <PinButton chat={pinChat} kind="file" item={item} /> : null}
       </li>

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { t } from '../lib/i18n';
 
 // The frame of the right side of an agent's chat: its head and the bar at the bottom.
-export const SIDE_PAGES = ['activity', 'messages', 'files', 'terminal', 'about'] as const;
+export const SIDE_PAGES = ['activity', 'messages', 'gallery', 'files', 'terminal', 'about'] as const;
 export type SidePage = 'board' | typeof SIDE_PAGES[number];
 const OLD: Record<string, SidePage> = { profile: 'about', connectors: 'about', team: 'messages', subagents: 'activity', worktrees: 'files' };
 /** The page for a saved name, also a tab of an older Rex Desk; without one it is the board. */

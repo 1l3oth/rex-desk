@@ -115,6 +115,33 @@ html[data-theme=light] .b.look-glass.c-grey { background: color-mix(in srgb, var
 .b-big.l p { font-size: 27px; }
 .side.info.wk .b .side-body { padding: 0; overflow: visible; }
 
+/* Gallery: two whole rows of pictures at every width, more of them in a row on a wider panel. */
+.b-gal-tabs { display: flex; gap: 2px; margin: 0 0 8px; }
+.b-gal-tabs button { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 560 12.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.b-gal-tabs button:hover { color: var(--ink); }
+.b-gal-tabs button[aria-pressed=true] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
+.b-gal-tabs .tcount { display: inline-block; margin-left: 4px; padding: 0; background: none; color: inherit; font-size: 12px; font-weight: 450; font-variant-numeric: tabular-nums; }
+.b-gal-in { max-height: 174px; overflow: hidden auto; }
+.b.l .b-gal-in { max-height: 444px; }
+:is(.b-gal, .b-gal-row) .sh-thumb { height: 100%; aspect-ratio: auto; border-color: var(--hair); }
+.b-gal .sh-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); grid-auto-rows: 84px; }
+.b-gal-row .sh-grid { grid-template-columns: none; grid-template-rows: 56px; grid-auto-flow: column; grid-auto-columns: calc((100% - 6px) / 2); overflow: auto hidden; scrollbar-width: none; }
+.b-gal-row { container-type: inline-size; }
+@container (min-width: 200px) { .b-gal-row .sh-grid { grid-auto-columns: calc((100% - 18px) / 4); } }
+.b-gal-row .sh-cap { display: none; }
+.b-gal .sh-list li { gap: 4px; padding: 0; border-color: var(--hair); }
+.b-gal .sh-list li:last-child { border-bottom: 0; }
+.b-gal .pin-open { gap: 8px; min-height: 48px; }
+.b-gal .sh-text small { font-size: 12px; }
+.b-gal .pin-acts { gap: 0; }
+.b-gal .pin-acts .cpin { width: 32px; height: 32px; border-color: transparent; background: none; }
+.b-gal .pin-acts .cpin:hover { background: var(--lift); }
+.b-gal-page :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.side.info.wk .b-gal-page { overflow: hidden; }
+.b-gal-page .b-gal { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.b-gal-page .b-gal-in { flex: 1; min-height: 0; max-height: none; }
+.b-gal-page .sh-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: 104px; }
+
 /* A widget the agent made: its locked frame, and what stands in its place (a question, or what went wrong). */
 .b > header .av { width: 18px; height: 18px; font-size: 11px; }
 .b-live { position: relative; display: flex; flex-direction: column; gap: 8px; }

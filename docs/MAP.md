@@ -139,7 +139,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Agents and teamwork
 
 - `src/specialists.js`: agent cards: name, rules, lessons, work hours
-- `src/side-board.js`: the board on the right side of a chat: its blocks checked and kept on the agent (pinned ones first), a change put onto what another window changed meanwhile (`mergeBoard`), and the one for all agents, which goes to the person's other computers
+- `src/side-board.js`: the board on the right side of a chat: its blocks checked and kept on the agent (pinned ones first), a change put onto what another window changed meanwhile (`mergeBoard`), and the one for all agents, which goes to the person's other computers; a board saved before the Gallery was a block shows it once (`boardOf`, `boardVersion`)
 - `src/widgets.js`: the widgets agents build themselves: each is a page of its own, kept with its agent, with what it may see and do; the person's yes, how often it may switch something, and the ones nobody uses
 - `src/widget-data.js`: what a widget can be fed (its agent's work, tasks, tokens, limits, quiet time, battery, sound, Wi-Fi and Bluetooth, values the agent saves), read in one place
 - `src/widget-page.js`: the locked frame around a widget's page: an empty page of ours with the widget in a second frame, so that no rule lets anything out; `public/widget/frame.js` (what the page can use: `rex.on`, `rex.do`) with `public/widget/frame.css` (its base look)
@@ -358,7 +358,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/styles/composer-float.css`: the glass message box, its chip, ring and popups
 - `ui/src/styles/glass.css`: the one glass look of every floating piece (head pills, message box, popups, menu, plan trail, island), tied to the glass slider, plus the short wait before hover-only buttons fade out
 - `ui/src/lib/hover-grace.ts`: `useHoverGrace`, hover popups that open fast and stay a moment after the pointer leaves (plan trail, More menu)
-- `ui/src/components/files/shared.tsx`: media, files, and links of a chat
+- `ui/src/components/files/shared.tsx`: media, files, and links of a chat: found in its messages, and drawn as lists for the Gallery and a group chat
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs of a group chat, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
@@ -411,7 +411,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/side/arrange.ts`: arranging a board: what is saved for one agent or for all, the way back, and the line of the first visit; by hand, also outside of Arrange by the title line, and by the corner: `drag.ts`; pinned blocks that stay in sight: `pins.ts`; blocks that glide to their place: `glide.ts`; the ready-made boards, the tray and the window for size and style: `tools.tsx`
 - `ui/src/side/made-frame.tsx`: a widget an agent made, at work on the board: its page in a locked frame while it is in sight, its live data, the question before it switches something, and what went wrong in it with one press for its agent to repair it; `made-wire.ts`: the line to the frame, and what counts as a press; `made-run.ts`: a widget that hangs is stopped and does not start again by itself; `made-words.ts`: the names of what it may control; `tell-agent.ts`: a message to the agent from the board
 - `ui/src/side/live-page.tsx`: a running page of this computer in its block: the question with its address, the frame while it is in sight, bigger without starting again, and one sentence when it cannot show
-- `ui/src/side/blocks/`: one file per block (Now, Messages, Files, Terminal, About, `made.tsx` for the widgets agents make, and `page.tsx` for a running page of this computer); `index.ts` is the list, `ui/src/side/types.ts` says what a block has; what they work out: `work.ts`, `same.ts`
+- `ui/src/side/blocks/`: one file per block (Now, Messages, `gallery.tsx` for the pictures, files, links and pins of the chat, Files, Terminal, About, `made.tsx` for the widgets agents make, and `page.tsx` for a running page of this computer); `index.ts` is the list, `ui/src/side/types.ts` says what a block has; what they work out: `work.ts`, `same.ts`
 - `ui/src/classic/side-activity.tsx`: the page Activity: the line from the start to the answer with the face at the step it is on, the card of what it does now, rows that open, every other state, and "What it does" for a closed panel; where each row stands on the line: `ui/src/lib/way.ts`; style in `ui/src/styles/side-activity.css`; shared test desk: `test/activity-desk.js`
 - `ui/src/classic/side-tab.ts`: the page of the right side that is open; nothing is the board
 - `ui/src/classic/side-frame.tsx`: its frame: the head with Back, the page for a saved name also of the old tabs (`sidePage`), the bar at the bottom that says what the agent does; style in `ui/src/styles/side.css`

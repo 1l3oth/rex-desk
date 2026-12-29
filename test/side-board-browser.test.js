@@ -18,11 +18,11 @@ const over = page => page.evaluate(() => {
   return out > 1 || wide.length ? `${out} ${wide.join()}` : '';
 });
 
-test('the board shows five blocks with what the agent does, and says nothing twice', run(async (app, browser) => {
+test('the board shows six blocks with what the agent does, and says nothing twice', run(async (app, browser) => {
   await app.card(); app.work(); app.now();
   const { page, errors } = await open(browser, app), now = page.locator('.b.t-now');
   await now.getByText('2 steps done').waitFor({ timeout: 20000 });
-  await becomes(() => names(page), ['Now', 'Messages', 'Files', 'Terminal', 'About']);
+  await becomes(() => names(page), ['Now', 'Messages', 'Gallery', 'Files', 'Terminal', 'About']);
   const says = ['Search finds every note', '41 min so far', 'Put the best match first', 'Putting notes with the word in the title first', 'Try it with 2,000 notes', 'Show it to you'];
   await becomes(() => now.innerText(), new RegExp(says.join('[\\s\\S]*')));
   await becomes(() => page.locator('.b.t-messages').innerText(), /Code Reviewer[\s\S]*It is good\. One small thing/);
@@ -38,7 +38,7 @@ test('the board shows five blocks with what the agent does, and says nothing twi
 test('Open shows a block over the whole panel, Back and Escape lead to the board, and it is kept', run(async (app, browser) => {
   app.work(); app.now();
   const { page } = await open(browser, app);
-  for (const [type, want] of [['now', 'activity'], ['messages', 'messages'], ['files', 'files'], ['terminal', 'terminal'], ['about', 'about']]) {
+  for (const [type, want] of [['now', 'activity'], ['messages', 'messages'], ['gallery', 'gallery'], ['files', 'files'], ['terminal', 'terminal'], ['about', 'about']]) {
     await page.locator(`[data-block-open=${type}]`).click(); await becomes(() => pageOf(page), want);
     await becomes(() => page.locator('[data-side-now]').count(), want === 'activity' ? 0 : 1, `${want}: what it does now stays in sight`);
     // The page moves the focus with its next picture, not within the press.
@@ -70,7 +70,7 @@ test('every agent has its own board; one from a newer Rex Desk keeps its place a
   await becomes(() => page.locator('.b.t-about.wide').count(), 1, 'a small block alone takes the whole width');
   await becomes(() => page.locator('.b.t-files').innerText(), /score\.ts[\s\S]*\+10[\s\S]*−1/);
   await becomes(() => page.locator('[data-side-now]').count(), 1, 'a board without Now keeps the bar at the bottom');
-  await page.goto(`${app.address}/#/chat/run-review`); await page.locator('.b.t-now').waitFor(); await becomes(async () => (await names(page)).length, 5, 'the other agent has the default');
+  await page.goto(`${app.address}/#/chat/run-review`); await page.locator('.b.t-now').waitFor(); await becomes(async () => (await names(page)).length, 6, 'the other agent has the default');
   app.desk.specialists.update('review', { board: [] }); app.store.emit('change', { kind: 'specialist', id: 'review' }); await page.getByText('This board is empty.').waitFor();
 }));
 
@@ -95,7 +95,7 @@ test('a block draws again only when its own data changed, and one out of sight w
 }));
 
 test('the board fits in every look, language, width and state', { timeout: 900000 }, run(async (app, browser) => {
-  const cut = [], views = { now: ['line', 'only', 'big'], messages: ['talks', 'lines'], files: ['names', 'changes'], terminal: ['last', 'commands'], about: ['short', 'more'] };
+  const cut = [], views = { now: ['line', 'only', 'big'], messages: ['talks', 'lines'], gallery: ['tabs'], files: ['names', 'changes'], terminal: ['last', 'commands'], about: ['short', 'more'] };
   const look = async (name, { side = 0, ...options } = {}) => {
     const { page, context } = await open(browser, app, { still: true, ...options });
     if (side) { await page.evaluate(width => localStorage.setItem('rex-side-width', String(width)), side); await page.reload(); }

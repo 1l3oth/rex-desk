@@ -182,7 +182,7 @@ export function Pop({ agent, board }: { agent: string; board: Block[] }) {
       <div className="b-tray-head"><h4>{name}</h4><button type="button" className="b-open" onClick={closePop}>{t('Close')}</button></div>
       {kind === 'size' ? <Row label={t('Size')} field="size" list={SIZES()} {...row} /> : (
         <>
-          {views.length ? <Row label={t('View')} field="view" list={views} {...row} /> : null}
+          {views.length > 1 ? <Row label={t('View')} field="view" list={views} {...row} /> : null}
           <Row label={t('Look')} field="look" list={LOOKS()} {...row} />
           <Row label={t('Colour')} field="colour" list={COLOURS()} {...row} />
           {block.type === 'made' ? <Allowed block={block} /> : null}

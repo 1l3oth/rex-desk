@@ -14,6 +14,7 @@ import { statusText, t } from '../lib/i18n';
 import { endHint, hush, idOf, sawHint, shownBoard, start, stop, useArrange } from './arrange';
 import { Board } from './board';
 import { kindOf } from './blocks';
+import { GalleryPage } from './blocks/gallery';
 import { activityOf } from './blocks/now';
 import { Pop, TopStrip, closePop } from './tools';
 import type { BoardAgent, BoardRun, BoardSnap, BoardTask, SideInfo } from './types';
@@ -51,13 +52,14 @@ export function ChatSide(props: SideProps) {
   return on || there ? <SideIn {...props} /> : null;
 }
 
-const PAGE_BLOCK: Record<Exclude<SidePage, 'board'>, string> = { activity: 'now', messages: 'messages', files: 'files', terminal: 'terminal', about: 'about' };
+const PAGE_BLOCK: Record<Exclude<SidePage, 'board'>, string> = { activity: 'now', messages: 'messages', gallery: 'gallery', files: 'files', terminal: 'terminal', about: 'about' };
 function Page({ page, info, connectors }: { page: Exclude<SidePage, 'board'>; info: SideInfo; connectors: boolean }) {
-  const { snap, run, agent, events, shells } = info, part = useSideTab(state => state.part);
+  const { snap, run, agent, shells } = info;
   if (page === 'activity') return <ActivityTab key={run.id} {...activityOf(info)} />;
+  if (page === 'gallery') return <GalleryPage info={info} />;
   if (page === 'files') return <FilesTab snap={snap} run={run} agent={agent} />;
   if (page === 'terminal') return <Terminal entries={shells} yours={<Yours path={agent.main ? '/chat' : `/chat/${run.id}`} />} />;
-  if (page === 'about') return <About snap={snap} run={run} agent={agent} events={events} part={part} connectors={connectors} />;
+  if (page === 'about') return <About snap={snap} run={run} agent={agent} connectors={connectors} />;
   const { tasks } = teamOf(snap, agent.id), none = t`Nothing yet. When ${agent.name} and another agent write to each other, you read it here.`;
   return <div className="side-body">{tasks.length ? <TeamTasks agent={agent} tasks={tasks} /> : <p className="wk-none">{none}</p>}</div>;
 }

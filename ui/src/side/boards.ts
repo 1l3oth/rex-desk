@@ -2,7 +2,7 @@ import type { Block, BoardAgent, BoardSnap, Size } from './types';
 
 // Which board an agent shows: its own, the person's default, or the one Rex Desk brings; and the ready-made ones.
 type Spec = [type: string, size: Size, view: string];
-const DEFAULT: Spec[] = [['now', 'm', 'line'], ['messages', 'm', 'talks'], ['files', 's', 'names'], ['terminal', 's', 'last'], ['about', 'm', 'short']];
+const DEFAULT: Spec[] = [['now', 'm', 'line'], ['messages', 'm', 'talks'], ['gallery', 'm', 'tabs'], ['files', 's', 'names'], ['terminal', 's', 'last'], ['about', 'm', 'short']];
 export type ReadyMade = 'default' | 'essentials' | 'builder';
 export const READY: Record<ReadyMade, Spec[]> = {
   default: DEFAULT,

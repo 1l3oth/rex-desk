@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-// Which page of the right side is open (the board, or a block over the whole panel), and which part of "Shared here" in About.
+// Which page of the right side is open (the board, or a block over the whole panel), and which tab of the Gallery.
 // Both are kept. The tabs of an older Rex Desk are kept under another name, so the first thing a person sees is the board.
 const PAGE = 'rex-side-page', PART = 'rex-side-shared-chat';
 const read = (key: string, first: string) => { try { return localStorage.getItem(key) || first; } catch { return first; } };

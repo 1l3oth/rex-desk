@@ -46,7 +46,7 @@ test('an agent makes a widget: it stands on its board under Now, live, and the p
   const { id, hints } = widgets.make(writer.id, { title: '  Tokens   today ', page: PAGE, wants: ['tokens'], wish: 'show me our tokens' });
   assert.deepEqual(hints, []);
   const board = store.get('specialist', writer.id).board.map(block => (block.data ? block.data.widget : block.type));
-  assert.deepEqual(board, ['now', id, 'messages', 'files', 'terminal', 'about']);
+  assert.deepEqual(board, ['now', id, 'messages', 'gallery', 'files', 'terminal', 'about']);
   assert.equal(store.get('specialist', other.id).board, undefined, 'the others keep theirs');
   const [seen] = made.snapshot().widgets;
   assert.deepEqual([seen.id, seen.title, seen.agentId, seen.wants, seen.does, seen.allowed, seen.page, seen.bytes], [id, 'Tokens today', writer.id, ['tokens'], [], [], undefined, PAGE.length]);
@@ -149,7 +149,7 @@ test('what cannot work in the locked frame is said at once, and there are limits
   assert.match(widgets.make(writer.id, { title: 'Try', page: `${PAGE}<script>fetch('/x')</script><script type="module">let a = 1;</script>` }).hints[0], /cannot reach the web/);
   assert.equal(store.list('widget').length, 1, 'a refused one leaves nothing behind');
   while (store.get('specialist', writer.id).board.length < 20) make()();
-  assert.throws(make(), /board is full/); assert.equal(store.list('widget').length, 15, 'and neither does one without room');
+  assert.throws(make(), /board is full/); assert.equal(store.list('widget').length, 14, 'and neither does one without room');
   store.close();
 });
 

@@ -80,7 +80,7 @@ test('a task from another agent stands whole in Messages, and the chat keeps all
   } finally { await browser.close(); await app.close(); }
 });
 
-test('the right side has five pages behind its blocks, and everything it showed before has its place', async () => {
+test('the right side has six pages behind its blocks, and everything it showed before has its place', async () => {
   const app = await desk(), browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, app), side = page.locator('#side'), pick = async name => {
@@ -100,9 +100,10 @@ test('the right side has five pages behind its blocks, and everything it showed 
     await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelector('.fw')?.remove());
     await pick('terminal'); await becomes(() => side.locator('#side-page').innerText(), /Runs the tests|npm test/);
     await pick('about');
-    await becomes(() => side.locator('#side-page').innerText(), /Pinned/);
+    await becomes(() => side.locator('#side-page').innerText(), /Lessons learned/);
     const about = await side.locator('#side-page').innerText();
-    for (const word of ['Garden Agent for the garden app.', 'Model', 'Account', 'Where it works', 'Tasks from', 'Connectors', 'Tools', 'Lessons learned', 'Shared here', 'Sent files', 'Links', 'Pinned']) assert.ok(about.includes(word), `About has "${word}"`);
+    for (const word of ['Garden Agent for the garden app.', 'Model', 'Account', 'Where it works', 'Tasks from', 'Connectors', 'Tools', 'Lessons learned']) assert.ok(about.includes(word), `About has "${word}"`);
+    assert.ok(!about.includes('Pinned'), 'pictures, files, links and pins stand in the Gallery only');
     assert.equal(await side.locator('.cn').count(), 0, 'connectors are read only when they are opened');
     await side.locator('.wk-fold summary', { hasText: 'Connectors' }).click(); await side.locator('.cn').first().waitFor();
     await side.locator('[data-side-now]').click(); await becomes(() => on(page), 'activity');
@@ -155,12 +156,12 @@ test('a closed panel draws nothing and reads nothing', async () => {
   } finally { await browser.close(); await app.close(); }
 });
 
-test('all five pages fit at every width, in three languages', async () => {
+test('all six pages fit at every width, in three languages', async () => {
   const app = await desk(), browser = await chromium.launch(), cut = []; app.works(); app.copy();
   try {
     for (const lang of ['en', 'km', 'ko']) for (const [width, height] of [[1536, 864], [1024, 640]]) for (const look of lang === 'en' ? ['dark', 'light', 'lacquer'] : ['dark']) for (const size of ['compact', 'normal']) {
       const { page } = await open(browser, app, { width, height, lang, size, look: look === 'lacquer' ? 'dark' : look, skin: look === 'lacquer' ? look : 'midnight' });
-      for (const name of ['activity', 'messages', 'files', 'terminal', 'about']) {
+      for (const name of ['activity', 'messages', 'gallery', 'files', 'terminal', 'about']) {
         await page.evaluate(to => localStorage.setItem('rex-side-page', to), name); await page.reload(); await page.locator(`#side-page[data-side-page=${name}]`).waitFor(); await page.waitForTimeout(SHOTS ? 700 : 50);
         if (SHOTS && size === 'compact') await page.screenshot({ path: path.join(SHOTS, `${name}-${look}-${lang}-${width}.png`) });
         const over = await page.evaluate(() => { const row = document.querySelector('.wk-bar'), body = document.querySelector('#side-page .side-body'); return { head: row.scrollWidth - row.clientWidth, body: body.scrollWidth - body.clientWidth }; });
