@@ -17,6 +17,7 @@ export const namesOf = text => text.split('\0').filter(Boolean);
 
 // The tool starts a program of its own for the types, so both have to end.
 function end(child) {
+  // oxlint-disable-next-line rex/end-by-number -- it runs still, so the number is its own
   if (process.platform === 'win32') spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).once('error', () => child.kill());
   else child.kill();
 }

@@ -6,6 +6,8 @@ import path from 'node:path';
 import { temporary } from './helpers.js';
 import { namesAi } from '../lint/change-check.mjs';
 import { copiesIn } from '../lint/new-copies.mjs';
+import { missingImports } from '../lint/imports.mjs';
+import { testOf, testsFor } from '../lint/tests-for.mjs';
 import { breaksIn, countsOf, explain, grownRules, newOnes, root, shown } from '../lint/rules.mjs';
 
 // The real settings on made-up files.
@@ -33,6 +35,53 @@ test('our own rules find what goes to a shell, into a page or into SQL, and erro
     'export const read = (db, id) => db.prepare(\'SELECT * FROM run WHERE id = ?\').get(id);\n',
   ];
   for (const text of good) assert.deepEqual(await found('src/made-up.js', text), [], text);
+});
+
+test('our own rules find a call without a limit, an end by number, an unseen sign taken out, an address from outside and a tight clock', async () => {
+  const src = 'src/made-up.js', page = 'ui/src/made-up.ts', tests = 'test/made-up.test.js';
+  const cases = [
+    [src, 'rex(call-limit)',
+      'export const ask = url => fetch(url, { method: \'POST\' });\n',
+      'export const ask = (url, all) => [fetch(url, { signal: AbortSignal.timeout(9) }), fetch(url, all)];\n'],
+    [src, 'rex(end-by-number)', 'export const end = pid => process.kill(pid, \'SIGTERM\');\n', 'export const there = (pid, child) => [process.kill(pid, 0), child.kill()];\n'],
+    [src, 'rex(end-by-number)', 'import { execFile } from \'node:child_process\';\nexport const end = pid => execFile(\'taskkill\', [\'/PID\', pid]);\n', ''],
+    [src, 'rex(khmer-signs)',
+      'export const bare = text => text.replace(/[\\u200b-\\u200f]/g, \'\');\n',
+      'export const name = text => text.replace(/[^\\p{L}\\p{M}]+/gu, \'-\').replace(/[\\u202a-\\u202e]/g, \'\');\n'],
+    [page, 'rex(open-address)',
+      'export const show = (url: string) => { window.open(url, \'_blank\', \'noopener\'); };\n',
+      'export const show = (id: string) => { window.open(`/files#${id}`); window.open(`https://rexdesk.app/${id}`); };\n'],
+    [tests, 'rex(tight-clock)',
+      'import assert from \'node:assert/strict\';\nconst at = Date.now();\nassert.ok(Date.now() - at < 240);\n',
+      'import assert from \'node:assert/strict\';\nconst at = Date.now();\nassert.ok(Date.now() - at < 5000);\nassert.ok([1].length < 5);\n'],
+  ];
+  for (const [file, rule, bad, good] of cases) {
+    assert.deepEqual(await found(file, bad), [rule], bad);
+    if (good) assert.deepEqual(await found(file, good), [], good);
+  }
+});
+
+test('a file that a commit imports and does not hold is named', () => {
+  const all = new Set(['test/a.test.js', 'src/a.js', 'ui/src/lib/b.ts']);
+  const text = 'import { a } from \'../src/a.js\';\nimport {\n  one,\n} from \'./pretend.js\';\nconst made = "import x from \'./not-real.js\'";\n';
+  const texts = [['test/a.test.js', text], ['ui/src/c.tsx', 'import { b } from \'./lib/b\';\nimport \'./tree.gen\';\n']];
+  assert.deepEqual(missingImports(texts, all), [{ file: 'test/a.test.js', wanted: 'test/pretend.js' }]);
+});
+
+test('the tests for a change: those that read it as text, hold its words or import it', () => {
+  const tests = Object.entries({
+    text: 'const page = readFileSync(new URL(\'../ui/src/lib/b.ts\', import.meta.url), \'utf8\');',
+    old: 'import { source } from \'./ui-source.js\';\nconst box = source(\'chat-composer.js\');',
+    folder: 'for (const name of readdirSync(path.join(root, \'src\'))) look(name);', words: 'assert.equal(told, \'Not signed in on this computer\');',
+    direct: 'const { a } = await import(\'../src/a.js\');', other: 'import { c } from \'../src/c.js\';\nassert.equal(name, \'b.ts\');',
+  }).map(([name, body]) => testOf(`test/${name}.test.js`, body));
+  const named = (changed, touched = '') => {
+    const { texts, words, imports } = testsFor({ changed, touched, tests });
+    return [texts, words, imports].map(files => files.map(file => /\/(\w+)/.exec(file)[1]));
+  };
+  assert.deepEqual(named(['src/a.js'], 'throw new Error(\'Not signed in on this computer\');'), [['folder'], ['words'], ['direct']]);
+  assert.deepEqual(named(['ui/src/lib/b.ts']), [['text'], [], []]);
+  assert.deepEqual(named(['ui/src/components/chat/composer.tsx']), [['old'], [], []]);
 });
 
 test('the page has the React rules', async () => {
@@ -67,7 +116,7 @@ test('an AI is no author of a commit, a person is', () => {
 
 test('the rule book is short, and every rule it names is on', () => {
   const book = readFileSync(path.join(root, 'docs/CODE-RULES.md'), 'utf8'), lines = book.split('\n').filter(line => /^\d+\. /.test(line));
-  assert.ok(lines.length <= 40, `${lines.length} rules`);
+  assert.ok(lines.length <= 45, `${lines.length} rules`);
   const settings = execFileSync(process.execPath, [path.join(root, 'node_modules/oxlint/bin/oxlint'), '--print-config'], { cwd: root, encoding: 'utf8' });
   const named = lines.flatMap(line => [...line.matchAll(/`((?:[a-z-]+\/)?[a-z-]+)`(?=,|$)/g)].map(match => match[1]));
   assert.ok(named.length > 40);
