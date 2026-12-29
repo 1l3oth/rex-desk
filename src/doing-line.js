@@ -9,7 +9,17 @@ const own = text => ({ text });
 // An address can carry a key in any of its parts, and nobody reads a long one: only the site is named.
 const siteName = address => { try { return new URL(/^www\./i.test(address) ? `https://${address}` : address).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const noAddress = value => String(value ?? '').replace(/(?:\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.)\S+/gi, found => { const end = /[.,;:!?)\]}'"`»”*]*$/.exec(found)[0]; return `${siteName(found.slice(0, found.length - end.length)) || '…'}${end}`; });
-const clean = value => hideSecrets(noAddress(value));
+// "The password is hunter": what follows the word is cut, in the languages Rex Desk speaks. For a key or a token only what looks like one.
+const TOLD = /((?:\bpass(?:word|phrase|code)|\bpwd)\b[^.,;!?]{0,24}?(?:\s(?:is|was|to|=)|:)\s+|(?:비밀번호|암호|ពាក្យសម្ងាត់|លេខសម្ងាត់)\S{0,3}\s*(?:គឺ|ជា|:)?\s*)\S.*$/iu;
+const TOLD_KEY = /(\b(?:password|passcode|pin|token|secret|key)\s+(?:(?:is|was|to|=)\s+)?["'“]?)(?=\S*\d)[^\s"'”]{4,}/gi;
+// A long run that keeps changing between small letters, capitals and digits is a key nobody has a name for. Names of files and folders do not.
+const RUN = /[A-Za-z0-9+/=_-]{16,}/g, CHANGE = /[a-z](?=[A-Z0-9])|[A-Z](?=\d)|\d(?=[A-Za-z])/g;
+const looksMade = run => /\d/.test(run) && (/[A-Za-z0-9]{24,}/.test(run) || (run.match(CHANGE) || []).length >= 5);
+/** Without keys and addresses, for everything a person reads as a sentence. */
+export const clean = value => hideSecrets(noAddress(String(value ?? '').slice(0, 2000))).replace(TOLD, '$1…').replace(TOLD_KEY, '$1…').replace(RUN, run => looksMade(run) ? '…' : run);
+// A command in the middle of a sentence: a flag, a pipe, a value that is set, or code with a space in it.
+const COMMAND = /(?:^|\s)--?[a-z][\w-]*(?=[\s=]|$)|&&|\|\||\s\||\$[({]|\b[A-Za-z_]\w*=\S|`[^`]*\s[^`]*`|\b(?:curl|wget|ssh|scp|psql|mysql|redis-cli|openssl)\s+\S/i;
+const isCommand = text => COMMAND.test(noAddress(text));
 const clip = (value, size) => { const text = clean(value).replace(/\s+/g, ' ').trim(); return text.length > size ? `${text.slice(0, size - 1)}…` : text; };
 const fileName = value => clip(/^\w+:\/\//.test(value || '') ? value : String(value || '').split(/[\\/]/).filter(Boolean).at(-1), 48);
 const siteOf = value => clip(siteName(String(value || '')), 48);
@@ -30,7 +40,7 @@ const COMMANDS = [
 const commandOf = input => String(input.command ?? input.cmd ?? input.script ?? '').slice(0, 400).replace(/^\s*(cd|Set-Location)\s+[^;&|]+(&&|;)\s*/i, '').trim();
 const commandWords = input => { const command = commandOf(input); return COMMANDS.find(([shape]) => shape.test(command))?.[1] || say`Runs a command`; };
 
-const asks = input => { const who = clip(input.agent ?? input.assignTo ?? input.clone ?? input.passTo ?? '', 40); return who && !ID.test(who) ? say`Asks ${who}` : say`Asks another agent`; };
+const asks = input => { const given = input.agent ?? input.assignTo ?? input.clone ?? input.passTo ?? '', who = clip(given, 40); return who && !ID.test(given) ? say`Asks ${who}` : say`Asks another agent`; };
 const reads = input => { const file = fileName(input.file_path || input.path || input.notebook_path); return PICTURE.test(file) ? say`Looks at a picture` : file ? say`Reads ${file}` : say`Reads a file`; };
 const changes = input => { const file = fileName(input.file_path || input.path || input.notebook_path); return file ? say`Changes ${file}` : say`Changes a file`; };
 const writes = input => { const file = fileName(input.file_path || input.path); return file ? say`Writes ${file}` : say`Writes a file`; };
@@ -101,7 +111,7 @@ function words(tool, name, input, server) {
   }
   const from = server || serverOf(tool), about = clip(input.description, SAID_MAX);
   if (from && !ownServer(from)) return /browser|chrome|playwright|puppeteer/i.test(from) ? page() : say`Uses ${nice(from)}`;
-  if (about && (SHELL.test(name) || DESCRIBED.has(name))) return own(about);
+  if (about && !isCommand(String(input.description).slice(0, 2000)) && (SHELL.test(name) || DESCRIBED.has(name))) return own(about);
   if (SHELL.test(name)) return commandWords(input);
   const known = KNOWN.get(name); if (known) return known(input);
   if (name.startsWith('desk_')) return say`Uses Rex Desk`;
@@ -114,11 +124,11 @@ export function stepOf(tool, input = {}, server = '') {
   return { verb: verb(name, given), words: words(tool, name, given, server) };
 }
 
-// What the agent said, when it is one short line: a longer text is an answer, not what it does now.
+// What the agent said, when it is one short line: a longer text is an answer, not what it does now, and a command belongs in the terminal list.
 export function saidLine(text) {
-  const line = noAddress(text || '').trim();
-  if (!line || line.length > SAID_MAX + 20 || /[\r\n]|^[|<]|```/.test(line)) return '';
-  const bare = hideSecrets(line.replace(/^(#+|[-*>])\s+/, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')).replace(/\s+/g, ' ').replace(/\s*:$/, '').trim();
+  const raw = String(text || '').trim();
+  if (!raw || raw.length > SAID_MAX * 6 || /[\r\n]|^[|<]|```/.test(raw) || isCommand(raw)) return '';
+  const bare = clean(raw.replace(/^(#+|[-*>])\s+/, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')).replace(/\s+/g, ' ').replace(/\s*:$/, '').trim();
   return bare.length <= SAID_MAX ? bare : '';
 }
 

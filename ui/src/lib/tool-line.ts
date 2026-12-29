@@ -1,6 +1,5 @@
 import { t } from '../../../public/i18n.js';
-import { hideSecrets } from '../../../src/hide-secrets.js';
-import { stepOf } from '../../../src/doing-line.js';
+import { clean, stepOf } from '../../../src/doing-line.js';
 
 export type Line = { text?: string; key?: string; parts?: string[] };
 export type Now = { verb?: string; tool?: string; says?: Line | null };
@@ -16,6 +15,6 @@ export const doingText = (now?: Now | null): string => !now ? '' : lineText(now.
 
 /** One plain line for one tool call. */
 export function toolLine(item: ToolStep): string {
-  if (item.failed) return t`Something failed: ${clip(hideSecrets(item.text), 120)}`;
+  if (item.failed) return t`Something failed: ${clip(clean(item.text), 120)}`;
   return lineText(stepOf(item.tool, item.input, item.server).words);
 }

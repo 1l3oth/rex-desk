@@ -243,6 +243,8 @@ const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restar
 const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
 
 const LOOP_REST = 10 * 60000;
+// How long a line the agent wrote says what it does now.
+const SAID_STEPS = 5, SAID_MS = 3 * 60000;
 const isGreeting = event => event.kind === 'human-message' && event.greeting === true;
 export { publishIntent };
 // A step another owner holds. "you" in a playbook is the person, never the agent asking, so say it that way and say what to do (Orbit b4b8c4ad).
@@ -2260,24 +2262,26 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   hiddenTurn(run) { return Boolean(run?.memoryNudge) || Boolean(run?.voice?.reading); }
   // What the sentence of this turn is made from. news: { said } a finished text, { writes } a text still being written, { call } a tool call, { starts } a tool call still being written.
   sentenceOf(runId, was, news) {
-    let said = was?.said || '', call = was?.call || null;
-    if (news.said !== undefined) { said = saidLine(news.said); call = null; }
+    let said = was?.said || '', call = was?.call || null, { steps = 0, saidAt = 0 } = was || {};
+    if (news.said !== undefined) { said = saidLine(news.said); call = null; steps = 0; saidAt = Date.now(); }
     // A text that grows past one short line is an answer: what the agent did before it is over.
     else if (news.writes && !saidLine(news.writes)) { said = ''; call = null; }
     else if (news.call) {
       const { tool, input = {}, server = '' } = news.call, who = input.agent && this.store.get('specialist', input.agent)?.name;
-      call = { tool, input: who ? { ...input, agent: who } : input, server };
+      call = { tool, input: who ? { ...input, agent: who } : input, server }; steps++;
+      // After a few steps the line is about something that is over.
+      if (steps > SAID_STEPS || Date.now() - saidAt > SAID_MS) said = '';
     }
     // A file takes the agent long to write, before its name is known. Other calls follow within a moment, with their own words.
     else if (news.starts && activityVerb(news.starts) === 'Writing') call = { tool: news.starts };
     else if (was?.verb) return was;
-    return { said, call, says: doingLine({ said, call }) || doingLine({ title: this.workTitle(runId) }) };
+    return { said, call, steps, saidAt, says: doingLine({ said, call }) || doingLine({ title: this.workTitle(runId) }) };
   }
   // A line the agent wrote names the steps that follow it. Before its first step nothing shows yet, so the line waits.
   heardLine(runId, text) {
     const was = this.activity.get(runId);
     if (was?.verb) this.setActivity(runId, was.verb, was.tool, { said: text });
-    else this.activity.set(runId, { said: saidLine(text) });
+    else this.activity.set(runId, { said: saidLine(text), saidAt: Date.now() });
   }
   workTitle(runId) {
     const task = this.store.get('task', this.stepTask(runId));
@@ -2286,11 +2290,11 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   setActivity(runId, verb, tool = '', news = {}) {
     if (!ACTIVITY_VERBS.includes(verb)) return;
     const run = this.store.get('run', runId); if (!run || this.hiddenTurn(run)) return;
-    const was = this.activity.get(runId), { said, call, says } = this.sentenceOf(runId, was, news);
+    const was = this.activity.get(runId), { said, call, steps, saidAt, says } = this.sentenceOf(runId, was, news);
     const same = was?.verb === verb && (was.tool || '') === tool;
-    if (same && isDeepStrictEqual(was.says, says)) { Object.assign(was, { said, call }); return; }
+    if (same && isDeepStrictEqual(was.says, says)) { Object.assign(was, { said, call, steps, saidAt }); return; }
     // A live signal kept in memory: writing the run on every step saved, uploaded and relayed the whole run many times a turn.
-    this.activity.set(runId, { verb, ...(tool ? { tool } : {}), said, call, says, at: now() });
+    this.activity.set(runId, { verb, ...(tool ? { tool } : {}), said, call, steps, saidAt, says, at: now() });
     if (!same) this.store.emit('activity', { runId, verb, tool, at: now() });
     this.store.emit('change', { kind: 'activity', id: runId });
   }

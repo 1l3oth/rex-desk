@@ -60,6 +60,21 @@ test('no key, command or full address gets into the sentence', () => {
   assert.equal(said[4], 'Opens example.com');
 });
 
+test('a key, a password or a command the agent writes itself never shows', () => {
+  const made = (...parts) => parts.join('');
+  for (const [text, secret] of [['The password is hunter', 'hunter'], ['The password for the server is Tr0ub4dor&3', 'Tr0ub'], ['I log in with password hunter2 now', 'hunter2'], ['비밀번호는 hunter2 예요', 'hunter2'], ['ពាក្យសម្ងាត់គឺ hunter2', 'hunter2'], ['My PIN is 48213', '48213'],
+    [made('I send Bearer ', 'abc.def-123456'), 'abc.def'], [made('The key is AK', 'IAIOSFODNN7EXAMPLE'), 'IOSFOD'], [made('I use ey', 'JhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVP'), 'JhbG'], [made('Set np', 'm_a1B2c3D4e5F6g7H8'), 'a1B2'], [made('With gl', 'pat-AbCdEf123456xyz'), 'AbCd'],
+    ['The value is q7Rt2LmZ9xKe4Vb8Yw1n', 'q7Rt'], ['I send 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b', '9f86']]) {
+    for (const line of [saidLine(text), plainLine(doingLine({ title: text })), words('Bash', { command: 'x', description: text }), toolLine({ failed: true, tool: 'result', text })]) assert.ok(line && !line.includes(secret), `${text} => ${line}`);
+  }
+  for (const text of ['I run curl -u name:hunter2 now', 'export DB_PASS=hunter2', 'I run `psql mydb hunter2`', 'mysql mydb hunter2 opens', 'Then git push --force', 'cat a.txt | sort']) {
+    assert.equal(saidLine(text), '', text); assert.equal(words('Bash', { command: 'npm test', description: text }), 'Runs the tests', text);
+  }
+  for (const text of ['The key is missing', 'The token is too old', 'Basic understanding of the page', 'I change TemplateTiktok_ReelHome', 'I look at 2026-12-29-release-notes-v2.md', 'I read D:/dev/products/desk-work/tmp/Sidebar2', 'I press the Enter key now', 'Step 3 of 5 - the names', 'I open TemplateTiktokReelProductPage']) assert.equal(saidLine(text), text);
+  assert.equal(saidLine('I check `names.ts` next'), 'I check names.ts next');
+  const began = performance.now(); for (const long of ['a1B'.repeat(200_000), 'x '.repeat(200_000), `password ${'is '.repeat(9000)}`, '-'.repeat(90_000)]) { saidLine(long); doingLine({ title: long }); } assert.ok(performance.now() - began < 1000, 'a very long text costs nothing');
+});
+
 test('an address is named by its site, wherever it stands: any part of it can be a key', () => {
   const link = 'https://sam:pass@files.example.com/T0/B0/zz9?sig=zz9#zz9';
   const said = [saidLine(`I load ${link}.`), saidLine(`See [the list](${link}) first`), saidLine('Look at www.files.example.com/zz9, then go'), saidLine('postgres://sam:zz9@files.example.com:5432/zz9 answers'),
