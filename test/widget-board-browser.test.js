@@ -73,7 +73,9 @@ test('what breaks in a widget stands there, and its agent gets it with one press
   const block = page.locator(`.b[data-block="${id}"]`); await block.getByText(/nothing is not defined/).waitFor({ timeout: WAIT }); await shot(page, 'broken');
   assert.equal(await inside(page, id).getByText('Sunny').count(), 1, 'the rest of it stays');
   await block.locator('[data-widget-fix]').click(); await block.getByText('App Agent is on it').waitFor();
-  const [{ prompt, text = prompt }] = told; assert.match(text, /Please fix the widget "Weather" on the right side\. It says: nothing is not defined/);
+  const [{ prompt, text = prompt, pressed }] = told;
+  assert.equal(pressed, true, 'its words are not taken for an order of the person');
+  assert.match(text, /Please fix the widget "Weather" on the right side\. It says: nothing is not defined/);
   const [wrong] = app.desk.widgets.read('app', id).wentWrong; assert.match(wrong.text, /nothing is not defined/, 'the agent reads it too');
   app.desk.widgets.change('app', { id, page: '<p>Rain</p>' }); app.store.emit('change', { kind: 'widget', id });
   await inside(page, id).getByText('Rain').waitFor({ timeout: WAIT }); assert.equal(await block.locator('[data-widget-broken]').count(), 0, 'gone once it is repaired');

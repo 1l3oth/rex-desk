@@ -117,9 +117,16 @@ export class Widgets {
   }
   onBoard(id) { return allBoards(this.store).some(board => board.some(block => block.data?.widget === id)); }
   // One the person removed stays for a while (Undo, another board), then it goes: from the computer it was made on, which knows its boards best.
-  tidy(owner) {
-    const old = new Date(Date.now() - WIDGET.spare).toISOString(), here = widget => (widget.node || '') === (this.store.nodeId || '');
-    for (const widget of this.store.list(KIND)) if (widget.agentId === owner && here(widget) && widget.changedAt < old && !this.onBoard(widget.id)) this.drop(widget.id);
+  // off: since when it stands on no board.
+  tidy(agentId) {
+    const owner = brainOf(this.store, agentId), now = new Date().toISOString(), old = new Date(Date.now() - WIDGET.spare).toISOString();
+    for (const widget of this.store.list(KIND)) {
+      if (widget.agentId !== owner || (widget.node || '') !== (this.store.nodeId || '')) continue;
+      const { off, ...rest } = widget, on = this.onBoard(widget.id);
+      if (on && off) this.store.put(KIND, widget.id, rest);
+      if (!on && !off) this.store.put(KIND, widget.id, { ...rest, off: now });
+      if (!on && off < old) this.drop(widget.id);
+    }
   }
   drop(id) { this.store.delete(KIND, id); this.store.delete(YES, id); for (const kept of [this.troubles, this.orders, this.shownAt]) kept.delete(id); }
   /** After its agent was removed. One that also stands on another agent's board stays. */
@@ -144,7 +151,7 @@ export class Widgets {
     if (!one || !widget.does.includes(what)) return { ok: false, why: 'unknown' };
     if (one.here && !here) return { ok: false, why: 'here' };
     if (one.computer && (!this.desk.computer || this.store.config().control?.enabled === false)) return { ok: false, why: 'off' };
-    if (!one.free && !this.allowed(id).includes(what)) return { ok: false, why: 'ask', ask: widget.does.filter(name => !SWITCHES[name].free) };
+    if (!one.free && !this.allowed(id).includes(what)) return { ok: false, why: 'ask', ask: widget.does.filter(name => SWITCHES[name] && !SWITCHES[name].free) };
     if (this.tooMany(id, one.big ? what : '')) return { ok: false, why: 'often' };
     try { await one.run(this.desk, value); } catch (error) { return { ok: false, why: 'failed', text: line(error.message, 200) }; }
     readAnew(this.desk); return { ok: true };

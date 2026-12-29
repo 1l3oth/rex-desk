@@ -16,7 +16,11 @@ export const outsideName = (value, max = 80) => outsideText(String(value ?? '').
 // typed is narrower than person: the window of this computer or a phone with a yes from it. Only src/server.js says so;
 // what a message says of itself is dropped.
 export const saidBy = input => (input?.outside ? { outside: true } : input?.person ? { person: true, ...(input.typed === true ? { typed: true } : {}) } : {});
-export const fromRequest = (request, { typed, ...input } = {}, here = false) => ({ ...input, person: request.headers['x-rex-peer-key'] ? input.person === true : true, ...(here ? { typed: true } : {}) });
+// pressed: a button sent it with words that are not the person's own, so it is no order of theirs.
+export const fromRequest = (request, { typed, pressed, ...input } = {}, here = false) => {
+  const person = pressed !== true && (request.headers['x-rex-peer-key'] ? input.person === true : true);
+  return { ...input, person, ...(here && person ? { typed: true } : {}) };
+};
 
 // A tracker task is saved as it came; this is the form of it that goes to an AI.
 export const forPrompt = task => (!task || task.source === 'local' ? task : outsideTask(task));
