@@ -115,6 +115,20 @@ for (const [place, { phone = false, view = '', bar, left }] of Object.entries(PL
   }
 }));
 
+test('when no clone works the line with Stop all clones is gone, and a resting clone is closed in its agent\'s chat or in its own', { timeout: 240000 }, () => withDesk(async ({ store, desk, open }) => {
+  const rest = () => { for (const clone of store.list('specialist').filter(agent => agent.shadowOf)) desk.patchRun(clone.runId, { state: 'finished' }); }, bar = phone => phone ? '.m-chats .cl-stopall' : '.rail-clones';
+  for (const phone of [false, true]) { const page = await open('en', phone), where = phone ? 'phone' : 'computer'; await page.locator(bar(phone)).getByRole('button', { name: 'Stop all clones' }).waitFor(); const loud = await page.locator(bar(phone)).evaluate(node => node.querySelector('button').className.includes('danger')); assert.equal(loud, false, `${where}: a quiet button`); await page.context().close(); }
+  rest(); let left = CLONES;
+  const closed = async (page, where) => { left--; for (const until = Date.now() + 20000; clonesLeft(store) > left && Date.now() < until;) await page.waitForTimeout(100); assert.equal(clonesLeft(store), left, `${where}: ${await page.evaluate(() => document.querySelector('.toast, [role=status]')?.innerText || '')}`); };
+  for (const phone of [false, true]) {
+    const where = phone ? 'phone' : 'computer', list = await open('en', phone); await list.locator(bar(phone)).waitFor({ state: 'detached', timeout: 20000 }); assert.equal(clonesLeft(store), left, `${where}: they are still there`); await list.context().close();
+    const press = one => phone ? one.tap() : one.click(), page = await open('en', phone, phone ? '' : 'Docs Agent'); if (phone) await page.locator('.m-row').filter({ hasText: 'Stock Agent' }).first().tap();
+    await press(page.locator('.sc-panel .sc-row').first().getByRole('button', { name: 'Kill' })); await closed(page, `${where}: closed above its agent's chat`); await page.context().close();
+    const own = await open('en', phone, phone ? '' : 'Menu Agent 2'); if (phone) await tree(own, true, 'Shop Agent').locator('.cl-line').first().tap(); await press(own.locator('.head-more')); await press(own.getByText('Kill clone', { exact: true })); await own.waitForTimeout(900); await press(own.locator('.dialog.confirm [data-confirm="yes"]'));
+    await closed(own, `${where}: closed in its own chat`); await own.context().close(); rest();
+  }
+}));
+
 // Docs Agent's two clones: one works on a task with a long name, the other waits for the person. Video Agent's clone has no task, Shop Agent's was stopped.
 const LONG = 'Check every link on the help pages and write down the ones that no longer open anywhere';
 const LINE_WORDS = { en: ['Clone', 'Needs you'], km: ['ក្លូន', 'ត្រូវការអ្នក'], ko: ['분신', '확인 필요'] };
