@@ -24,6 +24,8 @@
   const calm = on => { document.documentElement.dataset.calm = on ? 'on' : 'off'; };
   try { calm(localStorage.getItem('rex-desk-calm') === 'on'); } catch { calm(false); }
   window.rexCalm = { get value() { return document.documentElement.dataset.calm === 'on'; }, set(on) { calm(on); try { localStorage.setItem('rex-desk-calm', on ? 'on' : 'off'); } catch {} window.dispatchEvent(new Event('rex-calm')); } };
+  // An agent's own window follows what another window of this desk picked.
+  window.addEventListener('storage', event => { if (event.key !== 'rex-desk-calm') return; calm(event.newValue === 'on'); window.dispatchEvent(new Event('rex-calm')); });
   window.rexTheme = { get preference() { return preference; }, set(value) {
     if (!['light', 'dark', 'system'].includes(value)) return;
     preference = value;

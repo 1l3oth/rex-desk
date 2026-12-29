@@ -47,7 +47,7 @@ function runTheme({ rexNew, saved }) {
     document: { documentElement: root },
     location: { search: '' },
     URLSearchParams, Event: class { constructor() {} },
-    dispatchEvent() {},
+    addEventListener() {}, dispatchEvent() {},
   };
   context.window = context;
   vm.runInNewContext(themeSource, context);
