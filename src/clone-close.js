@@ -110,6 +110,8 @@ export class CloneClose {
   async makeSafe(id, item) {
     const { folder, base, number, clone } = item, shared = await sharedGit(folder);
     if (this.store.list('run').some(run => BUSY.has(run.state) && run.cwd && within(path.resolve(run.cwd), path.resolve(folder)))) throw new Error('Another chat works in it');
+    // One in which something runs stays, and the folder with it until the next try.
+    if (await this.desk.terminals?.leaves(folder) === false) throw new Error('A terminal still runs something in it');
     if (item.bringing) await git(folder, ['rebase', '--abort']).catch(() => { /* it had not begun, or it was through */ });
     // The link to the shared packages goes before anything else looks into the folder.
     const links = [...new Set([...item.links || [], ...(await findOutsideLinks(folder)).map(link => link.path)])];
