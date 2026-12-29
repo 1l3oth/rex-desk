@@ -330,3 +330,103 @@ test('a short word to another AI is read also when the chat has it already', asy
   const made = await tidiedChat(cutOff), { desk, store, chat } = made;
   try { await desk.say(chat, 'hello', { provider: 'codex' }); await waitFor(() => made.read().length && settled(store, desk), 'the turn'); assert.match(made.read()[0], /What was not read yet[^\n]*\nhello$/); } finally { await close(made); }
 });
+
+// The first turn of another AI ends before it has a session. first: how it ends.
+async function firstTurn(first, { from = 'claude', to = 'codex', other = false, onMade = null } = {}) {
+  const made = await tidiedChat(cutOff), { desk, store, chat } = made, factory = desk.runnerFactory, quiet = () => waitFor(() => settled(store, desk) && !desk.starting?.size, 'quiet'); let hit = false; onMade?.(made);
+  if (from !== 'claude') { await desk.say(chat, 'hello there', { provider: from }); await waitFor(() => made.read().length === 1, 'the first change'); await quiet(); }
+  const before = made.read().length;
+  if (other) desk.agents.alternative = async () => ({ profile: temporary('second-account'), label: 'two', account: 'two' });
+  desk.runnerFactory = options => { const runner = factory(options); return hit ? runner : { ...runner, async start(prompt) { hit = true; made.turns.push(prompt); await first(options); } }; };
+  await desk.say(chat, 'WORD-PUBLISH the page now', { provider: to }); await waitFor(() => made.read().length > before, 'the first turn'); await quiet();
+  const after = () => made.read().slice(before + 1), words = prompt => prompt.replace(/^\s*- .*$/gm, '').match(/WORD-\w+/g) || []; // not the notebook's "- Asked: ..."
+  return { ...made, quiet, after, words, next: async () => { await waitFor(() => after().length, 'the next turn'); await quiet(); } };
+}
+const dies = async () => { throw new Error('The agent process ended without finishing its reply.'); }, limited = async () => { throw new Error("You've hit your 5-hour limit"); };
+const notBegun = async () => { throw Object.assign(new Error('could not start'), { unread: true }); };
+const tick = async made => { made.store.put('run', made.chat, { ...made.run(), resumeAt: new Date(Date.now() - 1000).toISOString(), resumeSetAt: new Date().toISOString() }); await made.desk.resumeTick(); };
+const ANSWER = made => made.desk.say(made.chat, 'WORD-GO and?');
+for (const [name, first, options, then, order] of [
+  ['its program dies, the next message', dies, {}, ANSWER, ['WORD-PUBLISH', 'WORD-GO']],
+  ['its program dies, Resume', dies, {}, made => made.desk.resume(made.chat, {}), ['WORD-PUBLISH']],
+  ['a usage limit, nobody writes', limited, {}, tick, ['WORD-PUBLISH']],
+  ['a usage limit, the next message', limited, {}, ANSWER, ['WORD-PUBLISH', 'WORD-GO']],
+  ['a usage limit, another Claude account is free', limited, { from: 'codex', to: 'claude', other: true }, null, ['WORD-PUBLISH']],
+  ['it did not begin, the next message', notBegun, {}, ANSWER, ['WORD-PUBLISH', 'WORD-GO']],
+  ['it did not begin, Resume', notBegun, {}, made => made.desk.resume(made.chat, {}), ['WORD-PUBLISH']],
+  ['a usage limit, another Codex account is free', limited, { other: true }, null, ['WORD-PUBLISH']],
+]) test(`another AI whose first turn ends early still gets the message, once: ${name}`, async () => {
+  const made = await firstTurn(first, options);
+  try {
+    if (then) await then(made); await made.next();
+    assert.deepEqual(made.after().flatMap(made.words), order, `read: ${made.after()}`); assert.equal(made.run().notRead, undefined); assert.deepEqual(made.run().queued || [], []);
+    await made.desk.say(made.chat, 'WORD-LATER'); await waitFor(() => made.after().some(prompt => /WORD-LATER/.test(prompt)), 'the later message'); await made.quiet();
+    await made.desk.freshStart(made.chat); await made.desk.say(made.chat, 'WORD-NEXT'); await waitFor(() => made.after().some(prompt => /WORD-NEXT/.test(prompt)), 'the fresh session'); await made.quiet();
+    assert.deepEqual(made.after().flatMap(made.words), [...order, 'WORD-LATER', 'WORD-NEXT'], 'and never again later');
+  } finally { await close(made); }
+});
+
+test('the message for another AI stays through a second early end, a fresh start and a restart of Rex Desk', async () => {
+  const made = await firstTurn(dies); let again = null;
+  try {
+    const { desk, store, chat } = made, factory = desk.runnerFactory; let fail = true;
+    desk.runnerFactory = options => { const runner = factory(options); return { ...runner, async start(prompt) { if (!fail) return runner.start(prompt); fail = false; made.turns.push(prompt); await dies(); } }; };
+    await desk.say(chat, 'WORD-GO and?'); await made.next(); assert.deepEqual(made.words(made.after()[0]), ['WORD-PUBLISH', 'WORD-GO']);
+    await desk.freshStart(chat);
+    desk.closed = true; await desk.shutdown?.();
+    again = new Desk(store, { root: temporary('tidy-root'), memoryDirectory: temporary('tidy-memory'), runnerFactory: factory }); again.agents.alternative = async () => null;
+    const from = made.turns.length; await again.say(chat, 'WORD-LAST'); await waitFor(() => made.turns.length > from && settled(store, again), 'the turn after the restart');
+    assert.deepEqual(made.words(made.turns.at(-1)), ['WORD-PUBLISH', 'WORD-GO', 'WORD-LAST'], made.turns.at(-1)); assert.equal(made.run().notRead, undefined);
+  } finally { await close({ desk: again || made.desk, store: made.store }); }
+});
+
+test('work of another agent that failed before the session is not kept: its sender gives it again', async () => {
+  let made0 = null;
+  const made = await firstTurn(async options => { made0.store.put('run', options.run.id, { ...made0.store.get('run', options.run.id), teamTurn: 'task-1' }); await dies(); }, { onMade: value => { made0 = value; } });
+  try { made.store.put('run', made.chat, { ...made.run(), teamTurn: undefined }); await ANSWER(made); await made.next(); assert.deepEqual(made.after().flatMap(made.words), ['WORD-GO']); } finally { await close(made); }
+});
+
+test('a message the person stopped does not come back with the next one', async () => {
+  for (const waiting of [false, true]) {
+    let made0 = null;
+    const made = await firstTurn(waiting ? limited : async options => { await made0.desk.stop(options.run.id); throw new Error('Run stopped.'); }, { onMade: value => { made0 = value; } });
+    try {
+      if (waiting) { assert.ok(made.run().resumeAt, 'it waits for the limit'); await made.desk.stop(made.chat); }
+      assert.equal(made.run().notRead, undefined);
+      await made.desk.say(made.chat, 'WORD-HELLO how is the weather'); await made.next(); assert.deepEqual(made.after().flatMap(made.words), ['WORD-HELLO'], waiting ? 'stopped while it waited' : 'stopped before the session');
+    } finally { await close(made); }
+  }
+});
+
+test('canceled work of another agent does not take an unread message of the person with it', async () => {
+  const made = await firstTurn(dies), { desk, store, chat } = made, factory = desk.runnerFactory; let hit = false;
+  try {
+    desk.runnerFactory = options => { const runner = factory(options); return hit ? runner : { ...runner, async start(prompt) { hit = true; made.turns.push(prompt); store.put('run', chat, { ...made.run(), teamTurn: 'task-1' }); await desk.stop(chat, { keep: true }); throw new Error('Run stopped.'); } }; };
+    await desk.say(chat, 'WORD-WORK'); await made.next(); store.put('run', chat, { ...made.run(), teamTurn: undefined });
+    await ANSWER(made); await waitFor(() => made.after().length === 2, 'the next message'); await made.quiet(); assert.deepEqual(made.words(made.after()[1]), ['WORD-PUBLISH', 'WORD-GO']);
+  } finally { await close(made); }
+});
+
+// said: what the person writes while the first turns fail, and then once more. read: what the AI has before it at the end.
+for (const [name, said, read] of [
+  ['the mind changed twice', ['delete it', 'no, leave it', 'delete it'], 'delete it\nno, leave it\ndelete it'],
+  ['an answer that is one line of the message before', ['Which one do you like?\nblue\ngreen', 'blue'], 'Which one do you like?\nblue\ngreen\nblue'],
+  ['an answer that is the last line of the message before', ['Which one do you like?\ngreen\nblue', 'blue'], 'Which one do you like?\ngreen\nblue\nblue'],
+]) test(`words said before are read again when they are new: ${name}`, async () => {
+  const made = await tidiedChat(cutOff), { desk, store, chat } = made, factory = desk.runnerFactory; let fails = said.length - 1;
+  try {
+    desk.runnerFactory = options => { const runner = factory(options); return { ...runner, async start(prompt) { if (fails-- <= 0) return runner.start(prompt); made.turns.push(prompt); await dies(); } }; };
+    for (const [at, text] of said.entries()) { await desk.say(chat, text, at ? {} : { provider: 'codex' }); await waitFor(() => made.read().length === at + 1 && settled(store, desk), `turn ${at + 1}`); }
+    assert.equal(made.read().at(-1).split(/What was not read yet[^\n]*\n/)[1], read);
+  } finally { await close(made); }
+});
+
+test('a message joined behind a line of Rex Desk is read, without that line', async () => {
+  const made = await firstTurn(limited), { desk } = made, factory = desk.runnerFactory; let fail = true;
+  try {
+    desk.runnerFactory = options => { const runner = factory(options); return { ...runner, async start(prompt) { if (!fail) return runner.start(prompt); made.turns.push(prompt); await notBegun(); } }; };
+    await tick(made); await made.next(); assert.match(String(made.run().queued), /^You were cut off by a usage limit/); fail = false;
+    const from = made.after().length; await ANSWER(made); await waitFor(() => made.after().length > from, 'the next message'); await made.quiet();
+    assert.equal(made.after().at(-1).split(/What was not read yet[^\n]*\n/)[1], 'WORD-PUBLISH the page now\nWORD-GO and?'); assert.equal(made.run().notRead, undefined); assert.deepEqual(made.run().queued || [], []);
+  } finally { await close(made); }
+});

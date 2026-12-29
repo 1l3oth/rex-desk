@@ -49,7 +49,7 @@ export class ProjectRules {
     for (const agent of this.store.list('specialist')) {
       if (agent.kind === 'main' || !agent.runId || !this.desk.peers.isRemote(agent) || !this.desk.live?.has(agent.runId)) continue;
       const to = this.desk.peers.deviceName(agent.node);
-      void this.desk.stop(agent.runId).then(() => this.store.event(agent.runId, 'notice', { text: `${agent.name} moved to ${to} and carries on there in this same chat.` }, true)).catch(() => {});
+      void this.desk.stop(agent.runId, { keep: true }).then(() => this.store.event(agent.runId, 'notice', { text: `${agent.name} moved to ${to} and carries on there in this same chat.` }, true)).catch(() => {});
     }
     const cloud = this.store.cloud; this.offline = !cloud?.ready; if (!cloud?.enabled) return;
     for (const agent of this.store.list('specialist')) {

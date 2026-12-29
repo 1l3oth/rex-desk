@@ -225,6 +225,21 @@ const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browse
 const IDLE_CACHE_MS = 6 * 60000, IDLE_CACHE_1H_MS = 50 * 60000;
 const COMPACT_AFTER_MS = 55 * 60000, COMPACT_BEFORE_MS = 60 * 60000, COMPACT_MIN_TOKENS = 100000;
 const TIDY = '/compact';
+// What Rex Desk itself says to a turn that was cut off. A session that never began has nothing to go on with.
+const CUT_OFF_LIMIT = 'You were cut off by a usage limit. Continue exactly where you left off.';
+const CUT_OFF_SIGN_IN = 'You were cut off because the sign-in of this Claude account ended. Continue exactly where you left off.';
+const CUT_OFF_RESTART = 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.';
+const OWN_LINES = new Set([CUT_OFF_LIMIT, CUT_OFF_SIGN_IN, CUT_OFF_RESTART]);
+// Adds a message to those not read yet. Only what the list ends with counts as given again, alone or with newer words behind it: the same words said earlier can mean something new now.
+const addUnread = (list = [], text = '') => {
+  const words = String(text).split('\n').filter(line => !OWN_LINES.has(line.trim())).join('\n').trim();
+  for (let at = 0; at < list.length; at++) {
+    const last = list.slice(at).join('\n');
+    if (words === last) return list;
+    if (words.startsWith(`${last}\n`)) return [...list, words.slice(last.length).trim()];
+  }
+  return words ? [...list, words] : list;
+};
 const COMPACTED_LINE = 'Compacted to save tokens while you were away.';
 export const COMPACTED_NOW_LINE = 'Compacted to save tokens.';
 // Antigravity (Gemini) documents no compact call, and none of the three can clear old tool results, so Rex Desk does neither.
@@ -602,7 +617,7 @@ export class Desk {
   async signInLost(runId, run, { account = '', worked = false, asked = true, signal = null } = {}) {
     const before = this.store.get('run', runId), chosen = this.accountFor(run), named = profile => this.agents.lastAccount('claude', profile).split('|')[0];
     // Work that had begun is not done twice. A first message that failed starts its conversation anew.
-    const again = { followUp: worked ? 'You were cut off because the sign-in of this Claude account ended. Continue exactly where you left off.' : run.followUp || '', error: '', ...(!worked && !run.followUp && !run.sessionId ? { sessionId: undefined } : {}) };
+    const again = { followUp: worked ? CUT_OFF_SIGN_IN : run.followUp || '', error: '', ...(!worked && !run.followUp && !run.sessionId ? { sessionId: undefined } : {}) };
     if (asked) {
       const sign = this.agents.signOf('claude', account);
       // Somebody signed in there while this turn ran on the old sign-in.
@@ -652,7 +667,7 @@ export class Desk {
       if (this.store.events(run.id, { limit: 40 }).some(event => event.kind === 'human-message' && event.createdAt >= (run.resumeSetAt || '~'))) continue;
       if (this.live.has(run.id) || ['starting', 'running', 'queued', 'verifying'].includes(run.state)) continue;
       this.store.event(run.id, 'limit-resumed', { text: 'The usage limit reset. Carrying on where it stopped.' }, true);
-      await this.resume(run.id, { prompt: run.compactTurn ? TIDY : 'You were cut off by a usage limit. Continue exactly where you left off.', silent: true, onward: true, telegram: run.limitReplyTo || undefined }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
+      await this.resume(run.id, { prompt: run.compactTurn ? TIDY : CUT_OFF_LIMIT, silent: true, onward: true, telegram: run.limitReplyTo || undefined }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
   }
   // This turn only tidies the chat, and it has. Claude Code then says once more what cut off an earlier try.
@@ -693,7 +708,7 @@ export class Desk {
     // Only Claude accounts share history; Codex keeps it per account, so the chat moves over as a handoff.
     if (provider !== 'claude') { this.live.delete(runId); await this.freshStart(runId, { reason: `because the ${title} account hit its usage limit and the chat moved to another account`, notice: `${title} account hit its usage limit. Switched to ${next.account || next.label}${next.plan ? ` (${next.plan})` : ''} and continuing.` }); }
     const replyBack = turnKey ? this.telegram?.onTurnEnd?.(runId, turnKey) : null;
-    this.patchRun(runId, { accountSwitchedAt: now(), state: 'queued', ...(replyBack ? { replyTo: replyBack } : {}), followUp: run.compactTurn ? TIDY : 'You were cut off by a usage limit. Continue exactly where you left off.' });
+    this.patchRun(runId, { accountSwitchedAt: now(), state: 'queued', ...(replyBack ? { replyTo: replyBack } : {}), followUp: run.compactTurn ? TIDY : CUT_OFF_LIMIT });
     this.live.delete(runId); void this.drain(); return true;
   }
   startHelper(parentRunId, { task, title = '', model = 'haiku' }) {
@@ -1000,6 +1015,8 @@ export class Desk {
       for (const ticket of tickets) if (inTurn(ticket)) this.setDelivery(ticket, { state: 'taken' });
     };
     const bind = entries => { const tickets = []; for (const item of this.waitingDeliveries(this.store.get('run', runId), entries)) { bound.add(item.id); tickets.push(item.id); this.setDelivery(item.id, { state: 'turn', runId, handedOver: undefined }); } return tickets; };
+    // Another agent or a schedule hears that its work failed and gives it again: only what waited before this turn stays unread.
+    const senderGivesAgain = () => { const own = this.store.get('run', runId); if (own?.notRead && (bound.size || own.teamTurn || own.a2aTurn)) this.patchRun(runId, { notRead: run.notRead }); };
     const turnAt = new Date().toISOString();
     const turnKey = id();
     { const replyTo = attach ? null : this.store.get('run', runId)?.replyTo || null; if (replyTo) this.patchRun(runId, { replyTo: undefined }); this.telegram?.onTurnStart?.(runId, turnKey, replyTo, { attach: Boolean(attach) }); }
@@ -1133,7 +1150,7 @@ export class Desk {
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
           if (kind === 'agent-tool' && !data.parent && !data.failed) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool), { call: data });
           if (kind === 'agent-text' && !reading && !this.store.get('run', runId)?.compactTurn) this.heardLine(runId, data.text);
-          if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
+          if (kind === 'session') { this.patchRun(runId, { sessionId: data.sessionId, notRead: undefined, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) }); this.usage.turn(runId, data.sessionId, keySource(data.apiKeySource)); }
           if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { compactCheck: true, contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: this.store.get('run', runId)?.compactTurn === 'idle' ? COMPACTED_LINE : COMPACTED_NOW_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
           if (kind === 'link-lost') { this.patchRun(runId, { linkLost: true }); this.store.event(runId, kind, data); return; }
@@ -1207,7 +1224,9 @@ export class Desk {
       const a2a = this.store.get('run', runId).a2aNext;
       if (a2a) { mark(this.store, runId, 'an agent of somebody else'); beginA2aTurn(this, a2a, runId); this.patchRun(runId, { a2aNext: undefined, a2aTurn: a2a }); }
       const reopened = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || '')) && run.followUp;
-      if (run.followUp) this.patchRun(runId, { followUp: '' });
+      // Until a new session is there, nothing but this list holds what it was given: a turn that ends before then leaves it for the next one.
+      const first = run.sessionId ? run.notRead || [] : addUnread(run.notRead, run.followUp), given = first.length ? first.join('\n') : run.followUp || '';
+      if (run.followUp) this.patchRun(runId, { followUp: '', ...(run.sessionId || !first.length || this.store.get('run', runId).memoryNudge ? {} : { notRead: first }) });
       const chat = run.role === 'specialist' || (run.role === 'coordinator' && (run.main || run.roomAgent)) || this.personalRun(run);
       const owner = run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
       const told = reopened ? (this.store.get('blocksent', runId) || {}) : {}, toldNow = {};
@@ -1229,10 +1248,10 @@ export class Desk {
       if (this.store.get('run', runId)?.memoryDue) this.patchRun(runId, { memoryDue: undefined });
       const memoryReminder = memoryDue ? MEMORY_REMINDER : '';
       // A new chat keeps its first message in instructions; later ones come as followUp.
-      const rules = linked ? this.rulesFor(run, String(run.followUp || (reopened ? '' : run.instructions) || run.prompt || ''), { fresh: !reopened }) : '';
+      const rules = linked ? this.rulesFor(run, String(given || (reopened ? '' : run.instructions) || run.prompt || ''), { fresh: !reopened }) : '';
       const digest = [this.sessionDigest(run), personUpdate, workflowUpdate, lessonsUpdate, notesUpdate, rules, styleReminder, memoryReminder].filter(Boolean).join('\n\n'), base = reopened ? '' : this.prompt(run),
-        latest = reopened || run.handoffFile || !run.followUp ? '' : run.unreadFirst ? `What was not read yet, in the order it was written:\n${run.followUp}` : !base.includes(String(run.followUp).trim()) ? `The person's new message:\n${run.followUp}` : '',
-        message = reopened ? run.followUp : [base, latest, run.handoffFile ? `Your earlier conversation was cleared to give you a fresh start. First read the handoff ${run.handoffFile} with the Read tool, then answer this:\n${run.followUp || '(no new message: say in one line that you read the handoff and are ready)'}` : ''].filter(Boolean).join('\n\n');
+        latest = reopened || run.handoffFile || !given ? '' : run.unreadFirst || run.notRead?.length ? `What was not read yet, in the order it was written:\n${given}` : !base.includes(String(run.followUp).trim()) ? `The person's new message:\n${run.followUp}` : '',
+        message = reopened ? run.followUp : [base, latest, run.handoffFile ? `Your earlier conversation was cleared to give you a fresh start. First read the handoff ${run.handoffFile} with the Read tool, then answer this:\n${given || '(no new message: say in one line that you read the handoff and are ready)'}` : ''].filter(Boolean).join('\n\n');
       const compacting = Boolean(this.store.get('run', runId)?.compactTurn);
       const sending = remoteOn ? '' : compacting ? '/compact' : digest ? `${digest}
 
@@ -1241,7 +1260,7 @@ ${message}` : message;
       begun = true;
       // A talk that had begun gets the whole text again. A new one makes its first text anew, and a turn of Rex Desk's own is not repeated.
       const own = this.store.get('run', runId);
-      await runner.start(sending, { said: compacting || own?.memoryNudge ? '' : reopened ? undefined : run.followUp || '' });
+      await runner.start(sending, { said: compacting || own?.memoryNudge ? '' : reopened ? undefined : given });
       markLaunched(null, { final: true });
       if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
       if (run.handoffFile && !reopened) this.patchRun(runId, { handoffFile: undefined });
@@ -1251,6 +1270,8 @@ ${message}` : message;
       if (limited?.gaveUp) throw Object.assign(new Error(limited.gaveUp), { limitGaveUp: true });
       limitWait = Boolean(limited?.wait);
       turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult) && !this.hasTidied(runId);
+      // An AI that names no session of its own has read it with its answer.
+      if (controller.signal.aborted) senderGivesAgain(); else if (!limitWait && !turnFailed && this.store.get('run', runId)?.notRead) this.patchRun(runId, { notRead: undefined });
       if (!limitWait && !turnFailed && this.store.get('run', runId)?.limitTries) this.patchRun(runId, { limitTries: undefined });
       if (this.store.get('run', runId)?.signInRetried) this.patchRun(runId, { signInRetried: undefined });
       if (this.store.get('run', runId)?.sessionLostRetry) this.patchRun(runId, { sessionLostRetry: undefined });
@@ -1289,6 +1310,7 @@ ${message}` : message;
         return;
       }
       turnFailed = !controller.signal.aborted;
+      senderGivesAgain();
       if (turnFailed && error.unread) error.message += this.keepUnread(runId, run, bound.size) ? ' Your message is kept: the agent gets it with your next one.' : ' The agent did not read the message.';
       this.patchRun(runId, { state: controller.signal.aborted ? 'stopped' : 'failed', error: friendlyDiskError(error.message), endedAt: now() });
       // A schedule tried again with the same outcome: the chat has this error already.
@@ -1361,7 +1383,7 @@ ${message}` : message;
     const fromQueue = Boolean(words) && (said === words || (words.startsWith('/') && said === skillCall(words, this.slashTools(run)))), back = fromQueue ? batch : said ? [said] : [];
     // What came from the queue goes back to its front. A new message goes behind those kept before it, and in front of what came while it was tried.
     let at = 0; if (!fromQueue) while (at < queued.length && queued[at] === run.queued?.[at]) at++;
-    this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, queued: [...queued.slice(0, at), ...back, ...queued.slice(at)], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });
+    this.patchRun(runId, { queueRetried: true, wakeBatch: undefined, notRead: run.notRead, queued: [...queued.slice(0, at), ...back, ...queued.slice(at)], ...(roomId ? { queuedRooms: [...back.map(entry => ({ entry, roomId, messageId })), ...(own.queuedRooms || [])] } : {}) });
     // The first message of a chat stands in its first text, which is made again.
     return true;
   }
@@ -1375,6 +1397,7 @@ ${message}` : message;
     if (run?.a2aTurn !== taskId && run?.a2aNext !== taskId) return;
     // Also out of what a fresh session keeps to send again.
     if (run.freshBatch) this.patchRun(runId, { freshBatch: run.freshBatch.map(entry => this.withoutA2a(entry, taskId)).filter(Boolean) });
+    if (run.notRead) { const left = run.notRead.map(entry => this.withoutA2a(entry, taskId)).filter(Boolean); this.patchRun(runId, { notRead: left.length ? left : undefined }); }
     if (run.a2aNext === taskId && !active) return void this.patchRun(runId, { a2aNext: undefined, followUp: '', state: 'finished', endedAt: now() });
     this.patchRun(runId, { a2aStopped: true }); active?.controller.abort(); await active?.runner?.interrupt();
   }
@@ -2012,7 +2035,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       if (run.execution !== 'headless' || run.state !== 'interrupted' || !/Server restarted/.test(run.error || '') || Date.now() - Date.parse(run.endedAt || 0) > 120000) continue;
       this.store.event(run.id, 'phase', { text: 'Rex Desk restarted; the agent is picking up where it stopped' }, true);
       // A followUp is taken off when its turn starts. One that is still there was never sent; a message from outside goes back by itself.
-      await this.resume(run.id, { prompt: run.followUp && !run.a2aNext ? run.followUp : run.compactTurn && !run.a2aNext ? TIDY : 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true, onward: true })
+      await this.resume(run.id, { prompt: run.followUp && !run.a2aNext ? run.followUp : run.compactTurn && !run.a2aNext ? TIDY : CUT_OFF_RESTART, silent: true, onward: true })
         .catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
     // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now. One that is told to go on goes
@@ -2622,9 +2645,11 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { return await this.resume(runId, { prompt: '', silent: true }); }
     catch (error) { this.patchRun(runId, { inApp: undefined }); throw error; }
   }
-  async stop(runId) {
+  // keep: not the person who stops it, so what they wrote and nobody read yet still waits. Closing Rex Desk keeps it too.
+  async stop(runId, { keep = false } = {}) {
     const active = this.live.get(runId), waited = Boolean(this.store.get('run', runId)?.resumeAt);
     active?.controller.abort();
+    if (!keep && !this.closed && this.store.get('run', runId)?.notRead) this.patchRun(runId, { notRead: undefined });
     this.cancelQuestions(runId); this.waits.cancel(runId); await active?.runner?.interrupt();
     await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), signInTold: undefined, ...(waited ? { resumeAt: '', signInWait: undefined, limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
     if (waited && !active && !this.closed) { const ended = this.store.get('run', runId); if (!ended.roomAgent && ['specialist', 'coordinator'].includes(ended.role)) this.team.turnEnded(runId, 'it was stopped'); }

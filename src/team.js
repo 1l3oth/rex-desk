@@ -388,7 +388,7 @@ Check on it: give it again with desk_team_task, do it another way, or tell the p
     if (!open.has(task.state)) return;
     const wasWorking = task.state === 'working';
     this.store.put('team-task', task.id, { ...task, state: 'canceled', endedAt: now() });
-    if (wasWorking && task.runId && this.desk.live.has(task.runId)) await this.desk.stop(task.runId).catch(() => {});
+    if (wasWorking && task.runId && this.desk.live.has(task.runId)) await this.desk.stop(task.runId, { keep: true }).catch(() => {});
     void this.startNext(task.workerId).catch(() => {});
   }
 }
