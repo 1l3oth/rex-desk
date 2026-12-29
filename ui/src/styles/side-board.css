@@ -1,6 +1,6 @@
 /* The board on the right side of a chat (ui/src/side): blocks, each in a frame of its own. Colours come from the look's own tokens. */
-.side.wk { --b-grey: var(--muted); --b-blue: #5aa2ff; --b-green: var(--good); --b-amber: var(--warn); --b-coral: #f0938c; --b-violet: #a99cf5; }
-html[data-theme=light] .side.wk { --b-blue: #2f74d0; --b-coral: #c4514a; --b-violet: #6d5bd0; }
+:is(.side.wk, .b-pop) { --b-shade: color-mix(in srgb, black 70%, transparent); --b-grey: var(--muted); --b-blue: #5aa2ff; --b-green: var(--good); --b-amber: var(--warn); --b-coral: #f0938c; --b-violet: #a99cf5; }
+html[data-theme=light] :is(.side.wk, .b-pop) { --b-shade: color-mix(in srgb, black 28%, transparent); --b-blue: #2f74d0; --b-coral: #c4514a; --b-violet: #6d5bd0; }
 
 /* The head: whose board it is, or the way back from a page. */
 .wk-name { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-left: 6px; }
@@ -16,14 +16,15 @@ html[data-theme=light] .side.wk { --b-blue: #2f74d0; --b-coral: #c4514a; --b-vio
 .wk .b { --wc: var(--b-grey); --tint: transparent; position: relative; grid-column: span 2; display: flex; flex-direction: column; min-width: 0; padding: 4px 12px 12px; border-radius: 12px; }
 .wk .b.s { grid-column: span 1; }
 .wk .b.s.wide { grid-column: span 2; }
-.b.c-blue { --wc: var(--b-blue); }
-.b.c-green { --wc: var(--b-green); }
-.b.c-amber { --wc: var(--b-amber); }
-.b.c-coral { --wc: var(--b-coral); }
-.b.c-violet { --wc: var(--b-violet); }
+:is(.b, .b-pop i).c-blue { --wc: var(--b-blue); }
+:is(.b, .b-pop i).c-green { --wc: var(--b-green); }
+:is(.b, .b-pop i).c-amber { --wc: var(--b-amber); }
+:is(.b, .b-pop i).c-coral { --wc: var(--b-coral); }
+:is(.b, .b-pop i).c-violet { --wc: var(--b-violet); }
 .b:not(.c-grey) { --tint: color-mix(in srgb, var(--wc) 11%, transparent); }
 .b.look-glass { background: color-mix(in srgb, var(--wc) 8%, color-mix(in srgb, var(--ink) 5%, transparent)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 11%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent); }
 .b.look-glass.c-grey { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+html[data-theme=light] .b.look-glass.c-grey { background: color-mix(in srgb, var(--panel) 58%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); }
 .b.look-solid { background: color-mix(in srgb, var(--wc) 14%, var(--solid, var(--raised))); box-shadow: inset 0 0 0 1px var(--hair); }
 .b.look-solid.c-grey { background: color-mix(in srgb, var(--ink) 5%, var(--solid, var(--raised))); }
 .b.look-none { background: var(--tint); }
@@ -111,4 +112,76 @@ html[data-theme=light] .side.wk { --b-blue: #2f74d0; --b-coral: #c4514a; --b-vio
 .b-big.l p { font-size: 27px; }
 .side.info.wk .b .side-body { padding: 0; overflow: visible; }
 
+/* Arrange: every block can be held, sized, styled and removed. */
+.side.wk .wk-word.main { background: var(--accent); box-shadow: none; color: var(--accent-ink, var(--bg)); }
+.side.wk .wk-word.main:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+.wk-arrange { min-width: 64px; justify-content: center; }
+.side.wk .b-hint { margin: 0 2px 10px; color: var(--muted); font-size: 13px; }
+.b-scroll { display: flex; flex-direction: column; }
+.b-scroll.arr { padding-bottom: 0; }
+.arr .b { cursor: grab; user-select: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
+.arr .b-body { opacity: .78; }
+.arr .b:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.arr .b.held { z-index: 6; cursor: grabbing; background: color-mix(in srgb, var(--ink) 9%, var(--solid, var(--raised))); box-shadow: inset 0 0 0 1.5px var(--accent), 0 20px 36px -14px var(--b-shade); }
+.dragging { cursor: grabbing; }
+.b > footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.b > footer button { flex: 1 1 auto; min-width: max-content; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 10%, var(--solid, var(--raised))); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font: 560 12.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.b > footer button:is(:hover, [aria-expanded=true]) { background: color-mix(in srgb, var(--ink) 18%, var(--solid, var(--raised))); }
+.b-corner { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; }
+.b-corner::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 8px; height: 8px; border: solid color-mix(in srgb, var(--ink) 50%, transparent); border-width: 0 2px 2px 0; border-bottom-right-radius: 8px; }
+
+.b-strip { flex: none; padding: 8px 10px; border-bottom: 1px solid var(--hair); }
+.b-ready { display: flex; gap: 6px; }
+.b-ready button { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 8px; overflow: hidden; border: 0; border-radius: 8px; background: var(--lift); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font: 560 12.5px/1 var(--sans); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.b-ready button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.b-ready button[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+.b-seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--hair, color-mix(in srgb, var(--ink) 11%, transparent)); }
+.b-strip .b-seg { margin-top: 8px; }
+.b-seg button { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 560 12.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.b-seg button:hover { color: var(--ink); }
+.b-seg button[aria-pressed=true] { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
+:is(.b-strip, .b-tray, .b-pop) button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* The foot stays at the lower edge while the board scrolls. */
+.b-foot { position: sticky; bottom: 0; z-index: 7; margin: auto -10px 0; }
+.b-scroll:not(.arr) .b-foot { bottom: -14px; }
+.b-tray { margin-top: 12px; padding: 8px 10px 10px; border-top: 1px solid var(--hair); background: var(--solid, var(--raised)); box-shadow: 0 -16px 28px -20px var(--b-shade); transition: opacity .16s; }
+.dragging .b-tray { opacity: 0; pointer-events: none; }
+.b-tray > .b-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 36px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font: 560 13px/1 var(--sans); cursor: pointer; }
+.b-tray > .b-add:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.b-tray-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 4px; }
+:is(.side.info.wk .b-tray-head, .b-pop) h4 { min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font: 640 13.5px/1.3 var(--sans); letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.b-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.b-tiles button { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; height: 52px; padding: 0 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font: 400 12.5px/1.2 var(--sans); text-align: left; cursor: pointer; }
+.b-tiles button:hover { background: color-mix(in srgb, var(--ink) 13%, transparent); }
+.b-tiles :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-tiles b { font-weight: 600; }
+.b-tiles small { color: var(--muted); font-size: 12.5px; }
+.b-note { position: absolute; right: 10px; bottom: calc(100% + 8px); left: 10px; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px 6px 14px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 12%, var(--solid, var(--raised))); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent), 0 12px 24px -10px var(--b-shade); font-size: 13px; }
+.b-scroll:not(.arr) .b-note { bottom: 10px; }
+.b-note span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.b-unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* While the board is arranged, notices stand beside the panel, so its foot stays free. */
+@media (min-width: 761px) {
+  html:not(.side-off):has(.b-scroll.arr) :is(.nt-stack, #update-card) {
+    --arr-w: clamp(312px, var(--side-pick, clamp(312px, 26vw, 380px)), max(312px, 100vw - 720px));
+    right: calc((var(--arr-w) + var(--arr-pop, 0px) + 22px) * var(--zoomed, 1));
+  }
+  html:has(.b-pop) :is(.nt-stack, #update-card) { --arr-pop: 284px; }
+}
+
+/* The window for size and style. It stands beside the panel, over the chat. */
+.b-pop { --hair: color-mix(in srgb, var(--ink) 11%, transparent); --lift: color-mix(in srgb, var(--ink) 6%, transparent); position: fixed; z-index: 60; width: 272px; padding: 8px 12px 12px; border-radius: 12px; background: var(--solid, var(--raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent), 0 24px 48px -16px var(--b-shade); color: var(--ink); font: 400 13px/1.4 var(--sans); }
+.b-row { margin-top: 8px; }
+.b-row > span { display: block; margin: 0 0 4px 4px; color: var(--muted); font-size: 12.5px; }
+.b-seg.view { flex-direction: column; }
+.b-seg.view button { flex: none; padding: 0 12px; text-align: left; }
+.b-seg.colour { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.b-seg.colour button { display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.b-pop i { --wc: var(--b-grey); flex: none; width: 12px; height: 12px; border-radius: 4px; background: var(--wc); }
+@media (prefers-reduced-motion: reduce) { .b-tray { transition: none; } }
+html[data-calm=on] .b-tray { transition: none; }
+
+@media (max-width: 760px) { .wk-arrange, .side.wk .b-hint { display: none; } }
 @media (max-width: 760px) { .b-open, .b-way button { min-height: 44px; } .side.wk .wk-word { height: 44px; } }

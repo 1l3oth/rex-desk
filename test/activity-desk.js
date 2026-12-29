@@ -59,11 +59,28 @@ export const STATES = {
   off: snap => { const agent = snap.specialists.find(one => one.id === 'app'); Object.assign(agent, { device: 'Work PC', remote: true, node: 'other', status: { state: 'offline', label: 'Offline · Work PC is off' } }); },
   meeting: snap => { const member = (id, name, state, writing = false) => ({ id, name, state, writing, label: '' }); snap.rooms = [{ id: 'room-1', name: 'How search should feel', host: 'app', createdAt: ago(18), members: [member('app', 'App Agent', 'replying', true), member('design', 'Designer', 'busy'), member('review', 'Code Reviewer', 'idle')] }]; },
 };
+const TOOLS = {
+  servers: [{ name: 'Calendar', tools: ['list_events'] }, { name: 'Browser', tools: [] }],
+  skills: [{ name: 'notes' }, { name: 'brief' }, { name: 'review' }],
+};
+async function answerState(route, bend) {
+  try {
+    const answer = await route.fetch();
+    if (answer.status() !== 200) return await route.fulfill({ response: answer });
+    const snap = JSON.parse((await answer.text()).replaceAll(os.hostname(), 'Home PC'));
+    snap.database = { ...snap.database, account: { ...snap.database?.account, name: 'Sam' } };
+    bend?.(snap);
+    return await route.fulfill({ response: answer, json: snap });
+  } catch {
+    // The page closed while its answer was on the way: there is nobody left to answer.
+    return route.abort().catch(() => undefined);
+  }
+}
 export async function openActivity(browser, app, { width = 1536, height = 864, lang = 'en', look = 'dark', skin = 'midnight', size = 'compact', tab = 'activity', chat = 'run-app', bend = null, path: hash = '', still = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion: still ? 'reduce' : 'no-preference' }), page = await context.newPage(), errors = [], reads = [];
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => reads.push(new URL(request.url()).pathname));
-  await page.route(url => url.pathname === '/api/agents/tools', route => route.fulfill({ json: { servers: [{ name: 'Calendar' }, { name: 'Browser' }], skills: [{}, {}, {}] } }));
-  await page.route(url => url.pathname === '/api/state', async route => { try { const answer = await route.fetch(); if (answer.status() !== 200) return route.fulfill({ response: answer }); const snap = JSON.parse((await answer.text()).replaceAll(os.hostname(), 'Home PC')); snap.database = { ...snap.database, account: { ...snap.database?.account, name: 'Sam' } }; bend?.(snap); return await route.fulfill({ response: answer, json: snap }); } catch { /* the page is closed */ } });
+  await page.route(url => url.pathname === '/api/agents/tools', route => route.fulfill({ json: TOOLS }));
+  await page.route(url => url.pathname === '/api/state', route => answerState(route, bend));
   await page.addInitScript(({ lang, look, skin, size, tab }) => { if (sessionStorage.getItem('set')) return; sessionStorage.setItem('set', '1'); for (const [key, value] of [['rex-tour-done', '1'], ['rex-install-guide-seen', '1'], ['rex-lang', lang], ['rex-desk-theme', look], ['rex-desk-skin', skin], ['rex-desk-size', size], ['rex-side-page', tab]]) localStorage.setItem(key, value); }, { lang, look, skin, size, tab });
   await page.goto(`${app.address}/#/${hash || `chat/${chat}`}`);
   await page.locator('#side #side-page').waitFor({ timeout: 30000 });

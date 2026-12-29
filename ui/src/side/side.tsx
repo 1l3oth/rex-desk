@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ActivityTab } from '../classic/side-activity';
 import { About, FilesTab, TeamTasks, teamOf, useSheetEscape, useSideClicks, useTick } from '../classic/side';
 import { Grip, NowBar, SideHead, sidePage, type Doing, type SidePage } from '../classic/side-frame';
@@ -10,10 +10,12 @@ import { Terminal, type TermEntry } from '../components/chat/activity';
 import type { Plan } from '../lib/chat-head';
 import type { ChatEvent } from '../lib/chat';
 import { statusText, t } from '../lib/i18n';
+import { endHint, hush, idOf, sawHint, shownBoard, start, stop, useArrange } from './arrange';
 import { Board } from './board';
-import { boardFor } from './boards';
 import { kindOf } from './blocks';
 import { activityOf } from './blocks/now';
+import { drop } from './drag';
+import { Pop, TopStrip, closePop } from './tools';
 import type { BoardAgent, BoardRun, BoardSnap, BoardTask, SideInfo } from './types';
 
 // The right side of an agent's chat: its board, or one block of it over the whole panel. The head, the edge and the bar at the
@@ -60,6 +62,30 @@ function Page({ page, info, connectors }: { page: Exclude<SidePage, 'board'>; in
   return <div className="side-body">{tasks.length ? <TeamTasks agent={agent} tasks={tasks} /> : <p className="wk-none">{none}</p>}</div>;
 }
 
+/** Escape goes one step back: the small window, Arrange, a page. */
+function useBack(box: RefObject<HTMLElement | null>, onBoard: boolean, back: () => void) {
+  const on = useArrange(state => state.on), latest = useRef(back);
+  useEffect(() => { latest.current = back; });
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      const at = document.activeElement, here = box.current?.contains(at) || at?.closest('.b-pop') || (on && at === document.body);
+      if (event.key !== 'Escape' || event.defaultPrevented || !here) return;
+      event.preventDefault();
+      if (useArrange.getState().pop) closePop();
+      else if (useArrange.getState().held) drop(false);
+      else if (on) { stop(); document.querySelector<HTMLElement>('[data-arrange]')?.focus(); }
+      else latest.current();
+    };
+    if (!onBoard || on) document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [box, onBoard, on]);
+}
+function ArrangeButton() {
+  const on = useArrange(state => state.on);
+  const press = () => { endHint(); if (on) stop(); else start(); };
+  return <button type="button" className={`wk-word wk-arrange${on ? ' main' : ''}`} data-arrange aria-pressed={on} onClick={press}>{on ? t('Done') : t('Arrange')}</button>;
+}
+
 let shown = '';
 function SideIn(props: SideProps) {
   useTick(state => state.n);
@@ -67,26 +93,29 @@ function SideIn(props: SideProps) {
   useSideClicks(box, { run, events });
   useSheetEscape(close);
   // Another agent has another board, so that is what shows first.
-  useEffect(() => { if (shown && shown !== run.id && page !== 'board') set(''); shown = run.id; }, [run.id, page, set]);
-  const info = infoOf(props), board = boardFor(props.snap, props.agent), onBoard = page === 'board';
-  const back = () => openSide('');
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || !box.current?.contains(document.activeElement)) return;
-      event.preventDefault(); openSide('');
-    };
-    if (!onBoard) document.addEventListener('keydown', escape);
-    return () => document.removeEventListener('keydown', escape);
-  }, [onBoard]);
+    if (shown && shown !== run.id) { stop(); hush(); if (page !== 'board') set(''); }
+    shown = run.id;
+  }, [run.id, page, set]);
+  useEffect(() => { sawHint(); return stop; }, []);
+  const ahead = useArrange(state => state.ahead), on = useArrange(state => state.on);
+  const info = infoOf(props), board = shownBoard(props.snap, props.agent, ahead), onBoard = page === 'board', agent = idOf(props.agent);
+  const back = () => openSide('');
+  useBack(box, onBoard, back);
+  useEffect(() => { if (!onBoard) stop(); }, [onBoard]);
   const says = onBoard ? board.some(block => block.type === 'now') : page === 'activity';
   return (
     <div ref={box} data-feature="side-panel" className="md-in">
       <Grip />
-      {onBoard ? <SideHead title={info.agent.name} note={t('Board')} close={close} /> : <SideHead title={kindOf(PAGE_BLOCK[page])?.name() || ''} back={back} close={close} />}
+      {onBoard
+        ? <SideHead title={info.agent.name} note={on ? t('Arrange') : t('Board')} close={close}><ArrangeButton /></SideHead>
+        : <SideHead title={kindOf(PAGE_BLOCK[page])?.name() || ''} back={back} close={close} />}
+      {onBoard && on ? <TopStrip agent={agent} board={board} /> : null}
       <div className="wk-page" id="side-page" data-side-page={page} tabIndex={-1} key={page}>
         {onBoard ? <Board board={board} info={info} /> : <Page page={page} info={info} connectors={tab === 'connectors'} />}
       </div>
       {says ? null : <NowBar face={info.face} doing={info.doing} open={() => openSide('activity')} />}
+      {onBoard && on ? <Pop agent={agent} board={board} /> : null}
     </div>
   );
 }

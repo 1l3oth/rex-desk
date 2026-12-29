@@ -1,0 +1,102 @@
+import { boardNow, change, setPop, useArrange } from './arrange';
+import { moved, settled } from './boards';
+import { holdPlaces, play, scaleOf } from './glide';
+import type { Block, Size } from './types';
+
+// Moving a block by hand, and pulling its corner. Our own small piece: a library stands beside the pointer when the page is drawn
+// smaller, and its styles are refused by our page rules. The held block moves with `transform` only; the list changes when the
+// pointer is over another block. The board catches the pointer, because the held block itself changes its place in the page.
+type Point = { x: number; y: number };
+type Held = {
+  id: string; agent: string; node: HTMLElement; board: HTMLElement; scroll: HTMLElement; scale: number; corner: boolean; size: Size; touch: boolean;
+  grab: Point; from: Point; at: Point; shift: Point; on: boolean; over: string; hold: number;
+};
+const START = 5, EDGE = 46, STEP = 12, HOLD = 300;
+let held: Held | null = null;
+const put = useArrange.setState, listOf = (now: Held) => useArrange.getState().preview || boardNow(now.agent);
+const showList = (preview: Block[]) => { holdPlaces(); put({ preview }); };
+
+/** The held block stays under the pointer; its place in the list can have changed since. */
+export function follow() {
+  const now = held; if (!now?.on || now.corner) return;
+  const base = now.board.getBoundingClientRect();
+  now.shift = { x: (now.at.x - now.grab.x - base.left) / now.scale - now.node.offsetLeft, y: (now.at.y - now.grab.y - base.top) / now.scale - now.node.offsetTop };
+  now.node.style.transform = `translate(${now.shift.x}px, ${now.shift.y}px)`;
+}
+/** The block under the pointer, by its place in the list and not by where it glides at this moment. */
+function under({ board, node, scale, at }: Held) {
+  const base = board.getBoundingClientRect(), x = (at.x - base.left) / scale, y = (at.y - base.top) / scale;
+  const inside = (one: HTMLElement) => x > one.offsetLeft && x < one.offsetLeft + one.offsetWidth && y > one.offsetTop + 8 && y < one.offsetTop + one.offsetHeight - 8;
+  return [...board.querySelectorAll<HTMLElement>(':scope > .b')].find(one => one !== node && inside(one))?.dataset.block || '';
+}
+function drag(now: Held) {
+  const over = under(now);
+  if (over && over !== now.over) { const list = listOf(now); showList(moved(list, now.id, list.findIndex(block => block.id === over))); }
+  now.over = over; follow();
+}
+function sizeFor({ size, from, at, scale }: Held): Size {
+  const x = (at.x - from.x) / scale, y = (at.y - from.y) / scale;
+  if (size === 's' && y > 150) return 'l';
+  if (size === 's') return x > 40 || y > 60 ? 'm' : 's';
+  if (x < -80) return 's';
+  if (size === 'm') return y > 60 ? 'l' : 'm';
+  return y < -60 ? 'm' : 'l';
+}
+function pull(now: Held) {
+  const list = listOf(now), size = sizeFor(now);
+  if (list.find(block => block.id === now.id)?.size !== size) showList(list.map(block => block.id === now.id ? { ...block, size } : block));
+}
+/** Near the upper or lower edge the board scrolls, also while the hand is still. */
+function scrolls() {
+  const now = held; if (!now?.on || now.corner) return;
+  const box = now.scroll.getBoundingClientRect(), before = now.scroll.scrollTop;
+  if (now.at.y < box.top + EDGE) now.scroll.scrollTop -= STEP;
+  else if (now.at.y > box.bottom - EDGE) now.scroll.scrollTop += STEP;
+  if (now.scroll.scrollTop !== before) drag(now);
+  requestAnimationFrame(scrolls);
+}
+function begin(now: Held) {
+  now.on = true; clearTimeout(now.hold); setPop(null); put({ held: now.id, preview: boardNow(now.agent) });
+  if (!now.corner) requestAnimationFrame(scrolls);
+}
+
+export function grab(event: React.PointerEvent<HTMLElement>, agent: string) {
+  const target = event.target instanceof Element ? event.target : null, node = target?.closest<HTMLElement>('.b');
+  const board = event.currentTarget, scroll = board.closest<HTMLElement>('.b-scroll');
+  if (event.button || held || !node || !scroll || target?.closest('button')) return;
+  const rect = node.getBoundingClientRect(), at = { x: event.clientX, y: event.clientY }, id = node.dataset.block || '', touch = event.pointerType === 'touch';
+  board.setPointerCapture(event.pointerId);
+  const now: Held = {
+    id, agent, node, board, scroll, touch, scale: scaleOf(board), corner: Boolean(target?.closest('.b-corner')),
+    size: boardNow(agent).find(block => block.id === id)?.size || 'm',
+    grab: { x: at.x - rect.left, y: at.y - rect.top }, from: at, at, shift: { x: 0, y: 0 }, on: false, over: '', hold: 0,
+  };
+  held = now;
+  if (touch) now.hold = window.setTimeout(() => { if (held === now) begin(now); }, HOLD);
+}
+/** Ends it. A press without a move only picks the block for the keyboard. */
+export function drop(kept = true) {
+  const now = held; if (!now) return;
+  held = null; clearTimeout(now.hold);
+  if (now.on) {
+    const { preview } = useArrange.getState(), { x, y } = now.shift;
+    now.node.style.transform = '';
+    if (!now.corner) play(now.node, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]);
+    put({ held: '', preview: null });
+    if (preview && kept) change(now.agent, settled(preview, boardNow(now.agent), now.id));
+  }
+  now.node.focus({ preventScroll: true });
+}
+export function move(event: React.PointerEvent<HTMLElement>) {
+  const now = held; if (!now) return;
+  now.at = { x: event.clientX, y: event.clientY };
+  if (!now.on) {
+    if (Math.hypot(now.at.x - now.from.x, now.at.y - now.from.y) < START) return;
+    // A finger that moves at once wants to scroll.
+    if (now.touch && !now.corner) { held = null; clearTimeout(now.hold); return; }
+    begin(now);
+  }
+  if (now.corner) pull(now); else drag(now);
+}
+/** Holds the page still under a finger that carries a block. */
+export const holdsPage = (event: TouchEvent) => { if (held?.on && event.cancelable) event.preventDefault(); };
