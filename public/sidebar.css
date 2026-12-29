@@ -26,7 +26,7 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) :is(.rail,.d
 /* 1. The four places. */
 .rail .places{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:6px;border-radius:14px}
 .rail .place{position:relative;display:grid;justify-items:center;gap:4px;min-width:0;padding:10px 0 8px;border:0;border-radius:14px;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:550;line-height:1.2;cursor:pointer;transition:color .15s}
-.rail .place>*{position:relative}.rail .place svg{display:block;width:20px;height:20px}.rail .place span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail .place>*{position:relative}.rail .place svg{display:block;width:20px;height:20px}.rail .place span{max-width:100%;padding-bottom:3px;margin-bottom:-3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail .place::before{content:"";position:absolute;inset:4px;border-radius:10px;background:var(--drop);box-shadow:var(--drop-edge);opacity:0;transform:scale(.9);transition:opacity .18s,transform .3s var(--spring)}
 .rail .place:is(:hover,.active)::before{opacity:1;transform:none}.rail .place:is(:hover,.active){color:var(--ink)}
 .rail .place+.place::after{content:"";position:absolute;left:0;top:14px;bottom:14px;width:1px;background:color-mix(in srgb,var(--ink) 9%,transparent)}
@@ -113,7 +113,7 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) :is(.rail,.d
 .rail .lamp.is-waiting{--light:var(--warn)}.rail .lamp:is(.is-working,.is-waiting){opacity:1}
 .rail .desk:not(.open) .plate:has(.names){height:51px;padding-top:23px}
 .rail .names{position:absolute;left:0;right:0;top:10px;display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));height:15px;padding:0 6px}
-.rail :is(.names i,.under){min-width:0;padding:0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-style:normal;font-size:11px;font-weight:550;line-height:15px;letter-spacing:-.02em;color:var(--name);text-shadow:0 0 3px var(--solid),0 0 5px var(--solid)}
+.rail :is(.names i,.under){min-width:0;padding:0 1px 3px;margin-bottom:-3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-style:normal;font-size:11px;font-weight:550;line-height:15px;letter-spacing:-.02em;color:var(--name);text-shadow:0 0 3px var(--solid),0 0 5px var(--solid)}
 .rail :is(.names,.seat) .is-working{color:var(--ink);font-weight:650}.rail :is(.names,.seat) .is-waiting{color:var(--ask)}.rail :is(.names,.seat) .active{color:var(--ink);font-weight:700}
 .rail .under{position:absolute;left:0;right:0;top:calc(var(--top) + var(--face)*.42);display:block;text-shadow:none}
 .rail :is(.plate,.sign)>svg{flex:none;width:14px;height:14px;margin-right:-3px;color:var(--muted)}
