@@ -62,7 +62,7 @@ function Tray({ agent, board }: { agent: string; board: Block[] }) {
       <div className="b-tiles">
         {BLOCKS.map(kind => (
           <button key={kind.type} type="button" data-add={kind.type} onClick={() => add(agent, kind.type)}>
-            <b>{kind.name()}</b><small>{board.some(block => block.type === kind.type) ? t('On the board') : t('Add')}</small>
+            <b>{kind.name()}</b><small>{board.some(block => block.type === kind.type) ? t('Added') : t('Add')}</small>
           </button>
         ))}
       </div>

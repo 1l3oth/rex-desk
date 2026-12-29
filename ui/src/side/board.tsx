@@ -38,7 +38,7 @@ function remove(agent: string, block: Block) {
   const board = boardNow(agent), at = board.findIndex(one => one.id === block.id), name = nameOf(block), back = wayBack(agent);
   if (at < 0) return;
   const next = board.filter(one => one.id !== block.id), after = next[at] || next.at(-1);
-  setPop(null); change(agent, next); tell(t`${name} removed`, back); speak(t`${name} removed`);
+  setPop(null); change(agent, next); tell(t`${name} block removed`, back); speak(t`${name} block removed`);
   requestAnimationFrame(() => (document.querySelector<HTMLElement>(after ? `.b[data-block="${CSS.escape(after.id)}"]` : '.b-add') || null)?.focus({ preventScroll: true }));
 }
 function keys(event: KeyboardEvent<HTMLElement>, agent: string, block: Block) {

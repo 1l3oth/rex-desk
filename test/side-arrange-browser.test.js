@@ -100,7 +100,7 @@ test('everything goes with the keyboard alone', run(async (app, browser) => {
   await keys('Enter'); await page.locator('.b-pop').waitFor(); await keys(...Array(12).fill('Tab'));
   assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.b-pop'))), true, 'Tab stays in the small window');
   await keys('Escape'); await page.locator('.b.t-messages').focus(); await keys('Delete');
-  assert.equal(await order(page), 'now files terminal about'); assert.equal(await on(), 'Now, 1 of 4'); await page.getByText('Messages removed').first().waitFor();
+  assert.equal(await order(page), 'now files terminal about'); assert.equal(await on(), 'Now, 1 of 4'); await page.getByText('Messages block removed').first().waitFor();
   assert.equal(await page.locator('#draft').inputValue(), '', 'no key went to the message box');
   await page.locator('[data-undo]').press('Enter'); assert.equal(await order(page), 'messages now files terminal about');
   await until('it is kept', () => kept(app)?.length === 5);
@@ -183,7 +183,7 @@ test('a notice stands beside the panel while the board is arranged', run(async (
 }));
 
 test('Arrange fits in every look, language and width', { timeout: 900000 }, run(async (app, browser) => {
-  const cut = [], small = { width: 1024, height: 640 }, parts = '.b-strip button, .wk-bar button, .b > footer button, .b-tiles button, .b-pop button, .b-scroll';
+  const cut = [], small = { width: 1024, height: 640 }, parts = '.b-strip button, .wk-bar button, .b > footer button, .b-tiles button, .b-tiles small, .b-tiles b, .b-pop button, .b-scroll';
   const views = { light: { look: 'light' }, lacquer: { skin: 'lacquer' }, km: { lang: 'km' }, ko: { lang: 'ko' }, small, 'small-km': { ...small, lang: 'km' } };
   for (const [name, more] of Object.entries(views)) {
     const { page, context } = await start(browser, app, more); await page.locator('.b-add').click(); await page.locator('.b.t-now [data-pop=style]').click(); await page.locator('.b-pop').waitFor();
