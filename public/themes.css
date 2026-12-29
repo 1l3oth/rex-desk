@@ -139,6 +139,7 @@ html[data-skin=gojo]{--blur:blur(10px) saturate(150%)}
 html[data-skin=sakura] .skin-fx{z-index:60}
 html[data-skin=sakura] .skin-fx i{opacity:.55}
 
+html[data-calm=on] .skin-fx::before,html[data-calm=on] .skin-fx::after{animation:none!important}
 html.fx-rest .skin-fx,html.fx-rest .skin-fx::before,html.fx-rest .skin-fx::after,html.fx-rest .skin-fx i{animation-play-state:paused!important}
 html[data-skin=cyberpunk] .skin-fx::before{height:calc(130% + 80px);animation:cp-floor 3s linear infinite;will-change:transform}
 @keyframes cp-floor{from{transform:perspective(700px) rotateX(68deg) translateY(0)}to{transform:perspective(700px) rotateX(68deg) translateY(80px)}}

@@ -5,6 +5,7 @@ import { Composer } from '../components/chat/composer';
 import { answerWithFeedback } from '../lib/answer';
 import { statusText, t } from '../lib/i18n';
 import { nowText } from './rail';
+import { doingText } from '../lib/tool-line';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/speak';
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
@@ -64,7 +65,7 @@ function progWho(ctx, entry) {
 const progMinutes = entry => entry.activity?.at ? Math.max(0, Math.round((Date.now() - Date.parse(entry.activity.at)) / 60000)) : 0;
 function progActivityText(entry) {
   if (!entry.activity?.verb) return '';
-  const verb = [t(entry.activity.verb), entry.activity.tool].filter(Boolean).join(' · '), mins = progMinutes(entry);
+  const verb = doingText(entry.activity), mins = progMinutes(entry);
   return mins >= 1 ? `${verb} · ${t`${mins}m`}` : verb;
 }
 
@@ -218,7 +219,7 @@ export function syncIsland(ctx = ctxRef) {
   if (!prog.length && !list.length) state.open = false;
   const show = !atDesk && Boolean(state.done || list.length || prog.length || aloudHere(ctx));
   const working = Boolean(prog.length) && !list.length;
-  const progSig = !working ? prog.map(entry => `${entry.taskId}:${entry.agentId}`).join('|') : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${entry.activity?.verb || ''}:${progMinutes(entry)}:${entry.changedAt}`).join('|');
+  const progSig = !working ? prog.map(entry => `${entry.taskId}:${entry.agentId}`).join('|') : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${progActivityText(entry)}:${entry.changedAt}`).join('|');
   const sig = JSON.stringify([inLine(ctx), show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
   if (sig === state.sig) return;
   if (state.open && island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;

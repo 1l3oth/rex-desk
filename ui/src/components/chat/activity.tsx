@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { t } from '../../lib/i18n';
 import { hhmm, type FileChange } from '../../lib/chat';
 import { clip, toolLine, type ToolStep } from '../../lib/tool-line';
+import { hideSecrets } from '../../../../src/hide-secrets.js';
 export { toolLine, type ToolStep };
 
 type Input = Record<string, unknown>;
@@ -33,7 +34,7 @@ const took = (from: string, to?: string) => { const seconds = Math.max(0, Math.r
 const tone = (text: string) => /\b(fail(?:ed|s)?\s*[:=]?\s*0|0\s+fail(?:ed|ures?)?)\b/i.test(text) ? 'ok' : /(error|exception|denied|not found|exceeded|✖|✗|\bfail)/i.test(text) ? 'bad' : /(\bpass|\bok\b|done|success|✔|✓)/i.test(text) ? 'ok' : '';
 const stateOf = (entry: TermEntry) => entry.output ? (entry.output.failed ? 'bad' : 'ok') : 'run';
 const linesOf = (entry: TermEntry) => String(entry.output?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim()));
-const saidOf = (entry: TermEntry) => clip(entry.input?.description || toolLine(entry).replace(/^Runs /, ''), 90);
+const saidOf = (entry: TermEntry) => clip(hideSecrets(String(entry.input?.description || entry.input?.command || '')) || toolLine(entry), 90);
 
 function TermLine({ entry, face }: { entry: TermEntry; face?: (entry: TermEntry) => ReactNode }) {
   const id = entry.id || entry.at;

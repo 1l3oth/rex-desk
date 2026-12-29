@@ -20,6 +20,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | AI accounts showing at once, then checked | `ui/src/classic/tour-ai.tsx` `seedTourAi`, `loadTourAi`; the page "Your AIs" in `ui/src/features/ais/data.ts` and `left.tsx` |
 | What an agent is doing now (chat, sidebar, island, `desk_team`) | `src/coordinator.js` `liveStatus` (from `setActivity`, kept in memory and laid over the runs in `snapshot` and the chat copy, never saved on the run, and open waits; Claude's `agent-step` in `src/runners.js` reports a step as it starts); drawn with `nowText` in `ui/src/classic/rail.tsx` |
 | How a message looks | `ui/src/lib/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps (step lines in `ui/src/lib/tool-line.ts`), `public/chat.css` for style |
+| The sentence that says what an agent does now, in every place | `doingLine` and `stepOf` in `src/doing-line.js` make it, `sentenceOf` in `src/coordinator.js` keeps the live one, `doingText` in `ui/src/lib/tool-line.ts` shows it in the person's language; keys, passwords and addresses are cut by `clean` in `src/doing-line.js` with `src/hide-secrets.js` |
 | How any screen should look (rules every UI change follows) | `docs/DESIGN-RULES.md`, and for pages, screens, panels and modals `docs/LAYOUT-RULES.md`; tokens in `public/chat.css` `:root`; checked by `scripts/design-check.mjs` (known older breaks in `test/design-allowlist.json`) |
 | The window for a new agent | `ui/src/features/new-agent/window.tsx`; who stands in it `team.ts`, what own words ask for `own-words.ts` |
 | A Settings page | `ui/src/features/settings/dialog.tsx` (frame, autosave) and one `tab-*.tsx` file per tab; a page inside a tab goes in `PAGES` there and is built on `inner.tsx` |
@@ -28,9 +29,10 @@ Find the job in the first table, open that file, and search for the name given. 
 | A pull request already open | `publishChecks` in `src/coordinator.js` asks GitHub (`pullRequestState`); a merged or closed one makes way for a new one. `publish` pushes to an open one, also one opened outside Rex Desk (`openPullRequest`), and returns its link |
 | Babysit | `ui/src/features/pages/babysit.tsx` the page, `ui/src/components/chat/babysit.tsx` the picker and the pill in the chat head (`head.tsx` `pill`); looks in `ui/src/styles/babysit.css`; `src/babysit.js` `dashboard` and `view` give the data |
 | Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List and who is working, `filter.tsx` the Filter menu, `lanes.tsx` Lanes and Tree, `task.tsx` task page, `activity.tsx` its line of time; looks in `ui/src/styles/tasks.css`; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
-| Sidebar | `ui/src/classic/rail.tsx`, groups in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
+| Sidebar | `ui/src/classic/rail.tsx` puts it together (and draws the phone list); the desks in `desks.tsx`, the meetings in `meetings.tsx`, places, tabs, + and tools in `rail-bar.tsx`, one row in `rows.tsx`, all in `ui/src/classic`; who sits where and how big in `ui/src/lib/desks.ts`; styles in `public/sidebar.css`; the menus of an agent, a group and a room in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
+| Calm (plain lists, nothing moves anywhere) | saved in `public/theme.js`; `ui/src/lib/calm.ts` answers it: `useCalm` for a list, `still` and `onStill` for anything that moves; `ui/src/lib/rest.ts` holds every endless animation; style at the end of `public/sidebar.css` |
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
 | MCP connector sign-in | `src/mcp-signin.js` `start`, `renew` |
 | Notifications | `src/notify.js` `Notifier`; phone push in `src/webpush.js` and `public/sw.js` |
@@ -132,6 +134,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/team.js`: tasks one agent gives another
 - `src/rooms.js`: group chats, mentions, meetings (a room with a host; the meeting tools never touch an ordinary group chat); `writing` marks a member only while its run writes in that room
 - `src/waits.js`: waits on CI, processes, and files; background jobs
+- `src/doing-line.js`: the plain sentence for what an agent does now, and for one tool call
 - `src/schedules.js`: scheduled messages
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work
 - `src/shadow-clone.js`: clones: one copy of an agent per task
@@ -306,6 +309,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/autostart.js`: starts at Windows sign-in
 - `src/awake.js`: keeps the computer awake
 - `src/monitor.js`: Memory page: running programs
+- `src/hide-secrets.js`: cuts keys out of a text before a page shows it
 - `src/open-default.js`: opens a file or link in its usual program, and shows a file selected in its folder
 - `src/dev-setup.js`: development switch that skips setup
 - `src/anywhere.js`: removes leftover Jev startup entries
@@ -337,8 +341,13 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
+- `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how many faces fit in a line with their whole names and how big they are (`seating`), where small copies may stand (`reach`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
+- `ui/src/classic/desks.tsx`: `Floor`, all desks: a closed one shows faces, an open one the rows (kept in this browser as `rex-desk-open`), the walk between them, the label beside the list for the face you point at, and the keys; `FreeDesk` for a desk with no agents yet
+- `ui/src/classic/meetings.tsx`: the Meetings tab: a round table for the room where somebody writes, rows for the others, the ended ones folded
+- `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones, "2 more below" on the faded end of the list, and the row of tools at the bottom
+- `ui/src/classic/rows.tsx`: one row of the list (`RailItem`) and its pin (`PinRow`), the same for agents and rooms
 - `ui/src/classic/clone-lines.tsx`: the lines under an agent in the computer and phone lists, one per clone with its task and state; a click opens the clone
-- `ui/src/lib/stop-clones.ts`: the one question behind every Stop all clones button (agent list, phone list, an agent's chat)
+- `ui/src/lib/stop-clones.ts`: Stop all clones: the question on the phone and in an agent's chat, and the five seconds with Undo in the list on a computer
 - `ui/src/components/chat/clones.tsx`: clones above an agent's chat; `cloneInfo` gives a clone's own chat its head badge, task chip and Hand back / Kill menu items
 - `ui/src/lib/computers.ts`: names and pictures of the account's computers, and the one this phone page came from; the ready pictures are in `ui/src/lib/computers-pictures/`, built into the app
 - `ui/src/components/computer-chip.tsx`: that computer beside "Chats" on a phone
@@ -430,7 +439,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
 - `public/boot-watch.js`: notice when the page fails to load, and show a small "Reconnecting" line while the server does not answer (it puts the line in the page's `.note-slot`). It is also the first to see that a phone was signed out: the page then clears what it keeps in the browser (`rex-out`, `ui/src/lib/api.ts`)
-- `public/theme.js`: theme and text size
+- `public/theme.js`: theme, text size, and Calm (plain lists, no motion)
 - `public/see-through.js`: see-through window value (Windows), shared by `ui/src/components/solid-slider.tsx` in the window bar and Settings
 - `public/win-bar.js`: desktop window bar
 - `public/waterfest-scene.js`: Water Festival scene

@@ -26,9 +26,9 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     const page = await context.newPage();
     await page.goto(`${app.address}/#/chat`);
-    const rows = page.locator('#rail .item');
+    const rows = page.locator('#rail :is(.item, .seat)');
     await rows.nth(3).waitFor({ timeout: 30_000 });
-    const names = await rows.evaluateAll(list => list.map(row => row.querySelector('.name')?.firstChild?.textContent?.trim()));
+    const names = await rows.evaluateAll(list => list.map(row => row.querySelector('.name')?.firstChild?.textContent?.trim() || row.getAttribute('aria-label').split(',')[0]));
     const where = () => page.evaluate(() => location.hash);
     const inBox = () => page.evaluate(() => document.activeElement?.matches('#composer textarea') || false);
     const waitBox = async what => { for (let i = 0; i < 50 && !(await inBox()); i++) await page.waitForTimeout(100); assert.ok(await inBox(), `${what}: the cursor is in the message box`); };
@@ -200,7 +200,7 @@ async function withSlowBox(run) {
 const boxFocused = page => page.evaluate(() => document.activeElement?.matches('#composer textarea') || false);
 
 test('a chat that takes longer than three seconds still gets the cursor, unless the person pressed somewhere else meanwhile', () => withSlowBox(async page => {
-  const open = async name => { await page.evaluate(() => window.shutBox()); await page.locator('#rail .item', { hasText: name }).first().click(); await page.waitForFunction(id => location.hash.includes(id), `run-${name}`); };
+  const open = async name => { await page.evaluate(() => window.shutBox()); await page.locator(`#rail .seat[aria-label^="${name}"]`).click(); await page.waitForFunction(id => location.hash.includes(id), `run-${name}`); };
   await page.locator('#composer textarea').waitFor({ timeout: 30_000 });
   await open('Bo');
   await page.waitForTimeout(4500);

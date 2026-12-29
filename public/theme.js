@@ -20,6 +20,10 @@
   // Coming from the sign-in page: its open door is shown again before the start screen can be (ui/src/features/signin/walk-in.ts).
   try { if (Date.now() - JSON.parse(sessionStorage.getItem('rex-walk-in')).at < 8000) document.documentElement.classList.add('walk-in'); } catch {}
   window.rexSize = { get value() { return document.documentElement.dataset.size; }, set(value) { document.documentElement.dataset.size = value; try { localStorage.setItem('rex-desk-size', value); } catch {} } };
+  // Plain lists and no motion, only when the person picks it: a computer that asks for less motion keeps the desks and loses the movement (sidebar.css).
+  const calm = on => { document.documentElement.dataset.calm = on ? 'on' : 'off'; };
+  try { calm(localStorage.getItem('rex-desk-calm') === 'on'); } catch { calm(false); }
+  window.rexCalm = { get value() { return document.documentElement.dataset.calm === 'on'; }, set(on) { calm(on); try { localStorage.setItem('rex-desk-calm', on ? 'on' : 'off'); } catch {} window.dispatchEvent(new Event('rex-calm')); } };
   window.rexTheme = { get preference() { return preference; }, set(value) {
     if (!['light', 'dark', 'system'].includes(value)) return;
     preference = value;

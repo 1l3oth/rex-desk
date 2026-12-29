@@ -4,14 +4,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk, activityVerb, ACTIVITY_VERBS } from '../src/coordinator.js';
+import { plainLine } from '../src/doing-line.js';
 import { temporary } from './helpers.js';
 
 const waitFor = async (check, what = 'it') => { for (let i = 0; i < 400; i++) { if (check()) return; await new Promise(r => setTimeout(r, 25)); } throw new Error(`timed out waiting for ${what}`); };
 
 function setup(script = []) {
-  const projects = temporary('projects'), directory = path.join(projects, 'shop');
+  const projects = temporary('projects'), directory = path.join(projects, 'notes');
   mkdirSync(path.join(directory, '.git'), { recursive: true });
-  writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name: 'shop' }));
+  writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name: 'notes' }));
   const store = new Store(temporary('activity')), seen = [];
   store.on('activity', payload => seen.push(payload.verb));
   const desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory'), runnerFactory: options => ({ async start() {
@@ -120,5 +121,40 @@ test('the live line reaches the pages and the copy for other computers without s
   assert.equal(shownMidTurn, 'Thinking', 'the page reads the live step from the desk state');
   assert.ok(writes < 10, `a turn of 24 steps saved the run ${writes} times`);
   assert.equal(desk.snapshot().runs.find(run => run.id === rex.id).activity, undefined, 'nothing is left once the turn ends');
+  await desk.shutdown?.(); store.close();
+});
+
+test('a line the agent wrote holds for a few steps or minutes, then the step itself shows', () => {
+  const { store, desk } = setup(), says = () => plainLine(desk.liveStatus('r1').says), call = file => desk.setActivity('r1', 'Writing', 'Edit', { call: { tool: 'Edit', input: { file_path: file } } });
+  store.put('run', 'r1', { id: 'r1', role: 'specialist', state: 'running' }); desk.live.set('r1', {});
+  desk.heardLine('r1', 'I read the plan first.');
+  for (let step = 1; step <= 5; step++) { call(`${step}.js`); assert.equal(says(), 'I read the plan first.', `step ${step}`); }
+  call('6.js'); assert.equal(says(), 'Changes 6.js');
+  desk.heardLine('r1', 'Now the names.'); call('7.js'); assert.equal(says(), 'Now the names.', 'a new line counts from the start');
+  desk.activity.get('r1').saidAt -= 4 * 60000; call('8.js'); assert.equal(says(), 'Changes 8.js');
+  desk.live.delete('r1'); store.close();
+});
+
+test('the sentence of a turn: the short line holds through its steps, a longer answer ends it, and it goes with the turn', async () => {
+  const { store, desk } = setup([
+    { kind: 'agent-step', data: {} },
+    { kind: 'agent-tool', data: { tool: 'Read', input: { file_path: 'src/desk.js' } } },
+    { kind: 'agent-step', data: {} },
+    { kind: 'agent-tool', data: { tool: 'create_task', server: 'orbit', input: {} } },
+    { kind: 'agent-text', data: { text: 'Making six names fit on one desk.' } },
+    { kind: 'agent-tool', data: { tool: 'Edit', input: { file_path: 'src/names.js' } } },
+    { kind: 'agent-tool', data: { tool: 'result', failed: true, text: 'old_string not found' } },
+    { kind: 'agent-step', data: { tool: 'Bash' } },
+    { kind: 'agent-text-partial', data: { text: 'All six names fit now. ' } },
+    { kind: 'agent-text-partial', data: { text: `All six names fit now. ${'I checked it with long names, two of them and none at all. '.repeat(2)}` } },
+    { kind: 'agent-step', data: { tool: 'Write' } },
+  ]);
+  store.put('task', 't1', { id: 't1', source: 'local', local: true, title: 'New sidebar', status: 'in_progress', chatWork: { agentId: 'main', at: new Date().toISOString() } });
+  const lines = [];
+  store.on('change', event => { if (event.kind === 'activity') { const line = desk.doing(event.id); if (line && line !== lines.at(-1)) lines.push(line); } });
+  const rex = await desk.startMain({ prompt: 'hi' });
+  await waitFor(() => store.get('run', rex.id).state === 'finished', 'the turn to finish');
+  assert.deepEqual(lines.slice(0, 6), ['New sidebar', 'Reads desk.js', 'Uses Orbit', 'Making six names fit on one desk.', 'New sidebar', 'Writes a file']);
+  assert.equal(desk.doing(rex.id), '', 'nothing is left once the turn ended');
   await desk.shutdown?.(); store.close();
 });

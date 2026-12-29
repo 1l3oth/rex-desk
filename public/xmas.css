@@ -24,7 +24,7 @@ html.xmas.xmas[data-theme=dark]{--xm-gold:#e9b949;--xm-berry:#f25c63;--xm-pine:#
 html.xmas :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-berry)}
 html.xmas[data-theme=dark] :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-gold)}
 /* Working, replying and thinking show in evergreen, not the red accent, so they never read like Stop or an error. */
-html.xmas :is(.working,.busy,.replying,.thinking,.win-working,.item.is-working .avwrap,.sc-av.on,.ch-badge,.lw-dot,.lw-segs){--accent:var(--xm-pine)}
+html.xmas :is(.working,.busy,.replying,.thinking,.win-working,:is(.item,.seat).is-working .avwrap,.echo,.chair,.sc-av.on,.ch-badge,.lw-dot,.lw-segs){--accent:var(--xm-pine)}
 html.xmas .btn.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink)}
 
 .xmas-snow{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}

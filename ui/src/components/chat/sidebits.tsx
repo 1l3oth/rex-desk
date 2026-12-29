@@ -63,7 +63,7 @@ export function subagentsFromEvents(events: ChatEvent[], extra: { who?: string; 
       continue;
     }
     const parent = event.parent ? subs.get(event.parent) : undefined;
-    if (parent) { if (event.kind === 'agent-tool') parent.steps.push({ tool: event.tool, input: event.input }); else if (event.kind === 'subagent-text') parent.text = event.text || ''; else if (event.kind === 'steps') parent.more = (parent.more || 0) + event.missing!; continue; }
+    if (parent) { if (event.kind === 'agent-tool') parent.steps.push({ tool: event.tool, server: event.server, input: event.input }); else if (event.kind === 'subagent-text') parent.text = event.text || ''; else if (event.kind === 'steps') parent.more = (parent.more || 0) + event.missing!; continue; }
     if (event.kind === 'subagent-done' && event.id) { const sub = subs.get(event.id); if (sub) Object.assign(sub, { done: true, failed: Boolean(event.failed), result: event.text, endedAt: event.createdAt }); }
   }
   return list;

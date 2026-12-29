@@ -37,3 +37,24 @@ export const PIN = <svg viewBox="0 0 24 24" width="13" height="13" fill="none" s
 export const SEARCH_ICON = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>;
 export const FILTER_ICON = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>;
 export const EXP_ICON = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6.2L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 9.2V3" /><path d="M8.2 14h7.6" /></svg>;
+// The sidebar's own set (Lucide shapes, each with a pale filled part). One picture stands for one thing.
+const line = (shape: ReactNode, width = 1.8) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shape}</svg>;
+export const RAIL = {
+  needs: line(<><path className="tint" d="M6 14V6a2 2 0 0 1 4 0V4a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-2c-3 0-4.5-1-6-2.4L2.5 16a2 2 0 0 1 2.7-2.8z" /><path d="M18 11V6a2 2 0 0 0-4 0" /><path d="M14 10V4a2 2 0 0 0-4 0v2" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></>),
+  tasks: line(<><rect className="tint" x="2.5" y="3.5" width="7" height="7" rx="2" /><rect className="tint" x="2.5" y="13.5" width="7" height="7" rx="2" /><path d="M13.5 7H21M13.5 17H21" /><path d="m3 7 2 2 4-4M3 17l2 2 4-4" /></>),
+  know: line(<><path className="tint" d="M12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4a5 5 0 0 1 4 2z" /><path d="M12 5v16" /><path d="M20 19a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4a5 5 0 0 0-4 2 5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></>),
+  search: line(<><circle className="tint" cx="11" cy="11" r="7.5" /><path d="m21 21-4.6-4.6" /><circle cx="11" cy="11" r="7.5" /></>),
+  agents: line(<><rect className="tint" x="2.5" y="13" width="19" height="7.5" rx="2" /><rect x="2.5" y="13" width="19" height="7.5" rx="2" /><path d="M4.8 13v-1.5a3.2 3.2 0 0 1 6.4 0V13M12.8 13v-1.5a3.2 3.2 0 0 1 6.4 0V13" /></>, 1.9),
+  rooms: line(<><circle className="tint" cx="12" cy="12" r="4.6" /><circle cx="12" cy="12" r="4.6" /><path d="M12 3.2v.1M12 20.7v.1M3.2 12h.1M20.7 12h.1M5.8 5.8l.1.1M18.1 18.1l.1.1M18.2 5.8l-.1.1M5.9 18.1l-.1.1" strokeWidth="3" /></>, 1.9),
+  filter: line(<><path d="M4 6.5h16M7 12h10M10 17.5h4" /></>, 2),
+  plus: line(<><path d="M5 12h14M12 5v14" /></>, 2),
+  steps: line(<><circle className="tint" cx="18" cy="19" r="3" /><circle className="tint" cx="6" cy="5" r="3" /><path d="M9 5h8.5a3.5 3.5 0 0 1 0 7h-11a3.5 3.5 0 0 0 0 7H15" /><circle cx="18" cy="19" r="3" /><circle cx="6" cy="5" r="3" /></>),
+  memory: line(<><rect className="tint" x="2" y="6" width="20" height="10" rx="2" /><path d="M8 12v-2M12 12v-2M16 12v-2M4.5 18.5V16M9.5 18.5V16M14.5 18.5V16M19.5 18.5V16" /><rect x="2" y="6" width="20" height="10" rx="2" /></>),
+  devices: line(<><rect className="tint" x="2" y="3" width="16" height="11" rx="2" /><path d="M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7M7 18h4M10 14v4" /><rect x="15" y="9" width="7" height="12" rx="2" /></>),
+  market: line(<><path className="tint" d="M6.9 2h10.2a2 2 0 0 1 1.7.9l2.7 4.2a2.5 2.5 0 0 1-3.8 3.2 2.5 2.5 0 0 1-3.7 0 2.5 2.5 0 0 1-4 0 2.5 2.5 0 0 1-3.7 0A2.5 2.5 0 0 1 2.5 7.1L5.2 2.9A2 2 0 0 1 6.9 2z" /><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /><path d="M17.7 10.3a2.5 2.5 0 0 1-3.7 0 2.5 2.5 0 0 1-4 0 2.5 2.5 0 0 1-3.7 0 2.5 2.5 0 0 1-3.8-3.2l2.7-4.2A2 2 0 0 1 6.9 2h10.2a2 2 0 0 1 1.7.9l2.7 4.2a2.5 2.5 0 0 1-3.8 3.2" /><path d="M4 10.9V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.1" /></>),
+  exp: line(<><path className="tint" d="M6.5 15h11l2.3 4a2 2 0 0 1-1.8 3H6a2 2 0 0 1-1.8-3z" /><path d="M14 2v6a2 2 0 0 0 .25.96l5.5 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.75-2.96l5.5-10.08A2 2 0 0 0 10 8V2M6.5 15h11M8.5 2h7" /></>),
+  person: line(<><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>),
+  group: line(<><path d="M12 10v6M9 13h6" /><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z" /></>),
+  hand: line(<><path d="M18 11V6a2 2 0 0 0-4 0" /><path d="M14 10V4a2 2 0 0 0-4 0v2" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></>, 2.3),
+  down: line(<path d="m8 10 4 4 4-4" />, 2.2),
+};

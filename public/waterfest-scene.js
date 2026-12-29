@@ -109,7 +109,9 @@ function buildFloat(x, z) {
 
 export function mountWaterFestival(canvas) {
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
-  let reduced = motionQuery.matches;
+  // Calm (public/theme.js) shows the still picture too.
+  const wantsStill = () => motionQuery.matches || document.documentElement.dataset.calm === 'on';
+  let reduced = wantsStill();
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' }); }
   catch { canvas.hidden = true; return { dispose() {} }; }
@@ -247,14 +249,14 @@ export function mountWaterFestival(canvas) {
   document.addEventListener('visibilitychange', onVisibility); addEventListener('focus', onVisibility); addEventListener('blur', onVisibility);
 
   const stillFrame = () => { boats.forEach(b => { b.boat.position.x = b.x + 40; }); renderer.render(scene, camera); };
-  const applyMotion = () => { reduced = motionQuery.matches; if (reduced) { renderer.setAnimationLoop(null); stillFrame(); } else { frame(0); run(); } };
-  motionQuery.addEventListener('change', applyMotion);
+  const applyMotion = () => { reduced = wantsStill(); if (reduced) { renderer.setAnimationLoop(null); stillFrame(); } else { frame(0); run(); } };
+  motionQuery.addEventListener('change', applyMotion); addEventListener('rex-calm', applyMotion);
   applyMotion();
 
   return {
     dispose() {
       renderer.setAnimationLoop(null); observer.disconnect();
-      motionQuery.removeEventListener('change', applyMotion);
+      motionQuery.removeEventListener('change', applyMotion); removeEventListener('rex-calm', applyMotion);
       WAKERS.forEach(type => removeEventListener(type, wake));
       document.removeEventListener('visibilitychange', onVisibility); removeEventListener('focus', onVisibility); removeEventListener('blur', onVisibility);
       bursts.forEach(b => { b.pts.geometry.dispose(); b.pts.material.dispose(); });

@@ -1,4 +1,4 @@
-import { hideSecrets } from './monitor.js';
+import { hideSecrets } from './hide-secrets.js';
 import { gitLimit } from './processes.js';
 
 const clean = line => hideSecrets(line.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"]+/gi, '(address)')).replace(/\b(?=\w*\d)\w{32,}\b/g, '…').trim().slice(0, 240);

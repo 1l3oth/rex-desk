@@ -118,10 +118,10 @@ From a screenshot to the feature and its code, without searching.
 ## Lists and shell
 
 ### Sidebar (`rail`)
-- **Words on screen:** "Rex Desk" with the bell at the top, "Places", "Show agents", "No agents in this group yet.", the agent rows with their states ("Working", "Needs you", "Queued", "Ready for review", "Cut off").
-- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom).
+- **Words on screen:** the places "Needs you", "Tasks", "Knowledge", "Search"; the tabs "Agents" and "Meetings"; "Show agents" (the filter: "Working", "Needs you", "Asleep", "Stopped", "No agents match."); "New" with "New agent" and "New group"; the front of a desk ("2 working", "1 needs you", "1 stopped", "Asleep", "Offline", "Empty"); "Clones at work", "Stop all clones" and "Undo"; "2 more below"; "is writing", "Ended", "New meeting"; the tools "AIs", "Playbook", "Memory", "Devices", "Market", "Labs".
+- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/desks.tsx` (the teams at their desks), `ui/src/classic/meetings.tsx`, `ui/src/classic/rail-bar.tsx` (places, tabs, +, tools), `ui/src/classic/rows.tsx`, `ui/src/lib/desks.ts`, `ui/src/lib/calm.ts` (Calm: plain lists), `public/sidebar.css`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom).
 - **Server:** `/api/sidebar`, `/api/sidebar/groups`.
-- **Tests:** `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`.
+- **Tests:** `test/sidebar-desks.test.js`, `test/desks.test.js`, `test/clone-rows.test.js`, `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`.
 - **Shots:** ![desktop](feature-map/rail-desktop.png)
 
 ### Chat list (`chat-list`)
@@ -453,7 +453,7 @@ Each tab, its words and files:
 
 | Tab | Words on screen | UI | Server and tests |
 | --- | --- | --- | --- |
-| General | "Start Rex Desk when I sign in to Windows", "Make solid", "Follow the system" | `ui/src/features/settings/tab-general.tsx` | `src/autostart.js`, `test/theme-default.test.js` |
+| General | "Start Rex Desk when I sign in to Windows", "Lively or calm", "Make solid", "Follow the system" | `ui/src/features/settings/tab-general.tsx` | `src/autostart.js`, `test/theme-default.test.js` |
 | Notifications | "Do not disturb", "Quiet hours every day", "Push to my phone", "Send a test notification" | `ui/src/features/settings/tab-notify.tsx` | `test/notify.test.js`, `test/webpush.test.js` |
 | Voice | "Controlling this computer", "Voice language", "Natural voices (Microsoft, free)", "Fish Audio (online)" | `ui/src/features/settings/tab-voice.tsx` | `src/tts.js`, `test/tts.test.js` |
 | AI | "AI accounts", "Manage accounts", "Default model", "Local AI", "Add a local server", "Updated today from", "Loading the models" | `ui/src/features/settings/tab-ai.tsx`, `ui/src/components/model-pick.tsx`, `ui/src/classic/tour-ai.tsx` (version line) | `src/local-ai.js`, `src/ollama-library.js`, `src/cli-updates.js`, `test/local-ai.test.js`, `test/cli-updates.test.js` |

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { svgEl } from '../../lib/svg-el';
 import { api } from '../../lib/api';
+import { still as reduced } from '../../lib/calm';
 import { locale, t } from '../../lib/i18n';
 import { queryClient, useSnapshot } from '../../lib/query';
 import type { Snapshot } from '../../lib/types';
@@ -13,7 +14,6 @@ type NewPin = Omit<Pin, 'id' | 'pinnedAt'>;
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)(\?|$)/i, VIDEO = /\.(mp4|webm|mov)(\?|$)/i;
 const EASE = 'cubic-bezier(.16,1,.3,1)';
-const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const onScreen = (rect: DOMRect) => rect.bottom > 0 && rect.top < window.innerHeight && rect.width > 0;
 
 export const pinTarget = (item: { url?: string; path?: string }) => item.url || item.path || '';

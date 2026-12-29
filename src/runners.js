@@ -7,6 +7,7 @@ import os from 'node:os';
 import { resolveCommand } from './processes.js';
 import { carrySession } from './agents.js';
 import { guardTool } from './app-guard.js';
+import { fromServer } from './doing-line.js';
 import { outsideDoor } from './outside.js';
 import { insidePath, insidePattern } from './outside/text.js';
 import { keyName } from './outside/copy.js';
@@ -333,7 +334,7 @@ export class ClaudeRunner {
           if (isShell(block.name)) (this.terminals ||= new Set()).add(block.id);
           if (/^(Task|Agent)$/.test(block.name)) { (this.subagents ||= new Set()).add(block.id); (this.agentsOpen ||= new Map()).set(block.id, { id: block.id, toolUseId: block.id, type: 'agent', description: String(block.input?.description || '').slice(0, 200), outputFile: '' }); this.event('agent-tool', { id: block.id, tool: 'Agent', ...(parent ? { parent } : {}), input: { description: String(block.input?.description || '').slice(0, 200), type: String(block.input?.subagent_type || 'general-purpose'), model: String(block.input?.model || ''), prompt: String(block.input?.prompt || '').slice(0, 1500) } }); continue; }
           const change = fileChange(block.name, block.input); if (change) (this.edits ||= new Map()).set(block.id, change.file);
-          this.event('agent-tool', { id: block.id, tool: String(block.name).replace(/^mcp__[a-z0-9_]+?__/i, ''), ...(parent ? { parent } : {}), input: toolInput(block.input), ...(change ? { change } : {}) });
+          this.event('agent-tool', { id: block.id, tool: String(block.name).replace(/^mcp__[a-z0-9_]+?__/i, ''), ...fromServer(block.name), ...(parent ? { parent } : {}), input: toolInput(block.input), ...(change ? { change } : {}) });
         }
         this.event('agent-operation', { type: 'assistant', content });
       }

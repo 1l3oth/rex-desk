@@ -12,6 +12,7 @@ export type ChatEvent = {
   createdAt?: string;
   sequence?: number;
   tool?: string;
+  server?: string;
   input?: Record<string, unknown>;
   change?: FileChange;
   failed?: boolean;
@@ -43,7 +44,7 @@ export type Tokens = { input?: number; output?: number; cacheRead?: number; cach
 
 export type FileChange = { file: string; added: number; removed: number; created?: boolean; hidden?: boolean; diff: string[]; more?: number };
 // behind: steps of this row that are not read yet, only their number.
-export type Step = { role: 'tool'; behind?: { from: number; to: number; missing: number; read?: number }; id?: string; tool?: string; input?: Record<string, unknown>; change?: FileChange; failed?: boolean; text?: string; output?: ChatEvent; at: string };
+export type Step = { role: 'tool'; behind?: { from: number; to: number; missing: number; read?: number }; id?: string; tool?: string; server?: string; input?: Record<string, unknown>; change?: FileChange; failed?: boolean; text?: string; output?: ChatEvent; at: string };
 export type Sub = { role: 'subagent'; id: string; input: Record<string, unknown>; steps: Partial<Step>[]; more?: number; text: string; done: boolean; failed: boolean; result?: string; at: string; endedAt?: string };
 export type Item =
   | { role: 'human'; text: string; voice: boolean; at: string; sequence?: number }
@@ -139,7 +140,7 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
     if (event.kind === 'agent-tool' && event.tool === 'Agent') {
       const sub: Sub = { role: 'subagent', id: event.id || '', input: event.input || {}, steps: [], text: '', done: false, failed: false, at: when };
       subs.set(sub.id, sub);
-      if (!event.parent || !subs.has(event.parent)) items.push(sub); else subs.get(event.parent)!.steps.push({ tool: t('Agent'), input: { description: sub.input.description } });
+      if (!event.parent || !subs.has(event.parent)) items.push(sub); else subs.get(event.parent)!.steps.push({ tool: 'Agent', input: { description: sub.input.description } });
       continue;
     }
     if (event.parent && subs.has(event.parent)) { const sub = subs.get(event.parent)!; if (event.kind === 'agent-tool') sub.steps.push({ ...event, at: when, role: 'tool' } as Step); else if (event.kind === 'subagent-text') sub.text = event.text || ''; continue; }
@@ -171,7 +172,7 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
     }
     else if (event.kind === 'agent-tool' && ['desk_ask', 'desk_message', 'desk_elicit'].includes(event.tool || '')) continue;
     else if (event.kind === 'agent-tool-result') continue;
-    else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: when });
+    else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, server: event.server, input: event.input, change: event.change, failed: event.failed, text: event.text, at: when });
     else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, account: event.account, at: when });
     else if (event.kind === 'signin-resumed') items.push({ role: 'status', text: t('A Claude account is ready again. The work goes on.'), at: when });
     else if (event.kind === 'task-report') items.push({ role: 'report', report: event, at: when });

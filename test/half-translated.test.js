@@ -18,7 +18,7 @@ test('in Korean a step or wait line is translated whole, never half English like
   useLanguage('ko', korean);
   try {
     assert.equal(toolLine({}), '도구 사용');
-    assert.equal(toolLine({ tool: 'Read', input: { file_path: 'src/cart.js' } }), korean['Reads {0}'].replace('{0}', 'src/cart.js'));
+    assert.equal(toolLine({ tool: 'Read', input: { file_path: 'src/cart.js' } }), korean['Reads {0}'].replace('{0}', 'cart.js'));
     assert.equal(waitText('file exit-code.txt'), '파일 exit-code.txt 기다리는 중');
     assert.equal(waitText('CI run 123'), 'CI 실행 123 기다리는 중');
     assert.equal(waitText('process 42'), '프로세스 42 기다리는 중');

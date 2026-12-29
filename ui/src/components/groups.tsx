@@ -124,7 +124,7 @@ function roomMenu(roomId: string, at: At) {
 let wired = false;
 export function initGroups() {
   if (wired) return; wired = true;
-  const rowId = (target: EventTarget | null, kind: string, open: string) => { const row = (target as Element | null)?.closest?.<HTMLElement>(`.drag-row[data-drag-kind="${kind}"], .m-row[data-open="${open}"]`); return row ? row.dataset.dragId || row.dataset.id || '' : ''; };
+  const rowId = (target: EventTarget | null, kind: string, open: string) => { const row = (target as Element | null)?.closest?.<HTMLElement>(`[data-drag-kind="${kind}"], .m-row[data-open="${open}"]`); return row ? row.dataset.dragId || row.dataset.id || '' : ''; };
   const agentRow = (target: EventTarget | null) => rowId(target, 'agents', 'specialist'), roomRow = (target: EventTarget | null) => rowId(target, 'rooms', 'room');
   const menuFor = (target: EventTarget | null, at: At) => { const agent = agentRow(target); if (agent) { agentMenu(agent, at); return; } const room = roomRow(target); if (room) roomMenu(room, at); };
   document.addEventListener('contextmenu', event => { if (!agentRow(event.target) && !roomRow(event.target)) return; event.preventDefault(); menuFor(event.target, { x: event.clientX, y: event.clientY }); });
