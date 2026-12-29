@@ -29,25 +29,34 @@ export function Change({ change }: { change?: FileChange | null }) {
 // The terminal tab: every shell command, newest turn first, with its last lines of output; filter by state and search.
 const openTerm = new Set<string>(), closedTerm = new Set<string>();
 const NOISE = /^(Shell cwd was reset to .*|\[This command modified .*)$/;
-const took = (from: string, to?: string) => { const seconds = Math.max(0, Math.round((new Date(to || '').getTime() - new Date(from).getTime()) / 1000)); return !to || Number.isNaN(seconds) ? '' : seconds < 60 ? t`${seconds}s` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
+// Under a second says nothing: the time of day stands there.
+const took = (from: string, to?: string) => { const seconds = Math.max(0, Math.round((new Date(to || '').getTime() - new Date(from).getTime()) / 1000)); return !to || !seconds ? '' : seconds < 60 ? t`${seconds}s` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 // "fail 0" and "0 failed" are good news.
 const tone = (text: string) => /\b(fail(?:ed|s)?\s*[:=]?\s*0|0\s+fail(?:ed|ures?)?)\b/i.test(text) ? 'ok' : /(error|exception|denied|not found|exceeded|✖|✗|\bfail)/i.test(text) ? 'bad' : /(\bpass|\bok\b|done|success|✔|✓)/i.test(text) ? 'ok' : '';
 const stateOf = (entry: TermEntry) => entry.output ? (entry.output.failed ? 'bad' : 'ok') : 'run';
+// A failed command that passed when it ran again later is no longer something to look at.
+const same = (entry: TermEntry) => `${entry.who || ''}|${String(entry.input?.command || '').replace(/\s+/g, ' ').trim()}`;
+function settledIn(entries: TermEntry[]) {
+  const passed = new Set<string>(), settled = new Set<TermEntry>();
+  for (let at = entries.length - 1; at >= 0; at -= 1) { const entry = entries[at], state = stateOf(entry); if (!entry.input?.command) continue; if (state === 'ok') passed.add(same(entry)); else if (state === 'bad' && passed.has(same(entry))) settled.add(entry); }
+  return settled;
+}
 const linesOf = (entry: TermEntry) => String(entry.output?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim()));
 const saidOf = (entry: TermEntry) => clip(hideSecrets(String(entry.input?.description || entry.input?.command || '')) || toolLine(entry), 90);
 
-function TermLine({ entry, face }: { entry: TermEntry; face?: (entry: TermEntry) => ReactNode }) {
+function TermLine({ entry, face, settled }: { entry: TermEntry; face?: (entry: TermEntry) => ReactNode; settled: boolean }) {
   const id = entry.id || entry.at;
   const [all, setAll] = useState(false), [copied, setCopied] = useState(false);
   const out = entry.output, state = stateOf(entry), said = saidOf(entry), lines = linesOf(entry), shown = all ? lines : lines.slice(-6);
-  const open = closedTerm.has(id) ? false : openTerm.has(id) || state === 'bad' || state === 'run';
+  const open = closedTerm.has(id) ? false : openTerm.has(id) || (state === 'bad' && !settled) || state === 'run';
   const command = String(entry.input?.command || '');
   const copy = () => { void navigator.clipboard?.writeText(`${entry.tool === 'PowerShell' ? 'PS>' : '$'} ${command}`.trim() + `\n${lines.join('\n')}`); setCopied(true); setTimeout(() => setCopied(false), 1200); };
   return (
-    <details className={`tl ${state}`} id={`term-${id}`} data-entry={id} data-state={state} open={open}
+    <details className={`tl ${settled ? 'settled' : state}`} id={`term-${id}`} data-entry={id} data-state={state} open={open}
       onToggle={event => { if (event.currentTarget.open) { openTerm.add(id); closedTerm.delete(id); } else { openTerm.delete(id); closedTerm.add(id); } }}>
       <summary>
-        {face ? <span className="tl-face">{face(entry)}<i className={`tl-dot ${state}`} /></span>
+        {face ? <span className="tl-face">{face(entry)}<i className={`tl-dot ${settled ? '' : state}`} /></span>
+          : settled ? <span className="tl-st settled" role="img" aria-label={t('A later step put this right')} title={t('A later step put this right')}>✓</span>
           : <span className={`tl-st ${state}`} aria-label={state === 'ok' ? t('Passed') : state === 'bad' ? t('Failed') : t('Running')}>{state === 'ok' ? '✓' : state === 'bad' ? '!' : ''}</span>}
         <span className="tl-what" title={said}>{said}</span><span className="tl-time">{state === 'run' ? '…' : took(entry.at, out?.createdAt || out?.at) || hhmm(entry.at)}</span>
       </summary>
@@ -65,14 +74,14 @@ function TermLine({ entry, face }: { entry: TermEntry; face?: (entry: TermEntry)
 }
 
 const termFilter = { show: 'all', words: '' };
-export function Terminal({ entries, face, onClose }: { entries: TermEntry[]; face?: (entry: TermEntry) => ReactNode; onClose?: () => void }) {
+export function Terminal({ entries, face, onClose, yours = null }: { entries: TermEntry[]; face?: (entry: TermEntry) => ReactNode; onClose?: () => void; yours?: ReactNode }) {
   const [show, setShow] = useState(termFilter.show), [words, setWords] = useState(termFilter.words);
   const pick = (value: string) => { termFilter.show = value; setShow(value); };
   const groups: { start: number; end: number; items: TermEntry[] }[] = [];
   for (const entry of entries) { const at = new Date(entry.at).getTime(), last = groups.at(-1); if (!last || at - last.end > 120000) groups.push({ start: at, end: at, items: [entry] }); else { last.items.push(entry); last.end = at; } }
-  const failed = entries.filter(entry => entry.output?.failed).length, running = entries.filter(entry => !entry.output).length;
+  const settled = settledIn(entries), failed = entries.filter(entry => entry.output?.failed && !settled.has(entry)).length, running = entries.filter(entry => !entry.output).length;
   const find = words.trim().toLowerCase();
-  const visible = (entry: TermEntry) => (show === 'all' || stateOf(entry) === show) && (!find || `${saidOf(entry)} ${entry.input?.command || ''} ${linesOf(entry).join(' ')}`.toLowerCase().includes(find));
+  const visible = (entry: TermEntry) => (show === 'all' || (stateOf(entry) === show && !settled.has(entry))) && (!find || `${saidOf(entry)} ${entry.input?.command || ''} ${linesOf(entry).join(' ')}`.toLowerCase().includes(find));
   return (
     <>
       {onClose ? <div className="side-head"><strong>{t`Terminal`}</strong><span className="muted">{entries.length === 1 ? t`${entries.length} command` : t`${entries.length} commands`}</span><span className="spacer" /><button type="button" className="btn small" onClick={onClose} aria-label={t`Close the terminal panel`}>{t`Close`}</button></div> : null}
@@ -86,10 +95,11 @@ export function Terminal({ entries, face, onClose }: { entries: TermEntry[]; fac
         </label>
       </div>
       <div className="side-body tl-list" id="side-body">
+        {yours}
         {groups.length ? groups.slice().reverse().map(group => (
           <div key={group.start} style={{ display: 'contents' }}>
             <div className="tl-turn">{group.items.length === 1 ? t`${hhmm(new Date(group.start).toISOString())} · ${group.items.length} step` : t`${hhmm(new Date(group.start).toISOString())} · ${group.items.length} steps`}</div>
-            {group.items.slice().reverse().filter(visible).map(entry => <TermLine key={entry.id || entry.at} entry={entry} face={face} />)}
+            {group.items.slice().reverse().filter(visible).map(entry => <TermLine key={entry.id || entry.at} entry={entry} face={face} settled={settled.has(entry)} />)}
           </div>
         )) : <p className="tl-none">{t`No commands yet.`}</p>}
       </div>

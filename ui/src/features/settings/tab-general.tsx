@@ -2,9 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { LanguagePick } from '../../components/language-pick';
-import { askConfirm } from '../../../../public/confirm.js';
-import { signOutPhone } from '../../lib/webpush';
-import { forgetDesk } from '../../lib/last-desk';
+import { signOutHere } from '../../lib/sign-out';
 import { seeThroughHere, setSolid } from '../../../../public/see-through.js';
 import { SolidSlider } from '../../components/solid-slider';
 import { api, useSt } from './ctx';
@@ -21,10 +19,6 @@ export default function General() {
   const autostart = useQuery({ queryKey: ['autostart'], queryFn: () => api<any>('/autostart').catch(() => null) });
   const w = window as any, skin = w.rexSkin?.value || 'midnight', size = w.rexSize?.value || 'compact', glass = glassLevel();
   const account = snap.account;
-  const signOut = async () => {
-    if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
-    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); await forgetDesk(); location.href = '/signin';
-  };
   return (
     <Panel>
       <h2>{t('General')}</h2>
@@ -32,7 +26,7 @@ export default function General() {
         <LanguagePick label={t('Language')} />
       </Field>
       <Tip id="general" text={t('Set your name so agents call you by it, and turn on "Start Rex Desk when I sign in" so schedules and your phone keep working.')} />
-      {account?.email ? <div className="st-account"><span className="si-avatar">{account.email[0].toUpperCase()}</span><span><b>{account.email}</b><small>{t`${account.role === 'superadmin' ? t('Superadmin') : t('Member')} · this computer`}</small></span><button type="button" className="btn small" onClick={() => void signOut()}>{t('Sign out')}</button></div> : null}
+      {account?.email ? <div className="st-account"><span className="si-avatar">{account.email[0].toUpperCase()}</span><span><b>{account.email}</b><small>{t`${account.role === 'superadmin' ? t('Superadmin') : t('Member')} · this computer`}</small></span><button type="button" className="btn small" onClick={() => void signOutHere()}>{t('Sign out')}</button></div> : null}
       <Field label={t('Your name')} help={t('Agents call you by this name.')}><input name="name" defaultValue={config().name ?? ''} maxLength={60} /></Field>
       <Field label={t('Look')}>
         <div className="st-skins" role="radiogroup" aria-label={t('Look')}>{SKINS.map(([key, label, a, b, base]) => <button type="button" role="radio" key={key} className={`st-skin${skin === key ? ' on' : ''}`} aria-checked={skin === key} data-st-skin={key} data-a={a} data-b={b} data-base={base}><span className="st-skin-swatch"><i></i><i></i></span><span>{label()}</span></button>)}</div>

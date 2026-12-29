@@ -263,13 +263,14 @@ function Pane({ tab, at, on }: { tab: Tab; at: 0 | 1; on: boolean }) {
 }
 
 const MIN_W = 420, MIN_H = 260;
-type Geo = { x: number; y: number; w: number; h: number };
+export type Geo = { x: number; y: number; w: number; h: number };
 let dodged: { big: boolean; at: Geo; hid: boolean; over?: boolean } | null = null; // over: it sits above the message box and keeps its bottom there
-const box = () => document.querySelector<HTMLElement>('section.fw');
+// The terminal window (terminal/window.tsx) wears the same frame.
+const box = () => document.querySelector<HTMLElement>('section.fw:not(.tw)');
 const loadGeo = (): Geo | null => { try { return JSON.parse(localStorage.getItem(GEO) || 'null'); } catch { return null; } };
 const saveGeo = (geo: Geo) => { try { localStorage.setItem(GEO, JSON.stringify(geo)); } catch { /* private window */ } };
-const topEdge = () => !alone && document.documentElement.classList.contains('has-win-bar') ? 44 : 0;
-const setStyle = (node: HTMLElement, at: Geo) => Object.assign(node.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px`, right: 'auto', bottom: 'auto' });
+export const topEdge = () => !alone && document.documentElement.classList.contains('has-win-bar') ? 44 : 0;
+export const setStyle = (node: HTMLElement, at: Geo) => Object.assign(node.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px`, right: 'auto', bottom: 'auto' });
 function fit(geo: Geo, minW = MIN_W): Geo {
   const top = topEdge(), w = Math.min(Math.max(geo.w, minW), innerWidth - 16), h = Math.min(Math.max(geo.h, MIN_H), innerHeight - 16 - top);
   return { w, h, x: Math.min(Math.max(geo.x, 8 - w + 120), innerWidth - 120), y: Math.min(Math.max(geo.y, top), innerHeight - 40) };
@@ -299,7 +300,7 @@ function setBox(geo: Geo, { keep = true, minW = MIN_W } = {}) {
   setStyle(node, at); if (keep) saveGeo(at);
   refreshActive();
 }
-function layout() {
+export function layout() {
   const main = document.querySelector('.stage-main')?.getBoundingClientRect(), panel = document.querySelector('#side.on')?.getBoundingClientRect();
   // A closed side panel keeps its place just outside the window: it counts only when it is really on screen.
   const side = panel && panel.width > 0 && panel.right <= innerWidth + 1 ? panel : undefined;
@@ -382,7 +383,7 @@ function focusPane(event: PointerEvent) {
   put({ active: second, second: active, focusRight: right });
 }
 // Scrolling over the window scrolls the window: when the part under the mouse cannot scroll further, the page behind stays still.
-function holdWheel(event: WheelEvent) {
+export function holdWheel(event: WheelEvent) {
   const node = event.currentTarget as HTMLElement;
   for (let at = event.target as HTMLElement | null; at && at !== node; at = at.parentElement) {
     const style = getComputedStyle(at), down = event.deltaY > 0, right = event.deltaX > 0;

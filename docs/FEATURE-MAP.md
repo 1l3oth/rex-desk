@@ -15,7 +15,7 @@ From a screenshot to the feature and its code, without searching.
 | Rooms | Group chat, Group chat side panel |
 | Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
 | Agents and people | New agent, Agent page, Market, Knowledge (about you), Outside AIs |
-| Computer | Your AIs, Devices, A new phone asks to come in, Monitor, Experimental, Files window, Project files |
+| Computer | Your AIs, Devices, A new phone asks to come in, Monitor, Experimental, Files window, Project files, Your terminals |
 | Start | Sign-in, First visit, Welcome, Your first week, Is it you?, First run |
 | Settings | Settings window and its tabs |
 
@@ -149,8 +149,8 @@ From a screenshot to the feature and its code, without searching.
 - **Words on screen:** "Learn Rex Desk", "New meeting room", "New agent", "New group", "Your AIs", "Devices", "Playbooks", "Memory", "Experimental", "Sync tasks now".
 - **UI:** `ui/src/components/more-sheet.tsx`.
 ### Files and Reconnecting in the bar (`bar-notes`)
-- **Words on screen:** "Files" with a number (hidden files), "Reconnecting…".
-- **UI:** `ui/src/components/desk-note.tsx`, `ui/src/routes/__root.tsx` (`WinBar`), `ui/src/components/files/window.tsx` (`FilesButton`), `ui/src/components/chat/head.tsx` (under the agent's name on a phone, files in "..."), `public/boot-watch.js` (the line while the desk does not answer), `public/chat.css` (`.win-notes`, `.note-bar`, `.offline`).
+- **Words on screen:** "Files" with a number (hidden files), "Terminal" with a number (hidden terminals), "Reconnecting…".
+- **UI:** `ui/src/components/desk-note.tsx`, `ui/src/routes/__root.tsx` (`WinBar`), `ui/src/components/files/window.tsx` (`FilesButton`), `ui/src/components/terminal/window.tsx` (`TerminalButton`), `ui/src/components/chat/head.tsx` (under the agent's name on a phone, files in "..."), `public/boot-watch.js` (the line while the desk does not answer), `public/chat.css` (`.win-notes`, `.note-bar`, `.offline`).
 - **Tests:** `test/bar-notes-browser.test.js`, `test/boot-watch.test.js`, `test/file-window-place.test.js`.
 
 ### Phone offline bar (`phone-offline`)
@@ -389,6 +389,18 @@ From a screenshot to the feature and its code, without searching.
 - **UI:** `ui/src/components/files/list.tsx` (root: `ProjectList`), `ui/src/components/files/list.css`, `ui/src/components/files/window.tsx`, `ui/src/lib/refs.ts`, `ui/src/components/chat/composer.tsx` (references inside the message box), `ui/src/components/chat/head.tsx` (in "...").
 - **Server:** `src/project-files.js`, `/api/files/projects`, `/api/files/folder`, `/api/files/there`.
 - **Tests:** `test/project-files.test.js`, `test/project-files-browser.test.js`.
+
+### Terminal window (`terminal-window`)
+- **Words on screen:** "Stop command", "Hide (your terminals go on)", "Close all terminals", "Your ... preview is still running.", "Keep it running", "Stop and close", "Paste ... lines? Each line runs.", "Back to chat" (narrow window), "This terminal could not start.". Only in the desktop app, in its main window. Ctrl+` shows and hides it. A command or a sign-in has a line on top: "... asked you to sign in here.", "... asked you to run this.", "Sign in to ...", "Type /logout and press Enter.", "Done. ... goes on.", "Stopped. ... still waits.".
+- **Opens from:** "New terminal" in the side panel, "Sign in" or "Run" on a card in the chat ("Sign-in needed", "Your agent needs you to run this", in a browser "Copy command"), and "Sign in" of an AI account.
+- **UI:** `ui/src/components/terminal/window.tsx` (window, questions, the pill in the bar), `ui/src/components/terminal/place.ts` (where it stands), `ui/src/lib/terminals.ts` (the list, the key, everything it asks the server), `ui/src/lib/terminal-screens.ts` (the drawn text: xterm), `ui/src/components/chat/cards.tsx` (`SignInCard`), `ui/src/features/ais/acts.ts` (AI accounts), `ui/src/styles/terminal.css`.
+- **Server:** `src/terminal-door.js` `/api/door/...`, `src/terminals.js`, `src/terminal-host.js`, `src/card-command.js`, `terminalJob` in `src/coordinator.js` and `src/agents.js`.
+- **Tests:** `test/terminal-window-browser.test.js`, `test/terminals.test.js`, `test/terminal-card.test.js`, `test/card-command.test.js`, `test/terminal-door.test.js`, `test/terminal-shell.test.js`.
+
+### Your terminals (`own-terminals`)
+- **Words on screen:** "Yours", "New terminal", "New terminal in", "this chat", "Home folder", "... open". On top of the Terminal tab of the side panel, above the commands of the agents.
+- **UI:** `ui/src/components/terminal/yours.tsx`, `ui/src/components/terminal/folder.ts` (which folder belongs to a chat), `ui/src/components/chat/activity.tsx` (`Terminal`: the agents' commands).
+- **Tests:** `test/terminal-window-browser.test.js`.
 
 ## Start
 

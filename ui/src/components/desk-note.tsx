@@ -2,11 +2,12 @@ import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../lib/i18n';
 import { FilesButton } from './files/window';
+import { TerminalButton } from './terminal/window';
 
-// The one place for the hidden files and "Reconnecting…": left in the window bar, or in a row of its own where there is no bar.
+// The one place for the hidden terminals, the hidden files and "Reconnecting…": left in the window bar, or in a row of its own where there is no bar.
 // The slot stays empty in React: public/boot-watch.js puts its own line in it, also when the page itself no longer answers.
 export const NoteSlot = () => <div className="note-slot" />;
-export const BarNotes = () => <div data-feature="bar-notes" className="win-notes"><FilesButton /><NoteSlot /></div>;
+export const BarNotes = () => <div data-feature="bar-notes" className="win-notes"><TerminalButton /><FilesButton /><NoteSlot /></div>;
 export const NoteBar = () => <div className="note-bar"><BarNotes /></div>;
 
 export function InNoteSlot({ children }: { children: React.ReactNode }) {

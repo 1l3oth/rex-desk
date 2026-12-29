@@ -4,6 +4,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { xtermStyles } from './xterm-styles.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
@@ -30,6 +31,7 @@ export default defineConfig({
   resolve: { alias: { nextstep } },
   plugins: [
     classicModules,
+    xtermStyles,
     tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: `${here}src/routes`, generatedRouteTree: `${here}src/routeTree.gen.ts` }),
     react(),
   ],
@@ -40,6 +42,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
   },
+  optimizeDeps: { exclude: ['@xterm/xterm'] },
   server: {
     port: 5173,
     proxy: { '/api': 'http://127.0.0.1:4317', '/i18n': 'http://127.0.0.1:4317', '/door': 'http://127.0.0.1:4317', '/fonts': 'http://127.0.0.1:4317', '/connectors': 'http://127.0.0.1:4317' },

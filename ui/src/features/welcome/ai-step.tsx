@@ -5,6 +5,7 @@ import { Tick, aiReady, loadTourAi, localReady, putConfig, sleep, snapConfig } f
 import { AiLogo } from '../../components/ai-logo';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import { startAi, terminalsHere } from '../../lib/terminals';
 import { RISE, SPRING } from './motion';
 
 // The third question with the sign-in itself. ollama is the free AI on this computer.
@@ -115,12 +116,12 @@ export function useAi(active: boolean, finish: () => void) {
     else await login(id, mine);
   };
 
-  // A hidden sign-in that did not work can be done in a window of its own.
+  // A hidden sign-in that did not work can be done in a terminal, where everything it says can be read.
   const windowed = async () => {
     const id = now.current.ai as AiId, mine = ++turn.current;
     put(id, { state: 'starting' });
-    try { await api('/agents/login', { method: 'POST', data: { provider: id, profile: '' } }); } catch (error) { if (still(mine)) put(id, { state: 'failed', error: (error as Error).message }); return; }
-    if (!still(mine)) return;
+    const open = await startAi(id, ''); if (!still(mine)) return;
+    if (!open) { put(id, { state: 'failed', error: t('The sign-in stopped.') }); return; }
     put(id, { state: 'signing-in', windowed: true });
     await follow(id, mine, false);
   };
@@ -207,7 +208,7 @@ function statusLine(job: Job | null, name: string) {
   if (job.state === 'ok') return t('Ready to start');
   if (job.state === 'starting') return name === 'OpenRouter' ? t('Checking…') : t('Starting…');
   if (job.codeSent && !job.codeError) return t('Checking the code…');
-  return job.windowed ? t('Finish in the window that opened') : t('Waiting for you to sign in in your browser…');
+  return job.windowed ? t('Finish in the terminal') : t('Waiting for you to sign in in your browser…');
 }
 
 function More({ ai, id, name }: { ai: Ai; id: AiId; name: string }) {
@@ -242,7 +243,7 @@ function More({ ai, id, name }: { ai: Ai; id: AiId; name: string }) {
       {failed && id !== 'openrouter' ? <>
         <div className="wlq-actions">
           <button type="button" className="btn primary" onClick={again}>{job.codeSent ? t('Start again') : t('Try again')}</button>
-          {SIGN_INS.includes(id) && !job.unsaved ? <button type="button" className="btn quiet" onClick={() => void ai.windowed()}>{t('Sign in with a window instead')}</button> : null}
+          {SIGN_INS.includes(id) && !job.unsaved && terminalsHere() ? <button type="button" className="btn quiet" onClick={() => void ai.windowed()}>{t('Use a terminal instead')}</button> : null}
           {id === 'ollama' ? <a href="https://ollama.com/download" target="_blank" rel="noopener">{t('About Ollama')}</a> : null}
         </div>
         <p className="wlq-hint">{t('You can also pick another AI.')}</p>

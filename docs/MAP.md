@@ -340,7 +340,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/held.ts`: an answer given in Needs you waits a few seconds for Undo before it is sent; leaving the page sends it
 - `ui/src/lib/ask-form.ts`: the questions of one ask and the answers so far, shared by the chat card and Needs you
 - `ui/src/lib/markdown.ts`: message text
-- `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
+- `ui/src/components/chat/activity.tsx`: agent steps, file changes and the agents' commands in the Terminal tab (a failed one that passed later is quiet)
 - `ui/src/components/study.tsx`: Learn Rex Desk, the courses of rexdesk.app shown inside the app (`/api/study` gets the one-time sign-in code)
 - `ui/src/components/chat/copy.tsx`: copy button under a reply
 - `ui/src/components/chat/float-pop.tsx`: popups over the message box (settings, context), drawn on the page body; a bottom sheet on a phone
@@ -375,10 +375,14 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/notices.tsx`: notifications
 - `ui/src/components/palette.tsx`: Ctrl+K search
 - `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
-- `ui/src/components/desk-note.tsx`: the one place for hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`
+- `ui/src/components/desk-note.tsx`: the one place for hidden terminals, hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
 - `ui/src/components/files/list.tsx` (`ProjectList`): the list of a project's folders and files inside the file window; a file or folder is dragged, or added with +, into the message box
 - `ui/src/lib/refs.ts`: the files and folders a message refers to, kept per chat until it is sent; `composer.tsx` shows them inside the message box and sends them as paths
+- `ui/src/components/terminal/`: the person's own terminals, only in the main window of the desktop app: `window.tsx` the window with its tabs and questions, `place.ts` where it stands, `yours.tsx` the part in the side panel, `folder.ts` which folder belongs to a chat; looks in `ui/src/styles/terminal.css`, colours are the `--term-*` tokens in `public/chat.css`
+- `ui/src/lib/terminals.ts`: what the page asks of `/api/door/` and the list it gets back; the key from the desktop app stays in this file
+- `ui/src/lib/terminal-screens.ts`: the drawn text of each terminal (xterm), loaded with the first one: keys, copy, paste, addresses. `ui/xterm-styles.mjs` makes xterm put its styles where the page's strict rules allow them
+- `ui/src/lib/sign-out.ts`: the one question before this computer signs out
 
 ### Agents
 

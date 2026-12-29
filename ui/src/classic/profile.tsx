@@ -9,13 +9,11 @@ import { startTour } from '../features/welcome/store';
 
 // The classic account row and its menu (public/chat.js profileFoot and profileMenu): picture, name, plan,
 // the version, and the menu with the account, plan, personalization, your AIs, settings, appearance, about and the tour.
-import { askConfirm } from '../../../public/confirm.js';
-import { signOutPhone } from '../lib/webpush';
-import { forgetDesk, showsLastDesk } from '../lib/last-desk';
+import { showsLastDesk } from '../lib/last-desk';
+import { signOutHere } from '../lib/sign-out';
 import { useUi } from '../lib/ui-store';
 import { openStudy, useStudyOut } from '../components/study';
 import { modKey, useKeysHelp } from '../lib/keyboard';
-import { api } from '../lib/api';
 type ThemeApi = { preference?: string; set?: (value: string) => void };
 const themeApi = () => (window as unknown as { rexTheme?: ThemeApi }).rexTheme;
 
@@ -51,8 +49,7 @@ export function Profile() {
     setOpen(false);
     // Refused while the last desk shows: said here, before this phone's notices are stopped.
     if (showsLastDesk()) { useUi.getState().say(t('Rex Desk is still opening. Nothing was changed. Try again in a moment.'), true); return; }
-    if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
-    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); await forgetDesk(); location.href = '/signin';
+    await signOutHere();
   };
   const studyOut = useStudyOut();
   const page = (tab = '') => { setOpen(false); void go({ to: '/$section', params: { section: 'settings' }, search: tab ? { tab } : {} }); };
@@ -81,7 +78,7 @@ export function Profile() {
         {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
         {item(() => { setOpen(false); openStudy(); }, PF_ICON.learn, t('Learn Rex Desk'), studyOut ? <span className="pf-ver">{t('In its own window')}</span> : null, false)}
         {item(() => { setOpen(false); foot.current?.querySelector<HTMLElement>('.pf-trigger')?.focus(); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
-        {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Log out'), null, false)}</> : null}
+        {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Sign out'), null, false)}</> : null}
       </div>
     </div>
   );

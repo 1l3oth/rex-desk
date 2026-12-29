@@ -2,6 +2,7 @@
 import { api } from '../lib/api';
 import { t, locale } from '../lib/i18n';
 import { queryClient, stateQuery, useSnapshot } from '../lib/query';
+import { startAi, stillOpen, terminalsHere } from '../lib/terminals';
 import { AiLogo, hasAiLogo } from '../components/ai-logo';
 import '../styles/model-pick.css';
 import { Skeleton } from '../components/chat/sidebits';
@@ -112,12 +113,15 @@ export function AiList({ c, versions = false }: { c: TourCtx; versions?: boolean
   const login = (id: string) => c.run(async () => {
     const ai = AIS.find(item => item.id === id)!, ready = () => statusOf(s, ai).ready;
     const profile = s.accounts?.[id]?.profiles?.[0]?.profile || '';
-    const started: any = await api('/agents/login', { method: 'POST', data: { provider: id, profile } });
-    c.say(started?.installing ? t`A window opened. It installs ${ai.name} first, then opens the ${ai.service} sign-in.` : t`A window opened for the ${ai.service} sign-in.`);
+    const terminal = terminalsHere() ? await startAi(id, profile) : '';
+    if (terminalsHere() && !terminal) return;
+    const started: any = terminal ? null : await api('/agents/login', { method: 'POST', data: { provider: id, profile } });
+    if (started) c.say(started.installing ? t`${ai.name} is installed first. Then the browser opens.` : t`Your browser opens for the ${ai.service} sign-in.`);
     s.aiWaiting = id; c.draw();
-    for (let tries = 0; tries < (started?.installing ? 200 : 60) && s.aiWaiting === id && c.alive(); tries++) {
+    for (let left = terminal || started?.installing ? 200 : 60; left > 0 && s.aiWaiting === id && c.alive(); left--) {
       await sleep(3000);
       await loadTourAi(s);
+      if (terminal && !stillOpen(terminal)) left = Math.min(left, 2);
       if (ready()) {
         s.aiWaiting = '';
         const others = AIS.filter(item => item.id !== id && item.id !== 'local').some(item => statusOf(s, item).ready);
@@ -130,7 +134,7 @@ export function AiList({ c, versions = false }: { c: TourCtx; versions?: boolean
   });
   const row = (ai: typeof AIS[number]) => {
     const status = statusOf(s, ai), picked = ai.id === chosen && status.ready, waiting = s.aiWaiting === ai.id;
-    const action = waiting ? <span className="tai-wait"><span className="dot working" />{t`Finish in the window that opened`}</span>
+    const action = waiting ? <span className="tai-wait"><span className="dot working" />{t`Finish signing in`}</span>
       : ai.id === 'local' ? (status.checking ? null : status.busy ? <span className="tai-wait"><span className="dot working" />{t`Setting up`}</span> : status.ready ? <button type="button" className="btn small" onClick={() => c.openSettings('localai')}>{t`Manage`}</button> : <button type="button" className="btn small primary" onClick={setupLocal}>{status.failed ? t('Try again') : t('Set up')}</button>)
       : status.ready ? (picked ? null : <button type="button" className="btn small" onClick={() => use(ai.id)}>{t`Use this`}</button>)
       : <button type="button" className="btn small primary" onClick={() => login(ai.id)}>{status.missing ? t('Set up') : t('Sign in')}</button>;

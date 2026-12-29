@@ -146,6 +146,9 @@ html.fx-rest :is(.ais-wave, .ais-rider .ais-face) { animation-play-state: paused
 .ais-line.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .ais-line span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ais-line .ctl { flex: none; }
+.ais-code { flex-wrap: wrap; }
+.ais-code label { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.ais-code .ctl-field { flex: 1 1 160px; min-width: 0; }
 .ais-line .ctl.icon { margin: -4px -8px -4px 0; }
 .ais-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; box-sizing: border-box; width: 100%; min-height: 32px; margin: 0; padding: 4px; border: 0; border-radius: 8px; background: none; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); box-shadow: none; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
 .ais-switch:hover { color: var(--ink); }

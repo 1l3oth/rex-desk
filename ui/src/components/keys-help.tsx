@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { t } from '../lib/i18n';
 import { isMac, useKeysHelp } from '../lib/keyboard';
+import { terminalsHere } from '../lib/terminals';
 
 // Every keyboard shortcut in one list (Ctrl+/ or the account menu), with the Mac keys on a Mac.
 const keys = (combo: string) => (isMac() ? combo.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧') : combo);
@@ -13,6 +14,7 @@ const ROWS = (): [string, string[]][] => [
   [t('Settings'), ['Ctrl+,']],
   [t('Show or hide the list'), ['Ctrl+B']],
   [t('Show or hide the side panel'), ['Ctrl+.']],
+  ...(terminalsHere() ? [[t('Show or hide your terminals'), ['Ctrl + `']] as [string, string[]]] : []),
   [t('Move in a list or menu'), ['↑ / ↓', 'Tab']],
   [t('Open the picked item'), ['Enter']],
   [t('Close, and go back where you were'), ['Esc']],

@@ -7,6 +7,8 @@ import { create } from 'zustand';
 import { SharedList, collectShared, withChatLinks, type ChatLink } from '../components/files/shared';
 import { Crew, SideEmpty, SideTabs, SubAgents, jumpToSub, saveSideTab, subagentsFromEvents } from '../components/chat/sidebits';
 import { Terminal } from '../components/chat/activity';
+import { Yours } from '../components/terminal/yours';
+import { terminalsHere } from '../lib/terminals';
 import { api } from '../lib/api';
 import { t, statusText } from '../lib/i18n';
 import { hhmm, provider } from '../lib/chat';
@@ -176,14 +178,15 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
   const subs = subagentsFromEvents(events, { runId: run.id });
   const team = teamOf(snap, agent.id), working = stateTone(run) === 'working';
-  const tab = saved === 'terminal' && shells.length ? 'terminal' : ['connectors', 'worktrees'].includes(saved) ? saved : saved === 'team' || saved === 'subagents' ? 'team' : 'profile';
+  const hasTerminal = shells.length > 0 || terminalsHere();
+  const tab = saved === 'terminal' && hasTerminal ? 'terminal' : ['connectors', 'worktrees'].includes(saved) ? saved : saved === 'team' || saved === 'subagents' ? 'team' : 'profile';
   const part = ['media', 'files', 'links', 'pinned'].includes(savedPart) ? savedPart : 'media';
   const tabs = [
     { id: 'profile', label: t('Profile'), group: 'about' },
     { id: 'connectors', label: t('Connectors'), group: 'about' },
     { id: 'team', label: t('Team'), count: team.open + (working ? subs.filter(item => !item.done).length : 0), owed: team.owed, group: 'work' },
     { id: 'worktrees', label: t('Worktrees'), count: trees.length, group: 'code' },
-    ...(shells.length ? [{ id: 'terminal', label: t('Terminal'), count: shells.length, group: 'code' }] : [])];
+    ...(hasTerminal ? [{ id: 'terminal', label: t('Terminal'), group: 'code' }] : [])];
   const closeButton = <button type="button" className="side-x" onClick={close} aria-label={t('Close the side panel')} title={t('Close')}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>;
 
   const crew = tab === 'team' ? <Crew tasks={<TeamTasks agent={agent} tasks={team.tasks} />} taskCount={team.tasks.length} subs={<SubAgents subs={subs} live={() => working} onJump={jumpToSub} />} subCount={subs.length}
@@ -236,7 +239,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
           </header>
           {profile}
         </div>
-      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} /> : tab === 'team' ? crew : <AgentBot agent={agent} />}
+      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} yours={<Yours path={agent.main ? '/chat' : `/chat/${run.id}`} />} /> : tab === 'team' ? crew : <AgentBot agent={agent} />}
     </div>
   );
 }
