@@ -3,6 +3,8 @@
   --sans:"Segoe UI Variable Text","Segoe UI","Malgun Gothic",-apple-system,system-ui,sans-serif;--mono:"Cascadia Code",Consolas,monospace}
 html[data-theme=dark]{--bg:#14161a;--panel:#1b1e24;--raised:#23272e;--line:#2c313a;--ink:#e6e8eb;--muted:#9aa3b1;--accent:#5aa2ff;--accent-ink:#0b1220;--mine:#1f3350;--good:#3fb950;--warn:#d29922;--bad:#f85149}
 html{color-scheme:light}html[data-theme=dark]{color-scheme:dark}
+/* The terminal is dark in both looks: programs write their colours for a dark screen. 0 to 15 are the sixteen every terminal has. */
+:root{--term-bg:#0d0f12;--term-ink:#c9d1d9;--term-cursor:#eef2f7;--term-picked:#33506f;--term-0:#30363d;--term-1:#ff7b72;--term-2:#7ee787;--term-3:#e5c07b;--term-4:#79b8ff;--term-5:#d2a8ff;--term-6:#56b6c2;--term-7:#c9d1d9;--term-8:#8b95a3;--term-9:#ffa198;--term-10:#9bf0a4;--term-11:#f2d49b;--term-12:#a5d1ff;--term-13:#e2c5ff;--term-14:#7ed3dd;--term-15:#eef2f7}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
 /* Form fields (Settings, the setup tour): a sunken well a step darker than the card, a hairline that firms up on hover, an

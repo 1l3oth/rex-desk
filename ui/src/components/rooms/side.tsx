@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { askConfirm } from '../../../../public/confirm.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../../public/ai-names.js';
 import { useSheetEscape } from '../../classic/side';
+import { Yours } from '../terminal/yours';
 import { Change, Terminal, toolLine, type TermEntry } from '../chat/activity';
 import { SideTabs, SubAgents, saveSideTab, savedSideTab, subagentsFromEvents, type SubAgent } from '../chat/sidebits';
 import { WorktreeSide, chatWorktrees } from '../../features/pages/worktrees';
@@ -55,7 +56,7 @@ export function RoomSide({ snap, room, events, close, onOpen, onRemove, onAdd }:
         : tab === 'activity' ? <Activity room={room} owner={owner} events={events} />
         : tab === 'team' ? <SubAgents subs={subs} live={live} />
         : tab === 'worktrees' ? <WorktreeSide list={trees} />
-        : <Terminal entries={terminal(owner, events)} face={entry => <span title={entry.who}><Av name={entry.who || ''} size="xs" /></span>} />}
+        : <Terminal yours={<Yours path={`/room/${room.id}`} />} entries={terminal(owner, events)} face={entry => <span title={entry.who}><Av name={entry.who || ''} size="xs" /></span>} />}
     </div>
   );
 }

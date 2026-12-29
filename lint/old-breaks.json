@@ -117,6 +117,26 @@
     "jsx-a11y(interactive-supports-focus)": 1,
     "jsx-a11y(no-noninteractive-tabindex)": 3
    }
+  },
+  {
+   "day": "2026-12-29",
+   "why": "The person's own terminals, the last work on finished clones and the sidebar were written before the rules came in",
+   "added": {
+    "rex(long-line)": 107,
+    "eslint(no-nested-ternary)": 8,
+    "eslint(max-lines-per-function)": 1,
+    "rex(silent-catch)": 3,
+    "eslint(no-useless-assignment)": 3,
+    "rex(end-by-number)": 2,
+    "unicorn(prefer-string-starts-ends-with)": 1,
+    "rex(disable-reason)": 1,
+    "typescript(await-thenable)": 2,
+    "typescript(unbound-method)": 7,
+    "react(refs)": 1,
+    "jsx-a11y(interactive-supports-focus)": 1,
+    "rex(open-address)": 1,
+    "jsx-a11y(no-noninteractive-element-interactions)": 2
+   }
   }
  ],
  "files": {
@@ -382,9 +402,9 @@
    "eslint(max-statements)": 2,
    "eslint(no-empty)": 7,
    "eslint(no-nested-ternary)": 6,
-   "eslint(no-shadow)": 3,
+   "eslint(no-shadow)": 4,
    "eslint(no-useless-assignment)": 3,
-   "rex(long-line)": 30,
+   "rex(long-line)": 26,
    "rex(silent-catch)": 1
   },
   "src/ai-usage/count.js": {
@@ -438,7 +458,7 @@
   },
   "src/app-guard.js": {
    "eslint(complexity)": 1,
-   "rex(long-line)": 19
+   "rex(long-line)": 20
   },
   "src/autostart.js": {
    "rex(long-line)": 1
@@ -483,6 +503,11 @@
    "rex(long-line)": 12,
    "rex(silent-catch)": 4,
    "unicorn(no-useless-spread)": 1
+  },
+  "src/card-command.js": {
+   "eslint(complexity)": 1,
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 1
   },
   "src/chat-page.js": {
    "eslint(complexity)": 1,
@@ -619,16 +644,9 @@
    "rex(long-line)": 3
   },
   "src/doing-line.js": {
-   "eslint(no-nested-ternary)": 2,
+   "eslint(no-nested-ternary)": 1,
    "eslint(no-shadow)": 3,
-   "rex(long-line)": 7
-  },
-  "src/doings.js": {
-   "eslint(complexity)": 2,
-   "eslint(no-nested-ternary)": 3,
-   "eslint(no-shadow)": 2,
-   "rex(long-line)": 6,
-   "rex(sql-text)": 2
+   "rex(long-line)": 6
   },
   "src/downloads.js": {
    "rex(long-line)": 2
@@ -697,11 +715,11 @@
   "src/hosts.js": {
    "eslint(complexity)": 2,
    "eslint(max-depth)": 1,
-   "eslint(max-statements)": 2,
+   "eslint(max-statements)": 1,
    "eslint(no-empty)": 3,
    "eslint(no-shadow)": 4,
    "rex(end-by-number)": 3,
-   "rex(long-line)": 16,
+   "rex(long-line)": 15,
    "rex(silent-catch)": 4
   },
   "src/idle-check.js": {
@@ -863,7 +881,7 @@
    "eslint(complexity)": 1,
    "eslint(no-nested-ternary)": 8,
    "rex(end-by-number)": 2,
-   "rex(long-line)": 14,
+   "rex(long-line)": 13,
    "rex(silent-catch)": 2,
    "unicorn(no-useless-spread)": 2
   },
@@ -1037,6 +1055,9 @@
    "typescript(require-array-sort-compare)": 2,
    "unicorn(no-useless-spread)": 1
   },
+  "src/person-env.js": {
+   "rex(long-line)": 1
+  },
   "src/phone-door.js": {
    "rex(long-line)": 5,
    "typescript(no-misused-spread)": 1
@@ -1188,7 +1209,7 @@
   },
   "src/runners.js": {
    "eslint(complexity)": 4,
-   "eslint(max-depth)": 10,
+   "eslint(max-depth)": 9,
    "eslint(max-lines-per-function)": 1,
    "eslint(max-statements)": 1,
    "eslint(no-empty)": 3,
@@ -1196,7 +1217,7 @@
    "eslint(no-shadow)": 1,
    "oxc(no-accumulating-spread)": 1,
    "rex(end-by-number)": 2,
-   "rex(long-line)": 39,
+   "rex(long-line)": 38,
    "rex(silent-catch)": 1
   },
   "src/schedules.js": {
@@ -1216,10 +1237,10 @@
    "eslint(max-lines-per-function)": 3,
    "eslint(max-statements)": 7,
    "eslint(no-duplicate-imports)": 2,
-   "eslint(no-empty)": 13,
+   "eslint(no-empty)": 12,
    "eslint(no-loop-func)": 1,
    "eslint(no-nested-ternary)": 27,
-   "eslint(no-shadow)": 18,
+   "eslint(no-shadow)": 19,
    "eslint(preserve-caught-error)": 1,
    "rex(long-line)": 236,
    "rex(shell-text)": 3,
@@ -1340,6 +1361,20 @@
    "rex(long-line)": 17,
    "rex(silent-catch)": 9
   },
+  "src/terminal-door.js": {
+   "rex(long-line)": 1
+  },
+  "src/terminal-host.js": {
+   "rex(end-by-number)": 1,
+   "rex(long-line)": 1,
+   "rex(silent-catch)": 1
+  },
+  "src/terminals.js": {
+   "eslint(no-nested-ternary)": 2,
+   "rex(end-by-number)": 1,
+   "rex(long-line)": 15,
+   "typescript(unbound-method)": 7
+  },
   "src/tool-views.js": {
    "eslint(no-nested-ternary)": 3,
    "rex(long-line)": 1
@@ -1454,19 +1489,21 @@
   "src/welcome.js": {
    "rex(long-line)": 2
   },
+  "src/window-key.js": {
+   "eslint(no-nested-ternary)": 1
+  },
   "src/work-folder.js": {
    "eslint(prefer-const)": 1
   },
   "src/work-notes.js": {
-   "eslint(no-nested-ternary)": 1,
-   "rex(long-line)": 3
+   "rex(long-line)": 1
   },
   "src/worktree-cleanup.js": {
    "eslint(complexity)": 1,
    "eslint(max-statements)": 1,
    "eslint(no-empty)": 2,
    "eslint(no-shadow)": 3,
-   "typescript(await-thenable)": 3
+   "typescript(await-thenable)": 4
   },
   "src/worktrees.js": {
    "eslint(complexity)": 2,
@@ -1500,7 +1537,7 @@
   },
   "test/accounts-duplicate.test.js": {
    "eslint(no-shadow)": 1,
-   "rex(long-line)": 5
+   "rex(long-line)": 6
   },
   "test/accounts-phone-relay-browser.test.js": {
    "eslint(no-shadow)": 2,
@@ -1518,10 +1555,6 @@
   },
   "test/accounts.test.js": {
    "rex(long-line)": 4
-  },
-  "test/activity-desk.js": {
-   "eslint(no-shadow)": 5,
-   "rex(long-line)": 20
   },
   "test/activity.test.js": {
    "rex(long-line)": 1
@@ -1582,7 +1615,7 @@
    "rex(silent-catch)": 4
   },
   "test/app-guard.test.js": {
-   "rex(long-line)": 2
+   "rex(long-line)": 3
   },
   "test/attach-folder.test.js": {
    "rex(long-line)": 4,
@@ -1638,6 +1671,9 @@
   },
   "test/cancelled-step.test.js": {
    "rex(long-line)": 5
+  },
+  "test/card-command.test.js": {
+   "rex(long-line)": 12
   },
   "test/change-events.test.js": {
    "rex(long-line)": 1
@@ -1863,7 +1899,7 @@
    "rex(long-line)": 6
   },
   "test/desktop-sign.test.js": {
-   "rex(long-line)": 1
+   "rex(long-line)": 6
   },
   "test/detach-window.test.js": {
    "rex(long-line)": 1
@@ -1871,9 +1907,8 @@
   "test/doing-line.test.js": {
    "rex(long-line)": 10
   },
-  "test/doings.test.js": {
-   "rex(long-line)": 4,
-   "typescript(require-array-sort-compare)": 1
+  "test/door-key.test.js": {
+   "rex(long-line)": 1
   },
   "test/explain-skills.test.js": {
    "rex(long-line)": 1,
@@ -1929,7 +1964,7 @@
   },
   "test/file-window-place.test.js": {
    "eslint(no-shadow)": 2,
-   "rex(long-line)": 9
+   "rex(long-line)": 10
   },
   "test/files.test.js": {
    "rex(long-line)": 1
@@ -2009,6 +2044,9 @@
   "test/helpers.js": {
    "rex(long-line)": 5,
    "typescript(no-meaningless-void-operator)": 1
+  },
+  "test/here-only.test.js": {
+   "rex(long-line)": 7
   },
   "test/hosts-copy.test.js": {
    "rex(long-line)": 31
@@ -2148,7 +2186,7 @@
    "eslint(no-empty)": 1,
    "eslint(no-shadow)": 2,
    "rex(long-line)": 4,
-   "rex(silent-catch)": 4
+   "rex(silent-catch)": 2
   },
   "test/markdown-table-width.test.js": {
    "rex(long-line)": 1
@@ -2499,6 +2537,9 @@
    "rex(long-line)": 1,
    "unicorn(prefer-string-starts-ends-with)": 2
   },
+  "test/pretend-terminals.js": {
+   "rex(long-line)": 5
+  },
   "test/project-files-browser.test.js": {
    "eslint(no-shadow)": 1,
    "rex(long-line)": 26,
@@ -2543,6 +2584,10 @@
   "test/query.test.js": {
    "eslint(max-params)": 1,
    "rex(long-line)": 6
+  },
+  "test/question-card.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 4
   },
   "test/raw-output.test.js": {
    "eslint(no-shadow)": 1,
@@ -2604,11 +2649,6 @@
    "eslint(prefer-const)": 2,
    "rex(long-line)": 19,
    "rex(silent-catch)": 1
-  },
-  "test/right-side-browser.test.js": {
-   "eslint(max-depth)": 4,
-   "eslint(no-shadow)": 5,
-   "rex(long-line)": 13
   },
   "test/room-delete-ui.test.js": {
    "eslint(no-empty)": 1,
@@ -2725,10 +2765,6 @@
   "test/shared-page.test.js": {
    "rex(long-line)": 1
   },
-  "test/side-activity-browser.test.js": {
-   "rex(long-line)": 14,
-   "rex(silent-catch)": 1
-  },
   "test/side-close-width.test.js": {
    "rex(long-line)": 2
   },
@@ -2739,8 +2775,9 @@
    "rex(long-line)": 3
   },
   "test/sidebar-desks.test.js": {
-   "eslint(no-shadow)": 7,
-   "rex(long-line)": 55
+   "eslint(no-shadow)": 10,
+   "rex(long-line)": 57,
+   "rex(silent-catch)": 1
   },
   "test/sign-in-again.test.js": {
    "eslint(no-nested-ternary)": 2,
@@ -2827,7 +2864,7 @@
    "rex(long-line)": 1
   },
   "test/start-page.test.js": {
-   "rex(silent-catch)": 1
+   "rex(long-line)": 2
   },
   "test/status-words.test.js": {
    "eslint(no-shadow)": 2,
@@ -2907,6 +2944,26 @@
    "eslint(no-duplicate-imports)": 1,
    "rex(long-line)": 7,
    "unicorn(prefer-string-starts-ends-with)": 2
+  },
+  "test/terminal-card.test.js": {
+   "rex(long-line)": 30,
+   "typescript(no-misused-spread)": 1,
+   "unicorn(prefer-string-starts-ends-with)": 1
+  },
+  "test/terminal-door.test.js": {
+   "rex(long-line)": 4
+  },
+  "test/terminal-shell.test.js": {
+   "eslint(no-shadow)": 1,
+   "rex(long-line)": 12
+  },
+  "test/terminal-window-browser.test.js": {
+   "rex(long-line)": 45,
+   "rex(silent-catch)": 2,
+   "typescript(await-thenable)": 1
+  },
+  "test/terminals.test.js": {
+   "rex(long-line)": 27
   },
   "test/test-desk.js": {
    "rex(long-line)": 1
@@ -3000,9 +3057,6 @@
    "eslint(no-shadow)": 1,
    "rex(long-line)": 3
   },
-  "test/way.test.js": {
-   "rex(long-line)": 1
-  },
   "test/webkit-turn.js": {
    "eslint(no-empty)": 2,
    "eslint(no-shadow)": 2,
@@ -3042,6 +3096,9 @@
   "test/welcome.test.js": {
    "rex(long-line)": 6
   },
+  "test/window-key.test.js": {
+   "rex(long-line)": 2
+  },
   "test/windows-popups.test.js": {
    "rex(long-line)": 1
   },
@@ -3049,7 +3106,7 @@
    "eslint(no-shadow)": 2
   },
   "test/worktree-cleanup.test.js": {
-   "rex(long-line)": 1,
+   "rex(long-line)": 2,
    "typescript(require-array-sort-compare)": 1
   },
   "test/worktrees.test.js": {
@@ -3109,7 +3166,6 @@
   "ui/src/classic/profile.tsx": {
    "eslint(complexity)": 1,
    "eslint(no-nested-ternary)": 1,
-   "react(immutability)": 1,
    "react(refs)": 1,
    "react(set-state-in-effect)": 1,
    "rex(disable-reason)": 1,
@@ -3120,7 +3176,7 @@
    "eslint(no-nested-ternary)": 1,
    "jsx-a11y(interactive-supports-focus)": 2,
    "jsx-a11y(no-static-element-interactions)": 1,
-   "rex(long-line)": 13,
+   "rex(long-line)": 15,
    "typescript(no-non-null-assertion)": 1
   },
   "ui/src/classic/rail.tsx": {
@@ -3141,33 +3197,14 @@
    "eslint(complexity)": 1,
    "rex(long-line)": 6
   },
-  "ui/src/classic/side-activity.tsx": {
-   "eslint(complexity)": 4,
-   "eslint(no-nested-ternary)": 29,
-   "jsx-a11y(no-noninteractive-tabindex)": 2,
-   "react(no-array-index-key)": 3,
-   "rex(disable-reason)": 1,
-   "rex(long-line)": 37,
-   "typescript(no-base-to-string)": 1,
-   "typescript(no-misused-spread)": 1,
-   "typescript(no-non-null-assertion)": 11,
-   "typescript(require-array-sort-compare)": 1
-  },
-  "ui/src/classic/side-frame.tsx": {
-   "jsx-a11y(interactive-supports-focus)": 1,
-   "jsx-a11y(no-noninteractive-tabindex)": 1,
-   "rex(long-line)": 6,
-   "typescript(no-non-null-assertion)": 1
-  },
   "ui/src/classic/side.tsx": {
-   "eslint(complexity)": 2,
+   "eslint(complexity)": 1,
    "eslint(no-nested-ternary)": 11,
    "jsx-a11y(anchor-is-valid)": 1,
    "react(no-array-index-key)": 1,
    "react(refs)": 1,
-   "react(set-state-in-effect)": 1,
    "rex(disable-reason)": 1,
-   "rex(long-line)": 34,
+   "rex(long-line)": 31,
    "typescript(no-misused-promises)": 2
   },
   "ui/src/classic/skins.ts": {
@@ -3181,7 +3218,7 @@
    "rex(long-line)": 8
   },
   "ui/src/classic/tour-ai.tsx": {
-   "eslint(complexity)": 2,
+   "eslint(complexity)": 3,
    "eslint(no-nested-ternary)": 11,
    "react(purity)": 1,
    "rex(disable-reason)": 1,
@@ -3209,10 +3246,10 @@
   },
   "ui/src/components/chat/activity.tsx": {
    "eslint(complexity)": 1,
-   "eslint(no-nested-ternary)": 7,
+   "eslint(no-nested-ternary)": 8,
    "react(no-array-index-key)": 3,
-   "rex(long-line)": 12,
-   "typescript(no-base-to-string)": 3
+   "rex(long-line)": 13,
+   "typescript(no-base-to-string)": 4
   },
   "ui/src/components/chat/agent-bot.tsx": {
    "eslint(no-nested-ternary)": 4,
@@ -3225,11 +3262,13 @@
    "rex(silent-catch)": 1
   },
   "ui/src/components/chat/cards.tsx": {
-   "eslint(no-nested-ternary)": 1,
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 3,
+   "eslint(no-shadow)": 1,
    "react(button-has-type)": 1,
    "react(no-danger)": 1,
    "rex(disable-reason)": 1,
-   "rex(long-line)": 10,
+   "rex(long-line)": 11,
    "typescript(no-non-null-assertion)": 5
   },
   "ui/src/components/chat/clones.tsx": {
@@ -3289,7 +3328,7 @@
   },
   "ui/src/components/chat/items.tsx": {
    "eslint(complexity)": 1,
-   "eslint(no-nested-ternary)": 10,
+   "eslint(no-nested-ternary)": 12,
    "react(no-danger)": 4,
    "rex(long-line)": 19,
    "typescript(no-base-to-string)": 1,
@@ -3413,7 +3452,7 @@
    "rex(silent-catch)": 1
   },
   "ui/src/components/files/confirm.ts": {
-   "rex(long-line)": 3
+   "rex(long-line)": 4
   },
   "ui/src/components/files/list.tsx": {
    "eslint(complexity)": 1,
@@ -3444,7 +3483,7 @@
    "jsx-a11y(no-noninteractive-element-interactions)": 1,
    "react(no-array-index-key)": 3,
    "react(no-danger)": 1,
-   "rex(long-line)": 42,
+   "rex(long-line)": 43,
    "rex(open-address)": 1,
    "typescript(no-non-null-assertion)": 8,
    "typescript(no-redundant-type-constituents)": 11,
@@ -3677,9 +3716,34 @@
    "typescript(no-non-null-assertion)": 4,
    "unicorn(prefer-string-starts-ends-with)": 1
   },
+  "ui/src/components/terminal/folder.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 2,
+   "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/components/terminal/place.ts": {
+   "eslint(no-nested-ternary)": 1,
+   "rex(long-line)": 1
+  },
+  "ui/src/components/terminal/window.tsx": {
+   "eslint(complexity)": 1,
+   "eslint(no-nested-ternary)": 19,
+   "eslint(no-useless-assignment)": 3,
+   "jsx-a11y(interactive-supports-focus)": 1,
+   "jsx-a11y(no-noninteractive-element-interactions)": 2,
+   "react(refs)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 12,
+   "typescript(no-non-null-assertion)": 2
+  },
+  "ui/src/components/terminal/yours.tsx": {
+   "eslint(no-nested-ternary)": 3,
+   "jsx-a11y(interactive-supports-focus)": 1,
+   "rex(long-line)": 4
+  },
   "ui/src/components/update.tsx": {
    "eslint(complexity)": 2,
-   "eslint(no-nested-ternary)": 10,
+   "eslint(no-nested-ternary)": 11,
    "react(jsx-key)": 1,
    "react(no-array-index-key)": 1,
    "rex(long-line)": 14
@@ -3737,10 +3801,12 @@
   },
   "ui/src/features/ais/acts.ts": {
    "eslint(complexity)": 1,
-   "eslint(no-nested-ternary)": 1,
+   "eslint(max-lines-per-function)": 1,
+   "eslint(max-statements)": 1,
+   "eslint(no-nested-ternary)": 3,
    "react(set-state-in-effect)": 1,
    "rex(disable-reason)": 1,
-   "rex(long-line)": 16
+   "rex(long-line)": 17
   },
   "ui/src/features/ais/add.tsx": {
    "rex(long-line)": 2
@@ -3765,7 +3831,7 @@
    "eslint(complexity)": 2,
    "eslint(no-nested-ternary)": 8,
    "react(jsx-no-target-blank)": 1,
-   "rex(long-line)": 14
+   "rex(long-line)": 16
   },
   "ui/src/features/ais/left.tsx": {
    "eslint(complexity)": 1,
@@ -4240,7 +4306,7 @@
    "react(jsx-no-target-blank)": 2,
    "react(refs)": 2,
    "rex(disable-reason)": 2,
-   "rex(long-line)": 11,
+   "rex(long-line)": 10,
    "rex(silent-catch)": 2,
    "typescript(no-non-null-assertion)": 3
   },
@@ -4392,8 +4458,8 @@
   },
   "ui/src/lib/inbox.ts": {
    "eslint(complexity)": 1,
-   "eslint(no-nested-ternary)": 2,
-   "rex(long-line)": 9,
+   "eslint(no-nested-ternary)": 3,
+   "rex(long-line)": 10,
    "typescript(no-base-to-string)": 1,
    "typescript(no-non-null-assertion)": 1
   },
@@ -4513,13 +4579,28 @@
    "rex(long-line)": 1
   },
   "ui/src/lib/task-types.ts": {
-   "rex(long-line)": 2
+   "rex(long-line)": 3
   },
   "ui/src/lib/tasks.ts": {
    "eslint(complexity)": 1,
    "eslint(no-nested-ternary)": 9,
    "rex(long-line)": 4,
    "typescript(no-non-null-assertion)": 1
+  },
+  "ui/src/lib/terminal-screens.ts": {
+   "eslint(complexity)": 1,
+   "rex(disable-reason)": 1,
+   "rex(long-line)": 6,
+   "rex(open-address)": 1,
+   "typescript(no-non-null-assertion)": 4
+  },
+  "ui/src/lib/terminals.ts": {
+   "eslint(complexity)": 1,
+   "eslint(max-depth)": 2,
+   "eslint(no-nested-ternary)": 8,
+   "rex(long-line)": 8,
+   "rex(silent-catch)": 3,
+   "typescript(no-non-null-assertion)": 3
   },
   "ui/src/lib/tool-line.ts": {
    "typescript(no-base-to-string)": 1
@@ -4542,10 +4623,6 @@
   },
   "ui/src/lib/warm.ts": {
    "rex(silent-catch)": 1
-  },
-  "ui/src/lib/way.ts": {
-   "eslint(no-nested-ternary)": 2,
-   "rex(long-line)": 4
   },
   "ui/src/lib/webpush.ts": {
    "eslint(complexity)": 1,

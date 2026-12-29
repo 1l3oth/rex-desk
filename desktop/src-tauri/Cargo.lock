@@ -2745,9 +2745,15 @@ dependencies = [
 name = "rex-desk"
 version = "0.0.3"
 dependencies = [
+ "block2",
+ "getrandom 0.3.4",
+ "objc2-foundation",
+ "objc2-web-kit",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
+ "webkit2gtk",
  "webview2-com",
  "windows",
  "windows-sys 0.61.2",

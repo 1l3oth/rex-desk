@@ -23,6 +23,8 @@ import { StarCard } from '../components/star';
 import { OverlayHost } from '../components/overlay';
 import { Palette } from '../components/palette';
 import { KeysHelp } from '../components/keys-help';
+import { TerminalWindow } from '../components/terminal/window';
+import { terminalsHere } from '../lib/terminals';
 import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
@@ -115,6 +117,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <OverlayHost />
       <Palette />
       <KeysHelp />
+      {terminalsHere() && !detachedHere && !document.documentElement.classList.contains('embed') ? <TerminalWindow path={path} /> : null}
       <Study />
       <UpdateCard />
       {winBarKind() ? null : <SyncNote />}

@@ -100,6 +100,15 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/reach.js`: network settings for slow lines and office certificates, why a call failed, one safe retry
 - `src/cut-log.js`: logs every connection the server cuts or that ends before its answer
 - `src/one-desk.js`: one server per data folder (`runtime.lock`): whose process number is in it, after a hard stop too. The window asks the same in `desktop/src-tauri/src/owner.rs`, and starts the new server as soon as an old one that closes slowly is gone (`takeover.rs`)
+- `src/window-key.js`: the key a window of this computer needs for "stay signed in", in the app's own folder; new when the desk moves out of that folder; the desktop app sends it in the address (`desktop/src-tauri/src/window_key.rs`)
+- `src/terminal-door.js`: the one entrance to the terminals: every `/api/door/` address, who gets in, and what ends at sign-out
+- `src/door-key.js`: the key of that entrance, new at every start, in a folder of this person alone; with it the server also proves itself to the desktop app
+  - In the desktop app: `desktop/src-tauri/src/door.rs` checks the server and, on Windows, writes the key file; `opening.rs` is the one way the desk is opened in a window (prove, ask every window for text nobody saved, clear, load); `leftovers.rs` clears what an earlier page left. The start page (`desktop/loading/index.html`) only asks for it
+- `src/terminals.js`: the person's own terminals: open, type, close, what runs in them, the text to draw again, how they end. Kept in memory only. One program for one purpose, without a shell, is a `job`: the command of a card (`terminalJob` in `src/coordinator.js`) or the sign-in of an AI (`terminalJob` in `src/agents.js`). A work folder is only removed once `leaves` says so
+  - `src/card-command.js`: which program the command of a card starts and with which words; what it refuses. No shell reads it
+  - `src/terminal-host.js` is the process of its own that holds the shells (`node-pty`); on Windows `desktop/src-tauri/src/terminals.rs` starts it in a Job, reads the person's fresh settings and lists what runs
+  - `desktop/terminal-files.mjs`: which files of `node-pty` go into the app
+- `src/person-env.js`: the settings of a program that is the person's own, without those of Rex Desk and its agents
 - `src/exit-log.js`: logs why the server exits, or that the last one was stopped from outside
 - `src/app-guard.js`: stops agents from harming Rex Desk itself
 
@@ -124,7 +133,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/ollama-library.js`: model suggestions for Local AI, read from Ollama's library
 - `src/model-match.js`: finds the AI and model a person names in plain words ("Astra 6.3") across every AI
 - `src/choices.js`: effort and mode lists, and the models each AI last listed
-- `src/agents.js`: sign-in, status, and sign-out of AI accounts; which Claude sign-ins have ended (`markEnded`, `stillEnded`) and which account stands in
+- `src/agents.js`: sign-in (in a terminal of the app with `terminalJob`, else unseen with `login`), status, and sign-out of AI accounts; which Claude sign-ins have ended (`markEnded`, `stillEnded`) and which account stands in
 - `src/typesafe.js`: typed AI questions through OpenRouter
 
 ### Agents and teamwork
@@ -252,7 +261,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/keychain.js`: macOS Keychain
 - `src/native.js`: the app's own Windows program: sealing and staying awake
 - `src/node-version.js`: which Node versions are unsafe, for the installer build and a start from source
-- `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out
+- `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out. A sign-in from a phone gets the code, and opens no browser here
 - `src/turso.js`: cloud sync
 - `src/cloud-lock.js`: what a locked entry of the cloud copy looks like, made and opened
 - `src/cloud-switch.js`: locks the cloud copy: writes a second, locked one next to it and turns over to that, or takes it back
@@ -334,7 +343,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/held.ts`: an answer given in Needs you waits a few seconds for Undo before it is sent; leaving the page sends it
 - `ui/src/lib/ask-form.ts`: the questions of one ask and the answers so far, shared by the chat card and Needs you
 - `ui/src/lib/markdown.ts`: message text
-- `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
+- `ui/src/components/chat/activity.tsx`: agent steps, file changes and the agents' commands in the Terminal tab (a failed one that passed later is quiet)
 - `ui/src/components/study.tsx`: Learn Rex Desk, the courses of rexdesk.app shown inside the app (`/api/study` gets the one-time sign-in code)
 - `ui/src/components/chat/copy.tsx`: copy button under a reply
 - `ui/src/components/chat/float-pop.tsx`: popups over the message box (settings, context), drawn on the page body; a bottom sheet on a phone
@@ -369,10 +378,14 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/notices.tsx`: notifications
 - `ui/src/components/palette.tsx`: Ctrl+K search
 - `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
-- `ui/src/components/desk-note.tsx`: the one place for hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`
+- `ui/src/components/desk-note.tsx`: the one place for hidden terminals, hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
 - `ui/src/components/files/list.tsx` (`ProjectList`): the list of a project's folders and files inside the file window; a file or folder is dragged, or added with +, into the message box
 - `ui/src/lib/refs.ts`: the files and folders a message refers to, kept per chat until it is sent; `composer.tsx` shows them inside the message box and sends them as paths
+- `ui/src/components/terminal/`: the person's own terminals, only in the main window of the desktop app: `window.tsx` the window with its tabs and questions, `place.ts` where it stands, `yours.tsx` the part in the side panel, `folder.ts` which folder belongs to a chat; looks in `ui/src/styles/terminal.css`, colours are the `--term-*` tokens in `public/chat.css`
+- `ui/src/lib/terminals.ts`: what the page asks of `/api/door/` and the list it gets back; the key from the desktop app stays in this file
+- `ui/src/lib/terminal-screens.ts`: the drawn text of each terminal (xterm), loaded with the first one: keys, copy, paste, addresses. `ui/xterm-styles.mjs` makes xterm put its styles where the page's strict rules allow them
+- `ui/src/lib/sign-out.ts`: the one question before this computer signs out
 
 ### Agents
 

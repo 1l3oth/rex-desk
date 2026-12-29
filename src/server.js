@@ -5,6 +5,10 @@ import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
 import { takeFolder } from './one-desk.js';
+import { windowKeyOf } from './window-key.js';
+import { makeDoorKey } from './door-key.js';
+import { TerminalDoor } from './terminal-door.js';
+import { foldersOf, Terminals } from './terminals.js';
 import { nodeAdvice, unsafeNode } from './node-version.js';
 import { prepareNetwork } from './reach.js';
 import { openDefault } from './open-default.js';
@@ -261,6 +265,8 @@ export function serveFile(request, response, file, { sandbox = false, download =
 const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
 const HERE_ONLY = { error: 'Do this on your computer.', code: 'here_only' };
+// For what opens a window on this computer. A program in between that runs here itself calls from here, so what it adds to a request counts too.
+const atThisComputer = (request, response) => !response.rexRemote && !Object.keys(request.headers).some(name => /^(?:forwarded|via|x-real-ip|x-forwarded-.+|tailscale-.+)$/.test(name));
 // A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
 const WAITING = Symbol('waiting');
 const SIGN_IN_POLL_MS = Number(process.env.REX_SIGNIN_POLL_MS) || 20000;
@@ -272,7 +278,7 @@ const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.re
 
 // What the person's own Rex Desk puts right at its start.
 export const startChores = (directory = process.env.REX_DATA_DIR || path.join(root, '.local')) => Promise.allSettled([removeJevAnywhere({ dataRoot: root, done: path.join(directory, 'jev-removed') }), repairAutostart(root)]);
-export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs } = {}) {
+export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs, door: doorOptions = process.env.NODE_TEST_CONTEXT ? null : {}, terminals: terminalOptions = {}, githubLogin = startGithubLogin } = {}) {
   // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
   const ownDatabaseOnly = () => { if (!ownDatabase) throw Object.assign(new Error(ACCOUNT_ONLY), { status: 403 }); };
@@ -438,6 +444,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.question = new Question(desk);
     // A test never looks for the programs of the person who runs it.
     desk.outside = new Outside(desk, { programs: process.env.NODE_TEST_CONTEXT ? null : new Programs() }); new Tasks(desk.outside); signMarked(desk); signFixed(desk);
+    // No way in: Monitor leaves the person's terminals out, an update waits for what runs in them, and a work folder goes only without them.
+    desk.terminals = { get pid() { return terminals.pid; }, get running() { return terminals.running; }, leaves: folder => terminals.leaves(folder) };
+    desk.personSettings = () => terminals.settings();
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
     // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.
@@ -485,6 +494,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   function closeSession({ forget = false, leaving = forget } = {}) {
     if (!session) return closing;
     const here = session, before = closing;
+    // Before anything is waited for: a terminal that still runs belongs to the person who leaves.
+    door.shut(here);
     const done = leaving && here.desk.outside ? here.desk.outside.leave().then(() => session === here ? closeNow({ forget }) : before) : closeNow({ forget });
     closing = done.catch(() => {}); return done;
   }
@@ -502,22 +513,17 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // Lasts 30 days: a cookie with no lifetime is dropped when macOS restarts WebKit's network process, which signed the person out mid-work.
   const sessionCookie = value => `rex_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   const signedIn = request => Boolean(session) && (!accounts || cookieOf(request) === session.cookie);
-  // "Stay signed in" needs the window key, a random value in a file in their own data folder that other Windows users cannot read.
-  // Any other program or user asking /api/auth gets the sign-in screen, not the session.
+  // "Stay signed in" needs the window key (src/window-key.js). Any other program or user asking /api/auth gets the sign-in screen, not the session.
   let windowKeyValue = '';
-  const windowKey = () => {
-    if (windowKeyValue) return windowKeyValue;
-    const file = path.join(dataRoot, 'window.key');
-    try { windowKeyValue = readFileSync(file, 'utf8').trim(); } catch {}
-    if (windowKeyValue.length < 32) { windowKeyValue = randomBytes(32).toString('base64url'); try { mkdirSync(dataRoot, { recursive: true }); writeFileSync(file, windowKeyValue, { mode: 0o600 }); } catch (error) { console.error(`Could not write the window key: ${error.message}`); } }
-    return windowKeyValue;
-  };
+  const windowKey = () => windowKeyValue ||= windowKeyOf(dataRoot);
   const windowCookie = () => `rex_window=${windowKey()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`;
   const sameSecret = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
   // A shared page's address carries a key for its run's files (/artifacts/k/<key>/<run>/<file>): the page sits in a sandbox with no
   // origin, which sends no sign-in cookie, so a page that reloads itself (or loads its own pictures) was refused with raw JSON.
   // The key opens only that run's shared files, nothing else.
   const artifactKey = runId => createHmac('sha256', windowKey()).update(`artifacts:${runId}`).digest('base64url').slice(0, 32);
+  const door = new TerminalDoor({ sessionOf: () => (accounts && session && !waiting() ? session : null), cookieOf, hands: after => Boolean(session?.desk.question?.agentAtWork(after)) });
+  const terminals = new Terminals({ folders: trees => foldersOf(session?.desk, trees), jobs: { card: (id, settings) => session.desk.terminalJob(id, settings), ai: (input, settings) => session.desk.agents.terminalJob(input, settings) }, ...terminalOptions }); terminals.attach(door);
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
   // A cloud copy that cannot be asked is no reason to offer a new desk.
   async function workspaceFor(email, database) {
@@ -797,6 +803,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       .map(run => { const id = run.roomAgent || run.specialistId; return (id && id !== 'main' ? store.get('specialist', id)?.name : '') || (run.main || run.role === 'coordinator' ? 'Rex Agent' : run.title) || 'An agent'; });
     return [...new Set(names)];
   }
+  // What an update waits for. A phone does not hear of terminals, only that the computer is busy.
+  const busyNow = (store, remote = false) => [...busyAgents(store), ...(terminals.running ? [remote ? 'This computer' : 'Your terminal'] : [])];
   async function installNow(language = updateWhenIdle?.language) {
     updateWhenIdle = false;
     await updates.install({ language });
@@ -812,6 +820,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     doing(requestName(request));
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
     if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage, account: session ? deskId() : openingId });
+    if (request.url.startsWith('/api/door/')) return door.handle(request, response, request.url.slice('/api/door/'.length));
     if (!early) await opening;
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -938,8 +947,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (origin && origin !== `http://${host}` && origin !== `https://${host}`) return json(response, 403, { error: 'Cross-origin dashboard requests are blocked.' });
       if (request.method !== 'GET' && request.headers['x-rex-desk'] !== '1') return json(response, 403, { error: 'Missing dashboard request header.' });
       if (request.method === 'GET' && url.searchParams.has('window') && !url.pathname.startsWith('/api/')) {
-        const given = url.searchParams.get('window'); url.searchParams.delete('window');
-        response.writeHead(303, { Location: url.pathname + url.search, 'Cache-Control': 'no-store', ...(sameSecret(given, windowKey()) ? { 'Set-Cookie': windowCookie() } : {}) });
+        const given = url.searchParams.getAll('window'); url.searchParams.delete('window');
+        response.writeHead(303, { Location: url.pathname + url.search, 'Cache-Control': 'no-store', ...(given.some(key => sameSecret(key, windowKey())) ? { 'Set-Cookie': windowCookie() } : {}) });
         return response.end();
       }
       if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) return await handleAuth(request, response, url, peerSignedIn);
@@ -1001,7 +1010,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyNow(store, response.rexRemote) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -1218,7 +1227,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/update/check' && request.method === 'POST') { const status = await updates.check(); notify(); return json(response, 200, status); }
       if (url.pathname === '/api/update/reveal' && request.method === 'POST') return json(response, 200, await updates.reveal());
       if (url.pathname === '/api/update/install' && request.method === 'POST') {
-        const input = await body(request), busy = busyAgents(store);
+        const input = await body(request), busy = busyNow(store, response.rexRemote);
         if (input.cancel) { updateWhenIdle = false; notify(); return json(response, 200, { whenIdle: false }); }
         if (busy.length) {
           // Installing restarts Rex Desk and would cut agents off, so it can wait for them.
@@ -1231,7 +1240,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/autostart' && request.method === 'GET') return json(response, 200, autostartStatus());
       if (url.pathname === '/api/autostart' && request.method === 'POST') return json(response, 200, await setAutostart(Boolean((await body(request)).enabled), root));
       if (url.pathname === '/api/github' && request.method === 'GET') return json(response, 200, await githubAccounts());
-      if (url.pathname === '/api/github/login' && request.method === 'POST') return json(response, 200, await startGithubLogin());
+      if (url.pathname === '/api/github/login' && request.method === 'POST') return json(response, 200, await githubLogin({ browser: atThisComputer(request, response) }));
       if (url.pathname === '/api/github/login' && request.method === 'DELETE') return json(response, 200, cancelGithubLogin());
       if (url.pathname === '/api/github/switch' && request.method === 'POST') return json(response, 200, await switchGithubAccount((await body(request)).user));
       if (url.pathname === '/api/repositories/clone' && request.method === 'POST') return json(response, 200, await cloneRepository((await body(request)).repository, process.env.REX_CLONE_DIR || path.dirname(root)));
@@ -1267,7 +1276,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/market' && request.method === 'GET') return json(response, 200, marketList(desk));
       if (url.pathname === '/api/market/switch' && request.method === 'POST') { const input = await body(request); setToolOff(store, String(input.agent || ''), String(input.key || ''), input.on === false); return json(response, 200, marketList(desk)); }
       if (url.pathname === '/api/market/team' && request.method === 'POST') { const input = await body(request), key = String(input.key || ''), team = String(input.team || ''); if (key.startsWith('hook:')) setHookTeam(desk, key.slice(5), team); else setItemTeam(store, key, team); return json(response, 200, marketList(desk)); }
-      if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''), { background: input.background === true })); }
+      if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request), background = input.background === true; if (!background && !atThisComputer(request, response)) return json(response, 403, HERE_ONLY); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''))); }
       if (url.pathname === '/api/agents/login' && request.method === 'GET') return json(response, 200, desk.agents.loginJob(aiProvider(url.searchParams.get('provider') || 'claude')));
       // The sign-in code goes to the hidden first-run sign-in (never kept or logged); Cancel stops it.
       if (url.pathname === '/api/agents/login/code' && request.method === 'POST') { const input = await body(request); try { return json(response, 200, desk.agents.sendLoginCode(aiProvider(input.provider || 'claude'), input.code)); } catch (error) { return json(response, 400, { error: error.message }); } }
@@ -1282,9 +1291,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { ok: true, label: checked.label, freeTier: checked.freeTier });
       }
       if (url.pathname === '/api/agents/openrouter-key' && request.method === 'DELETE') { store.delete('secret', 'openrouter'); desk.agents.invalidate('openrouter'); return json(response, 200, { ok: true }); }
-      if (url.pathname === '/api/agents/signout' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.agents.signOut(aiProvider(input.provider || 'claude'), String(input.profile || ''))); }
+      if (url.pathname === '/api/agents/signout' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); if (provider === 'gemini' && !atThisComputer(request, response)) return json(response, 403, HERE_ONLY); return json(response, 200, await desk.agents.signOut(provider, String(input.profile || ''))); }
       if (url.pathname === '/api/agents/remove' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.removeAccount(aiProvider(input.provider || 'claude'), String(input.profile || ''))); }
-      if (url.pathname === '/api/agents/add' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
+      if (url.pathname === '/api/agents/add' && request.method === 'POST') { if (!atThisComputer(request, response)) return json(response, 403, HERE_ONLY); const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored || input.terminal ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
       if (url.pathname === '/api/accounts/auto' && request.method === 'GET') return json(response, 200, { on: !store.get('accounts', 'auto')?.off });
       if (url.pathname === '/api/accounts/auto' && request.method === 'POST') { const on = (await body(request)).on !== false; store.put('accounts', 'auto', { id: 'auto', off: !on }); return json(response, 200, { on }); }
       if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage({ maxAge: url.searchParams.has('refresh') ? 0 : 60000 }).then(notify, () => {}); const overview = await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') });
@@ -1520,8 +1529,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const branches = (await git(repository.path, ['for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin'])).split('\n').filter(Boolean);
         return json(response, 200, { branches });
       }
-      const terminalMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/terminal$/);
-      if (terminalMatch && request.method === 'POST') return json(response, 200, desk.openSignInTerminal(terminalMatch[1]));
       const fileMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/file$/);
       const sealedMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/sealed$/);
       if (sealedMatch && request.method === 'POST') { const copy = desk.peers.askCopy(sealedMatch[1]); if (!copy) return json(response, 404, { error: 'This file is no longer waiting to be filled in.' }); return json(response, 200, desk.peers.sealFileAnswer(copy, sealedMatch[1], (await body(request)).values)); }
@@ -2001,6 +2008,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   } catch (error) { await closeSession(); leaveFolder(); throw error; }
   address = `http://127.0.0.1:${server.address().port}`;
   listenPort = server.address().port;
+  // Not waited for: on Windows a program writes the key, and the desk opens without it.
+  if (doorOptions) door.ready = makeDoorKey({ port: listenPort, ...doorOptions }).then(key => door.opened(listenPort, key));
   // The first web call of the server (the model lists at start) made Node build its HTTP reader first: 0.4 s with nothing
   // answered, right as the window showed its chats. One call to itself builds it now, while the desk is still being read.
   if (!process.env.NODE_TEST_CONTEXT) void fetch(`${address}/api/boot`, { signal: AbortSignal.timeout(10000) }).then(answer => answer.body?.cancel(), () => {});
@@ -2036,7 +2045,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const timer = setInterval(() => {
     if (!session) { awake.set(false); return; }
     const { store, desk } = session;
-    if (updateWhenIdle && updates.state.ready && !busyAgents(store).length && ![...(desk.live?.keys?.() || [])].some(id => !store.get('run', id)?.inApp)) { installNow().catch(error => { updateWhenIdle = false; store.event('', 'update-error', { message: error.message }, true); notify(); }); return; }
+    if (updateWhenIdle && updates.state.ready && !busyNow(store).length && ![...(desk.live?.keys?.() || [])].some(id => !store.get('run', id)?.inApp)) { installNow().catch(error => { updateWhenIdle = false; store.event('', 'update-error', { message: error.message }, true); notify(); }); return; }
     const minutes = store.config().syncMinutes;
     if (minutes && Date.now() - lastSync >= minutes * 60000 && !desk.sources.syncing) {
       lastSync = Date.now(); void desk.sources.sync().catch(error => store.event('', 'sync-error', { message: error.message }));
@@ -2065,8 +2074,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const updateTimer = updates.state.supported ? setInterval(() => void checkForUpdate(), 10 * 60000) : null;
   const firstCheck = updates.state.supported ? setTimeout(() => void checkForUpdate(), 30000) : null;
   updateTimer?.unref(); firstCheck?.unref();
-  const handle = { server, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
-    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); await closeSession(); for (const client of clients) client.end();
+  const handle = { server, door, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
+    awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); door.close(); await closeSession(); await terminals.leave(); for (const client of clients) client.end();
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); leaveFolder();
   } };
   return handle;

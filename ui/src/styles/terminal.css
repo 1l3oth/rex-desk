@@ -1,0 +1,91 @@
+/* The person's own terminals: the window (it wears the .fw frame of public/chat.css), its question bar and "Yours" in the side panel. */
+.tw { min-width: 0; }
+/* Settings and other dialogs (20) cover it, like the rest of the desk. */
+body:has(> .dialog-back:not(.confirm-back)) .tw { z-index: 19; }
+/* The first steps (89) ask for an AI, whose sign-in runs here. */
+html.wlc-here .tw { z-index: 90; }
+.tw.easing { transition: left .18s ease-out, top .18s ease-out, width .18s ease-out, height .18s ease-out; }
+.tw .fw-head, .tw .fw-tabs { min-width: 0; }
+.tw .fw-tab-name { gap: 8px; }
+.tw-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tw :is(.fw-tab-name, .fw-tab-x, .fw-ic, .fw-path, .tw-back):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Only when closing takes a moment. */
+.tw .fw-tab.going { opacity: .45; transition: opacity .15s .2s; }
+.tw-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 55%, transparent); }
+.tw-dot.run { background: var(--accent); animation: tw-beat 1.6s ease-in-out infinite; }
+.tw-dot.bad { background: var(--bad); }
+.tw-dot.good { background: var(--good); }
+.fw-pill .tw-dot { width: 6px; height: 6px; }
+@keyframes tw-beat { 50% { opacity: .35; } }
+
+.tw .fw-bar { flex-wrap: nowrap; min-height: 38px; }
+.tw .fw-path { flex: 0 1 auto; min-width: 0; max-width: none; }
+.tw .fw-bar > .btn, .tw .fw-bar > .muted { flex: none; white-space: nowrap; }
+.tw .fw-bar > .spacer { flex: 1 1 0; }
+.tw .fw-bar.asks { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.tw .fw-bar.asks b { min-width: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.tw-url { flex: 0 100 auto; overflow: hidden; min-width: 40px; font: 12px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.tw .tw-stop, .confirm .stop-red { color: var(--bad); }
+.tw-ask { display: flex; flex: none; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.4; }
+.tw-ask.asks { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.tw-ask.good { background: color-mix(in srgb, var(--good) 11%, transparent); }
+.tw-ask.bad { background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.tw-ask > div { flex: 1; min-width: 0; }
+.tw-ask b, .tw-ask small { display: block; overflow-wrap: anywhere; }
+.tw-ask b { font-weight: 600; }
+.tw-ask small { color: var(--muted); font-size: 12.5px; }
+.tw-ask .btn { flex: none; }
+
+.tw .fw-body { background: var(--term-bg); }
+.tw-host { position: relative; flex: 1; min-height: 0; padding: 8px 4px 8px 14px; }
+.tw-host > div, .tw-screen, .tw-screen .xterm { height: 100%; }
+.tw-screen .xterm .xterm-viewport { background-color: transparent; }
+/* A shell that starts at once never shows it. */
+.tw-wait { position: absolute; inset: 8px 14px auto; margin: 0; color: var(--term-8); font: 13px/1.4 var(--mono); animation: tw-late .8s step-end; }
+@keyframes tw-late { from { opacity: 0; } }
+
+/* A narrow window: the terminal takes the place of the chat. */
+.tw.whole { inset: 0; width: auto; height: auto; border: 0; border-radius: 0; }
+html.has-win-bar .tw.whole { top: 44px; max-height: none; }
+.tw.whole .fw-rs { display: none; }
+.tw.whole .fw-head { min-height: 44px; }
+.tw-back { flex: none; height: 100%; min-height: 44px; padding: 0 14px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--accent); font: 600 14px var(--sans); white-space: nowrap; cursor: pointer; }
+.tw-back::before { content: "‹"; margin-right: 8px; }
+
+/* The card is the surface, not the whole row it stands in. */
+.msg.qfloat:has(.scard) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.msg.qfloat .scard { background: var(--solid); box-shadow: var(--glass-shadow); }
+/* The card of a command that runs in a terminal: one line */
+.scard.one { display: flex; flex-flow: row wrap; align-items: center; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+.scard.one > b { flex: 1 1 180px; font-size: 14px; font-weight: 600; }
+.scard .fnote + .fnote { margin-top: -4px; }
+.note.ran { max-width: 100%; }
+.note.ran > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* "Yours", on top of what the agents ran */
+.ym { margin-bottom: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.ym-h { display: flex; align-items: center; padding: 4px 4px 2px 8px; }
+.ym-h h3 { flex: 1; margin: 0; color: var(--muted); font-size: 11px; font-weight: 400; letter-spacing: .07em; text-transform: uppercase; }
+.ym-new, .ym-more { display: flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--accent); font: 600 12px var(--sans); cursor: pointer; }
+.ym-new { padding: 0 8px; }
+.ym-more { width: 28px; padding: 0; }
+.ym :is(.ym-new, .ym-more):is(:hover, [aria-expanded=true]) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ym :is(.ym-new, .ym-more):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ym-row { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; padding: 0 8px; }
+.ym-row .ic { display: grid; flex: none; place-items: center; width: 16px; color: var(--muted); }
+.ym-row b { flex: none; font-weight: 500; }
+.ym-row > span:last-child { color: var(--muted); font-size: 12.5px; }
+.ym-no { margin: 0; padding: 4px 8px; color: var(--muted); font-size: 12.5px; }
+.tw-menu .tw-h { margin: 0; padding: 6px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.tw-menu .ctl-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* A step that a later one put right is quiet */
+.tl.settled .tl-what { color: var(--muted); }
+.tl-st.settled { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-dot.run { animation: none; }
+  .tw.easing { transition: none; }
+}
+html[data-calm=on] .tw-dot.run { animation: none; }
+html[data-calm=on] .tw.easing { transition: none; }

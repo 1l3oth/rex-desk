@@ -23,10 +23,15 @@ export async function processList() {
     started: item.CreationDate ? new Date(Number(/\d+/.exec(String(item.CreationDate))?.[0]) || item.CreationDate).toISOString() : '', cmd: String(item.CommandLine || '') }));
 }
 
-export function classify(list, { selfPid = process.pid } = {}) {
+// Windows gives the number of an ended program out again: one that is older than its "parent" was started by somebody else.
+export const startedBy = (parent, item) => item.ppid === parent.pid && item.pid !== parent.pid && !(parent.started && item.started && item.started < parent.started);
+
+// personal: the process that holds the person's own terminals. What runs in them is theirs, not an agent's.
+export function classify(list, { selfPid = process.pid, personal = 0 } = {}) {
   const byPid = new Map(list.map(item => [item.pid, item])), alive = new Set(list.map(item => item.pid));
   const children = new Map(); for (const item of list) { if (!children.has(item.ppid)) children.set(item.ppid, []); children.get(item.ppid).push(item); }
-  const ancestors = item => { const chain = []; for (let seen = 0, current = byPid.get(item.ppid); current && seen < 40; seen++) { chain.push(current); current = byPid.get(current.ppid); } return chain; };
+  const parentOf = item => { const parent = byPid.get(item.ppid); return parent && startedBy(parent, item) ? parent : undefined; };
+  const ancestors = item => { const chain = []; for (let seen = 0, current = parentOf(item); current && seen < 40; seen++) { chain.push(current); current = parentOf(current); } return chain; };
   const under = item => ancestors(item).some(parent => parent.pid === selfPid);
   const inAgent = item => ancestors(item).some(parent => /^claude(\.exe)?$/i.test(parent.name));
   const tree = item => { const all = [item]; for (let index = 0; index < all.length; index++) for (const child of children.get(all[index].pid) || []) all.push(child); return all; };
@@ -35,7 +40,7 @@ export function classify(list, { selfPid = process.pid } = {}) {
     for (const parent of chain) for (const [pattern, label] of SHELLS) if (pattern.test(parent.name)) return `${label} (its window app already closed)`; return 'an app that already closed'; };
   const groups = { agents: [], previews: [], browsers: [], terminals: [], leftovers: [], servers: [] };
   for (const item of list) {
-    if (item.pid === selfPid) continue;
+    if (item.pid === selfPid || (personal && (item.pid === personal || ancestors(item).some(parent => parent.pid === personal)))) continue;
     const name = item.name.toLowerCase(), mine = under(item), claude = /^claude(\.exe)?$/.test(name);
     if (claude && !inAgent(item)) {
       const all = tree(item), total = { ...item, mb: all.reduce((sum, entry) => sum + entry.mb, 0), cpu: all.reduce((sum, entry) => sum + (entry.cpu || 0), 0), helpers: all.length - 1 };
@@ -63,7 +68,7 @@ export class Monitor {
   constructor(desk) { this.desk = desk; this.cache = null; this.cleaned = []; this.lastCpu = new Map(); }
   async snapshot({ fresh = false } = {}) {
     if (!fresh && this.cache && Date.now() - this.cache.at < 8000) return this.cache.value;
-    const list = await processList(), groups = classify(list), at = Date.now();
+    const list = await processList(), groups = classify(list, { personal: this.desk.terminals?.pid }), at = Date.now();
     const busy = item => { const before = this.lastCpu.get(item.pid); return before ? ((item.cpu - before.cpu) / ((at - before.at) / 1000)) > 0.03 : null; };
     const runs = [...this.desk.live.keys()].map(id => this.desk.store.get('run', id)).filter(Boolean);
     const runOf = item => runs.map(run => ({ run, gap: Math.abs(Date.parse(run.turnStartedAt || run.startedAt || 0) - Date.parse(item.started || 0)) })).sort((a, b) => a.gap - b.gap)[0]?.run;

@@ -142,6 +142,8 @@ function homeFocus(clicked: Element | null = null) {
   const box = composer();
   if (box && !box.disabled) box.focus({ preventScroll: true });
 }
+/** The cursor back in the message box, as after a click on nothing. */
+export const focusHome = () => homeFocus();
 // A click by the mouse (detail is 0 for Enter or Space on a button, which keeps the keyboard where it is).
 const homeSoon = (event: Event) => { const clicked = event.type === 'click' && (event as MouseEvent).detail > 0 && event.target instanceof Element ? event.target : null; setTimeout(() => homeFocus(clicked), 0); };
 

@@ -24,7 +24,7 @@ export class Question {
     return () => { if (!over) { over = true; this.hands--; this.handsAt = this.now(); } };
   }
   // A press in the window can be an agent's mouse while it works, and for a moment after.
-  agentAtWork() { return this.hands > 0 || this.now() - this.handsAt < HANDS_MS; }
+  agentAtWork(after = HANDS_MS) { return this.hands > 0 || this.now() - this.handsAt < after; }
   // What a press does is signed up by name at the start, so a question still works after a restart.
   signUp(name, handler) { this.handlers.set(name, handler); }
   words() { return `Answer this in Rex Desk on ${this.desk.peers?.self?.name || 'this computer'}`; }

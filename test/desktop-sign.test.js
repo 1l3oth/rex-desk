@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { signArgs, pickCert, findSigntool, TIMESTAMP } from '../desktop/build.mjs';
+import { signArgs, signFiles, pickCert, findSigntool, TIMESTAMP } from '../desktop/build.mjs';
+import { terminalFiles } from '../desktop/terminal-files.mjs';
 import { temporary } from './helpers.js';
 
 const certs = [
@@ -101,4 +102,22 @@ test('the build workflow has no step that prints the certificate', () => {
   assert.doesNotMatch(workflow, /verify \/pa/);
   assert.doesNotMatch(workflow, /uses: jay0lee\/certum-cloud-code-sign/);
   assert.match(workflow, /node desktop\/check-signed\.mjs desktop\/src-tauri\/target\/release/);
+});
+
+test('the terminal\'s native files are signed one by one, and a build that cannot sign one stops without naming the certificate', () => {
+  const env = { REXDESK_SIGN: '1', REXDESK_SIGN_THUMBPRINT: 'CC33' }, ran = [], run = (cmd, args, options) => { ran.push([cmd, args.at(-1), options.stdio]); return { status: args.at(-1) === 'bad.node' ? 1 : 0 }; };
+  signFiles(['a.node'], { env: {}, platform: 'win32', find: fakes, run }); signFiles(['a.node'], { env, platform: 'darwin', find: fakes, run }); assert.deepEqual(ran, []);
+  signFiles(['a.node', 'b.node'], { env, platform: 'win32', find: fakes, run }); assert.deepEqual(ran, [['C:\\Kits\\signtool.exe', 'a.node', 'ignore'], ['C:\\Kits\\signtool.exe', 'b.node', 'ignore']]);
+  assert.throws(() => signFiles(['bad.node'], { env, platform: 'win32', find: fakes, run }), error => error.message === 'Could not sign bad.node.');
+});
+
+test('of the terminal\'s package only the files this system runs go into the app, and a missing one stops the build', () => {
+  const folder = temporary('node-pty'), put = name => { mkdirSync(path.dirname(path.join(folder, name)), { recursive: true }); writeFileSync(path.join(folder, name), ''); };
+  for (const name of ['package.json', 'LICENSE', 'README.md', 'lib/index.js', 'lib/index.js.map', 'lib/terminal.test.js', 'lib/worker/conoutSocketWorker.js', 'src/index.ts', 'build/Release/pty.node', 'build/Release/obj.target/pty.o']) put(name);
+  for (const arch of ['x64', 'arm64']) { for (const name of ['conpty.node', 'conpty.pdb', 'conpty_console_list.node', 'pty.node', 'winpty.dll', 'winpty-agent.exe', 'conpty/OpenConsole.exe']) put(`prebuilds/win32-${arch}/${name}`); for (const name of ['pty.node', 'spawn-helper']) put(`prebuilds/darwin-${arch}/${name}`); }
+  const code = ['package.json', 'LICENSE', 'lib/index.js', 'lib/worker/conoutSocketWorker.js'], native = (platform, arch) => { const found = terminalFiles(folder, { platform, arch }); assert.deepEqual(found.all, [...code, ...found.native]); return found.native; };
+  assert.deepEqual(native('win32', 'x64'), ['prebuilds/win32-x64/conpty.node', 'prebuilds/win32-x64/conpty_console_list.node']);
+  assert.deepEqual(native('darwin', 'arm64'), ['prebuilds/darwin-arm64/pty.node', 'prebuilds/darwin-arm64/spawn-helper']);
+  assert.deepEqual(native('linux', 'x64'), ['build/Release/pty.node']);
+  rmSync(path.join(folder, 'build'), { recursive: true }); assert.throws(() => terminalFiles(folder, { platform: 'linux', arch: 'x64' }), /build\/Release\/pty\.node/);
 });

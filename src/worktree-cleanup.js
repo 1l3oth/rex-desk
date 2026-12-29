@@ -45,7 +45,7 @@ export async function removeWorktree(repository, directory) {
 }
 // A merged worktree with files left in it is looked at again after a week, or once it has a new commit.
 export const LOOK_AGAIN_MS = 7 * 24 * 3600000;
-export async function removeMerged(repository, candidates, { base = 'origin/master', keep = () => false, dryRun = false, seen = {}, stop = () => false, now = Date.now() } = {}) {
+export async function removeMerged(repository, candidates, { base = 'origin/master', keep = () => false, clear = () => true, dryRun = false, seen = {}, stop = () => false, now = Date.now() } = {}) {
   const removed = [], kept = [], busy = 'an agent is still working in it';
   const merged = candidates.length ? await mergedBranches(repository, base).catch(() => null) : null;
   for (const item of candidates) {
@@ -62,6 +62,7 @@ export async function removeMerged(repository, candidates, { base = 'origin/mast
     if (!release) { kept.push({ ...item, reason: 'another cleanup is removing it' }); continue; }
     try {
       if (await keep(item)) { kept.push({ ...item, reason: busy }); continue; }
+      if (!await clear(item)) { kept.push({ ...item, reason: 'a terminal is running in it' }); continue; }
       await removeWorktree(repository, item.path); removed.push(item);
     } catch (error) { kept.push({ ...item, reason: String(error.message).split('\n')[0] }); } finally { release(); }
   }
@@ -93,7 +94,7 @@ export function busyFolders(runs, { live = () => false, now = Date.now(), idleMs
 }
 export const usedBy = (busy, item) => { const folder = realPath(item.path).toLowerCase(); return busy.some(other => other === folder || inside(folder, other)); };
 // Windows writes a folder two ways (8.3 RUNNER~1 or long), so paths are compared in real long form.
-function realPath(folder) {
+export function realPath(folder) {
   const full = path.resolve(folder);
   for (let base = full, rest = ''; ;) {
     try { return path.join(realpathSync.native(base), rest); } catch {}

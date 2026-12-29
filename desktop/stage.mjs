@@ -1,8 +1,10 @@
-import { cpSync, rmSync, mkdirSync, existsSync, writeFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, cpSync, rmSync, mkdirSync, existsSync, writeFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { nodeAdvice, unsafeNode } from '../src/node-version.js';
+import { signFiles } from './build.mjs';
+import { terminalFiles } from './terminal-files.mjs';
 
 const desktop = path.dirname(fileURLToPath(import.meta.url)), project = path.resolve(desktop, '..');
 const payload = path.join(desktop, 'src-tauri', 'payload'), app = path.join(payload, 'app'), modules = path.join(app, 'node_modules');
@@ -33,10 +35,19 @@ if (process.env.REX_STAGE_FULL === '1') {
   copy('three/build'); copy('three/package.json');
   copy('driver.js/dist'); copy('driver.js/package.json');
   for (const part of ['lib', 'mode', 'addon', 'package.json']) copy(`codemirror/${part}`);
+  copyTerminal();
   await bundle();
 }
 writeFileList();
 console.log(`Staged Node ${process.version} and Rex Desk into ${payload} (${count(app)} files)`);
+
+// Before the list of files is written: signing changes their size.
+function copyTerminal() {
+  const { all, native } = terminalFiles(path.join(project, 'node_modules', 'node-pty')), to = name => path.join(modules, 'node-pty', name);
+  for (const name of all) cpSync(path.join(project, 'node_modules', 'node-pty', name), to(name), { dereference: true });
+  if (process.platform !== 'win32') for (const name of native) chmodSync(to(name), 0o755);
+  signFiles(native.map(to));
+}
 
 function writeFileList() {
   const list = path.join(payload, '.rex-desk-files');
@@ -54,7 +65,7 @@ async function bundle() {
   const specifiers = ['@libsql/client/web', '@modelcontextprotocol/sdk/client/index.js', '@modelcontextprotocol/sdk/client/auth.js', '@modelcontextprotocol/sdk/client/streamableHttp.js', '@modelcontextprotocol/sdk/client/stdio.js', '@modelcontextprotocol/sdk/client/sse.js',
     '@modelcontextprotocol/sdk/server/index.js', '@modelcontextprotocol/sdk/server/mcp.js', '@modelcontextprotocol/sdk/server/stdio.js',
     '@modelcontextprotocol/sdk/server/streamableHttp.js', '@modelcontextprotocol/sdk/types.js', 'mammoth', 'msedge-tts', 'prettier', 'qrcode', 'xlsx', 'zod', 'zod-to-json-schema'];
-  const kept = /^(playwright|playwright-core|@anthropic-ai\/claude-agent-sdk|node:.*)$/;
+  const kept = /^(playwright|playwright-core|@anthropic-ai\/claude-agent-sdk|node-pty|node:.*)$/;
   const imported = new Set();
   for (const file of walk(path.join(project, 'src'))) for (const match of readFile(file).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)'((?:@[a-z0-9-]+\/)?[a-z0-9][\w.-]*(?:\/[\w./-]+)?)'/g)) if (!kept.test(match[1])) imported.add(match[1]);
   const missing = [...imported].filter(name => !specifiers.includes(name));

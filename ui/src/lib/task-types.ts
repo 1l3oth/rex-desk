@@ -62,7 +62,7 @@ export type Interaction = {
   createdAt?: string;
   memoryCheck?: { items: MemoryCheckItem[] };
   answer?: { action?: string; content?: Record<string, unknown> };
-  request?: { command?: unknown; input?: unknown; allowAlways?: boolean; questions?: unknown[]; pictures?: Picture[]; requestedSchema?: { properties?: Record<string, Field>; required?: string[] } };
+  request?: { command?: unknown; purpose?: unknown; input?: unknown; allowAlways?: boolean; questions?: unknown[]; pictures?: Picture[]; requestedSchema?: { properties?: Record<string, Field>; required?: string[] } };
 };
 export type Wake = { id: string; runId?: string; roomId?: string; from?: string; text?: string; at?: string; createdAt?: string };
 export type PhoneAsk = { id: string; name: string; place?: string; code?: string; createdAt?: string; /** In use here before phones needed a yes. */ known?: boolean; since?: string };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { cliFound, signInWindowScript, signInShellLine } from '../src/agents.js';
 
@@ -33,7 +33,8 @@ test('a bare command found on PATH is run in try, not tested as a file in the cu
 });
 
 test('in PowerShell, a missing codex.js prints the failure and the installer, never the browser line', { skip: process.platform !== 'win32' }, () => {
-  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(window(true).replace("$Host.UI.RawUI.WindowTitle = 'Rex Desk sign-in'", ''), 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
+  const { stdout: out, status } = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(window(true), 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+  assert.equal(status, 127, 'its end says that it failed');
   assert.match(out, /Codex sign-in failed: Codex was not found\. Press Set up or Sign in in Rex Desk again to install it\./);
   assert.match(out, /example\.invalid\/install\.ps1/);
   assert.doesNotMatch(out, /When the browser says you are signed in/);

@@ -4,7 +4,7 @@ import { locale, t } from '../../lib/i18n';
 import type { AiId } from '../../lib/ai-levels';
 import { ICONS } from '../../components/controls';
 import { ModelPick } from '../../components/model-pick';
-import { serviceOf, toolOf, type Desk } from './acts';
+import { serviceOf, toolOf, type Desk, type HiddenSignIn } from './acts';
 import { EASE, Face, SOFT, crewText } from './bits';
 import { planOf, roundMoney, when, type Limit, type Profile, type Seat } from './data';
 
@@ -62,17 +62,28 @@ export function Detail({ desk, seat }: { desk: Desk; seat: Seat }) {
       {facts ? <p className="ais-fine one" title={`${facts}\n${item.label}`}>{facts}</p> : null}
       {here ? seat.limits.length ? <Limits limits={seat.limits} /> : <p className="ais-fine">{t('Shows after an agent works on it')}</p>
         : state === 'same' ? <p className="ais-fine">{t`Same account as ${item.sameAs?.account || item.sameAs?.label || ''}`}. {t`To add a different account here, first sign out of ${site} in your browser (or pick the other email when it asks), then press Sign in again.`} {t("Signing in with another email replaces this folder's sign-in, also for other tools that use this folder.")}</p>
-          : none ? <p className="ais-fine">{t`No ${serviceOf(ai)} account is signed in yet. Press Sign in: a window opens, installs ${toolOf(ai)} if this computer does not have it yet, and opens the sign-in in your browser.`}</p> : null}
+          : none ? <p className="ais-fine">{t`No ${serviceOf(ai)} account is signed in yet. Press Sign in: Rex Desk installs ${toolOf(ai)} if this computer does not have it yet, and opens the sign-in in your browser.`}</p> : null}
       {here || item.removable ? <footer>{here ? <Crew seat={seat} /> : <span className="ais-who" />}{here ? <button type="button" className="ctl text" onClick={() => desk.signOut(seat)}>{t('Sign out')}</button> : null}{item.removable ? <button type="button" className="ctl text" onClick={() => desk.remove(seat)}>{t('Remove')}</button> : null}</footer> : null}
     </>}
   </motion.section>;
+}
+
+function ByCode({ job, send }: { job: HiddenSignIn; send: (code: string) => void }) {
+  if (!job.url && !job.codeAsked) return null;
+  const give = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('code') as HTMLInputElement; send(input.value.trim()); input.value = ''; };
+  return <form className="ais-line ais-code" onSubmit={give}>
+    {job.url ? <a href={job.url} target="_blank" rel="noopener">{t('Open the sign-in page')}</a> : null}
+    {job.codeAsked && !job.codeSent ? <><label>{t('Paste the code here')}<input name="code" className="ctl-field" autoComplete="off" spellCheck={false} maxLength={2000} required /></label><button type="submit" className="ctl">{t('Send')}</button></> : null}
+    {job.codeProblem ? <span role="alert">{t(job.codeProblem)}</span> : null}
+  </form>;
 }
 
 // What a sign-in, a sign-out or a check says: beside the glasses, where the person is looking.
 export function Lines({ desk }: { desk: Desk }) {
   const service = desk.waiting ? serviceOf(desk.waiting as AiId) : '', again = <button type="button" className="ctl" disabled={desk.checking} onClick={desk.check}>{desk.checking ? t('Checking…') : t('Check again')}</button>;
   return <>
-    {desk.waiting ? <p className="ais-line" role="status"><i className="dot working" />{t`Finish signing in to ${service} in the window that opened. This list updates by itself.`}</p> : null}
+    {desk.waiting ? <p className="ais-line" role="status"><i className="dot working" />{t`Finish signing in to ${service}. This list updates by itself.`}</p> : null}
+    {desk.waiting && desk.hidden?.state === 'signing-in' ? <ByCode job={desk.hidden} send={desk.sendCode} /> : null}
     {desk.failed ? <p className="ais-line bad" role="alert"><span>{t('Rex Desk could not read your AI accounts from your computer. Press Check again.')}</span>{again}</p> : null}
     {desk.lost ? <p className="ais-line bad" role="status">{t("That account's folder is gone. Using the default account.")}</p> : null}
     {desk.note ? <p className={`ais-line${desk.note.bad ? ' bad' : ''}`} role={desk.note.bad ? 'alert' : 'status'}><span>{desk.note.text}</span>{desk.note.again ? again : null}<button type="button" className="ctl icon" aria-label={t('Close')} title={t('Close')} onClick={() => desk.setNote(null)}>{ICONS.cross}</button></p> : null}

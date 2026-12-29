@@ -68,6 +68,9 @@ test('the person OK on a Your OK step moves it; a Change, a decline and a plain 
   ask('question', { action: 'accept', content: {} });
   assert.equal(store.get('task', task.id).step, steps[4].id, 'a plain question is not a Your OK');
 
+  for (const [kind, content] of [['terminal', { ended: true }], ['terminal', {}], ['file', { keys: ['API_KEY'], bytes: 12 }]]) ask(kind, { action: 'accept', content });
+  assert.equal(store.get('task', task.id).step, steps[4].id, 'a program the person started, or a file they filled in, is no OK for the task');
+
   ask('review', { action: 'accept', content: { change: 'tweak the copy' } });
   assert.equal(store.get('task', task.id).step, steps[4].id, 'a Change keeps the step');
 

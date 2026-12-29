@@ -6,6 +6,7 @@ import { queryClient, useSnapshot } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 import { signInDone } from '../../lib/sign-in';
 import { AIS, levelsNow, type AiId } from '../../lib/ai-levels';
+import { startAi, stillOpen, terminalsHere } from '../../lib/terminals';
 import { askConfirm } from '../../../../public/confirm.js';
 import { ACCOUNTS, AUTO, aiOf, folderOf, nameOf, seatsOf, type Accounts, type Profile, type Seat, type Snap } from './data';
 
@@ -18,12 +19,15 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 3000));
 export const serviceOf = (ai: AiId) => ({ claude: t('Claude'), codex: 'ChatGPT', gemini: t('Google'), openrouter: 'OpenRouter' })[ai];
 export const toolOf = (ai: AiId) => ai === 'codex' ? 'the Codex CLI' : ai === 'gemini' ? 'the Antigravity CLI' : t('Claude Code');
 
+// A sign-in without the desktop app runs unseen: the browser opens by itself, and these help when it does not.
+export type HiddenSignIn = { state: string; url?: string; error?: string; codeAsked?: boolean; codeSent?: boolean; codeProblem?: string };
+
 // Everything the page knows and can do. The calls and their words are those of the box it took the place of.
 export function useDesk() {
   const snap = useSnapshot().data as Snap | undefined;
   const accounts = useQuery<Accounts>({ queryKey: ACCOUNTS, queryFn: () => api('/agents?quick=1'), enabled: false }).data;
   const auto = useQuery({ queryKey: AUTO, queryFn: () => api<{ on: boolean }>('/accounts/auto') }).data?.on ?? true;
-  const [note, setNote] = useState<{ text: string; bad: boolean; again?: boolean } | null>(null), [waiting, setWaiting] = useState<AiId | ''>(''), [checking, setChecking] = useState(false), [failed, setFailed] = useState(false), [keyBusy, setKeyBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad: boolean; again?: boolean } | null>(null), [waiting, setWaiting] = useState<AiId | ''>(''), [hidden, setHidden] = useState<HiddenSignIn | null>(null), [checking, setChecking] = useState(false), [failed, setFailed] = useState(false), [keyBusy, setKeyBusy] = useState(false);
   const open = useRef(true);
   const read = async (how: 'quick' | 'refresh') => {
     try {
@@ -48,8 +52,9 @@ export function useDesk() {
   const startOn = (ai: AiId) => run(async () => { await api('/config', { method: 'PUT', data: { ...snapNow()?.config, provider: ai } }); await refresh(); toast(t`New agents and chats use ${nameOf(ai)}.`); });
   const take = (seat: Seat) => run(async () => { await api('/agents/profile', { method: 'POST', data: { provider: seat.ai, profile: seat.item.profile } }); await read('quick'); toast(t`Agents on ${nameOf(seat.ai)} now use this account from their next reply.`); void refresh(); });
   const signOut = ({ ai, item }: Seat) => run(async () => {
-    if (!await askConfirm(ai === 'gemini' ? t`Sign out of Antigravity? A window opens: type /logout there and press Enter.` : t`Sign out of this account? Agents on it move to another signed-in account, or wait until you sign in again.`, { ok: t('Sign out') })) return;
-    try { const done = await api<{ window?: boolean }>('/agents/signout', { method: 'POST', data: { provider: ai, profile: item.profile } }); say(done.window ? t('Type /logout in the window that opened, then press Check again.') : t('Signed out.'), false, Boolean(done.window)); }
+    if (!await askConfirm(ai === 'gemini' ? terminalsHere() ? t`Sign out of Antigravity? Its terminal opens: type /logout there and press Enter.` : t`Sign out of Antigravity?` : t`Sign out of this account? Agents on it move to another signed-in account, or wait until you sign in again.`, { ok: t('Sign out') })) return;
+    if (ai === 'gemini' && terminalsHere()) { if (await startAi(ai, item.profile, 'out')) say(t('Type /logout in the terminal, then press Check again.'), false, true); return; }
+    try { const done = await api<{ byHand?: string }>('/agents/signout', { method: 'POST', data: { provider: ai, profile: item.profile } }); say(done.byHand ? t`Antigravity signs out only by hand: start ${done.byHand} in a terminal, type /logout, then press Check again.` : t('Signed out.'), false, Boolean(done.byHand)); }
     catch (error) { const message = (error as Error).message, unsure = /could not confirm the sign-out/.test(message); say(unsure ? t('Rex Desk could not confirm the sign-out. Press Check again to see if this account is still signed in.') : message, true, unsure); }
     await read('refresh');
   });
@@ -66,28 +71,35 @@ export function useDesk() {
     } catch (error) { const message = (error as Error).message; say(/working on this account right now/.test(message) ? t('An agent is working on this account right now. Wait until it finishes, or stop it, then remove the account.') : message, true); }
     await read('refresh'); await refresh();
   });
-  // Sign in (again), or make a new account with a name: the sign-in window cannot tell the page when it ends, so done is read from the list.
+  // Sign in (again), or make a new account with a name: done is read from the list, because only the AI's own tool knows who is signed in.
   const signIn = (ai: AiId, folder: string | null, newName = '') => run(async () => {
     const rowOf = (found: Accounts | null | undefined, profile?: string) => (found?.[ai]?.profiles || []).find(item => folderOf(item.profile) === folderOf(profile));
     const before = folder === null ? undefined : rowOf(listNow(), folder), twin = Boolean(before?.sameAs), wasIn = Boolean(before?.loggedIn), was = before?.account || '';
     const same = (item?: Profile) => t`This folder shows the same account as another row (${item?.sameAs?.account || item?.account || ''}). To add a different account, sign out of it in your browser (or pick the other email when it asks), then press Sign in again.`;
     setNote(null);
     try {
-      const started = folder === null ? await api<{ installing?: boolean; restored?: boolean; profile?: string } | null>('/agents/add', { method: 'POST', data: { name: newName, provider: ai } }) : await api<{ installing?: boolean; restored?: boolean; profile?: string } | null>('/agents/login', { method: 'POST', data: { profile: folder, provider: ai } });
+      const started = folder === null ? await api<{ installing?: boolean; restored?: boolean; profile?: string } | null>('/agents/add', { method: 'POST', data: { name: newName, provider: ai, terminal: terminalsHere() } }) : terminalsHere() ? null : await api<{ installing?: boolean; restored?: boolean; profile?: string } | null>('/agents/login', { method: 'POST', data: { profile: folder, provider: ai } });
       if (started?.restored) { say(t`This account was removed from Rex Desk before. Its earlier folder was found at ${started.profile}, so it is back.`); await read('refresh'); return; }
-      if (started?.installing) toast(t('A sign-in window opened. It installs the tool first, then opens the browser.'));
+      const terminal = terminalsHere() ? await startAi(ai, folder ?? started?.profile ?? '') : '';
+      if (terminalsHere() && !terminal) { await read('refresh'); return; }
+      if (started?.installing) toast(t`${toolOf(ai)} is installed first. Then the browser opens.`);
       setWaiting(ai); await read('refresh');
-      // Sign-in happens in the browser; look again every few seconds for up to three minutes, or ten while the tool installs.
+      // Sign-in happens in the browser; look again every few seconds for up to three minutes, or ten while the tool installs or its terminal is open.
       let done = false, last: Accounts | null = null;
-      for (let tries = 0; tries < (started?.installing ? 200 : 60) && open.current && !done; tries++) {
+      for (let left = terminal || started?.installing ? 200 : 60; left > 0 && open.current && !done; left--) {
         await pause(); last = await read('refresh');
+        // Its terminal has ended: one more look, and no more.
+        if (terminal && !stillOpen(terminal)) left = Math.min(left, 2);
+        const job = terminal ? null : await api<HiddenSignIn>(`/agents/login?provider=${ai}`).catch(() => null); if (open.current) setHidden(job);
+        if (job?.state === 'failed') { say(t(job.error || 'The sign-in stopped.'), true); break; }
         const now = rowOf(last, folder ?? started?.profile);
         if (!now?.checking && signInDone({ now, wasIn, was })) { done = true; if (now?.sameAs) say(same(now), true); else toast(t('Signed in. You can pick this account now.')); }
       }
       // The wait ended with no change: the row still shows what it showed. The window may still be open; it is not stopped.
       if (!done && twin && open.current) say(same(rowOf(last, before?.profile) || before), true);
-    } finally { if (open.current) setWaiting(''); }
+    } finally { if (open.current) { setWaiting(''); setHidden(null); } }
   });
+  const sendCode = (code: string) => run(async () => { if (!waiting || !code) return; setHidden(await api<HiddenSignIn>('/agents/login/code', { method: 'POST', data: { provider: waiting, code } })); });
   const saveKey = async (value: string) => {
     if (!value) { toast(t('Paste your OpenRouter key first.'), true); return false; }
     setKeyBusy(true);
@@ -101,6 +113,6 @@ export function useDesk() {
 
   const seats = useMemo(() => seatsOf(accounts, snap), [accounts, snap]), levels = useMemo(() => levelsNow(snap, accounts), [accounts, snap]);
   const lost = AIS.find(ai => accounts?.[ai]?.savedMissing);
-  return { snap, ready: Boolean(accounts), seats, levels, first, auto, note, setNote, waiting, checking, failed, lost, keyBusy, check: () => { setFailed(false); void check(); }, startOn, take, signOut, remove, signIn, saveKey, dropKey, routerModel, setAuto };
+  return { snap, ready: Boolean(accounts), seats, levels, first, auto, note, setNote, waiting, hidden, sendCode, checking, failed, lost, keyBusy, check: () => { setFailed(false); void check(); }, startOn, take, signOut, remove, signIn, saveKey, dropKey, routerModel, setAuto };
 }
 export type Desk = ReturnType<typeof useDesk>;

@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { queryClient, useSnapshot } from '../../lib/query';
 import { markdown } from '../../lib/rich';
 import { useUi } from '../../lib/ui-store';
 import type { Snapshot } from '../../lib/types';
+import { show, startCard, terminalsHere, useTerminals } from '../../lib/terminals';
+import { settle } from '../terminal/place';
+import '../../styles/terminal.css';
 
 // Two cards an agent can put in front of the person: a file to fill in (desk_edit_file, like an .env key), and a command to
 // run or a sign-in (desk_sign_in).
-export type CardItem = { id: string; runId?: string; kind: string; title?: string; cloudCopy?: boolean; request?: { path?: string; keys?: string[]; exists?: boolean; lockKey?: string; purpose?: string; command?: string } };
-type Snap = Omit<Snapshot, 'tasks'> & { tasks?: { id: string; title?: string; titleEn?: string }[] };
+export type CardItem = { id: string; runId?: string; kind: string; title?: string; cloudCopy?: boolean; remote?: string; request?: { path?: string; keys?: string[]; exists?: boolean; lockKey?: string; purpose?: string; command?: string; cwd?: string; program?: string } };
+type Snap = Omit<Snapshot, 'tasks'> & { devices?: { self?: { name?: string } }; tasks?: { id: string; title?: string; titleEn?: string }[] };
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 const run = (job: () => Promise<unknown>) => void job().catch((error: Error) => say(error.message, true));
@@ -18,6 +21,7 @@ function runTitle(snap: Snap | undefined, runId?: string) {
   const task = found?.taskId ? (snap?.tasks || []).find(item => item.id === found.taskId) : null;
   return task?.titleEn || found?.title || found?.branch || t`Run ${String(found?.id || '').slice(0, 8)}`;
 }
+const deviceOf = (snap: Snap | undefined, item: CardItem) => (snap?.specialists || []).find(agent => agent.id === (snap?.runs || []).find(run => run.id === item.runId)?.specialistId)?.device || t('the agent\'s computer');
 const isEnv = (file: string) => /(^|[\\/])\.env(\.[\w.-]+)?$|\.env$/i.test(file);
 const secretKey = (key: string) => /key|secret|token|passw|pwd|auth|credential|private|cookie|session/i.test(key);
 const envLine = (line: string) => /^(\s*(?:export\s+)?)([A-Za-z_][\w.-]*)(\s*=\s*)(.*)$/.exec(line);
@@ -77,7 +81,7 @@ export function FileCard({ item }: { item: CardItem }) {
       );
     })}</div> : <p className="muted">{t`No KEY=value lines yet. Switch to text to write the file.`}</p>;
   } else body = <textarea className="ftext" spellCheck={false} value={state.content} onChange={event => put({ content: event.target.value })} />;
-  const device = (snap?.specialists || []).find(agent => agent.id === (snap?.runs || []).find(item2 => item2.id === item.runId)?.specialistId)?.device || t('the agent\'s computer');
+  const device = deviceOf(snap, item);
   return (
     <form className="card ask fcard" onSubmit={save}>
       <div className="qhead"><span className="qdot" />{t`File to fill in · ${title}`}</div>
@@ -92,23 +96,42 @@ export function FileCard({ item }: { item: CardItem }) {
   );
 }
 
-const opened = new Set<string>();
+// A phone or another computer comes in by another name than this computer's own.
+const atComputer = () => ['127.0.0.1', 'localhost'].includes(location.hostname);
 export function SignInCard({ item }: { item: CardItem }) {
-  const snap = useSnapshot().data as Snap | undefined;
-  const [open, setOpen] = useState(opened.has(item.id)), title = runTitle(snap, item.runId), runs = item.request?.purpose === 'run';
-  const start = () => run(async () => { await api(`/interactions/${item.id}/terminal`, { method: 'POST', data: {} }); opened.add(item.id); setOpen(true); say(runs ? t('Running. When it is finished, press Done.') : t('Terminal opened. Sign in there, then press "I\'m signed in".')); });
+  const snap = useSnapshot().data as Snap | undefined, title = runTitle(snap, item.runId), runs = item.request?.purpose === 'run', { command = '', cwd = '', program = '' } = item.request || {};
+  const { terms, active, shown } = useTerminals(), mine = terms.find(term => term.about?.ask === item.id && term.state === 'open');
+  const [busy, setBusy] = useState(false), elsewhere = Boolean(item.remote || item.cloudCopy), far = elsewhere || !atComputer();
+  const running = Boolean(mine);
+  useLayoutEffect(settle, [running]);
+  useEffect(() => () => { requestAnimationFrame(settle); }, []);
+  const start = async () => { setBusy(true); await startCard(item.id); setBusy(false); };
+  const copy = () => void navigator.clipboard.writeText(command).then(() => say(t('Command copied.')), () => say(t('This could not be copied.'), true));
   const finish = () => run(async () => { await api(`/interactions/${item.id}/answer`, { method: 'POST', data: { action: 'accept', content: {} } }); say(t('Thanks. The agent checks it and goes on.')); await refresh(); });
   const skip = () => run(async () => { await api(`/interactions/${item.id}/answer`, { method: 'POST', data: { action: 'decline' } }); await refresh(); });
+  const over = <><button type="button" className="btn small" onClick={finish}>{runs ? t('Done') : t('I\'m signed in')}</button><button type="button" className="btn small" onClick={skip}>{t('Not now')}</button></>;
+  if (mine) {
+    const seen = shown && active === mine.id;
+    return (
+      <div className="card ask scard one" role="status">
+        <b>{runs ? seen ? t('Running in the terminal above') : t('Running in your terminal') : seen ? t('Waiting for you to sign in, above') : t('Waiting for you to sign in')}</b>
+        {seen ? null : <button type="button" className="send-btn wide" onClick={() => show(mine.id)}>{t('Show it')}</button>}{over}
+      </div>
+    );
+  }
   return (
     <div className="card ask scard">
       <div className="qhead"><span className="qdot" />{runs ? t`Your agent needs you to run this · ${title}` : t`Sign-in needed · ${title}`}</div>
       <Md text={String(item.title || '')} />
-      <div className="scmd"><code>{item.request?.command || ''}</code></div>
-      <p className="fnote">{runs ? t`No terminal needed: Run opens a window on this computer with this command running. Do what it asks, then press Done.` : t`Opens a terminal on this computer running this command. Sign in there; the tool keeps the sign-in on this computer, so every agent can use it.`}</p>
+      <div className="scmd"><code>{command}</code></div>
+      {cwd ? <p className="fnote" title={cwd}>{t`Folder: ${cwd}`}</p> : null}
+      {program ? <p className="fnote" title={program}>{t`Starts ${program}`}</p> : null}
+      <p className="fnote">{far ? t`Open Rex Desk on ${elsewhere ? deviceOf(snap, item) : snap?.devices?.self?.name || t('your computer')} to do this. It waits for you there.`
+        : !terminalsHere() ? t('The Rex Desk app runs this with one press. Here, copy it into a terminal of this computer.')
+        : runs ? t('Runs in a terminal here in Rex Desk. Do what it asks.') : t('Runs in a terminal here in Rex Desk. The sign-in stays on this computer, so every agent can use it.')}</p>
       <div className="row">
-        <button type="button" className="send-btn wide" onClick={start}>{runs ? (open ? t('Run again') : t('Run')) : open ? t('Open the terminal again') : t('Open terminal')}</button>
-        <button type="button" className={`btn small ${open ? 'primary' : ''}`} onClick={finish}>{runs ? t`Done` : t`I'm signed in`}</button>
-        <button type="button" className="btn small" onClick={skip}>{t`Not now`}</button>
+        {far ? <button type="button" className="btn small" onClick={skip}>{t('Not now')}</button>
+          : <>{terminalsHere() ? <button type="button" className="send-btn wide" disabled={busy} onClick={() => void start()}>{runs ? t('Run') : t('Sign in')}</button> : <button type="button" className="send-btn wide" onClick={copy}>{t('Copy command')}</button>}{over}</>}
       </div>
     </div>
   );

@@ -71,7 +71,7 @@ export async function act(outside, what, input = {}, by = null) {
     case 'all-on': return question('all.on', { yes: 'Turn on again', facts: ['Every AI you connected can reach you again.', 'Each keeps the settings it had.', 'You can switch all off at any time.'] });
     case 'answers': return outside.setAnswers(String(input.agent || ''), String(input.ai || '')) ? { ok: true } : { why: 'failed' };
     case 'codex-sign-in': {
-      // Its window opens on this computer, so it is started from here.
+      // Its page opens in the browser of this computer, so it is started from here.
       if (!by.window) return { refused: `Sign in on ${outside.desk.peers?.self?.name || 'this computer'}` };
       const home = talkHome(outside.desk.store.directory), { agents } = outside.desk;
       mkdirSync(home, { recursive: true });

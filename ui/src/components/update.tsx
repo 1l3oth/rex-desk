@@ -59,7 +59,7 @@ function Foot({ update, version, failed, later }: { update: Update; version: str
       {total ? <span className="uc-pct">{share}%</span> : null}</div>
       <p className="uc-hint">{total ? t`${mb(received)} of ${mb(total)} MB` : t`${mb(received)} MB so far`}</p><div className="uc-actions">{Later}</div></footer>;
   }
-  const busy = update.busy || [], one = busy.length === 1;
+  const busy = (update.busy || []).map(name => name === 'Your terminal' ? t('Your terminal') : name === 'This computer' ? t('This computer') : name), one = busy.length === 1;
   const manual = card.manual ? <button type="button" className="btn quiet" onClick={() => run(() => revealInstaller(api, { version, failed: update.installFailed }))}>{t('Install manually')}</button> : null;
   const now = <button type="button" className="btn primary" disabled={card.installing} onClick={() => run(() => installUpdate(api))}>{card.installing ? t('Updating…') : t`Update now`}</button>;
   const [hint, actions] = update.whenIdle && busy.length

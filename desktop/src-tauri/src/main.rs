@@ -1,8 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod door;
 mod owner;
 mod heal;
+mod leftovers;
 mod link;
+mod opening;
+#[cfg(windows)]
+mod terminals;
 #[cfg(windows)]
 mod holders;
 #[cfg(windows)]
@@ -11,6 +16,7 @@ mod payload_swap;
 #[cfg(windows)]
 mod sight;
 mod takeover;
+mod window_key;
 
 use std::{
     fs,
@@ -232,7 +238,8 @@ fn badge_dot() -> &'static [u8] {
 // Mac windows accept the first mouse press (accept_first_mouse), so a header of a window behind others moves it at once.
 // __REX_DRAG: the page may ask Tauri itself to move the window (capabilities/window-drag.json); without it the page asks through /drag.
 const SHELL_SCRIPT: &str = if cfg!(target_os = "macos") { "window.__REX_SHELL = 'macos'; window.__REX_DRAG = true;" } else if cfg!(target_os = "windows") { "window.__REX_SHELL = 'windows'; window.__REX_DRAG = true;" } else { "window.__REX_SHELL = 'linux'; window.__REX_DRAG = true;" };
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+// BackForwardCache: "back" loads a page anew, so none from before the server proved itself comes again (door.rs).
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,BackForwardCache --autoplay-policy=no-user-gesture-required";
 
 // Windows (WebView2): the window never showed the microphone prompt, so voice failed with NotAllowedError. For the
 // microphone on Rex Desk's own page (127.0.0.1:4317) in the main window, Rex Desk asks itself with a Windows Yes/No box;
@@ -500,6 +507,16 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
                 "/maximize" => { if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); } else { let _ = window.maximize(); } }
                 "/close" => { if from == "main" { let _ = window.hide(); tell_sight(&window, false); } else { let _ = window.close(); } }
                 "/drag" => { let _ = window.start_dragging(); }
+                // The page asks for its key to the terminals; it hears the answer in the event rex-door.
+                "/door" if from == "main" => { let app = app.clone(); thread::spawn(move || opening::answer(&app, port())); }
+                // Another server answers than the one this page came from: the desk is opened anew.
+                "/door-again" if from == "main" => {
+                    let app = app.clone();
+                    thread::spawn(move || {
+                        if !opening::may_load_anew() { return; }
+                        if let (Some(main), Ok(runtime)) = (app.get_webview_window("main"), runtime()) { to_start_page(&main, "busy=1"); open_desk_again(&app, &runtime); }
+                    });
+                }
                 // The page stopped painting while on screen (heal.rs): end the hung GPU process, or reload, and log it.
                 #[cfg(windows)]
                 "/stalled" => {
@@ -628,18 +645,23 @@ fn open_desk_again(app: &tauri::AppHandle, runtime: &Runtime) -> bool {
         list.retain(|(label, _)| open.contains_key(label));
         (due(&mut list, Instant::now()), list.iter().any(|(label, _)| label == "main"))
     };
-    for label in &labels {
-        let Some(window) = app.get_webview_window(label) else { continue };
-        let url = if let Some((_, page)) = chat_key(label).and_then(|key| chat_window(&key)) {
-            let mut url = server_url(runtime);
-            url.set_path("/");
-            url.set_query(Some("embed=1&detached=1"));
-            url.set_fragment(Some(&page));
-            url
-        } else {
-            home_url(runtime)
-        };
-        let _ = window.navigate(url);
+    if labels.is_empty() { return main; }
+    let address = |label: &str| if let Some((_, page)) = chat_key(label).and_then(|key| chat_window(&key)) {
+        let mut url = server_url(runtime);
+        url.set_path("/");
+        url.set_query(Some("embed=1&detached=1"));
+        url.set_fragment(Some(&page));
+        Some(url)
+    } else if label == "main" { Some(home_url(runtime)) } else { None };
+    // A page of its own (a file, a report) is not on the list of start pages: it is only away while the window is cleared.
+    let start = |window: &tauri::WebviewWindow| if window.label().starts_with("page-") { let _ = window.navigate(start_page("busy=1")); } else {
+        to_start_page(window, "busy=1");
+        // It is opened again right here, so nobody else has to.
+        for (label, at) in start_pages().iter_mut() { if label == window.label() { *at = Some(Instant::now()); } }
+    };
+    let asked = labels.clone();
+    if !opening::open(app, port(), labels, runtime.bundled, &address, &start) {
+        for (label, at) in start_pages().iter_mut() { if asked.contains(label) { *at = None; } }
     }
     main
 }
@@ -682,17 +704,10 @@ fn data_home(fallback: &PathBuf) -> PathBuf {
     base.unwrap_or_else(|| fallback.clone()).join("Rex Desk")
 }
 
-// Rex Desk's address with the window key from the data folder, so "stay signed in" opens this window without the
-// passphrase. Other programs and Windows users cannot read the key, so they get the sign-in screen.
+// Rex Desk's address with the window key, so "stay signed in" opens this window without the passphrase.
 fn server_url(runtime: &Runtime) -> tauri::Url {
-    let key = fs::read_to_string(runtime.data.join("window.key")).unwrap_or_default();
-    let key = key.trim();
-    let address = if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        format!("http://{}/?window={key}", address())
-    } else {
-        format!("http://{}", address())
-    };
-    address.parse().expect("valid URL")
+    let own = if runtime.bundled { data_home(&runtime.data) } else { runtime.data.clone() };
+    format!("http://{}/{}", address(), window_key::query(&runtime.data, &own)).parse().expect("valid URL")
 }
 
 struct Runtime {
@@ -935,6 +950,7 @@ fn restart(runtime: &Runtime) -> Result<(), String> {
     if RESTARTING.swap(true, Ordering::SeqCst) {
         return Err("Rex Desk is already restarting.".into());
     }
+    opening::waits_anew();
     let result = (|| {
         stop_server(runtime);
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -950,6 +966,22 @@ fn restart(runtime: &Runtime) -> Result<(), String> {
     set_error(result.as_ref().err().map(String::as_str).unwrap_or(""));
     result
 }
+
+// The start page asks this while it has no note. Says whether the server answers.
+// anyway: the person chose to open the desk without a proof of the server, and so without a terminal.
+#[tauri::command]
+async fn open_desk(app: tauri::AppHandle, anyway: bool) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        if anyway { opening::anyway(); }
+        let Ok(runtime) = runtime() else { return false };
+        if RESTARTING.load(Ordering::SeqCst) || !server_running() { return false; }
+        { let mut list = start_pages(); if !list.iter().any(|(label, _)| label == "main") { list.push(("main".into(), None)); } }
+        open_desk_again(&app, &runtime);
+        true
+    }).await.unwrap_or(false)
+}
+#[tauri::command]
+fn not_proven() -> bool { opening::stuck() }
 
 #[tauri::command]
 async fn restart_server() -> Result<(), String> {
@@ -988,7 +1020,7 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| open_from_args(app, &args)))
-        .invoke_handler(tauri::generate_handler![restart_server, startup_error])
+        .invoke_handler(tauri::generate_handler![restart_server, startup_error, open_desk, not_proven])
         .setup(|app| {
             let handle = app.handle().clone();
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -1010,6 +1042,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).accept_first_mouse(true);
             let window = builder.build()?;
+            thread::spawn(|| door::hold(port()));
             #[cfg(windows)]
             allow_own_microphone(&window);
             #[cfg(windows)]
@@ -1093,7 +1126,8 @@ fn main() {
                         return fail(error);
                     }
                 }
-                let _ = window.navigate(home_url(&runtime));
+                { let mut list = start_pages(); if !list.iter().any(|(label, _)| label == "main") { list.push(("main".into(), None)); } }
+                open_desk_again(window.app_handle(), &runtime);
                 let mut silence = takeover::Silence::default();
                 // Its process ended, so the page needs a fresh load once it is back; a server that was only frozen needs none.
                 let mut gone = false;
@@ -1106,7 +1140,7 @@ fn main() {
                         if gone {
                             gone = false;
                             away = false;
-                            if !opened { let _ = window.navigate(home_url(&runtime)); }
+                            if !opened { to_start_page(&window, "busy=1"); open_desk_again(window.app_handle(), &runtime); }
                         }
                         continue;
                     }

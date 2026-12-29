@@ -1,6 +1,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ghCommand } from './processes.js';
+import { openDefault } from './open-default.js';
 
 const exec = promisify(execFile);
 const options = { windowsHide: true, timeout: 20000, env: { ...process.env, GH_PROMPT_DISABLED: '1' } };
@@ -30,9 +31,10 @@ function loginState() {
   return login && { state: login.state, code: login.code, url: login.url, error: login.error, account: login.account };
 }
 
-export function startGithubLogin() {
+// The browser opens on this computer, so only for a person who sits at it. Anybody else has the code and the address in the answer.
+export function startGithubLogin({ browser = true, run = spawn, open = address => openDefault(address, { url: true }) } = {}) {
   if (login?.state === 'waiting') return Promise.resolve(loginState());
-  const child = spawn(ghCommand(), ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key'], { windowsHide: true, env: options.env });
+  const child = run(ghCommand(), ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key'], { windowsHide: true, env: options.env });
   login = { state: 'starting', child, output: '' };
   const current = login;
   return new Promise(resolve => {
@@ -41,7 +43,7 @@ export function startGithubLogin() {
       const code = current.output.match(/one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})/), url = current.output.match(/https:\/\/github\.com\/login\/device\S*/);
       if (code && current.state === 'starting') {
         Object.assign(current, { state: 'waiting', code: code[1], url: url?.[0] || 'https://github.com/login/device' });
-        spawn('cmd.exe', ['/c', 'start', '', current.url], { windowsHide: true, detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+        if (browser) { try { open(current.url); } catch (error) { console.error(`Could not open the browser: ${error.message}`); } }
         resolve(loginState());
       }
     };

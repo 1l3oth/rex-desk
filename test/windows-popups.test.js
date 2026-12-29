@@ -14,10 +14,6 @@ const STARTERS = ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'exe
 const HELD = ['spawner', 'spawnHidden', 'spawnProcess'];
 
 const NO_FLAG = [
-  ['agents.js', "spawn('osascript'", 'macOS only: the sign-in terminal the person asked for'],
-  ['agents.js', "spawn('x-terminal-emulator'", 'Linux only: the sign-in terminal the person asked for'],
-  ['coordinator.js', "spawn('osascript'", 'macOS only: the terminal the person asked for'],
-  ['coordinator.js', "spawn('x-terminal-emulator'", 'Linux only: the terminal the person asked for'],
   ['computer.js', "spawn('say'", 'macOS only'],
   ['notify.js', "execFile('osascript'", 'macOS only'],
   ['keychain.js', 'run(command, args, { timeout: 20000 })', 'macOS only: /usr/bin/security'],
@@ -29,22 +25,11 @@ const NO_FLAG = [
   ['open-default.js', "spawner(command, args, { detached: true, stdio: 'ignore', ...options })", 'Explorer or Finder showing a file, a window the person asked for: hidden, it never shows'],
 ];
 const SHOWN = [
-  ['agents.js', "'Rex Desk sign-in'", 'the sign-in terminal'],
-  ['agents.js', "'Rex Desk sign-out'", 'the sign-out terminal'],
-  ['coordinator.js', "'Rex Desk sign-in'", 'the sign-in or run terminal'],
   ['updates.js', '(this.spawner || spawn)(this.file', 'the installer and its progress bar'],
 ];
 const DETACHED = [
-  ['agents.js', "'Rex Desk sign-in'", 'opens the sign-in terminal on purpose'],
-  ['agents.js', "'Rex Desk sign-out'", 'opens the sign-out terminal on purpose'],
-  ['agents.js', "spawn('osascript'", 'macOS only'],
-  ['agents.js', "spawn('x-terminal-emulator'", 'Linux only'],
-  ['coordinator.js', "'Rex Desk sign-in'", 'opens a terminal on purpose'],
-  ['coordinator.js', "spawn('osascript'", 'macOS only'],
-  ['coordinator.js', "spawn('x-terminal-emulator'", 'Linux only'],
   ['local-ai.js', 'spawn(command, args, { cwd: os.homedir()', 'on Windows cmd only runs "start", which gives Ollama a hidden console'],
   ['computer.js', "spawn('say'", 'macOS only'],
-  ['github.js', "'start', '', current.url", 'cmd only opens the browser'],
   ['server.js', "spawn(process.platform === 'win32' ? 'explorer.exe'", 'Explorer'],
   ['open-default.js', 'spawner(command, args, { detached: true', 'Explorer, or the link handler, opening the file or page the person picked; never cmd'],
   ['server.js', "spawn(process.execPath, ['src/server.js']", 'macOS and Linux only'],
@@ -121,6 +106,12 @@ test('every detached start in src/ has a reason: what it starts would otherwise 
 test('the lists of exceptions hold nothing that is gone', () => {
   const starts = all();
   for (const list of [NO_FLAG, SHOWN, DETACHED]) for (const [file, text] of list) assert.ok(starts.some(item => item.file === file && item.text.includes(text)), `${file}: ${text}`);
+});
+
+test('no terminal opens outside Rex Desk: a command of the person runs in the terminal of the app', () => {
+  const files = readdirSync(src, { recursive: true }).map(String).filter(name => name.endsWith('.js')); assert.ok(files.length > 100);
+  const outside = /x-terminal-emulator|gnome-terminal|konsole|xterm['" ]|application "Terminal"|iTerm|\bwt(?:\.exe)?['"]|'-NoExit'|cmd(?:\.exe)?'?,? *'?\/k\b/;
+  assert.deepEqual(files.filter(name => outside.test(readFileSync(new URL(name.replaceAll('\\', '/'), src), 'utf8'))), []);
 });
 
 test('a helper that outlives Rex Desk gets a console that is never shown', () => {

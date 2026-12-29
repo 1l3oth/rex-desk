@@ -14,15 +14,18 @@ export function checkSigned(files, { run = verify, say = console.log } = {}) {
   if (unsigned.length) throw new Error(`Not signed: ${unsigned.map(file => path.basename(file)).join(', ')}`);
 }
 
-export function builtFiles(release) {
+export function builtFiles(release, payload = '') {
   const list = (folder, ending) => {
     const dir = path.join(release, 'bundle', folder), found = existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith(ending)) : [];
     if (!found.length) throw new Error(`No ${ending} in bundle/${folder}.`);
     return found.map(name => path.join(dir, name));
   };
-  return [path.join(release, 'rex-desk.exe'), ...list('nsis', '.exe'), ...list('msi', '.msi')];
+  // The native part of the terminals; a build without it would open none.
+  const prebuilds = payload && path.join(payload, 'app', 'node_modules', 'node-pty', 'prebuilds'), native = prebuilds ? readdirSync(prebuilds, { recursive: true }).filter(name => name.endsWith('.node')).map(name => path.join(prebuilds, name)) : [];
+  if (payload && !native.length) throw new Error('No terminal files in the payload.');
+  return [path.join(release, 'rex-desk.exe'), ...native, ...list('nsis', '.exe'), ...list('msi', '.msi')];
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { checkSigned(builtFiles(process.argv[2])); } catch (error) { console.error(`::error::${error.message}`); process.exit(1); }
+  try { checkSigned(builtFiles(process.argv[2], process.argv[3])); } catch (error) { console.error(`::error::${error.message}`); process.exit(1); }
 }

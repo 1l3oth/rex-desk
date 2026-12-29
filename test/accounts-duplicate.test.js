@@ -127,13 +127,13 @@ test('the automatic switch remembers which account a folder was on when its stat
   assert.equal(await agents.alternative('claude', ''), null, 'the copy is the same account the main one was last seen on');
 });
 
-test('Sign in again starts the same visible sign-in as on master: never a sign-out, never a hidden sign-in', () => {
+test('Sign in again starts a sign-in the person sees, in a terminal of the app: never a sign-out', () => {
   const page = readFileSync(new URL('../ui/src/features/ais/acts.ts', import.meta.url), 'utf8');
   const flow = page.slice(page.indexOf('const signIn = (ai: AiId, folder: string | null'), page.indexOf('const saveKey = '));
   assert.ok(flow.length > 500);
   assert.ok(!flow.includes('/agents/signout'), 'nothing is signed out');
-  assert.ok(!/background/.test(flow), 'no hidden sign-in');
-  assert.ok(flow.includes("('/agents/login', { method: 'POST', data: { profile: folder, provider: ai } })"), 'the master call');
+  assert.ok(flow.includes("terminalsHere() ? await startAi(ai, folder ?? started?.profile ?? '')"), 'the terminal, on the folder of the row');
+  assert.ok(flow.includes("terminalsHere() ? null : await api<{ installing?: boolean; restored?: boolean; profile?: string } | null>('/agents/login', { method: 'POST', data: { profile: folder, provider: ai } })"), 'in a browser there is no terminal');
 });
 
 test('a sign-in counts as done only when the list shows a change: newly signed in, or another account', () => {
