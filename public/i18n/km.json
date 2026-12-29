@@ -5404,5 +5404,14 @@
   "Widget": "វីដជិត",
   "Want another one? Tell your agent in the chat what you want to see. It builds it.": "ចង់បានមួយទៀតមែនទេ? ប្រាប់ភ្នាក់ងាររបស់អ្នកក្នុងការជជែកថាអ្នកចង់ឃើញអ្វី។ វានឹងបង្កើតឱ្យ។",
   "It may control {0}": "វាអាចគ្រប់គ្រង {0}",
-  "Take it back": "ដកការអនុញ្ញាតវិញ"
+  "Take it back": "ដកការអនុញ្ញាតវិញ",
+  "Live page": "ទំព័រផ្ទាល់",
+  "{0} wants to show you a page that runs on this computer.": "{0} ចង់បង្ហាញអ្នកនូវទំព័រមួយដែលកំពុងដំណើរការលើកុំព្យូទ័រនេះ។",
+  "You said no to this page.": "អ្នកមិនបានអនុញ្ញាតទំព័រនេះទេ។",
+  "Make it bigger": "ពង្រីក",
+  "This page runs on another computer. Open Rex Desk there to see it.": "ទំព័រនេះដំណើរការលើកុំព្យូទ័រផ្សេង។ បើក Rex Desk នៅទីនោះដើម្បីមើលវា។",
+  "This page is not running right now. It comes back by itself.": "ទំព័រនេះមិនដំណើរការទេឥឡូវនេះ។ វានឹងត្រឡប់មកវិញដោយខ្លួនឯង។",
+  "This address is Rex Desk itself, so it does not show here.": "អាសយដ្ឋាននេះគឺ Rex Desk ផ្ទាល់ ដូច្នេះវាមិនបង្ហាញនៅទីនេះទេ។",
+  "This page does not let itself be shown here.": "ទំព័រនេះមិនអនុញ្ញាតឱ្យបង្ហាញនៅទីនេះទេ។",
+  "It may show {0}": "វាអាចបង្ហាញ {0}"
 }

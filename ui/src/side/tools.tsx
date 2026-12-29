@@ -6,8 +6,10 @@ import { queryClient } from '../lib/query';
 import { boardNow, change, forAll, forThis, setPop, tell, useArrange, wayBack } from './arrange';
 import { BLOCKS, kindOf, nameOf } from './blocks';
 import { widgetOf } from './blocks/made';
+import { pageOf } from './blocks/page';
 import { isReady, othersWithBoard, readyMade, withMade, withNew, type ReadyMade } from './boards';
 import { play, scaleOf, show } from './glide';
+import { answerPage } from './live-page';
 import { allow } from './made-wire';
 import { controls } from './made-words';
 import type { Block, BoardSnap } from './types';
@@ -69,7 +71,7 @@ function Tray({ agent, board }: { agent: string; board: Block[] }) {
         <button type="button" className="wk-word b-add" aria-expanded onClick={turn}>{t('Hide')}</button>
       </div>
       <div className="b-tiles">
-        {BLOCKS.filter(kind => kind.type !== 'made').map(kind => (
+        {BLOCKS.filter(kind => kind.views.length).map(kind => (
           <button key={kind.type} type="button" data-add={kind.type} onClick={() => add(agent, kind.type)}>
             <b>{kind.name()}</b><small>{board.some(block => block.type === kind.type) ? t('Added') : t('Add')}</small>
           </button>
@@ -128,6 +130,16 @@ function Allowed({ block }: { block: Block }) {
     </div>
   );
 }
+/** The same for a page of this computer. */
+function PageAllowed({ block }: { block: Block }) {
+  const page = pageOf(block);
+  if (page?.answer !== 'yes') return null;
+  return (
+    <div className="b-row b-may"><span>{t`It may show ${page.address.replace(/^http:\/\/|\/$/g, '')}`}</span>
+      <button type="button" className="b-open" data-take-back onClick={() => void answerPage(page, null)}>{t('Take it back')}</button>
+    </div>
+  );
+}
 /** Closes the window for size and style; the keyboard goes back to the button that opened it. */
 export function closePop() {
   const { pop } = useArrange.getState(); if (!pop) return;
@@ -174,6 +186,7 @@ export function Pop({ agent, board }: { agent: string; board: Block[] }) {
           <Row label={t('Look')} field="look" list={LOOKS()} {...row} />
           <Row label={t('Colour')} field="colour" list={COLOURS()} {...row} />
           {block.type === 'made' ? <Allowed block={block} /> : null}
+          {block.type === 'page' ? <PageAllowed block={block} /> : null}
         </>
       )}
     </div>, shell);

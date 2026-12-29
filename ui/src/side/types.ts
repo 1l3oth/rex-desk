@@ -26,8 +26,10 @@ export type Made = {
   id: string; agentId: string; title: string; wants: string[]; does: string[]; wish?: string; createdAt: string; changedAt: string; valuesAt?: string;
   bytes: number; allowed: string[];
 };
+/** A running web page of this computer an agent shows (src/live-pages.js). `answer`: what the person said, '' when nothing yet. */
+export type LivePage = { id: string; agentId: string; title: string; address: string; answer: '' | 'yes' | 'no' };
 export type BoardSnap = Snapshot & {
-  widgets?: Made[]; sideBoard?: Block[] | null; mainAgent?: BoardAgent; specialists?: BoardAgent[]; teamTasks?: TeamTask[]; usage?: AiUsage[];
+  livePages?: LivePage[]; widgets?: Made[]; sideBoard?: Block[] | null; mainAgent?: BoardAgent; specialists?: BoardAgent[]; teamTasks?: TeamTask[]; usage?: AiUsage[];
   config?: { agentProfiles?: Record<string, string | null>; shadowClone?: boolean };
 };
 

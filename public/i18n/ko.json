@@ -5404,5 +5404,14 @@
   "Widget": "위젯",
   "Want another one? Tell your agent in the chat what you want to see. It builds it.": "다른 것이 필요하세요? 보고 싶은 것을 채팅에서 에이전트에게 말하세요. 에이전트가 만들어 줍니다.",
   "It may control {0}": "{0} 제어 허용됨",
-  "Take it back": "허용 취소"
+  "Take it back": "허용 취소",
+  "Live page": "실시간 페이지",
+  "{0} wants to show you a page that runs on this computer.": "{0}이(가) 이 컴퓨터에서 실행 중인 페이지를 보여주려고 합니다.",
+  "You said no to this page.": "이 페이지를 허용하지 않았습니다.",
+  "Make it bigger": "크게 보기",
+  "This page runs on another computer. Open Rex Desk there to see it.": "이 페이지는 다른 컴퓨터에서 실행됩니다. 그 컴퓨터에서 Rex Desk를 열어 보세요.",
+  "This page is not running right now. It comes back by itself.": "이 페이지는 지금 실행되고 있지 않습니다. 다시 실행되면 저절로 나타납니다.",
+  "This address is Rex Desk itself, so it does not show here.": "이 주소는 Rex Desk 자체이므로 여기에 표시되지 않습니다.",
+  "This page does not let itself be shown here.": "이 페이지는 여기에 표시되는 것을 허용하지 않습니다.",
+  "It may show {0}": "{0} 표시 허용됨"
 }

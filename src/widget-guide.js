@@ -82,6 +82,12 @@ ask yourself. Show the new state when the answer is ok, not before.
 
 ${design()}
 
+## A page that already runs on this computer
+To let the person watch or use a real page (a video preview, a dev server, a game), use action "page" with address (http://127.0.0.1:5173/) and
+title. It runs in the block with sound and full click, and the person can make it bigger. Once per address they are asked there; you cannot
+answer. Keep one address: another one asks again. Action "read" says ask, no, off (nothing answers there), refuses (it forbids being
+shown in a frame) or on. It has about 280 px of width, so its layout must fit that.
+
 ## Afterwards
 Call desk_widget with action "read" and its id after a few seconds, repair what stands in wentWrong, then tell the person in one line what it
 shows and what they can press. When they want it different, use action "change" on the same widget, never a second one.

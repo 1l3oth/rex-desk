@@ -33,6 +33,8 @@ const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
 export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'aiday', 'sideboard', 'widget']);
+// What never leaves this computer; why stands in isPrivate.
+const STAYS = new Set(['widgetyes', 'livepage', 'livepageyes', 'mcpauth', 'copymark', 'chatlinks', 'blocksent', 'cli', 'vaultcopies', 'cloudkept', 'unwritten', 'schedwait']);
 // Linked memory notes, their versions and check questions: the ones a new computer downloads before chats.
 export const MEMORY_KINDS = new Set(['memnote', 'memversion', 'memcheck']);
 export const projectOwner = slug => `project:${String(slug || '').toLowerCase()}`;
@@ -367,8 +369,8 @@ export class Store extends EventEmitter {
     // cloudkept says what this computer itself took out of the cloud, also which schedules are its own to bring back.
     // unwritten names the chat files that are not on the disk of this computer yet.
     // schedwait names the schedules that were edited here while the computer of their agent was not linked.
-    // blocksent keeps the last soul, memory and lessons an agent was sent, cli the versions installed here, and widgetyes which switches a widget may use here: they stay on this computer.
-    if (kind === 'widgetyes' || kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'cli' || kind === 'vaultcopies' || kind === 'cloudkept' || kind === 'unwritten' || kind === 'schedwait') return true;
+    // blocksent keeps the last soul, memory and lessons an agent was sent, cli the versions installed here, widgetyes which switches a widget may use here, and livepage with livepageyes the running pages of this computer: they stay on this computer.
+    if (STAYS.has(kind)) return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     // Rex Agent's own notes and widgets stay on this computer, like its board; its linked memory follows the person to every computer.
     if (['agentnote', 'agentnotehist', 'widget'].includes(kind) && value.agentId === 'main') return true;

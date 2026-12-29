@@ -22,7 +22,7 @@ const highs = (): Record<string, number> => { try { return JSON.parse(localStora
 const keepHigh = (key: string, high: number) => { try { localStorage.setItem(HIGH, JSON.stringify({ ...highs(), [key]: high })); } catch { /* private window: it opens with the usual height */ } };
 
 /** Whether its place is in sight or close to it. It stays for a while after that, so scrolling up and down does not start it anew. */
-function useNear(box: RefObject<HTMLElement | null>) {
+export function useNear(box: RefObject<HTMLElement | null>) {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const node = box.current; if (!node) return;

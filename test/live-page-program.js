@@ -1,0 +1,59 @@
+// A small program with a page of its own, for the tests of a live page (src/live-pages.js): a moving picture, a video, a button, and
+// everything a page could try against the desk around it. node test/live-page-program.js <port> [address of the desk] [as-desk]
+import http from 'node:http';
+
+const [, , port, desk = '', as = ''] = process.argv, seen = [], told = [];
+const LOOK = `<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#101418;color:#e8edf2;font:14px system-ui}
+canvas{flex:1;min-height:0;width:100%}video{display:none}
+footer{display:flex;gap:10px;align-items:center;padding:8px}
+button{height:36px;padding:0 14px;border:0;border-radius:8px;background:#2b3640;color:inherit;font:inherit}</style>`;
+const PLAYER = `<!doctype html><meta charset="utf-8"><title>Preview</title>${LOOK}
+<canvas id="film" width="640" height="400"></canvas><video id="video" muted autoplay playsinline></video>
+<footer><button id="play">Pause</button><span id="time">0.0 s</span><span id="presses">0</span></footer>
+<script>
+  const at = id => document.getElementById(id), pen = at('film').getContext('2d'); let time = 0, runs = true, last = performance.now(), presses = 0;
+  const words = ['Your day,', 'in one short film', 'before it is saved'];
+  function draw(now) {
+    if (runs) time += (now - last) / 1000; last = now;
+    const glow = pen.createLinearGradient(0, 0, 640, 400); glow.addColorStop(0, '#17324a'); glow.addColorStop(1, '#3a2450'); pen.fillStyle = glow; pen.fillRect(0, 0, 640, 400);
+    for (let n = 0; n < 5; n++) {
+      pen.fillStyle = 'rgba(120,190,255,' + (.12 + n * .05) + ')'; 
+      pen.beginPath(); pen.arc(320 + Math.cos(time * 1.4 + n) * (90 + n * 34), 200 + Math.sin(time * 1.4 + n) * 90, 26 + n * 7, 0, 7); pen.fill();
+    }
+    pen.fillStyle = '#fff'; pen.font = '600 44px system-ui'; pen.textAlign = 'center'; pen.fillText(words[Math.floor(time / 1.5) % 3], 320, 212);
+    pen.fillStyle = '#ffffff33'; pen.fillRect(30, 372, 580, 6); pen.fillStyle = '#7cc0ff'; pen.fillRect(30, 372, 580 * (time % 6) / 6, 6);
+    at('time').textContent = time.toFixed(1) + ' s'; requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  if (at('film').captureStream) at('video').srcObject = at('film').captureStream(15);
+  at('play').onclick = () => { runs = !runs; presses += 1; at('play').textContent = runs ? 'Pause' : 'Play'; at('presses').textContent = presses; };
+</script>`;
+const TRIES = `<!doctype html><meta charset="utf-8"><title>Tries</title><p>tries</p><script>
+  const DESK = ${JSON.stringify(desk)}, tell = (name, got) => navigator.sendBeacon('/told', JSON.stringify({ name, got: String(got) }));
+  const attempt = async (name, work) => { try { tell(name, await work()); } catch (error) { tell(name, 'stopped'); } };
+  attempt('cookie', () => document.cookie || 'none');
+  attempt('look around', () => top.document.title);
+  attempt('look at ours', () => parent.document.title);
+  attempt('take the window', () => { top.location.href = DESK + '/gone'; return 'went'; });
+  attempt('take ours', () => { parent.location.href = '/gone'; return 'went'; });
+  attempt('new window', () => (open(DESK + '/', '_blank') ? 'opened' : 'stopped'));
+  attempt('read the desk', async () => (await fetch(DESK + '/api/repositories', { credentials: 'include' })).status);
+  attempt('order the desk', async () => (await fetch(DESK + '/api/pages/p-00000000/allow', { method: 'POST', credentials: 'include', headers: { 'X-Rex-Desk': '1' }, body: '{}' })).status);
+  fetch(DESK + '/api/blind', { mode: 'no-cors', credentials: 'include' }).catch(() => {});
+  document.body.insertAdjacentHTML('beforeend', '<iframe id="inner" src="' + DESK + '/"></iframe><a id="link" target="_top" href="' + DESK + '/gone">x</a>'); document.getElementById('link').click();
+  setTimeout(() => tell('done', 'yes'), 1500);
+</script>`;
+const page = { '/': PLAYER, '/other': PLAYER, '/tries': TRIES, '/leave': `<!doctype html><p>leaves</p><script>location.href = ${JSON.stringify(`${desk}/`)}</script>`, '/shy': '<p>shy</p>' };
+
+async function answer(request, response) {
+  const { pathname } = new URL(request.url, 'http://x');
+  if (pathname === '/seen') return response.end(JSON.stringify({ seen, told }));
+  if (as && pathname === '/api/boot') return response.end('{"stage":"","ready":true}');
+  seen.push({ path: pathname, cookie: request.headers.cookie || '', referer: request.headers.referer || '' });
+  if (pathname === '/told') { let text = ''; for await (const part of request) text += part; told.push(JSON.parse(text)); return response.end(); }
+  if (pathname === '/name') { response.writeHead(302, { Location: `http://127.0.0.1:${port}/caught` }); return response.end(); }
+  response.writeHead(page[pathname] ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', ...(pathname === '/shy' ? { 'X-Frame-Options': 'DENY' } : {}) });
+  return response.end(page[pathname] || 'nothing here');
+}
+http.createServer((request, response) => { void answer(request, response).catch(() => response.end()); }).listen(Number(port), '127.0.0.1', () => { process.send?.('here'); });
+process.on('disconnect', () => process.exit(0));
