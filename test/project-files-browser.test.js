@@ -107,7 +107,7 @@ test('same names, another project, a file that is gone, keys, a small window and
     await page.locator('.fw-tab.on .fw-tab-x').click(); await row(page, 'docs').click();
 
     await row(page, 'docs').focus(); await page.keyboard.press('ArrowRight'); await row(page, 'docs/how-it-works.md').waitFor(); await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.rel), 'docs/how-it-works.md');
+    await page.waitForFunction(() => document.activeElement.dataset.rel === 'docs/how-it-works.md');
     await page.keyboard.press('Enter'); await page.locator('.fw-tab.on').waitFor(); await page.keyboard.press('+'); assert.equal(await chips(page).count(), 3);
 
     const edge = await page.locator('.fw-rs-e').boundingBox(); await page.mouse.move(edge.x + 1, edge.y + 100); await page.mouse.down(); await page.mouse.move(edge.x - 700, edge.y + 100, { steps: 6 }); await page.mouse.up();
@@ -137,7 +137,7 @@ test('on a phone the list fills the screen, + adds, and a bar leads back to the 
 test('for an agent on another computer a file goes along as a copy and a folder is refused; a room keeps its own references', { skip: needsPage }, async () => {
   const { app, base, close } = await desk('project-files-away'), browser = await chromium.launch();
   try {
-    app.store.put('room', 'team', { id: 'team', name: 'Shop team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
+    app.store.put('room', 'team', { id: 'team', name: 'Notes team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
     const { page, errors } = await open(browser, base);
     await page.goto(`${base}/#/room/team`); await page.locator('[data-action=plus]').click(); await page.locator('#menu button', { hasText: 'Attach from the project' }).click();
     await drag(page, 'src', middle(page)); await chips(page).first().waitFor(); assert.equal(await chips(page).count(), 1);
@@ -161,7 +161,7 @@ test('a folder outside the projects goes in as its path: in the chat, a room and
   const { app, sent, base, close } = await desk('attach-folder'), browser = await chromium.launch(), PICKED = 'D:\\Trips\\Angkor photos';
   const plus = page => page.locator('[data-action=plus]').click(), entry = page => page.locator('#menu button', { hasText: 'Attach a folder' });
   try {
-    app.store.put('room', 'team', { id: 'team', name: 'Shop team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
+    app.store.put('room', 'team', { id: 'team', name: 'Notes team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
     const { page, errors, shot } = await open(browser, base); let picked = PICKED, asked = 0;
     await page.route('**/api/files/pick-folder', route => { asked++; return route.fulfill({ json: { path: picked } }); });
     const attach = async () => { await plus(page); await entry(page).click(); };
