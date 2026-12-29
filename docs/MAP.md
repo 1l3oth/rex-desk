@@ -13,7 +13,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Handing a task to another agent, or its report back | `src/team.js` `delegate`, `turnEnded`, `finish`, `deliver` |
 | Playbook steps or their default text | `src/memory.js` `PLAYBOOK_TRACKS`; moves in `src/coordinator.js` `applyStepSignal` |
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
-| Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones` |
+| Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones`; a finished one goes with `src/clone-close.js` |
 | The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage); its settings chip (AI, model, effort, permission) is `ui/src/components/chat/settings-chip.tsx`, its context ring `ui/src/components/chat/context-ring.tsx` |
 | Live updates in open pages | `src/server.js` `notify` sends `change` on `/api/events` (with the chat's `runId` for a new message, `babysit` when Babysit changed); `ui/src/lib/query.ts` `listenForChanges` refetches |
 | Which chat opens on start or reload, and its scroll place | `ui/src/lib/last-chat.ts`; read in `ui/src/routes/index.tsx` and `ui/src/lib/follow-end.ts` |
@@ -140,6 +140,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/schedules.js`: scheduled messages
 - `src/idle-check.js`: always on, an idle agent picks up its own unfinished work
 - `src/shadow-clone.js`: clones: one copy of an agent per task
+- `src/clone-close.js`: a finished clone goes: off the list at once, its chat and folders in the background, also after a restart; `src/clone-work.js` puts its work on a branch first, `src/slow-remove.js` removes a folder a little at a time without following links
 - `src/babysit.js`: Babysit for me: a manager or Rex Agent watches picked agents, answers from saved rules, asks real gaps once, keeps hard limits with the person, checks proof
 - `src/improve.js`: Getting better: scores each finished task from real signals, trial lessons kept or reverted by later scores, skill drafts after 3 similar tasks (eval plus the person's OK), cheaper-model suggestions, never loosens safety rules
 - `src/handoff.js`: text to paste into another AI

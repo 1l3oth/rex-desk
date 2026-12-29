@@ -264,17 +264,35 @@ export class Storage {
         if (now - (store.get('meta', 'cloud-hidden-swept')?.at || 0) > 7 * scan.DAY) cloud.enqueue("DELETE FROM rex_events WHERE workspace=? AND visible=0 AND ((kind='agent-operation' AND created_at < ?) OR created_at < ?)", [cloud.workspace, raw, hidden]);
         cloud.schedule?.();
       }
-      let gone = 0;
-      for (let at = 0; at < rows.length && !store.closed;) {
-        const until = performance.now() + SLICE_MS;
-        store.transaction(() => { do { gone += Number(drop.run(rows[at++].sequence).changes); } while (at < rows.length && performance.now() < until); });
-        if (giveBack) this.giveBack(); await this.pause(rest);
-      }
+      const gone = await this.dropRows(drop, rows, { rest, giveBack });
       removed += gone; from = rows.at(-1).created_at;
       // Nothing went although the rows are there: stop. When another clean-up took them first, look for the next ones.
       if (!gone && !store.closed && db.prepare('SELECT 1 FROM events WHERE sequence=?').get(rows[0].sequence)) break;
     }
     return { removed, ...(failed && !store.closed ? { failed } : {}) };
+  }
+  // `drop` removes one row by its number. Gives how many went; a desk that closes in between leaves the rest.
+  async dropRows(drop, rows, { rest = 250, giveBack = true } = {}) {
+    const { store } = this;
+    let gone = 0;
+    for (let at = 0; at < rows.length && !store.closed;) {
+      const until = performance.now() + SLICE_MS;
+      store.transaction(() => { do { gone += Number(drop.run(rows[at++].sequence).changes); } while (at < rows.length && performance.now() < until); });
+      if (giveBack) this.giveBack(); await this.pause(rest);
+    }
+    return gone;
+  }
+  // Every message of a chat that is gone, in the same small steps. true once nothing is left of it.
+  async dropChat(runId, { batch = 200, rest = 100 } = {}) {
+    const { store } = this, drop = store.db.prepare('DELETE FROM events WHERE sequence=?');
+    while (!store.closed) {
+      const rows = await store.chats.oldest(runId, batch);
+      if (store.closed) return false;
+      if (!rows) throw new Error('The old chat could not be read.');
+      if (!rows.length) return true;
+      if (!await this.dropRows(drop, rows, { rest }) && !store.closed) throw new Error('The old chat could not be removed.');
+    }
+    return false;
   }
   async pause(rest) {
     const { store } = this, sleep = ms => new Promise(resolve => { setTimeout(resolve, ms); });

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
-import { safeRemoveWorktree } from './link-guard.js';
+import { CloneClose } from './clone-close.js';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { git, createWorktree, slug as slugOf } from './processes.js';
@@ -40,7 +40,7 @@ export function agentNamed(agents, text, fields = ['name', 'slug']) {
 
 export class ShadowClones {
   constructor(desk) {
-    this.desk = desk; this.store = desk.store; this.sweepTimer = null;
+    this.desk = desk; this.store = desk.store; this.sweepTimer = null; this.closing = new CloneClose(this);
     this.store.on?.('change', event => {
       if (!['task', 'run', 'specialist'].includes(event?.kind) || this.sweepTimer || !this.store.list('specialist').some(item => item.shadowOf)) return;
       this.sweepTimer = setTimeout(() => { this.sweepTimer = null; void this.tick(); }, 1500); this.sweepTimer.unref?.();
@@ -189,6 +189,7 @@ export class ShadowClones {
   summary(result, what) {
     if (what === 'list') return result.clones.length ? result.clones.map(item => `#${item.task}${item.step ? ` at ${item.step}` : ''}, ${item.state}${item.lastAction ? `: ${item.lastAction}` : ''}`).join('\n') : 'No clones.';
     if (what === 'stop') return result.removed.length ? `Stopped ${result.removed.length} ${result.removed.length === 1 ? 'clone' : 'clones'}; their tasks went back to the agent.` : 'No clones were working.';
+    if (what === 'kill' && result.finished) return 'That clone had finished. It is removed, and its work is on a branch.';
     if (what === 'kill') return `The clone on #${result.task} was stopped and removed. ${result.agent} takes it over from ${result.step ? `the ${result.step} step` : 'where it was'}.`;
     return `${result.made.length ? `Started ${result.made.length} ${result.made.length === 1 ? 'clone' : 'clones'}: ${result.made.map(item => `#${item.task}`).join(', ')}.` : 'No clone started.'}${result.waiting.length ? ` Waiting: ${result.waiting.map(item => `#${item.task} (${item.why})`).join('; ')}` : ''}`;
   }
@@ -249,13 +250,14 @@ export class ShadowClones {
       if (ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id)) await this.desk.stop(run.id).catch(() => {});
     }
     const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
-    const folder = clone.shadowFolder || task?.cloneFolder || '';
-    if (task && parent) {
+    // Its task is done, so there is nothing to take over: it goes like any finished clone.
+    if (!task || task.status === 'done') { this.finish(clone, task); return { killed: cloneId, finished: true, agent: '', task: task?.taskNumber || '', step: '', folder: '' }; }
+    const folder = clone.shadowFolder || task.cloneFolder || '';
+    if (parent) {
       const at = now();
       this.store.put('task', task.id, { ...this.store.get('task', task.id), ...(folder ? { cloneFolder: folder } : {}), chatWork: { agentId: parent.id, at, givenBy: String(by).slice(0, 40), pickedAt: at }, takenBy: [...new Set([...(task.takenBy || []), parent.id])], updatedAt: at });
     }
-    this.dropChat(clone);
-    this.store.delete('specialist', clone.id);
+    this.closing.take(clone);
     const steps = task && parent ? this.desk.memory.playbook(task.projectSlug || parent.projectSlug, task.playbook || 'task').steps : [];
     const step = steps.find(item => item.id === task?.step)?.name || '';
     if (task && parent && takeOver) {
@@ -408,7 +410,7 @@ export class ShadowClones {
       'Before you hand your work to review, check it against every lesson you have, one by one, so the reviewer has nothing left to find. The lessons are there so the same comment never comes twice.',
       'When a review asks for changes, save what it teaches right away with desk_learn while you fix it: it is shared at once with the original and every other clone. What every agent of the project should know also goes in the project memory with desk_memory_note.',
       task.cloneFolder ? `Your folder for this task is ${task.cloneFolder}, a git worktree of its own${task.cloneBase ? `, on a short-lived branch made from ${task.cloneBase}` : ''}; work only there and commit your work there. What earlier clones did on this task is in it.` : 'Work only in your own folder and commit your work.',
-      task.cloneBase ? `When the task is done, Rex Desk brings your commits back onto ${task.cloneBase} and removes the folder. Its node_modules is linked to the shared packages: never run npm ci or npm install in it.` : '',
+      task.cloneBase ? `When the task is done, Rex Desk brings your commits back onto ${task.cloneBase} and removes the folder. Commits that already stand on another branch stay there. Its node_modules is linked to the shared packages: never run npm ci or npm install in it.` : '',
       'When the task is done you and your chat are removed, and only what you learned stays.',
       task.description ? `The task:\n${String(forPrompt(task).description).slice(0, 4000)}` : '',
     ].filter(Boolean).join('\n');
@@ -486,55 +488,24 @@ export class ShadowClones {
     return next;
   }
   async sweepNow() {
-    const removed = [], kept = [];
+    const removed = [];
     const clones = this.store.list('specialist').filter(item => item.shadowOf && this.here(item))
       .sort((left, right) => String(left.createdAt || '').localeCompare(String(right.createdAt || '')));
     for (const clone of clones) {
       const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
       if (task && task.status !== 'done') continue;
       if (this.store.list('run').some(run => run.specialistId === clone.id && ACTIVE.includes(run.state))) continue;
-      const own = task?.status === 'done' ? (task.cloneFolder || clone.shadowFolder) : clone.shadowFolder;
-      const stillUsed = own && this.store.list('task').some(item => item.status !== 'done' && item.cloneFolder === own);
-      const folder = own && !stillUsed && existsSync(own) ? own : '';
-      const base = task?.cloneBase || clone.shadowBase || '', home = task?.cloneHome || clone.shadowHome || '';
-      const back = !folder ? { ok: true } : base && home && existsSync(home) ? await this.bringBack(folder, base, home).catch(error => ({ ok: false, why: 'blocked', detail: error.message }))
-        : { ok: await this.workSaved(folder, clone), why: 'unsaved' };
-      if (folder && back.ok) await this.dropWorktree(clone, folder, home, back.branch, base);
-      if (folder && !back.ok) kept.push(folder);
-      this.dropChat(clone);
-      this.store.delete('specialist', clone.id);
+      this.finish(clone, task);
       removed.push(clone.id);
-      const parent = this.store.get('specialist', clone.shadowOf), name = task ? ` #${task.taskNumber}` : '';
-      const why = back.why === 'conflict' ? `bringing its commits back onto ${base} hit a conflict${back.files?.length ? ` in ${back.files.join(', ')}` : ''}`
-        : back.why === 'blocked' ? `bringing its commits back onto ${base} was stopped${back.detail ? ` (${back.detail})` : ''}` : back.why === 'busy' ? `${base} kept moving while its commits were brought back` : '';
-      if (parent?.runId && this.store.get('run', parent.runId)) this.store.event(parent.runId, 'message', { message: folder && !back.ok
-        ? (why ? `A clone finished${name} and was removed, but ${why}. Nothing was forced: its work stays on branch ${back.branch} in ${folder}. Bring it onto ${base} yourself, then remove the folder.`
-          : `A clone finished${name} and was removed. Its folder ${folder} still has work that is not ${base ? 'committed' : 'pushed'}, so it was kept.`)
-        : `A clone finished${name} and was removed.${back.brought ? ` Its ${back.brought} ${back.brought === 1 ? 'commit is' : 'commits are'} on ${base} now.` : ''} What it learned is kept.` }, true);
     }
-    return { removed, kept };
+    return { removed };
   }
-  async workSaved(folder, clone) {
-    try {
-      if (await this.dirty(folder)) return false;
-      const repository = this.store.config().repositories.find(item => item.id === clone.repositoryId);
-      const bases = ['--remotes', ...(repository?.baseBranch ? [repository.baseBranch] : [])];
-      const unpushed = (await git(folder, ['log', '--oneline', 'HEAD', '--not', ...bases])).trim();
-      return !unpushed;
-    } catch { return false; }
-  }
-  async dropWorktree(clone, folder, home = '', branch = '', base = '') {
-    const repository = home || this.store.config().repositories.find(item => item.id === clone.repositoryId)?.path;
-    if (!repository) return;
-    try { await safeRemoveWorktree(repository, folder); } catch { return; }
-    if (branch && base) { try { await git(repository, ['merge-base', '--is-ancestor', branch, base]); await git(repository, ['branch', '-D', branch]); } catch {} }
-  }
-  dropChat(clone) {
-    const runs = this.store.list('run').filter(run => run.specialistId === clone.id);
-    if (!clone.noCloud) { try { this.store.cloud?.forget?.(clone.id); } catch {} }
-    this.store.transaction(() => {
-      for (const run of runs) { this.store.db.prepare('DELETE FROM events WHERE run_id=?').run(run.id); this.store.delete('run', run.id); if (this.store.get('chatcopy', run.id)) this.store.delete('chatcopy', run.id); }
+  finish(clone, task) {
+    const own = (task && task.cloneFolder) || clone.shadowFolder;
+    const stillUsed = own && this.store.list('task').some(item => item.status !== 'done' && item.cloneFolder === own);
+    this.closing.take(clone, {
+      task, folder: stillUsed ? '' : own, base: task?.cloneBase || clone.shadowBase || '', home: task?.cloneHome || clone.shadowHome || '',
+      words: `A clone finished${task ? ` #${task.taskNumber}` : ''} and was removed.`,
     });
-    this.desk.peers?.dropUnwritten?.(file => file.agentId === clone.id);
   }
 }
