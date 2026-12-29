@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -11,7 +11,9 @@ import { toolAsks } from '../src/outside/mark.js';
 import { BUILT_IN, setBoardForAll } from '../src/side-board.js';
 import { Store } from '../src/store.js';
 import { WANTS } from '../src/widget-data.js';
-import { EXAMPLE } from '../src/widget-guide.js';
+import { EXAMPLE, guide as wholeGuide } from '../src/widget-guide.js';
+import { SKILLS } from '../src/specialists.js';
+import { listSkills, rank } from '../src/toolbox.js';
 import { WIDGET_RULES } from '../src/widget-page.js';
 import { widgetRoute } from '../src/widget-routes.js';
 import { DOES, WIDGET } from '../src/widgets.js';
@@ -204,6 +206,17 @@ test('the frame gets the agent\'s page behind our own part, with rules that lock
   store.close();
 });
 
+test('the design skill ships with Rex Desk, is found in plain words, and is the design half of the guide', () => {
+  const skills = listSkills([SKILLS]), skill = skills.find(one => one.name === 'rex-widget-design');
+  assert.ok(skill?.description); assert.equal(skill.error, undefined);
+  for (const asked of ['design a widget for my battery', 'make this widget look nicer']) assert.equal(rank(skills, asked)[0].name, 'rex-widget-design', asked);
+  const text = readFileSync(skill.file, 'utf8').replaceAll('\r\n', '\n'), rules = text.slice(text.indexOf('## Rules'));
+  assert.doesNotMatch(text, /[\u2014\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u, 'no long dash, no emoji'); assert.ok(wholeGuide('').replaceAll('\r\n', '\n').includes(rules.trim()));
+  // Every class it names is in the look a widget starts with.
+  const css = readFileSync(path.join(SKILLS, '..', 'public', 'widget', 'frame.css'), 'utf8');
+  for (const [, name] of text.matchAll(/(?<=[` ])\.([a-z]+)/g)) assert.ok(css.includes(`.${name}`), name);
+});
+
 test('the tool: a guide with everything in it, a page from a file, and errors in plain words', async () => {
   const { desk: made, store, agent } = desk(), writer = agent('Writer'), folder = temporary('widget-file'), file = path.join(folder, 'week.html'); writeFileSync(file, EXAMPLE);
   store.put('run', 'run-1', { id: 'run-1', role: 'specialist', specialistId: writer.id, state: 'running', createdAt: new Date().toISOString() });
@@ -214,7 +227,7 @@ test('the tool: a guide with everything in it, a page from a file, and errors in
     return given.isError ? text : JSON.parse(text);
   };
   const { guide } = await use({}); for (const word of [...WANTS, ...DOES, 'rex.on', 'rex.do', 'textContent', 'desk_schedule']) assert.ok(guide.includes(word), word);
-  assert.ok(guide.length < 9000, `${guide.length}`);
+  assert.ok(guide.length < 11000, `${guide.length}`);
   const { id } = await use({ action: 'make', title: 'This week', file, wants: ['tasks'], wish: 'tasks of the week' }); assert.equal(store.get('widget', id).page, EXAMPLE);
   assert.match(await use({ action: 'make', title: 'No', file: path.join(folder, 'none.html') }), /not there/);
   assert.match(await use({ action: 'make', title: 'No', file: path.join(folder, 'week.txt') }), /\.html file/);

@@ -67,18 +67,24 @@ test('a switch asks once, works after the yes, and the yes can be taken back', r
   await page.locator('[data-take-back]').waitFor({ state: 'detached' }); assert.deepEqual(app.desk.widgets.allowed(id), []);
 }));
 
-test('what breaks in a widget stands there, and its agent gets it with one press', run(async (app, browser) => {
+test('what breaks in a widget says so there, and its agent gets the error with one press', run(async (app, browser) => {
   const id = make(app, { title: 'Weather', page: '<p>Sunny</p>\n<script>rex.on(() => { nothing.at.all = 1; });</script>' }), { page } = await open(browser, app), told = [];
   await page.route(/\/api\/runs\/run-app\/(say|resume)$/, route => { told.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
-  const block = page.locator(`.b[data-block="${id}"]`); await block.getByText(/nothing is not defined/).waitFor({ timeout: WAIT }); await shot(page, 'broken');
+  const block = page.locator(`.b[data-block="${id}"]`), broke = block.getByText('Something in this widget broke.'); await broke.waitFor({ timeout: WAIT }); await shot(page, 'broken');
+  assert.doesNotMatch(await block.innerText(), /nothing is not defined/, 'the error itself is for the agent');
   assert.equal(await inside(page, id).getByText('Sunny').count(), 1, 'the rest of it stays');
+  await block.locator('iframe').evaluate(node => { node.dataset.first = 'yes'; }); await block.locator('[data-widget-again]').click();
+  await block.locator('iframe:not([data-first])').waitFor({ state: 'attached' }); await broke.waitFor({ timeout: WAIT }); assert.deepEqual(told, [], 'trying again is no message');
   await block.locator('[data-widget-fix]').click(); await block.getByText('App Agent is on it').waitFor();
   const [{ prompt, text = prompt, pressed }] = told;
   assert.equal(pressed, true, 'its words are not taken for an order of the person');
   assert.match(text, /Please fix the widget "Weather" on the right side\. It says: nothing is not defined/);
   const [wrong] = app.desk.widgets.read('app', id).wentWrong; assert.match(wrong.text, /nothing is not defined/, 'the agent reads it too');
-  app.desk.widgets.change('app', { id, page: '<p>Rain</p>' }); app.store.emit('change', { kind: 'widget', id });
+  const says = `<p>Rain</p><button id="plan">Plan</button><script>document.getElementById('plan').onclick = () => rex.write('Plan\\n\\n\\nthe week ' + 'x'.repeat(900));</script>`;
+  app.desk.widgets.change('app', { id, page: says }); app.store.emit('change', { kind: 'widget', id });
   await inside(page, id).getByText('Rain').waitFor({ timeout: WAIT }); assert.equal(await block.locator('[data-widget-broken]').count(), 0, 'gone once it is repaired');
+  await press(page, id, '#plan'); await page.waitForFunction(() => document.querySelector('#draft').value !== '');
+  assert.equal(await page.locator('#draft').inputValue(), `Plan the week ${'x'.repeat(284)}`, 'one short line, so the person sees all of it before they send it');
 }));
 
 test('a widget that never ends stops alone: the page stays, and it says so', run(async (app, browser) => {

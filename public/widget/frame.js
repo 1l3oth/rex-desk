@@ -77,7 +77,7 @@
     const show = () => { if (!draw || !last) return; try { draw(last.data, last.info); } catch (error) { failed(error); } };
     const on = each => { if (typeof each !== 'function') throw new Error('rex.on needs a function.'); draw = each; show(); };
     const order = (what, value) => new Promise(done => { orders += 1; waiting.set(orders, done); post({ kind: 'do', n: orders, what: String(what), value }); });
-    const write = said => post({ kind: 'write', text: String(said || '').slice(0, 2000) });
+    const write = said => post({ kind: 'write', text: String(said || '').slice(0, 300) });
     Object.defineProperty(window, 'rex', { value: Object.freeze({ on, do: order, write, ...words() }) });
     const dress = ({ size, look = {}, calm, lang }) => {
       root.dataset.size = ['s', 'm', 'l'].includes(size) ? size : 'm'; root.toggleAttribute('data-calm', calm === true); root.lang = text(lang) || 'en';

@@ -12,7 +12,7 @@ import type { Made } from './types';
 type Said = { rex?: number; kind?: string; n?: number; what?: string; value?: unknown; text?: string; height?: number };
 export type Order = { what: string; value: unknown; real: boolean; answer: (ok: boolean, why?: string) => void };
 export type Hears = { here: () => void; ready: () => void; height: (height: number) => void; order: (order: Order) => void; write: (text: string) => void; broke: (text: string) => void };
-const TROUBLES = 5;
+const TROUBLES = 5, WRITES = 300;
 
 /** Whether the person pressed something in the frame just now. Chrome says so with the message, other browsers for the whole window. */
 function pressed(event: MessageEvent, frame: HTMLIFrameElement) {
@@ -36,7 +36,8 @@ export function wire(frame: HTMLIFrameElement, widget: Made, hears: () => Hears)
     ready: () => { run.ready(); hears().ready(); },
     height: said => { if (Number.isFinite(said.height)) hears().height(Number(said.height)); },
     do: (said, event) => hears().order({ what: String(said.what), value: said.value, real: pressed(event, frame), answer: (ok, why = '') => post({ kind: 'done', n: said.n, ok, why }) }),
-    write: (said, event) => { if (pressed(event, frame) && typeof said.text === 'string' && said.text.trim()) hears().write(said.text.slice(0, 2000)); },
+    // One short line: the person sees all of it in the box before it goes out as their own words.
+    write: (said, event) => { const text = String(said.text || '').replace(/\s+/g, ' ').trim().slice(0, WRITES); if (text && pressed(event, frame)) hears().write(text); },
     trouble: said => { told += 1; if (told <= TROUBLES) { hears().broke(String(said.text).slice(0, 300)); trouble(widget.id, String(said.text)); } },
   };
   const hear = (event: MessageEvent<Said | null>) => {

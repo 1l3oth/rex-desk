@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { wantsText } from './widget-data.js';
+
+const SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'rex-widget-design', 'SKILL.md');
+// How it should look is a built-in skill, so an agent reads the same words whether it finds the skill or the guide first.
+const design = () => readFileSync(SKILL, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
 
 // What an agent reads before it makes a widget (desk_widget, action "guide").
 export const EXAMPLE = String.raw`<style>
@@ -66,22 +73,14 @@ ask yourself. Show the new state when the answer is ok, not before.
   calm (the person wants no motion that is only for show), computer (its name) }.
 - const { ok, why } = await rex.do('quiet', 25). why: "no" (the person said no), "press" (nobody pressed anything), "here" (only at the
   computer itself), "off", "often", "failed".
-- rex.write('…') puts words into the message box of the chat; the person sends them.
+- rex.write('…') puts one short line (at most 300 characters) into the message box of the chat; the person sends it.
 - rex.num(1234.5, 1), rex.short(1284530) → 1.3M, rex.time(iso), rex.date(iso), rex.left(iso or minutes) → 2 hr 5 min, rex.sameDay(a, b) (without b: today).
 - rex.week(-1) → { name, days (7 dates), from, to, within(iso) }: week 0 is the week of today and moves on by itself.
 - For what runs without new data (a countdown, "today") use setInterval. Never write a number, a date or a week into the page by hand.
 - There is no internet, no storage, no links, no alert(), no other script or font.
 - Names and titles come from outside: put them in with textContent, never with innerHTML.
 
-## The look
-- One thing at a glance: the number or the state big, one quiet line under it. No title inside (it stands above), no box in the box,
-  no background of its own, no emoji.
-- Draw the thing itself when you can, with SVG or CSS: a battery that is filled, a ring that runs down, a line that grows.
-- Only what is alive moves. With info.calm leave out what is only for show.
-- Colours only from var(--ink) var(--muted) var(--accent) var(--good) var(--warn) var(--bad) var(--line) var(--fill): they fit every look, dark and light.
-- Ready to use: .big .title .mute .small .nums .good .warn .bad, .row .col .apart .grow .cut, ul.list, <i class="dot on">,
-  <span class="bar"><i style="--at:40"></i></span>, button, button.main, button.arrow, <button role="switch" aria-checked="true">Wi-Fi</button>.
-- The block is as high as your content, up to 170 px (s), 320 px (m) or 640 px (l). No vh, nothing that scrolls. Buttons at least 32 px high, texts at least 12 px.
+${design()}
 
 ## Afterwards
 Call desk_widget with action "read" and its id after a few seconds, repair what stands in wentWrong, then tell the person in one line what it

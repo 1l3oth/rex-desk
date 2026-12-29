@@ -89,15 +89,15 @@ function useOrders(id: string) {
   return { question, take };
 }
 
-/** What went wrong stands where the widget stands. The person hands it to the agent with one press. */
-function Broken({ widget, runId, name, text, again }: MadeProps & { text: string; again?: () => void }) {
+/** That something went wrong stands where the widget stands. The error itself is for its agent, who gets it with one press. */
+function Broken({ widget, runId, name, text, says = '', again }: MadeProps & { text: string; says?: string; again: () => void }) {
   const [told, setTold] = useState(false);
   const repair = async () => { setTold(true); if (!await tellAgent(runId, t`Please fix the widget "${widget.title}" on the right side. It says: ${text}`)) setTold(false); };
   return (
-    <div className="b-ask b-broke" role="status" data-widget-broken>
-      <p><b>{t('Something in this widget broke.')}</b><small>{text}</small></p>
+    <div className="b-ask" role="status" data-widget-broken>
+      <p><b>{t('Something in this widget broke.')}</b>{says ? <small>{says}</small> : null}</p>
       <div><button type="button" className="wk-word main" data-widget-fix disabled={told} onClick={() => void repair()}>{told ? t`${name} is on it` : t`Ask ${name} to fix it`}</button>
-        {again ? <button type="button" className="wk-word" data-widget-again onClick={again}>{t('Try again')}</button> : null}</div>
+        <button type="button" className="wk-word" data-widget-again onClick={again}>{t('Try again')}</button></div>
     </div>
   );
 }
@@ -125,15 +125,16 @@ function Frame({ dark, high, onHeight, ...props }: FrameProps) {
     if (stage !== 'ready' || !live || !place) return;
     line.current?.post({ kind: 'data', data: live.live, computer: live.computer, size, look: coloursAt(place), calm: calm(), lang: language() });
   }, [stage, live, size, colour, looks]);
+  const again = () => { setBroken(''); setStage(''); setTries(count => count + 1); };
   const shown = stage === 'ready' && Boolean(live), src = `/api/widgets/${widget.id}/page?v=${encodeURIComponent(widget.changedAt)}&dark=${dark ? 1 : 0}`;
   return (
     <>
-      <div className={`b-run${shown && !question ? '' : ' away'}`} style={{ height: high }}>
+      <div className={`b-run${shown && !question ? '' : ' away'}${broken ? ' broke' : ''}`} style={{ height: high }}>
         <iframe key={tries} ref={frame} className={dark ? 'dark' : ''} sandbox="allow-scripts" referrerPolicy="no-referrer" title={widget.title} src={src} />
       </div>
       {question ? <Ask {...question} computer={live?.computer || t('this computer')} /> : null}
       {shown || question || broken ? null : <p className="b-none b-late">{t('Loading…')}</p>}
-      {broken && !question ? <Broken {...props} text={broken} /> : null}
+      {broken && !question ? <Broken {...props} text={broken} again={again} /> : null}
     </>
   );
 }
@@ -142,7 +143,8 @@ const HANGS = 'It stopped answering: an endless loop, or far too many messages a
 function Stopped(props: MadeProps) {
   const { id } = props.widget;
   useEffect(() => { trouble(id, HANGS); }, [id]);
-  return <Broken {...props} text={t('It stopped answering.')} again={() => tryAgain(id)} />;
+  const says = t('It stopped answering.');
+  return <Broken {...props} text={says} says={says} again={() => tryAgain(id)} />;
 }
 const Waits = () => (
   <div className="b-ask"><p>{t('This one waits, because another widget stopped answering.')}</p>
