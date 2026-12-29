@@ -74,11 +74,12 @@ function lineAt(terminal: Terminal, row: number) {
   const next = buffer.getLine(to + 1)?.getCell(0)?.getChars() || ''; return { letters, cut: letters.at(-1)?.sign.trim() !== '' && next.trim() !== '' };
 }
 const lookOf = (cell: IBufferCell) => [cell.getFgColorMode(), cell.getFgColor(), cell.getBgColorMode(), cell.getBgColor(), cell.isInverse(), cell.isDim(), cell.isFgPalette() && !cell.getFgColor() && cell.isBold()].join();
-// What the person sees is where it leads: one look from end to end, and the place right after "//", once.
+// What the person sees is where it leads: one look from end to end, no sign that nobody sees, and the place right after "//", once.
+const UNSEEN = /[\p{Cf}\p{DI}]/u;
 function clear(text: string, letters: Letter[]) {
   const url = parsed(text); if (!url) return false;
   const start = `${url.protocol}//${url.host}`, rest = text.slice(start.length), look = lookOf(letters[0].cell);
-  return text.toLowerCase().startsWith(start) && /^(?:[/?#]|$)/.test(rest) && !rest.includes('://') && letters.every(({ cell }) => !cell.isInvisible() && lookOf(cell) === look);
+  return !UNSEEN.test(text) && text.toLowerCase().startsWith(start) && /^(?:[/?#]|$)/.test(rest) && !rest.includes('://') && letters.every(({ cell }) => !cell.isInvisible() && lookOf(cell) === look);
 }
 const ADDRESS = /https?:\/\/[^\s"'<>`{}|\\^\u0000-\u001f]+[^\s"'<>`{}|\\^.,;:!?)\]\u0000-\u001f]/g;
 function links(terminal: Terminal) {

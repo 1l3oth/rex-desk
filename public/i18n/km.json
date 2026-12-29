@@ -5261,5 +5261,8 @@
  "This account is not on this computer any more.": "គណនីនេះលែងមាននៅលើកុំព្យូទ័រនេះទៀតហើយ។",
  "It ran in your terminal and ended without an error.": "វាបានដំណើរការក្នុង Terminal របស់អ្នក ហើយបញ្ចប់ដោយគ្មានកំហុស។",
  "You said it is done.": "អ្នកបាននិយាយថាវារួចរាល់ហើយ។",
+ "Sign-in finished: {0}": "ការចូលបានបញ្ចប់៖ {0}",
+ "Finished: {0}": "បានបញ្ចប់៖ {0}",
+ "You said you are signed in.": "អ្នកបាននិយាយថាអ្នកបានចូលហើយ។",
  "Another program than the card shows would start now, so nothing was started. Ask the agent for a new card.": "ឥឡូវនេះកម្មវិធីផ្សេងពីអ្វីដែលកាតបង្ហាញនឹងចាប់ផ្តើម ដូច្នេះមិនបានចាប់ផ្តើមអ្វីទេ។ សុំភ្នាក់ងារឲ្យដាក់កាតថ្មី។"
 }

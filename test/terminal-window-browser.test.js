@@ -123,7 +123,7 @@ test('an address opens whole, also over several rows; and one that does not show
   await press(`Go to ${long} now`, /^a+$/); assert.deepEqual(await asked(), [long], 'from its second row'); assert.equal(await asks.count(), 0);
   // The program broke it at the edge by itself: half of it is no address.
   await press(`${long.slice(0, cols)}\r\n${'a'.repeat(20)}`, /^https/); assert.equal((await asked()).length, 1); assert.equal(await asks.count(), 0);
-  for (const [text, place] of [['https://github.com\u001b[8m@evil.example/x\u001b[0m', 'evil.example'], ['https://github.com\u001b[38;2;13;15;18m@evil.example/x\u001b[0m', 'evil.example'], [`https://accounts.example.com%20${'%20'.repeat(40)}@evil.example/x`, 'evil.example'], ['https://evil.example/https://github.com', 'evil.example']]) {
+  for (const [text, place] of [['https://github.com\u001b[8m@evil.example/x\u001b[0m', 'evil.example'], ['https://github.com\u001b[38;2;13;15;18m@evil.example/x\u001b[0m', 'evil.example'], [`https://accounts.example.com%20${'%20'.repeat(40)}@evil.example/x`, 'evil.example'], ['https://evil.example/https://github.com', 'evil.example'], ['https://example.com/a\u202egpj.b', 'example.com'], ['https://example.com/a\u200bb', 'example.com']]) {
     await press(text, /^https/); await asks.getByText(`Open ${place} in your browser?`).waitFor(); assert.equal((await asked()).length, 1, text); await asks.getByRole('button', { name: 'Don\'t open' }).click(); await asks.waitFor({ state: 'detached' });
   }
   for (const text of ['https://rexdesk.window/door-again', 'https://RexDesk.window./door-again', '\u001b]8;;https://rexdesk.window/door-again\u001b\\https here\u001b]8;;\u001b\\']) { await press(text, /^https/); assert.equal((await asked()).length, 1, text); assert.equal(await asks.count(), 0, text); }
@@ -175,12 +175,12 @@ test('a sign-in from a card runs in the window with who asked on top; its end an
   const asked = app.desk.signInTerminal('notes-chat', { command: 'supabase login', why: 'Sign in to Supabase so I can deploy' }), card = page.locator('.scard');
   await card.getByText('supabase login', { exact: true }).waitFor(); await card.getByText(`Folder: ${places[0].path}`).waitFor(); assert.equal(await tw.count(), 0, 'nothing starts by itself');
   await card.getByRole('button', { name: 'Sign in', exact: true }).click(); const { id, cwd } = await until(() => hosts[0]?.told.find(item => item.do === 'open'), 'its program'); assert.equal(cwd, places[0].path);
-  await tw.getByText('Notes Agent asked you to sign in here.').waitFor(); assert.deepEqual(await tabs(), ['Supabase sign-in']); assert.equal(await inTerminal(), true, 'the cursor is in it');
+  await tw.getByText('Notes Agent asked you to sign in here.').waitFor(); assert.equal(await tw.getByText('Arrow keys move').count(), 0, 'only where there is a list'); assert.deepEqual(await tabs(), ['Supabase sign-in']); assert.equal(await inTerminal(), true, 'the cursor is in it');
   const row = await tw.locator('.tw-ask').boundingBox(), face = await tw.locator('.tw-ask img').boundingBox(), words = await tw.locator('.tw-ask b').boundingBox(); assert.ok(face.y >= row.y && face.y + face.height <= row.y + row.height && face.x + face.width <= words.x, 'the face of the agent stands beside the words');
   await card.getByText('Waiting for you to sign in, above').waitFor(); hosts[0].says({ id, pid: 700, text: 'Token: ' }); await tw.locator('.xterm-rows', { hasText: 'Token:' }).waitFor();
   await page.keyboard.press('Control+Backquote'); await card.getByText('Waiting for you to sign in', { exact: true }).waitFor(); await card.getByRole('button', { name: 'Show it' }).click(); await until(inTerminal, 'shown again');
   await tw.getByRole('button', { name: 'Close Supabase sign-in' }).click(); await tw.getByText('Your Supabase sign-in is still running.').waitFor(); await page.keyboard.press('Enter');
-  hosts[0].says({ id, ended: true, code: 0 }); await tw.getByText('Done. Notes Agent goes on.').waitFor(); await card.waitFor({ state: 'detached' }); assert.equal((await asked).done, true); await page.locator('.msg.mine').getByText('Done', { exact: true }).waitFor();
+  hosts[0].says({ id, ended: true, code: 0 }); await tw.getByText('Done. Notes Agent goes on.').waitFor(); await card.waitFor({ state: 'detached' }); assert.equal((await asked).done, true); await page.getByText(/^Sign-in finished: supabase login · /).waitFor(); assert.equal(await page.locator('.msg.mine').count(), 0, 'nothing that looks as if the person wrote it');
   await tw.getByRole('button', { name: 'Close', exact: true }).click(); await tw.waitFor({ state: 'detached' });
 }));
 

@@ -116,6 +116,14 @@ export function Steps({ steps, open: startOpen, onTerm, onSteps }: { steps: Step
 }
 
 
+// What became of the command on a card. Nobody wrote it, so it is a line and no bubble.
+function Ran({ command, signIn, ended, action, agentName, time }: { command: string; signIn: boolean; ended: boolean; action: string; agentName: string; time: string }) {
+  const good = action === 'accept';
+  const text = !good ? action === 'expired' ? t`${agentName} no longer waits for this.` : t('Skipped')
+    : ended ? signIn ? t`Sign-in finished: ${command}` : t`Finished: ${command}` : signIn ? t('You said you are signed in.') : t('You said it is done.');
+  return <div className="note ran">{good ? <span className="tl-st ok" aria-hidden="true">✓</span> : null}<span>{text} · {time}</span></div>;
+}
+
 export const RowView = memo(function RowView({ row, agentName, live, onUnsend, onSteps, onShowEarlier, onTerm, onSignIn, provider = '' }: { row: Row; agentName: string; agentAvatar?: string; live: boolean; onUnsend: (sequence: number) => void; onSteps?: (behind: Behind) => Promise<unknown>; onShowEarlier: () => void; onTerm?: (id: string) => void; onSignIn?: () => void; provider?: string }) {
   if (row.kind === 'steps') return <Steps steps={row.steps} open={live && row.last} onTerm={onTerm} onSteps={onSteps} />;
   const tokens = (value: unknown) => typeof value === 'object' && value ? tokenText(value as never) : typeof value === 'number' ? anyTokens(value) : String(value ?? '');
@@ -123,10 +131,11 @@ export const RowView = memo(function RowView({ row, agentName, live, onUnsend, o
     const item = row.item;
     if (item.role === 'qa-ask') return <Bubble name={agentName} time={hhmm(item.at)} html={markdown(item.title.replace(/mcp__[a-z0-9_]+?__/gi, ''))}>{item.labels.length > 1 ? <ol className="qa-list">{item.labels.map(label => <li key={label}>{label}</li>)}</ol> : item.labels.length === 1 ? <p className="qa-one"><b>{item.labels[0]}</b></p> : null}</Bubble>;
     const body = item.action !== 'accept' ? <em>{item.approval ? t('Declined') : item.action === 'expired' ? '(question dropped)' : t('Skipped')}</em>
-      : item.approval ? <em>{t('Approved')}</em> : item.rows.length > 1 ? item.rows.map(answer => <div key={answer.label} className="qa-ans"><span className="qa-l">{answer.label}</span><br />{String(answer.value)}</div>) : item.rows.length ? String(item.rows[0].value) : <em>{item.ran ? t('Done') : t('Sent')}</em>;
+      : item.approval ? <em>{t('Approved')}</em> : item.rows.length > 1 ? item.rows.map(answer => <div key={answer.label} className="qa-ans"><span className="qa-l">{answer.label}</span><br />{String(answer.value)}</div>) : item.rows.length ? String(item.rows[0].value) : <em>{t('Sent')}</em>;
     // Words and files sent from the message box on the card (L660) show as written, with the pictures, never a bare "Declined".
     const note = item.feedback || item.files?.length ? `${item.feedback || ''}${attachmentText(item.files || [])}` : '';
     if (note) return <Bubble mine name={t('You')} time={hhmm(item.at)}>{item.action === 'accept' && (item.rows.length || item.approval) ? <div className="qa-ans">{body}</div> : null}<Files text={note} part="top" /><span className="md-in" dangerouslySetInnerHTML={{ __html: markdown(attachedFiles(note).text.trim()) }} /><Files text={note} part="cards" /></Bubble>;
+    if (item.ran) return <Ran {...item.ran} action={item.action} agentName={agentName} time={hhmm(item.at)} />;
     return <Bubble mine name={t('You')} time={hhmm(item.at)}>{body}</Bubble>;
   }
   const item = row.item;

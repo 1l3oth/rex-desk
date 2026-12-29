@@ -5261,5 +5261,8 @@
  "This account is not on this computer any more.": "이 계정은 더 이상 이 컴퓨터에 없어요.",
  "It ran in your terminal and ended without an error.": "내 터미널에서 실행되었고 오류 없이 끝났어요.",
  "You said it is done.": "완료했다고 답했어요.",
+ "Sign-in finished: {0}": "로그인 완료: {0}",
+ "Finished: {0}": "완료: {0}",
+ "You said you are signed in.": "로그인했다고 답했어요.",
  "Another program than the card shows would start now, so nothing was started. Ask the agent for a new card.": "지금은 카드에 보이는 것과 다른 프로그램이 시작돼서 아무것도 시작하지 않았어요. 에이전트에게 새 카드를 요청하세요."
 }

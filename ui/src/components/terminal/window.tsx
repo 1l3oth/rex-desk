@@ -32,10 +32,11 @@ function Tabs({ terms, active }: { terms: Term[]; active: string }) {
     <div ref={list} className="fw-tabs" role="tablist" aria-label={t('Your terminals')} onKeyDown={walk}>
       {terms.map(item => {
         const on = item.id === active, name = label(item, terms), state = item.running ? 'run' : item.state !== 'ended' ? '' : item.about?.end && item.about.end !== 'bad' ? 'good' : 'bad';
+        const says = state === 'run' ? t('Running') : state === 'good' ? t('Done') : state ? item.about ? t('Stopped') : t('Could not start') : undefined;
         return (
           <div key={item.id} className={`fw-tab${on ? ' on' : ''}${closing.includes(item.id) ? ' going' : ''}`} role="presentation">
-            <button type="button" role="tab" aria-selected={on} aria-controls="terminal-text" tabIndex={on ? 0 : -1} className="fw-tab-name" title={item.branch ? `${item.path} · ${item.branch}` : item.path} onClick={() => show(item.id)}>
-              <i className={`tw-dot ${state}`} role={state ? 'img' : undefined} aria-label={state === 'run' ? t('Running') : state === 'good' ? t('Done') : state ? item.about ? t('Stopped') : t('Could not start') : undefined} />{name}
+            <button type="button" role="tab" aria-selected={on} aria-controls="terminal-text" tabIndex={on ? 0 : -1} className="fw-tab-name" title={[name, item.path, item.branch].filter(Boolean).join(' · ')} onClick={() => show(item.id)}>
+              <i className={`tw-dot ${state}`} role={state ? 'img' : undefined} aria-label={says} title={says} /><span className="tw-name">{name}</span>
             </button>
             <button type="button" className="fw-tab-x" title={t('Close')} aria-label={t`Close ${name}`} onClick={() => void closeTerminal(item.id)}>&#215;</button>
           </div>
@@ -81,6 +82,8 @@ function Bar({ item }: { item: Term }) {
   );
 }
 
+// Their sign-in begins with a list to pick from.
+const LISTS = ['GitHub', 'Vercel'];
 // Above a program that was started for something: who asked, and what becomes of it. The agent hears only that it ended.
 function Purpose({ item, about }: { item: Term; about: About }) {
   const { data: snap } = useSnapshot(), { kind, what, end } = about, runs = kind === 'run', ask = snap?.interactions?.find(one => one.id === about.ask);
@@ -92,7 +95,7 @@ function Purpose({ item, about }: { item: Term; about: About }) {
       : ask?.answer?.action === 'accept' ? [t`${agent} goes on.`, told]
       : !waits ? [t`${agent} no longer waits for this.`, end ? t('You can close it.') : t('Finish it or close it, as you like.')]
       : end ? [t`Stopped. ${agent} still waits.`, item.trouble ? t(item.trouble) : runs ? t('Press Run on its card to try again.') : t('Press Sign in on its card to try again.')]
-      : runs ? [t`${agent} asked you to run this.`, only] : [t`${agent} asked you to sign in here.`, `${t('Arrow keys move, Enter picks.')} ${only}`]
+      : runs ? [t`${agent} asked you to run this.`, only] : [t`${agent} asked you to sign in here.`, LISTS.includes(what) ? `${t('Arrow keys move, Enter picks.')} ${only}` : only]
     : kind === 'ai-out' ? end ? [t('It has ended.'), t('You can close it.')] : [t`Sign out of ${what}`, t('Type /logout and press Enter.')]
       : bad ? [t`The ${what} sign-in did not finish.`, item.trouble ? t(item.trouble) : t('Read the last lines below, then press Sign in again.')]
       : end ? [t('Done.'), t('You can close it.')]
