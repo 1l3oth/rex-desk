@@ -154,3 +154,23 @@ test('a late window changes only what it changed, for one agent, a clone and for
   made.specialists.update(one.id, { board: null, base: boardForAll(store) });
   assert.equal('board' in made.specialists.get(one.id), false, 'the way back to no own board');
 });
+
+test('the Gallery that arrives leaves pinned and moved blocks as they are, and taken off in one window it stays off in the other', () => {
+  const { desk: made, store, agent } = desk(), one = agent('Writer'), ids = list => list.map(item => `${item.id}${item.pinned ? '*' : ''}`).join(' ');
+  const old = [block('messages', { pinned: true }), block('files', { pinned: true, size: 's' }), block('about'), block('now')];
+  const before = () => store.put('specialist', one.id, { ...store.get('specialist', one.id), boardVersion: undefined, board: old });
+  const shown = (id = one.id) => made.snapshot().specialists.find(item => item.id === id).board, save = (board, base) => made.specialists.update(one.id, { board, base });
+  before(); const base = shown(); assert.equal(ids(base), 'messages* files* gallery about now');
+  assert.deepEqual(base.filter(item => item.type !== 'gallery'), old, 'nothing else moved or changed');
+
+  save(base.filter(item => item.type !== 'gallery'), base); assert.deepEqual(shown(), old, 'one window takes it off');
+  save([...base.filter(item => item.id !== 'now').slice(0, 2), base.at(-1), ...base.slice(2, 4)], base);
+  assert.equal(ids(shown()), 'messages* files* now about', 'the other one still shows it and moves a block');
+  save(base.map(item => item.id === 'about' ? { ...item, pinned: true } : item), base);
+  assert.equal(ids(shown()), 'messages* files* about* now', 'and pins one');
+
+  before(); save([old[0], old[1], old[3], old[2]], old);
+  assert.equal(ids(shown()), 'messages* files* gallery now about', 'a window from before it came moves a block, and the Gallery is still there');
+  before(); setBoardForAll(store, { board: base.filter(item => item.type !== 'gallery'), base, of: one.id });
+  assert.deepEqual(boardForAll(store), old, 'the same for all agents');
+});
