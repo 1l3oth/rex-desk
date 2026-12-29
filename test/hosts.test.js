@@ -365,6 +365,19 @@ test('the same when it dies while Rex Desk is closed', async () => {
   wire.close(); await desk.shutdown(); store.close();
 });
 
+test('after a restart the messages that were kept are read before a new one, each once', async () => {
+  for (const [kept, order] of [[{ queued: ['ONE'] }, 'ONE\nTWO'], [{ followUp: 'ZERO', queued: ['ONE'] }, 'ZERO\nONE\nTWO'], [{ followUp: 'ZERO' }, 'ZERO\nTWO'], [{ followUp: 'You were cut off by a usage limit. Continue exactly where you left off.' }, 'TWO']]) {
+    const { store, desk, run, release } = await working('host-restart-order'), read = []; writeFileSync(release, 'go');
+    await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the first turn');
+    store.put('run', run.id, { ...store.get('run', run.id), state: 'interrupted', error: 'Server restarted. Resume this run to continue.', ...kept });
+    const resume = desk.resume.bind(desk); desk.resume = (id, options = {}) => { read.push(options.prompt); return resume(id, options); };
+    await desk.say(run.id, 'TWO'); assert.equal(read.at(-1), order);
+    await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the next turn');
+    assert.deepEqual(store.get('run', run.id).queued || [], []); assert.equal(store.get('run', run.id).followUp || '', '');
+    await desk.shutdown(); store.close();
+  }
+});
+
 test('the turn ends when the program dies with an answer on its way', async () => {
   const { store, desk, run, question } = await asking('host-answer-dies'), wire = await between(desk, run.id);
   wire.mode = 'deaf'; desk.answer(question.id, YES); await waitFor(() => wire.got.length, 'the first try');

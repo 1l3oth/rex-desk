@@ -2731,12 +2731,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       prompt = [...(run.queued || []), String(prompt).trim()].filter(Boolean).join('\n'); silent = true;
       this.patchRun(runId, { queued: [], freshRetry: undefined, threadUnchecked: undefined, freshBatch: [prompt], ...this.sentMark(runId, sendId) }); run = this.run(runId);
     }
-    // Messages kept because the agent could not start, met a usage limit, or had its tidying cut off, were written before this one, so they are read before it.
-    if (!starting && (run.state === 'failed' || run.compactTurn || waited) && run.queued?.length && String(prompt).trim() && String(prompt).trim() !== TIDY && !next && !again && !onward && !a2a && !run.teamTurn && !run.memoryNudge) {
+    // Messages kept because the agent could not start, met a usage limit, had its tidying cut off, or ended with a restart, were written before this one, so they are read before it.
+    // One that was about to start then stands in followUp.
+    const cut = run.state === 'interrupted', unsent = cut && !run.a2aNext && run.followUp && run.followUp !== TIDY && !OWN_LINES.has(run.followUp) ? [run.followUp] : [], kept = [...unsent, ...(run.queued || [])];
+    if (!starting && (run.state === 'failed' || cut || run.compactTurn || waited) && kept.length && String(prompt).trim() && String(prompt).trim() !== TIDY && !next && !again && !onward && !a2a && !run.teamTurn && !run.memoryNudge) {
       const text = String(prompt).trim(), entry = skillCall(text, text.startsWith('/') ? this.slashTools(run) : null);
       this.store.transaction(() => {
         if (!silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...saidBy(picked) }, true);
-        this.patchRun(runId, { queued: [...run.queued, entry], queueRetried: undefined, ...(roomTurn?.roomId ? { queuedRooms: [...(run.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) });
+        this.patchRun(runId, { queued: [...kept, entry], ...(unsent.length ? { followUp: '' } : {}), queueRetried: undefined, ...(roomTurn?.roomId ? { queuedRooms: [...(run.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) });
       });
       this.resumeQueued(runId, this.run(runId), telegram, { ...picked, provider, targetBranch, execution }); return this.run(runId);
     }
