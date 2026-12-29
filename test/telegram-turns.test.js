@@ -59,7 +59,7 @@ test('a failed turn sends a short plain message on Telegram, never the raw error
     signIn();
     const before = prompts.length;
     assert.deepEqual(await ask([result({ result: 'Back again.' })]), ['Back again.'], 'after a new sign-in the next message is answered');
-    assert.equal(prompts.length, before + 1); assert.equal(prompts.at(-1).split("The person's new message:")[1].match(/^hello$/gm).length, 2, 'the kept message and the new one, each once');
+    assert.equal(prompts.length, before + 1); assert.equal(prompts.at(-1).split('What was not read yet, in the order it was written:')[1].match(/^hello$/gm).length, 5, 'no turn had begun a session yet, so what the three failed ones and the signed-out one were asked is read with the new one, each once');
     assert.deepEqual(await ask([result({ result: 'Claude AI usage limit reached|1790000000' })]), [], 'a usage limit told as an ordinary reply waits instead of failing');
   } finally { await app.close(); }
 });
