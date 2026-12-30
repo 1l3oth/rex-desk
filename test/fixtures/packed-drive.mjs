@@ -49,9 +49,9 @@ async function terminal() {
   run('look', {}, { stream: () => stream });
   const { id } = await run('open', { folder: 'home', shell: windows ? 'cmd' : 'login', cols: 80, rows: 24 });
   await until(() => desk.terminals.pid && text.includes(`"${id}","text"`), 'the first words of the shell');
-  // The answer is put together by the shell, so the typed line alone does not count.
+  // The answer is put together by the shell, so the typed line alone does not count. Windows can end a new window title (\u0007) right before it.
   run('type', { id, text: windows ? 'set /a 40+2\r' : 'echo $((40+2))\r' });
-  await until(() => /\D42\D/.test(text.split(windows ? '40+2' : '40+2))').at(-1)), 'the answer of the shell', () => text.slice(-1500));
+  await until(() => /\D42\D/.test(text.replace(/\\u[\da-f]{4}/g, ' ').split(windows ? '40+2' : '40+2))').at(-1)), 'the answer of the shell', () => text.slice(-1500));
   await run('close', { id, sure: true }); seen.terminal = true;
 }
 async function tokens() {
