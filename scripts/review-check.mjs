@@ -5,6 +5,7 @@
 //   Design review:
 //   1. ...
 //   2. ...
+// A pushed commit without its block is answered by a later commit of the same push that names its hash (7 signs or more) and has the whole block.
 //   node scripts/review-check.mjs --range <from>..<to>     checks each commit in the range (a push)
 //   node scripts/review-check.mjs --pr <base> <head>       checks the PR_BODY environment variable against the whole pull request
 import { execFileSync } from 'node:child_process';
@@ -41,12 +42,13 @@ export function answers(text, heading) {
   return found.map(line => line.replace(/^(?:[-*]|\d+[.)])\s*/, '').trim()).filter(line => line.length >= 3 && !line.endsWith('?'));
 }
 
-// What a message is missing for the files it changes, in plain words. Empty when it is fine.
-export function missing(text, files) {
+// What a message is missing for the files it changes, in plain words. Empty when it is fine. later: the messages that answer for it.
+export function missing(text, files, later = []) {
   const need = needs(files), out = [];
   for (const kind of ['design', 'layout']) {
     if (!need[kind]) continue;
     const { heading, answers: count, where } = BLOCKS[kind], got = answers(text, heading);
+    if (later.some(message => (answers(message, heading) ?? []).length >= count)) continue;
     if (!got) out.push(`no "${heading}" block (${count} answers, one per line, from ${where})`);
     else if (got.length < count) out.push(`"${heading}" has ${got.length} of ${count} answers (${where})`);
   }
@@ -57,11 +59,17 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer
 const before = sha => { try { git('merge-base', '--is-ancestor', sha, SINCE); return true; } catch { return false; } };
 const filesOf = (...range) => git('diff', '--name-only', ...range).split('\n').filter(Boolean);
 
+// The messages of the commits after this one, up to the end of the range, that name it by its hash.
+const answeredLater = (sha, end) => git('log', '--ancestry-path', '--format=%B%x00', `${sha}..${end}`).split('\0')
+  .filter(message => (message.match(/\b[0-9a-f]{7,40}\b/g) ?? []).some(name => sha.startsWith(name)));
+
 export function checkRange(range) {
-  const problems = [];
+  const problems = [], end = range.split('..')[1];
   for (const sha of git('rev-list', '--no-merges', range).split('\n').filter(Boolean)) {
     if (before(sha)) continue;
-    const files = filesOf(`${sha}^`, sha), lack = missing(git('log', '-1', '--format=%B', sha), files);
+    const files = filesOf(`${sha}^`, sha);
+    if (!needs(files).ui.length) continue;
+    const lack = missing(git('log', '-1', '--format=%B', sha), files, answeredLater(sha, end));
     if (lack.length) problems.push(`${sha.slice(0, 7)} "${git('log', '-1', '--format=%s', sha).slice(0, 70)}" changes ${needs(files).ui.slice(0, 3).join(', ')}${needs(files).ui.length > 3 ? ' and more' : ''}, but its message has ${lack.join(', and ')}.`);
   }
   return problems;
