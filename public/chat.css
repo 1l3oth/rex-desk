@@ -1418,8 +1418,8 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .win-bar .win-notes:has(.fw-pill,.offline){width:calc(50vw - min(190px,max(0px,50vw - 280px)) - var(--lead) - var(--name))}
 .win-bar.macos .win-notes{--lead:126px}
 /* The middle of the bar belongs to the Needs you pill, so a narrow window gives the name's room to these two. */
-@media (max-width:1100px){.win-bar.windows:has(.fw-pill,.offline) .win-brand b{display:none}.win-bar.windows .win-notes{--name:0px}}
-@media (max-width:1240px){.win-bar.macos:has(.fw-pill,.offline) .win-brand b{display:none}.win-bar.macos .win-notes{--name:0px}}
+@media (max-width:1100px){.win-bar.windows:has(.fw-pill,.offline) .win-brand .win-name{display:none}.win-bar.windows .win-notes{--name:0px}}
+@media (max-width:1240px){.win-bar.macos:has(.fw-pill,.offline) .win-brand .win-name{display:none}.win-bar.macos .win-notes{--name:0px}}
 /* Still too little room: Files goes down to its number, then Reconnecting to its dot. Never a word cut in half; the sizes fit the longest language. */
 @container notes (max-width:231px){.win-notes:has(.offline) .fw-pill-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @container notes (max-width:99px){.fw-pill-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
@@ -2254,9 +2254,10 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
 .settings-pop .st-account .si-avatar{background:var(--raised);color:var(--muted);border:1px solid var(--line)}
 @media (min-width:761px){
   .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2){display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,300px);column-gap:24px;row-gap:2px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
-  .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2)>span:not(.st-unit,.pick2){grid-column:1;grid-row:1}
-  .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2)>small{grid-column:1;grid-row:2}
-  .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2)>:not(span:not(.st-unit,.pick2)):not(small){grid-column:2;grid-row:1/span 2}
+  /* Only a grid listens to these. No :has() before them: it made the browser work out the whole page again at every change (test/style-speed.test.js). */
+  .settings-pop .st-field>span:not(.st-unit,.pick2){grid-column:1;grid-row:1}
+  .settings-pop .st-field>small{grid-column:1;grid-row:2}
+  .settings-pop .st-field>:not(span:not(.st-unit,.pick2)):not(small){grid-column:2;grid-row:1/span 2}
 }
 .settings-pop .st-field.st-voice{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:2px;align-items:center}
 .settings-pop .st-voice>span{grid-column:1;grid-row:1}.settings-pop .st-voice>small{grid-column:1;grid-row:2}

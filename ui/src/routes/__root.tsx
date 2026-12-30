@@ -167,7 +167,7 @@ export function WinBar({ bare = false }: { bare?: boolean }) {
   document.documentElement.classList.add('has-win-bar', `shell-${kind}`);
   return (
     <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
-      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span>{bare ? <div className="win-notes"><NoteSlot /></div> : <BarNotes />}<span className="win-fill" />
+      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b className="win-name">{t('Rex Desk')}</b></span>{bare ? <div className="win-notes"><NoteSlot /></div> : <BarNotes />}<span className="win-fill" />
       {bare ? null : <><WinMiddle /><TopPin className="win-btn" /></>}
       {kind === 'windows' ? <>
         <SolidSlider compact />
