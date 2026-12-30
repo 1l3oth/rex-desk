@@ -47,6 +47,7 @@ export type RoomMessage = { roomId: string; text?: string; at?: string; from?: {
 
 export type Snapshot = {
   welcome?: Welcomed | null; // what a new person said in the welcome of this computer
+  news?: string; // another text whenever Rex Desk itself has something new to say, '' while it has nothing (features/news)
   lockFirst?: boolean; // a new desk that gets the lock of its cloud copy before anything is in it
   computer?: string;
   elsewhere?: boolean; // this page is on a phone or another computer, not on the one it shows

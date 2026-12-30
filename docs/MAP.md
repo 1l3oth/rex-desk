@@ -388,7 +388,9 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/tasks/lanes.tsx`: Tasks: Lanes and Tree (classic look)
 - `ui/src/components/playbook.tsx`: playbook step row and editor; `ui/src/features/pages/project.tsx`: project page
 - `ui/src/components/notices.tsx`: notifications
-- `ui/src/features/news/data.ts`: our own notices on the page: when they are asked for
+- `ui/src/features/news/data.ts`: our own notices on the page: when they are asked for, which banner is next, which one stays; `host.tsx` beside it loads the rest only when there is one
+- `ui/src/features/news/banner.tsx`: the banner that pops up (only its X closes it), `frame.tsx`: its locked frame and what may come out of it, `quiet.ts`: the moment it may open, `code.ts`: its copy and "use this code" buttons, `news.css`: how it looks and moves
+- `ui/src/lib/open-address.ts`: the one function that opens an address from outside in the browser
 - `ui/src/components/palette.tsx`: Ctrl+K search
 - `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
 - `ui/src/components/desk-note.tsx`: the one place for hidden terminals, hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`

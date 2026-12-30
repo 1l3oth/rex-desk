@@ -87,7 +87,9 @@ test('news: whatever a banner brings along, only our script runs, only our pictu
   ].join('');
   const page = newsPage({ html: bad, lang: 'km' }, { dark: false, pictures }), body = page.slice(page.indexOf('<body>'));
   assert.equal(page.match(/<script>/g).length, 1);
-  assert.doesNotMatch(page, /alert\(|x\.example|<form|<input|http-equiv|onclick|javascript:|rexdesk:\/\//);
+  assert.doesNotMatch(page, /alert\(|x\.example|<form|<input|"refresh"|onclick|javascript:|rexdesk:\/\//);
+  // The page forbids scripts by itself too, from right after ours on.
+  assert.ok(page.includes(`</script><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${pictures}">`));
   assert.ok(body.includes(`<img src="${pictures}test-picture-1.png">`));
   assert.deepEqual(body.match(/href="[^"]*"/g), ['href="https://www.producthunt.com/x"']);
   assert.match(page, /<html lang="km">/); assert.match(page, /color-scheme:light/);

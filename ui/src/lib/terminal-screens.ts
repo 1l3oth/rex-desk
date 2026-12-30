@@ -1,7 +1,7 @@
 import { Terminal, type IBufferCell, type ILink } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { isOrder } from './detach';
+import { hostOf, openAddress, parsed } from './open-address';
 import { t } from './i18n';
 import { isMac } from './keyboard';
 import { answer, isToggle, resize, type, useTerminals } from './terminals';
@@ -50,10 +50,6 @@ function keys(terminal: Terminal, event: KeyboardEvent) {
 }
 
 // An address in the text opens with a click, in the browser. Only http and https.
-const parsed = (text: string) => { try { const url = new URL(text); return /^https?:$/.test(url.protocol) && !isOrder(url.href) ? url : null; } catch { return null; } };
-/** Where it leads to; empty when it cannot be opened. */
-export const hostOf = (text: string) => parsed(text)?.host || '';
-export const openAddress = (text: string) => { const url = parsed(text); if (url) window.open(url.href, '_blank', 'noopener,noreferrer'); };
 const asks = (url: string) => { if (hostOf(url)) answer({ kind: 'link', url }); };
 
 // A line can go on over many rows: all its letters, each with its place. A line longer than this has no addresses.

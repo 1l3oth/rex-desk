@@ -22,6 +22,7 @@ const hosts = html => [...html.matchAll(/https:\/\/(?:www\.)?([a-z0-9.-]+)/gi)].
 
 /** html: as it came. dark: the frame says so from its first moment. */
 export function newsPage({ html, lang }, { dark = true, pictures }) {
-  const page = bannerPage(cleanBanner(html, { links: hosts(html), pictures }).html, { dark, lang });
-  return page.replace('</head>', () => `<style>${STYLE}</style><script>${ours()}</script></head>`);
+  const page = bannerPage(cleanBanner(html, { links: hosts(html), pictures }).html, { dark, lang, pictures });
+  // Ours comes before everything else: the page then forbids every script that follows, a second lock beside the rules above.
+  return page.replace('<head>', () => `<head><script>${ours()}</script>`).replace('</head>', () => `<style>${STYLE}</style></head>`);
 }

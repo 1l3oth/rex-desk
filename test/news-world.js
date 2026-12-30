@@ -17,6 +17,12 @@ export function picture(width, height, colour = [90, 160, 255]) {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', lines), chunk('IEND', Buffer.alloc(0))]);
 }
 
+// The HTML by language, cleaned as our server does it.
+function pagesOf(html, raw, pictures) {
+  const clean = page => (raw ? page : cleanBanner(page, { links: LINKS, pictures }).html), pages = typeof html === 'string' ? { en: html } : html;
+  return Object.fromEntries(Object.entries(pages).map(([lang, page]) => [lang, clean(page)]));
+}
+
 export async function newsServer(t) {
   const world = { list: [], asked: [], pictures: new Map([['test-picture-1.png', picture(640, 300)]]), sent: [], down: false, soon: false };
   const server = http.createServer((request, response) => {
@@ -36,13 +42,15 @@ export async function newsServer(t) {
   await new Promise(resolve => { server.listen(0, '127.0.0.1', resolve); });
   world.address = `http://127.0.0.1:${server.address().port}`; world.pic = file => `${world.address}/news/pic/${file}`;
   world.close = () => { server.closeAllConnections(); server.close(); }; t?.after(world.close);
-  /** html: one text, or one for each language. The rest as in the agreement. */
-  world.put = ({ id, html, size = 'm', place = 'middle', title = 'News', text = '', words = { en: { title, text } }, ...more }) => {
-    const old = world.list.find(each => each.id === id), clean = page => cleanBanner(page, { links: LINKS, pictures: world.pic('') }).html;
-    const pages = html && Object.fromEntries(Object.entries(typeof html === 'string' ? { en: html } : html).map(([lang, page]) => [lang, clean(page)]));
-    const sent = more.from || old?.sent || new Date().toISOString(), rev = (old?.rev || 0) + 1;
-    const made = { again: 0, kind: 'news', from: null, until: null, ...old, sent, id, rev, words, ...(pages ? { banner: { html: pages, size, place } } : {}), ...more };
-    world.list = [made, ...world.list.filter(each => each.id !== id)]; return made;
+  /** html: one text, or one for each language. raw: not cleaned, to see what the app does by itself. What is not given stays as it was. */
+  world.put = ({ id, html, raw = false, size, place, title, text = '', words, ...more }) => {
+    const old = world.list.find(each => each.id === id), sent = more.from || old?.sent || new Date().toISOString(), said = title ? { en: { title, text } } : null;
+    const made = { again: 0, kind: 'news', from: null, until: null, words: { en: { title: 'News', text } }, ...old, sent, id, rev: (old?.rev || 0) + 1 };
+    if (words || said) made.words = words || said;
+    if (html) made.banner = { size: 'm', place: 'middle', ...old?.banner, html: pagesOf(html, raw, world.pic('')) };
+    if (size) made.banner.size = size;
+    if (place) made.banner.place = place;
+    world.list = [Object.assign(made, more), ...world.list.filter(each => each.id !== id)]; return made;
   };
   world.back = id => { world.list = world.list.filter(each => each.id !== id); };
   return world;

@@ -184,6 +184,12 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/notify.test.js`, `test/webpush.test.js`, `test/webpush-phones.test.js`, `test/notice-one-home.test.js`.
 - **Shots:** ![desktop](feature-map/notices-desktop.png)
 
+### Banner from Rex Desk (`news-banner`)
+- **Words on screen:** the banner's own words, from our server; ours are only the X ("Close"), "Copied" and "... is copied. Paste it on the payment page.". It lies over the app (dark behind it) or stands in the lower right corner.
+- **UI:** `ui/src/features/news/host.tsx`, `ui/src/features/news/banner.tsx`, `ui/src/features/news/frame.tsx`, `ui/src/features/news/quiet.ts`, `ui/src/features/news/data.ts`, `ui/src/features/news/news.css`; inside the frame `public/news/frame.js`.
+- **Server:** `src/news.js`, `src/news-routes.js`, `src/news-page.js`, `src/banner-html.js`.
+- **Tests:** `test/news.test.js`, `test/news-banner-browser.test.js`.
+
 ### Command palette (`palette`)
 - **Words on screen:** "Jump to a chat, task or setting", groups "Chat", "Agent", "Group chat", "Task", "Place", "Settings".
 - **UI:** `ui/src/components/palette.tsx` (Ctrl+K).

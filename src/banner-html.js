@@ -283,16 +283,22 @@ export const BANNER_COLOURS = {
   dark: { ink: '#e8ecf2', muted: '#9aa5b5', accent: '#5aa2ff', 'accent-ink': '#04152d', good: '#62d29b', warn: '#f0b03c', bad: '#f0786c', line: 'rgba(255,255,255,.12)', ground: '#171a20' },
   light: { ink: '#1b1f26', muted: '#59636f', accent: '#1763d8', 'accent-ink': '#ffffff', good: '#17752f', warn: '#8a5a00', bad: '#c4271d', line: 'rgba(20,30,50,.14)', ground: '#ffffff' },
 };
-// What stands before every banner, so it looks the same here and in the app. It is little: a banner brings its own look.
+// What stands before every banner, so it looks the same here and in the app. It is little: a banner brings its own look. One without any
+// (only words, a picture, a link) gets some room around it, so a few plain lines are a banner too.
 export const BANNER_BASE = `*,*::before,*::after{box-sizing:border-box}html,body{margin:0;background:var(--ground)}
 body{display:flow-root;overflow-wrap:anywhere;color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans Khmer","Khmer UI",sans-serif}
 h1,h2,h3,p,ul,ol,figure{margin:0}h1,h2,h3{line-height:1.2;text-wrap:balance}img{max-width:100%;height:auto;vertical-align:middle}a{color:var(--accent)}
+body:not(:has(style,[style])){padding:28px 60px 28px 28px}body:not(:has(style,[style]))>*+*{margin-top:12px}
 button{border:1px solid var(--line);border-radius:10px;padding:8px 16px;background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}`;
-// The whole page for a frame that runs no script. html: only what cleanBanner gave.
-export function bannerPage(html, { dark = true, lang = 'en', colours = {} } = {}) {
+// The whole page for a frame. html: only what cleanBanner gave. The page itself says that no script runs and where pictures come from.
+// The frame needs sandbox="allow-same-origin allow-scripts": without the second word Safari does not tell the page around it about a press,
+// so links and codes would do nothing on an iPhone.
+export function bannerPage(html, { dark = true, lang = 'en', colours = {}, pictures = 'https://api.rexdesk.dev/news/pic/' } = {}) {
   const named = Object.entries({ ...BANNER_COLOURS[dark ? 'dark' : 'light'], ...colours }).map(([name, value]) => `--${name}:${value}`).join(';');
-  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width"><base target="_blank"><style>:root{color-scheme:${dark ? 'dark' : 'light'};${named}}${BANNER_BASE}</style>`;
+  const only = `default-src 'none'; style-src 'unsafe-inline'; img-src ${pictures}`;
+  const rules = `<meta http-equiv="Content-Security-Policy" content="${only}"><meta name="viewport" content="width=device-width"><base target="_blank">`;
+  const head = `<meta charset="utf-8">${rules}<style>:root{color-scheme:${dark ? 'dark' : 'light'};${named}}${BANNER_BASE}</style>`;
   return `<!doctype html><html lang="${lang}"><head>${head}</head><body>${html}</body></html>`;
 }

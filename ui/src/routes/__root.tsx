@@ -30,6 +30,7 @@ import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { askWhenBack } from '../features/news/data';
+import { NewsHost } from '../features/news/host';
 import { PhoneDoor } from '../components/phone-door';
 import { TopPin } from '../components/chat/head';
 import { AwayWords, BarNotes, InNoteSlot, NoteBar, NoteSlot, noteTab } from '../components/desk-note';
@@ -126,6 +127,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <UpdateCard />
       {winBarKind() ? null : <SyncNote />}
       <NoticesHost />
+      <NewsHost />
       {document.documentElement.classList.contains('embed') ? null : <PhoneDoor />}
       <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}${toast.action ? ' has-action' : ''}` : ''}><span>{toast?.text || ''}</span>{toast?.action ? <button type="button" className="toast-act" onClick={() => { const run = toast.action!.run; useUi.setState({ toast: null }); run(); }}>{toast.action.label}</button> : null}</div>
     </>

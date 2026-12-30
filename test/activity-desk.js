@@ -9,9 +9,10 @@ const STEPS = ['Find out why old notes are missing', 'Read every note once', 'Pu
 const CODE = ['+// A word in the title counts more than one in the text.', '+export function score(note, words) {', '+  let points = 0;', '+  for (const word of words) {', '+    if (note.title.includes(word)) points += 5;', '+    else if (note.text.includes(word)) points += 1;', '+  }', '+  return points;', '+}', '…', '-  return notes.filter(hasWord);', '+  return notes.sort((a, b) => score(b, words) - score(a, words));'];
 export const ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 
-export async function activityDesk({ others = 0 } = {}) {
+/** options: more for createApp. */
+export async function activityDesk({ others = 0, options = {} } = {}) {
   const { dir, remove } = testFolder('activity'), own = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]]); for (const [name] of own) delete process.env[name];
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => quietRunner() });
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => quietRunner(), ...options });
   // The programs and accounts of the computer the test runs on stay out of it.
   Object.assign(app.desk.agents, { roots: { home: path.join(dir, 'home'), appData: path.join(dir, 'home') }, found: () => false, run: async () => ({ ok: false, code: 1, stdout: '', stderr: '' }) });
   const shut = app.close.bind(app); app.close = async () => { await shut(); for (const [name, value] of own) if (value !== undefined) process.env[name] = value; remove(); };
