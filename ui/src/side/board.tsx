@@ -93,7 +93,7 @@ const PIN = <path d="M5.6 2.2h4.8M6.4 2.4v4L4.2 9v1h7.6V9L9.6 6.4v-4M8 10v4" />;
 type FrameProps = { block: Block; info: SideInfo; wide: boolean; order: number; at: number; count: number; on: boolean; held: '' | 'moves' | 'pulled' };
 function HeadButton({ block, page, turned }: { block: Block; page?: string; turned: boolean }) {
   const name = nameOf(block);
-  if (turned) return <button type="button" className="b-open" data-turn aria-label={`${t('Done')}: ${name}`} onClick={() => void turn(block.id)}>{t('Done')}</button>;
+  if (turned) return <button type="button" className="b-open" data-turn aria-label={`${t('Close')}: ${name}`} onClick={() => void turn(block.id)}>{t('Close')}</button>;
   return page ? <button type="button" className="b-open" data-block-open={block.type} aria-label={t`Open ${name}`} onClick={() => openSide(page)}>{t('Open')}</button> : null;
 }
 function classOf({ block, wide, held }: FrameProps, turned: boolean, picked: boolean) {

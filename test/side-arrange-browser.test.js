@@ -80,6 +80,8 @@ test('the menu has the three sizes, the widget turns around for its look, and Es
     const box = await menu.boundingBox(), side = await page.locator('#side').boundingBox();
     assert.ok(box.x >= side.x && box.x + box.width <= side.x + side.width && box.y + box.height <= height, 'in the panel'); await shot(page, `edit-menu-${width}`);
     await menu.locator('[data-look]').click(); await back.waitFor(); await becomes(() => terminal.getAttribute('class'), /^b m.* flip/, 'a small one has room for its back');
+    assert.equal(await terminal.locator('[data-turn]').textContent(), 'Close');
+    assert.equal(await page.locator('#side').getByText('Done', { exact: true }).count(), 1, 'one Done, for the whole board');
     for (const pick of ['view:commands', 'look:solid', 'colour:green']) {
       await back.locator(`[data-pick="${pick}"]`).click(); await becomes(() => back.locator(`[data-pick="${pick}"]`).getAttribute('aria-pressed'), 'true');
     }
