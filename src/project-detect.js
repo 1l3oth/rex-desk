@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defaultProfiles, seedProduct } from './flow-runtime.js';
 import { detectElectron } from './electron-runtime.js';
 
-const rexScript = name => path.resolve(import.meta.dirname, '..', 'scripts', name);
+const rexScript = name => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url));
 
 const windows = process.platform === 'win32';
 const has = (...parts) => existsSync(path.join(...parts));

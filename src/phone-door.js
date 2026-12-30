@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
+import { pages } from './pages.js';
 
 // The page a phone sees until this computer lets it in. public/phone-door.js keeps it up to date.
 const TEXT = {
@@ -13,14 +12,14 @@ const TEXT = {
   noMore: 'This phone is signed out and cannot see your desk. If you pressed no by mistake, try again.',
   again: 'Try again',
 };
-const LANGS = ['en', 'km', 'ko'], WHERE = path.join(import.meta.dirname, '..', 'public', 'i18n');
+const LANGS = ['en', 'km', 'ko'];
 export const DOOR_FILES = ['/phone-door.js', '/phone-door.css', '/fonts/kantumruy-pro-khmer.woff2'];
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 let kept;
 export function doorWords() {
   return kept ||= Object.fromEntries(LANGS.map(lang => {
-    const words = lang === 'en' ? {} : JSON.parse(readFileSync(path.join(WHERE, `${lang}.json`), 'utf8'));
+    const words = lang === 'en' ? {} : JSON.parse(pages.text(`public/i18n/${lang}.json`));
     return [lang, Object.fromEntries(Object.entries(TEXT).map(([key, text]) => [key, words[text] || text]))];
   }));
 }

@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { pages } from './pages.js';
 
 // The page of a widget as it goes on the board: our look and our bridge first (public/widget/), then what the agent wrote.
 // The rules lock it in: its own scripts and styles run, there is no network and no storage. It stands in a second frame inside an
 // empty page of ours, whose rule "no page may load in here" also holds when the widget tries to go somewhere: with what it knows
 // in the address, even one of our own pages would be a way out.
-const part = name => readFileSync(new URL(`../public/widget/${name}`, import.meta.url), 'utf8').trim();
+const part = name => pages.text(`public/widget/${name}`).trim();
 let parts = null;
 const ours = () => (parts ??= { style: part('frame.css'), script: part('frame.js') });
 

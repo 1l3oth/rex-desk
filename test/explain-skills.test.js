@@ -57,7 +57,7 @@ test('the bundled code explainer has its four files, and SKILL.md and the agent 
   assert.ok(skill.includes('"<skill folder>/../../../node/node.exe" "<skill folder>/scripts/render.mjs"'));
   assert.match(skill, /desk_show_page.*needsOk: true/);
   assert.ok(!skill.includes('~/.agents') && !skill.includes('--open'), 'nothing left from the copy it came from');
-  assert.match(readFileSync(path.join(SKILLS, '..', 'desktop', 'stage.mjs'), 'utf8'), /'scripts', 'skills'/, 'the whole skills folder ships');
+  assert.match(readFileSync(path.join(SKILLS, '..', 'desktop', 'pack.mjs'), 'utf8'), /DATA, 'skills'/, 'the whole skills folder ships');
   assert.ok(EXPLAIN_RENDER.startsWith(`"${process.execPath}" `) && EXPLAIN_RENDER.includes(path.join(folder, 'scripts', 'render.mjs')));
 });
 

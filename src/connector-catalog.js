@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { pages } from './pages.js';
 import { connectServer, plainError } from './toolbox.js';
 import { assertBotFree, botIdOf } from './bot-use.js';
 import { KEY_FLOOR, KEY_TOO_SHORT } from './mcp-guard.js';
@@ -9,9 +8,8 @@ import { DEPLOY_PROVIDERS, probeDeploy } from './deploy.js';
 
 const SECRET_FIELD = /key|token|secret|passw/i;
 
-const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'connectors', 'catalog.json');
 let cached = null;
-export function loadCatalog(file = FILE) { if (!cached || file !== FILE) { const raw = JSON.parse(readFileSync(file, 'utf8')), data = { ...raw, items: (raw.items || []).filter(item => !item.hidden) }; if (file !== FILE) return data; cached = data; } return cached; }
+export function loadCatalog(file = '') { if (!cached || file) { const raw = JSON.parse(file ? readFileSync(file, 'utf8') : pages.text('public/connectors/catalog.json')), data = { ...raw, items: (raw.items || []).filter(item => !item.hidden) }; if (file) return data; cached = data; } return cached; }
 export function readyItem(item, { env = process.env, oauthClients = {} } = {}) {
   if (!item || item.phase === 1 || item.connect?.kind !== 'remote-mcp' || !item.connect?.oauth?.provider) return item;
   const pre = preRegisteredOAuthClient({ provider: item.connect.oauth.provider, url: item.connect.url, env, oauthClients });

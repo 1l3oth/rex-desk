@@ -996,7 +996,7 @@ fn ensure_browser(runtime: &Runtime) {
     let Ok(log) = fs::File::create(runtime.data.join("browser-install.log")) else { return };
     let mut command = Command::new(&runtime.node);
     command
-        .args(["node_modules/playwright/cli.js", "install", "chromium"])
+        .args(["node_modules/playwright-core/cli.js", "install", "chromium"])
         .current_dir(&runtime.app)
         .stdout(log.try_clone().expect("log handle"))
         .stderr(log);

@@ -54,6 +54,7 @@
     "acorn": "^8.19.0",
     "canvas-confetti": "1.9.4",
     "dompurify": "^3.5.1",
+    "esbuild": "0.25.12",
     "jscpd": "^5.4.3",
     "motion": "15.0.3",
     "nextstepjs": "2.3.0",
