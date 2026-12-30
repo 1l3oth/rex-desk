@@ -9,6 +9,9 @@
 !define MUI_INSTFILESPAGE_ABORTHEADER_TEXT "$RexTitle"
 !define MUI_INSTFILESPAGE_ABORTHEADER_SUBTEXT "$RexSub"
 
+; Tauri reads this file before it names the program, the version and its own plugin. A function here is compiled at once, so it uses none
+; of them; a macro is compiled where it is inserted, and may.
+
 ; Windows frees the lock when the installer dies.
 Var RexLock
 Var RexHad
@@ -19,6 +22,7 @@ Var RexChar
 Var RexAt
 Var RexSize
 Var RexPath
+Var RexNew
 Var RexFile
 Var RexGot
 Var RexCount
@@ -65,10 +69,9 @@ Function RexUnlock
 FunctionEnd
 
 ; The version from before is whole, so the person gets it back at once. A silent install opens it only when it was told to (/R).
-Function RexOpenAgain
-  Call RexUnlock
+Function RexMayOpen
+  StrCpy $RexResult no
   ${If} $RexHad != 1
-  ${OrIfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
     Return
   ${EndIf}
   ${If} ${Silent}
@@ -79,15 +82,20 @@ Function RexOpenAgain
       Return
     ${EndIf}
   ${EndIf}
-  !insertmacro RexNote "opening Rex Desk again with the version it had"
-  nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+  StrCpy $RexResult yes
 FunctionEnd
 
 !macro RexStop text
   !insertmacro RexNote `stopped: ${text}`
   Push `${text}`
   Call RexTellEnd
-  Call RexOpenAgain
+  Call RexUnlock
+  Call RexMayOpen
+  ${If} $RexResult == yes
+  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro RexNote "opening Rex Desk again with the version it had"
+    nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+  ${EndIf}
   SetErrorLevel 2
   Abort `${text}`
 !macroend
@@ -225,7 +233,7 @@ Function RexCheckFiles
   StrCpy $RexResult bad
   StrCpy $RexCount 0
   ClearErrors
-  FileOpen $RexList "$INSTDIR\versions\${VERSION}\.rex-desk-files" r
+  FileOpen $RexList "$RexNew\.rex-desk-files" r
   ${If} ${Errors}
     Return
   ${EndIf}
@@ -279,7 +287,7 @@ Function RexCheckFiles
       Return
     ${EndIf}
     ClearErrors
-    FileOpen $RexFile "$INSTDIR\versions\${VERSION}\$RexPath" r
+    FileOpen $RexFile "$RexNew\$RexPath" r
     ${If} ${Errors}
       DetailPrint "Missing after the copy: $RexPath"
       !insertmacro RexNote "missing after the copy: $RexPath"
@@ -374,6 +382,7 @@ FunctionEnd
   ; No later delete or rename of the folder may find the installer still working in it.
   SetOutPath "$INSTDIR"
   !insertmacro RexNote "new files copied, checking them"
+  StrCpy $RexNew "$INSTDIR\versions\${VERSION}"
   Call RexCheckFiles
   ${If} $RexResult == ok
     ClearErrors

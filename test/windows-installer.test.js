@@ -18,6 +18,16 @@ test('it starts no other program than Rex Desk itself', () => {
   assert.ok(started.length); for (const line of started) assert.match(line, /\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"/, line);
 });
 
+test('its functions use nothing that Tauri names only after it has read them', () => {
+  const functions = hooks.replace(/^\s*;.*$/gm, '').match(/^Function [^]*?^FunctionEnd$/gm); assert.ok(functions.length > 5);
+  for (const text of functions) {
+    const name = text.split('\n', 1)[0];
+    assert.deepEqual((text.match(/\$\{[A-Z][A-Z0-9_]+\}/g) ?? []).filter(word => !/^\$\{(?:SW|WM)_/.test(word)), [], name);
+    assert.doesNotMatch(text, /nsis_tauri_utils::|\$(?:PassiveMode|UpdateMode|NoShortcutMode|WixMode)\b/, name);
+    assert.deepEqual([...text.matchAll(/!insertmacro (\w+)/g)].map(found => found[1]).filter(macro => macro !== 'RexNote'), [], name);
+  }
+});
+
 test('an update closes the window alone, and touches no version but its own', () => {
   assert.equal(before.match(/KillProcess/g).length, 1);
   for (const text of [before, after]) {
@@ -35,9 +45,8 @@ test('the new version is named last, in one step, and only when every file of it
 });
 
 test('when it stops it says why, lets go of the folder and opens Rex Desk again', () => {
-  inOrder(part('!macro RexStop text', '!macroend'), 'stopped: ', 'Call RexTellEnd', 'Call RexOpenAgain', 'SetErrorLevel 2', 'Abort');
-  const again = part('Function RexOpenAgain', 'FunctionEnd');
-  inOrder(again, 'Call RexUnlock', 'GetOptions} $RexT0 "/R"', 'RunAsUser');
+  inOrder(part('!macro RexStop text', '!macroend'), 'stopped: ', 'Call RexTellEnd', 'Call RexUnlock', 'Call RexMayOpen', '$RexResult == yes', 'RunAsUser', 'SetErrorLevel 2', 'Abort');
+  inOrder(part('Function RexMayOpen', 'FunctionEnd'), '$RexResult no', '$RexHad != 1', 'GetOptions} $RexT0 "/R"', 'Return', '$RexResult yes');
 });
 
 test('an uninstall in the middle of an update leaves the version its agents work from; a real one leaves nothing', () => {
