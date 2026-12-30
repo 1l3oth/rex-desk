@@ -1,0 +1,30 @@
+<style>
+  .cell{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;min-height:62px}
+  .big{font-size:38px;line-height:1.05}.big i{margin-left:2px;font-size:17px;font-style:normal;font-weight:560;letter-spacing:0}
+  .state{display:flex;align-items:center;gap:5px;font-weight:580;white-space:nowrap}.state svg{width:16px;height:16px;fill:var(--good)}
+  [data-size=s] .state span{display:none}[data-size=l] .cell{min-height:300px}
+  [hidden]{display:none!important}
+</style>
+<div class="cell">
+  <div><p class="big nums"><b id="percent"></b><i id="sign">%</i></p><p id="line"></p></div>
+  <span class="state" id="state"><svg id="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13.5h5.5L10 22l9-12.5h-6z"/></svg><span id="word"></span></span>
+</div>
+<script>
+  const WORDS = {
+    km: { 'No battery': 'គ្មានថ្ម', 'This computer has no battery.': 'កុំព្យូទ័រនេះគ្មានថ្មទេ។', 'Computer control is turned off.': 'ការគ្រប់គ្រងកុំព្យូទ័រត្រូវបានបិទ។', Charging: 'កំពុងសាក', 'On battery': 'ប្រើថ្ម', Full: 'ពេញ', left: 'នៅសល់' },
+    ko: { 'No battery': '배터리 없음', 'This computer has no battery.': '이 컴퓨터에는 배터리가 없습니다.', 'Computer control is turned off.': '컴퓨터 제어가 꺼져 있습니다.', Charging: '충전 중', 'On battery': '배터리 사용 중', Full: '가득 참', left: '남음' },
+  };
+  const at = id => document.getElementById(id), say = text => WORDS[document.documentElement.lang]?.[text] || text;
+  rex.on(data => {
+    const { percent = 0, charging, minutesLeft, missing } = data.battery || { missing: 'none' }, share = Math.max(0, Math.min(100, percent));
+    at('sign').hidden = at('state').hidden = Boolean(missing); at('bolt').style.display = charging ? '' : 'none';
+    if (missing) {
+      at('percent').textContent = say('No battery'); at('line').textContent = say(missing === 'off' ? 'Computer control is turned off.' : 'This computer has no battery.'); rex.fill?.(null); return;
+    }
+    at('percent').textContent = Math.round(share); at('word').textContent = say(charging ? 'Charging' : 'On battery');
+    at('line').textContent = charging ? (share >= 100 ? say('Full') : '') : minutesLeft > 0 ? `${rex.left(minutesLeft)} ${say('left')}` : '';
+    // The pane itself is the battery.
+    const tone = share <= 15 ? 'bad' : share <= 30 ? 'warn' : 'good';
+    rex.fill?.(share / 100, { tone: charging ? 'good' : tone, going: charging && share < 100, cap: true });
+  });
+</script>

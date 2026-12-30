@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { askConfirm } from '../components/files/confirm';
+import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { queryClient } from '../lib/query';
 import { useWide } from './alive';
@@ -10,7 +11,8 @@ import { isReady, othersWithBoard, readyMade, withMade, withNew, type ReadyMade 
 import { Choice } from './choice';
 import { play, scaleOf, show } from './glide';
 import { SizeRow, StyleRows } from './style-rows';
-import type { Block, BoardSnap } from './types';
+import { sayNo } from './tell-agent';
+import type { Block, BoardSnap, Made, Size } from './types';
 
 // What stands around the board while it is arranged: the ready-made boards on top, the tray below, and the window for size and style.
 export const NAMES: [ReadyMade, () => string][] = [['default', () => t('Default')], ['essentials', () => t('Only the essentials')], ['builder', () => t('Builder')]];
@@ -52,12 +54,22 @@ function comes(agent: string, board: Block[], next: Block[]) {
 }
 /** A widget an agent made comes back. */
 export function addMade(agent: string, id: string) { const board = boardNow(agent); comes(agent, board, withMade(id, board)); }
+/** One that comes with Rex Desk becomes the agent's own first, so it can be changed like every other. */
+export const readyOn = (board: Block[], ready = '') => board.find(block => desk()?.widgets?.find(one => one.id === block.data?.widget)?.ready === ready);
+export async function takeReady(agent: string, { id, title, size, ready }: Made & { size: Size }) {
+  const there = readyOn(boardNow(agent), ready); if (there) { show(there.id); return; }
+  try {
+    const { id: mine } = await api<{ id: string }>(`/widgets/${id}/take`, { method: 'POST', data: { agent, title } });
+    await queryClient.refetchQueries({ queryKey: ['state'] });
+    const board = boardNow(agent); comes(agent, board, withMade(mine, board, size));
+  } catch (error) { sayNo(error); }
+}
 export function add(agent: string, type: string) {
   const board = boardNow(agent), had = board.find(block => block.type === type); if (had) { show(had.id); return; }
   const next = withNew(type, kindOf(type)?.views[0].id || '', board); comes(agent, board, next);
 }
 /** The agent's own widgets that are not on this board. */
-export const spareOf = (agent: string, board: Block[]) => (desk()?.widgets || []).filter(one => one.agentId === agent && !board.some(block => block.data?.widget === one.id));
+export const spareOf = (agent: string, board: Block[]) => (desk()?.widgets || []).filter(one => one.agentId === agent && !one.ready && !board.some(block => block.data?.widget === one.id));
 function Spare({ agent, board }: { agent: string; board: Block[] }) {
   const spare = spareOf(agent, board);
   return spare.map(one => <button key={one.id} type="button" data-add={one.id} onClick={() => addMade(agent, one.id)}><b>{one.title}</b><small>{t('Add')}</small></button>);

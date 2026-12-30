@@ -5447,5 +5447,10 @@
   "{0} stays on top": "{0}, 맨 위에 고정됨",
   "Shows": "표시",
   "Drag to move. Pull the corner to resize. Click one for more.": "끌어서 옮기고, 모서리를 당겨 크기를 바꾸고, 눌러서 더 보세요.",
-  "Arrow keys move it, plus and minus change its size, Enter opens its menu, Delete removes it.": "화살표 키로 옮기고, 더하기와 빼기로 크기를 바꾸고, Enter로 메뉴를 열고, Delete로 지워요."
+  "Arrow keys move it, plus and minus change its size, Enter opens its menu, Delete removes it.": "화살표 키로 옮기고, 더하기와 빼기로 크기를 바꾸고, Enter로 메뉴를 열고, Delete로 지워요.",
+  "Battery": "배터리",
+  "Tokens": "토큰",
+  "Focus mode": "집중 모드",
+  "Wi-Fi and Bluetooth": "Wi-Fi와 Bluetooth",
+  "Weekly tasks": "주간 할 일"
 }

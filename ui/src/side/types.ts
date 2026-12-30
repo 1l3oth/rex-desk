@@ -26,7 +26,7 @@ export type TeamTask = {
 /** A live widget an agent made (src/widgets.js), without its page. `allowed`: what the person let it control on this computer. */
 export type Made = {
   id: string; agentId: string; title: string; wants: string[]; does: string[]; wish?: string; createdAt: string; changedAt: string; valuesAt?: string;
-  bytes: number; allowed: string[];
+  bytes: number; allowed: string[]; /** Which one of Rex Desk's own it is a copy of. */ ready?: string;
 };
 /** A running web page of this computer an agent shows (src/live-pages.js). `answer`: what the person said, '' when nothing yet. */
 export type LivePage = { id: string; agentId: string; title: string; address: string; answer: '' | 'yes' | 'no' };

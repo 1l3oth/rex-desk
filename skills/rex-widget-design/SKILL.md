@@ -30,7 +30,8 @@ Give it one idea of its own that fits this person and this question. Keep the re
 - Big: the number or the state. Quiet: one line that explains it. Nothing has the same weight as the answer.
 - Colours only from `var(--ink) var(--muted) var(--accent) var(--good) var(--warn) var(--bad) var(--line) var(--fill)`: they fit every look, dark and light. Never write a colour by hand, in a page of your own neither: it would stay behind when the person changes the theme. The accent marks one thing. Good, warn and bad only when it is good, close to a limit or wrong.
 - Ready to use: `.big .title .mute .small .nums .good .warn .bad`, `.row .col .apart .grow .cut`, `ul.list`, `<i class="dot on">`, `<span class="bar"><i style="--at:40"></i></span>`, `button`, `button.main`, `button.arrow`, `<button role="switch" aria-checked="true">Wi-Fi</button>`.
-- Draw with SVG or CSS. Thin lines, round ends, room around it.
+- What rolls, flows, fills or is picked from a few is drawn by `rex.roll`, `rex.flow`, `rex.ring`, `rex.fill` and `rex.choice`, alive in Lively and still in Calm.
+- Draw the rest with SVG or CSS. Thin lines, round ends, room around it.
 - It is as high as its content, up to 170 px (s), 320 px (m) or 640 px (l). s is about 140 px wide, m and l about 310.
 
 ## Rules

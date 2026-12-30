@@ -70,6 +70,123 @@
     return { num, short, time: clock, date, left, sameDay, week };
   }
 
+  // What moves in a widget. The page says what it shows; how it moves, and its quiet form in Calm, stand here. Every call draws anew.
+  // Only transform and opacity move, in the browser's own clock, so a widget costs next to nothing while it lives.
+  const still = () => root.hasAttribute('data-calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const make = (tag, look, inside = []) => { const node = document.createElement(tag); node.className = look; node.append(...inside); return node; };
+  const part = value => Math.max(0, Math.min(1, Number(value) || 0)), signs = text => text.split('');
+  const rest = node => { for (const old of node.getAnimations()) old.cancel(); };
+  const go = (node, frames, options) => { rest(node); return node.animate(frames, options); };
+
+  // The line. With a list it stands and a light runs along it; with a function it asks for the next value twice a second and flows on.
+  function flowing() {
+    const TICK = 500, GAP = 8.5, LATE = 2, SPARE = 4, EDGE = 9, TOP = 9, FOOT = 4, SLOW = 10000, lines = new WeakMap(), SOFT = 'cubic-bezier(.5,0,.5,1)';
+    const thin = (one, percent) => `color-mix(in srgb, ${one} ${percent}%, transparent)`, heightOf = (value, high) => high - FOOT - part(value) * (high - FOOT - TOP);
+    function trace(brush, dots) {
+      const half = (dots[1][0] - dots[0][0]) / 2; brush.beginPath(); brush.moveTo(...dots[0]);
+      dots.slice(1).forEach(([x, y], at) => brush.bezierCurveTo(dots[at][0] + half, dots[at][1], x - half, y, x, y));
+    }
+    function paint(canvas, dots, { wide, high }) {
+      const ratio = Math.min(3, devicePixelRatio || 1), brush = canvas.getContext('2d'), line = getComputedStyle(canvas).color, last = dots.at(-1)[0];
+      Object.assign(canvas, { width: Math.round(wide * ratio), height: Math.round(high * ratio) }); Object.assign(canvas.style, { width: `${wide}px`, height: `${high}px` }); brush.scale(ratio, ratio);
+      const along = brush.createLinearGradient(0, 0, last, 0), under = brush.createLinearGradient(0, 0, 0, high);
+      along.addColorStop(0, thin(line, 45)); along.addColorStop(0.5, thin(line, 90)); along.addColorStop(1, line); under.addColorStop(0, thin(line, 30)); under.addColorStop(1, thin(line, 2));
+      Object.assign(brush, { lineWidth: 1.9, lineJoin: 'round', strokeStyle: along, fillStyle: under, shadowColor: thin(line, 55), shadowBlur: 7 * ratio });
+      trace(brush, dots); brush.stroke(); brush.shadowBlur = 0; brush.lineTo(last, high); brush.lineTo(dots[0][0], high); brush.closePath(); brush.fill();
+    }
+    /** A list, drawn once: the light walks along it again and again. */
+    function stand({ canvas, head, light, values }, wide, high) {
+      const step = (wide - EDGE) / (values.length - 1), dots = values.map((value, at) => [at * step, heightOf(value, high)]), at = ([x, y]) => `translate(${x}px,${y}px)`;
+      const walk = dots.map((dot, count) => ({ transform: at(dot), opacity: Math.sin(count / (dots.length - 1) * Math.PI) }));
+      paint(canvas, dots, { wide: wide - EDGE, high }); rest(canvas); rest(head); head.style.transform = at(dots.at(-1));
+      light.hidden = false; go(light, walk, { duration: 4200, iterations: Infinity });
+    }
+    const ask = line => { try { return part(line.source()); } catch (error) { failed(error); line.source = () => 0; return 0; } };
+    /** What comes is drawn a moment before it is seen, so the browser only slides the picture. */
+    function flowOn(line, wide, high) {
+      const now = Number(document.timeline.currentTime) || performance.now(), tick = Math.floor(now / TICK), end = wide - EDGE + SPARE * GAP, many = Math.ceil(end / GAP) + 2;
+      if (!line.tick || tick - line.tick > many) line.tick = tick - 1;
+      while (line.tick < tick) { line.values.push(ask(line)); line.tick += 1; }
+      while (line.values.length < many) line.values.unshift(line.values[0]);
+      line.values.splice(0, line.values.length - many);
+      const dots = line.values.map((value, at) => [end - (many - 1 - at) * GAP, heightOf(value, high)]), shift = ticks => ({ transform: `translateX(${ticks * GAP}px)` });
+      paint(line.canvas, dots, { wide: end, high }); rest(line.light); line.light.hidden = true;
+      const slide = go(line.canvas, [shift(LATE - SPARE), shift(LATE - 2 * SPARE)], { duration: SPARE * TICK, fill: 'both' });
+      const rise = go(line.head, dots.slice(-LATE - 1).map(([, y]) => ({ transform: `translate(${wide - EDGE}px,${y}px)`, easing: SOFT })), { duration: LATE * TICK, fill: 'both' });
+      slide.startTime = tick * TICK; rise.startTime = tick * TICK; line.timer = setTimeout(() => draw(line), Math.max(30, (tick + 1) * TICK - now + 6));
+    }
+    function bars(line, wide) {
+      if (line.runs) { line.values = [...line.values, ask(line)].slice(-24); line.timer = setTimeout(() => draw(line), SLOW); }
+      for (const each of [line.canvas, line.head, line.light]) rest(each);
+      line.bars.replaceChildren(...line.values.slice(-Math.floor(wide / 7)).map(value => { const bar = make('i', ''); bar.style.height = `${Math.max(4, value * 100)}%`; return bar; }));
+    }
+    function draw(line) {
+      clearTimeout(line.timer); const { clientWidth: wide, clientHeight: high } = line.node, quiet = still();
+      line.node.classList.toggle('quiet', quiet); if (!line.seen || document.hidden || wide < 20 || high < 12) return;
+      if (quiet) bars(line, wide); else (line.runs ? flowOn : stand)(line, wide, high);
+    }
+    function begin(node) {
+      const line = { node, canvas: make('canvas', ''), head: make('i', 'head'), light: make('i', 'light'), bars: make('span', 'bars'), seen: true, values: [] }, again = () => draw(line);
+      lines.set(node, line); node.classList.add('flow'); node.setAttribute('aria-hidden', 'true'); node.append(make('div', '', [line.canvas]), line.light, line.head, line.bars);
+      new ResizeObserver(again).observe(node); document.addEventListener('visibilitychange', again);
+      new IntersectionObserver(([entry]) => { line.seen = entry.isIntersecting; again(); }).observe(node);
+      return line;
+    }
+    return (node, source) => {
+      const line = lines.get(node) || begin(node), runs = typeof source === 'function', given = Array.isArray(source) && source.length > 1 ? source.map(Number) : [0, 0];
+      if (runs && !line.runs) { line.values = []; line.tick = 0; }
+      if (!runs) { const most = Math.max(...given.filter(Number.isFinite), 1e-9); line.values = given.map(value => part(value / most)); }
+      Object.assign(line, { source, runs }); draw(line);
+    };
+  }
+
+  /** Sixty short lines around what stands in the node; share (0 to 1) of them burn. going: a light runs around. */
+  function ring(node, share, { going = false } = {}) {
+    const TICKS = 60, SVG = 'http://www.w3.org/2000/svg';
+    if (!node.classList.contains('ring')) {
+      const dial = document.createElementNS(SVG, 'svg'); dial.setAttribute('viewBox', '0 0 120 120'); dial.setAttribute('aria-hidden', 'true');
+      for (let at = 0; at < TICKS; at++) {
+        const one = document.createElementNS(SVG, 'path'), turn = at / TICKS * Math.PI * 2, spot = far => `${(60 + Math.sin(turn) * far).toFixed(2)} ${(60 - Math.cos(turn) * far).toFixed(2)}`;
+        one.setAttribute('d', `M${spot(at % 5 ? 47 : 44.5)}L${spot(54)}`); dial.append(one);
+      }
+      node.prepend(dial); node.classList.add('ring');
+    }
+    node.classList.toggle('going', going === true);
+    [...node.firstElementChild.children].forEach((one, at) => one.classList.toggle('on', at < Math.ceil(part(share) * TICKS)));
+  }
+
+  /** A number whose digits roll to the next one. */
+  function roll(node, value) {
+    const text = String(value ?? ''), shape = text.replace(/\d/g, '0'), strip = () => make('span', '', [make('i', '', signs('0123456789').map(one => make('b', '', [one])))]);
+    if (still()) {
+      if (node.dataset.rolls) for (const name of ['data-rolls', 'role', 'aria-label']) node.removeAttribute(name);
+      if (node.childElementCount || node.textContent !== text) node.textContent = text;
+      return;
+    }
+    if (node.dataset.rolls !== shape) { node.replaceChildren(make('span', 'odo', signs(text).map(sign => (/\d/.test(sign) ? strip() : make('u', '', [sign]))))); node.dataset.rolls = shape; }
+    node.setAttribute('role', 'img'); node.setAttribute('aria-label', text);
+    signs(text).forEach((sign, at) => { if (/\d/.test(sign)) node.firstChild.children[at].firstChild.style.transform = `translateY(${-10 * sign}%)`; });
+  }
+
+  /** The whole pane fills up, like a battery; Rex Desk draws it behind the widget. Nothing given: it is empty again. */
+  let filled = '';
+  function fill(share, { tone = 'good', going = false, cap = false } = {}) {
+    const next = { at: share === null || share === undefined ? -1 : part(share), tone: String(tone), going: going === true, cap: cap === true }, said = JSON.stringify(next);
+    if (said !== filled) { filled = said; post({ kind: 'fill', ...next }); }
+  }
+
+  /** One of a few: a sunk track, and a drop of glass that slides under what is picked. list: [value, word]. */
+  function choice(node, list, picked, each) {
+    const at = list.findIndex(([value]) => value === picked), shape = JSON.stringify(list), was = Number(node.dataset.at ?? at);
+    if (node.dataset.list !== shape) {
+      const button = ([, word]) => { const one = make('button', '', [String(word)]); one.type = 'button'; return one; };
+      node.dataset.list = shape; node.classList.add('choice'); node.setAttribute('role', 'group'); node.style.setProperty('--n', list.length); node.replaceChildren(make('i', ''), ...list.map(button));
+    }
+    const track = node.firstElementChild; node.dataset.at = at; node.style.setProperty('--at', Math.max(0, at)); track.style.opacity = at < 0 ? 0 : 1;
+    if (was !== at && !still()) track.animate([{ scale: '1 1' }, { scale: '1.16 .86', offset: 0.4 }, { scale: '1 1' }], { duration: 420, easing: 'cubic-bezier(.35,.1,.2,1)' });
+    [...node.querySelectorAll('button')].forEach((one, count) => { one.setAttribute('aria-pressed', String(count === at)); one.onclick = () => each(list[count][0]); });
+  }
+
   // What the page works with, and what comes back from Rex Desk.
   function talk() {
     let draw = null, last = null, orders = 0;
@@ -78,10 +195,10 @@
     const on = each => { if (typeof each !== 'function') throw new Error('rex.on needs a function.'); draw = each; show(); };
     const order = (what, value) => new Promise(done => { orders += 1; waiting.set(orders, done); post({ kind: 'do', n: orders, what: String(what), value }); });
     const write = said => post({ kind: 'write', text: String(said || '').slice(0, 300) });
-    Object.defineProperty(window, 'rex', { value: Object.freeze({ on, do: order, write, ...words() }) });
+    Object.defineProperty(window, 'rex', { value: Object.freeze({ on, do: order, write, ...words(), roll, ring, fill, choice, flow: flowing() }) });
     const dress = ({ size, look = {}, dark, calm, lang }) => {
       root.dataset.size = ['s', 'm', 'l'].includes(size) ? size : 'm';
-      root.toggleAttribute('data-calm', calm === true); root.lang = text(lang) || 'en'; root.style.colorScheme = dark === false ? 'light' : 'dark';
+      root.toggleAttribute('data-calm', calm === true); root.lang = text(lang) || 'en'; root.style.colorScheme = dark === false ? 'light' : 'dark'; root.dataset.theme = root.style.colorScheme;
       for (const [name, value] of Object.entries(look)) if (/^[a-z]+$/.test(name) && text(value)) root.style.setProperty(`--${name}`, text(value));
     };
     const heard = {

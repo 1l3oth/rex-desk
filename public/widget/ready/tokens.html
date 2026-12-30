@@ -1,0 +1,27 @@
+<style>
+  .foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}.foot .choice{min-width:52%}.flow{margin-top:4px}
+  [data-size=s] .foot{display:none}[data-size=s] .big{font-size:25px}[data-size=l] .big{font-size:34px}
+  [hidden]{display:none!important}
+</style>
+<div class="big nums" id="today"></div><p class="mute" id="word"></p>
+<div id="live"><div id="line"></div><div class="foot"><span id="sum"></span><div id="who"></div></div></div>
+<script>
+  const WORDS = {
+    km: { 'tokens today': 'ថូខឹនថ្ងៃនេះ', 'No tokens counted here yet.': 'មិនទាន់មានថូខឹននៅឡើយទេ។', 'All agents': 'ភ្នាក់ងារទាំងអស់', 'This agent': 'ភ្នាក់ងារនេះ', 'in 7 days': 'ក្នុង 7 ថ្ងៃ' },
+    ko: { 'tokens today': '오늘 토큰', 'No tokens counted here yet.': '아직 집계된 토큰이 없습니다.', 'All agents': '모든 에이전트', 'This agent': '이 에이전트', 'in 7 days': '7일 동안' },
+  };
+  const at = id => document.getElementById(id), say = text => WORDS[document.documentElement.lang]?.[text] || text, STEPS = 60;
+  let tokens = null, who = 'all', shown = null, goal = 0, step = 0, calm = false;
+  const roll = value => (rex.roll ? rex.roll(at('today'), rex.num(value)) : at('today').textContent = rex.num(value));
+  function draw() {
+    const gone = !tokens || tokens.missing; at('live').hidden = Boolean(gone); at('word').textContent = say(gone ? 'No tokens counted here yet.' : 'tokens today');
+    if (gone) { at('today').textContent = ''; shown = null; return; }
+    const { today, week } = who === 'all' ? tokens : tokens.mine; goal = today.tokens;
+    // Counted every few minutes: what came in between runs up in one minute.
+    if (shown === null || calm || goal < shown) shown = goal; step = Math.max(1, Math.ceil((goal - shown) / STEPS)); roll(shown);
+    rex.flow?.(at('line'), tokens.days.slice(-14).map(day => day.tokens)); at('sum').textContent = `${rex.short(week.tokens)} ${say('in 7 days')}`;
+    rex.choice?.(at('who'), [['all', say('All agents')], ['mine', say('This agent')]], who, one => { who = one; shown = null; draw(); });
+  }
+  rex.on((data, info) => { tokens = data.tokens; calm = info.calm; draw(); });
+  setInterval(() => { if (shown === null || shown >= goal) return; shown = Math.min(goal, shown + step); roll(shown); }, 1000);
+</script>

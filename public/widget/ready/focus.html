@@ -1,0 +1,36 @@
+<style>
+  .focus{display:flex;align-items:center;gap:18px;padding:2px 0}.side{display:grid;flex:1;gap:9px;min-width:0}.side button{width:100%}
+  .ring b{font-size:24px;font-weight:640;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.ring small{color:var(--muted);font-size:12px}
+  [data-size=s] .focus{flex-direction:column;gap:9px}[data-size=s] .ring{width:104px;height:104px}[data-size=s] .side{width:100%}[data-size=s] .choice{display:none}
+  [data-size=l] .focus{flex-direction:column;gap:22px;padding:14px 0}[data-size=l] .ring{width:220px;height:220px}[data-size=l] .ring b{font-size:44px}[data-size=l] .side{width:100%}
+  [hidden]{display:none!important}
+</style>
+<div class="focus"><div id="ring"><b id="left"></b><small id="word"></small></div>
+  <div class="side"><div id="lengths"></div><button id="go"></button><p class="small warn" id="why" hidden></p></div>
+</div>
+<script>
+  const WORDS = {
+    km: { Start: 'ចាប់ផ្ដើម', Stop: 'បញ្ឈប់', minutes: 'នាទី', left: 'នៅសល់', quiet: 'ស្ងាត់', 'Too fast, wait a moment.': 'លឿនពេក សូមរង់ចាំបន្តិច។', 'That did not work.': 'មិនបានសម្រេចទេ។' },
+    ko: { Start: '시작', Stop: '중지', minutes: '분', left: '남음', quiet: '조용히', 'Too fast, wait a moment.': '너무 빨라요. 잠시 기다려 주세요.', 'That did not work.': '작동하지 않았습니다.' },
+  };
+  const at = id => document.getElementById(id), say = text => WORDS[document.documentElement.lang]?.[text] || text, MINUTE = 60000;
+  let quiet = null, length = 25, total = 0, calm = false;
+  const clock = left => `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  function draw() {
+    const until = quiet?.until ? new Date(quiet.until).getTime() : 0, rest = Math.max(0, until - Date.now()), on = Boolean(quiet?.on) && (!until || rest > 0), left = Math.ceil(rest / 1000);
+    // Started somewhere else: what is left then is the whole ring.
+    if (rest > total * MINUTE) total = rest / MINUTE;
+    at('left').textContent = !on ? clock(length * 60) : !until ? '∞' : calm ? Math.ceil(left / 60) : clock(left);
+    at('word').textContent = say(!on ? 'minutes' : !until ? 'quiet' : calm ? 'minutes' : 'left');
+    rex.ring?.(at('ring'), !on || !until ? 1 : rest / (total * MINUTE), { going: on });
+    rex.choice?.(at('lengths'), [15, 25, 50].map(one => [one, one]), on ? [15, 25, 50].find(one => one === Math.round(total)) : length, one => { length = one; if (on) order(one); else draw(); });
+    at('go').textContent = say(on ? 'Stop' : 'Start'); at('go').className = on ? '' : 'main'; at('go').onclick = () => order(on ? 0 : length);
+  }
+  async function order(minutes) {
+    const { ok, why } = await rex.do('quiet', minutes); at('why').hidden = ok; at('why').textContent = ok ? '' : say(why === 'often' ? 'Too fast, wait a moment.' : 'That did not work.');
+    if (ok) { total = minutes; quiet = { on: minutes > 0, until: minutes ? new Date(Date.now() + minutes * MINUTE).toISOString() : '' }; }
+    draw();
+  }
+  rex.on((data, info) => { quiet = data.quiet?.missing ? null : data.quiet; calm = info.calm; if (!quiet?.on) total = 0; draw(); });
+  setInterval(draw, 1000);
+</script>

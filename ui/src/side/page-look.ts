@@ -6,17 +6,15 @@ import type { Colour, Size } from './types';
 // src/widget-guide.js has the lines for it). Our empty page around it is of the same window, so nothing in there has to pass it on.
 type Asks = { rex?: number; kind?: string } | null;
 const inOurs = (frame: HTMLIFrameElement | null) => frame?.contentDocument?.querySelector('iframe') || null;
-const GROUND = 'var(--solid)';
 
 function tell(frame: HTMLIFrameElement | null, size: Size) {
   const ours = frame?.contentDocument, page = inOurs(frame), place = frame?.parentElement;
   if (!ours || !page || !place) return;
-  const { look, ...rest } = lookAt(place, size), drop = place.appendChild(document.createElement('i'));
-  drop.style.color = GROUND; const ground = getComputedStyle(drop).color; drop.remove();
+  const { look, ...rest } = lookAt(place, size);
   // With this the page's own prefers-color-scheme follows too, where the browser hands it down.
   ours.documentElement.style.colorScheme = rest.dark ? 'dark' : 'light';
   // Only to the address the person allowed.
-  page.contentWindow?.postMessage({ rex: 1, look: { ...look, ground }, ...rest }, new URL(page.src).origin);
+  page.contentWindow?.postMessage({ rex: 1, look, ...rest }, new URL(page.src).origin);
 }
 
 export function usePageLook(size: Size, colour: Colour) {

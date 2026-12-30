@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { addWords } from '../components/chat/composer';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { isOff, tryAgain, useRuns } from './made-run';
-import { allow, isDark, lookAt, send, tellWhy, trouble, useLooks, wire, type Hears, type Order } from './made-wire';
+import { allow, isDark, lookAt, send, tellWhy, trouble, useLooks, wire, type Fill, type Hears, type Order } from './made-wire';
 import { controls } from './made-words';
 import { tellAgent } from './tell-agent';
 import type { Colour, Made, Size } from './types';
@@ -101,15 +101,35 @@ function Broken({ widget, runId, name, text, says = '', again }: MadeProps & { t
   );
 }
 
+// A wave that stands upright; it repeats every 64 px, so sliding it down by 64 has no seam.
+const wave = (high: number, shift: number) => {
+  const dots = Array.from({ length: 141 }, (_, at) => at * 5 - 64).map(down => `L${(Math.sin((down + shift) / 32 * Math.PI) * high).toFixed(2)} ${down}`);
+  return `M-900 -64${dots.join('')}L-900 636z`;
+};
+const WAVES = [wave(4, 0), wave(3.4, 30)];
+/** What the widget said with rex.fill, drawn on its pane: the frame itself ends before the edge. */
+function Filled({ fill: { at, tone, going, cap } }: { fill: Fill }) {
+  const style = { '--at': at, '--tone': `var(--${tone})` } as CSSProperties;
+  return (
+    <span className={`b-fill${going ? ' going' : ''}${cap ? ' cap' : ''}`} aria-hidden="true" style={style}>
+      {WAVES.map(path => <span key={path}><svg><path d={path} /></svg></span>)}<i />
+    </span>
+  );
+}
+
 type FrameProps = MadeProps & { high: number; onHeight: (height: number) => void };
 function Frame({ high, onHeight, ...props }: FrameProps) {
   const { widget, runId, agentId, size, colour } = props;
   const frame = useRef<HTMLIFrameElement>(null), line = useRef<ReturnType<typeof wire> | null>(null);
-  const [stage, setStage] = useState<'' | 'here' | 'ready'>(''), [turn, setTurn] = useState(() => ({ count: 0, dark: isDark() })), [broken, setBroken] = useState('');
+  const [stage, setStage] = useState<'' | 'here' | 'ready'>(''), [turn, setTurn] = useState(() => ({ count: 0, dark: isDark() }));
+  const [broken, setBroken] = useState(''), [fill, setFill] = useState<Fill | null>(null);
   const { question, take } = useOrders(widget.id), live = useLive(widget, agentId), looks = useLooks(), dark = isDark();
   // It starts in the look of that moment and hears of every other one, so a new look never starts it anew.
   const anew = () => setTurn(({ count }) => ({ count: count + 1, dark: isDark() }));
-  const now: Hears = { here: () => setStage('here'), ready: () => setStage('ready'), height: onHeight, order: order => void take(order), write: text => addWords(runId, text), broke: setBroken };
+  const now: Hears = {
+    here: () => setStage('here'), ready: () => setStage('ready'), height: onHeight, order: order => void take(order),
+    write: text => addWords(runId, text), broke: setBroken, fill: setFill,
+  };
   const hears = useRef(now), made = useRef(widget), asked = useRef(false);
   useLayoutEffect(() => { hears.current = now; });
   useLayoutEffect(() => {
@@ -127,10 +147,11 @@ function Frame({ high, onHeight, ...props }: FrameProps) {
     const worn = lookAt(place, size);
     line.current?.dress(worn.dark); line.current?.post({ kind: 'data', data: live.live, computer: live.computer, ...worn });
   }, [stage, live, size, colour, looks]);
-  const again = () => { setBroken(''); setStage(''); anew(); };
+  const again = () => { setBroken(''); setFill(null); setStage(''); anew(); };
   const shown = stage === 'ready' && Boolean(live), src = `/api/widgets/${widget.id}/page?v=${encodeURIComponent(widget.changedAt)}&dark=${turn.dark ? 1 : 0}`;
   return (
     <>
+      {fill && shown && !question ? <Filled fill={fill} /> : null}
       <div className={`b-run${shown && !question ? '' : ' away'}${broken ? ' broke' : ''}`} style={{ height: high }}>
         <iframe key={turn.count} ref={frame} className={dark ? 'dark' : ''} sandbox="allow-scripts" referrerPolicy="no-referrer" title={widget.title} src={src} />
       </div>

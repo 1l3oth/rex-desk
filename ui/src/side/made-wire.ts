@@ -10,9 +10,22 @@ import type { Made, Size } from './types';
 
 // The line between Rex Desk and the locked frame of a widget (public/widget/frame.js is the other end). What comes in is only a
 // wish: an order counts right after a real press, and what it may do the desk decides (src/widgets.js).
-type Said = { rex?: number; kind?: string; n?: number; what?: string; value?: unknown; text?: string; height?: number };
+type Said = {
+  rex?: number; kind?: string; n?: number; what?: string; value?: unknown; text?: string; height?: number;
+  at?: number; tone?: string; going?: boolean; cap?: boolean;
+};
+/** The pane of the widget fills up like a battery: how far (0 to 1), in which colour, whether it comes in, and with the knob of a battery. */
+export type Fill = { at: number; tone: 'good' | 'warn' | 'bad' | 'accent'; going: boolean; cap: boolean };
+const TONES = ['good', 'warn', 'bad', 'accent'] as const;
+const fillOf = ({ at = -1, tone, going, cap }: Said): Fill | null => {
+  if (!(at >= 0)) return null;
+  return { at: Math.min(1, at), tone: TONES.find(one => one === tone) || 'accent', going: going === true, cap: cap === true };
+};
 export type Order = { what: string; value: unknown; real: boolean; answer: (ok: boolean, why?: string) => void };
-export type Hears = { here: () => void; ready: () => void; height: (height: number) => void; order: (order: Order) => void; write: (text: string) => void; broke: (text: string) => void };
+export type Hears = {
+  here: () => void; ready: () => void; height: (height: number) => void; order: (order: Order) => void;
+  write: (text: string) => void; broke: (text: string) => void; fill: (fill: Fill | null) => void;
+};
 const TROUBLES = 5, WRITES = 300;
 
 /** Whether the person pressed something in the frame just now. Chrome says so with the message, other browsers for the whole window. */
@@ -39,6 +52,7 @@ export function wire(frame: HTMLIFrameElement, widget: Made, hears: () => Hears)
     ready: () => { run.ready(); hears().ready(); },
     height: said => { if (Number.isFinite(said.height)) hears().height(Number(said.height)); },
     do: (said, event) => hears().order({ what: String(said.what), value: said.value, real: pressed(event, frame), answer: (ok, why = '') => post({ kind: 'done', n: said.n, ok, why }) }),
+    fill: said => hears().fill(fillOf(said)),
     // One short line: the person sees all of it in the box before it goes out as their own words.
     write: (said, event) => { const text = String(said.text || '').replace(/\s+/g, ' ').trim().slice(0, WRITES); if (text && pressed(event, frame)) hears().write(text); },
     trouble: said => { told += 1; if (told <= TROUBLES) { hears().broke(String(said.text).slice(0, 300)); trouble(widget.id, String(said.text)); } },
@@ -86,7 +100,7 @@ function listen(each: () => void) {
 export const useLooks = () => useSyncExternalStore(listen, () => looks);
 export const isDark = () => root.dataset.theme !== 'light';
 
-const COLOURS = { ink: '--ink', muted: '--muted', accent: '--accent', good: '--good', warn: '--warn', bad: '--bad', line: '--hair', fill: '--lift' };
+const COLOURS = { ink: '--ink', muted: '--muted', accent: '--accent', good: '--good', warn: '--warn', bad: '--bad', line: '--hair', fill: '--lift', ground: '--solid' };
 /** The colours where it stands, worked out: the frame cannot see ours. A block with a colour of its own hands that on. */
 export function coloursAt(box: HTMLElement) {
   const drop = box.appendChild(document.createElement('i')), own = box.closest('.b:not(.c-grey)');

@@ -107,6 +107,17 @@ with sound and full click, and the person can make it bigger. Once per address t
 another one asks again. Action "read" says ask, no, off (nothing answers there), refuses (it forbids being shown in a frame) or on.
 Its layout must fit 270 to 500 px of width; it is 170 (s) or 340 px (m) high, and l takes the height of the panel.
 
+## Lively and Calm
+Rex Desk is glass, light and movement in Lively, flat and still in Calm. These draw both, so use them instead of moving things yourself.
+Call them each time you draw; the node is an empty element of yours.
+- rex.roll(node, rex.num(12840)): a number whose digits roll to the next one.
+- rex.flow(node, [3, 8, 5]): a line with a light that runs along it. With a function instead of a list (() => 0.4, 0 to 1) it asks twice a second
+  and flows on: for something that is live. Calm: bars.
+- rex.ring(node, 0.6, { going: true }): 60 short lines around what stands in the node; going: a light runs around it.
+- rex.fill(0.8, { tone: 'good', going: true }): the whole pane fills up behind your widget (good, warn, bad or accent). rex.fill(null) empties it.
+- rex.choice(node, [['week', 'Week'], ['month', 'Month']], 'week', value => { … }): one of a few, on a sunk track with a drop of glass that slides.
+- class="sheet", "well" and "drop": raised, sunk and picked glass. A button is glass already.
+
 ## Follow the theme
 The person changes the theme, light or dark and Calm at any time, and the right side changes with it at once. So never write a colour by hand
 (#…, rgb(), white): only the names above, and for a tint color-mix(in srgb, var(--accent) 20%, transparent).

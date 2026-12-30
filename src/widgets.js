@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { brainOf } from './shadow-clone.js';
+import { readyWidget } from './ready-widgets.js';
 import { allBoards, putOnBoard } from './side-board.js';
 import { colourHint } from './widget-colours.js';
 import { WANTS, readAnew, widgetData } from './widget-data.js';
@@ -75,8 +76,9 @@ export class Widgets {
     if (widget.agentId !== brainOf(this.store, agentId)) throw new Error('That widget belongs to another agent.');
     return widget;
   }
-  make(agentId, input) {
-    const owner = brainOf(this.store, agentId), title = line(input.title, WIDGET.title), page = pageOf(input.page);
+  /** Its page and what it needs; put: keeps it, together with the place it gets. */
+  create(owner, input, put = () => {}) {
+    const title = line(input.title, WIDGET.title), page = pageOf(input.page);
     if (!title) throw new Error('Give the widget a short title, like "Tokens today".');
     this.tidy(owner);
     const mine = this.store.list(KIND).filter(widget => widget.agentId === owner).length;
@@ -84,20 +86,29 @@ export class Widgets {
     const at = new Date().toISOString(), id = `w-${randomUUID().slice(0, 8)}`;
     const widget = {
       id, agentId: owner, title, page, wants: names(input.wants, WANTS, 'live data'), does: names(input.does, DOES, 'switch'), wish: line(input.wish, WIDGET.wish),
-      ...(input.values ? { values: valuesOf(input.values), valuesAt: at } : {}), createdAt: at, changedAt: at,
+      ...(input.values ? { values: valuesOf(input.values), valuesAt: at } : {}), ...(input.ready ? { ready: input.ready } : {}), createdAt: at, changedAt: at,
     };
+    this.store.transaction(() => { this.store.put(KIND, id, widget); put(id); }); return widget;
+  }
+  make(agentId, input) {
+    const owner = brainOf(this.store, agentId);
     // A clone shows the board of its agent until it has its own.
     const board = this.store.get('specialist', agentId)?.board ? agentId : owner;
-    this.store.transaction(() => {
-      this.store.put(KIND, id, widget);
-      putOnBoard(this.store, board, { id, type: 'made', size: input.size || 'm', data: { widget: id } });
-    });
+    const { id, title, page } = this.create(owner, { ...input, ready: '' }, made => putOnBoard(this.store, board, { id: made, type: 'made', size: input.size || 'm', data: { widget: made } }));
     return { id, title, hints: hints(page), next: `It is on the board at the right side of your chat now. ${LOOK}` };
+  }
+  /** One that comes with Rex Desk, as the agent's own. The page puts it on the board; one the person removed before comes back. */
+  take(id, { agent, title }) {
+    const ready = readyWidget(id), owner = this.store.get('specialist', agent || '') && brainOf(this.store, agent);
+    if (!ready || !owner) throw Object.assign(new Error('That widget is gone.'), { status: 404 });
+    const had = this.store.list(KIND).find(widget => widget.agentId === owner && widget.ready === ready.ready && !this.onBoard(widget.id));
+    return { id: (had || this.create(owner, { ...ready, title })).id };
   }
   change(agentId, input) {
     const widget = this.own(agentId, input.id), next = { ...widget, changedAt: new Date().toISOString() };
     if (input.title !== undefined) next.title = line(input.title, WIDGET.title) || widget.title;
-    if (input.page !== undefined) next.page = pageOf(input.page);
+    // With another page it is the agent's own work, no longer the one that came with Rex Desk.
+    if (input.page !== undefined) { next.page = pageOf(input.page); delete next.ready; }
     if (input.wants !== undefined) next.wants = names(input.wants, WANTS, 'live data');
     if (input.does !== undefined) next.does = names(input.does, DOES, 'switch');
     if (input.wish !== undefined) next.wish = line(input.wish, WIDGET.wish);
@@ -134,8 +145,10 @@ export class Widgets {
   dropAgent(agentId) { for (const widget of this.store.list(KIND)) if (widget.agentId === agentId && !this.onBoard(widget.id)) this.drop(widget.id); }
 
   // What the page asks for.
+  /** What runs under this id: one an agent made, or one that comes with Rex Desk. */
+  running(id) { return readyWidget(id) || this.get(id); }
   data(id, agentId) {
-    const widget = this.get(id), agent = this.store.get('specialist', agentId || '') || this.store.get('specialist', widget.agentId);
+    const widget = this.running(id), agent = this.store.get('specialist', agentId || '') || this.store.get('specialist', widget.agentId);
     if (!agent) throw Object.assign(new Error('That agent is gone.'), { status: 404 });
     this.shownAt.set(id, new Date().toISOString());
     return widgetData(this.desk, widget, agent);

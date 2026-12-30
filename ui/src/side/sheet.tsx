@@ -6,7 +6,8 @@ import { READY, isReady, type ReadyMade } from './boards';
 import { Choice } from './choice';
 import { play, show } from './glide';
 import { tellAgent } from './tell-agent';
-import { NAMES, add, addMade, pickAll, pickReady, spareOf } from './tools';
+import { readyWidgets } from './ready-widgets';
+import { NAMES, add, addMade, readyOn, takeReady, pickAll, pickReady, spareOf } from './tools';
 import type { AnyKind, Block, SideInfo } from './types';
 
 // "Add widget" on a computer: a sheet over the lower part of the panel with the widgets themselves, at work, to press.
@@ -30,12 +31,12 @@ function land(from: DOMRect, before: Set<string>) {
     play(node, [{ transform: start, opacity: 0.5, zIndex: 40 }, { transform: 'none', opacity: 1, zIndex: 40 }], 480);
   });
 }
-type TileProps = { id: string; name: string; has: boolean; press: () => void; children: ReactNode };
+type TileProps = { id: string; name: string; has: boolean; press: () => unknown; children: ReactNode };
 function Tile({ id, name, has, press, children }: TileProps) {
   const box = useRef<HTMLButtonElement>(null);
   const pressed = () => {
     const from = box.current?.querySelector('.pv')?.getBoundingClientRect(), before = new Set([...document.querySelectorAll<HTMLElement>('.b-board > .b')].map(node => node.dataset.block || ''));
-    press(); if (from && !has) land(from, before);
+    void Promise.resolve(press()).then(() => { if (from && !has) land(from, before); });
   };
   return (
     <button ref={box} type="button" className={`b-tile${has ? ' has' : ''}`} data-add={id} onClick={pressed}>
@@ -46,6 +47,9 @@ function Tile({ id, name, has, press, children }: TileProps) {
 function Widgets({ info, board, chip }: { info: SideInfo; board: Block[]; chip: string }) {
   const agent = idOf(info.agent), made = BLOCKS.find(kind => kind.type === 'made'), on = (kind: AnyKind) => board.find(block => block.type === kind.type);
   const kinds = BLOCKS.filter(kind => kind.views.length && (chip === 'all' || PC.has(kind.type) === (chip === 'pc'))).sort((left, right) => Number(Boolean(on(left))) - Number(Boolean(on(right))));
+  // One that comes with Rex Desk runs here under its own id; who takes it gets a copy.
+  const ready = made ? readyWidgets().filter(one => chip === 'all' || one.pc === (chip === 'pc')) : [];
+  const shelf = { ...info, snap: { ...info.snap, widgets: [...(info.snap.widgets || []), ...ready] } };
   return (
     <>
       {made && chip !== 'pc' ? spareOf(agent, board).map(one => (
@@ -54,6 +58,11 @@ function Widgets({ info, board, chip }: { info: SideInfo; board: Block[]; chip: 
       {kinds.map(kind => (
         <Tile key={kind.type} id={kind.type} name={kind.name()} has={Boolean(on(kind))} press={() => add(agent, kind.type)}><Sample kind={kind} block={sampleOf(kind)} info={info} /></Tile>
       ))}
+      {made ? ready.map(one => (
+        <Tile key={one.id} id={one.id} name={one.title} has={Boolean(readyOn(board, one.ready))} press={() => takeReady(agent, one)}>
+          <Sample kind={made} block={sampleOf(made, { widget: one.id })} info={shelf} />
+        </Tile>
+      )) : null}
     </>
   );
 }

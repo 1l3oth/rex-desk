@@ -2,16 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { Script } from 'node:vm';
 import { Desk } from '../src/coordinator.js';
 import { fromRequest, saidBy } from '../src/outside.js';
 import { toolAsks } from '../src/outside/mark.js';
+import { READY_IDS, readyWidget } from '../src/ready-widgets.js';
 import { BUILT_IN, setBoardForAll } from '../src/side-board.js';
 import { Store } from '../src/store.js';
 import { WANTS } from '../src/widget-data.js';
 import { EXAMPLE, FOLLOW, guide as wholeGuide } from '../src/widget-guide.js';
 import { SKILLS } from '../src/specialists.js';
 import { listSkills, rank } from '../src/toolbox.js';
-import { WIDGET_RULES } from '../src/widget-page.js';
+import { WIDGET_RULES, glassOf } from '../src/widget-page.js';
 import { widgetRoute } from '../src/widget-routes.js';
 import { writtenColours } from '../src/widget-colours.js';
 import { DOES, WIDGET } from '../src/widgets.js';
@@ -219,8 +221,9 @@ test('the design skill ships with Rex Desk, is found in plain words, and is the 
 test('the tool: a guide with everything in it, a page from a file, and errors in plain words', async () => {
   const { desk: made, store, agent } = desk(), writer = agent('Writer'), folder = temporary('widget-file'), file = path.join(folder, 'week.html'); writeFileSync(file, EXAMPLE);
   const { use, close } = await widgetToolOf(made, writer.id);
-  const { guide } = await use({}); for (const word of [...WANTS, ...DOES, 'rex.on', 'rex.do', 'textContent', 'desk_schedule']) assert.ok(guide.includes(word), word);
-  assert.ok(guide.length < 12500, `${guide.length}`);
+  const { guide } = await use({}), own = ['on', 'do', 'roll', 'flow', 'ring', 'fill', 'choice'].map(name => `rex.${name}`);
+  for (const word of [...WANTS, ...DOES, ...own, 'textContent', 'desk_schedule']) assert.ok(guide.includes(word), word);
+  assert.ok(guide.length < 14000, `${guide.length}`);
   const { id } = await use({ action: 'make', title: 'This week', file, wants: ['tasks'], wish: 'tasks of the week' }); assert.equal(store.get('widget', id).page, EXAMPLE);
   assert.match(await use({ action: 'make', title: 'No', file: path.join(folder, 'none.html') }), /not there/);
   assert.match(await use({ action: 'make', title: 'No', file: path.join(folder, 'week.txt') }), /\.html file/);
@@ -230,6 +233,29 @@ test('the tool: a guide with everything in it, a page from a file, and errors in
   assert.equal(toolAsks(store, 'run-1', 'desk_widget', { action: 'read' }), ''); assert.equal(toolAsks(store, 'run-1', 'desk_widget', {}), '');
   assert.equal(toolAsks(store, 'run-1', 'desk_widget', { action: 'make' }), 'settings', 'after words from outside a new widget asks first');
   await close(); store.close();
+});
+
+test('the widgets that come with Rex Desk run as they are, and who takes one gets a copy of its own', async () => {
+  const { desk: made, store, agent, widgets } = desk(), writer = agent('Writer');
+  const mine = () => store.list('widget').filter(one => one.agentId === writer.id);
+  for (const id of READY_IDS) {
+    const { page, wants, does, ready } = readyWidget(id); assert.ok(wants.every(name => WANTS.includes(name)) && does.every(name => DOES.includes(name)), ready);
+    assert.deepEqual(writtenColours(page), [], `${ready} follows the theme`); assert.doesNotThrow(() => new Script(/<script>([\s\S]*)<\/script>/.exec(page)[1]), ready);
+    const { status, text } = await call(made, 'GET', `/api/widgets/${id}/page`); assert.equal(status, 200); assert.ok(text.includes('rex.on'));
+  }
+  const [id] = READY_IDS, title = 'Battery';
+  const take = async () => (await call(made, 'POST', `/api/widgets/${id}/take`, { agent: writer.id, title })).data.id;
+  assert.equal((await call(made, 'POST', `/api/widgets/${id}/do`, { what: 'quiet', value: 1 })).status, 404, 'the one in the sheet switches nothing');
+  const first = await take(); assert.deepEqual(mine().map(one => [one.id, one.title, one.ready]), [[first, title, 'battery']]);
+  assert.equal(widgets.onBoard(first), false, 'the page puts it on the board');
+  assert.equal(await take(), first, 'one that stands nowhere comes back'); widgets.change(writer.id, { id: first, page: PAGE });
+  assert.notEqual(await take(), first, 'a changed one is the agent\'s own work');
+  assert.equal((await call(made, 'POST', `/api/widgets/${id}/take`, { agent: 'nobody', title })).status, 404); store.close();
+});
+
+test('the glass of a widget has the values of both sides, from the one place where they stand', () => {
+  const css = readFileSync(path.join(SKILLS, '..', 'public', 'sidebar.css'), 'utf8'), glass = glassOf(css);
+  for (const state of [':root{', ':root[data-theme=light]{', ':root[data-calm]:root{']) assert.match(glass.slice(glass.indexOf(state)), /^[^{]*\{--sheet:[^}]*--drop:[^}]*--well:/, state);
 });
 
 test('colours written by hand are named once with what to use, as a hint only, and the guide says how to follow the theme', () => {

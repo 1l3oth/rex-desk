@@ -4,9 +4,19 @@ import { readFileSync } from 'node:fs';
 // The rules lock it in: its own scripts and styles run, there is no network and no storage. It stands in a second frame inside an
 // empty page of ours, whose rule "no page may load in here" also holds when the widget tries to go somewhere: with what it knows
 // in the address, even one of our own pages would be a way out.
-const part = name => readFileSync(new URL(`../public/widget/${name}`, import.meta.url), 'utf8').trim();
+const part = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8').trim();
+// The glass of a widget is that of both sides: its values are taken from where they stand once, for dark, light and Calm.
+const GLASS = 'sheet|sheet-edge|drop|drop-edge|well|well-edge|spring|soft', NAME = new RegExp(`--(?:${GLASS}):[^;}]+`, 'g');
+export function glassOf(css) {
+  const after = start => {
+    const from = css.indexOf(start), block = from < 0 ? '' : css.slice(from + start.length, css.indexOf('}', from));
+    return (block.match(NAME) || []).join(';');
+  };
+  const dark = after(':is(.rail,.desk-tag,.side.wk,.b-pop){'), light = after('html[data-theme=light] :is(.rail,.desk-tag,.side.wk,.b-pop){');
+  return `:root{${dark}}:root[data-theme=light]{${light}}:root[data-calm]:root{${after('html[data-calm=on] :is(.rail,.side.wk,.b-pop){')}}`;
+}
 let parts = null;
-const ours = () => (parts ??= { style: part('frame.css'), script: part('frame.js') });
+const ours = () => (parts ??= { style: `${glassOf(part('sidebar.css'))}\n${part('widget/frame.css')}`, script: part('widget/frame.js') });
 
 // The inner page takes over every rule of the outer one.
 const RULES = ["sandbox allow-scripts", "default-src 'none'", "frame-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", 'img-src data:', 'font-src data:',

@@ -5447,5 +5447,10 @@
   "{0} stays on top": "{0} នៅខាងលើជានិច្ច",
   "Shows": "បង្ហាញ",
   "Drag to move. Pull the corner to resize. Click one for more.": "អូសដើម្បីផ្លាស់ទី។ ទាញជ្រុងដើម្បីប្ដូរទំហំ។ ចុចលើមួយសម្រាប់ជម្រើសផ្សេង។",
-  "Arrow keys move it, plus and minus change its size, Enter opens its menu, Delete removes it.": "គ្រាប់ចុចព្រួញផ្លាស់ទីវា បូក និងដកប្ដូរទំហំ Enter បើកម៉ឺនុយរបស់វា Delete ដកវាចេញ។"
+  "Arrow keys move it, plus and minus change its size, Enter opens its menu, Delete removes it.": "គ្រាប់ចុចព្រួញផ្លាស់ទីវា បូក និងដកប្ដូរទំហំ Enter បើកម៉ឺនុយរបស់វា Delete ដកវាចេញ។",
+  "Battery": "ថ្ម",
+  "Tokens": "ថូខឹន",
+  "Focus mode": "របៀបផ្ចង់អារម្មណ៍",
+  "Wi-Fi and Bluetooth": "Wi-Fi និង Bluetooth",
+  "Weekly tasks": "កិច្ចការប្រចាំសប្ដាហ៍"
 }

@@ -57,9 +57,9 @@ export function withNew(type: string, view: string, board: Block[]): Block[] {
   return pinsFirst(next);
 }
 /** A widget an agent made, back on the board. */
-export function withMade(widget: string, board: Block[]): Block[] {
+export function withMade(widget: string, board: Block[], size: Size = 'm'): Block[] {
   const next = [...board];
-  next.splice(board[0]?.type === 'now' ? 1 : 0, 0, { ...blockOf(['made', 'm', '']), id: widget, data: { widget } });
+  next.splice(board[0]?.type === 'now' ? 1 : 0, 0, { ...blockOf(['made', size, '']), id: widget, data: { widget } });
   return pinsFirst(next);
 }
 /** The block stands where the other one stood. */

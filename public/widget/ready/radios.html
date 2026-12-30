@@ -1,0 +1,34 @@
+<style>
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:9px}.two button{min-height:56px;padding:0 11px}.two svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .two [aria-checked=true] svg{stroke:color-mix(in srgb,var(--accent) 55%,var(--ink))}.two span{min-width:0}.two b,.two small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.two small{color:var(--muted);font-size:12px;font-weight:400}
+  [data-size=s] .two,[data-size=l] .two{grid-template-columns:minmax(0,1fr)}[data-size=s] .two button{min-height:46px;padding:0 9px;gap:7px}@media (max-width:155px){.two svg{display:none}}[data-size=l] .two button{min-height:72px}
+  [hidden]{display:none!important}
+</style>
+<div class="two">
+  <button role="switch" aria-checked="false" id="wifi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.7 13a8 8 0 0 1 10.6 0M9.9 16.4a3.4 3.4 0 0 1 4.2 0M12 19.4h.01"/></svg><span><b>Wi-Fi</b><small></small></span></button>
+  <button role="switch" aria-checked="false" id="bluetooth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7.5 10 9-5 4.5V3l5 4.5-10 9"/></svg><span><b>Bluetooth</b><small></small></span></button>
+</div>
+<p class="mute small" id="line" style="margin-top:8px" hidden></p>
+<script>
+  const WORDS = {
+    km: { On: 'បើក', Off: 'បិទ', 'Computer control is turned off.': 'ការគ្រប់គ្រងកុំព្យូទ័រត្រូវបានបិទ។', 'No Wi-Fi or Bluetooth on this computer.': 'គ្មាន Wi-Fi ឬ Bluetooth លើកុំព្យូទ័រនេះទេ។', 'You said no to this.': 'អ្នកបានបដិសេធ។', 'Switch this at the computer itself.': 'សូមប្ដូរនៅលើកុំព្យូទ័រផ្ទាល់។', 'Too fast, wait a moment.': 'លឿនពេក សូមរង់ចាំបន្តិច។', 'That did not work.': 'មិនបានសម្រេចទេ។' },
+    ko: { On: '켜짐', Off: '꺼짐', 'Computer control is turned off.': '컴퓨터 제어가 꺼져 있습니다.', 'No Wi-Fi or Bluetooth on this computer.': '이 컴퓨터에는 Wi-Fi나 Bluetooth가 없습니다.', 'You said no to this.': '거절하셨습니다.', 'Switch this at the computer itself.': '컴퓨터에서 직접 바꿔 주세요.', 'Too fast, wait a moment.': '너무 빨라요. 잠시 기다려 주세요.', 'That did not work.': '작동하지 않았습니다.' },
+  };
+  const at = id => document.getElementById(id), say = text => WORDS[document.documentElement.lang]?.[text] || text, KEYS = ['wifi', 'bluetooth'];
+  const WHY = { no: 'You said no to this.', here: 'Switch this at the computer itself.', off: 'Computer control is turned off.', often: 'Too fast, wait a moment.' };
+  let radios = null, note = '', busy = false;
+  function draw() {
+    const there = KEYS.filter(key => typeof radios?.[key] === 'boolean');
+    for (const key of KEYS) {
+      at(key).hidden = !there.includes(key); at(key).disabled = busy; at(key).setAttribute('aria-checked', String(radios?.[key] === true)); at(key).querySelector('small').textContent = say(radios?.[key] ? 'On' : 'Off');
+    }
+    const said = there.length ? note : radios?.missing === 'off' ? 'Computer control is turned off.' : 'No Wi-Fi or Bluetooth on this computer.';
+    at('line').hidden = !said; at('line').textContent = say(said);
+  }
+  for (const key of KEYS) at(key).onclick = async () => {
+    const next = !radios[key], order = rex.do(key, next); busy = true; note = ''; draw();
+    const { ok, why } = await order; busy = false; if (ok) radios = { ...radios, [key]: next }; else note = WHY[why] || 'That did not work.';
+    draw();
+  };
+  rex.on(data => { radios = data.radios; draw(); });
+</script>
