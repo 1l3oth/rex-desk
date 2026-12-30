@@ -8,7 +8,7 @@ export function windowBar(middle = '<span class="win-fill"></span>') {
   const ask = action => { window.open(`https://rexdesk.window/${action}`, '_blank'); };
   const bar = document.createElement('div');
   bar.className = `win-bar ${shell}`; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', t('Window'));
-  const brand = `<span class="win-brand"><img src="/favicon.svg" alt="" width="20" height="20"><b>${t`Rex Desk`}</b></span>`;
+  const brand = `<span class="win-brand"><img src="/favicon.svg" alt="" width="20" height="20"><b class="win-name">${t`Rex Desk`}</b></span>`;
   bar.innerHTML = shell === 'windows' ? `${brand}${middle}${solidSlider({ compact: true })}
     <button type="button" class="win-btn" data-win="minimize" aria-label="${t`Minimize`}" title="${t`Minimize`}"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
     <button type="button" class="win-btn" data-win="maximize" aria-label="${t`Maximize or restore`}" title="${t`Maximize`}"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>

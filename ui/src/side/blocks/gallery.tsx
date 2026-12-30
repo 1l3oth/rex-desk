@@ -31,6 +31,7 @@ function dataOf(info: SideInfo): Data {
 function useAll({ runId, name, mark, found }: Data) {
   const { data: links } = useQuery({
     queryKey: ['chat-links', runId, mark], queryFn: () => api<ChatLink[]>(`/runs/${encodeURIComponent(runId)}/links`), staleTime: Infinity,
+    gcTime: 5000, // Every new message has its own mark: the copies before it are of no use to anybody.
     placeholderData: (previous, query) => query?.queryKey[1] === runId ? previous : undefined,
   });
   return useMemo(() => withChatLinks(found, links, name), [found, links, name]);
