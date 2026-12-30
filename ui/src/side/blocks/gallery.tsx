@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { BlockKind, BodyProps, SideInfo } from '../types';
 import { useSideTab } from '../../classic/side-tab';
 import { PinnedList, chatPinsOf, pinChatKey } from '../../components/chat/pins';
@@ -7,6 +7,7 @@ import { SharedList, collectShared, isSaid, withChatLinks, type ChatLink } from 
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { Choice, type Pick } from '../choice';
+import { play } from '../glide';
 
 // Gallery: the pictures, files and links of this chat, and what the person pinned. "Open" shows it over the whole panel.
 type Found = ReturnType<typeof collectShared>;
@@ -35,17 +36,28 @@ function useAll({ runId, name, mark, found }: Data) {
   return useMemo(() => withChatLinks(found, links, name), [found, links, name]);
 }
 
+const SPRING = [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.05)', offset: 0.6 }, { opacity: 1, transform: 'none' }];
+/** A picture that comes in while you look springs into the first place. */
+function useNewest(found: Found) {
+  const box = useRef<HTMLDivElement>(null), first = found.media[0]?.url || '', was = useRef(first);
+  useLayoutEffect(() => {
+    const cell = box.current?.querySelector('.sh-cell'); if (was.current !== first && first && cell) play(cell, SPRING, 480);
+    was.current = first;
+  }, [first]);
+  return box;
+}
+
 const TABS = () => [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]] as const;
 function Tabs({ data }: { data: Data }) {
   const all = useAll(data), part = useSideTab(state => state.part), setPart = useSideTab(state => state.setPart);
   const tab = TABS().find(([id]) => id === part)?.[0] || 'media';
-  const counts = { media: all.media.length, files: all.files.length, links: all.links.length, pinned: data.pinned };
+  const box = useNewest(all), counts = { media: all.media.length, files: all.files.length, links: all.links.length, pinned: data.pinned };
   const list = TABS().map(([id, label]): Pick => ({
     id, label: <>{label}{counts[id] ? <span className="tcount">{counts[id] > 99 ? '99+' : counts[id]}</span> : null}</>,
     mark: { 'data-gallery': id, 'data-pin-tab': id === 'pinned' ? '' : undefined },
   }));
   return (
-    <div data-feature="gallery" className="b-gal">
+    <div data-feature="gallery" className="b-gal" ref={box}>
       <Choice className="b-gal-tabs" whole label={t('Gallery')} list={list} at={tab} pick={setPart} />
       <div className="b-gal-in" key={tab}>{tab === 'pinned' ? <PinnedList chat={data.chat} /> : <SharedList shared={all} tab={tab} pinChat={data.chat} rows />}</div>
     </div>
@@ -53,8 +65,9 @@ function Tabs({ data }: { data: Data }) {
 }
 /** The small block: one row of the newest pictures. */
 function Newest({ found }: { found: Found }) {
+  const box = useNewest(found);
   if (!found.media.length) return <p className="b-none">{t('No pictures yet.')}</p>;
-  return <div data-feature="gallery" className="b-gal-row" data-pin-tab=""><SharedList shared={found} tab="media" most={12} /></div>;
+  return <div ref={box} data-feature="gallery" className="b-gal-row" data-pin-tab=""><SharedList shared={found} tab="media" most={12} /></div>;
 }
 
 export const GalleryPage = ({ info }: { info: SideInfo }) => <div className="side-body b-gal-page"><Tabs data={dataOf(info)} /></div>;

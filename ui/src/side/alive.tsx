@@ -36,18 +36,26 @@ export function Lit({ words, children }: { words: string; children?: ReactNode }
   return <span className="lit" ref={node}>{children || words}<i aria-hidden="true"><b>{children || words}</b></i></span>;
 }
 
+type RowWords = { id: string; words: string };
+type News = (row: HTMLElement) => void;
+const swept: News = row => {
+  const light = row.querySelector('.sweep'), text = row.querySelector('small');
+  if (light) play(light, [{ transform: 'translateX(-100%)', opacity: 1 }, { transform: 'translateX(100%)', opacity: 1 }], 900);
+  if (text) play(text, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 300);
+};
+const flashed: News = row => { const light = row.querySelector('.flash'); if (light) play(light, [{ opacity: 1 }, { opacity: 0 }], 1500); };
 /** Rows that change their place glide there, and one with something new gets a light that runs through it. */
-export function useRows(list: { id: string; words: string }[]) {
+export const useRows = (list: RowWords[]) => useChanges(list, swept);
+/** The same, and one with something new lights up. */
+export const useFlash = (list: RowWords[]) => useChanges(list, flashed);
+function useChanges(list: RowWords[], news: News) {
   const box = useRef<HTMLUListElement>(null), was = useRef<Map<string, { top: number; words: string }> | null>(null), key = list.map(one => `${one.id} ${one.words}`).join('|');
   useLayoutEffect(() => {
     const rows = new Map([...box.current?.children || []].flatMap(row => row instanceof HTMLElement && row.dataset.row ? [[row.dataset.row, row] as const] : []));
     for (const { id, words } of list) {
       const row = rows.get(id), before = was.current?.get(id); if (!row || !was.current) continue;
       if (before && Math.abs(before.top - row.offsetTop) > 4) play(row, [{ transform: `translateY(${before.top - row.offsetTop}px)` }, { transform: 'none' }], 380);
-      if (before?.words === words) continue;
-      const light = row.querySelector('.sweep'), text = row.querySelector('small');
-      if (light) play(light, [{ transform: 'translateX(-100%)', opacity: 1 }, { transform: 'translateX(100%)', opacity: 1 }], 900);
-      if (text) play(text, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 300);
+      if (before?.words !== words) news(row);
     }
     was.current = new Map(list.flatMap(({ id, words }) => { const row = rows.get(id); return row ? [[id, { top: row.offsetTop, words }] as const] : []; }));
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- the key says all of the list that counts

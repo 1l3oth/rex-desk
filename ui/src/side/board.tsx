@@ -7,6 +7,7 @@ import { kindOf, nameOf } from './blocks';
 import { laid, moved, pinsFirst } from './boards';
 import { drop, follow, grab, holdsPage, move } from './drag';
 import { glide, show } from './glide';
+import { Icon } from './icons';
 import { usePins } from './pins';
 import { same } from './same';
 import { Foot } from './tools';
@@ -87,7 +88,7 @@ function BlockFrame({ block, info, wide, order, at, count, on, held }: FrameProp
     <section ref={box} className={`b ${block.size}${wide ? ' wide' : ''}${held ? ' held' : ''}${block.pinned ? ' pin' : ''}${busy ? ' busy' : ''} t-${block.type} look-${block.look} c-${block.colour}`}
       style={{ order }} data-block={block.id} data-far={seen ? undefined : ''} data-at={at} aria-label={on ? t`${name}, ${at} of ${count}` : name} {...arranged}>
       <i className="b-busy" aria-hidden="true" />
-      <header>{kind?.face?.(info, block) || <i className="b-dot" aria-hidden="true" />}<h3>{name}</h3>
+      <header>{kind?.face?.(info, block) || <><i className="b-dot" aria-hidden="true" /><Icon type={block.type} /></>}<h3>{name}</h3>
         {block.pinned ? <svg className="b-pin" viewBox="0 0 16 16" width="14" height="14" role="img" aria-label={t('Pinned')}>{PIN}</svg> : null}
         {page && !on ? <button type="button" className="b-open" data-block-open={block.type} aria-label={t`Open ${name}`} onClick={() => openSide(page)}>{t('Open')}</button> : null}
       </header>

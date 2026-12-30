@@ -6,6 +6,7 @@ import { AIS, levelOf, usageOf } from '../../lib/ai-levels';
 import { api } from '../../lib/api';
 import { provider } from '../../lib/chat';
 import { t } from '../../lib/i18n';
+import { useWide } from '../alive';
 
 // About: which AI it is, how hard it thinks and where it works. "Open" shows everything about it, with the settings.
 type Data = { id: string; ai: string; model: string; effort: string; place: string; left: number | null; lessons: number };
@@ -13,8 +14,13 @@ type Tools = { servers?: { name: string; error?: string }[]; skills?: unknown[] 
 type Fact = [label: string, value: string];
 
 function Used({ left }: { left: number | null }) {
-  if (left === null) return null;
+  const wide = useWide(); if (left === null) return null;
   const words = t`${100 - left}% of its limit used`;
+  if (wide) return (
+    <div className="b-limit"><span>{words}</span>
+      <span className="trk" role="progressbar" aria-label={words} aria-valuenow={100 - left}><i style={{ transform: `translateX(${-left}%)` }} /></span>
+    </div>
+  );
   return <div className="b-step"><span>{words}</span><progress max={100} value={100 - left} aria-label={words} /></div>;
 }
 const Facts = ({ list }: { list: Fact[] }) => <ul className="b-list">{list.map(([label, value]) => <li key={label}><span className="low">{label}</span><em>{value}</em></li>)}</ul>;
