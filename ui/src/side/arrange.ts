@@ -10,14 +10,18 @@ import type { Block, BoardAgent, BoardSnap } from './types';
 // Arranging a board. A change shows at once and is kept by the desk behind it; `ahead` is what the desk does not have yet.
 export type Scope = 'this' | 'all';
 type Ahead = { of: string; board: Block[] };
-type Note = { text: string; undo?: () => void };
+type Note = { text: string; undo?: () => void; more?: { text: string; run: () => void } };
 type Arrange = {
-  on: boolean; scope: Scope; tray: boolean; ahead: Ahead | null; preview: Block[] | null; held: string;
+  on: boolean; scope: Scope; tray: boolean; ahead: Ahead | null; preview: Block[] | null; held: string; /** The held one is pulled at its corner. */ pulled: boolean;
   note: Note | null; pop: { id: string; kind: 'size' | 'style' } | null; spoken: string;
+  /** On a computer: the small menu of one widget, the sheet with the widgets to add, and the widget that shows its back. */
+  menu: { id: string; x: number; y: number } | null; sheet: '' | 'add'; flipped: string;
+  /** The widget the person asked an agent for, until it is here. */ asked: { agent: string; before: string[] } | null;
 };
-const REST = { on: false, scope: 'this' as Scope, tray: false, preview: null, held: '', pop: null, spoken: '' };
-export const useArrange = create<Arrange>(() => ({ ...REST, ahead: null, note: null }));
-const put = useArrange.setState, get = useArrange.getState;
+const REST = { on: false, scope: 'this' as Scope, tray: false, preview: null, held: '', pulled: false, pop: null, spoken: '', menu: null, sheet: '' as const, flipped: '' };
+export const useArrange = create<Arrange>(() => ({ ...REST, ahead: null, note: null, asked: null }));
+export const put = useArrange.setState;
+const get = useArrange.getState;
 
 export const idOf = (agent: BoardAgent) => agent.main ? 'main' : agent.id;
 export function shownBoard(snap: BoardSnap, agent: BoardAgent, ahead: Ahead | null): Block[] {
@@ -65,8 +69,8 @@ const saveFor = (id: string, scope: Scope, board: Block[] | null, base: Block[])
   ? { path: '/side-board', data: { board, base, of: id } } : { path: `/specialists/${id}`, data: { board, base } };
 
 let clock = 0;
-export function tell(text: string, undo?: () => void) {
-  clearTimeout(clock); put({ note: { text, undo } }); clock = window.setTimeout(() => put({ note: null }), 9000);
+export function tell(text: string, undo?: () => void, more?: Note['more']) {
+  clearTimeout(clock); put({ note: { text, undo, more } }); clock = window.setTimeout(() => put({ note: null }), 9000);
 }
 export const hush = () => { clearTimeout(clock); put({ note: null }); };
 
@@ -97,6 +101,11 @@ export function forThis() { put({ scope: 'this' }); tell(t('Changes stay with th
 
 export function start() { holdPlaces(); put({ ...REST, on: true }); }
 export function stop() { if (!get().on) return; holdPlaces(); put({ ...REST }); }
+/** The keyboard goes to a widget, or to what adds one. */
+export const focusBlock = (id = '') => {
+  const node = document.querySelector<HTMLElement>(id ? `.b[data-block="${CSS.escape(id)}"]` : '.b-add'), into = node && node.tabIndex < 0 ? node.querySelector<HTMLElement>('header button') : node;
+  into?.focus({ preventScroll: true });
+};
 export const setPop = (pop: Arrange['pop']) => put({ pop });
 export const speak = (spoken: string) => put({ spoken });
 

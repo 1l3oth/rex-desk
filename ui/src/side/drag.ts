@@ -3,6 +3,7 @@ import { boardNow, change, setPop, tell, useArrange, wayBack } from './arrange';
 import { nameOf } from './blocks';
 import { moved, settled } from './boards';
 import { holdPlaces, play, scaleOf } from './glide';
+import { openMenu } from './menu';
 import { covered } from './pins';
 import type { Block, Size } from './types';
 
@@ -12,8 +13,9 @@ import type { Block, Size } from './types';
 type Point = { x: number; y: number };
 type Held = {
   id: string; agent: string; node: HTMLElement; board: HTMLElement; scroll: HTMLElement; scale: number; corner: boolean; size: Size; touch: boolean;
-  grab: Point; from: Point; at: Point; shift: Point; on: boolean; over: string; hold: number;
+  grab: Point; from: Point; at: Point; shift: Point; on: boolean; still: boolean; over: string; hold: number;
 };
+export const PHONE = '(max-width: 760px)';
 const START = 5, EDGE = 46, STEP = 12, HOLD = 300;
 let held: Held | null = null;
 const put = useArrange.setState, listOf = (now: Held) => useArrange.getState().preview || boardNow(now.agent);
@@ -24,7 +26,8 @@ export function follow() {
   const now = held; if (!now?.on || now.corner) return;
   const base = now.board.getBoundingClientRect();
   now.shift = { x: (now.at.x - now.grab.x - base.left) / now.scale - now.node.offsetLeft, y: (now.at.y - now.grab.y - base.top) / now.scale - now.node.offsetTop };
-  now.node.style.transform = `translate(${now.shift.x}px, ${now.shift.y}px)`;
+  now.node.style.transformOrigin = `${now.grab.x / now.scale}px ${now.grab.y / now.scale}px`;
+  now.node.style.transform = `translate(${now.shift.x}px, ${now.shift.y}px) scale(${matchMedia(PHONE).matches ? 1 : 1.02})`;
 }
 /** The block under the pointer, by its place in the list and not by where it glides at this moment. */
 function under({ board, node, scale, at }: Held) {
@@ -65,22 +68,22 @@ function escape(event: KeyboardEvent) {
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); drop(false); }
 }
 function begin(now: Held) {
-  now.on = true; clearTimeout(now.hold); setPop(null); addEventListener('keydown', escape, true); put({ held: now.id, preview: boardNow(now.agent) });
+  now.on = true; clearTimeout(now.hold); setPop(null); addEventListener('keydown', escape, true); put({ held: now.id, pulled: now.corner, menu: null, preview: boardNow(now.agent) });
   if (!now.corner) requestAnimationFrame(scrolls);
 }
 
-const PRESSED = 'button, a, input, select, textarea, [contenteditable]', PHONE = '(max-width: 760px)';
+const PRESSED = 'button, a, input, select, textarea, [contenteditable]';
 export function grab(event: React.PointerEvent<HTMLElement>, agent: string) {
   const target = event.target instanceof Element ? event.target : null, node = target?.closest<HTMLElement>('.b');
   const board = event.currentTarget, scroll = board.closest<HTMLElement>('.b-scroll');
-  if (event.button || held || !node || !scroll || target?.closest(PRESSED)) return;
+  if (event.button || held || !node || !scroll || target?.closest(PRESSED) || node.classList.contains('flip')) return;
   if (!useArrange.getState().on && (!target?.closest('.b > header') || matchMedia(PHONE).matches)) return;
   const rect = node.getBoundingClientRect(), at = { x: event.clientX, y: event.clientY }, id = node.dataset.block || '', touch = event.pointerType === 'touch';
   board.setPointerCapture(event.pointerId);
   const now: Held = {
     id, agent, node, board, scroll, touch, scale: scaleOf(board), corner: Boolean(target?.closest('.b-corner')),
     size: boardNow(agent).find(block => block.id === id)?.size || 'm',
-    grab: { x: at.x - rect.left, y: at.y - rect.top }, from: at, at, shift: { x: 0, y: 0 }, on: false, over: '', hold: 0,
+    grab: { x: at.x - rect.left, y: at.y - rect.top }, from: at, at, shift: { x: 0, y: 0 }, on: false, still: true, over: '', hold: 0,
   };
   held = now;
   if (touch) now.hold = window.setTimeout(() => { if (held === now) begin(now); }, HOLD);
@@ -91,7 +94,7 @@ function keep({ agent, id, corner }: Held, preview: Block[]) {
   const now = boardNow(agent), next = settled(preview, now, id), block = now.find(one => one.id === id);
   if (!block || shapeOf(next) === shapeOf(now)) return;
   const back = wayBack(agent, next); change(agent, next);
-  if (!corner) tell(t`${nameOf(block)} block moved`, back);
+  tell(corner ? t`${nameOf(block)} changed` : t`${nameOf(block)} moved`, back);
 }
 /** Ends it. A press without a move only picks the block for the keyboard. */
 export function drop(kept = true) {
@@ -99,18 +102,21 @@ export function drop(kept = true) {
   held = null; clearTimeout(now.hold); removeEventListener('keydown', escape, true);
   if (now.on) {
     const { preview } = useArrange.getState(), { x, y } = now.shift;
-    now.node.style.transform = '';
+    now.node.style.transform = ''; now.node.style.transformOrigin = '';
     if (!now.corner) play(now.node, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]);
-    put({ held: '', preview: null });
+    put({ held: '', pulled: false, preview: null });
     if (preview && kept) keep(now, preview);
   }
   now.node.focus({ preventScroll: true });
+  // On a computer a press without a move opens the menu, and so does a finger that only rests on it.
+  if (kept && now.still && !now.corner && (useArrange.getState().on || now.touch) && !matchMedia(PHONE).matches) openMenu(now.id, now.at);
 }
 export function move(event: React.PointerEvent<HTMLElement>) {
   const now = held; if (!now) return;
   now.at = { x: event.clientX, y: event.clientY };
+  if (now.still && Math.hypot(now.at.x - now.from.x, now.at.y - now.from.y) < START) return;
+  now.still = false;
   if (!now.on) {
-    if (Math.hypot(now.at.x - now.from.x, now.at.y - now.from.y) < START) return;
     // A finger that moves at once wants to scroll.
     if (now.touch && !now.corner) { held = null; clearTimeout(now.hold); return; }
     begin(now);

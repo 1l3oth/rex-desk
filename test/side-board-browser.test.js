@@ -68,7 +68,9 @@ test('every agent has its own board; one from a newer Rex Desk keeps its place a
   const { page } = await open(browser, app); await page.getByText('This one comes with a newer Rex Desk.').waitFor();
   await becomes(() => names(page), ['New block', 'About', 'Files']);
   await becomes(() => page.locator('.b.t-about.wide').count(), 1, 'a small block alone takes the whole width');
-  await becomes(() => page.locator('.b.t-files').innerText(), /score\.ts[\s\S]*\+10[\s\S]*−1/);
+  // Each digit is a strip that rolls, so the number is read from its name.
+  const counts = page.locator('.b.t-files li').filter({ hasText: 'score.ts' }).locator('[aria-label]');
+  await becomes(() => counts.evaluateAll(list => list.map(one => one.getAttribute('aria-label')).join(' ')), /10.* −?1/);
   await becomes(() => page.locator('[data-side-now]').count(), 1, 'a board without Now keeps the bar at the bottom');
   await page.goto(`${app.address}/#/chat/run-review`); await page.locator('.b.t-now').waitFor(); await becomes(async () => (await names(page)).length, 6, 'the other agent has the default');
   app.desk.specialists.update('review', { board: [] }); app.store.emit('change', { kind: 'specialist', id: 'review' }); await page.getByText('This board is empty.').waitFor();

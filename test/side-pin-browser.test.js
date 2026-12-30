@@ -21,8 +21,10 @@ const kept = (app, id = 'app') => (app.store.get('specialist', id).board || []).
 const title = async (page, id) => { const box = await stands(page.locator(`.b[data-block="${id}"] > header h3`)); return [box.x + 20, box.y + box.height / 2]; };
 /** Takes a block by its title and carries it onto another one. */
 async function carry(page, id, onto, { ends = true } = {}) {
-  const from = await title(page, id), to = await title(page, onto);
-  await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(from[0] + 8, from[1] + 6); await page.mouse.move(to[0], to[1] + 22, { steps: 14 });
+  // Where it is taken is read last: after a reload the blocks above still grow while their content comes.
+  const to = await title(page, onto), from = await title(page, id);
+  await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(from[0] + 8, from[1] + 6);
+  await becomes(() => page.locator('.b.held').getAttribute('data-block'), id, 'the right one is held'); await page.mouse.move(to[0], to[1] + 22, { steps: 14 });
   if (ends) await page.mouse.up();
 }
 const top = (page, id) => page.locator(`.b[data-block="${id}"]`).evaluate(node => Math.round(node.getBoundingClientRect().top));
@@ -49,13 +51,13 @@ test('a block is taken by its title at any time, is kept, and Undo puts it back;
     await page.locator('[data-undo]').click(); await becomes(() => kept(app), `files now messages gallery terminal about ${id}`, 'Undo');
     await page.reload(); await page.locator('.b.t-about').waitFor(); await becomes(() => order(page), `files now messages gallery terminal about ${id}`, 'kept over a reload');
     await page.locator('#draft').focus(); await carry(page, 'files', 'about', { ends: false }); await page.keyboard.press('Escape'); await page.mouse.up();
-    await becomes(() => order(page), `files now messages gallery terminal about ${id}`, 'Escape puts it back'); assert.equal(await page.locator('.b-tray').count(), 0);
+    await becomes(() => order(page), `files now messages gallery terminal about ${id}`, 'Escape puts it back'); assert.equal(await page.locator('.b-scroll.arr').count(), 0);
     assert.deepEqual(errors, []);
   } finally { await program.stop(); }
 }));
 
 test('a press, a button and marked words are never taken for a move', run(async (app, browser) => {
-  const { page } = await open(app, browser, { height: 1200 }), before = await order(page), line = page.getByText('This side is yours. Press Arrange.');
+  const { page } = await open(app, browser, { height: 1200 }), before = await order(page), line = page.getByText('This side is yours. Press Edit.');
   await page.mouse.click(...await title(page, 'messages')); await line.waitFor({ state: 'detached' });
   const [x, y] = await title(page, 'messages'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 3, y + 2); await page.mouse.up();
   const about = page.locator('.b.t-about'), words = await about.locator('.b-body').boundingBox();
@@ -72,9 +74,10 @@ test('a pinned block stands on top and stays in sight, also beside others; too m
   const { page, errors } = await open(app, browser, { height: 560, still: true });
   const scroll = by => page.locator('.b-scroll').evaluate((node, to) => { node.scrollTop = to; }, by);
   const arrange = () => page.locator('[data-arrange]').click(), pin = async id => {
-    const button = page.locator(`.b[data-block="${id}"] [data-pin]`); await button.evaluate(node => node.scrollIntoView({ block: 'center' })); await button.click();
+    const node = page.locator(`.b[data-block="${id}"]`); await node.evaluate(one => one.scrollIntoView({ block: 'center' })); await node.locator('> header').click({ button: 'right' });
+    await page.locator('.b-menu [data-pin]').click();
   };
-  await arrange(); await pin('files'); await becomes(() => kept(app), 'files* now messages gallery terminal about'); await becomes(() => page.locator('.b.t-files [data-pin]').textContent(), 'Unpin');
+  await arrange(); await pin('files'); await becomes(() => kept(app), 'files* now messages gallery terminal about'); 
   await arrange(); await page.locator('.b.t-files .b-pin').waitFor(); const at = await top(page, 'files');
   await scroll(200); await becomes(() => page.locator('.b-scroll').evaluate(node => node.scrollTop > 100), true); await becomes(() => top(page, 'files'), at, 'it stays'); await shot(page, 'pinned');
   const above = () => { const box = document.querySelector('.b.t-files').getBoundingClientRect(); return document.elementFromPoint(box.x + 40, box.y + 20).closest('.b').dataset.block; };

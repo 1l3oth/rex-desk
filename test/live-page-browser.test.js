@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { activityDesk, openActivity } from './activity-desk.js';
+import { becomes } from './becomes.js';
 import { webkitTurn } from './webkit-turn.js';
 import { pageProgram } from './live-page-world.js';
 
@@ -20,9 +21,13 @@ const blockOf = (page, id) => page.locator(`.b[data-block="${id}"]`);
 // The question does not take the second half of a double click, so it waits a moment.
 const answer = async (page, id, what = 'yes') => {
   const button = blockOf(page, id).locator(`[data-page-${what}]`); await button.waitFor({ timeout: WAIT }); await page.waitForTimeout(600); await button.click();
+  await button.waitFor({ state: 'detached', timeout: WAIT });
 };
 // Presses with the mouse where it really is: the chat is drawn at nine tenths, which Playwright does not count inside of frames.
 async function press(page, id, what) {
+  // The page inside hears of a new size a moment after its frame has it.
+  const outer = () => blockOf(page, id).locator('iframe').evaluate(node => node.clientWidth), inner = () => inside(page, id).locator('html').evaluate(() => innerWidth);
+  await becomes(async () => Math.abs(await outer() - await inner()) < 2, true, 'the page inside has its size');
   const frame = await blockOf(page, id).locator('iframe').evaluate(node => node.getBoundingClientRect().toJSON());
   const spot = await inside(page, id).locator(what).evaluate(node => {
     const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, wide: innerWidth };
@@ -84,7 +89,8 @@ test('a page of its own kind: storage, an event stream, full screen, the height 
 test('the yes can be taken back, and a phone or another computer says why it cannot show', run(async ({ app, program, browser }) => {
   const id = show(app, program.address), { page } = await openActivity(browser, app, { tab: '' }), block = blockOf(page, id);
   await answer(page, id); await inside(page, id).locator('#time').waitFor({ timeout: WAIT });
-  await page.locator('[data-arrange]').click(); await block.locator('[data-pop=style]').click(); await page.locator('[data-take-back]').click();
+  await page.locator('[data-arrange]').click(); await block.locator('> header').click({ force: true }); await page.locator('.b-menu [data-look]').click();
+  await page.locator('[data-take-back]').click(); await block.locator('.b-back').waitFor({ state: 'detached', timeout: WAIT });
   await block.locator('[data-page-yes]').waitFor({ timeout: WAIT }); assert.equal(await app.desk.livePages.state(id), 'ask');
   const away = await openActivity(browser, app, { tab: '', bend: snap => { snap.livePages = []; } });
   await blockOf(away.page, id).getByText('This page runs on another computer. Open Rex Desk there to see it.').waitFor({ timeout: WAIT });

@@ -151,7 +151,7 @@ test('a pin lands in the Gallery, opens big from there, and without the Gallery 
   await pinLink('fts5'); await said('Pinned. Find it in the Gallery on the right side.');
   await page.locator('[data-side-back]').click();
   board(app, [block('now', 'm', 'line')]); await becomes(() => gallery.count(), 0);
-  await pinLink('pull/85'); await said('Pinned. The Gallery is not on your board: press Arrange on the right side to add it.');
+  await pinLink('pull/85'); await said('Pinned. The Gallery is not on your board. You can add it on the right side.');
   await shot(page, 'pin-without-gallery');
 }));
 

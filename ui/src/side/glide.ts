@@ -8,8 +8,9 @@ const blocksOf = (board: Element) => [...board.querySelectorAll<HTMLElement>(':s
 /** The page is drawn smaller or larger with the text size; the pointer is not. */
 export const scaleOf = (node: HTMLElement) => node.getBoundingClientRect().width / node.offsetWidth || 1;
 
-export function play(node: Element, frames: Keyframe[], duration = 210) {
-  if (!still()) node.animate(frames, { duration, easing: SOFT });
+export function play(node: Element, frames: Keyframe[], duration = 210, then: () => void = () => undefined) {
+  if (still()) { then(); return; }
+  node.animate(frames, { duration, easing: SOFT }).finished.then(then, then);
 }
 /** Call it right before the board changes. */
 export function holdPlaces() {
@@ -20,9 +21,11 @@ export function holdPlaces() {
 }
 function glideOne(node: HTMLElement, from: DOMRect | undefined, scale: number) {
   if (!from) return play(node, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 220);
-  for (const old of node.getAnimations()) old.cancel();
-  const to = node.getBoundingClientRect(), x = (from.left - to.left) / scale, y = (from.top - to.top) / scale;
-  if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) play(node, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]);
+  for (const old of node.getAnimations()) if (!(old instanceof CSSAnimation)) old.cancel();
+  const to = node.getBoundingClientRect(), x = (from.left - to.left) / scale, y = (from.top - to.top) / scale, resized = Math.abs(from.width - to.width) > 3 || Math.abs(from.height - to.height) > 3;
+  const size = resized ? ` scale(${from.width / to.width}, ${from.height / to.height})` : '';
+  if (resized) node.style.transformOrigin = '0 0';
+  if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5 || resized) play(node, [{ transform: `translate(${x}px, ${y}px)${size}` }, { transform: 'none' }], 320, () => { node.style.transformOrigin = ''; });
   if (Math.abs(from.width - to.width) < 2) return;
   for (const child of node.children) play(child, [{ opacity: 0.15 }, { opacity: 1 }], 200);
 }

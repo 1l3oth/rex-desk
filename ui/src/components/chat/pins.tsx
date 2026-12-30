@@ -97,7 +97,7 @@ function whereItIs(chat: string) {
   const [place, id] = chat.split(':');
   if (place !== 'agent') return t('Pinned. Find it in the Pinned tab.');
   if (boardNow(id).some(block => block.type === 'gallery')) return t('Pinned. Find it in the Gallery on the right side.');
-  return t('Pinned. The Gallery is not on your board: press Arrange on the right side to add it.');
+  return t('Pinned. The Gallery is not on your board. You can add it on the right side.');
 }
 export async function addPin(data: NewPin, from: DOMRect | null = null) {
   const say = useUi.getState().say;

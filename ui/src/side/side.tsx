@@ -11,12 +11,16 @@ import { Yours } from '../components/terminal/yours';
 import type { Plan } from '../lib/chat-head';
 import type { ChatEvent } from '../lib/chat';
 import { statusText, t } from '../lib/i18n';
-import { endHint, hush, idOf, sawHint, shownBoard, start, stop, useArrange } from './arrange';
+import { useWide } from './alive';
+import { endHint, focusBlock, hush, idOf, put, sawHint, shownBoard, start, stop, tell, useArrange } from './arrange';
+import { turn } from './back';
 import { Board } from './board';
 import { kindOf } from './blocks';
 import { GalleryPage } from './blocks/gallery';
 import { activityOf } from './blocks/now';
-import { Pop, TopStrip, closePop } from './tools';
+import { Menu, closeMenu } from './menu';
+import { Sheet, closeSheet, forEveryone } from './sheet';
+import { PLUS, Pop, TopStrip, closePop } from './tools';
 import type { BoardAgent, BoardRun, BoardSnap, BoardTask, SideInfo } from './types';
 
 // The right side of an agent's chat: its board, or one block of it over the whole panel. The head, the edge and the bar at the
@@ -64,18 +68,25 @@ function Page({ page, info, connectors }: { page: Exclude<SidePage, 'board'>; in
   return <div className="side-body">{tasks.length ? <TeamTasks agent={agent} tasks={tasks} /> : <p className="wk-none">{none}</p>}</div>;
 }
 
-/** Escape goes one step back: the small window, Arrange, a page. */
+/** What Escape closes on the board: the small window, the menu, the sheet, the back of a widget, and last the editing. */
+function closeOne() {
+  const { pop, menu, sheet, flipped } = useArrange.getState();
+  if (pop) closePop();
+  else if (menu) { closeMenu(); focusBlock(menu.id); }
+  else if (sheet) closeSheet();
+  else if (flipped) void turn(flipped);
+  else { stop(); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-arrange]')?.focus()); }
+}
+/** Escape goes one step back: on the board what is open, else a page. */
 function useBack(box: RefObject<HTMLElement | null>, onBoard: boolean, back: () => void) {
-  const on = useArrange(state => state.on), latest = useRef(back);
+  const on = useArrange(state => state.on || Boolean(state.menu) || Boolean(state.flipped)), latest = useRef(back);
   useEffect(() => { latest.current = back; });
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       const at = document.activeElement, here = box.current?.contains(at) || at?.closest('.b-pop') || (on && at === document.body);
       if (event.key !== 'Escape' || event.defaultPrevented || !here) return;
       event.preventDefault();
-      if (useArrange.getState().pop) closePop();
-      else if (on) { stop(); document.querySelector<HTMLElement>('[data-arrange]')?.focus(); }
-      else latest.current();
+      if (on) closeOne(); else latest.current();
     };
     if (!onBoard || on) document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
@@ -85,6 +96,28 @@ function ArrangeButton() {
   const on = useArrange(state => state.on);
   const press = () => { endHint(); if (on) stop(); else start(); };
   return <button type="button" className={`wk-word wk-arrange${on ? ' main' : ''}`} data-arrange aria-pressed={on} onClick={press}>{on ? t('Done') : t('Arrange')}</button>;
+}
+/** The head on a computer: Edit; and while the board is edited only Add widget and Done. */
+function EditHead({ info, close }: { info: SideInfo; close: () => void }) {
+  const on = useArrange(state => state.on), sheet = useArrange(state => state.sheet), { agent } = info, id = idOf(agent);
+  const done = () => {
+    stop(); tell(t`Saved for ${agent.name}`, undefined, { text: t('Use it for all agents'), run: () => void forEveryone(id) });
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-arrange]')?.focus({ preventScroll: true }));
+  };
+  const edit = () => { endHint(); start(); }, sheets = () => put({ sheet: sheet ? '' : 'add', menu: null, flipped: '' });
+  if (!on) return (
+    <SideHead title={agent.name} note={t('Board')} close={close}><button type="button" className="wk-word wk-arrange" data-arrange onClick={edit}>{t('Edit')}</button></SideHead>
+  );
+  return (
+    <div className="side-head wk-bar">
+      <button type="button" className="wk-word b-add" aria-expanded={sheet === 'add'} aria-haspopup="dialog" onClick={sheets}>{PLUS}{t('Add widget')}</button>
+      <i className="b-mid" /><button type="button" className="wk-word wk-arrange main" data-arrange aria-pressed="true" onClick={done}>{t('Done')}</button>
+    </div>
+  );
+}
+function BoardHead({ info, close }: { info: SideInfo; close: () => void }) {
+  const on = useArrange(state => state.on), wide = useWide();
+  return wide ? <EditHead info={info} close={close} /> : <SideHead title={info.agent.name} note={on ? t('Arrange') : t('Board')} close={close}><ArrangeButton /></SideHead>;
 }
 
 let shown = '';
@@ -99,23 +132,25 @@ function SideIn(props: SideProps) {
     shown = run.id;
   }, [run.id, page, set]);
   useEffect(() => { sawHint(); return stop; }, []);
-  const ahead = useArrange(state => state.ahead), on = useArrange(state => state.on);
+  const ahead = useArrange(state => state.ahead), on = useArrange(state => state.on), sheet = useArrange(state => state.sheet), wide = useWide();
   const info = infoOf(props), board = shownBoard(props.snap, props.agent, ahead), onBoard = page === 'board', agent = idOf(props.agent);
   const back = () => openSide('');
   useBack(box, onBoard, back);
-  useEffect(() => { if (!onBoard) stop(); }, [onBoard]);
+  useEffect(() => { if (!onBoard) { stop(); put({ menu: null, flipped: '' }); } }, [onBoard]);
   const says = onBoard ? board.some(block => block.type === 'now') : page === 'activity';
   return (
     <div ref={box} data-feature="side-panel" className="md-in">
       {onBoard
-        ? <SideHead title={info.agent.name} note={on ? t('Arrange') : t('Board')} close={close}><ArrangeButton /></SideHead>
+        ? <BoardHead info={info} close={close} />
         : <SideHead title={kindOf(PAGE_BLOCK[page])?.name() || ''} back={back} close={close} />}
-      {onBoard && on ? <TopStrip agent={agent} board={board} /> : null}
+      {onBoard && on && !wide ? <TopStrip agent={agent} board={board} /> : null}
       <div className="wk-page" id="side-page" data-side-page={page} tabIndex={-1} key={page}>
         {onBoard ? <Board key={agent} board={board} info={info} /> : <Page page={page} info={info} connectors={tab === 'connectors'} />}
       </div>
       {says ? null : <NowBar face={info.face} doing={info.doing} open={() => openSide('activity')} />}
-      {onBoard && on ? <Pop agent={agent} board={board} /> : null}
+      {onBoard && on && !wide ? <Pop agent={agent} board={board} /> : null}
+      {onBoard && wide ? <Menu agent={props.agent} board={board} /> : null}
+      {onBoard && on && wide && sheet ? <Sheet info={info} board={board} /> : null}
     </div>
   );
 }

@@ -3,23 +3,20 @@ import { createPortal } from 'react-dom';
 import { askConfirm } from '../components/files/confirm';
 import { t } from '../lib/i18n';
 import { queryClient } from '../lib/query';
-import { boardNow, change, forAll, forThis, setPop, tell, useArrange, wayBack } from './arrange';
+import { useWide } from './alive';
+import { boardNow, change, focusBlock, forAll, forThis, setPop, tell, useArrange, wayBack } from './arrange';
 import { BLOCKS, kindOf, nameOf } from './blocks';
-import { widgetOf } from './blocks/made';
-import { pageOf } from './blocks/page';
 import { isReady, othersWithBoard, readyMade, withMade, withNew, type ReadyMade } from './boards';
 import { Choice } from './choice';
 import { play, scaleOf, show } from './glide';
-import { answerPage } from './live-page';
-import { allow } from './made-wire';
-import { controls } from './made-words';
+import { SizeRow, StyleRows } from './style-rows';
 import type { Block, BoardSnap } from './types';
 
 // What stands around the board while it is arranged: the ready-made boards on top, the tray below, and the window for size and style.
-const NAMES: [ReadyMade, () => string][] = [['default', () => t('Default')], ['essentials', () => t('Only the essentials')], ['builder', () => t('Builder')]];
+export const NAMES: [ReadyMade, () => string][] = [['default', () => t('Default')], ['essentials', () => t('Only the essentials')], ['builder', () => t('Builder')]];
 const desk = () => queryClient.getQueryData<BoardSnap>(['state']);
 
-function pickReady(agent: string, name: ReadyMade, label: string) {
+export function pickReady(agent: string, name: ReadyMade, label: string) {
   const snap = desk(), clone = snap?.specialists?.some(one => one.id === agent && one.shadowOf);
   const next = readyMade(name, boardNow(agent)), back = wayBack(agent, next), plain = name === 'default' && !next.some(block => block.data);
   // The board Rex Desk brings is not kept as a copy, so it goes along when a later version has a better one.
@@ -27,7 +24,7 @@ function pickReady(agent: string, name: ReadyMade, label: string) {
   setPop(null); change(agent, next, follows ? null : next); tell(t`The board "${label}" is on`, back);
   document.querySelector('.b-scroll')?.scrollTo({ top: 0 });
 }
-async function pickAll(agent: string) {
+export async function pickAll(agent: string) {
   if (useArrange.getState().scope === 'all') return;
   const snap = desk(), others = snap ? othersWithBoard(snap, agent) : 0;
   const question = others === 1 ? t('This replaces the board of 1 agent.') : t`This replaces the boards of ${others} agents.`;
@@ -47,17 +44,23 @@ export function TopStrip({ agent, board }: { agent: string; board: Block[] }) {
   );
 }
 
-const PLUS = <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>;
-function add(agent: string, type: string) {
+export const PLUS = <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>;
+/** Shows the new board and the way back, and goes to what came. */
+function comes(agent: string, board: Block[], next: Block[]) {
+  const back = wayBack(agent, next), came = next.find(block => !board.includes(block)); change(agent, next);
+  if (came) { tell(t`${nameOf(came)} is on your board`, back); requestAnimationFrame(() => show(came.id)); }
+}
+/** A widget an agent made comes back. */
+export function addMade(agent: string, id: string) { const board = boardNow(agent); comes(agent, board, withMade(id, board)); }
+export function add(agent: string, type: string) {
   const board = boardNow(agent), had = board.find(block => block.type === type); if (had) { show(had.id); return; }
-  const next = withNew(type, kindOf(type)?.views[0].id || '', board), id = next.find(block => !board.includes(block))?.id || '';
-  change(agent, next); requestAnimationFrame(() => show(id));
+  const next = withNew(type, kindOf(type)?.views[0].id || '', board); comes(agent, board, next);
 }
 /** The agent's own widgets that are not on this board. */
+export const spareOf = (agent: string, board: Block[]) => (desk()?.widgets || []).filter(one => one.agentId === agent && !board.some(block => block.data?.widget === one.id));
 function Spare({ agent, board }: { agent: string; board: Block[] }) {
-  const spare = (desk()?.widgets || []).filter(one => one.agentId === agent && !board.some(block => block.data?.widget === one.id));
-  const back = (id: string) => { change(agent, withMade(id, boardNow(agent))); requestAnimationFrame(() => show(id)); };
-  return spare.map(one => <button key={one.id} type="button" data-add={one.id} onClick={() => back(one.id)}><b>{one.title}</b><small>{t('Add')}</small></button>);
+  const spare = spareOf(agent, board);
+  return spare.map(one => <button key={one.id} type="button" data-add={one.id} onClick={() => addMade(agent, one.id)}><b>{one.title}</b><small>{t('Add')}</small></button>);
 }
 function Tray({ agent, board }: { agent: string; board: Block[] }) {
   const open = useArrange(state => state.tray), turn = () => useArrange.setState({ tray: !open });
@@ -81,67 +84,30 @@ function Tray({ agent, board }: { agent: string; board: Block[] }) {
     </div>
   );
 }
+/** The button goes with the line it stands in, so the keyboard goes back to what is open. */
+function undo(run: () => void) {
+  run(); if (!useArrange.getState().on) return;
+  requestAnimationFrame(() => { const back = document.querySelector<HTMLElement>('.b-back [aria-pressed=true]'); if (back) back.focus({ preventScroll: true }); else focusBlock(); });
+}
 /** Stays at the lower edge: what just happened with its way back, and the tray. */
 export function Foot({ agent, board }: { agent: string; board: Block[] }) {
-  const on = useArrange(state => state.on), note = useArrange(state => state.note), spoken = useArrange(state => state.spoken);
+  const on = useArrange(state => state.on), note = useArrange(state => state.note), spoken = useArrange(state => state.spoken), wide = useWide();
   return (
     <div className="b-foot">
       {note ? (
         <div className="b-note" role="status"><span>{note.text}</span>
-          {note.undo ? <button type="button" className="wk-word" data-undo onClick={note.undo}>{t('Undo')}</button> : null}
+          {note.more ? <button type="button" className="wk-word" data-more onClick={note.more.run}>{note.more.text}</button> : null}
+          {note.undo ? <button type="button" className="wk-word" data-undo onClick={() => { if (note.undo) undo(note.undo); }}>{t('Undo')}</button> : null}
         </div>
       ) : null}
-      {on ? <Tray agent={agent} board={board} /> : null}
-      {on ? <p className="b-unseen" id="b-help">{t('Arrow keys move it, plus and minus change its size, Enter opens its style, Delete removes it.')}</p> : null}
+      {on && !wide ? <Tray agent={agent} board={board} /> : null}
+      {on && wide && !note ? <p className="b-help">{t('Drag to move. Pull the corner to resize. Click one for more.')}</p> : null}
+      {on ? <p className="b-unseen" id="b-help">{t('Arrow keys move it, plus and minus change its size, Enter opens its menu, Delete removes it.')}</p> : null}
       <p className="b-unseen" aria-live="polite">{spoken}</p>
     </div>
   );
 }
 
-type Named = [value: string, label: string];
-const SIZES = (): Named[] => [['s', t('Small')], ['m', t('Medium')], ['l', t('Large')]];
-const LOOKS = (): Named[] => [['glass', t('Glass')], ['solid', t('Solid')], ['none', t('No frame')]];
-const COLOURS = (): Named[] => [['grey', t('Grey')], ['blue', t('Blue')], ['green', t('Green')], ['amber', t('Amber')], ['coral', t('Coral')], ['violet', t('Violet')]];
-type RowProps = { label: string; field: 'size' | 'view' | 'look' | 'colour'; list: Named[]; block: Block; agent: string };
-function Row({ label, field, list, block, agent }: RowProps) {
-  const pick = (value: string) => change(agent, boardNow(agent).map(one => one.id === block.id ? { ...one, [field]: value } : one));
-  return (
-    <div className="b-row"><span id={`b-row-${field}`}>{label}</span>
-      {field === 'size' || field === 'look' ? (
-        <Choice whole className={`b-seg ${field}`} labelledBy={`b-row-${field}`} at={block[field]} pick={pick}
-          list={list.map(([id, name]) => ({ id, label: name, mark: { 'data-pick': `${field}:${id}` } }))} />
-      ) : <div className={`b-seg ${field}`} role="group" aria-labelledby={`b-row-${field}`}>
-        {list.map(([value, name]) => (
-          <button key={value} type="button" data-pick={`${field}:${value}`} aria-pressed={block[field] === value} onClick={() => pick(value)}>
-            {field === 'colour' ? <i className={`c-${value}`} aria-hidden="true" /> : null}{name}
-          </button>
-        ))}
-      </div>}
-    </div>
-  );
-}
-
-/** What the person let a widget control on this computer, and the way back. */
-function Allowed({ block }: { block: Block }) {
-  const { id = '', allowed = [] } = widgetOf(block) || {};
-  if (!allowed.length) return null;
-  const back = async () => { if (await allow(id, false)) await queryClient.refetchQueries({ queryKey: ['state'] }); };
-  return (
-    <div className="b-row b-may"><span>{t`It may control ${controls(allowed)}`}</span>
-      <button type="button" className="b-open" data-take-back onClick={() => void back()}>{t('Take it back')}</button>
-    </div>
-  );
-}
-/** The same for a page of this computer. */
-function PageAllowed({ block }: { block: Block }) {
-  const page = pageOf(block);
-  if (page?.answer !== 'yes') return null;
-  return (
-    <div className="b-row b-may"><span>{t`It may show ${page.address.replace(/^http:\/\/|\/$/g, '')}`}</span>
-      <button type="button" className="b-open" data-take-back onClick={() => void answerPage(page, null)}>{t('Take it back')}</button>
-    </div>
-  );
-}
 /** Closes the window for size and style; the keyboard goes back to the button that opened it. */
 export function closePop() {
   const { pop } = useArrange.getState(); if (!pop) return;
@@ -178,18 +144,10 @@ export function Pop({ agent, board }: { agent: string; board: Block[] }) {
   }, [id, kind]);
   const shell = document.querySelector('.chat-shell');
   if (!block || !shell) return null;
-  const name = nameOf(block), views = (kindOf(block.type)?.views || []).map((view): Named => [view.id, view.name()]), row = { block, agent };
+  const name = nameOf(block);
   return createPortal(
     <div ref={box} className="b-pop" role="dialog" aria-label={`${kind === 'size' ? t('Size') : t('Style')}: ${name}`}>
       <div className="b-tray-head"><h4>{name}</h4><button type="button" className="b-open" onClick={closePop}>{t('Close')}</button></div>
-      {kind === 'size' ? <Row label={t('Size')} field="size" list={SIZES()} {...row} /> : (
-        <>
-          {views.length > 1 ? <Row label={t('View')} field="view" list={views} {...row} /> : null}
-          <Row label={t('Look')} field="look" list={LOOKS()} {...row} />
-          <Row label={t('Colour')} field="colour" list={COLOURS()} {...row} />
-          {block.type === 'made' ? <Allowed block={block} /> : null}
-          {block.type === 'page' ? <PageAllowed block={block} /> : null}
-        </>
-      )}
+      {kind === 'size' ? <SizeRow agent={agent} block={block} /> : <StyleRows agent={agent} block={block} />}
     </div>, shell);
 }

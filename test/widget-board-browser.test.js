@@ -6,6 +6,7 @@ import { activityDesk, openActivity } from './activity-desk.js';
 
 // A widget an agent made, on the board of its chat (ui/src/side/made-frame.tsx): live data, a switch with its question, and what stands
 // there when it breaks. That it cannot get out of its frame is in widget-locked-browser.test.js.
+// In Edit the widgets sway a little all the time, so a press there does not wait until they stand still (force).
 const SHOTS = process.env.BOARD_SHOTS || '', WAIT = 20_000;
 const shot = (page, name) => (SHOTS ? page.locator('#side').screenshot({ path: path.join(SHOTS, `${name}.png`) }) : null);
 const READINGS = { battery_status: { hasBattery: true, percent: 78, pluggedIn: false, minutesLeft: 192 }, radios: { wifi: true, bluetooth: false } };
@@ -45,7 +46,7 @@ test('a widget shows live data in its block, in the look of the page, and takes 
   const [ink, ours] = [await inside(tab, id).locator('#n').evaluate(node => getComputedStyle(node).color), await block.evaluate(node => getComputedStyle(node).color)];
   assert.equal(ink, ours, 'the colour of the page');
   const high = await block.locator('iframe').evaluate(node => node.clientHeight); assert.ok(high >= 58 && high < 90, `as high as what stands in it, with its margins: ${high}`);
-  await tab.locator('[data-arrange]').click(); await block.locator('[data-remove]').click(); assert.equal(await block.count(), 0);
+  await tab.locator('[data-arrange]').click(); await block.locator('[data-remove]').click({ force: true }); assert.equal(await block.count(), 0);
   await tab.locator('.b-add').click(); await tab.locator(`[data-add="${id}"]`).click(); await inside(tab, id).getByText('78%').waitFor({ timeout: WAIT });
   // The one beside it loads late: what the first one says meanwhile is not for it.
   await tab.route(new RegExp(`/api/widgets/${beside}/page`), async route => { await new Promise(done => setTimeout(done, 1500)); await route.continue(); });
@@ -63,7 +64,8 @@ test('a switch asks once, works after the yes, and the yes can be taken back', r
   await press(page, id, '#wifi'); await page.waitForTimeout(600); await block.locator('[data-widget-yes]').click();
   await inside(page, id).getByText('switched').waitFor(); await inside(page, id).locator('#wifi[aria-checked=false]').waitFor(); assert.deepEqual(switched(), [false]);
   await page.waitForTimeout(500); await press(page, id, '#wifi'); await wifi.waitFor(); assert.deepEqual(switched(), [false, true], 'the second time without a question');
-  await page.locator('[data-arrange]').click(); await block.locator('[data-pop=style]').click(); await page.locator('[data-take-back]').click();
+  await page.locator('[data-arrange]').click(); await block.locator('> header').click({ force: true }); await page.locator('.b-menu [data-look]').click();
+  await page.locator('[data-take-back]').click();
   await page.locator('[data-take-back]').waitFor({ state: 'detached' }); assert.deepEqual(app.desk.widgets.allowed(id), []);
 }));
 
