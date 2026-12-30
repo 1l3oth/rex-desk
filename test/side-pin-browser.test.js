@@ -11,6 +11,8 @@ const SHOTS = process.env.PIN_SHOTS || '', WAIT = 20_000;
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) : null);
 const run = work => async () => {
   const app = await activityDesk(), browser = await chromium.launch({ args: ['--site-per-process', '--autoplay-policy=no-user-gesture-required'] }); app.work(); app.now();
+  // A notice that pops up in a low window lies over the title that is pressed here.
+  app.desk.notifier.setPrefs({ inapp: false });
   try { await work(app, browser); } finally { await browser.close(); await app.close(); }
 };
 const open = async (app, browser, more = {}) => {
@@ -71,8 +73,6 @@ test('a press, a button and marked words are never taken for a move', run(async 
 }));
 
 test('a pinned block stands on top and stays in sight, also beside others; too many of them scroll along', run(async (app, browser) => {
-  // In a window this low a pop-up lies over the block that is taken.
-  app.desk.notifier.setPrefs({ inapp: false });
   const { page, errors } = await open(app, browser, { height: 560, still: true });
   const scroll = by => page.locator('.b-scroll').evaluate((node, to) => { node.scrollTop = to; }, by);
   const arrange = () => page.locator('[data-arrange]').click(), pin = async id => {

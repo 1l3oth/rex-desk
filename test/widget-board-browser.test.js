@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { activityDesk, openActivity } from './activity-desk.js';
+import { pressInFrame } from './frame-press.js';
 
 // A widget an agent made, on the board of its chat (ui/src/side/made-frame.tsx): live data, a switch with its question, and what stands
 // there when it breaks. That it cannot get out of its frame is in widget-locked-browser.test.js.
@@ -23,12 +24,9 @@ const run = work => async () => {
 const open = (browser, app, more = {}) => openActivity(browser, app, { tab: '', ...more });
 const make = (app, input) => app.desk.widgets.make('app', { wants: [], does: [], ...input }).id;
 const inside = (page, id) => page.frameLocator(`.b[data-block="${id}"] iframe`).frameLocator('iframe');
-// Presses it with the mouse where it really is: the chat is drawn at nine tenths, which Playwright does not count inside of frames.
 async function press(page, id, what) {
-  await page.locator(`.b[data-block="${id}"]`).scrollIntoViewIfNeeded();
-  const frame = await page.locator(`.b[data-block="${id}"] iframe`).evaluate(node => node.getBoundingClientRect().toJSON());
-  const spot = await inside(page, id).locator(what).evaluate(node => { const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, wide: innerWidth }; });
-  const scale = frame.width / spot.wide; await page.mouse.click(frame.x + spot.x * scale, frame.y + spot.y * scale);
+  const block = page.locator(`.b[data-block="${id}"]`); await block.scrollIntoViewIfNeeded();
+  await pressInFrame(page, block.locator('iframe'), inside(page, id).locator(what));
 }
 const RADIOS = `<button role="switch" id="wifi" aria-checked="false">Wi-Fi</button><p class="mute" id="said"></p><script>
   const wifi = document.getElementById('wifi');

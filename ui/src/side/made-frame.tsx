@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { isOff, tryAgain, useRuns } from './made-run';
+import { lettersAt } from './letters';
 import { allow, isDark, lookAt, send, tellWhy, trouble, useLooks, wire, type Fill, type Hears, type Order } from './made-wire';
 import { controls } from './made-words';
 import { tellAgent } from './tell-agent';
@@ -112,9 +113,20 @@ function Filled({ fill: { at, tone, going, cap } }: { fill: Fill }) {
   const style = { '--at': at, '--tone': `var(--${tone})` } as CSSProperties;
   return (
     <span className={`b-fill${going ? ' going' : ''}${cap ? ' cap' : ''}`} aria-hidden="true" style={style}>
-      {WAVES.map(path => <span key={path}><svg><path d={path} /></svg></span>)}<i />
+      {WAVES.map(path => <span key={path}><b><svg><path d={path} /></svg></b></span>)}<i />
     </span>
   );
+}
+
+/** Hands the widget the letters of the look: once when it runs, and again when another look has other ones. */
+function useLetters(frame: RefObject<HTMLIFrameElement | null>, line: RefObject<ReturnType<typeof wire> | null>, runs: boolean, looks: number) {
+  const had = useRef('');
+  useEffect(() => {
+    const place = frame.current?.parentElement; if (!runs || !place) { had.current = ''; return; }
+    let over = false;
+    void lettersAt(place).then(letters => { if (over || letters.sans === had.current) return; had.current = letters.sans; line.current?.post({ kind: 'letters', ...letters }); });
+    return () => { over = true; };
+  }, [frame, line, runs, looks]);
 }
 
 type FrameProps = MadeProps & { high: number; onHeight: (height: number) => void };
@@ -147,6 +159,7 @@ function Frame({ high, onHeight, ...props }: FrameProps) {
     const worn = lookAt(place, size);
     line.current?.dress(worn.dark); line.current?.post({ kind: 'data', data: live.live, computer: live.computer, ...worn });
   }, [stage, live, size, colour, looks]);
+  useLetters(frame, line, stage === 'ready', looks);
   const again = () => { setBroken(''); setFill(null); setStage(''); anew(); };
   const shown = stage === 'ready' && Boolean(live), src = `/api/widgets/${widget.id}/page?v=${encodeURIComponent(widget.changedAt)}&dark=${turn.dark ? 1 : 0}`;
   return (

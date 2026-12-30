@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { activityDesk, openActivity } from './activity-desk.js';
-import { becomes } from './becomes.js';
+import { pressInFrame } from './frame-press.js';
 import { webkitTurn } from './webkit-turn.js';
 import { pageProgram } from './live-page-world.js';
 
@@ -23,21 +23,7 @@ const answer = async (page, id, what = 'yes') => {
   const button = blockOf(page, id).locator(`[data-page-${what}]`); await button.waitFor({ timeout: WAIT }); await page.waitForTimeout(600); await button.click();
   await button.waitFor({ state: 'detached', timeout: WAIT });
 };
-// Presses with the mouse where it really is: the chat is drawn at nine tenths, which Playwright does not count inside of frames.
-// A page that just grew knows its new size before it is on the screen, and until then the browser gives the mouse to what stood there
-// before. A person presses what they see, so this waits until the button feels the pointer.
-async function press(page, id, what) {
-  const frame = blockOf(page, id).locator('iframe'), button = inside(page, id).locator(what);
-  let step = 0;
-  const feels = async () => {
-    const place = await frame.evaluate(node => node.getBoundingClientRect().toJSON());
-    const spot = await button.evaluate(node => { const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, wide: innerWidth }; });
-    const scale = place.width / spot.wide; step = 1 - step;
-    await page.mouse.move(place.x + spot.x * scale + step, place.y + spot.y * scale);
-    return button.evaluate(node => node.matches(':hover'));
-  };
-  await becomes(feels, true, 'the button feels the pointer'); await page.mouse.down(); await page.mouse.up();
-}
+const press = (page, id, what) => pressInFrame(page, blockOf(page, id).locator('iframe'), inside(page, id).locator(what));
 const time = async (page, id) => Number.parseFloat(await inside(page, id).locator('#time').textContent());
 const moves = async (page, id) => {
   const from = await time(page, id);

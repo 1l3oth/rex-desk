@@ -89,3 +89,19 @@ test('it goes to the other computer; one with an older Rex Desk keeps the boards
   for (const [kind, key] of [['specialist', one], ['specialist', two], ['widget', id], ['sidegift', store.list('sidegift')[0].id]]) there.applyRemote(kind, key, store.get(kind, key));
   assert.deepEqual(shownOn(there, there.get('specialist', two)), board(two)); assert.equal(there.get('specialist', two).board.length, 7, 'whole for a version that does not know who has it');
 });
+
+test('what the person took off stays off after a change on a computer that does not have that widget', () => {
+  const { desk: made, store, agent, board, widget, blockOf, has } = desk(), [one, two] = [agent('Writer'), agent('Editor')], id = widget(one);
+  give(store, { from: one, who: { kind: 'agent', id: two }, blocks: blockOf(one, id) }); const [gift] = store.list('sidegift');
+  change(made, two, board(two), board(two).filter(block => block.data?.widget !== id)); assert.equal(has(id, two), 'no');
+  // The other computer has no word of the gift: a running page is never sent there, and a new gift can come later than the board.
+  store.delete('sidegift', gift.id); change(made, two, board(two), [...board(two)].reverse());
+  store.put('sidegift', gift.id, gift); assert.equal(has(id, two), 'no');
+});
+
+test('a gift that found no room on a full board comes when there is room, it was never taken off', () => {
+  const { desk: made, store, agent, board, widget, blockOf, has } = desk(), [one, two] = [agent('Writer'), agent('Editor')], id = widget(one);
+  const full = Array.from({ length: 20 }, (_, at) => ({ id: `n${at}`, type: `kind-${at}`, size: 's' }));
+  made.specialists.update(two, { board: full }); give(store, { from: one, who: { kind: 'all' }, blocks: blockOf(one, id) }); assert.equal(has(id, two), 'no');
+  change(made, two, board(two), board(two).slice(1)); assert.equal(has(id, two), 'yes');
+});

@@ -1,8 +1,8 @@
 /* The look every widget starts with (public/widget/frame.js runs beside it). The colours come from Rex Desk with the first data. */
-:root{--ink:#e8ecf2;--muted:#9aa5b5;--accent:#5aa2ff;--good:#62d29b;--warn:#f0b03c;--bad:#f0786c;--line:rgba(255,255,255,.1);--fill:rgba(255,255,255,.07);--ground:#1b1e25;--solid:var(--ground);--bright:color-mix(in srgb,var(--accent) 74%,#fff)}
+:root{--ink:#e8ecf2;--muted:#9aa5b5;--accent:#5aa2ff;--good:#62d29b;--warn:#f0b03c;--bad:#f0786c;--line:rgba(255,255,255,.1);--fill:rgba(255,255,255,.07);--ground:#1b1e25;--solid:var(--ground);--on:#04152d;--bright:color-mix(in srgb,var(--accent) 74%,#fff)}
 *,*::before,*::after{box-sizing:border-box}
 html,body{background:transparent}
-body{display:flow-root;margin:0;overflow:hidden;overflow-wrap:anywhere;color:var(--ink);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans Khmer","Khmer UI",sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flow-root;margin:0;overflow:hidden;overflow-wrap:anywhere;color:var(--ink);font:13px/1.45 var(--sans,"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans Khmer","Khmer UI",sans-serif);-webkit-user-select:none;user-select:none}
 h1,h2,h3,p,ul,ol,figure{margin:0;padding:0;font-size:inherit;font-weight:inherit}ul,ol{list-style:none}b,strong{font-weight:620}
 svg,canvas{display:block;max-width:100%}
 .big{font-size:34px;font-weight:640;line-height:1.12;letter-spacing:-.03em;font-variant-numeric:tabular-nums}[data-size=s] .big{font-size:26px}[data-size=l] .big{font-size:52px}
@@ -13,7 +13,7 @@ svg,canvas{display:block;max-width:100%}
 .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}.dot.good{background:var(--good)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.on{background:var(--accent)}
 .sheet{border-radius:12px;background:var(--sheet);box-shadow:var(--sheet-edge)}.well{border-radius:10px;background:var(--well);box-shadow:var(--well-edge)}.drop{border-radius:10px;background:var(--drop);box-shadow:var(--drop-edge)}
 button{min-height:34px;padding:0 13px;border:0;border-radius:11px;background:var(--sheet);box-shadow:var(--sheet-edge);color:var(--ink);font:inherit;font-size:13px;font-weight:560;line-height:1.2;cursor:pointer;touch-action:manipulation;transition:filter .15s}
-button:hover{filter:brightness(1.18)}button:disabled{opacity:.45;cursor:default;filter:none}button.main{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff),var(--accent));box-shadow:inset 0 1px 0 rgba(255,255,255,.35);color:#04152d;font-weight:620}
+button:hover{filter:brightness(1.18)}button:disabled{opacity:.45;cursor:default;filter:none}button.main{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff),var(--accent));box-shadow:inset 0 1px 0 rgba(255,255,255,.35);color:var(--on);font-weight:620}
 button.arrow{width:34px;padding:0;font-size:16px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button[role=switch]{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;text-align:left}

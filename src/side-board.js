@@ -109,10 +109,14 @@ export function boardAfter(store, agent, { board, base }, rest = restOf(store, a
   return JSON.stringify(from) === JSON.stringify(now) ? next : cleanBoard(mergeBoard(from, next || rest, now));
 }
 
-/** `updated` with the board after a change. What was given to the agent and is not on it was taken off, only here. */
+const OFF_MOST = 100;
+/** `updated` with the board after a change. A gift that stood on the board and does so no more was taken off, only here. */
 export function saveBoard(store, agent, updated, change) {
-  const board = boardAfter(store, agent, change), has = new Set((board || restOf(store, agent)).map(thingOf)), { boardOff: _was, ...next } = withBoard(updated, board);
-  const off = giftsAt(store, agent).gifts.filter(gift => !has.has(thingOf(gift.block))).map(gift => gift.id);
+  const had = new Set(shownOn(store, agent).map(thingOf)), board = boardAfter(store, agent, change), has = new Set((board || restOf(store, agent)).map(thingOf));
+  const { gifts, off: was } = giftsAt(store, agent), things = new Map(gifts.map(gift => [gift.id, thingOf(gift.block)]));
+  // One this computer has no word of stays off: running pages are never sent here, and a gift can come later than the board.
+  const still = was.filter(id => !has.has(things.get(id))), taken = [...things].filter(([, thing]) => had.has(thing) && !has.has(thing)).map(([id]) => id);
+  const { boardOff: _was, ...next } = withBoard(updated, board), off = [...new Set([...still, ...taken])].slice(-OFF_MOST);
   return off.length ? { ...next, boardOff: off } : next;
 }
 

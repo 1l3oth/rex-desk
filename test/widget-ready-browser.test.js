@@ -46,6 +46,19 @@ test('the ready widgets run in the sheet, come onto the board with one press, an
     const first = await colour(); await page.evaluate(() => { window.rexSkin.set('tonle'); window.rexCalm.set(true); });
     await tokens.locator('.flow.quiet .bars i').first().waitFor({ timeout: WAIT }); await becomes(() => tokens.locator('.odo').count(), 0, 'a plain number');
     assert.notEqual(await colour(), first, 'the colour of the new look');
+    const letters = () => tokens.locator('body').evaluate(node => {
+      const family = getComputedStyle(node).fontFamily.split(',')[0].replaceAll('"', ''); return `${family} ${[...document.fonts].some(face => face.status === 'loaded')}`;
+    });
+    await becomes(letters, 'Kantumruy Pro true', 'the letters of the new look');
+    const files = () => tokens.locator('body').evaluate(() => document.fonts.size), many = await files();
+    for (const [skin, family] of [['cyberpunk', 'Bahnschrift true'], ['tonle', 'Kantumruy Pro true']]) {
+      await page.evaluate(name => window.rexSkin.set(name), skin); await becomes(letters, family, `the letters of ${skin}`);
+    }
+    await page.waitForTimeout(1000); assert.equal(await files(), many, 'a look that comes again brings no second copy of its letters');
+    const ink = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--accent-ink)'; const is = getComputedStyle(probe).color; probe.remove(); return is;
+    });
+    assert.equal(await frameOf(page, block('focus')).locator('button.main').evaluate(node => getComputedStyle(node).color), ink, 'words on the accent colour can be read');
     if (SHOTS) await page.locator('#side').screenshot({ path: path.join(SHOTS, 'ready-calm.png') });
     assert.deepEqual(app.store.list('widget').flatMap(one => app.desk.widgets.went(one.id).wentWrong), []); assert.deepEqual(errors, []);
   } finally { await browser.close(); await app.close(); }
