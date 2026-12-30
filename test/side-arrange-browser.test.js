@@ -76,6 +76,7 @@ test('the menu has the three sizes, the widget turns around for its look, and Es
   for (const [width, height] of [[1536, 864], [1024, 640]]) {
     app.desk.specialists.update('app', { board: null }); app.store.emit('change', { kind: 'specialist', id: 'app' });
     const { page, context } = await start(browser, app, { width, height }), menu = page.locator('.b-menu'), terminal = page.locator('.b.t-terminal'), back = terminal.locator('.b-back');
+    assert.equal(await page.locator('.b-help').evaluate(node => getComputedStyle(node).pointerEvents), 'none', 'a widget under the hint can be taken');
     await terminal.scrollIntoViewIfNeeded(); await menuOf(page, 'terminal');
     const box = await menu.boundingBox(), side = await page.locator('#side').boundingBox();
     assert.ok(box.x >= side.x && box.x + box.width <= side.x + side.width && box.y + box.height <= height, 'in the panel'); await shot(page, `edit-menu-${width}`);

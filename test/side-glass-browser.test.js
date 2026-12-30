@@ -15,6 +15,12 @@ const glassOf = page => page.evaluate(names => ['rail', 'side'].map(id => {
   return Object.fromEntries([...names.map(name => [name, style.getPropertyValue(name).trim()]), ['ground', `${style.backgroundColor} ${style.backgroundImage}`]]);
 }), GLASS);
 const paneOf = page => page.locator('.b.t-about').evaluate(node => { const { backgroundImage, boxShadow } = getComputedStyle(node); return `${backgroundImage} ${boxShadow}`; });
+// What moves for ever and is not transform or opacity, or sits on a drawing: the page would draw itself again at every picture.
+const drawnAgain = page => page.evaluate(() => document.getAnimations().filter(one => one.effect.getTiming().iterations === Infinity).flatMap(one => {
+  const moved = one.effect.getKeyframes().flatMap(Object.keys).filter(key => !['offset', 'easing', 'composite', 'computedOffset', 'transform', 'opacity'].includes(key));
+  const drawing = one.effect.target.namespaceURI.endsWith('svg') ? one.effect.target.tagName : '', why = moved[0] || drawing;
+  return why ? [`${one.animationName}: ${why}`] : [];
+}));
 const wear = (page, [skin, look], calm) => page.evaluate(([one, other, on]) => { window.rexSkin.set(one); window.rexTheme.set(other); window.rexCalm.set(on); }, [skin, look, calm]);
 
 test('both sides are the same glass on the same ground in every look, and a choice slides', { timeout: 180_000 }, async () => {
@@ -34,7 +40,8 @@ test('both sides are the same glass on the same ground in every look, and a choi
       }
       assert.match(panes[0], /gradient/, `${look}: a pane of glass`); assert.doesNotMatch(panes[1], /gradient/, `${look}: a flat block in Calm`);
     }
-    await wear(page, LOOKS[0], false);
+    await wear(page, LOOKS[0], false); await page.locator('.island .pbt-step.current').first().waitFor();
+    assert.deepEqual(await drawnAgain(page), [], 'what moves for ever runs on the graphics card');
     const track = page.locator('.b.t-gallery .b-choice'), under = () => track.evaluate(node => {
       const drop = node.querySelector('.drop').getBoundingClientRect(), button = node.querySelector('[aria-pressed=true]').getBoundingClientRect();
       return Math.abs(drop.left - button.left) < 2 && Math.abs(drop.width - button.width) < 2;

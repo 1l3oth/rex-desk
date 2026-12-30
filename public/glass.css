@@ -378,12 +378,14 @@ details.tl.flash>summary{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45
 details.tl[hidden]{display:none}
 
 .av.rex-core{background:none;overflow:visible}
-.av.rex-core svg{width:100%;height:100%;overflow:visible;display:block}
+.av.rex-core svg{position:relative;width:100%;height:100%;overflow:visible;display:block}
+/* What moves is a box of its own: inside one drawing the page paints it again at every picture. */
+:where(.av.rex-core){position:relative}.rex-core :is(.rc-glow,.rc-orbit){position:absolute;inset:0}
 .rex-core .rc-orb{fill:url(#rex-core-orb)}
-.rex-core .rc-glow{fill:var(--core-a,#5aa2ff);opacity:.32;transform-origin:50px 50px;animation:rc-breathe 3.2s ease-in-out infinite}
+.rex-core .rc-glow{fill:var(--core-a,#5aa2ff);opacity:.32;animation:rc-breathe 3.2s ease-in-out infinite}
 .rex-core .rc-ring{fill:none;stroke:color-mix(in srgb,var(--core-a,#5aa2ff) 45%,transparent);stroke-width:1.2}
 .rex-core .rc-moon{fill:#fff;filter:drop-shadow(0 0 2px var(--core-a,#5aa2ff))}
-.rex-core .rc-orbit{transform-origin:50px 50px;animation:rc-turn var(--t,8s) linear infinite}
+.rex-core .rc-orbit{animation:rc-turn var(--t,8s) linear infinite}
 .rex-core .rc-o0{--t:6s}.rex-core .rc-o1{--t:9s;animation-direction:reverse}.rex-core .rc-o2{--t:7.5s;rotate:140deg}.rex-core .rc-o3{--t:12s;rotate:60deg}.rex-core .rc-o4{--t:10s;rotate:220deg;animation-direction:reverse}
 :is(.item,.seat).is-working .rex-core .rc-orbit{animation-duration:calc(var(--t,8s) / 4)}
 :is(.item,.seat).is-working .rex-core .rc-glow{opacity:.6;animation-duration:1.2s}

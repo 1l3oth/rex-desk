@@ -113,7 +113,7 @@ function Filled({ fill: { at, tone, going, cap } }: { fill: Fill }) {
   const style = { '--at': at, '--tone': `var(--${tone})` } as CSSProperties;
   return (
     <span className={`b-fill${going ? ' going' : ''}${cap ? ' cap' : ''}`} aria-hidden="true" style={style}>
-      {WAVES.map(path => <span key={path}><svg><path d={path} /></svg></span>)}<i />
+      {WAVES.map(path => <span key={path}><b><svg><path d={path} /></svg></b></span>)}<i />
     </span>
   );
 }

@@ -44,11 +44,12 @@ export function RexCore({ size = 'sm', agents = 3 }: { size?: string; agents?: n
   const count = Math.max(1, Math.min(5, Number(agents) || 1)), orb = useId();
   return (
     <span className={`av rex-core ${size}`} role="img" aria-label="Rex Agent">
+      <i className="rc-glow" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" /></svg></i>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <defs><radialGradient id={orb} cx="40%" cy="35%"><stop offset="0" className="rc-s0" /><stop offset=".38" className="rc-s1" /><stop offset="1" className="rc-s2" /></radialGradient></defs>
-        <circle className="rc-glow" cx="50" cy="50" r="30" /><circle className="rc-ring" cx="50" cy="50" r="40" /><circle className="rc-orb" cx="50" cy="50" r="25" style={{ fill: `url("#${orb}")` }} />
-        {MOONS.slice(0, count).map(([radius, dot], index) => <g key={index} className={`rc-orbit rc-o${index}`}><circle className="rc-moon" cx="50" cy={50 - radius} r={dot} /></g>)}
+        <circle className="rc-ring" cx="50" cy="50" r="40" /><circle className="rc-orb" cx="50" cy="50" r="25" style={{ fill: `url("#${orb}")` }} />
       </svg>
+      {MOONS.slice(0, count).map(([radius, dot], index) => <i key={index} className={`rc-orbit rc-o${index}`} aria-hidden="true"><svg viewBox="0 0 100 100"><circle className="rc-moon" cx="50" cy={50 - radius} r={dot} /></svg></i>)}
     </span>
   );
 }
