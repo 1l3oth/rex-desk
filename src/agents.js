@@ -222,6 +222,8 @@ const SIGN_IN_HOSTS = { codex: ['openai.com', 'chatgpt.com'], claude: ['anthropi
 const NO_FILE_MS = 30 * 60000;
 const accountKey = status => status?.loggedIn && status.account ? `${String(status.account).toLowerCase()}|${status.organization || ''}` : '';
 const MARK = 'REXDESK-SIGNIN-STARTS';
+// What the sign-in itself said, or undefined while the installer still speaks.
+const saidIn = output => (output.includes(MARK) ? output.slice(output.lastIndexOf(MARK) + MARK.length) : undefined);
 // What starts the sign-in that shows no window, after the AI's own installer when it is not there yet. The sign-in's own words begin at the mark.
 function hiddenSignIn({ found, install, executable, bare, args }) {
   const words = found ? [...executable.args, ...args] : args, program = found ? executable.command : bare;
@@ -446,7 +448,7 @@ export class AgentProfiles {
     const read = chunk => {
       job.output = (job.output + String(chunk)).slice(-6000);
       if (job.state === 'installing' && job.output.includes(MARK)) job.state = 'signing-in';
-      const after = job.output.split(MARK)[1];
+      const after = saidIn(job.output);
       if (after !== undefined && !job.url) {
         for (const [found] of after.matchAll(/https:\/\/[^\s"'<>]+/g)) {
           const link = found.replace(/[).,]+$/, '');
@@ -486,7 +488,7 @@ export class AgentProfiles {
     if (!text || text.length > 2000 || /[\u0000-\u001f\u007f]/.test(text)) throw new Error('That does not look like a sign-in code. Copy the code the browser page shows and paste it here.');
     // A local address is never the code, and real Claude Code can stay quiet about it: not sent, field comes back at once.
     if (LOCAL_ADDRESS.test(text)) { clearTimeout(job.quiet); job.codeSent = false; job.codeError = false; job.codeProblem = CODE_NOT_IT; return this.loginJob(provider); }
-    job.codeMark = (job.output.split('REXDESK-SIGNIN-STARTS')[1] || '').length; job.codeSent = true; job.codeError = false; job.codeProblem = '';
+    job.codeMark = (saidIn(job.output) || '').length; job.codeSent = true; job.codeError = false; job.codeProblem = '';
     job.child.stdin.write(`${text}\n`);
     clearTimeout(job.quiet);
     job.quiet = setTimeout(() => { if (!job.done && job.codeSent && !job.codeError) { job.codeSent = false; job.codeProblem = CODE_QUIET; } }, CODE_QUIET_MS);
