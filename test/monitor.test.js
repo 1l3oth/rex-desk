@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify } from '../src/monitor.js';
+import { spawn } from 'node:child_process';
+import { classify, processList } from '../src/monitor.js';
 
 test('the monitor sorts processes: working agents with their tools, previews, leftovers, your own terminals', () => {
   const self = 100, list = [
@@ -51,4 +52,10 @@ test('what runs in the person\'s own terminals is left out, but not a program th
   ];
   const groups = classify(list, { selfPid: 100, personal: 110 }), seen = Object.values(groups).flat().map(item => item.pid);
   assert.deepEqual(seen, [120]);
+});
+
+const notWindows = process.platform !== 'win32' && 'only Windows hands the list over in an old character set';
+test('a program with an arrow, a dot or Khmer in its command line breaks nothing and keeps its words', { skip: notWindows }, async () => {
+  const words = 'a → b • កំណត់ត្រា', child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', words], { stdio: 'ignore', windowsHide: true });
+  try { assert.ok((await processList()).find(item => item.pid === child.pid)?.cmd.includes(words)); } finally { child.kill(); }
 });

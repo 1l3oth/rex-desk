@@ -33,7 +33,7 @@ const DETACHED = [
   ['server.js', "spawn(process.platform === 'win32' ? 'explorer.exe'", 'Explorer'],
   ['open-default.js', 'spawner(command, args, { detached: true', 'Explorer, or the link handler, opening the file or page the person picked; never cmd'],
   ['server.js', "spawn(process.execPath, ['src/server.js']", 'macOS and Linux only'],
-  ['hosts.js', 'this.spawner(at.node', 'the agent process: it outlives the server, and every start in src/ it runs says windowsHide (this test)'],
+  ['hosts.js', 'this.spawner(this.node', 'the agent process: it outlives the server, and every start in src/ it runs says windowsHide (this test)'],
   ['updates.js', "'/bin/sh'", 'macOS and Linux only'],
   ['updates.js', '(this.spawner || spawn)(command, args', 'Explorer or Finder'],
   ['updates.js', '(this.spawner || spawn)(this.file', 'the installer, a window program'],

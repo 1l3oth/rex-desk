@@ -20,7 +20,9 @@ export async function processList() {
   }
   const program = nativeProgram();
   if (program) return (await programsHere({ program })).map(item => ({ ...item, started: item.started ? new Date(item.started).toISOString() : '' }));
-  const script = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize,CreationDate,CommandLine,KernelModeTime,UserModeTime | ConvertTo-Json -Compress';
+  // In the old character set of a console an arrow becomes a control sign, and one such program would break the whole list.
+  const fields = 'ProcessId,ParentProcessId,Name,WorkingSetSize,CreationDate,CommandLine,KernelModeTime,UserModeTime';
+  const script = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ${fields} | ConvertTo-Json -Compress`;
   const { stdout } = await exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   return [].concat(JSON.parse(stdout || '[]')).map(item => ({ pid: item.ProcessId, ppid: item.ParentProcessId, name: String(item.Name || ''), mb: Math.round((item.WorkingSetSize || 0) / 1048576),
     cpu: ((Number(item.KernelModeTime) || 0) + (Number(item.UserModeTime) || 0)) / 1e7,
