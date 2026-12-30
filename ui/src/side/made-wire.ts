@@ -100,7 +100,7 @@ function listen(each: () => void) {
 export const useLooks = () => useSyncExternalStore(listen, () => looks);
 export const isDark = () => root.dataset.theme !== 'light';
 
-const COLOURS = { ink: '--ink', muted: '--muted', accent: '--accent', good: '--good', warn: '--warn', bad: '--bad', line: '--hair', fill: '--lift', ground: '--solid' };
+const COLOURS = { ink: '--ink', muted: '--muted', accent: '--accent', good: '--good', warn: '--warn', bad: '--bad', line: '--hair', fill: '--lift', ground: '--solid', on: '--accent-ink' };
 /** The colours where it stands, worked out: the frame cannot see ours. A block with a colour of its own hands that on. */
 export function coloursAt(box: HTMLElement) {
   const drop = box.appendChild(document.createElement('i')), own = box.closest('.b:not(.c-grey)');

@@ -4,7 +4,7 @@
 .b-choice .drop,.b-icon{display:none}
 /* A widget that fills its whole pane, like a battery (rex.fill). In Calm and on a phone it is one flat colour. */
 .side.wk :is(.b,.pv):has(.b-fill)>.b-body,.side.wk :is(.b,.pv):has(.b-fill) .b-live{position:static;border-radius:inherit}.side.wk .b:has(.b-fill)>header,.b-fill~.b-run{position:relative;z-index:1}
-.b-fill{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.b-fill>span{display:none}.b-fill>i{position:absolute;inset:0;background:color-mix(in srgb,var(--tone) 24%,transparent);transform:scaleX(var(--at));transform-origin:0 0}.side.wk .b:has(.b-fill)>header h3{color:var(--ink)}
+.b-fill{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.b-fill>span{display:none}.b-fill>i{position:absolute;inset:0;background:color-mix(in srgb,var(--tone) 24%,transparent);transform:scaleX(var(--at));transform-origin:0 0}.side.info.wk .b:has(.b-fill)>header h3{color:var(--ink)}.side.wk .b:has(>.b-body .b-fill)>.b-body{display:flex;flex-direction:column;justify-content:flex-end}
 @media (min-width:761px){
 .side.info.wk .wk-bar{position:relative;z-index:3;gap:7px;min-height:34px;padding:9px 10px 9px 12px}
 .side.info.wk .wk-word{border-radius:11px;background:var(--sheet);box-shadow:var(--sheet-edge);transition:filter .15s}.side.info.wk .wk-word:hover{background:var(--drop)}

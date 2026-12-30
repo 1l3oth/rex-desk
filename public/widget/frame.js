@@ -201,7 +201,13 @@
       root.toggleAttribute('data-calm', calm === true); root.lang = text(lang) || 'en'; root.style.colorScheme = dark === false ? 'light' : 'dark'; root.dataset.theme = root.style.colorScheme;
       for (const [name, value] of Object.entries(look)) if (/^[a-z]+$/.test(name) && text(value)) root.style.setProperty(`--${name}`, text(value));
     };
+    // The letters of the look: this page can load none itself, so Rex Desk hands them over.
+    const letters = ({ sans, faces = [] }) => {
+      if (typeof sans === 'string') root.style.setProperty('--sans', sans.slice(0, 300));
+      for (const { family, weight, range, bytes } of faces) document.fonts.add(new FontFace(family, bytes, { weight, unicodeRange: range }));
+    };
     const heard = {
+      letters,
       ping: () => post({ kind: 'pong' }),
       done: message => { waiting.get(message.n)?.({ ok: message.ok === true, why: text(message.why) }); waiting.delete(message.n); },
       data: message => { dress(message); last = { data: message.data || {}, info: { size: root.dataset.size, calm: message.calm === true, computer: text(message.computer) } }; show(); },
