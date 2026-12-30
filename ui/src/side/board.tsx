@@ -81,11 +81,12 @@ function Buttons({ agent, block }: { agent: string; block: Block }) {
 const PIN = <path d="M5.6 2.2h4.8M6.4 2.4v4L4.2 9v1h7.6V9L9.6 6.4v-4M8 10v4" />;
 type FrameProps = { block: Block; info: SideInfo; wide: boolean; order: number; at: number; count: number; on: boolean; held: boolean };
 function BlockFrame({ block, info, wide, order, at, count, on, held }: FrameProps) {
-  const [box, seen] = useSeen(), kind = kindOf(block.type), name = nameOf(block), page = kind?.page, agent = idOf(info.agent);
+  const [box, seen] = useSeen(), kind = kindOf(block.type), name = nameOf(block), page = kind?.page, agent = idOf(info.agent), busy = kind?.busy?.(info);
   const arranged = on ? { tabIndex: 0, 'aria-describedby': 'b-help', onKeyDown: (event: KeyboardEvent<HTMLElement>) => keys(event, agent, block) } : {};
   return (
-    <section ref={box} className={`b ${block.size}${wide ? ' wide' : ''}${held ? ' held' : ''}${block.pinned ? ' pin' : ''} t-${block.type} look-${block.look} c-${block.colour}`}
+    <section ref={box} className={`b ${block.size}${wide ? ' wide' : ''}${held ? ' held' : ''}${block.pinned ? ' pin' : ''}${busy ? ' busy' : ''} t-${block.type} look-${block.look} c-${block.colour}`}
       style={{ order }} data-block={block.id} data-at={at} aria-label={on ? t`${name}, ${at} of ${count}` : name} {...arranged}>
+      <i className="b-busy" aria-hidden="true" />
       <header>{kind?.face?.(info, block) || <i className="b-dot" aria-hidden="true" />}<h3>{name}</h3>
         {block.pinned ? <svg className="b-pin" viewBox="0 0 16 16" width="14" height="14" role="img" aria-label={t('Pinned')}>{PIN}</svg> : null}
         {page && !on ? <button type="button" className="b-open" data-block-open={block.type} aria-label={t`Open ${name}`} onClick={() => openSide(page)}>{t('Open')}</button> : null}
@@ -134,6 +135,13 @@ function useSteady(board: Block[]) {
   return next.flatMap(id => there.get(id) || []);
 }
 
+/** The light on the glass goes with the pointer. */
+function shine(event: React.PointerEvent<HTMLElement>) {
+  const block = event.target instanceof Element ? event.target.closest<HTMLElement>('.b') : null; if (!block || event.pointerType !== 'mouse') return;
+  const { left, top, width } = block.getBoundingClientRect(), scale = width / block.offsetWidth || 1;
+  block.style.setProperty('--mx', `${(event.clientX - left) / scale}px`); block.style.setProperty('--my', `${(event.clientY - top) / scale}px`);
+}
+
 export function Board({ board: kept, info }: { board: Block[]; info: SideInfo }) {
   const on = useArrange(state => state.on), preview = useArrange(state => state.preview), held = useArrange(state => state.held), hint = useHintLine();
   const board = preview || kept, box = useMoves(board, on), agent = idOf(info.agent);
@@ -141,7 +149,7 @@ export function Board({ board: kept, info }: { board: Block[]; info: SideInfo })
   const alone = new Set(rows.flatMap(row => row.length === 1 && row[0].size === 's' ? row : [])), scroll = usePins(box, rows);
   const hands = {
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => grab(event, agent),
-    onPointerMove: move, onPointerUp: () => drop(), onPointerCancel: () => drop(false),
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => { shine(event); move(event); }, onPointerUp: () => drop(), onPointerCancel: () => drop(false),
   };
   return (
     <div ref={scroll} className={`b-scroll${on ? ' arr' : ''}${held ? ' dragging' : ''}`}>

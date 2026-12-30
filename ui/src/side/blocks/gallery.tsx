@@ -6,6 +6,7 @@ import { PinnedList, chatPinsOf, pinChatKey } from '../../components/chat/pins';
 import { SharedList, collectShared, isSaid, withChatLinks, type ChatLink } from '../../components/files/shared';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import { Choice, type Pick } from '../choice';
 
 // Gallery: the pictures, files and links of this chat, and what the person pinned. "Open" shows it over the whole panel.
 type Found = ReturnType<typeof collectShared>;
@@ -39,15 +40,13 @@ function Tabs({ data }: { data: Data }) {
   const all = useAll(data), part = useSideTab(state => state.part), setPart = useSideTab(state => state.setPart);
   const tab = TABS().find(([id]) => id === part)?.[0] || 'media';
   const counts = { media: all.media.length, files: all.files.length, links: all.links.length, pinned: data.pinned };
+  const list = TABS().map(([id, label]): Pick => ({
+    id, label: <>{label}{counts[id] ? <span className="tcount">{counts[id] > 99 ? '99+' : counts[id]}</span> : null}</>,
+    mark: { 'data-gallery': id, 'data-pin-tab': id === 'pinned' ? '' : undefined },
+  }));
   return (
     <div data-feature="gallery" className="b-gal">
-      <div className="b-gal-tabs" role="group" aria-label={t('Gallery')}>
-        {TABS().map(([id, label]) => (
-          <button key={id} type="button" data-gallery={id} data-pin-tab={id === 'pinned' ? '' : undefined} aria-pressed={tab === id} onClick={() => setPart(id)}>
-            {label}{counts[id] ? <span className="tcount">{counts[id] > 99 ? '99+' : counts[id]}</span> : null}
-          </button>
-        ))}
-      </div>
+      <Choice className="b-gal-tabs" whole label={t('Gallery')} list={list} at={tab} pick={setPart} />
       <div className="b-gal-in" key={tab}>{tab === 'pinned' ? <PinnedList chat={data.chat} /> : <SharedList shared={all} tab={tab} pinChat={data.chat} rows />}</div>
     </div>
   );

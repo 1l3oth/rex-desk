@@ -102,7 +102,7 @@ function Body({ data, block, open, goTo }: BodyProps<Data>) {
 
 const TONE: Record<Pose['kind'], string> = { works: 'on', meeting: 'on', ask: 'ask', stopped: 'ask', waits: '', off: 'zz', asleep: 'zz' };
 export const now: BlockKind<Data> = {
-  type: 'now', page: 'activity', name: () => t('Now'),
+  type: 'now', page: 'activity', name: () => t('Now'), busy: info => info.working,
   views: [{ id: 'line', name: () => t('Whole line') }, { id: 'only', name: () => t('Only now') }, { id: 'big', name: () => t('Big words') }],
   data: (info, block) => {
     const { snap, run, agent, working, stopped, doing, face, title } = info, pose = poseOf({ snap, run, agent, working, doing, stopped, last: '' });

@@ -8,6 +8,7 @@ import { BLOCKS, kindOf, nameOf } from './blocks';
 import { widgetOf } from './blocks/made';
 import { pageOf } from './blocks/page';
 import { isReady, othersWithBoard, readyMade, withMade, withNew, type ReadyMade } from './boards';
+import { Choice } from './choice';
 import { play, scaleOf, show } from './glide';
 import { answerPage } from './live-page';
 import { allow } from './made-wire';
@@ -35,15 +36,13 @@ async function pickAll(agent: string) {
 /** Ready-made boards, and whether the changes are for this agent or for all. */
 export function TopStrip({ agent, board }: { agent: string; board: Block[] }) {
   const scope = useArrange(state => state.scope);
+  const boards = NAMES.map(([id, label]) => ({ id, label: label(), mark: { 'data-ready': id } }));
+  const who = [{ id: 'this', label: t('For this agent'), mark: { 'data-scope': 'this' } }, { id: 'all', label: t('For all agents'), mark: { 'data-scope': 'all' } }];
+  const ready = (id: string) => { const one = NAMES.find(([name]) => name === id); if (one) pickReady(agent, one[0], one[1]()); };
   return (
     <div className="b-strip">
-      <div className="b-ready" role="group" aria-label={t('Ready-made boards')}>
-        {NAMES.map(([name, label]) => <button key={name} type="button" data-ready={name} aria-pressed={isReady(name, board)} onClick={() => pickReady(agent, name, label())}>{label()}</button>)}
-      </div>
-      <div className="b-seg" role="group" aria-label={t('Who this is for')}>
-        <button type="button" data-scope="this" aria-pressed={scope === 'this'} onClick={() => { if (scope === 'all') forThis(); }}>{t('For this agent')}</button>
-        <button type="button" data-scope="all" aria-pressed={scope === 'all'} onClick={() => void pickAll(agent)}>{t('For all agents')}</button>
-      </div>
+      <Choice whole className="b-ready" label={t('Ready-made boards')} list={boards} at={NAMES.find(([name]) => isReady(name, board))?.[0] || ''} pick={ready} />
+      <Choice whole className="b-seg" label={t('Who this is for')} list={who} at={scope} pick={id => { if (id === 'all') void pickAll(agent); else if (scope === 'all') forThis(); }} />
     </div>
   );
 }
@@ -99,22 +98,25 @@ export function Foot({ agent, board }: { agent: string; board: Block[] }) {
   );
 }
 
-type Choice = [value: string, label: string];
-const SIZES = (): Choice[] => [['s', t('Small')], ['m', t('Medium')], ['l', t('Large')]];
-const LOOKS = (): Choice[] => [['glass', t('Glass')], ['solid', t('Solid')], ['none', t('No frame')]];
-const COLOURS = (): Choice[] => [['grey', t('Grey')], ['blue', t('Blue')], ['green', t('Green')], ['amber', t('Amber')], ['coral', t('Coral')], ['violet', t('Violet')]];
-type RowProps = { label: string; field: 'size' | 'view' | 'look' | 'colour'; list: Choice[]; block: Block; agent: string };
+type Named = [value: string, label: string];
+const SIZES = (): Named[] => [['s', t('Small')], ['m', t('Medium')], ['l', t('Large')]];
+const LOOKS = (): Named[] => [['glass', t('Glass')], ['solid', t('Solid')], ['none', t('No frame')]];
+const COLOURS = (): Named[] => [['grey', t('Grey')], ['blue', t('Blue')], ['green', t('Green')], ['amber', t('Amber')], ['coral', t('Coral')], ['violet', t('Violet')]];
+type RowProps = { label: string; field: 'size' | 'view' | 'look' | 'colour'; list: Named[]; block: Block; agent: string };
 function Row({ label, field, list, block, agent }: RowProps) {
   const pick = (value: string) => change(agent, boardNow(agent).map(one => one.id === block.id ? { ...one, [field]: value } : one));
   return (
     <div className="b-row"><span id={`b-row-${field}`}>{label}</span>
-      <div className={`b-seg ${field}`} role="group" aria-labelledby={`b-row-${field}`}>
+      {field === 'size' || field === 'look' ? (
+        <Choice whole className={`b-seg ${field}`} labelledBy={`b-row-${field}`} at={block[field]} pick={pick}
+          list={list.map(([id, name]) => ({ id, label: name, mark: { 'data-pick': `${field}:${id}` } }))} />
+      ) : <div className={`b-seg ${field}`} role="group" aria-labelledby={`b-row-${field}`}>
         {list.map(([value, name]) => (
           <button key={value} type="button" data-pick={`${field}:${value}`} aria-pressed={block[field] === value} onClick={() => pick(value)}>
             {field === 'colour' ? <i className={`c-${value}`} aria-hidden="true" /> : null}{name}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -176,7 +178,7 @@ export function Pop({ agent, board }: { agent: string; board: Block[] }) {
   }, [id, kind]);
   const shell = document.querySelector('.chat-shell');
   if (!block || !shell) return null;
-  const name = nameOf(block), views = (kindOf(block.type)?.views || []).map((view): Choice => [view.id, view.name()]), row = { block, agent };
+  const name = nameOf(block), views = (kindOf(block.type)?.views || []).map((view): Named => [view.id, view.name()]), row = { block, agent };
   return createPortal(
     <div ref={box} className="b-pop" role="dialog" aria-label={`${kind === 'size' ? t('Size') : t('Style')}: ${name}`}>
       <div className="b-tray-head"><h4>{name}</h4><button type="button" className="b-open" onClick={closePop}>{t('Close')}</button></div>

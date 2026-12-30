@@ -3,15 +3,16 @@ import type { Block } from './types';
 
 // Pinned blocks stay in sight while the others scroll away under them. Each row of them stands below the one before, so every row
 // must know how high those are. More of them than fit scroll along, or nothing else could be reached.
-const MOST = 0.6, GAP = 8;
+const MOST = 0.6;
 const nodeOf = (board: HTMLElement, { id }: Block) => board.querySelector<HTMLElement>(`:scope > .b[data-block="${CSS.escape(id)}"]`);
 
 function place(scroll: HTMLElement, board: HTMLElement, rows: Block[][]) {
   let top = 0;
+  const gap = Number.parseFloat(getComputedStyle(board).rowGap) || 0;
   for (const row of rows) {
     const nodes = row.flatMap(block => nodeOf(board, block) || []);
     for (const node of nodes) node.style.setProperty('--at', `${top}px`);
-    top += Math.max(0, ...nodes.map(node => node.offsetHeight)) + GAP;
+    top += Math.max(0, ...nodes.map(node => node.offsetHeight)) + gap;
   }
   // While it is arranged, the tray at the foot takes a part of the height.
   const room = scroll.clientHeight - (scroll.querySelector<HTMLElement>('.b-tray')?.offsetHeight || 0);

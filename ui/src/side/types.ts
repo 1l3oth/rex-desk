@@ -52,6 +52,8 @@ export type BlockKind<Data> = {
   type: string; name: (block?: Block) => string; views: View[]; page?: string;
   /** Stands in front of the name. */
   face?: (info: SideInfo, block: Block) => ReactNode;
+  /** Something in it works at this moment: a light burns on its edge. */
+  busy?: (info: SideInfo) => boolean;
   data: (info: SideInfo, block: Block) => Data;
   Body: (props: BodyProps<Data>) => ReactNode;
 };

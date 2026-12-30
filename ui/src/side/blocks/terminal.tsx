@@ -32,7 +32,7 @@ function Body({ data, block }: BodyProps<Data>) {
 }
 
 export const terminal: BlockKind<Data> = {
-  type: 'terminal', page: 'terminal', name: () => t('Terminal'),
+  type: 'terminal', page: 'terminal', name: () => t('Terminal'), busy: info => info.working && info.shells.some(one => !one.output),
   views: [{ id: 'last', name: () => t('Last lines') }, { id: 'commands', name: () => t('Only commands') }],
   data: ({ shells }) => ({ shells }),
   Body,
