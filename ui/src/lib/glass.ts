@@ -6,12 +6,15 @@ const PICTURE = 'img, video, iframe';
 const SMALL = 48;
 // As far down as the pieces reach and a bit more, so the glass is there before the picture is.
 const TOP = 180;
+// These stand beside the pieces or above them, never behind: both sides of the window, the pieces themselves, the island, our banners, and what
+// opens out of the right side.
+const NEVER_BEHIND = '.rail, #side, .float-top, .chat-head, .island-dock, .bn, .b-pop';
 
 export function wireGlass() {
   const behind = new Set<Element>();
   const tell = () => document.documentElement.classList.toggle('see-through', behind.size > 0);
   let eye: IntersectionObserver;
-  const watch = (element: Element) => { if (!element.closest('.rail, .chat-head')) eye.observe(element); };
+  const watch = (element: Element) => { if (!element.closest(NEVER_BEHIND)) eye.observe(element); };
   const look = () => {
     eye?.disconnect(); behind.clear();
     eye = new IntersectionObserver(seen => {

@@ -14,6 +14,9 @@ async function desk() {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-chat-head-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  // The AI programs and accounts of the computer the test runs on stay out of it.
+  const home = path.join(dir, 'home');
+  Object.assign(app.desk.agents, { roots: { home, appData: home }, found: () => false, run: async () => ({ ok: false, code: 1, stdout: '', stderr: '' }) });
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = (url, method, data) => fetch(`${base}/api${url}`, { method, headers: { 'x-rex-desk': '1', 'content-type': 'application/json' }, body: data ? JSON.stringify(data) : undefined }).then(response => response.json());
@@ -255,6 +258,7 @@ test('a group chat gets the same floating head: member pictures, no Stop while n
 
 test('the floating pieces share one see-through glass with readable text, and hover popups wait a moment before closing', async () => {
   const { app, base, dir, memory } = await desk();
+  const widget = app.desk.widgets.make('dev', { title: 'Hours', page: '<p style="height:240px">It runs</p>', wants: [], does: [] }).id;
   const browser = await chromium.launch();
   const failed = [];
   const look = selector => document.querySelectorAll(selector).length ? (() => {
@@ -284,6 +288,24 @@ test('the floating pieces share one see-through glass with readable text, and ho
       };
       // On a computer the two at the top are glass only while a picture lies behind them: a blur is paid for with every drawn frame.
       const solid = async when => { for (const [selector, name] of [['.ch-left', 'name pill'], ['.ch-actions', 'button pill']]) { const seen = await page.evaluate(look, selector); if (seen?.alpha !== 1 || seen.filter !== 'none') failed.push(`${theme}: ${name} is not solid ${when} (${seen?.filter}, alpha ${seen?.alpha})`); } };
+      // What stands beside the head or above it is not behind it: the face and a widget on the right side, and a banner over the chat.
+      const atTop = what => page.waitForFunction(wanted => [...document.querySelectorAll(wanted)].some(node => {
+        const { top, bottom, width, height } = node.getBoundingClientRect();
+        return Math.min(width, height) >= 48 && top < 170 && bottom > 10;
+      }), what, { timeout: 15000 });
+      const stays = async when => {
+        await page.waitForTimeout(400); await solid(when);
+        if (await page.evaluate(() => document.documentElement.classList.contains('see-through'))) failed.push(`${theme}: the head turns to glass ${when}`);
+      };
+      await atTop('#side img'); await stays('beside the face on the right side');
+      const frame = `#side .b[data-block="${widget}"] iframe`; await page.locator(frame).waitFor({ timeout: 15000 });
+      await page.locator(frame).evaluate(node => node.scrollIntoView({ block: 'start', behavior: 'instant' })); await atTop(frame); await stays('beside a widget');
+      await page.evaluate(() => {
+        const banner = document.createElement('section'); banner.className = 'bn'; banner.id = 'over';
+        banner.style.cssText = 'position:fixed;top:20px;left:400px;width:300px;height:200px';
+        banner.innerHTML = '<iframe title="News" style="width:300px;height:200px"></iframe>'; document.body.append(banner);
+      });
+      await atTop('#over iframe'); await stays('under a banner'); await page.locator('#over').evaluate(node => node.remove());
       await page.waitForFunction(() => !document.documentElement.classList.contains('see-through')); await solid('over text');
       await page.evaluate(() => { const feed = document.querySelector('#feed'), picture = document.createElement('img'); picture.id = 'behind'; picture.style.cssText = `position:absolute;left:0;top:${feed.scrollTop}px;width:100%;height:220px`; picture.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="220"><rect width="600" height="220" fill="red"/></svg>'; feed.append(picture); });
       await page.waitForFunction(() => document.documentElement.classList.contains('see-through'), null, { timeout: 5000 }).catch(() => failed.push(`${theme}: a picture behind the head is not noticed`));
