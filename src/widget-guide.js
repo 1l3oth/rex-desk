@@ -75,7 +75,7 @@ so it is on the person's other computers too. The person can move, resize and re
 
 ## Live data: wants
 ${wantsText()}
-A source with nothing to say is { missing: 'none' } (this computer has no battery) or { missing: 'off' } (the person turned computer control off):
+A source with nothing to say is { missing: 'none' } (this computer has no battery) or { missing: 'off' } (the person turned computer control, or counting tokens, off):
 say that in words, never show an empty number.
 Anything else (weather, a page, a file, another tool): look it up yourself and hand it over as values with action "values"; it arrives as
 data.values, with the time in data.values.at. To keep it fresh, set yourself a reminder with desk_schedule that says to do it again.

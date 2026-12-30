@@ -1,8 +1,10 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { isNode } from './engine.js';
 import { freeMemory } from './free-memory.js';
 import { hideSecrets } from './hide-secrets.js';
+import { nativeProgram, programsHere } from './native.js';
 
 export { hideSecrets };
 
@@ -16,7 +18,11 @@ export async function processList() {
     return stdout.split('\n').filter(Boolean).map(line => { const parts = line.trim().split(/\s+/); const [h, m, sec] = parts[3].split(':').map(Number);
       return { pid: Number(parts[0]), ppid: Number(parts[1]), mb: Math.round(Number(parts[2]) / 1024), cpu: (h * 3600) + (m * 60) + sec, started: new Date(parts.slice(4, 9).join(' ')).toISOString(), name: parts[9], cmd: parts.slice(10).join(' ') }; });
   }
-  const script = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize,CreationDate,CommandLine,KernelModeTime,UserModeTime | ConvertTo-Json -Compress';
+  const program = nativeProgram();
+  if (program) return (await programsHere({ program })).map(item => ({ ...item, started: item.started ? new Date(item.started).toISOString() : '' }));
+  // In the old character set of a console an arrow becomes a control sign, and one such program would break the whole list.
+  const fields = 'ProcessId,ParentProcessId,Name,WorkingSetSize,CreationDate,CommandLine,KernelModeTime,UserModeTime';
+  const script = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ${fields} | ConvertTo-Json -Compress`;
   const { stdout } = await exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   return [].concat(JSON.parse(stdout || '[]')).map(item => ({ pid: item.ProcessId, ppid: item.ParentProcessId, name: String(item.Name || ''), mb: Math.round((item.WorkingSetSize || 0) / 1048576),
     cpu: ((Number(item.KernelModeTime) || 0) + (Number(item.UserModeTime) || 0)) / 1e7,
@@ -50,12 +56,12 @@ export function classify(list, { selfPid = process.pid, personal = 0 } = {}) {
     if (inAgent(item)) continue;
     if (mine && /^(java|node|cmd|python|php|dotnet)(\.exe)?$/.test(name)) groups.previews.push(item);
     else if (mine && /^(chrome|msedge|chromium)(\.exe)?$/.test(name)) groups.browsers.push(item);
-    else if (/^node(\.exe)?$/.test(name) && /(^|[\s"\\/])src[\\/]server\.js"?\s*$/.test(item.cmd)) groups.servers.push(item);
-    else if (/^node(\.exe)?$/.test(name) && HELPER.test(item.cmd) && !alive.has(item.ppid)) groups.leftovers.push(item);
+    else if (isNode(name) && /(^|[\s"\\/])src[\\/]server\.js"?\s*$/.test(item.cmd)) groups.servers.push(item);
+    else if (isNode(name) && HELPER.test(item.cmd) && !alive.has(item.ppid)) groups.leftovers.push(item);
   }
   // A helper whose parent is a leftover is a leftover too (npx starts the real server as its child).
   const left = new Set(groups.leftovers.map(item => item.pid));
-  for (const item of list) if (!left.has(item.pid) && left.has(item.ppid) && /^node(\.exe)?$/i.test(item.name)) { groups.leftovers.push(item); left.add(item.pid); }
+  for (const item of list) if (!left.has(item.pid) && left.has(item.ppid) && isNode(item.name)) { groups.leftovers.push(item); left.add(item.pid); }
   return groups;
 }
 

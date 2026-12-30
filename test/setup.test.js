@@ -144,7 +144,7 @@ test('task images are fetched only for addresses stored on that task and cached 
 });
 
 test('AI setup prompts configure local stdio without credentials and use a placeholder for cloud clients', () => {
-  const local = setupPrompt({ root: 'F:\\rex-desk', dataDirectory: 'F:\\rex-desk\\.local', mcpUrl: 'http://127.0.0.1:4317/mcp', profiles: { claude: 'C:\\Users\\rex\\.claude-third-profile' }, node: 'C:\\node\\node.exe' });
+  const local = setupPrompt({ root: 'F:\\rex-desk', dataDirectory: 'F:\\rex-desk\\.local', mcpUrl: 'http://127.0.0.1:4317/mcp', profiles: { claude: 'C:\\Users\\rex\\.claude-third-profile' }, connection: ['C:\\node\\node.exe', 'F:\\rex-desk\\src\\stdio.js'] });
   assert.ok(local.includes('claude mcp add --scope user rex_desk -- "C:\\node\\node.exe" "F:\\rex-desk\\src\\stdio.js"'));
   assert.ok(local.includes('CLAUDE_CONFIG_DIR="C:\\Users\\rex\\.claude-third-profile"'));
   assert.match(local, /No API key or token is needed/);

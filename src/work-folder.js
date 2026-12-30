@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { realpathSync } from 'node:fs';
-import { freeBytes } from './disk.js';
 
 // Compared by real names: git gives long Windows paths where a temp folder can be short (RUNNER~1).
 const real = folder => { try { return realpathSync.native(folder); } catch { return folder; } };
@@ -11,13 +10,8 @@ export function workFolder(project, dataDirectory, repositories = []) {
   if (project) { const resolved = path.resolve(project); return path.join(path.dirname(resolved), `${path.basename(resolved)}-work`); }
   return path.join(path.resolve(dataDirectory), 'work');
 }
-export function runtimeFolder(dataDirectory, projects = [], { free = freeBytes, repositories = [] } = {}) {
-  const root = folder => path.parse(path.resolve(folder)).root.toLowerCase();
-  let best = { folder: path.join(path.resolve(dataDirectory), 'runtime'), left: free(dataDirectory) }, seen = new Set([root(dataDirectory)]);
-  for (const project of projects.filter(Boolean)) {
-    if (seen.has(root(project))) continue; seen.add(root(project));
-    const left = free(project);
-    if (Number.isFinite(left) && left > (Number.isFinite(best.left) ? best.left : -1)) best = { folder: path.join(workFolder(project, dataDirectory, repositories), 'runtime'), left };
-  }
-  return best.folder;
+// Where Rex Desk 0.1.8 and older kept the copy of itself it started agents from: in its data, or beside a project on a roomier drive.
+export function copyFolders(dataDirectory, repositories = []) {
+  const data = path.resolve(dataDirectory), projects = repositories.filter(item => item?.path);
+  return [path.join(data, 'runtime'), path.join(data, 'runtime.gone'), ...projects.map(item => path.join(workFolder(item.path, data, repositories), 'runtime'))];
 }

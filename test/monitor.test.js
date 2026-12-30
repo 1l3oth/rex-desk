@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify } from '../src/monitor.js';
+import { spawn } from 'node:child_process';
+import { classify, processList } from '../src/monitor.js';
 
 test('the monitor sorts processes: working agents with their tools, previews, leftovers, your own terminals', () => {
   const self = 100, list = [
@@ -13,6 +14,7 @@ test('the monitor sorts processes: working agents with their tools, previews, le
     { pid: 500, ppid: 9999, name: 'node.exe', mb: 30, cmd: 'node C:/npm-cache/_npx/x/node_modules/@playwright/mcp/cli.js --browser chrome' },
     { pid: 501, ppid: 500, name: 'node.exe', mb: 20, cmd: 'node child' },
     { pid: 600, ppid: 70, name: 'node.exe', mb: 11, cmd: 'C:\nodejs\node.exe src/server.js' },
+    { pid: 610, ppid: 70, name: 'rex-desk-engine.exe', mb: 12, cmd: '"C:\\Rex Desk\\rex-desk-engine.exe" src/server.js' },
     { pid: 50, ppid: 1, name: 'WindowsTerminal.exe', mb: 80, cmd: 'wt' },
     { pid: 70, ppid: 1, name: 'explorer.exe', mb: 90, cmd: 'explorer' },
   ];
@@ -23,7 +25,7 @@ test('the monitor sorts processes: working agents with their tools, previews, le
   assert.deepEqual(groups.terminals.map(item => item.pid), [400], 'your own Claude Code is never a leftover');
   assert.equal(groups.terminals[0].app, 'Windows Terminal', 'it says which app opened it');
   assert.deepEqual(groups.leftovers.map(item => item.pid).sort(), [500, 501], 'a helper whose app closed, and its child');
-  assert.deepEqual(groups.servers.map(item => item.pid), [600]);
+  assert.deepEqual(groups.servers.map(item => item.pid), [600, 610], 'another Rex Desk counts under both names of its engine');
 });
 
 test('a tool server (MCP) is not called a preview, and a shown command line carries no key', async () => {
@@ -50,4 +52,10 @@ test('what runs in the person\'s own terminals is left out, but not a program th
   ];
   const groups = classify(list, { selfPid: 100, personal: 110 }), seen = Object.values(groups).flat().map(item => item.pid);
   assert.deepEqual(seen, [120]);
+});
+
+const notWindows = process.platform !== 'win32' && 'only Windows hands the list over in an old character set';
+test('a program with an arrow, a dot or Khmer in its command line breaks nothing and keeps its words', { skip: notWindows }, async () => {
+  const words = 'a → b • កំណត់ត្រា', child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', words], { stdio: 'ignore', windowsHide: true });
+  try { assert.ok((await processList()).find(item => item.pid === child.pid)?.cmd.includes(words)); } finally { child.kill(); }
 });

@@ -5,7 +5,7 @@ import { thisComputer } from './store.js';
 // The live data a widget may ask for, by name. Only what stands here ever goes into a widget, and only the names it asked for.
 // Every source gets the desk and the agent whose board the widget stands on. `again`: after how many seconds it is worth asking anew;
 // without it the page asks when something on the desk changes.
-const DAY = 86400000, TASK_DAYS = 56, TASKS = 200, READ_AGAIN = 30, COUNT_AGAIN = 120;
+const DAY = 86400000, TASK_DAYS = 56, TASKS = 200, READ_AGAIN = 30, COUNT_AGAIN = 120, COUNTING = 10;
 const STATES = { waiting: 'asks', replying: 'working', busy: 'working', offline: 'off' };
 const short = (value, size) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, size);
 
@@ -41,6 +41,8 @@ const sum = item => ({ tokens: item?.tokens || 0, dollars: Math.round((item?.dol
 // Every day of the last 30, also the ones without work: a line drawn from it has no gaps.
 const month = () => { const day = new Date(); return Array.from({ length: 30 }, (_, at) => dayOf(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 29 + at, 12))); };
 async function tokens(desk, agent) {
+  if (!desk.usage.on) return { missing: 'off' };
+  desk.usage.look();
   const { ranges } = await desk.usage.sums(), days = new Map(ranges[30].days.map(day => [day.day, day]));
   const own = range => sum(ranges[range].agents.find(item => item.id === agent.id));
   return {
@@ -101,8 +103,10 @@ const SOURCES = {
   agents: { read: agents, says: 'all agents: [{ name, state, line, clone }]' },
   tasks: { read: tasks, says: 'tasks of this agent and its project, 8 weeks back: [{ number, title, state, mine, who, from, changed, done, due }]; '
     + 'state is backlog, todo, in_progress, in_review, blocked or done; mine: this agent works on it; from, changed and done are ISO times or empty, done is when it was finished' },
-  tokens: { read: tokens, again: COUNT_AGAIN, says: 'counted tokens of all agents: { today, week, month } (each { tokens, dollars }), mine: { today, week, month }, '
-    + 'days: [{ day ("2026-12-29"), tokens, dollars }] (the last 30, oldest first, none left out), counted (when; every ten minutes)' },
+  tokens: { read: tokens, again: desk => (desk.usage.running ? COUNTING : COUNT_AGAIN),
+    says: 'counted tokens of all agents: { today, week, month } (each { tokens, dollars }), mine: { today, week, month }, '
+    + 'days: [{ day ("2026-12-29"), tokens, dollars }] (the last 30, oldest first, none left out), counted (when; every ten minutes while the widget is in sight); '
+    + '{ missing: "off" } when the person turned counting off' },
   limits: { read: limits, says: 'what is used of each AI account, in percent: [{ ai, mine, windows: [{ kind (five_hour, seven_day), used, until }] }]' },
   quiet: { read: quiet, says: 'Do not disturb: { on, until (ISO time, empty when it has no end) }' },
   battery: { read: battery, again: READ_AGAIN, says: 'the battery of the computer: { percent, charging, minutesLeft (null while it charges or nobody knows) }' },
@@ -118,6 +122,6 @@ export async function widgetData(desk, widget, agent) {
   const data = {}, wants = widget.wants.filter(name => SOURCES[name]);
   await Promise.all(wants.map(async name => { try { data[name] = await SOURCES[name].read(desk, agent); } catch { data[name] = { missing: 'none' }; } }));
   if (widget.values) data.values = { ...widget.values, at: widget.valuesAt };
-  const times = wants.map(name => SOURCES[name].again).filter(Boolean);
+  const times = wants.map(name => SOURCES[name].again).map(again => (typeof again === 'function' ? again(desk) : again)).filter(Boolean);
   return { data, computer: thisComputer(), at: new Date().toISOString(), again: times.length ? Math.min(...times) : 0 };
 }

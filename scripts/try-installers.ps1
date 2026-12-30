@@ -33,7 +33,7 @@ function Show-State([string]$why) {
   Write-Host "--- $why. Programs running now:"
   Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'rex-desk|node|msiexec|setup|^Un_|^Au_|powershell|playwright' } |
     ForEach-Object { Write-Host ('{0} {1} {2}' -f $_.ProcessId, $_.Name, $_.CommandLine) }
-  $logs = @(Get-ChildItem $data -Filter 'server*.log' -ErrorAction SilentlyContinue) + @(Get-ChildItem (Split-Path $exeHome) -Filter 'install-update.log' -ErrorAction SilentlyContinue)
+  $logs = @(Get-ChildItem $data -Filter 'server*.log' -ErrorAction SilentlyContinue) + @(Get-ChildItem (Split-Path $exeHome), (Join-Path $data 'updates') -Filter 'install-update.log' -ErrorAction SilentlyContinue)
   $logs | ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
 }
 # Start-Process -Wait also waits for every program the installer starts, so one that stays open would hold the step forever:
@@ -51,7 +51,7 @@ function Invoke-Capped([string]$file, [string[]]$arguments, [string]$label, [int
   Say "$label`: ended with $($p.ExitCode)"
   return $p.ExitCode
 }
-# Closing the window is not enough: the server and the Chromium download Rex Desk starts on first open (node.exe from the
+# Closing the window is not enough: the server and the Chromium download Rex Desk starts on first open (programs in the
 # install folder) keep running. An MSI upgrade that finds those files in use froze the whole CI runner (no log, no step
 # limit firing, L768), so everything running from the install folder is stopped, and the check fails at once if any stays.
 # Only programs whose file is inside the install folder are touched: a process number alone can belong to anything.
@@ -108,24 +108,135 @@ function Install-Exe([string]$file, [string]$label) {
 function Set-Marker { New-Item -ItemType Directory -Force $data | Out-Null; Set-Content (Join-Path $data 'try-marker.txt') 'kept' }
 function Assert-Marker([string]$label) { if (-not (Test-Path (Join-Path $data 'try-marker.txt'))) { throw "$label`: data written before the upgrade is gone." }; Say "$label`: data kept" }
 
+$exeFolder = Split-Path $exeHome
+$versions = Join-Path $exeFolder 'versions'
+$ownFolder = Join-Path $versions $version
+# Beside the version that was built a second one is needed, and there is only one build: a copy under a lower number is as good.
+$earlier = '0.0.9'
+$earlierFolder = Join-Path $versions $earlier
+
+function Wait-Until([string]$label, [scriptblock]$check, [int]$seconds) {
+  $deadline = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $deadline) { if (& $check) { Say $label; return } Start-Sleep -Seconds 1 }
+  Show-State "$label`: not within $seconds seconds"
+  throw "$label`: not within $seconds seconds."
+}
+# The server that answers can still be the one from before the update.
+function Wait-Running([string]$number, [string]$label) {
+  Wait-Until "$label`: the server of $number runs" { (Get-Content (Join-Path $data 'server.version') -ErrorAction SilentlyContinue) -eq $number } 240
+  Wait-Server $label
+}
+function Set-Current([string]$number) { Set-Content (Join-Path $versions 'current') $number -NoNewline }
+function Assert-Layout([string]$label) {
+  $current = Get-Content (Join-Path $versions 'current') -Raw
+  if ($current -ne $version) { throw "$label`: versions\current names $current, not $version." }
+  $programs = @(Get-ChildItem $ownFolder -Recurse -Filter '*.exe' | ForEach-Object { $_.Name })
+  if (($programs -join ',') -ne 'rex-desk-engine.exe') { throw "$label`: the version folder holds other programs than ours: $($programs -join ', ')" }
+  Say "$label`: one program in versions\$version, and it is ours"
+}
+# A stand-in for an agent at work: it writes the time twice a second, and its last word when it is told to end.
+function Start-Agent([string]$engine, [string]$folder, [string]$name) {
+  $at = Join-Path $work $name
+  New-Item -ItemType Directory -Force $at | Out-Null
+  $agent = @{ Beats = (Join-Path $at 'beats.txt'); End = (Join-Path $at 'end'); Said = (Join-Path $at 'answer.txt') }
+  $script = Join-Path $at 'agent.mjs'
+  Set-Content $script "import { appendFileSync, existsSync, writeFileSync } from 'node:fs'; const [beats, end, said] = process.argv.slice(2); setInterval(() => { appendFileSync(beats, Date.now() + '\n'); if (existsSync(end)) { writeFileSync(said, 'finished'); process.exit(0); } }, 500);"
+  $agent.Process = Start-Process $engine -ArgumentList (@($script, $agent.Beats, $agent.End, $agent.Said) | ForEach-Object { "`"$_`"" }) -WorkingDirectory $folder -WindowStyle Hidden -PassThru
+  Wait-Until "agent $name`: at work" { Test-Path $agent.Beats } 30
+  return $agent
+}
+function Assert-Agent($agent, [string]$label) {
+  if ($agent.Process.HasExited) { throw "$label`: the agent at work was ended." }
+  $times = @(Get-Content $agent.Beats | ForEach-Object { [long]$_ })
+  $longest = 0
+  for ($at = 1; $at -lt $times.Count; $at++) { $longest = [Math]::Max($longest, $times[$at] - $times[$at - 1]) }
+  if ($longest -gt 5000) { throw "$label`: the agent at work stood still for $longest ms." }
+  Say "$label`: the agent works on (longest pause $longest ms)"
+}
+function Stop-Agent($agent, [string]$label) {
+  Set-Content $agent.End ''
+  Wait-Until "$label`: the agent gives its answer" { (Test-Path $agent.Said) -and $agent.Process.HasExited } 30
+}
+# As Rex Desk starts it: with a window, over the running app, which opens again at the end.
+function Update-Exe([string]$label) {
+  $env:REX_INSTALL_LOG = Join-Path $data 'updates\install-update.log'
+  New-Item -ItemType Directory -Force (Split-Path $env:REX_INSTALL_LOG) | Out-Null
+  $code = Invoke-Capped $newExe.FullName @('/P', '/R', "/D=$exeFolder") $label
+  if ($code -ne 0) { Show-State "$label ended with $code"; throw "$label`: the installer ended with $code." }
+  Wait-Running $version $label
+}
+
 if ($upgrade) {
   $old = Get-Live '-setup\.exe$'
   Install-Exe $old "exe-old $($live.version)"
   Open-RexDesk $exeHome "exe $($live.version)"
   Set-Marker
-  Stop-RexDesk
+  if (Test-Path (Join-Path $exeFolder 'payload')) {
+    # Agents of 0.1.8 and older work from a copy in the data folder, and one of their tools can stand in the program folder.
+    $copy = Join-Path $data 'workspaces\try\runtime\node'
+    New-Item -ItemType Directory -Force $copy | Out-Null
+    Copy-Item (Join-Path $exeFolder 'payload\node\node.exe') $copy
+    $agent = Start-Agent (Join-Path $copy 'node.exe') $copy 'live-agent'
+    $tool = Start-Agent (Join-Path $copy 'node.exe') (Join-Path $exeFolder 'payload\app') 'live-tool'
+  } else {
+    $folder = Join-Path $versions $live.version
+    $agent = Start-Agent (Join-Path $folder 'rex-desk-engine.exe') (Join-Path $folder 'app') 'live-agent'
+    $tool = $null
+  }
+  Update-Exe "update from $($live.version)"
+  Assert-Agent $agent "update from $($live.version)"
+  Stop-Agent $agent "update from $($live.version)"
+  if ($tool) { Assert-Agent $tool 'its tool'; Stop-Agent $tool 'its tool' }
+  Assert-Marker 'exe'
+} else {
+  Install-Exe $newExe.FullName "exe-new $version"
+  Open-RexDesk $exeHome "exe $version"
 }
-Install-Exe $newExe.FullName "exe-new $version"
 Assert-Version $exeHome 'exe'
-Open-RexDesk $exeHome "exe $version"
-if ($upgrade) { Assert-Marker 'exe' }
+Assert-Layout 'exe'
 Stop-RexDesk
+
+# The next update: this version stands in for the one from before.
+Move-Item $ownFolder $earlierFolder
+Set-Current $earlier
+Open-RexDesk $exeHome "exe $earlier"
+Wait-Running $earlier 'the version before'
+$agent = Start-Agent (Join-Path $earlierFolder 'rex-desk-engine.exe') (Join-Path $earlierFolder 'app') 'agent'
+Update-Exe 'the next update'
+Assert-Layout 'the next update'
+Assert-Agent $agent 'the next update'
+if (-not (Test-Path (Join-Path $earlierFolder 'app\src\server.js'))) { throw 'the next update: the version an agent works from was taken away.' }
+Stop-Agent $agent 'the next update'
+Stop-RexDesk
+Open-RexDesk $exeHome "exe $version again"
+Wait-Until 'the older versions are cleared away' { -not (Test-Path $earlierFolder) -and -not (Test-Path (Join-Path $exeFolder 'payload')) } 180
+Stop-RexDesk
+
+# A new version that does not start gives way to the one from before.
+Copy-Item -Recurse $ownFolder $earlierFolder
+Remove-Item (Join-Path $ownFolder '.rex-desk-answered')
+$server = Join-Path $ownFolder 'app\src\server.js'
+$whole = [IO.File]::ReadAllBytes($server)
+Set-Content $server 'process.exit(3);'
+Start-Process $exeHome | Out-Null
+Wait-Running $earlier 'a version that does not start'
+Wait-Until 'the version from before is the one in use again' { (Get-Content (Join-Path $versions 'current') -Raw) -eq $earlier } 30
+if (-not (Select-String -Path (Join-Path $data 'updates\install-update.log') -Pattern "Rex Desk $([regex]::Escape($version)) did not start" -Quiet)) { throw 'a version that does not start: the reason is not written down.' }
+Stop-RexDesk
+[IO.File]::WriteAllBytes($server, $whole)
+Set-Current $version
+
+Open-RexDesk $exeHome "exe $version before the uninstall"
+$null = Start-Agent (Join-Path $ownFolder 'rex-desk-engine.exe') (Join-Path $ownFolder 'app') 'last-agent'
 # The uninstaller copies itself to a temp folder, starts that copy and ends at once: the copy is waited for by its result.
 $null = Invoke-Capped (Join-Path $env:LOCALAPPDATA 'Rex Desk\uninstall.exe') @('/S') 'exe uninstall'
 $deadline = (Get-Date).AddMinutes(2)
 while ((Get-Date) -lt $deadline -and ((Test-Path $exeHome) -or (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(Au_|Un_[A-Z]?)$' }))) { Start-Sleep -Seconds 1 }
-if (Test-Path $exeHome) { Show-State 'exe uninstall'; throw 'exe: the uninstaller left rex-desk.exe behind.' }
-Say 'exe: uninstalled'
+if (Test-Path $exeFolder) { Show-State 'exe uninstall'; throw "exe: the uninstaller left behind: $((Get-ChildItem $exeFolder -Recurse -File | Select-Object -First 10 -ExpandProperty FullName) -join ', ')" }
+if (Test-Path 'HKCU:\Software\Classes\rexdesk') { throw 'exe: the uninstaller left the rexdesk link in the registry.' }
+$left = @(Get-Leftovers)
+if ($left.Count) { throw "exe: still running after the uninstall: $(($left | ForEach-Object { $_.Name }) -join ', ')" }
+Say 'exe: uninstalled, nothing left'
 Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
 
 # The MSI may take its folder from one a past install left in the registry, so where it lands is read from its own log.
@@ -156,6 +267,6 @@ if ($upgrade) { Assert-Marker 'msi' }
 Stop-RexDesk
 $code = Invoke-Capped msiexec.exe @('/x', "`"$($newMsi.FullName)`"", '/qn', '/norestart') 'msi uninstall'
 if ($code -ne 0) { throw "msi: uninstall ended with $code." }
-if (Test-Path $msiHome) { throw 'msi: the uninstall left rex-desk.exe behind.' }
+foreach ($item in $msiHome, (Join-Path (Split-Path $msiHome) 'versions')) { if (Test-Path $item) { throw "msi: the uninstall left $item behind." } }
 Say 'msi: uninstalled'
 Say 'All Windows installer checks passed.'

@@ -54,3 +54,5 @@ server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
   queue = result.catch(() => {}); return result;
 });
 await server.connect(new StdioServerTransport());
+// The connection to Rex Desk stays open, so the end of the program that asked has to end this one.
+process.stdin.once('end', () => process.exit(0));

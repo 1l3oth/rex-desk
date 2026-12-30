@@ -1,20 +1,18 @@
 !include LogicLib.nsh
 !include FileFunc.nsh
 
-; How long the installer waits for a program that still has a file of the old version open.
-!define REX_WAIT_MS 120000
-; By then a tool connection has closed what it had open; one that is still there is ended.
-!define REX_END_MS 15000
+; Every version lies whole in its own folder: versions\<version>, with versions\current naming the one in use (src/versions.rs reads
+; both). A new one is copied beside the others, checked, and named last. So the version before it is never touched: its server and
+; its agents work on, and nothing has to be closed but the window. The new server clears it away later (src/versions.js).
+
 ; The header of the page when the installer stops; without these it only says "Installation Aborted".
 !define MUI_INSTFILESPAGE_ABORTHEADER_TEXT "$RexTitle"
 !define MUI_INSTFILESPAGE_ABORTHEADER_SUBTEXT "$RexSub"
 
 ; Windows frees the lock when the installer dies.
-
-Var RexSwapLock
+Var RexLock
+Var RexHad
 Var RexResult
-Var RexFrom
-Var RexTo
 Var RexList
 Var RexLine
 Var RexChar
@@ -26,8 +24,7 @@ Var RexGot
 Var RexCount
 Var RexLog
 Var RexLogFile
-Var RexOk
-Var RexErr
+Var RexTick
 Var RexT0
 Var RexT1
 Var RexT2
@@ -41,15 +38,7 @@ Var RexSub
 Var RexSayTitle
 Var RexSaySub
 Var RexSayBusy
-Var RexSay
 Var RexRoomy
-Var RexSince
-Var RexWaited
-Var RexLookAt
-Var RexPlace
-Var RexEnd
-Var RexKind
-Var RexName
 
 Function RexWriteLog
   Exch $RexLine
@@ -69,10 +58,37 @@ FunctionEnd
   Push `${text}`
   Call RexWriteLog
 !macroend
+
+Function RexUnlock
+  System::Call 'kernel32::ReleaseMutex(p $RexLock)'
+  System::Call 'kernel32::CloseHandle(p $RexLock)'
+FunctionEnd
+
+; The version from before is whole, so the person gets it back at once. A silent install opens it only when it was told to (/R).
+Function RexOpenAgain
+  Call RexUnlock
+  ${If} $RexHad != 1
+  ${OrIfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    Return
+  ${EndIf}
+  ${If} ${Silent}
+    ${GetParameters} $RexT0
+    ClearErrors
+    ${GetOptions} $RexT0 "/R" $RexT1
+    ${If} ${Errors}
+      Return
+    ${EndIf}
+  ${EndIf}
+  !insertmacro RexNote "opening Rex Desk again with the version it had"
+  nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+FunctionEnd
+
 !macro RexStop text
   !insertmacro RexNote `stopped: ${text}`
   Push `${text}`
   Call RexTellEnd
+  Call RexOpenAgain
+  SetErrorLevel 2
   Abort `${text}`
 !macroend
 
@@ -95,66 +111,24 @@ Function RexWords
     StrCpy $RexSaySub "Rex Desk នឹងបើកឡើងវិញដោយខ្លួនឯង ពេលធ្វើរួច។"
     StrCpy $RexSayBusy "កំពុងដំឡើង សូមរង់ចាំ..."
     StrCpy $RexTitle "Rex Desk មិនត្រូវបានធ្វើបច្ចុប្បន្នភាពទេ"
+    StrCpy $RexSub "Rex Desk នឹងបើកឡើងវិញ ជាមួយកំណែដែលអ្នកមានពីមុន។"
   ${ElseIf} $RexLang == "ko"
     StrCpy $RexSayTitle "Rex Desk 업데이트 중"
     StrCpy $RexSaySub "끝나면 Rex Desk가 자동으로 다시 열려요."
     StrCpy $RexSayBusy "설치하는 중이에요. 잠시만 기다려 주세요..."
     StrCpy $RexTitle "Rex Desk가 업데이트되지 않았어요"
+    StrCpy $RexSub "쓰던 버전으로 Rex Desk가 다시 열려요."
   ${Else}
     StrCpy $RexSayTitle "Updating Rex Desk"
     StrCpy $RexSaySub "Rex Desk opens again by itself when it is done."
     StrCpy $RexSayBusy "Installing, please wait..."
     StrCpy $RexTitle "Rex Desk was not updated"
-  ${EndIf}
-  StrCpy $RexSub ""
-FunctionEnd
-
-; What is in the way and what to do, in $RexSay. $RexKind: close (a window the person can close) or restart.
-Function RexWordsHeld
-  ${If} $RexLang == "km"
-    ${If} $RexName == ""
-      StrCpy $RexName "កម្មវិធីផ្សេង"
-    ${EndIf}
-    StrCpy $RexSay "ឯកសាររបស់ Rex Desk នៅតែបើកក្នុង $RexName។ "
-    ${If} $RexKind == "wait"
-      StrCpy $RexSay "$RexSayកំពុងរង់ចាំឱ្យវាបិទ យ៉ាងយូរ 2 នាទី។"
-    ${ElseIf} $RexKind == "close"
-      StrCpy $RexSay "$RexSayសូមបិទ $RexName រួចព្យាយាមធ្វើបច្ចុប្បន្នភាពម្ដងទៀតក្នុង Rex Desk។"
-    ${Else}
-      StrCpy $RexSay "$RexSayសូមចាប់ផ្ដើមកុំព្យូទ័រឡើងវិញ រួចព្យាយាមធ្វើបច្ចុប្បន្នភាពម្ដងទៀតក្នុង Rex Desk។"
-    ${EndIf}
-    StrCpy $RexSub "Rex Desk នឹងបើកឡើងវិញ ជាមួយកំណែដែលអ្នកមានពីមុន។"
-  ${ElseIf} $RexLang == "ko"
-    ${If} $RexName == ""
-      StrCpy $RexName "다른 프로그램"
-    ${EndIf}
-    StrCpy $RexSay "$RexName에서 아직 Rex Desk 파일을 열어 두고 있어요. "
-    ${If} $RexKind == "wait"
-      StrCpy $RexSay "$RexSay닫힐 때까지 최대 2분 동안 기다려요."
-    ${ElseIf} $RexKind == "close"
-      StrCpy $RexSay "$RexSay$RexName 창을 닫은 다음 Rex Desk에서 업데이트를 다시 시도하세요."
-    ${Else}
-      StrCpy $RexSay "$RexSay컴퓨터를 다시 시작한 다음 Rex Desk에서 업데이트를 다시 시도하세요."
-    ${EndIf}
-    StrCpy $RexSub "쓰던 버전으로 Rex Desk가 다시 열려요."
-  ${Else}
-    ${If} $RexName == ""
-      StrCpy $RexName "another program"
-    ${EndIf}
-    StrCpy $RexSay "A file of Rex Desk is still open in $RexName. "
-    ${If} $RexKind == "wait"
-      StrCpy $RexSay "$RexSayWaiting for it to close, up to 2 minutes."
-    ${ElseIf} $RexKind == "close"
-      StrCpy $RexSay "$RexSayClose $RexName, then try the update again in Rex Desk."
-    ${Else}
-      StrCpy $RexSay "$RexSayRestart the computer, then try the update again in Rex Desk."
-    ${EndIf}
     StrCpy $RexSub "Rex Desk opens again with the version you had."
   ${EndIf}
 FunctionEnd
 
-; The status line (1006) has room for one line. Words about a program in the way need more, so it grows and the bar (1004)
-; moves below it; the file names (1016) and Show details (1027) make way.
+; The status line (1006) has room for one line. Why the installer stopped needs more, so it grows and the bar (1004) moves below it;
+; the file names (1016) and Show details (1027) make way.
 Function RexRoom
   ${If} ${Silent}
   ${OrIf} $RexRoomy == 1
@@ -225,154 +199,33 @@ FunctionEnd
   Call RexTell
 !macroend
 
-; Windows moves a folder only when no program has a file in it open or works in it. The program that keeps Rex Desk's update
-; from going on is asked for by name (src/holders.rs, in the app that is about to be installed).
-Function RexLook
-  ${If} $RexWaited >= ${REX_END_MS}
-    StrCpy $RexEnd end
+; New files take the state of their folder. On a drive Windows compresses to save space, the engine and the code would be compressed
+; too, and unpacked at every start.
+Function RexPlainFolder
+  Exch $RexPath
+  CreateDirectory "$RexPath"
+  System::Call 'kernel32::CreateFileW(w "$RexPath", i 0xC0000000, i 7, p 0, i 3, i 0x02000000, p 0) p .s'
+  Pop $RexFile
+  ${If} $RexFile != -1
+    System::Call 'kernel32::DeviceIoControl(p $RexFile, i 0x9C040, *i 0, i 2, p 0, i 0, *i 0, p 0) i .s'
+    Pop $RexGot
+    System::Call 'kernel32::CloseHandle(p $RexFile)'
   ${EndIf}
-  StrCpy $RexKind ""
-  StrCpy $RexName ""
-  ${If} ${FileExists} "$PLUGINSDIR\rex-desk-look.exe"
-    System::Call 'kernel32::GetCurrentProcessId() i .s'
-    Pop $RexT0
-    nsExec::ExecToStack /TIMEOUT=30000 '"$PLUGINSDIR\rex-desk-look.exe" --rex-holders "$RexPlace" "$PLUGINSDIR\rex-held.ini" "$RexLog" $RexT0 $RexEnd'
-    Pop $RexT0
-    Pop $RexT1
-    ${If} $RexT0 == 0
-      ReadINIStr $RexKind "$PLUGINSDIR\rex-held.ini" held kind
-      ReadINIStr $RexName "$PLUGINSDIR\rex-held.ini" held shown
-    ${Else}
-      !insertmacro RexNote "could not look who has it open ($RexT0)"
-    ${EndIf}
-  ${EndIf}
+  Pop $RexPath
 FunctionEnd
 
-; Called between two tries. $RexResult: wait, or fail once the time is over (one last try follows). The time is measured, not
-; counted: on a slow disk one try can take seconds.
-Function RexHoldOn
-  System::Call 'kernel32::GetTickCount() i .s'
-  Pop $RexT0
-  IntOp $RexWaited $RexT0 - $RexSince
-  ${If} $RexWaited >= ${REX_WAIT_MS}
-    Call RexLook
-    StrCpy $RexResult fail
-    Return
-  ${EndIf}
-  ${If} $RexWaited >= $RexLookAt
-    Call RexLook
-    IntOp $RexLookAt $RexWaited + 8000
-    StrCpy $RexT0 $RexKind
-    StrCpy $RexKind wait
-    Call RexWordsHeld
-    StrCpy $RexKind $RexT0
-    Call RexRoom
-    Push $RexSay
-    Call RexTell
-  ${EndIf}
-  Sleep 500
-  StrCpy $RexResult wait
+; The same version is installed again and works right now: Windows lets a program that runs be renamed, but not be written over.
+Function RexMoveAside
+  IntOp $RexCount $RexCount + 1
+  Rename "$R9" "$INSTDIR\versions\gone-$RexTick-$RexCount"
+  Push ""
 FunctionEnd
 
-Function RexHoldStart
-  System::Call 'kernel32::GetTickCount() i .s'
-  Pop $RexSince
-  StrCpy $RexWaited 0
-  StrCpy $RexLookAt 3000
-  StrCpy $RexEnd ""
-  StrCpy $RexResult wait
-FunctionEnd
-
-Function RexHoldDone
-  ${If} $RexLookAt > 3000
-    !insertmacro RexNote "went on after $RexWaited ms: $RexPlace"
-    Push $RexSayBusy
-    Call RexTell
-    StrCpy $RexSub ""
-  ${EndIf}
-  StrCpy $RexResult ok
-FunctionEnd
-
-Function RexRename
-  StrCpy $RexPlace $RexFrom
-  Call RexHoldStart
-  ${Do}
-    ; MoveFileW, like Rename, but with the Windows error: 5 means a program has something inside the folder open, 32 the folder itself.
-    System::Call 'kernel32::MoveFileW(w "$RexFrom", w "$RexTo") i .s ?e'
-    Pop $RexErr
-    Pop $RexOk
-    ${If} $RexOk != 0
-      Call RexHoldDone
-      Return
-    ${EndIf}
-    ${If} $RexResult == fail
-      !insertmacro RexNote "could not rename $RexFrom to $RexTo in $RexWaited ms (Windows error $RexErr)"
-      Return
-    ${EndIf}
-    Call RexHoldOn
-  ${Loop}
-FunctionEnd
-
-Function RexClearOld
-  StrCpy $RexPlace "$INSTDIR\payload.old"
-  Call RexHoldStart
-  ${Do}
-    RMDir /r "$INSTDIR\payload.old"
-    ${IfNot} ${FileExists} "$INSTDIR\payload.old\*.*"
-      Call RexHoldDone
-      Return
-    ${EndIf}
-    ${If} $RexResult == fail
-      Return
-    ${EndIf}
-    Call RexHoldOn
-  ${Loop}
-FunctionEnd
-
-Function RexRestoreBackup
-  RMDir /r "$INSTDIR\payload.broken"
-  ${If} ${FileExists} "$INSTDIR\payload\*.*"
-    StrCpy $RexFrom "$INSTDIR\payload"
-    StrCpy $RexTo "$INSTDIR\payload.broken"
-    Call RexRename
-    ${If} $RexResult != ok
-      Return
-    ${EndIf}
-  ${EndIf}
-  StrCpy $RexFrom "$INSTDIR\payload.old"
-  StrCpy $RexTo "$INSTDIR\payload"
-  Call RexRename
-  ${If} $RexResult != ok
-    ${If} ${FileExists} "$INSTDIR\payload.broken\*.*"
-      Rename "$INSTDIR\payload.broken" "$INSTDIR\payload"
-    ${EndIf}
-    StrCpy $RexResult fail
-    Return
-  ${EndIf}
-  RMDir /r "$INSTDIR\payload.broken"
-FunctionEnd
-
-Function RexClearPending
-  StrCpy $RexPlace "$INSTDIR\payload.pending"
-  Call RexHoldStart
-  ${Do}
-    Delete "$INSTDIR\payload.pending"
-    ${IfNot} ${FileExists} "$INSTDIR\payload.pending"
-      Call RexHoldDone
-      Return
-    ${EndIf}
-    ${If} $RexResult == fail
-      Return
-    ${EndIf}
-    Call RexHoldOn
-  ${Loop}
-FunctionEnd
-
-Function RexCheckPayload
+Function RexCheckFiles
   StrCpy $RexResult bad
   StrCpy $RexCount 0
   ClearErrors
-  FileOpen $RexList "$INSTDIR\payload\.rex-desk-files" r
+  FileOpen $RexList "$INSTDIR\versions\${VERSION}\.rex-desk-files" r
   ${If} ${Errors}
     Return
   ${EndIf}
@@ -426,7 +279,7 @@ Function RexCheckPayload
       Return
     ${EndIf}
     ClearErrors
-    FileOpen $RexFile "$INSTDIR\payload\$RexPath" r
+    FileOpen $RexFile "$INSTDIR\versions\${VERSION}\$RexPath" r
     ${If} ${Errors}
       DetailPrint "Missing after the copy: $RexPath"
       !insertmacro RexNote "missing after the copy: $RexPath"
@@ -448,36 +301,12 @@ Function RexCheckPayload
   !insertmacro RexNote "the file list of the new version is cut short"
 FunctionEnd
 
-; A program kept its file to the end: the window names it and the one thing to do, and Rex Desk opens again as it was.
-!macro RexStopHeld
-  Call RexWordsHeld
-  Push $RexSay
-  Call RexTellEnd
-  !insertmacro RexNote "stopped: a file of Rex Desk is still open in another program"
-  System::Call 'kernel32::ReleaseMutex(p $RexSwapLock)'
-  System::Call 'kernel32::CloseHandle(p $RexSwapLock)'
-  StrCpy $RexOk 1
-  ${If} ${Silent}
-    ${GetParameters} $RexT0
-    ClearErrors
-    ${GetOptions} $RexT0 "/R" $RexT1
-    ${If} ${Errors}
-      StrCpy $RexOk 0
-    ${EndIf}
-  ${EndIf}
-  ${If} $RexOk == 1
-  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-    !insertmacro RexNote "opening Rex Desk again with the version it had"
-    nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
-  ${EndIf}
-  SetErrorLevel 2
-  Abort
-!macroend
-
 !macro NSIS_HOOK_PREINSTALL
   Call RexWords
-  ${IfNot} ${FileExists} "$INSTDIR\payload\*.*"
-  ${AndIfNot} ${FileExists} "$INSTDIR\payload.old\*.*"
+  ${If} ${FileExists} "$INSTDIR\versions\*.*"
+  ${OrIf} ${FileExists} "$INSTDIR\payload\*.*"
+    StrCpy $RexHad 1
+  ${Else}
     StrCpy $RexTitle "$(MUI_TEXT_ABORT_TITLE)"
     StrCpy $RexSub "$(MUI_TEXT_ABORT_SUBTITLE)"
   ${EndIf}
@@ -488,169 +317,137 @@ FunctionEnd
   ${If} $RexLog == ""
     StrCpy $RexLog "$INSTDIR\install-update.log"
   ${EndIf}
-  !insertmacro RexNote "started, installing into $INSTDIR"
+  !insertmacro RexNote "started, installing ${VERSION} into $INSTDIR"
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\RexDeskPayloadSwap") p .s'
-  Pop $RexSwapLock
-  System::Call 'kernel32::WaitForSingleObject(p $RexSwapLock, i 60000) i .s'
+  Pop $RexLock
+  System::Call 'kernel32::WaitForSingleObject(p $RexLock, i 60000) i .s'
   Pop $RexResult
   ${If} $RexResult != 0
   ${AndIf} $RexResult != 128
-    !insertmacro RexStop "Rex Desk is busy restoring its last version. Nothing was changed. Run the update again in a minute."
+    !insertmacro RexStop "Another installer of Rex Desk is still working. Nothing was changed. Run the update again in a minute."
   ${EndIf}
-  ; Running the installer by hand while Rex Desk is open closes the window but not the server, whose bundled node.exe
-  ; then cannot be replaced ("Error opening file for writing"). Everything still running from the install folder is
-  ; stopped first, the way the in-app update already does it. The installer is a 32-bit program, so its PowerShell
-  ; cannot read the path of a 64-bit process through Get-Process; Win32_Process gives it.
-  ; One NSIS string holds at most 1024 characters, so it is kept short (a test checks it).
-  ; Each lookup is wrapped in @(): a single process comes back unwrapped, and its Count reads as nothing.
-  ; A program is stopped only through an open handle: the handle is opened first, which keeps Windows from giving its
-  ; process ID to another program, then its path is checked again under that ID, and Kill uses that same handle.
-  ; -contains compares whole paths as plain text, ignoring case.
-  ; StartsWith compares plain text: no wildcard in the path can widen it.
-  StrCpy $RexOk ""
-  StrLen $RexT1 "$INSTDIR"
-  ${If} $RexT1 <= 3
-    StrCpy $RexOk "the install folder is empty or a drive root ($INSTDIR)"
-  ${Else}
-    System::Call 'kernel32::SetEnvironmentVariableW(w "REX_INSTALL_DIR", w "$INSTDIR\") i .s'
-    Pop $RexResult
-    ReadEnvStr $RexT2 REX_INSTALL_DIR
-    ${If} $RexResult == 0
-    ${OrIf} $RexT2 != "$INSTDIR\"
-      StrCpy $RexOk "the install folder could not be handed to PowerShell"
+  ; Rex Desk 0.1.8 and older say their version only in the program that is replaced now. An update after one that did not start finds
+  ; a newer program here, so the first note stays.
+  ${If} ${FileExists} "$INSTDIR\payload\app\*.*"
+  ${AndIfNot} ${FileExists} "$INSTDIR\payload\.rex-desk-version"
+    ${GetFileVersion} "$INSTDIR\${MAINBINARYNAME}.exe" $RexT0
+    StrCpy $RexT1 $RexT0 "" -2
+    ${If} $RexT1 == ".0"
+      StrCpy $RexT0 $RexT0 -2
     ${EndIf}
+    FileOpen $RexFile "$INSTDIR\payload\.rex-desk-version" w
+    FileWrite $RexFile "$RexT0"
+    FileClose $RexFile
   ${EndIf}
-  ${If} $RexOk != ""
-    !insertmacro RexNote "skipped closing programs, nothing was stopped: $RexOk"
-  ${Else}
-  nsExec::ExecToStack `powershell.exe -NoProfile -Command "$$f=([string]$$env:REX_INSTALL_DIR).Trim();$$s='skipped, nothing stopped: folder is ';if($$f -notmatch '^[A-Za-z]:\\[^\\]' -and $$f -notmatch '^\\\\[^\\]+\\[^\\]+\\[^\\]'){$$s+'empty, relative or a drive root';exit 3};try{$$f=[IO.Path]::GetFullPath($$f).TrimEnd('\')}catch{$$s+'not a valid path';exit 3};if($$f.Length -le 3 -or [IO.Path]::GetPathRoot($$f).TrimEnd('\') -eq $$f){$$s+'a drive root';exit 3};$$f+='\';$$n='rex-desk.exe','payload\node\node.exe'|%{$$f+$$_};$$q={@(Get-CimInstance Win32_Process|?{$$_.ExecutablePath -and $$n -contains $$_.ExecutablePath})};for($$i=0;$$i -lt 20;$$i++){$$p=@(&$$q);if(!$$p.Count){break};foreach($$c in $$p){try{$$h=[Diagnostics.Process]::GetProcessById($$c.ProcessId);$$null=$$h.Handle;if(@(&$$q|?{$$_.ProcessId -eq $$c.ProcessId}).Count){$$h.Kill()}}catch{}};sleep -m 300};$$l=@(&$$q);if($$l.Count){'still running: '+(($$l|%{$$_.Name+' '+$$_.ProcessId})-join', ')}else{'nothing left running'}"`
-  Pop $RexOk
-  Pop $RexErr
-  ${Do}
-    StrCpy $RexT0 $RexErr 1 -1
-    ${If} $RexT0 == "$\n"
-    ${OrIf} $RexT0 == "$\r"
-      StrCpy $RexErr $RexErr -1
-    ${Else}
-      ${Break}
-    ${EndIf}
-  ${Loop}
-  !insertmacro RexNote "closing programs in the install folder (exit $RexOk): $RexErr"
-  ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\payload\*.*"
-  ${OrIf} ${FileExists} "$INSTDIR\payload.old\*.*"
-    InitPluginsDir
-    SetOverwrite try
-    File "/oname=$PLUGINSDIR\rex-desk-look.exe" "${MAINBINARYSRCPATH}"
-    SetOverwrite on
-  ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\payload.old\*.*"
-    ${If} ${FileExists} "$INSTDIR\payload\.rex-desk-complete"
-      Call RexClearOld
-      ${If} $RexResult != ok
-        !insertmacro RexStopHeld
-      ${EndIf}
-    ${Else}
-      Call RexClearPending
-      ${If} $RexResult == ok
-        Call RexRestoreBackup
-      ${EndIf}
-      ${If} $RexResult != ok
-        !insertmacro RexStopHeld
-      ${EndIf}
-    ${EndIf}
-    Delete "$INSTDIR\payload.pending"
-  ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\payload.pending"
-  ${AndIfNot} ${FileExists} "$INSTDIR\payload.old\*.*"
-  ${AndIfNot} ${FileExists} "$INSTDIR\payload\.rex-desk-complete"
-    RMDir /r "$INSTDIR\payload"
-  ${EndIf}
-  RMDir /r "$INSTDIR\payload.broken"
-  ${If} ${FileExists} "$INSTDIR\payload\*.*"
-    !insertmacro RexNote "moving the current version aside"
-    StrCpy $RexFrom "$INSTDIR\payload"
-    StrCpy $RexTo "$INSTDIR\payload.old"
-    Call RexRename
-    ${If} $RexResult != ok
-      !insertmacro RexStopHeld
-    ${EndIf}
-  ${EndIf}
-  CreateDirectory "$INSTDIR"
+  ; The window asks nothing and keeps nothing: it is closed without a question, and opened again at the end.
+  nsis_tauri_utils::KillProcessCurrentUser "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $RexT0
+  Sleep 500
+  Push "$INSTDIR"
+  Call RexPlainFolder
+  Push "$INSTDIR\versions"
+  Call RexPlainFolder
   ClearErrors
-  FileOpen $RexFile "$INSTDIR\payload.pending" w
-  FileWrite $RexFile "installing"
+  FileOpen $RexFile "$INSTDIR\versions\installing" w
+  FileWrite $RexFile "${VERSION}"
   FileClose $RexFile
   ${If} ${Errors}
-    !insertmacro RexStop "Rex Desk could not write to its install folder, so the update stopped. The current version goes back when Rex Desk next starts. Run the update again."
+    !insertmacro RexStop "Rex Desk could not write to its install folder, so the update stopped. Nothing was changed. Run the update again."
   ${EndIf}
-  ; On a drive Windows compresses to save space, the install folder was compressed too, and so was everything written into it: node.exe and the server's files.
-  ; New files take the state of their folder, so only the folders and the top files are cleared, never every file of the old copy.
-  CreateDirectory "$INSTDIR\payload"
-  nsExec::Exec `compact.exe /u /i /q "$INSTDIR" "$INSTDIR\*"`
-  Pop $0
+  ${If} ${FileExists} "$INSTDIR\versions\${VERSION}\*.*"
+    Delete "$INSTDIR\versions\${VERSION}\.rex-desk-complete"
+    Delete "$INSTDIR\versions\${VERSION}\.rex-desk-answered"
+    System::Call 'kernel32::GetTickCount() i .s'
+    Pop $RexTick
+    StrCpy $RexCount 0
+    ${Locate} "$INSTDIR\versions\${VERSION}" "/L=F /M=*.exe" "RexMoveAside"
+    ${Locate} "$INSTDIR\versions\${VERSION}" "/L=F /M=*.node" "RexMoveAside"
+    ${Locate} "$INSTDIR\versions\${VERSION}" "/L=F /M=*.dll" "RexMoveAside"
+    ${Locate} "$INSTDIR\versions\${VERSION}" "/L=F /M=*.asar" "RexMoveAside"
+  ${EndIf}
+  Push "$INSTDIR\versions\${VERSION}"
+  Call RexPlainFolder
   !insertmacro RexNote "copying the new files"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  ; Windows will not rename a folder the installer is working in, so it steps out of payload first.
+  ; No later delete or rename of the folder may find the installer still working in it.
   SetOutPath "$INSTDIR"
   !insertmacro RexNote "new files copied, checking them"
-  Call RexCheckPayload
+  Call RexCheckFiles
   ${If} $RexResult == ok
     ClearErrors
-    FileOpen $RexFile "$INSTDIR\payload\.rex-desk-complete" w
+    FileOpen $RexFile "$INSTDIR\versions\${VERSION}\.rex-desk-complete" w
     FileWrite $RexFile "complete"
+    FileClose $RexFile
+    FileOpen $RexFile "$INSTDIR\versions\current.new" w
+    FileWrite $RexFile "${VERSION}"
     FileClose $RexFile
     ${If} ${Errors}
       StrCpy $RexResult bad
-    ${EndIf}
-  ${EndIf}
-  ${If} $RexResult == ok
-    RMDir /r "$INSTDIR\payload.old"
-    Delete "$INSTDIR\payload.pending"
-    !insertmacro RexNote "finished: the new version is in place"
-    ; A click on a Rex Desk notification opens rexdesk://open/...: Windows starts Rex Desk with that link, and the running
-    ; window takes it (src/link.rs). Per user, like the install itself.
-    WriteRegStr HKCU "Software\Classes\rexdesk" "" "URL:Rex Desk"
-    WriteRegStr HKCU "Software\Classes\rexdesk" "URL Protocol" ""
-    WriteRegStr HKCU "Software\Classes\rexdesk\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
-    System::Call 'kernel32::ReleaseMutex(p $RexSwapLock)'
-    System::Call 'kernel32::CloseHandle(p $RexSwapLock)'
-  ${Else}
-    ${If} ${FileExists} "$INSTDIR\payload.old\*.*"
-      Call RexClearPending
-      ${If} $RexResult == ok
-        Call RexRestoreBackup
-      ${EndIf}
-      ${If} $RexResult == ok
-        StrCpy $RexLine "The new version of Rex Desk did not install completely, so the last version was put back. Run the update again."
-      ${Else}
-        StrCpy $RexLine "The new version of Rex Desk did not install completely. The last version is kept and goes back when Rex Desk next starts. Run the update again."
-      ${EndIf}
     ${Else}
-      RMDir /r "$INSTDIR\payload.broken"
-      ClearErrors
-      Rename "$INSTDIR\payload" "$INSTDIR\payload.broken"
-      ${IfNot} ${Errors}
-        Delete "$INSTDIR\payload.pending"
+      ; In one step and written through to the disk: a computer that loses its power never finds half a name.
+      System::Call 'kernel32::MoveFileExW(w "$INSTDIR\versions\current.new", w "$INSTDIR\versions\current", i 9) i .s'
+      Pop $RexT0
+      ${If} $RexT0 = 0
+        StrCpy $RexResult bad
       ${EndIf}
-      StrCpy $RexLine "Rex Desk did not install completely. Run the installer again."
     ${EndIf}
-    System::Call 'kernel32::ReleaseMutex(p $RexSwapLock)'
-    System::Call 'kernel32::CloseHandle(p $RexSwapLock)'
-    SetErrorLevel 2
-    !insertmacro RexStop "$RexLine"
   ${EndIf}
+  ${If} $RexResult != ok
+    ${If} $RexHad = 1
+      !insertmacro RexStop "The new version of Rex Desk did not install completely, so the one you had stays. Run the update again."
+    ${EndIf}
+    !insertmacro RexStop "Rex Desk did not install completely. Run the installer again."
+  ${EndIf}
+  Delete "$INSTDIR\versions\installing"
+  !insertmacro RexNote "finished: the new version is in place"
+  ; A click on a Rex Desk notification opens rexdesk://open/...: Windows starts Rex Desk with that link, and the running
+  ; window takes it (src/link.rs). Per user, like the install itself.
+  WriteRegStr HKCU "Software\Classes\rexdesk" "" "URL:Rex Desk"
+  WriteRegStr HKCU "Software\Classes\rexdesk" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\rexdesk\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+  Call RexUnlock
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
   StrCpy $RexTitle "$(MUI_UNTEXT_ABORT_TITLE)"
   StrCpy $RexSub "$(MUI_UNTEXT_ABORT_SUBTITLE)"
+  ${If} $EXEDIR == $INSTDIR
+    ; A newer installer runs this one in place, to clear the way for itself. It only needs the window gone: the version here stays for
+    ; the agents that work from it, until the new server clears it away.
+    nsis_tauri_utils::KillProcessCurrentUser "$INSTDIR\${MAINBINARYNAME}.exe"
+    Pop $RexT0
+    Sleep 500
+    Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+    SetErrorLevel 0
+    Quit
+  ${EndIf}
+  ${If} $UpdateMode <> 1
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --rex-close'
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     DeleteRegKey HKCU "Software\Classes\rexdesk"
+    ; Never a folder of somebody else on a bare drive.
+    StrLen $RexT0 "$INSTDIR"
+    ${If} $RexT0 > 3
+      ; A virus scanner can look at a file for a moment after its program has ended.
+      ${For} $RexCount 1 10
+        RMDir /r "$INSTDIR\versions"
+        ${IfNot} ${FileExists} "$INSTDIR\versions\*.*"
+          ${Break}
+        ${EndIf}
+        Sleep 500
+      ${Next}
+      RMDir /r "$INSTDIR\payload"
+      RMDir /r "$INSTDIR\payload.old"
+      RMDir /r "$INSTDIR\payload.broken"
+    ${EndIf}
+    Delete "$INSTDIR\payload.pending"
+    Delete "$INSTDIR\install-update.log"
+    RMDir "$INSTDIR"
   ${EndIf}
 !macroend

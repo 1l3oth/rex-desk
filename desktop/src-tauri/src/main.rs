@@ -9,13 +9,21 @@ mod opening;
 #[cfg(windows)]
 mod terminals;
 #[cfg(windows)]
-mod holders;
+mod installed;
 #[cfg(windows)]
 mod native;
-mod payload_swap;
+#[cfg(windows)]
+mod programs;
+#[cfg(windows)]
+mod serve;
+#[cfg(windows)]
+mod shell;
+#[cfg(windows)]
+mod toast;
 #[cfg(windows)]
 mod sight;
 mod takeover;
+mod versions;
 mod window_key;
 
 use std::{
@@ -685,11 +693,6 @@ fn server_process_alive(runtime: &Runtime) -> bool {
     owner::is_server(pid)
 }
 
-#[cfg(windows)]
-const NODE: &str = "node.exe";
-#[cfg(not(windows))]
-const NODE: &str = "node";
-
 fn data_home(fallback: &PathBuf) -> PathBuf {
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA").map(PathBuf::from);
@@ -715,6 +718,16 @@ struct Runtime {
     app: PathBuf,
     data: PathBuf,
     bundled: bool,
+    // Windows: the version this is, of those that lie in the install folder.
+    installed: Option<versions::Version>,
+}
+impl Runtime {
+    fn of(version: versions::Version, data: PathBuf) -> Self {
+        Runtime { node: version.engine.clone(), app: version.app(), data, bundled: true, installed: Some(version) }
+    }
+    fn number(&self) -> &str {
+        self.installed.as_ref().map_or(env!("CARGO_PKG_VERSION"), |version| &version.number)
+    }
 }
 
 fn checkout() -> Option<PathBuf> {
@@ -791,26 +804,23 @@ const MISSING: &str = "Rex Desk files are missing. Reinstall Rex Desk.";
 fn runtime_with(ask: bool) -> Result<Runtime, String> {
     let exe = std::env::current_exe().map_err(|_| MISSING.to_string())?;
     let folder = exe.parent().ok_or(MISSING)?;
+    let mut why = MISSING.to_string();
     if cfg!(windows) {
-        match payload_swap::recover(folder, NODE) {
-            payload_swap::Outcome::Waiting => return Err("Rex Desk is being updated right now. Open it again once the update has finished.".into()),
-            payload_swap::Outcome::Failed(why) => return Err(format!("Rex Desk could not finish its last update or put the previous version back ({why}). Run the Rex Desk installer again; your data is kept.")),
-            _ => {}
+        match versions::find(folder, env!("CARGO_PKG_VERSION")) {
+            versions::Found::Use(version) => { let data = choose_data(data_home(&version.folder), ask); return Ok(Runtime::of(version, data)); }
+            versions::Found::Installing => return Err("Rex Desk is being updated right now. Open it again once the update has finished.".into()),
+            versions::Found::Broken(file) => why = format!("A file of Rex Desk is missing: {}. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.", file.display()),
+            versions::Found::Nothing => {}
+        }
+    } else {
+        for beside in [folder.join("payload"), folder.join("..").join("Resources").join("payload"), folder.join("..").join("lib").join("Rex Desk").join("payload")] {
+            let (node, app) = (beside.join("node").join("node"), beside.join("app"));
+            if node.is_file() && app.join("src").join("server.js").is_file() {
+                return Ok(Runtime { node, app, data: choose_data(data_home(&beside), ask), bundled: true, installed: None });
+            }
         }
     }
-    for beside in [folder.join("payload"), folder.join("..").join("Resources").join("payload"), folder.join("..").join("lib").join("Rex Desk").join("payload")] {
-        let (node, app) = (beside.join("node").join(NODE), beside.join("app"));
-        if node.is_file() && app.join("src").join("server.js").is_file() {
-            return Ok(Runtime { node, app, data: choose_data(data_home(&beside), ask), bundled: true });
-        }
-    }
-    checkout().map(|root| Runtime { node: PathBuf::from("node"), data: root.join(".local"), app: root, bundled: false }).ok_or_else(|| {
-        let payload = folder.join("payload");
-        match payload_swap::missing(&payload, NODE) {
-            Some(file) if payload.is_dir() => format!("A file of Rex Desk is missing: {}. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.", file.display()),
-            _ => MISSING.to_string(),
-        }
-    })
+    checkout().map(|root| Runtime { node: PathBuf::from("node"), data: root.join(".local"), app: root, bundled: false, installed: None }).ok_or(why)
 }
 
 fn hidden(command: &mut Command) -> &mut Command {
@@ -841,7 +851,7 @@ fn start_server(runtime: &Runtime) -> std::io::Result<Child> {
         command.env("REX_DESK_LINKS", link::SCHEME);
     }
     if runtime.bundled {
-        command.env("REX_DESK_VERSION", env!("CARGO_PKG_VERSION"));
+        command.env("REX_DESK_VERSION", runtime.number());
         if let Ok(executable) = std::env::current_exe() {
             command.env("REX_DESK_EXE", executable);
         }
@@ -874,7 +884,7 @@ fn log_file(runtime: &Runtime, name: &str) -> std::io::Result<fs::File> {
     }
     let mut file = fs::OpenOptions::new().create(true).append(true).open(&path)?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
-    let _ = writeln!(file, "{START_MARK} (app {}, unix time {stamp}) ===", env!("CARGO_PKG_VERSION"));
+    let _ = writeln!(file, "{START_MARK} (app {}, unix time {stamp}) ===", runtime.number());
     Ok(file)
 }
 
@@ -906,33 +916,87 @@ impl takeover::Desk for Start<'_> {
     fn say(&mut self, text: &str) { set_error(text) }
 }
 
-// seconds: for a server that starts. for_good: an old server that is still closing is waited for as long as it takes.
-fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64, for_good: bool) -> Result<(), String> {
-    let start = Duration::from_secs(seconds);
+enum NotOpen { Held(String), Failed(String) }
+
+// for_good: an old server that is still closing is waited for as long as it takes.
+fn wait_for_start(runtime: &Runtime, child: &mut Child, for_good: bool) -> Result<(), NotOpen> {
+    let start = Duration::from_secs(360);
     // One that is still starting answers soon. After a while the start page says what is going on, and the wait goes on.
     let waits = takeover::Waits { start, old: (!for_good).then_some(start), quiet: Duration::from_secs(30), look: Duration::from_millis(250) };
     match takeover::wait(&mut Start { runtime, child, for_good }, &waits, NO_ANSWER) {
         takeover::End::Open => Ok(()),
-        takeover::End::Crashed => if wait_for_server(2) { Ok(()) } else { Err(crash_reason(runtime)) },
-        takeover::End::TooLong => Err(format!("Rex Desk did not start. See {}", runtime.data.join("server-error.log").display())),
-        takeover::End::StillHeld => Err(NO_ANSWER.into()),
-        takeover::End::NotStarted(why) => Err(why),
+        takeover::End::Crashed => if wait_for_server(2) { Ok(()) } else { Err(NotOpen::Failed(crash_reason(runtime))) },
+        takeover::End::TooLong => Err(NotOpen::Failed(format!("Rex Desk did not start. See {}", runtime.data.join("server-error.log").display()))),
+        takeover::End::StillHeld => Err(NotOpen::Held(NO_ANSWER.into())),
+        takeover::End::NotStarted(why) => Err(NotOpen::Failed(why)),
     }
 }
 
-fn stop_server(runtime: &Runtime) {
+// Starts the server and waits until it answers. A new version that does not start gives way to the one before it.
+fn open_server(runtime: &mut Runtime, for_good: bool) -> Result<(), String> {
+    let (child, why) = match start_server(runtime) {
+        Err(error) => (None, format!("Could not start Rex Desk: {error}")),
+        Ok(mut child) => match wait_for_start(runtime, &mut child, for_good) {
+            Err(NotOpen::Failed(why)) => (Some(child), why),
+            open => {
+                owner::collect(child);
+                return open.map_err(|error| match error { NotOpen::Held(why) | NotOpen::Failed(why) => why });
+            }
+        },
+    };
+    let install = std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf)).unwrap_or_default();
+    let Some(older) = runtime.installed.as_ref().and_then(|failed| versions::before(&install, failed)) else {
+        if let Some(child) = child { owner::collect(child); }
+        return Err(why);
+    };
+    if let Some(mut child) = child {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let next = Runtime::of(older, runtime.data.clone());
+    let failed = std::mem::replace(runtime, next);
+    open_server(runtime, for_good)?;
+    if let Some(opened) = &runtime.installed { versions::choose(&install, opened); }
+    let what = format!("Rex Desk {} did not start on this computer, so Rex Desk {} was opened again.", failed.number(), runtime.number());
+    // The card about the last update reads its reason here (src/updates.js).
+    if let Ok(mut log) = fs::OpenOptions::new().append(true).create(true).open(runtime.data.join("updates").join("install-update.log")) {
+        let _ = writeln!(log, " installer: stopped: {what} ({})", why.replace(['\r', '\n'], " "));
+    }
+    tell(format!("{what} Your chats are kept."));
+    Ok(())
+}
+
+#[cfg(windows)]
+fn tell(text: String) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND};
+    thread::spawn(move || {
+        let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("Rex Desk").as_ptr(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND) };
+    });
+}
+#[cfg(not(windows))]
+fn tell(_text: String) {}
+
+// alone: the agents and terminals it started go on.
+fn stop_server(runtime: &Runtime, alone: bool) {
     let Ok(text) = fs::read_to_string(runtime.data.join("runtime.lock")) else { return };
     let Ok(pid) = text.trim().parse::<u32>() else { return };
     if !owner::is_server(pid) { return; }
     #[cfg(windows)]
-    let mut command = { let mut command = Command::new("taskkill"); command.args(["/PID", &pid.to_string(), "/T", "/F"]); command };
+    let mut command = {
+        if alone { return installed::end_alone(pid); }
+        let mut command = Command::new("taskkill");
+        command.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        command
+    };
+    // "kill" never ends more than the one program.
     #[cfg(not(windows))]
-    let mut command = { let mut command = Command::new("kill"); command.args(["-9", &pid.to_string()]); command };
+    let mut command = { let _ = alone; let mut command = Command::new("kill"); command.args(["-9", &pid.to_string()]); command };
     let _ = hidden(&mut command).status();
 }
 
 fn server_outdated(runtime: &Runtime) -> bool {
-    runtime.bundled && fs::read_to_string(runtime.data.join("server.version")).map(|text| text.trim() != env!("CARGO_PKG_VERSION")).unwrap_or(true)
+    runtime.bundled && fs::read_to_string(runtime.data.join("server.version")).map(|text| text.trim() != runtime.number()).unwrap_or(true)
 }
 
 fn wait_for_server(seconds: u64) -> bool {
@@ -946,22 +1010,20 @@ fn wait_for_server(seconds: u64) -> bool {
     server_running()
 }
 
-fn restart(runtime: &Runtime) -> Result<(), String> {
+// after_update: the server that runs is of another version than the one in use.
+fn restart(after_update: bool) -> Result<(), String> {
     if RESTARTING.swap(true, Ordering::SeqCst) {
         return Err("Rex Desk is already restarting.".into());
     }
     opening::waits_anew();
-    let result = (|| {
-        stop_server(runtime);
+    let result = runtime().and_then(|mut runtime| {
+        stop_server(&runtime, after_update);
         let deadline = Instant::now() + Duration::from_secs(5);
         while server_running() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(200));
         }
-        let mut child = start_server(runtime).map_err(|error| format!("Could not start Rex Desk: {error}"))?;
-        let started = wait_for_start(runtime, &mut child, 360, false);
-        owner::collect(child);
-        started
-    })();
+        open_server(&mut runtime, false)
+    });
     RESTARTING.store(false, Ordering::SeqCst);
     set_error(result.as_ref().err().map(String::as_str).unwrap_or(""));
     result
@@ -985,8 +1047,7 @@ fn not_proven() -> bool { opening::stuck() }
 
 #[tauri::command]
 async fn restart_server() -> Result<(), String> {
-    let runtime = runtime()?;
-    tauri::async_runtime::spawn_blocking(move || restart(&runtime)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(|| restart(false)).await.map_err(|error| error.to_string())?
 }
 
 fn ensure_browser(runtime: &Runtime) {
@@ -996,7 +1057,7 @@ fn ensure_browser(runtime: &Runtime) {
     let Ok(log) = fs::File::create(runtime.data.join("browser-install.log")) else { return };
     let mut command = Command::new(&runtime.node);
     command
-        .args(["node_modules/playwright/cli.js", "install", "chromium"])
+        .args(["node_modules/playwright-core/cli.js", "install", "chromium"])
         .current_dir(&runtime.app)
         .stdout(log.try_clone().expect("log handle"))
         .stderr(log);
@@ -1011,7 +1072,7 @@ fn main() {
     if std::env::args().any(|arg| arg == "--background") {
         if let Ok(runtime) = runtime() {
             if server_running() && server_outdated(&runtime) {
-                let _ = restart(&runtime);
+                let _ = restart(true);
             } else if !server_running() && start_server(&runtime).map(drop).is_ok() {
                 ensure_browser(&runtime);
             }
@@ -1064,17 +1125,15 @@ fn main() {
                     "open" => show_window(app),
                     "solid" => { if let Some(window) = app.get_webview_window("main") { make_solid(&window); show_window(app); } }
                     "restart" => {
-                        if let Ok(runtime) = runtime() {
-                            thread::spawn(move || { let _ = restart(&runtime); });
-                        }
+                        thread::spawn(|| { let _ = restart(false); });
                     }
                     "quit" => {
                         // A data folder move runs when the server starts: with one waiting, quitting stops the server so the next open moves the data.
-                        if let Ok(runtime) = runtime() { if runtime.data.join("move-pending.json").is_file() { stop_server(&runtime); } }
+                        if let Ok(runtime) = runtime() { if runtime.data.join("move-pending.json").is_file() { stop_server(&runtime, false); } }
                         app.exit(0)
                     }
                     "quit-all" => {
-                        if let Ok(runtime) = runtime() { stop_server(&runtime); }
+                        if let Ok(runtime) = runtime() { stop_server(&runtime, false); }
                         app.exit(0)
                     }
                     _ => {}
@@ -1106,25 +1165,19 @@ fn main() {
             }
             thread::spawn(move || {
                 let fail = |message: String| { set_error(&message); let _ = window.eval(&format!("showError({message:?})")); };
-                let runtime = match runtime_with(true) {
+                let mut runtime = match runtime_with(true) {
                     Ok(runtime) => runtime,
                     Err(message) => return fail(message),
                 };
                 if server_running() && server_outdated(&runtime) {
-                    if let Err(error) = restart(&runtime) {
+                    if let Err(error) = restart(true) {
                         return fail(error);
                     }
                 } else if !server_running() {
-                    let mut child = match start_server(&runtime) {
-                        Ok(child) => child,
-                        Err(error) => return fail(format!("Could not start Rex Desk: {error}")),
-                    };
-                    ensure_browser(&runtime);
-                    let started = wait_for_start(&runtime, &mut child, 360, true);
-                    owner::collect(child);
-                    if let Err(error) = started {
+                    if let Err(error) = open_server(&mut runtime, true) {
                         return fail(error);
                     }
+                    ensure_browser(&runtime);
                 }
                 { let mut list = start_pages(); if !list.iter().any(|(label, _)| label == "main") { list.push(("main".into(), None)); } }
                 open_desk_again(window.app_handle(), &runtime);
@@ -1157,7 +1210,7 @@ fn main() {
                     gone = true;
                     if silence.start(alive) {
                         // It cannot start again by itself: the start page says why (startup_error) and has the Restart button.
-                        if restart(&runtime).is_err() && !away {
+                        if restart(false).is_err() && !away {
                             away = true;
                             to_start_page(&window, "down=1");
                         }

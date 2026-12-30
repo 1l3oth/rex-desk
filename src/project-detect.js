@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defaultProfiles, seedProduct } from './flow-runtime.js';
 import { detectElectron } from './electron-runtime.js';
+import { inOwnVersion } from './versions.js';
 
-const rexScript = name => path.resolve(import.meta.dirname, '..', 'scripts', name);
+const rexScript = name => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url));
 
 const windows = process.platform === 'win32';
 const has = (...parts) => existsSync(path.join(...parts));
@@ -86,7 +88,7 @@ export function effectiveRepository(repository) {
   const flowRuntime = repository.flowRuntime || (!custom && !repository.electronRuntime && found.flowRuntime) || undefined;
   const electronRuntime = repository.electronRuntime || (!custom && !flowRuntime && found.electronRuntime) || undefined;
   return { ...repository, flowRuntime, electronRuntime, detected: found,
-    setupCommand: repository.setupCommand || found.setupCommand,
-    testCommand: repository.testCommand || found.testCommand,
-    devCommand: repository.devCommand || (flowRuntime || electronRuntime ? '' : found.devCommand) };
+    setupCommand: inOwnVersion(repository.setupCommand) || found.setupCommand,
+    testCommand: inOwnVersion(repository.testCommand) || found.testCommand,
+    devCommand: inOwnVersion(repository.devCommand) || (flowRuntime || electronRuntime ? '' : found.devCommand) };
 }

@@ -16,13 +16,16 @@ Vong Pichdaraboth writes and maintains Rex Desk and is the only person who can a
 
 ## What gets signed
 
-Only files built from this public repository, by the **Desktop installers** workflow ([`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml)) on GitHub Actions:
+Only the files of Rex Desk, made by the **Desktop installers** workflow ([`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml)) on GitHub Actions:
 
 - `Rex.Desk_<version>_x64-setup.exe`, the Windows installer
 - `Rex.Desk_<version>_x64_en-US.msi`, the Windows MSI installer
-- `rex-desk.exe` inside `Rex.Desk_<version>_x64-portable.zip`
+- `rex-desk.exe` and `rex-desk-engine.exe`, in the installers and in `Rex.Desk_<version>_x64-portable.zip`
+- the terminal files of [node-pty](https://github.com/microsoft/node-pty) that Rex Desk opens a terminal with
 
-Each release on the [Releases page](https://github.com/1l3oth/rex-desk/releases) names the commit it was built from, so anyone can read the exact code behind a signed file. The certificate is never used for other people's software, for files built outside this workflow, or for anything that is not Rex Desk.
+`rex-desk.exe` and the installers are built from this public repository. `rex-desk-engine.exe` is [Node.js](https://nodejs.org), the program that runs Rex Desk's code: the workflow gives it the name, the icon and the version of Rex Desk and changes nothing of its code ([`desktop/engine.mjs`](../desktop/engine.mjs)). Its details name the Node.js version it is.
+
+Each release on the [Releases page](https://github.com/1l3oth/rex-desk/releases) names the commit it was built from, so anyone can read the exact code behind a signed file. The certificate is never used for files from outside this workflow, or for anything that is not a part of Rex Desk.
 
 A signature does not switch SmartScreen off: Windows may still show a notice on a new version, until enough people have run it (see the [README](../README.md#download)).
 

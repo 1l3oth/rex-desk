@@ -2,9 +2,8 @@ name: Desktop installers
 
 # Builds the installable Rex Desk app (bundled Node and server) for Windows (.exe, .msi, portable .zip), macOS (.dmg) and
 # Linux x64 (.deb, .AppImage). After each build, "try" installs the Windows and Linux packages on a clean machine, opens them
-# and checks that the server answers; on Windows it also upgrades the version people have now to this one, and "held" does so
-# while another program still has a file open. "click" uses the
-# installed app on all three systems the way a person does.
+# and checks that the server answers; on Windows it also upgrades the version people have now to this one while an agent works,
+# and lets a version that does not start fall back. "click" uses the installed app on all three systems the way a person does.
 # Windows, macOS and Linux each go out on their own, as soon as their own build, try and click test have passed: one that fails,
 # is slow or gets no machine holds back no other. Release it later with "system" set to it and the same version.
 # Run it from the Actions tab: pick a channel and it builds, signs the update, and uploads everything to the downloads
@@ -255,7 +254,7 @@ jobs:
           node simplysign-login/scripts/auth.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node desktop/certum-login.mjs --ready
-      # stage.mjs copies this Node and the server into the payload; tauri build packs it into the installer.
+      # stage.mjs puts this Node and the packed server into the payload; tauri build packs it into the installer.
       - run: npm run build -- --bundles ${{ matrix.bundle }}
         working-directory: desktop
         env:
@@ -286,16 +285,16 @@ jobs:
           printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign --output "$out/SHA256SUMS-linux.txt.asc" "$out/SHA256SUMS-linux.txt"
           cp "$GITHUB_WORKSPACE/desktop/keys/rex-desk-linux.asc" "$out/"
           cat "$out/SHA256SUMS-linux.txt"
-      # Portable Windows copy: no installer, just unzip and run rex-desk.exe (it finds its payload folder beside it).
+      # Portable Windows copy: no installer, just unzip and run rex-desk.exe (it finds its version's folder beside it).
       - name: Pack the portable Windows zip
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = (Get-Content desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $folder = "dist/Rex Desk"
-          New-Item -ItemType Directory -Force $folder | Out-Null
+          New-Item -ItemType Directory -Force "$folder/versions" | Out-Null
           Copy-Item desktop/src-tauri/target/release/rex-desk.exe $folder
-          Copy-Item -Recurse desktop/src-tauri/payload "$folder/payload"
+          Copy-Item -Recurse desktop/src-tauri/payload "$folder/versions/$version"
           Compress-Archive -Path $folder -DestinationPath "dist/Rex.Desk_${version}_x64-portable.zip"
       # Without an Apple certificate the app is signed ad hoc ("-" in tauri.conf.json): its whole bundle is sealed, so macOS says
       # it cannot verify the developer (Open Anyway in Privacy & Security) instead of calling the app damaged. A seal that does
@@ -638,7 +637,7 @@ jobs:
     if: "!inputs.notes_only"
     runs-on: windows-latest
     # Each check takes 2 to 4 minutes. A step limit ends a stuck step by itself, so its log is kept and says where it stopped.
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -646,42 +645,9 @@ jobs:
           name: rex-desk-windows
           path: built
       - name: Try the Windows installers
-        timeout-minutes: 12
+        timeout-minutes: 22
         shell: pwsh
         run: ./scripts/try-installers.ps1 -Built built
-
-  # The update while another program still has a file of the installed version open: it waits, and when it cannot go on it says
-  # which program to close and opens Rex Desk again (scripts/try-held-update.mjs). A test build also takes pictures of the words
-  # in Khmer and Korean. It only reports: no release waits for it.
-  held-windows:
-    name: held windows
-    needs: build-windows
-    if: "!inputs.notes_only"
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          name: rex-desk-windows
-          path: built
-      - name: Update while a file is held
-        timeout-minutes: 25
-        shell: pwsh
-        env:
-          STOP_IN: ${{ inputs.channel == 'none' && 'en,km,ko' || 'en' }}
-        run: node scripts/try-held-update.mjs --built built --out result --stop-in $env:STOP_IN
-      - if: failure()
-        shell: pwsh
-        run: Copy-Item "$env:APPDATA\Rex Desk\server*.log", "$env:APPDATA\Rex Desk\updates\install-update.log" result -ErrorAction SilentlyContinue
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: held-windows
-          path: result
 
   try-linux:
     name: try linux
@@ -703,7 +669,7 @@ jobs:
   # shows who signs, a key or a token. It prints counts only.
   check-logs:
     name: check logs
-    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, held-windows, try-linux, click-windows, click-linux, click-macos, ready-macos, publish-windows, publish-linux, publish-macos, release-windows, release-linux, release-macos]
+    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos, ready-macos, publish-windows, publish-linux, publish-macos, release-windows, release-linux, release-macos]
     if: always()
     runs-on: windows-latest
     timeout-minutes: 15

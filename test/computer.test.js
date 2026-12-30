@@ -57,13 +57,14 @@ test('the voice engine answer loses its language prefix, and an uninstalled engi
 });
 
 test('the old Jev helper is taken away once: its sign-in entry on Windows and its login agent on macOS', async () => {
-  const { removeJevAnywhere } = await import('../src/anywhere.js');
+  const { noteNoJev, removeJevAnywhere } = await import('../src/anywhere.js');
   const { mkdtempSync, mkdirSync, writeFileSync, existsSync } = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
-  const calls = [];
-  assert.equal(await removeJevAnywhere({ dataRoot: 'Z:/nowhere', platform: 'win32', runner: async (command, args) => { calls.push([command, ...args]); return { ok: true }; } }), true);
-  assert.deepEqual(calls, [['reg.exe', 'delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'Rex Desk Jev', '/f']]);
-  const done = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-jev-once-')), 'done'), once = () => removeJevAnywhere({ dataRoot: 'Z:/nowhere', done, platform: 'win32', runner: async command => { calls.push(command); return { ok: false }; } });
-  await once(); await once(); assert.equal(calls.length, 2, 'once for a data folder, also when there was nothing to take away');
+  const folder = () => mkdtempSync(path.join(os.tmpdir(), 'rex-desk-jev-once-')), calls = [], run = async (...call) => { calls.push(call); throw new Error('nothing to take away'); };
+  const old = folder(), once = directory => removeJevAnywhere({ dataRoot: 'Z:/nowhere', directory, platform: 'win32', program: 'rex-desk.exe', run });
+  await once(old); await once(old); assert.deepEqual(calls, [['rex-desk.exe', ['--rex-forget-jev']]], 'once for a data folder, also when there was nothing to take away, and by our own program');
+  const fresh = folder(); noteNoJev(fresh); await once(fresh); assert.equal(calls.length, 1, 'never for a new data folder');
+  const checkout = folder(); assert.equal(await removeJevAnywhere({ dataRoot: 'Z:/nowhere', directory: checkout, platform: 'win32', program: null, run }), false);
+  await once(checkout); assert.equal(calls.length, 2, 'what a source checkout left is taken away by the app');
   const home = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-jev-gone-')), agent = path.join(home, 'Library', 'LaunchAgents', 'com.rexdesk.server.plist');
   mkdirSync(path.dirname(agent), { recursive: true }); writeFileSync(agent, '<plist/>');
   assert.equal(await removeJevAnywhere({ dataRoot: home, platform: 'darwin', home }), true);

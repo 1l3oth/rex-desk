@@ -78,7 +78,9 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Usage counts.** `Pulse` in `src/pulse.js` tells the account service (`POST /v1/pulse`) how many agents, tasks and messages there are, which AI the agents use and if the app runs well: when the desk opens, then every few minutes, only from the installed app, only signed in, only once the service itself has named the feature `usage_counts` as on since this start and for this account (`confirmed` in `src/feature-flags.js`; it stays off there until the privacy page says what is told), and not at all with "Share usage counts" off in Settings, Account and backup (`shareUsage` in the config). `pulseOf` is everything that is told: numbers and words from fixed lists. Never add a text to it; `test/pulse.test.js` puts a secret word everywhere and looks for it. What is told is also written on the privacy page in `rex-desk-api`: change both together.
 
-**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/` (one job per system), tries each installer and clicks through the installed app on all three systems (`scripts/click-app/`) as soon as its build is ready, and publishes each system on its own when its own jobs passed, with `scripts/release-desktop.mjs`. Each system has its own update file (`latest-windows.json`, `latest-macos.json`, `latest-linux.json`); `latest.json`, for apps up to 0.0.216 and the download page, is only ever worked out from them. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`. An install that security software refused or ended before its first log line is `why: 'blocked'`, which the card shows as its own view; `desktop/src-tauri/windows/hooks.nsh` gives the update's installer window plain text in the language of Rex Desk. Windows moves the old version aside only when no program has a file in it open or works in it: the installer waits up to two minutes, asks `desktop/src-tauri/src/holders.rs` (the new app, run with `--rex-holders`) who is in the way, has it end what Rex Desk itself left behind, and else names the program, opens the old version again, and the card says it too (`inTheWay`). `scripts/try-held-update.mjs` tries this in CI. An installed server works in the person's folder, not in its own, so the programs it starts do too (`src/server.js`).
+**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`: our code in a few files, each program of the app its own, and everything the window loads in one, `desktop/pack.mjs`), builds the Tauri app in `desktop/src-tauri/` (one job per system), tries each installer and clicks through the installed app on all three systems (`scripts/click-app/`) as soon as its build is ready, and publishes each system on its own when its own jobs passed, with `scripts/release-desktop.mjs`. Each system has its own update file (`latest-windows.json`, `latest-macos.json`, `latest-linux.json`); `latest.json`, for apps up to 0.0.216 and the download page, is only ever worked out from them. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`. An install that security software refused or ended before its first log line is `why: 'blocked'`, which the card shows as its own view; `desktop/src-tauri/windows/hooks.nsh` gives the update's installer window plain text in the language of Rex Desk.
+
+**Versions on Windows.** Each installed version lies whole in `versions\<version>` beside `rex-desk.exe`: `rex-desk-engine.exe` (Node with our name, icon and signature) and `app` with the packed code. `versions\current` names the one in use. The installer (`hooks.nsh`) writes the new version beside the others, checks each file and names it last, so an update closes only the window: agents and terminals work on in the version they started from. The window picks the version to start, and opens the one before when a new one does not start (`desktop/src-tauri/src/versions.rs`, `open_server` in `main.rs`). The server marks its version once it has answered and clears the older ones away when nothing runs from them (`src/versions.js`). `desktop/src-tauri/src/installed.rs` holds the two things only the installed program does: `--rex-connect`, the lasting address other AI programs keep for the connection to Rex Desk, and `--rex-close`, which the uninstaller runs. `scripts/try-installers.ps1` tries all of it in CI. Mac and Linux keep one version, in `payload`. An installed server works in the person's folder, not in its own, so the programs it starts do too (`src/server.js`).
 
 ## Server: `src/`
 
@@ -101,7 +103,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/keep-alive.js`: keeps idle local connections open so agent tool calls are not reset
 - `src/reach.js`: network settings for slow lines and office certificates, why a call failed, one safe retry
 - `src/cut-log.js`: logs every connection the server cuts or that ends before its answer
-- `src/one-desk.js`: one server per data folder (`runtime.lock`): whose process number is in it, after a hard stop too. The window asks the same in `desktop/src-tauri/src/owner.rs`, and starts the new server as soon as an old one that closes slowly is gone (`takeover.rs`)
+- `src/one-desk.js`: one server per data folder (`runtime.lock`): whose process number is in it, after a hard stop too. The installed app asks its own program (`src/native.js`), a source checkout tasklist and PowerShell. The window asks the same in `desktop/src-tauri/src/owner.rs`, and starts the new server as soon as an old one that closes slowly is gone (`takeover.rs`)
 - `src/window-key.js`: the key a window of this computer needs for "stay signed in", in the app's own folder; new when the desk moves out of that folder; the desktop app sends it in the address (`desktop/src-tauri/src/window_key.rs`)
 - `src/terminal-door.js`: the one entrance to the terminals: every `/api/door/` address, who gets in, and what ends at sign-out
 - `src/door-key.js`: the key of that entrance, new at every start, in a folder of this person alone; with it the server also proves itself to the desktop app
@@ -122,8 +124,9 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/local-runner.js`: short-prompt runner for local models
 - `src/local-ai.js`: local models through Ollama and the API bridge
 - `src/openrouter.js`: OpenRouter keys and models
-- `src/hosts.js`: runs an agent in its own process; a message lies in a file beside its program until that takes it, so one that nobody took is sent again after a restart (`untaken`). An answer, or a message written while the agent works, stays in the state of the run (`asks`, `sending`) until the program has it, and is sent again until then; the program knows a message it already has by its id. A message it has stays in `held` until the AI read it (`given` and `read` in the journal), so it comes back when the program dies before that. An agent starts from the private copy while that is whole (`missingOf`), else from the installed files; a start that failed before the message was begun is tried once more there (`Desk.copyDamaged`). A copy that lost a file is not made anew before the next install, and the person is told once (`Desk.copyLost`). `OWN_PROGRAMS` lists every file of ours that is started as a program; what the installed Rex Desk lacks of them is said once. A message whose agent could not start stays in the chat (`Desk.keepUnread`)
-- `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start. Only missing or changed files are copied; an older copy goes only when nobody works in it (`dropCopy`). No copy is made while the installer works, and it counts only when its two main files are really there
+- `src/hosts.js`: runs an agent in its own process; a message lies in a file beside its program until that takes it, so one that nobody took is sent again after a restart (`untaken`). An answer, or a message written while the agent works, stays in the state of the run (`asks`, `sending`) until the program has it, and is sent again until then; the program knows a message it already has by its id. A message it has stays in `held` until the AI read it (`given` and `read` in the journal), so it comes back when the program dies before that. An agent starts straight from the folder of its version, and on Windows an update leaves it working (`outside` in the state). `OWN_PROGRAMS` lists every file of ours that is started as a program; what the installed Rex Desk lacks of them is said once. A message whose agent could not start stays in the chat (`Desk.keepUnread`)
+- `src/versions.js`: the folder of this version in the installed Windows app: says that it answered, clears older versions away, also the copies 0.1.8 and older started agents from (`dropCopies`), and turns a saved command that names an older one to this one
+- `src/outside-connection.js`: the entry other AI programs keep for the connection to Rex Desk (`src/stdio.js`): puts it in from Settings, and renews one that names a version
 - `src/agent-host.js`: that separate process
 - `src/small-copy.js`: when a long talk with Claude Code starts as a small copy of its record, so an old chat answers as fast as a new one, and whether a copy is whole. The way back to the old record is in `coordinator.js` (`copyDue`, `copyKept`, `copyBack`)
 - `src/start-files.js`: takes repeated lines out of the start-up files of a chat (`session-env`) before Claude Code starts, so its Bash commands stay short enough for Windows
@@ -182,6 +185,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/outside/copy.js`: `cleanCopy`, the files of a project's last commit in a folder of their own, without git, links, ignored or key files, with the list of what was left out
 - `src/outside/connections.js`: the AIs from outside this computer lets in: the door a press on Connect opens (an address of its own, turned live by the Allow in the browser; while it is open no agent gets the mouse, keyboard, clipboard or screen), what each may do, limits, Pause and Off, and the checks a call must pass. Its records are sealed: never in the cloud copy or on another computer
 - `src/outside/programs.js`: sets up the Claude Code and Codex of this computer with the programs' own commands after a press on Connect, and takes the entry out again on Off
+- `src/hidden-terminal.js`: `hiddenTerminal`: a program that works only in a real terminal (the sign-in of Claude Code), in one nobody sees
 - `src/outside/calls.js`: the tools another AI can call (ask, hand in a task, get the result, stop), and what is held back for the person
 - `src/outside/line.js`: those calls on the live line to our server (`src/phone-relay.js`): locked boxes down, answers up
 - `src/outside/box.js`: the locked call and answer, the same bytes as the server writes
@@ -194,9 +198,9 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/outside/mark.js`: marked chats. After words from an AI from outside or a connected tool, a chat asks before it sends, deletes, remembers, schedules, opens an untyped address or runs more than a look; what it hands on keeps the mark. The first time a connected tool makes an agent stop, the person is offered to skip the question for that tool
 - `src/outside/fixed.js`: a connected tool is held to what it said about itself; a change turns it off until the person allows it.
 
-**AI usage.** Every token of every AI and what it is worth in dollars, by day, agent, task, project, model, account and chat, in total and for each AI. The logs the AIs write anyway are the source; the desk keeps only sums. The page reads `/api/ai-usage`: every range in one answer.
+**AI usage.** Every token of every AI and what it is worth in dollars, by day, agent, task, project, model, account and chat, in total and for each AI. The logs the AIs write anyway are the source, read only while somebody looks; the desk keeps only sums. The page reads `/api/ai-usage`: every range in one answer.
 
-- `src/ai-usage/desk.js`: `AiUsage` (`desk.usage`): starts the counting process every ten minutes, saves its sums as one `aiday` record for each computer, day and agent (they sync, and follow an agent out of the cloud), works out the report with names, and lets the counting begin anew when its database is damaged
+- `src/ai-usage/desk.js`: `AiUsage` (`desk.usage`): counts only while somebody has the numbers in sight (`look`, asked by the page and by a widget with tokens) and never when the person turned it off (`switchOn`, kept on this computer); saves its sums as one `aiday` record for each computer, day and agent (they sync, and follow an agent out of the cloud), works out the report with names, and lets the counting begin anew when its database is damaged
 - `src/ai-usage/child.js`: the counting process: low priority, pauses four times as long as the disk was reading, ends when it is through. It never opens the desk's database
 - `src/ai-usage/count.js`: `Counter`: its own small database `ai-usage.sqlite` with how far each log was read, which answers were counted and the sums, saved together so a stop never counts twice. A chat that goes on in a copy takes its running total along: `carried` finds what the record before had used
 - `src/ai-usage/read.js`: what is taken out of a log of Claude Code or Codex: numbers, the model and ids, never a word somebody wrote; `readOn` reads a log on in pieces
@@ -223,6 +227,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/orbit.js`: Orbit tasks
 - `src/orbit-report.js`: files bug and feature reports in Orbit
 - `src/orbit-feedback.js`: sends those reports as the Rex Desk account, with no Orbit sign-in (official builds, flag `orbit_feedback`)
+- `src/pages.js`: reads what the window loads: from its folders in a checkout, from `pages.asar` in the installed app
 - `src/build-info.js`: whether this is an official build (`build-info.json`, written by `desktop/stage.mjs` in the release workflow)
 - `src/orbit-triage.js`: daily triage of an Orbit goal by a cheap typed model (`desk_triage`)
 - `src/query.js`: a typed sentence to a tracker search
@@ -273,7 +278,11 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/deploy.js`: Vercel and Cloudflare Workers deploys through their REST APIs (list, deploy, status); the token stays in Rex Desk
 - `src/sealed.js`: locks a secret typed on another device
 - `src/keychain.js`: macOS Keychain
-- `src/native.js`: the app's own Windows program: sealing and staying awake
+- `src/native.js`: the app's own Windows program (`rex-desk.exe --rex-...`): sealing, staying awake, what runs here (`programsHere`) and the server that takes over (`startServer`). It does what PowerShell, reg.exe and tasklist did, because antivirus programs watch those; `test/windows-programs.test.js` names every place that still starts one, `test/calm-start.test.js` proves that none starts by itself. Answered in `desktop/src-tauri/src/native.rs`, with:
+  - `programs.rs`: what runs on this computer, and the line a program was started with
+  - `toast.rs`: shows a notification
+  - `shell.rs`: the sign-in shortcut, the folder window, and taking the old Jev entry away
+  - `serve.rs`: starts a new server outside the group of programs that ends with the old one
 - `src/node-version.js`: which Node versions are unsafe, for the installer build and a start from source
 - `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out. A sign-in from a phone gets the code, and opens no browser here
 - `src/turso.js`: cloud sync
@@ -303,7 +312,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `ui/src/components/phone-door.tsx`: the question on the computer, "Let this phone in?"; its words and answers are in `ui/src/lib/phones.ts`
 - `src/phone-https.js`: phone through Tailscale
 - `src/webpush.js`: phone notifications
-- `src/notify.js`: notifications on this computer
+- `src/notify.js`: notifications on this computer: `toastXml` writes one, the app's own program shows it (PowerShell only for a source checkout)
 - `src/poll-backoff.js`: polling that slows down when idle
 - `src/survey.js`: in-app survey
 
@@ -339,7 +348,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/hide-secrets.js`: cuts keys out of a text before a page shows it
 - `src/open-default.js`: opens a file or link in its usual program, and shows a file selected in its folder
 - `src/dev-setup.js`: development switch that skips setup
-- `src/anywhere.js`: removes leftover Jev startup entries
+- `src/anywhere.js`: removes the leftover Jev startup entry, once in an old data folder and never in a new one
 
 Tool lists read as data: `src/agent-reach-tools.json`, `src/obscura-tools.json`.
 
@@ -509,8 +518,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/i18n-keys.mjs`: texts with no Khmer yet
 - `scripts/release-desktop.mjs`: publishes the installers of one system, corrects notes, cleans up old versions
 - `scripts/release-bucket.mjs`: reads and writes the downloads bucket; a write over a copy that changed meanwhile is refused
-- `scripts/try-installers.ps1`, `scripts/try-installers.sh`: try them in CI (every wait capped; `test/try-installers.test.js`)
-- `scripts/try-held-update.mjs`: in CI, updates the installed Windows app while another program has a file of it open: too long, 40 seconds, and a tool connection left behind (log and pictures in `held-windows`)
+- `scripts/try-installers.ps1`, `scripts/try-installers.sh`: try them in CI (every wait capped; `test/try-installers.test.js`). On Windows also: an update while an agent works, a new version that does not start, an uninstall that leaves nothing
+- `scripts/watch-installed.ps1`: on a test computer only, writes down every program the installed Rex Desk starts and every file that comes, during ten idle minutes and one update. It only reports
 - `scripts/click-app/click-app.mjs`: the click test of the installed app in CI, step by step, with a picture of each and a video when it fails (`test/click-app.test.js`)
   - `native.mjs` with `windows-ui.cs` and `macos-ui.swift` clicks on Windows and Mac; `linux.mjs` with `finder.mjs` on Linux; `wait.mjs` caps every wait
   - `stand-ins.mjs`: the stand-in account service and AI, so no key is needed; `recorder.mjs`: pictures and video; `picture.mjs` (with `windows-read.ps1` on Windows): reads the words in a picture; `step.mjs`: when a step passes, and "picture not read" when a person must look at its picture; `spot.mjs`: where to press
@@ -521,6 +530,6 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/make-tour-voice.js`: voices the Settings tours
 - `scripts/agent-guard.mjs`: hook that refuses dangerous commands and says what to do instead (`.claude/settings.json`); `scripts/guard-words.mjs` takes a command apart for it
 - `scripts/start-flow-tomcat.ps1`, `scripts/war-check.mjs`, `scripts/war-setup.mjs`: Flow and Morningmate projects
-- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself; `desktop/build.mjs` runs `tauri build` and, with `REXDESK_SIGN=1`, signs the Windows app and installer with a certificate from the Windows store picked by `REXDESK_SIGN_THUMBPRINT` or `REXDESK_SIGN_SUBJECT`; `desktop/certum-login.mjs` logs SimplySign Desktop in on the Windows CI runner so it can sign; `desktop/check-signed.mjs` fails the build when a Windows file is not signed, without naming the certificate in the log; `desktop/check-log.mjs` is the last job of a build and fails the run when its public logs show who signs, a key or a token (`test/public-logs.test.js` also reads the workflow files for steps that could); `desktop/keys/rex-desk-linux.asc` is the public key that checks the signed Linux packages
+- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/pack.mjs` makes its few files with esbuild, not shortened. A new program or worker that is started by its own path, a file the code looks for beside itself, or a package that finds its own files is named there; `test/packed-app.test.js` packs the app and uses it; `desktop/engine.mjs` makes the Node of the Windows app a program of ours (name, icon, version; `src/engine.js` has its name); `desktop/src-tauri/` is the app itself; `desktop/build.mjs` runs `tauri build` and, with `REXDESK_SIGN=1`, signs the Windows app and installer with a certificate from the Windows store picked by `REXDESK_SIGN_THUMBPRINT` or `REXDESK_SIGN_SUBJECT`; `desktop/certum-login.mjs` logs SimplySign Desktop in on the Windows CI runner so it can sign; `desktop/check-signed.mjs` fails the build when a Windows file is not signed, without naming the certificate in the log; `desktop/check-log.mjs` is the last job of a build and fails the run when its public logs show who signs, a key or a token (`test/public-logs.test.js` also reads the workflow files for steps that could); `desktop/keys/rex-desk-linux.asc` is the public key that checks the signed Linux packages
 - `skills/`: skills that ship with Rex Desk
 - `test/`: see [TESTING.md](TESTING.md)

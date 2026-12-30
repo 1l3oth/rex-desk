@@ -55,7 +55,7 @@ import { fetchModels, newestFirst } from './models.js';
 import { CliUpdates } from './cli-updates.js';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, renameSync, rmSync, realpathSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, realpathSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { isDeepStrictEqual, promisify } from 'node:util';
@@ -82,13 +82,14 @@ import { Storage } from './storage.js';
 import { AiUsage } from './ai-usage/desk.js';
 import { noted } from './ai-usage/notes.js';
 import { lowDiskMessage, friendlyDiskError, watchDisk } from './disk.js';
-import { workFolder, runtimeFolder } from './work-folder.js';
+import { copyFolders, workFolder } from './work-folder.js';
 import { worktreeList, removeMerged, inside, realPath, lockedFolder, waitUnlocked, busyFolders, usedBy } from './worktree-cleanup.js';
 import { plainCommand, startOf } from './card-command.js';
 import { settingsHere } from './terminals.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, forgetUntaken, hostAlive, installKey, installedGone, prepareRuntime, unreadOf, untaken } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, installedGone, unreadOf, untaken } from './hosts.js';
+import { dropCopies } from './versions.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
@@ -108,8 +109,6 @@ import { hideTelegramTag, typedWords, TURN_FAILED, TURN_WAITS } from './telegram
 import { boardForAll, boardOf, giftsHere } from './side-board.js';
 import { Widgets } from './widgets.js';
 import { LivePages } from './live-pages.js';
-const RUNTIME_DELAY_MS = 60000;
-const COPY_AGAIN_MS = 10 * 60000;
 
 const exec = promisify(execFile);
 const EVIDENCE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.pdf': 'application/pdf', '.txt': 'text/plain', '.log': 'text/plain', '.json': 'application/json', '.html': 'text/html', '.zip': 'application/zip' };
@@ -281,7 +280,7 @@ export function stepNotYours(step, last) {
 }
 
 export class Desk {
-  constructor(store, { root, runnerFactory, fetcher, agentCommand, typesafeFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere, waitCheck } = {}) {
+  constructor(store, { root, runnerFactory, fetcher, agentCommand, typesafeFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, installed = false, threadHere, waitCheck } = {}) {
     this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = (...ask) => noted(namingFetcher || fetch, this.usage.notes)(...ask); this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
     this.agents = new AgentProfiles(store, agentCommand ? { run: agentCommand } : {});
     this.localAi = new LocalAi(store);
@@ -289,10 +288,8 @@ export class Desk {
     this.cliUpdates = new CliUpdates({ store, busy: provider => this.cliBusy(provider), updated: provider => this.refreshModels({ provider }) });
     if (!runnerFactory) {
       const look = () => { if (!this.closed) void this.localAi.status().catch(() => {}); };
-      this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) this.dropOldRuntime(); }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.tidyWhenQuiet().catch(() => {}), 10 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
+      this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setInterval(() => void this.tidyWhenQuiet().catch(() => {}), 10 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
     }
-    // Until the copy is ready agents run from the app folder; it waits so the window opens on a quiet disk.
-    if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void this.prepareCopy(); }, RUNTIME_DELAY_MS).unref();
     this.typesafeFetcher = (...ask) => noted(typesafeFetcher || fetch, this.usage.notes)(...ask);
     this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [], onStep: task => this.followTracker(task) });
     this.idleCheck = new IdleCheck(this);
@@ -300,7 +297,7 @@ export class Desk {
     this.readyPrograms = new ReadyPrograms(this);
     this.query = new TrackerQuery(store, this.sources, { fetcher: (...ask) => noted(fetch, this.usage.notes)(...ask), apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
-    if (!runnerFactory && diskWatch) this.stopDiskWatch = watchDisk([store.directory, this.runtimeDirectory()], { notify: (title, body) => this.notifier.notify({ kind: 'failed', title, body, target: { type: 'notices', id: '' } }) });
+    if (!runnerFactory && installed) this.watchInstalled();
     this.monitor = new Monitor(this); this.files = new Files(this); this.projectFiles = new ProjectFiles(this); this.shownFile = null; this.worktrees = new Worktrees(this);
     this.evidence = new Evidence(store, runId => this.run(runId), (runId, kind, data) => {
       store.event(runId, kind, data);
@@ -1211,7 +1208,7 @@ export class Desk {
       }
       const hosted = !light && (attach || (!this.runnerFactory && this.store.config().agentHost !== false));
       const runner = light ? new LocalRunner({ ...options, ...this.lightTurn(run, localModel) })
-        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed || !runner.detached) this.patchRun(runId, { host: state }); written(); }, ...this.copyPlace(), ...(this.hostOptions || {}) })
+        : hosted ? new HostRunner({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) }, { directory: path.join(this.workFolderOf(workProject), 'runs'), onState: state => { hostPid = state.pid; if (!this.closed || !runner.detached) this.patchRun(runId, { host: state }); written(); }, ...(this.hostOptions || {}) })
         : this.runnerFactory ? this.runnerFactory(options)
         : new (run.provider === 'codex' ? CodexRunner : run.provider === 'gemini' ? AntigravityRunner : ClaudeRunner)({ ...options, uploadsDirectory: path.join(this.store.media('uploads')) });
       const entry = this.live.get(runId);
@@ -1227,7 +1224,7 @@ export class Desk {
         if (controller.signal.aborted) { ready?.failed(); throw new Error('Run stopped.'); }
         if (ready) runner.ready = { ...ready, used: () => { this.forgetToken(token); token = ready.token; ready.used(); } };
         const { run: started, ...rest } = runner.options, { ask, inbox, requeue, event, controller: ending, signal, ...kept } = rest;
-        this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...this.copyPlace(), ...(this.hostOptions || {}) } : null);
+        this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...(this.hostOptions || {}) } : null);
       } else this.readyPrograms.drop(runId, 'this turn is of another kind');
       if (attach) {
         this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
@@ -3229,7 +3226,6 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.mcpSessions.delete(sessionId); await session.server.close().catch(() => {});
     }
   }
-  runtimeDirectory() { return this.runtimeAt ||= runtimeFolder(this.store.directory, (this.store.config().repositories || []).map(item => item.path), { repositories: this.store.config().repositories || [] }); }
   workFolderOf(project) { return workFolder(project || '', this.store.directory, this.store.config().repositories || []); }
   worktreeRootFor(repository) { return repository?.path ? path.join(this.workFolderOf(repository.path), 'worktrees') : this.worktreeRoot; }
   async startFolder(runId, candidates) {
@@ -3273,42 +3269,19 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (results.some(result => result.removed.length)) void this.worktrees.scan({ force: true }).catch(() => {});
     return results;
   }
-  copyPlace() { return this.runtime ? { runtime: this.runtime, onDamaged: files => this.copyDamaged(files) } : {}; }
-  prepareCopy(more = {}) {
-    this.tellMissing(installedGone());
-    return this.copyMaking ||= (async () => {
-      const lost = this.store.get('meta', 'copy-lost'), left = lost?.stopped && lost.key === installKey();
-      const runtime = left ? null : await prepareRuntime(this.runtimeDirectory(), { ...more, onLost: ([file]) => this.copyLost(file), onMissing: files => this.tellMissing(files), onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).catch(() => null);
-      const since = this.store.get('meta', 'copy-lost'); // a file can go while the copy is made
-      if (this.closed) return; this.runtime = since?.stopped && since.key === installKey() ? null : runtime; this.dropOldRuntime();
-    })().finally(() => { this.copyMaking = null; this.copyMadeAt = Date.now(); });
-  }
-  // Agents start from the installed files at once. A copy that lost a file stays as it is until the next install.
-  copyDamaged([file] = []) {
-    this.runtime = null; if (this.closed) return;
-    if (file) { this.copyLost(file); return; }
-    if (this.copyMaking) return;
-    // Nothing is gone, only a start that failed: looked at again, but not after each one.
-    const wait = Math.max(0, (this.copyMadeAt || 0) + COPY_AGAIN_MS - Date.now());
-    clearTimeout(this.copyTimer); if (wait) { this.copyTimer = setTimeout(() => { if (!this.closed) void this.prepareCopy({ check: true }); }, wait); this.copyTimer.unref(); } else void this.prepareCopy({ check: true });
-  }
-  copyLost(file) {
-    const last = this.store.get('meta', 'copy-lost') || {}, key = installKey(); if (last.stopped && last.key === key) return;
-    console.error(`${now()} A file of the agents' copy is gone, so it is left alone until the next install: ${file}`);
-    clearTimeout(this.copyTimer); this.store.put('meta', 'copy-lost', { key, at: Date.now(), stopped: true, file });
-    this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk was taken away', body: `Your agents go on working. The file ${file} is gone, probably removed by a protection program (antivirus). Allow Rex Desk in that program, then install Rex Desk again.`, target: { type: 'notices', id: '' } });
-  }
   tellMissing([file] = []) {
     if (!file || this.missingTold) return; this.missingTold = true; console.error(`${now()} A file of Rex Desk is missing: ${file}`);
     this.notifier.notify({ kind: 'failed', title: 'A file of Rex Desk is missing', body: `${file} is gone. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.`, target: { type: 'notices', id: '' } });
   }
-  dropOldRuntime() {
-    const old = path.join(this.store.directory, 'runtime'), aside = `${old}.gone`;
-    if (this.runtime && existsSync(aside)) { try { rmSync(aside, { recursive: true, force: true }); } catch { return false; } }
-    if (!this.runtime || !existsSync(old) || path.resolve(this.runtimeDirectory()) === path.resolve(old)) return false;
-    if (this.store.list('run').some(run => run.host?.outside && run.host.pid && hostAlive(run.host.pid))) return false;
-    // Moved first: Windows refuses that while anybody still works in it.
-    try { renameSync(old, aside); rmSync(aside, { recursive: true, force: true }); return true; } catch { return false; }
+  watchInstalled() {
+    this.stopDiskWatch = watchDisk([this.store.directory], { notify: (title, body) => this.notifier.notify({ kind: 'failed', title, body, target: { type: 'notices', id: '' } }) });
+    const look = () => {
+      if (this.closed) return;
+      this.tellMissing(installedGone());
+      void dropCopies(copyFolders(this.store.directory, this.store.config().repositories));
+    };
+    // The window opens on a quiet disk first.
+    this.localTimers.push(setTimeout(look, 60000).unref(), setInterval(look, 30 * 60000).unref());
   }
   workTemp(project) {
     const folder = path.join(this.workFolderOf(project), 'tmp');
@@ -3383,5 +3356,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (starts.length) await Promise.race([Promise.all(starts), new Promise(done => { timer = setTimeout(done, ms); })]);
     clearTimeout(timer);
   }
-  async shutdown() { this.closed = true; await this.startsWritten(); await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.copyTimer); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; await this.startsWritten(); await this.readyPrograms.close(); this.usage.close(); this.projectRules.close(); await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.checkIn.job?.catch(() => {}); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

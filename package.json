@@ -54,6 +54,7 @@
     "acorn": "^8.19.0",
     "canvas-confetti": "1.9.4",
     "dompurify": "^3.5.1",
+    "esbuild": "0.25.12",
     "jscpd": "^5.4.3",
     "motion": "15.0.3",
     "nextstepjs": "2.3.0",
@@ -61,6 +62,7 @@
     "oxlint-tsgolint": "7.1.2000",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "resedit": "^3.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "zustand": "^5.1.0"

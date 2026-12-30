@@ -17,7 +17,6 @@ export const walk = (folder, visit, depth = 0) => {
 };
 export const sizeOf = folder => { let bytes = 0, files = 0; walk(folder, (_, info) => { bytes += info.size; files += 1; }); return { bytes, files }; };
 export const inside = (root, file) => { const full = path.resolve(root, file); return full === path.resolve(root) || full.startsWith(path.resolve(root) + path.sep) ? full : ''; };
-const isProtected = (scope, placeId, relative) => placeId === 'runtime' && scope.version && relative.split(/[\\/]/)[0] === scope.version;
 
 const openDatabase = scope => {
   const file = path.join(scope.databaseDirectory, 'desk.sqlite');
@@ -33,14 +32,14 @@ export function usage(scope) {
   const places = scope.places.map(place => ({ id: place.id, label: place.label, ...sizeOf(place.directory) }));
   const models = scope.voiceDirectory && existsSync(scope.voiceDirectory) ? sizeOf(scope.voiceDirectory).bytes : 0;
   const files = places.filter(place => ['uploads', 'artifacts', 'room-images', 'old-artifacts', 'handoffs'].includes(place.id)).reduce((sum, place) => sum + place.bytes, 0);
-  const backups = places.filter(place => ['backups', 'runtime'].includes(place.id)).reduce((sum, place) => sum + place.bytes, 0);
+  const backups = places.find(place => place.id === 'backups')?.bytes || 0;
   const other = Math.max(0, database - chat - raw);
   const kinds = [
     { id: 'chat', label: 'Chat history', bytes: chat },
     { id: 'raw', label: 'Raw agent output', bytes: raw },
     { id: 'records', label: 'Other records', bytes: other },
     { id: 'files', label: 'Files', bytes: files },
-    { id: 'backups', label: 'Backups and app copies', bytes: backups },
+    { id: 'backups', label: 'Database backups', bytes: backups },
     { id: 'models', label: 'Voice models', bytes: models },
   ];
   return { total: kinds.reduce((sum, kind) => sum + kind.bytes, 0), kinds, places, database };
@@ -53,18 +52,13 @@ export function rawOutput(scope, now = Date.now()) {
 }
 export function filesIn(scope, ids, keep = () => true) {
   const found = [];
-  for (const place of scope.places.filter(item => ids.includes(item.id))) walk(place.directory, (full, info) => { const relative = path.relative(place.directory, full); if (keep(full, info) && !isProtected(scope, place.id, relative)) found.push({ place: place.id, path: relative, size: info.size, modified: info.mtimeMs }); });
+  for (const place of scope.places.filter(item => ids.includes(item.id))) walk(place.directory, (full, info) => { const relative = path.relative(place.directory, full); if (keep(full, info)) found.push({ place: place.id, path: relative, size: info.size, modified: info.mtimeMs }); });
   return found;
 }
 export const oldMedia = (scope, now = Date.now()) => filesIn(scope, ['artifacts', 'old-artifacts'], (full, info) => MEDIA.test(full) && now - info.mtimeMs > 60 * DAY);
 export function oldBackups(scope, now = Date.now()) {
   const all = filesIn(scope, ['backups']).sort((left, right) => right.modified - left.modified);
   return all.slice(1).filter(item => now - item.modified > 30 * DAY);
-}
-export function oldCopies(scope) {
-  const place = scope.places.find(item => item.id === 'runtime'); if (!place || !scope.version) return [];
-  let entries = []; try { entries = readdirSync(place.directory, { withFileTypes: true }); } catch { return []; }
-  return entries.filter(entry => entry.isDirectory() && entry.name !== scope.version).map(entry => ({ place: 'runtime', path: entry.name, size: sizeOf(path.join(place.directory, entry.name)).bytes }));
 }
 const sameSizeGroups = scope => {
   const bySize = new Map();
@@ -97,8 +91,6 @@ export async function suggestions(scope, now = Date.now(), { findDuplicates = fa
   list.push({ id: 'duplicates', label: 'Duplicate files', note: 'The same file kept more than once. The oldest copy stays.', bytes: twins ? sum(twins) : null, count: twins ? twins.length : null });
   const backups = oldBackups(scope, now);
   list.push({ id: 'old-backups', label: 'Database backups older than 30 days', note: 'Copies Rex Desk made before big changes. The newest stays.', bytes: sum(backups), count: backups.length });
-  const copies = oldCopies(scope);
-  list.push({ id: 'old-copies', label: 'Old copies of the app for agents', note: 'Agents run from a copy of the current version; older ones are left over from updates.', bytes: sum(copies), count: copies.length });
   return list;
 }
 

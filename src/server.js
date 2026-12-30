@@ -41,7 +41,8 @@ import { inspectRepository, pickFolder, pickRepositoryFolder, cloneRepository, d
 import { githubAccounts, startGithubLogin, cancelGithubLogin, switchGithubAccount } from './github.js';
 import { autostartStatus, repairAutostart, setAutostart } from './autostart.js';
 import { issueBranch } from './branches.js';
-import { profileEnvironment, discoverProfiles } from './agents.js';
+import { connectAll, mendConnections } from './outside-connection.js';
+import { keepVersions } from './versions.js';
 import { CLI_PROVIDERS } from './cli-updates.js';
 import { kindOf, mimeOf } from './files.js';
 import { NEURAL_VOICES } from './voice-out.js';
@@ -58,6 +59,7 @@ import { Question } from './outside/question.js';
 import { Tasks } from './outside/task.js';
 import { PhoneList } from './phone-list.js';
 import { doorPage, DOOR_FILES } from './phone-door.js';
+import { pages } from './pages.js';
 import { PeerFiles, RETRY_REASONS, dataKey, servableFile, openedInside } from './peer-files.js';
 import { handoffPrompt } from './handoff.js';
 import { cachedTaskImage, cachedTaskMedia } from './images.js';
@@ -135,12 +137,12 @@ import { BRIDGE_PATH, handleBridge } from './mcp-bridge.js';
 import { onlyHello } from './ready-programs.js';
 import { bridgeOff, signFixed } from './outside/fixed.js';
 import { bridgeWatch, held, signMarked, stepGate } from './outside/mark.js';
-import { removeJevAnywhere } from './anywhere.js';
+import { noteNoJev, removeJevAnywhere } from './anywhere.js';
+import { nativeProgram, startServer } from './native.js';
 import { Awake, keepInMemory } from './awake.js';
 import { scanRoots } from './placement.js';
 import { tursoSignIn, provisionDatabase } from './turso-setup.js';
 import { followDataMove, followMemoryMove, planDataMove, moveMedia, folderStatus, memoryFolder } from './folders.js';
-import { readdirSync } from 'node:fs';
 import { knowledgeGraph, memoryGraph } from './knowledge.js';
 import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
@@ -199,16 +201,16 @@ function appAssets() {
   if (appAssetList) return appAssetList;
   const files = new Set(['/offline.html', '/manifest.webmanifest', '/favicon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png',
     '/vendor/three/three.module.js', '/vendor/three/three.core.js', '/vendor/driver/driver.js.mjs', '/vendor/driver/driver.css']);
-  try { for (const name of readdirSync(path.join(root, 'public'))) if (/\.(?:js|css)$/.test(name) && name !== 'sw.js') files.add('/' + name); } catch {}
-  try { for (const name of readdirSync(path.join(root, 'public', 'guides'))) if (/\.(?:js|css)$/.test(name)) files.add('/guides/' + name); } catch {}
-  try { for (const name of readdirSync(path.join(root, 'public', 'fonts'))) if (name.endsWith('.woff2')) files.add('/fonts/' + name); } catch {}
-  try { for (const name of readdirSync(path.join(root, 'public', 'app', 'assets'))) if (NEW_LOOK_ASSET.test('/app/assets/' + name)) files.add('/app/assets/' + name); } catch {}
+  try { for (const name of pages.names('public')) if (/\.(?:js|css)$/.test(name) && name !== 'sw.js') files.add('/' + name); } catch {}
+  try { for (const name of pages.names('public/guides')) if (/\.(?:js|css)$/.test(name)) files.add('/guides/' + name); } catch {}
+  try { for (const name of pages.names('public/fonts')) if (name.endsWith('.woff2')) files.add('/fonts/' + name); } catch {}
+  try { for (const name of pages.names('public/app/assets')) if (NEW_LOOK_ASSET.test('/app/assets/' + name)) files.add('/app/assets/' + name); } catch {}
   appAssetList = [...files];
   return appAssetList;
 }
 function serveServiceWorker(request, response) {
   let body;
-  try { body = readFileSync(path.join(root, 'public', 'sw.js'), 'utf8').replace('__REX_BUILD__', buildToken()).replace("['__REX_PRECACHE__']", JSON.stringify(appAssets())); }
+  try { body = pages.text('public/sw.js').replace('__REX_BUILD__', buildToken()).replace("['__REX_PRECACHE__']", JSON.stringify(appAssets())); }
   catch { return json(response, 404, { error: 'Page not found.' }); }
   response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/', 'X-Content-Type-Options': 'nosniff' });
   response.end(body);
@@ -245,6 +247,15 @@ export function serveFile(request, response, file, { sandbox = false, download =
   let trusted = true; if (verify) { try { trusted = Boolean(verify(fd)); } catch { trusted = false; } }
   if (!trusted) { closeSync(fd); return json(response, 404, { error: 'That file is not on this computer.' }); }
   if (stat.size > max) { closeSync(fd); response.setHeader('X-Rex-File-Size', String(stat.size)); return json(response, 413, { error: 'That file is too large to pass to another computer.', size: stat.size }); }
+  sendOpen(request, response, { fd, name: file, from: 0, size: stat.size }, { sandbox, download, cache, frame, type: forced });
+}
+// A file of the app itself, which can lie packed with others in one file.
+function servePage(request, response, name, options) {
+  const page = pages.open(name);
+  if (page) sendOpen(request, response, page, options); else json(response, 404, { error: 'Page not found.' });
+}
+// size bytes of an open file, counted from "from". Closes it.
+function sendOpen(request, response, { fd, name: file, from, size }, { sandbox = false, download = false, cache = 'no-store', frame = false, type: forced = '' } = {}) {
   const type = forced || mime[path.extname(file).toLowerCase()] || 'application/octet-stream';
   const headers = { 'Content-Type': type, 'Cache-Control': cache, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' };
   // An explainer page may run its inline script but sits in a sandbox with no origin: no reach to Rex Desk or the network.
@@ -258,14 +269,14 @@ export function serveFile(request, response, file, { sandbox = false, download =
   if (download) { const name = path.basename(file).replace(/^\d{10,}-/, ''); headers['Content-Disposition'] = `attachment; filename="${name.replace(/[^\x20-\x7e]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`; }
   const range = request.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
   if (range) {
-    const start = Number(range[1]), end = Math.min(range[2] ? Number(range[2]) : stat.size - 1, stat.size - 1);
-    if (start > end || start >= stat.size) { closeSync(fd); response.writeHead(416, { 'Content-Range': `bytes */${stat.size}` }); response.end(); return; }
-    response.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': end - start + 1 });
-    const part = createReadStream(null, { fd, start, end }); response.once?.('close', () => part.destroy()); part.pipe(response); return;
+    const start = Number(range[1]), end = Math.min(range[2] ? Number(range[2]) : size - 1, size - 1);
+    if (start > end || start >= size) { closeSync(fd); response.writeHead(416, { 'Content-Range': `bytes */${size}` }); response.end(); return; }
+    response.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+    const part = createReadStream(null, { fd, start: from + start, end: from + end }); response.once?.('close', () => part.destroy()); part.pipe(response); return;
   }
-  response.writeHead(200, { ...headers, 'Content-Length': stat.size });
-  if (!stat.size) { closeSync(fd); response.end(); return; }
-  const whole = createReadStream(null, { fd, start: 0, end: stat.size - 1 }); response.once?.('close', () => whole.destroy()); whole.pipe(response);
+  response.writeHead(200, { ...headers, 'Content-Length': size });
+  if (!size) { closeSync(fd); response.end(); return; }
+  const whole = createReadStream(null, { fd, start: from, end: from + size - 1 }); response.once?.('close', () => whole.destroy()); whole.pipe(response);
 }
 
 // The installed app (REX_DESK_VERSION) uses 4317; a checkout is development on 4318; PORT overrides. A self-updated checkout with no port stays on 4317.
@@ -284,7 +295,7 @@ const typedHere = (desk, request, response) => !response.rexRemote || Boolean(de
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
 // What the person's own Rex Desk puts right at its start.
-export const startChores = (directory = process.env.REX_DATA_DIR || path.join(root, '.local')) => Promise.allSettled([removeJevAnywhere({ dataRoot: root, done: path.join(directory, 'jev-removed') }), repairAutostart(root)]);
+export const startChores = (directory = process.env.REX_DATA_DIR || path.join(root, '.local')) => Promise.allSettled([removeJevAnywhere({ dataRoot: root, directory }), repairAutostart(root)]);
 export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs, door: doorOptions = process.env.NODE_TEST_CONTEXT ? null : {}, terminals: terminalOptions = {}, githubLogin = startGithubLogin } = {}) {
   // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
@@ -315,6 +326,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   if (freshInstall) mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
   const newInstallMarker = path.join(dataRoot, 'new-install');
   if (freshInstall) { try { writeFileSync(newInstallMarker, '1', { mode: 0o600 }); } catch {} }
+  if (existsSync(newInstallMarker)) noteNoJev(dataRoot);
   const leaveFolder = await takeFolder(dataRoot, { restartAfter: Number(process.env.REX_RESTART_AFTER) });
   const accounts = dataDirectory ? null : new Accounts(dataRoot, dpapi === undefined ? {} : { dpapi });
   // A copy with its own data folder never self-updates: agents' shells carry the installed app's version, copies took themselves for the app and filled drive C: with 31 MB installers.
@@ -380,7 +392,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     mark('database');
     await breathe();
     doing('open session: agents and runs');
-    const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
+    const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, installed: installedServer(root, dataDirectory) });
     // Before the cloud copy is read: only now a new computer still looks new.
     desk.phoneList = new PhoneList(store);
     mark('agents');
@@ -447,6 +459,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let listenPort = 0, remoteAt = '', remoteOpen = () => {}; const remoteServers = [];
   function startDesk(desk, store) {
     if (desk.started) return; desk.started = true;
+    void mendConnections(desk.agents).catch(error => console.error('connections of other programs:', error.message));
     desk.port = listenPort; desk.peers.port = listenPort;
     desk.net.token = () => session?.account?.token || store.cloud?.account?.saved?.token || ''; if (accountOptions.base) desk.net.base = accountOptions.base; if (accountOptions.fetcher) desk.net.fetcher = accountOptions.fetcher;
     desk.net.start();
@@ -480,7 +493,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (!process.env.NODE_TEST_CONTEXT) desk.telegram.start();
     desk.agentBots = new AgentBots(desk);
     if (!process.env.NODE_TEST_CONTEXT) desk.agentBots.start();
-    if (!process.env.NODE_TEST_CONTEXT) desk.usage.start();
     desk.onMcpSignIn = () => notify();
     // Our Google client secret lives on the Rex Desk server, never in this app.
     desk.mcpSignIn.broker = { base: accountOptions.base || ACCOUNT_API, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) };
@@ -808,7 +820,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   void opening.finally(() => { bootStage = ''; openingId = ''; });
   function busyAgents(store) {
     if (!store) return [];
-    // A chat open in the Claude app is a session waiting, not work; nor is an agent in Rex Desk's private copy (host.outside), which the update leaves running.
+    // A chat open in the Claude app is a session waiting, not work; nor is an agent an update leaves running (host.outside).
     const names = store.list('run').filter(run => ['running', 'waiting', 'starting', 'queued'].includes(run.state) && !run.inApp && !run.host?.outside)
       .map(run => { const id = run.roomAgent || run.specialistId; return (id && id !== 'main' ? store.get('specialist', id)?.name : '') || (run.main || run.role === 'coordinator' ? 'Rex Agent' : run.title) || 'An agent'; });
     return [...new Set(names)];
@@ -818,7 +830,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   async function installNow(language = updateWhenIdle?.language) {
     updateWhenIdle = false;
     await updates.install({ language });
-    // This server closes its database and ends, so the installer can replace node.exe (its pre-install step would end it anyway).
+    // This server closes its database and ends, so the one of the new version can open it.
     setTimeout(() => void handle.close().finally(() => process.exit(0)), 300);
   }
   // Every request open now, so a server that stops answering can say what it was holding (stall-watch.js).
@@ -858,8 +870,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (waiting()) return json(response, 503, { error: 'Rex Desk on this computer is still bringing your desk. Try again in a moment.' });
         if (!desk) return json(response, 503, { error: 'Rex Desk on this computer is locked. Sign in on it first.' });
         if (url.pathname === '/mcp') return json(response, 403, { error: 'Agents connect on this computer only.' });
-        if (url.pathname === '/login.css') return serveFile(request, response, path.join(root, 'public', 'login.css'));
-        if (['/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/favicon.svg', '/offline.html', ...DOOR_FILES].includes(url.pathname)) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)));
+        if (url.pathname === '/login.css') return servePage(request, response, 'public/login.css');
+        if (['/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/favicon.svg', '/offline.html', ...DOOR_FILES].includes(url.pathname)) return servePage(request, response, `public${url.pathname}`);
         // Relay requests are already checked there: a phone on this computer's list comes in, any other waits for a yes here; a peer file ask gets only this computer's data-folder files.
         if (relayed && url.pathname === '/api/peer/file' && request.method === 'GET' && desk.phoneRelay.fromOwnDesk(request)) {
           // Only a regular file whose real path (links and junctions followed) stays in the data folders and is under the relay limit.
@@ -900,7 +912,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (!desk.peers.checkKey(url.searchParams.get('key').trim())) { response.writeHead(303, { Location: '/login?wrong=1' }); return response.end(); }
           response.writeHead(303, { Location: '/', 'Set-Cookie': `rexdesk=${desk.peers.session()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` }); return response.end();
         }
-        if (url.pathname === '/login' && request.method === 'GET') { const page = readFileSync(path.join(root, 'public', 'login.html'), 'utf8'); response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end(url.searchParams.has('wrong') ? page.replace('class="wrong"', 'class="wrong show"') : page); }
+        if (url.pathname === '/login' && request.method === 'GET') { const page = pages.text('public/login.html'); response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end(url.searchParams.has('wrong') ? page.replace('class="wrong"', 'class="wrong show"') : page); }
         if (url.pathname === '/login' && request.method === 'POST') {
           let raw = ''; for await (const chunk of request) { raw += chunk; if (raw.length > 4096) break; }
           const key = new URLSearchParams(raw).get('key') || '';
@@ -1328,19 +1340,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/agents/mcp' && request.method === 'POST') {
         const { provider } = await body(request);
         aiProvider(provider);
-        const command = provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider), proxy = path.join(root, 'src', 'stdio.js');
-        // Antigravity takes the server command right after its name; the others want -- before it.
-        const args = [...command.args, 'mcp', 'add', ...(provider === 'claude' ? ['--scope', 'user'] : []), 'rex_desk', ...(provider === 'gemini' ? [] : ['--']), process.execPath, proxy];
-        // An agent started from any profile folder must read tasks, so every profile gets the entry.
-        const profiles = discoverProfiles(provider, { configured: desk.agents.selected(provider) });
-        const results = [];
-        for (const item of profiles) {
-          if (desk.agents.mcpInstalled(provider, item.profile)) { results.push({ label: item.label, installed: true, already: true }); continue; }
-          try {
-            await exec(command.command, args, { env: profileEnvironment(provider, item.profile), windowsHide: true, timeout: 30000 });
-            results.push({ label: item.label, installed: desk.agents.mcpInstalled(provider, item.profile) });
-          } catch (error) { results.push({ label: item.label, installed: false, error: String(error.stderr || error.message).trim().split('\n').at(-1) }); }
-        }
+        const results = await connectAll(desk.agents, provider);
         desk.agents.invalidate(provider);
         return json(response, 200, { installed: desk.agents.mcpInstalled(provider), everywhere: results.every(item => item.installed), profiles: results });
       }
@@ -1562,7 +1562,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!local.length && !answered) return json(response, 200, desk.okAll([]));
         return json(response, 200, { answered: answered + (local.length ? desk.okAll(local).answered : 0) });
       }
-      if (url.pathname === '/api/ai-usage' && request.method === 'GET') return json(response, 200, await desk.usage.report());
+      if (url.pathname === '/api/ai-usage' && request.method === 'GET') { desk.usage.look(60000); return json(response, 200, await desk.usage.report()); }
+      if (url.pathname === '/api/ai-usage' && request.method === 'POST') { desk.usage.switchOn((await body(request)).on !== false); return json(response, 200, { on: desk.usage.on }); }
       if (url.pathname === '/api/storage' && request.method === 'GET') return json(response, 200, await desk.storage.summary({ fresh: url.searchParams.get('fresh') === '1', wait: false }));
       // Duplicates are searched only when the person presses Find duplicates: it reads every same-size file.
       if (url.pathname === '/api/storage/duplicates' && request.method === 'POST') return json(response, 200, await desk.storage.summary({ findDuplicates: true }));
@@ -1973,43 +1974,43 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const publicFiles = { '/html.js': 'html.js', '/presence.js': 'presence.js', '/chat.css': 'chat.css', '/glass.css': 'glass.css', '/install-guide.js': 'install-guide.js', '/install-guide.css': 'install-guide.css', '/rex-core.js': 'rex-core.js', '/themes.css': 'themes.css', '/xmas.css': 'xmas.css', '/ai-logos.js': 'ai-logos.js', '/win-bar.js': 'win-bar.js', '/graph-worker.js': 'graph-worker.js', '/playbook.css': 'playbook.css', '/theme.js': 'theme.js', '/google.svg': 'google.svg', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/recorder.js': 'recorder.js', '/pwa.js': 'pwa.js', '/sw.js': 'sw.js', '/offline.html': 'offline.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-180.png': 'icon-180.png', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
       // three.js ships from the installed package; the page loads no remote scripts.
       const vendorFiles = { '/vendor/three/three.module.js': 'three/build/three.module.js', '/vendor/three/three.core.js': 'three/build/three.core.js', '/vendor/driver/driver.js.mjs': 'driver.js/dist/driver.js.mjs', '/vendor/driver/driver.css': 'driver.js/dist/driver.css' };
-      if (vendorFiles[url.pathname]) return serveFile(request, response, path.join(root, 'node_modules', vendorFiles[url.pathname]), { cache: 'public, max-age=604800' });
+      if (vendorFiles[url.pathname]) return servePage(request, response, `node_modules/${vendorFiles[url.pathname]}`, { cache: 'public, max-age=604800' });
       const editorFile = url.pathname.match(/^\/vendor\/codemirror\/((?:lib|mode\/[a-z0-9-]+|addon\/[a-z]+)\/[a-z0-9-]+\.(?:js|css))$/);
-      if (editorFile) return serveFile(request, response, path.join(root, 'node_modules', 'codemirror', ...editorFile[1].split('/')), { cache: 'public, max-age=604800' });
-      if (/^\/fonts\/[a-z0-9-]+\.woff2$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=604800' });
+      if (editorFile) return servePage(request, response, `node_modules/codemirror/${editorFile[1]}`, { cache: 'public, max-age=604800' });
+      if (/^\/fonts\/[a-z0-9-]+\.woff2$/.test(url.pathname) && pages.has(`public${url.pathname}`)) return servePage(request, response, `public${url.pathname}`, { cache: 'public, max-age=604800' });
       // Always checked again, so a fix to a word shows at once.
-      if (/^\/i18n\/[a-z]{2,3}\.json$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'no-cache' });
-      if (/^\/connectors\/(?:color\/)?[a-z0-9-]+\.(?:svg|png|json)$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
-      if (/^\/computers\/[a-z]+\.svg$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
+      if (/^\/i18n\/[a-z]{2,3}\.json$/.test(url.pathname) && pages.has(`public${url.pathname}`)) return servePage(request, response, `public${url.pathname}`, { cache: 'no-cache' });
+      if (/^\/connectors\/(?:color\/)?[a-z0-9-]+\.(?:svg|png|json)$/.test(url.pathname) && pages.has(`public${url.pathname}`)) return servePage(request, response, `public${url.pathname}`, { cache: 'public, max-age=86400' });
+      if (/^\/computers\/[a-z]+\.svg$/.test(url.pathname) && pages.has(`public${url.pathname}`)) return servePage(request, response, `public${url.pathname}`, { cache: 'public, max-age=86400' });
       // The folder's name changes with its pictures, so they can be kept.
-      if (/^\/door\/v\d+\/[a-z]+\/(?:sharp\/)?[a-z0-9]+\.webp$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=31536000, immutable' });
-      if (NEW_LOOK_ASSET.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=31536000, immutable' });
+      if (/^\/door\/v\d+\/[a-z]+\/(?:sharp\/)?[a-z0-9]+\.webp$/.test(url.pathname) && pages.has(`public${url.pathname}`)) return servePage(request, response, `public${url.pathname}`, { cache: 'public, max-age=31536000, immutable' });
+      if (NEW_LOOK_ASSET.test(url.pathname) && pages.has(`public${url.pathname}`)) return servePage(request, response, `public${url.pathname}`, { cache: 'public, max-age=31536000, immutable' });
       // The app (ui/, built into public/app) opens at / and at /signin.
       if (['/', '/signin', '/files'].includes(url.pathname)) {
-        const index = path.join(root, 'public', 'app', 'index.html');
-        if (existsSync(index)) {
+        const index = 'public/app/index.html';
+        if (pages.has(index)) {
           let fresh = false;
           try { fresh = existsSync(newInstallMarker); } catch {}
           if (fresh) { try { unlinkSync(newInstallMarker); } catch {} }
           response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-          return response.end(readFileSync(index, 'utf8').replace('<html lang="en"', `<html lang="en" data-rex-new="${fresh ? 'true' : 'false'}" data-rex-build="${encodeURIComponent(buildToken())}"`));
+          return response.end(pages.text(index).replace('<html lang="en"', `<html lang="en" data-rex-new="${fresh ? 'true' : 'false'}" data-rex-build="${encodeURIComponent(buildToken())}"`));
         }
         response.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end(NEW_LOOK_MISSING);
       }
       // A script or style added after start is served by name too, so a server waiting to restart does not leave the page on a missing file.
       const file = publicFiles[url.pathname] || (/^\/(?:guides\/)?[a-z0-9-]+\.(?:js|css)$/.test(url.pathname) || /^\/guides\/voice\/[a-z0-9-]+\.m4a$/.test(url.pathname) ? url.pathname.slice(1) : '');
-      if (!file || !existsSync(path.join(root, 'public', file))) return json(response, 404, { error: 'Page not found.' });
+      if (!file || !pages.has(`public/${file}`)) return json(response, 404, { error: 'Page not found.' });
       // The new-install marker (never browser storage) rides in a data attribute on <html> because the CSP blocks inline script; theme.js reads it once.
       if (file.endsWith('.html')) {
         let fresh = false;
         try { fresh = existsSync(newInstallMarker); } catch {}
         if (fresh) { try { unlinkSync(newInstallMarker); } catch {} }
-        const page = readFileSync(path.join(root, 'public', file), 'utf8')
+        const page = pages.text(`public/${file}`)
           .replace('<html lang="en"', `<html lang="en" data-rex-new="${fresh ? 'true' : 'false'}"`);
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return response.end(page);
       }
-      return serveFile(request, response, path.join(root, 'public', file));
+      return servePage(request, response, `public/${file}`);
     } catch (error) { if (!response.headersSent) json(response, 400, { error: error.message }); else response.end(); }
   };
   // The window key file exists before the server answers, so the desktop app can read it as soon as it sees the server up.
@@ -2103,14 +2104,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   return handle;
 }
 
-// Created through WMI so it is not in the job of whoever started this server: a plain detached child would die when that job closes. It keeps this server's port.
+// Not in the job of whoever started this server: a plain detached child would die when that job closes. It keeps this server's port.
 async function startReplacement(port) {
   // The log goes in the data folder: the installed app has no .local and cmd.exe does not start a command whose log folder is missing.
   const log = path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-restart.log');
   try { mkdirSync(path.dirname(log), { recursive: true }); } catch {}
   if (process.platform === 'win32') {
-    // WMI starts it with the user's plain environment, so the folders and the installed app's details this server was given are passed on.
-    const carry = ['REX_DATA_DIR', 'REX_DESK_MEMORY', 'REX_DESK_VERSION', 'REX_DESK_EXE', 'REX_DESK_LINKS', 'REX_CLONE_DIR', 'REX_NO_AUTO_PULL', 'TEMP', 'TMP'].filter(name => process.env[name]).map(name => `set "${name}=${process.env[name]}"&& `).join('');
+    // It starts with the person's plain settings, so the folders and the installed app's details this server was given are passed on.
+    const names = ['REX_DATA_DIR', 'REX_DESK_MEMORY', 'REX_DESK_VERSION', 'REX_DESK_EXE', 'REX_DESK_LINKS', 'REX_CLONE_DIR', 'REX_NO_AUTO_PULL', 'TEMP', 'TMP'].filter(name => process.env[name]), program = nativeProgram();
+    if (program) { await startServer(program, { node: process.execPath, folder: root, log, names: [...names, 'REX_RESTART_AFTER', 'PORT'], env: { ...process.env, REX_RESTART_AFTER: String(process.pid), PORT: String(port) } }); return; }
+    const carry = names.map(name => `set "${name}=${process.env[name]}"&& `).join('');
     const command = `cmd.exe /c "${carry}set REX_RESTART_AFTER=${process.pid}&& set PORT=${port}&& "${process.execPath}" src/server.js >> "${log}" 2>&1"`;
     // ShowWindow 0: without it Windows shows the new server's console, a window that stays as long as Rex Desk runs.
     const script = `$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${command.replaceAll("'", "''")}'; CurrentDirectory = '${root.replaceAll("'", "''")}'; ProcessStartupInformation = $s }; exit $r.ReturnValue`;
@@ -2131,6 +2134,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // a tool connection that stayed on for a moment kept the installer from replacing this one.
   if (process.platform === 'win32' && process.env.REX_DESK_VERSION) process.chdir(homedir());
   const app = await createApp({ catchUp: true });
+  keepVersions(app.server);
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
   if (new URL(app.address).port === '4317') {
     void startChores();

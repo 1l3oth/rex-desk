@@ -54,10 +54,10 @@ test('the bundled code explainer has its four files, and SKILL.md and the agent 
   const folder = path.join(SKILLS, 'rex-code-explainer');
   for (const file of ['SKILL.md', 'scripts/render.mjs', 'examples/mm43949.json', 'examples/record-proof-video.mjs']) assert.ok(existsSync(path.join(folder, file)), file);
   const skill = readFileSync(path.join(folder, 'SKILL.md'), 'utf8');
-  assert.ok(skill.includes('"<skill folder>/../../../node/node.exe" "<skill folder>/scripts/render.mjs"'));
+  assert.ok(skill.includes('"<skill folder>/../../../rex-desk-engine.exe" "<skill folder>/scripts/render.mjs"'));
   assert.match(skill, /desk_show_page.*needsOk: true/);
   assert.ok(!skill.includes('~/.agents') && !skill.includes('--open'), 'nothing left from the copy it came from');
-  assert.match(readFileSync(path.join(SKILLS, '..', 'desktop', 'stage.mjs'), 'utf8'), /'scripts', 'skills'/, 'the whole skills folder ships');
+  assert.match(readFileSync(path.join(SKILLS, '..', 'desktop', 'pack.mjs'), 'utf8'), /DATA, 'skills'/, 'the whole skills folder ships');
   assert.ok(EXPLAIN_RENDER.startsWith(`"${process.execPath}" `) && EXPLAIN_RENDER.includes(path.join(folder, 'scripts', 'render.mjs')));
 });
 

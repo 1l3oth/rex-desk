@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -54,7 +54,15 @@ export function signArgs(env = process.env, platform = process.platform, find = 
   return ['--config', JSON.stringify({ bundle: { windows: { signCommand: signCommand(signtool, cert.Thumbprint) } } })];
 }
 
-// Native files that go into the app beside rex-desk.exe: Windows may refuse to load one without a signature (Smart App Control).
+// On Windows every version lies in a folder of its own beside rex-desk.exe (src-tauri/src/versions.rs reads them), so an update never
+// touches the one that runs. An installer is told where files go by the settings alone.
+export function buildSettings(sign, version, platform = process.platform) {
+  const settings = sign.length ? JSON.parse(sign[1]) : {};
+  if (platform === 'win32') settings.bundle = { ...settings.bundle, resources: { 'payload/': `versions/${version}/` } };
+  return Object.keys(settings).length ? ['--config', JSON.stringify(settings)] : [];
+}
+
+// Programs and native files that go into the app beside rex-desk.exe: Windows may refuse one without a signature (Smart App Control).
 export function signFiles(files, { env = process.env, platform = process.platform, find, run = spawnSync } = {}) {
   const sign = signArgs(env, platform, find);
   if (!sign.length) return;
@@ -65,7 +73,8 @@ export function signFiles(files, { env = process.env, platform = process.platfor
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const tauri = path.join(desktop, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
-  const sign = signArgs(), result = spawnSync(process.execPath, [tauri, 'build', ...sign, ...process.argv.slice(2)], { cwd: desktop, stdio: 'inherit' });
+  const sign = signArgs(), { version } = JSON.parse(readFileSync(path.join(desktop, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const result = spawnSync(process.execPath, [tauri, 'build', ...buildSettings(sign, version), ...process.argv.slice(2)], { cwd: desktop, stdio: 'inherit' });
   // tauri signs rex-desk.exe before packing it, then writes the unpatched, unsigned copy back; the portable zip takes that one, so sign it again.
   if (result.status === 0 && sign.length) {
     const { cmd, args } = JSON.parse(sign[1]).bundle.windows.signCommand;
