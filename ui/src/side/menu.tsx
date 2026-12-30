@@ -5,6 +5,7 @@ import { turn } from './back';
 import { nameOf } from './blocks';
 import { play, scaleOf } from './glide';
 import { pin, remove, set } from './steps';
+import { openWho } from './who';
 import type { Block, BoardAgent, Size } from './types';
 
 // The small menu of one widget: right click, a long press, or a click on it while the board is edited.
@@ -47,6 +48,7 @@ export function Menu({ agent, board }: { agent: BoardAgent; board: Block[] }) {
       ))}</div>
       <button type="button" role="menuitem" data-pin onClick={then(() => pin(id, block))}>{block.pinned ? t('No longer on top') : t('Keep it on top')}</button>
       <button type="button" role="menuitem" data-look onClick={then(() => void turn(block.id))}>{t('Change its look…')}</button>
+      <button type="button" role="menuitem" data-who-has onClick={then(() => openWho(block.id))}>{t('Who has it…')}</button>
       {on ? null : <button type="button" role="menuitem" data-edit-all onClick={then(start)}>{t('Edit all widgets')}</button>}
       <button type="button" role="menuitem" className="bad" data-remove-it onClick={then(() => remove(id, block))}>{t('Remove')}</button>
     </div>

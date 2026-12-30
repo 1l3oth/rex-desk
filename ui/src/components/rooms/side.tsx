@@ -19,6 +19,7 @@ import { Picker, type PickItem } from '../picker';
 import { ModelPick } from '../model-pick';
 import { PinnedList, chatPinsOf } from '../chat/pins';
 import { refresh, runIdsOf, startedOn, type AnyRoom } from './classic';
+import { RoomBoard } from '../../side/room-board';
 
 // The group chat's side panel (public/chat-rooms.js roomSideHtml): Chat info, Activity, Team, Worktrees and Terminal.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -179,6 +180,7 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
       </div>
       <h3>{t('Tasks in this chat')} <span>{mentioned.length}</span></h3>
       {mentioned.length ? <ul className="rtasks">{mentioned.map((task: any) => <li key={task.id}><button type="button" className="rtask" onClick={() => onOpen('task', task.id)}><span className="tnum">#{taskNumber(task)}</span><span>{task.titleEn || task.title}</span></button></li>)}</ul> : <p className="muted small">{t('None yet. Type # in the message box to mention a task.')}</p>}
+      <RoomBoard snap={snap} room={room.id} />
       <div className="rdanger"><button type="button" className="btn danger small" onClick={() => void remove()}>{t('Delete this meeting room')}</button></div>
     </div>
   );

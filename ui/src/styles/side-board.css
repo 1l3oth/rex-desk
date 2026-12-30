@@ -260,3 +260,10 @@ html[data-calm=on] .b-tray { transition: none; }
 
 @media (max-width: 760px) { .wk-arrange, .side.wk .b-hint { display: none; } }
 @media (max-width: 760px) { .b-open, .b-way button { min-height: 44px; } .side.wk .wk-word { height: 44px; } }
+
+/* The widgets of a group chat stand inside its own right side, so this is only the ground they need. */
+#side .side.info.wk.b-room { position: relative; inset: auto; display: block; width: auto; min-width: 0; margin: 0 0 14px; padding: 0; border: 0; border-radius: 0; overflow: visible; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; transform: none; animation: none; font-family: var(--sans); }
+#side .side.info.wk.b-room:is(::before, ::after) { display: none; }
+#side .b-room .b > header { cursor: default; }
+#side .b-room-off { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.b-room-off span { flex: 1; min-width: 0; }

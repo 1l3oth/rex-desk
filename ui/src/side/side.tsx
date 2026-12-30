@@ -21,7 +21,8 @@ import { activityOf } from './blocks/now';
 import { Menu, closeMenu } from './menu';
 import { Sheet, closeSheet, forEveryone } from './sheet';
 import { PLUS, Pop, TopStrip, closePop } from './tools';
-import type { BoardAgent, BoardRun, BoardSnap, BoardTask, SideInfo } from './types';
+import { WhoSheet, closeWho } from './who';
+import type { Block, BoardAgent, BoardRun, BoardSnap, BoardTask, SideInfo } from './types';
 
 // The right side of an agent's chat: its board, or one block of it over the whole panel. The head, the edge and the bar at the
 // bottom are in classic/side-frame.tsx.
@@ -42,7 +43,7 @@ function doingNow(props: SideProps, working: boolean, title: string): Doing {
   const now = guardStopped(run) ? t('Stopped') : (working && nowText(run.activity)) || rest;
   return { line: asks ? t('Needs you') : now, tone: toneOf(asks, working), step: [working ? stepOf(props) : '', title].filter(Boolean).join(', ') };
 }
-function infoOf(props: SideProps): SideInfo {
+export function infoOf(props: SideProps): SideInfo {
   const { snap, run, agent, events, shells, task = null, plan } = props;
   const working = stateTone(run) === 'working', title = task?.titleEn || task?.title || '';
   const face = agent.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={agent.name} agent={agent} size="sm" />;
@@ -73,13 +74,14 @@ function closeOne() {
   const { pop, menu, sheet, flipped } = useArrange.getState();
   if (pop) closePop();
   else if (menu) { closeMenu(); focusBlock(menu.id); }
+  else if (sheet === 'who') closeWho();
   else if (sheet) closeSheet();
   else if (flipped) void turn(flipped);
   else { stop(); requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-arrange]')?.focus()); }
 }
 /** Escape goes one step back: on the board what is open, else a page. */
 function useBack(box: RefObject<HTMLElement | null>, onBoard: boolean, back: () => void) {
-  const on = useArrange(state => state.on || Boolean(state.menu) || Boolean(state.flipped)), latest = useRef(back);
+  const on = useArrange(state => state.on || Boolean(state.menu) || Boolean(state.flipped) || Boolean(state.sheet)), latest = useRef(back);
   useEffect(() => { latest.current = back; });
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -120,6 +122,18 @@ function BoardHead({ info, close }: { info: SideInfo; close: () => void }) {
   return wide ? <EditHead info={info} close={close} /> : <SideHead title={info.agent.name} note={on ? t('Arrange') : t('Board')} close={close}><ArrangeButton /></SideHead>;
 }
 
+/** What stands over the board on a computer: the menu of a widget, and the sheets. */
+function Over({ info, board }: { info: SideInfo; board: Block[] }) {
+  const on = useArrange(state => state.on), sheet = useArrange(state => state.sheet);
+  return (
+    <>
+      <Menu agent={info.agent} board={board} />
+      {on && sheet === 'add' ? <Sheet info={info} board={board} /> : null}
+      {sheet === 'who' ? <WhoSheet info={info} board={board} /> : null}
+    </>
+  );
+}
+
 let shown = '';
 function SideIn(props: SideProps) {
   useTick(state => state.n);
@@ -132,11 +146,11 @@ function SideIn(props: SideProps) {
     shown = run.id;
   }, [run.id, page, set]);
   useEffect(() => { sawHint(); return stop; }, []);
-  const ahead = useArrange(state => state.ahead), on = useArrange(state => state.on), sheet = useArrange(state => state.sheet), wide = useWide();
+  const ahead = useArrange(state => state.ahead), on = useArrange(state => state.on), wide = useWide();
   const info = infoOf(props), board = shownBoard(props.snap, props.agent, ahead), onBoard = page === 'board', agent = idOf(props.agent);
   const back = () => openSide('');
   useBack(box, onBoard, back);
-  useEffect(() => { if (!onBoard) { stop(); put({ menu: null, flipped: '' }); } }, [onBoard]);
+  useEffect(() => { if (!onBoard) { stop(); put({ menu: null, flipped: '', sheet: '' }); } }, [onBoard]);
   const says = onBoard ? board.some(block => block.type === 'now') : page === 'activity';
   return (
     <div ref={box} data-feature="side-panel" className="md-in">
@@ -149,8 +163,7 @@ function SideIn(props: SideProps) {
       </div>
       {says ? null : <NowBar face={info.face} doing={info.doing} open={() => openSide('activity')} />}
       {onBoard && on && !wide ? <Pop agent={agent} board={board} /> : null}
-      {onBoard && wide ? <Menu agent={props.agent} board={board} /> : null}
-      {onBoard && on && wide && sheet ? <Sheet info={info} board={board} /> : null}
+      {onBoard && wide ? <Over info={info} board={board} /> : null}
     </div>
   );
 }

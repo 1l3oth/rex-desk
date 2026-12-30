@@ -152,24 +152,27 @@ test('ready-made boards, adding, and an empty board; the default is not kept as 
 test('one board for all agents asks first when others have their own, and Undo gives those back', run(async (app, browser) => {
   const own = otherBoard(app);
   const { page } = await start(browser, app); await addSheet(page, 'boards'); await page.locator('[data-ready=builder]').click(); await until('it is kept', () => kept(app)?.length === 3);
-  await page.locator('[data-all]').click(); await page.getByText('This replaces the board of 1 agent.').waitFor(); await page.locator('[data-confirm=no]').click();
+  await page.locator('[data-all]').click(); await page.locator('[data-every]').click(); await page.getByText('This replaces the board of 1 agent.').waitFor();
+  await page.locator('[data-confirm=no]').click();
   assert.deepEqual(kept(app, 'review'), own);
-  await page.locator('[data-all]').click(); await page.locator('[data-confirm=yes]').click(); await page.getByText('Every agent has this board now').waitFor();
-  await until('all have it', () => !kept(app) && !kept(app, 'review')); assert.equal(app.store.get('sideboard', 'all').board.length, 3); await page.locator('[data-shut]').click();
+  await addSheet(page, 'boards'); await page.locator('[data-all]').click(); await page.locator('[data-every]').click(); await page.locator('[data-confirm=yes]').click();
+  await page.getByText('Every agent has this board now').waitFor();
+  await until('all have it', () => !kept(app) && !kept(app, 'review')); assert.equal(app.store.get('sideboard', 'all').board.length, 3);
   await page.locator('[data-undo]').click(); await until('it is back', () => kept(app, 'review')?.length === 1); assert.deepEqual(kept(app, 'review'), own);
 }));
 
 test('after "For all agents" the next change is one of this agent again', run(async (app, browser) => {
-  otherBoard(app); const { page } = await start(browser, app); await addSheet(page, 'boards'); await page.locator('[data-all]').click(); await page.locator('[data-confirm=yes]').click();
-  await until('all have it', () => app.store.get('sideboard', 'all')?.board.length === 6); await page.locator('[data-shut]').click();
+  otherBoard(app); const { page } = await start(browser, app); await addSheet(page, 'boards'); await page.locator('[data-all]').click(); await page.locator('[data-every]').click();
+  await page.locator('[data-confirm=yes]').click();
+  await until('all have it', () => app.store.get('sideboard', 'all')?.board.length === 6);
   await page.locator('.b-board > .b.t-files [data-remove]').click(); await until('it is of this agent', () => kept(app)?.length === 5); assert.equal(app.store.get('sideboard', 'all').board.length, 6);
 }));
 
 test('"For all agents" that could not be saved leaves the others alone', run(async (app, browser) => {
   const own = otherBoard(app), { page } = await start(browser, app); await addSheet(page, 'boards');
   await page.route('**/api/side-board', route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"The disk is full."}' }));
-  await page.locator('[data-all]').click(); await page.locator('[data-confirm=yes]').click(); await page.getByText('The disk is full.').first().waitFor();
-  await page.unroute('**/api/side-board'); await page.locator('[data-shut]').click(); await page.locator('.b-board > .b.t-files [data-remove]').click();
+  await page.locator('[data-all]').click(); await page.locator('[data-every]').click(); await page.locator('[data-confirm=yes]').click(); await page.getByText('The disk is full.').first().waitFor();
+  await page.unroute('**/api/side-board'); await page.locator('.b-board > .b.t-files [data-remove]').click();
   await until('it is kept', () => kept(app)?.length === 5);
   assert.deepEqual(kept(app, 'review'), own); assert.equal(app.store.get('sideboard', 'all'), undefined);
 }));

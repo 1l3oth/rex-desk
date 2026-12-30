@@ -15,10 +15,11 @@ type Arrange = {
   on: boolean; scope: Scope; tray: boolean; ahead: Ahead | null; preview: Block[] | null; held: string; /** The held one is pulled at its corner. */ pulled: boolean;
   note: Note | null; pop: { id: string; kind: 'size' | 'style' } | null; spoken: string;
   /** On a computer: the small menu of one widget, the sheet with the widgets to add, and the widget that shows its back. */
-  menu: { id: string; x: number; y: number } | null; sheet: '' | 'add'; flipped: string;
+  menu: { id: string; x: number; y: number } | null; sheet: '' | 'add' | 'who'; flipped: string;
+  /** The widget the sheet "Who has it" is about; empty: the whole board. */ whose: string;
   /** The widget the person asked an agent for, until it is here. */ asked: { agent: string; before: string[] } | null;
 };
-const REST = { on: false, scope: 'this' as Scope, tray: false, preview: null, held: '', pulled: false, pop: null, spoken: '', menu: null, sheet: '' as const, flipped: '' };
+const REST = { on: false, scope: 'this' as Scope, tray: false, preview: null, held: '', pulled: false, pop: null, spoken: '', menu: null, sheet: '' as const, flipped: '', whose: '' };
 export const useArrange = create<Arrange>(() => ({ ...REST, ahead: null, note: null, asked: null }));
 export const put = useArrange.setState;
 const get = useArrange.getState;
@@ -82,7 +83,9 @@ export function change(id: string, board: Block[], kept: Block[] | null = board)
 }
 /** The way back from `next` to how it is now; ask for it before the change. It takes back only that change, not what came after it. */
 export function wayBack(id: string, next: Block[]) {
-  const { scope } = get(), board = boardNow(id), own = scope === 'all' ? board : ownOf(id), kept = get().ahead ? board : own;
+  const { scope } = get(), board = boardNow(id), own = scope === 'all' ? board : ownOf(id);
+  // Without a board of its own, what was given to it would stay off when nothing is put back.
+  const kept = get().ahead || board.some(block => block.data?.given) ? board : own;
   return () => {
     hush(); holdPlaces(); put({ ahead: { of: scope === 'all' ? 'all' : id, board }, preview: null, pop: null });
     save(saveFor(id, scope, kept, next));

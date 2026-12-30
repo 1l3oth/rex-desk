@@ -1,3 +1,5 @@
+import { giftsFor, thingOf, withGifts } from '../public/side-gifts.js';
+
 // The board on the right side of an agent's chat: a list of blocks, in the order they stand. An agent's own board is on the
 // agent, the one for all agents is a shared record, so both are the same on every computer of the person.
 export const BOARD = { blocks: 20, bytes: 8192, text: 2000, sizes: ['s', 'm', 'l'], looks: ['glass', 'solid', 'none'], colours: ['grey', 'blue', 'green', 'amber', 'coral', 'violet'] };
@@ -62,6 +64,16 @@ const agentsWithBoard = store => store.list('specialist').filter(agent => agent.
 /** What this agent shows when it has no board of its own; a clone shows the one of its agent. */
 const restOf = (store, agent) => (agent.shadowOf && boardOf(store.get('specialist', agent.shadowOf))) || boardForAll(store) || BUILT_IN;
 
+/** What was given to somebody who is still there, as far as this computer has the widget or page (src/side-gifts.js). */
+export function giftsHere(store) {
+  const there = ({ block: { data } = {}, who = {} }) => (!data?.widget || store.get('widget', data.widget)) && (!data?.page || store.get('livepage', data.page))
+    && (who.kind !== 'room' || store.get('room', who.id)) && (who.kind !== 'agent' || store.get('specialist', who.id));
+  return store.list('sidegift').filter(gift => gift.block && there(gift));
+}
+const giftsAt = (store, agent) => giftsFor(giftsHere(store), agent, agent.shadowOf ? store.get('specialist', agent.shadowOf) : null);
+/** The board an agent shows: its own or the one it has without, and what was given to it. */
+export function shownOn(store, agent) { const { gifts, off } = giftsAt(store, agent); return withGifts(boardOf(agent) || restOf(store, agent), gifts, off); }
+
 // The blocks that keep their order between two boards: the longest row that stands the same way in both. The others were moved.
 function steady(before, after) {
   const place = new Map(before.map((id, at) => [id, at])), row = after.filter(id => place.has(id)), best = [];
@@ -93,25 +105,35 @@ export function mergeBoard(base, mine, now) {
 /** The board to keep after a window changed it; `base` is what that window showed before. null: no own board. */
 export function boardAfter(store, agent, { board, base }, rest = restOf(store, agent)) {
   const next = cleanBoard(board); if (!Array.isArray(base)) return next;
-  const from = cleanBoard(base), now = cleanBoard(boardOf(agent) || restOf(store, agent));
+  const from = cleanBoard(base), now = cleanBoard(shownOn(store, agent));
   return JSON.stringify(from) === JSON.stringify(now) ? next : cleanBoard(mergeBoard(from, next || rest, now));
+}
+
+/** `updated` with the board after a change. What was given to the agent and is not on it was taken off, only here. */
+export function saveBoard(store, agent, updated, change) {
+  const board = boardAfter(store, agent, change), has = new Set((board || restOf(store, agent)).map(thingOf)), { boardOff: _was, ...next } = withBoard(updated, board);
+  const off = giftsAt(store, agent).gifts.filter(gift => !has.has(thingOf(gift.block))).map(gift => gift.id);
+  return off.length ? { ...next, boardOff: off } : next;
 }
 
 /** A new block on the agent's own board, which begins as the one it shows today: second when the first one is Now, else in front. */
 export function putOnBoard(store, agentId, block) {
   const agent = store.get('specialist', agentId); if (!agent) throw new Error('That agent is gone.');
-  const next = [...boardOf(agent) || restOf(store, agent)];
+  const next = [...shownOn(store, agent)];
   if (next.length >= BOARD.blocks) throw new Error(`The board is full (${BOARD.blocks} blocks). Ask the person to remove one first.`);
   next.splice(next[0]?.type === 'now' ? 1 : 0, 0, block);
   store.put('specialist', agentId, withBoard(agent, cleanBoard(next)));
 }
 
-/** Every board there is: the agents' own ones and the one for all. */
-export const allBoards = store => [boardForAll(store), ...agentsWithBoard(store).map(agent => agent.board)].filter(Boolean);
+/** Every board there is: the agents' own ones, the one for all, and what was given to others. */
+export const allBoards = store => [boardForAll(store), giftsHere(store).map(gift => gift.block), ...agentsWithBoard(store).map(agent => shownOn(store, agent))].filter(Boolean);
+
+// For everybody it is nobody's gift any more.
+const ungiven = board => board && board.map(({ data, ...block }) => { const { given: _given, ...rest } = data || {}; return Object.keys(rest).length ? { ...block, data: rest } : block; });
 
 /** Makes one board the default; `of` is the agent it was arranged at. The agents' own boards go, except those in `own` (Undo gives back what this returned). */
 export function setBoardForAll(store, { board = null, own = {}, base, of = '' }) {
-  const from = store.get('specialist', String(of)), next = from ? boardAfter(store, from, { board, base }, BUILT_IN) : cleanBoard(board);
+  const from = store.get('specialist', String(of)), next = ungiven(from ? boardAfter(store, from, { board, base }, BUILT_IN) : cleanBoard(board));
   const before = { board: boardForAll(store), own: Object.fromEntries(agentsWithBoard(store).map(agent => [agent.id, boardOf(agent)])) };
   const back = new Map(Object.entries(own || {}).map(([id, list]) => [id, cleanBoard(list)]));
   // All or nothing: a stop in the middle would take boards away without an Undo.

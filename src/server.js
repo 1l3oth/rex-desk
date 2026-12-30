@@ -158,6 +158,7 @@ import { devSkipSetup } from './dev-setup.js';
 import { allChatLinks, copiedLinks } from './chat-links.js';
 import { chatPage, chatSteps } from './chat-page.js';
 import { setBoardForAll } from './side-board.js';
+import { desksChanged, giftRoute } from './side-gifts.js';
 import { widgetRoute } from './widget-routes.js';
 import { livePageRoute } from './live-pages.js';
 
@@ -1190,7 +1191,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const ids = list => Array.isArray(list) ? [...new Set(list.map(String).filter(id => /^[A-Za-z0-9_-]{1,80}$/.test(id)))].slice(0, 500) : undefined;
         const saved = store.get('sidebar', 'main') || {}, order = ids(input.order), pins = ids(input.pins);
         const next = { ...saved, [kind]: { ...(saved[kind] || {}), ...(order ? { order } : {}), ...(pins ? { pins } : {}) } };
-        store.put('sidebar', 'main', next); notify(); return json(response, 200, next);
+        store.put('sidebar', 'main', next); desksChanged(store); notify(); return json(response, 200, next);
       }
       // An agent sits in at most one group (the first naming it); names are cut to 60 characters.
       if (url.pathname === '/api/sidebar/groups' && request.method === 'POST') {
@@ -1205,7 +1206,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           groups.push({ id: key, name, agents });
         }
         const next = { ...(store.get('sidebar', 'main') || {}), groups };
-        store.put('sidebar', 'main', next); notify(); return json(response, 200, next);
+        store.put('sidebar', 'main', next); desksChanged(store); notify(); return json(response, 200, next);
       }
       if (url.pathname === '/api/folders' && request.method === 'GET') return json(response, 200, folderStatus({ dataRoot, store, memory: memoryFolder() }));
       if (url.pathname === '/api/folders/files' && request.method === 'POST') { await moveMedia(store, (await body(request)).to); return json(response, 200, folderStatus({ dataRoot, store, memory: memoryFolder() })); }
@@ -1735,6 +1736,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (scheduleMatch && request.method === 'DELETE') return json(response, 200, sentOver ? desk.schedules.remove(scheduleMatch[1]) : await desk.schedules.removeFrom(scheduleMatch[1]));
       if (scheduleMatch && request.method === 'PUT') { const input = await body(request); return json(response, 200, sentOver ? desk.schedules.change(scheduleMatch[1], input) : await desk.schedules.changeFrom(scheduleMatch[1], input)); }
       if (url.pathname === '/api/side-board' && request.method === 'PUT') return json(response, 200, setBoardForAll(store, await body(request)));
+      if (url.pathname === '/api/side-gifts') return giftRoute(store, request, { url, json, body, response });
       if (url.pathname.startsWith('/api/pages/')) return livePageRoute(desk, request, response, { url, json, body, here: atThisComputer(request, response) });
       if (url.pathname.startsWith('/api/widgets/')) return widgetRoute(desk, request, response, { url, json, body, typed: typedHere(desk, request, response) });
       const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules|manager|always-on))?$/);

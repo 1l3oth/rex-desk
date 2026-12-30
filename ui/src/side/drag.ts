@@ -1,11 +1,14 @@
 import { t } from '../lib/i18n';
+import { queryClient } from '../lib/query';
 import { boardNow, change, setPop, tell, useArrange, wayBack } from './arrange';
 import { nameOf } from './blocks';
 import { moved, settled } from './boards';
+import { give, whoAt } from './give';
 import { holdPlaces, play, scaleOf } from './glide';
 import { openMenu } from './menu';
 import { covered } from './pins';
-import type { Block, Size } from './types';
+import { chipAt, dropChip, leftDesk } from './carry';
+import type { Block, BoardSnap, Size } from './types';
 
 // Moving a block by hand, and pulling its corner. Our own small piece: a library stands beside the pointer when the page is drawn
 // smaller, and its styles are refused by our page rules. The held block moves with `transform` only; the list changes when the
@@ -14,6 +17,7 @@ type Point = { x: number; y: number };
 type Held = {
   id: string; agent: string; node: HTMLElement; board: HTMLElement; scroll: HTMLElement; scale: number; corner: boolean; size: Size; touch: boolean;
   grab: Point; from: Point; at: Point; shift: Point; on: boolean; still: boolean; over: string; hold: number;
+  /** Outside of the panel, on its way to a desk of the left side; `desk` is the one it is over. */ out: boolean; desk: HTMLElement | null;
 };
 export const PHONE = '(max-width: 760px)';
 const START = 5, EDGE = 46, STEP = 12, HOLD = 300;
@@ -24,6 +28,7 @@ const showList = (preview: Block[]) => { holdPlaces(); put({ preview }); };
 /** The held block stays under the pointer; its place in the list can have changed since. */
 export function follow() {
   const now = held; if (!now?.on || now.corner) return;
+  if (now.out) { now.shift = { x: 0, y: 0 }; now.node.style.transform = ''; return; }
   const base = now.board.getBoundingClientRect();
   now.shift = { x: (now.at.x - now.grab.x - base.left) / now.scale - now.node.offsetLeft, y: (now.at.y - now.grab.y - base.top) / now.scale - now.node.offsetTop };
   now.node.style.transformOrigin = `${now.grab.x / now.scale}px ${now.grab.y / now.scale}px`;
@@ -37,7 +42,16 @@ function under({ board, node, scale, at }: Held) {
   // The others slide away under the pinned ones.
   return [...first, ...all].find(one => one !== node && inside(one))?.dataset.block || '';
 }
+/** Over the edge to the left it goes along as a small sign, and a desk there lights up. */
+function outside(now: Held) {
+  const panel = now.scroll.getBoundingClientRect(), out = now.at.x < panel.left - 12 && !matchMedia(PHONE).matches;
+  if (out !== now.out) { now.out = out; now.node.classList.toggle('away', out); if (!out) dropChip(); }
+  now.desk = out ? leftDesk(now.at, now.desk) : null;
+  if (out) { const block = boardNow(now.agent).find(one => one.id === now.id); if (block) chipAt(now.node, block, now.at, now.desk); }
+  return out;
+}
 function drag(now: Held) {
+  if (outside(now)) { now.over = ''; follow(); return; }
   const over = under(now);
   if (over && over !== now.over) { const list = listOf(now); showList(moved(list, now.id, list.findIndex(block => block.id === over))); }
   now.over = over; follow();
@@ -57,6 +71,7 @@ function pull(now: Held) {
 /** Near the upper or lower edge the board scrolls, also while the hand is still. */
 function scrolls() {
   const now = held; if (!now?.on || now.corner || now.node.classList.contains('pin')) return;
+  if (now.out) { requestAnimationFrame(scrolls); return; }
   const box = now.scroll.getBoundingClientRect(), before = now.scroll.scrollTop;
   if (now.at.y < box.top + covered(now.scroll) * now.scale + EDGE) now.scroll.scrollTop -= STEP;
   else if (now.at.y > box.bottom - EDGE) now.scroll.scrollTop += STEP;
@@ -83,7 +98,7 @@ export function grab(event: React.PointerEvent<HTMLElement>, agent: string) {
   const now: Held = {
     id, agent, node, board, scroll, touch, scale: scaleOf(board), corner: Boolean(target?.closest('.b-corner')),
     size: boardNow(agent).find(block => block.id === id)?.size || 'm',
-    grab: { x: at.x - rect.left, y: at.y - rect.top }, from: at, at, shift: { x: 0, y: 0 }, on: false, still: true, over: '', hold: 0,
+    grab: { x: at.x - rect.left, y: at.y - rect.top }, from: at, at, shift: { x: 0, y: 0 }, on: false, still: true, over: '', hold: 0, out: false, desk: null,
   };
   held = now;
   if (touch) now.hold = window.setTimeout(() => { if (held === now) begin(now); }, HOLD);
@@ -96,6 +111,11 @@ function keep({ agent, id, corner }: Held, preview: Block[]) {
   const back = wayBack(agent, next); change(agent, next);
   tell(corner ? t`${nameOf(block)} changed` : t`${nameOf(block)} moved`, back);
 }
+function giveTo({ agent, id }: Held, desk: HTMLElement) {
+  const snap = queryClient.getQueryData<BoardSnap>(['state']), who = whoAt(desk.dataset.desk || ''), block = boardNow(agent).find(one => one.id === id);
+  const from = agent === 'main' ? snap?.mainAgent : snap?.specialists?.find(one => one.id === agent);
+  if (who && block && from) void give({ ...from, main: agent === 'main' }, who, block);
+}
 /** Ends it. A press without a move only picks the block for the keyboard. */
 export function drop(kept = true) {
   const now = held; if (!now) return;
@@ -104,8 +124,8 @@ export function drop(kept = true) {
     const { preview } = useArrange.getState(), { x, y } = now.shift;
     now.node.style.transform = ''; now.node.style.transformOrigin = '';
     if (!now.corner) play(now.node, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]);
-    put({ held: '', pulled: false, preview: null });
-    if (preview && kept) keep(now, preview);
+    now.node.classList.remove('away'); dropChip(); put({ held: '', pulled: false, preview: null });
+    if (now.out) { if (kept && now.desk) giveTo(now, now.desk); } else if (preview && kept) keep(now, preview);
   }
   now.node.focus({ preventScroll: true });
   // On a computer a press without a move opens the menu, and so does a finger that only rests on it.

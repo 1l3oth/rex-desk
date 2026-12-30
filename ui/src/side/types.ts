@@ -14,7 +14,10 @@ export type Look = 'glass' | 'solid' | 'none';
 export type Colour = 'grey' | 'blue' | 'green' | 'amber' | 'coral' | 'violet';
 export type Block = { id: string; type: string; size: Size; view: string; look: Look; colour: Colour; /** Stands on top and stays in sight. */ pinned?: boolean; data?: Record<string, unknown> };
 
-export type BoardAgent = Agent & { main?: boolean; effort?: string; profile?: string; lessons?: unknown[]; board?: Block[]; pinned?: boolean; node?: string };
+export type BoardAgent = Agent & {
+  main?: boolean; effort?: string; profile?: string; lessons?: unknown[]; board?: Block[]; pinned?: boolean; node?: string;
+  /** Gifts the person took off this one board. */ boardOff?: string[]; device?: string;
+};
 export type BoardRun = Run & {
   activity?: { at?: string; wait?: string } | null; workNotes?: { at?: string; plan?: { at?: number; changedAt?: string; steps?: unknown[] } } | null; waitingOn?: unknown;
 };
@@ -30,7 +33,11 @@ export type Made = {
 };
 /** A running web page of this computer an agent shows (src/live-pages.js). `answer`: what the person said, '' when nothing yet. */
 export type LivePage = { id: string; agentId: string; title: string; address: string; answer: '' | 'yes' | 'no' };
+/** Who has a widget: one agent, a desk of the left side, a group chat or everyone (public/side-gifts.js). */
+export type Who = { kind: 'agent' | 'group' | 'pinned' | 'team' | 'computer' | 'room' | 'all'; id: string; agents?: string[]; not?: string[] };
+export type Gift = { id: string; agentId: string; block: Block; who: Who; at: string };
 export type BoardSnap = Snapshot & {
+  sideGifts?: Gift[]; sidebar?: { groups?: { id: string; name: string; agents?: string[] }[] };
   artifacts?: SharedArtifact[]; pins?: Pin[];
   livePages?: LivePage[]; widgets?: Made[]; sideBoard?: Block[] | null; mainAgent?: BoardAgent; specialists?: BoardAgent[]; teamTasks?: TeamTask[]; usage?: AiUsage[];
   config?: { agentProfiles?: Record<string, string | null>; shadowClone?: boolean };

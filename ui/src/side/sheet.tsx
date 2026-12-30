@@ -80,8 +80,8 @@ function Boards({ agent, board }: { agent: string; board: Block[] }) {
   return (
     <>
       {NAMES.map(tile)}
-      <div className="b-all"><span>{t('Use this board for all agents')}<small>{t('Every agent shows it from now on. You can undo it.')}</small></span>
-        <button type="button" className="wk-word" data-all onClick={() => void forEveryone(agent)}>{t('For all agents')}</button>
+      <div className="b-all"><span>{t('Give this board to others')}<small>{t('One agent, a team, a group chat, or everyone.')}</small></span>
+        <button type="button" className="wk-word" data-all onClick={() => put({ sheet: 'who', whose: '' })}>{t('Choose…')}</button>
       </div>
     </>
   );

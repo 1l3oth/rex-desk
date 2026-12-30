@@ -42,7 +42,7 @@ export type Run = {
   updatedAt?: string;
 };
 
-export type Room = { id: string; name: string; members: { id?: string; state?: string; writing?: boolean }[]; endedAt?: string; createdAt?: string };
+export type Room = { id: string; name: string; image?: string; members: { id?: string; state?: string; writing?: boolean }[]; endedAt?: string; createdAt?: string };
 export type RoomMessage = { roomId: string; text?: string; at?: string; from?: { type?: string; id?: string; name?: string } };
 
 export type Snapshot = {

@@ -32,7 +32,7 @@ export const thisComputer = () => process.env.REX_COMPUTER_NAME || hostName();
 const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
-export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'aiday', 'sideboard', 'widget']);
+export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'aiday', 'sideboard', 'sidegift', 'widget']);
 // What never leaves this computer; why stands in isPrivate.
 const STAYS = new Set(['widgetyes', 'livepage', 'livepageyes', 'mcpauth', 'copymark', 'chatlinks', 'blocksent', 'cli', 'vaultcopies', 'cloudkept', 'unwritten', 'schedwait']);
 // Linked memory notes, their versions and check questions: the ones a new computer downloads before chats.
@@ -352,7 +352,7 @@ export class Store extends EventEmitter {
   // Memory of a project belongs to "project:<name>", which is out of the cloud when its agents are.
   agentsOf(kind, value) {
     if (kind === 'run') return [value.specialistId, value.roomAgent].filter(Boolean);
-    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist', 'chatsplit', 'handover', 'movesend', 'delivery', 'tginbox', 'report-state', 'aiday', 'widget'].includes(kind)) return value.agentId ? [value.agentId] : [];
+    if (['chatcopy', 'peercmd', 'chatfile', 'schedmsg', 'schedgone', 'pin', 'agentnote', 'agentnotehist', 'chatsplit', 'handover', 'movesend', 'delivery', 'tginbox', 'report-state', 'aiday', 'widget', 'sidegift'].includes(kind)) return value.agentId ? [value.agentId] : [];
     if (MEMORY_KINDS.has(kind)) return [memoryScope(kind, value)].filter(Boolean);
     if (kind === 'notice') return [value.agentId, ...(value.about || [])].filter(Boolean);
     if (kind === 'babysit-log') return [value.agent, value.sitter].filter(Boolean);
@@ -373,7 +373,9 @@ export class Store extends EventEmitter {
     if (STAYS.has(kind)) return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     // Rex Agent's own notes and widgets stay on this computer, like its board; its linked memory follows the person to every computer.
-    if (['agentnote', 'agentnotehist', 'widget'].includes(kind) && value.agentId === 'main') return true;
+    if (['agentnote', 'agentnotehist', 'widget', 'sidegift'].includes(kind) && value.agentId === 'main') return true;
+    // A running page is of this computer, so nobody has it on another one.
+    if (kind === 'sidegift' && value.block?.data?.page) return true;
     return this.agentsOf(kind, value).some(id => this.privateAgent(id) && (gone || id.startsWith('project:') || Boolean(this.get('specialist', id))));
   }
   async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }

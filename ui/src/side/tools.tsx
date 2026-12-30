@@ -7,7 +7,7 @@ import { queryClient } from '../lib/query';
 import { useWide } from './alive';
 import { boardNow, change, focusBlock, forAll, forThis, setPop, tell, useArrange, wayBack } from './arrange';
 import { BLOCKS, kindOf, nameOf } from './blocks';
-import { isReady, othersWithBoard, readyMade, withMade, withNew, type ReadyMade } from './boards';
+import { isReady, othersWithBoard, readyMade, takenOff, withMade, withNew, type ReadyMade } from './boards';
 import { Choice } from './choice';
 import { play, scaleOf, show } from './glide';
 import { SizeRow, StyleRows } from './style-rows';
@@ -68,8 +68,12 @@ export function add(agent: string, type: string) {
   const board = boardNow(agent), had = board.find(block => block.type === type); if (had) { show(had.id); return; }
   const next = withNew(type, kindOf(type)?.views[0].id || '', board); comes(agent, board, next);
 }
-/** The agent's own widgets that are not on this board. */
-export const spareOf = (agent: string, board: Block[]) => (desk()?.widgets || []).filter(one => one.agentId === agent && !one.ready && !board.some(block => block.data?.widget === one.id));
+/** The agent's own widgets, and the ones it was given, that are not on this board. */
+export function spareOf(agent: string, board: Block[]) {
+  const snap = desk(), main = agent === 'main', one = main ? snap?.mainAgent : snap?.specialists?.find(item => item.id === agent);
+  const off = snap && one ? takenOff(snap, { ...one, main }) : new Set();
+  return (snap?.widgets || []).filter(widget => ((widget.agentId === agent && !widget.ready) || off.has(widget.id)) && !board.some(block => block.data?.widget === widget.id));
+}
 function Spare({ agent, board }: { agent: string; board: Block[] }) {
   const spare = spareOf(agent, board);
   return spare.map(one => <button key={one.id} type="button" data-add={one.id} onClick={() => addMade(agent, one.id)}><b>{one.title}</b><small>{t('Add')}</small></button>);

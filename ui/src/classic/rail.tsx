@@ -18,6 +18,7 @@ import { newRoomDialog } from '../components/rooms/classic';
 import { FOLDER, MORE, RAIL, SETTINGS_GEAR, SVG } from './icons';
 import { countsOf, desksOf, type Mood } from '../lib/desks';
 import { tellMoods } from '../lib/moods';
+import { tellDesks } from '../lib/seated';
 import { doingText } from '../lib/tool-line';
 import { Floor, FreeDesk, type Seat, type Team } from './desks';
 import { Meetings } from './meetings';
@@ -153,6 +154,7 @@ export function Rail() {
   const sifted = (seat: Seat): Seat => { const clones = seat.clones.filter(clone => clone.mood === sift.mood); return { ...seat, clones, hidden: seat.mood !== sift.mood && !clones.length }; };
   const teams = sift.mood ? everyone.map(desk => ({ ...desk, list: desk.list.map(sifted) })) : everyone;
 
+  useLayoutEffect(() => { tellDesks(everyone); });
   const clonesCount = specialists.filter(item => item.shadowOf).length;
   const clonesWork = specialists.some(item => item.shadowOf && stateOf(item) === 'working');
   const stopping = useStopping(state => state.left > 0);

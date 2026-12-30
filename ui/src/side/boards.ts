@@ -1,4 +1,5 @@
-import type { Block, BoardAgent, BoardSnap, Size } from './types';
+import { giftsFor, withGifts } from '../../../public/side-gifts.js';
+import type { Block, BoardAgent, BoardSnap, Gift, Size } from './types';
 
 // Which board an agent shows: its own, the person's default, or the one Rex Desk brings; and the ready-made ones.
 type Spec = [type: string, size: Size, view: string];
@@ -14,10 +15,24 @@ const blockOf = ([type, size, view]: Spec): Block => ({ id: type, type, size, vi
 const BUILT_IN = DEFAULT.map(blockOf);
 
 const hasBoard = (agent?: BoardAgent) => agent?.board || null;
-/** A clone shows the board of the agent it is a clone of, until it has its own. */
+const NONE: Gift[] = [];
+const parentOf = (snap: BoardSnap, agent: BoardAgent) => agent.shadowOf ? snap.specialists?.find(one => one.id === agent.shadowOf) : undefined;
+const givenTo = (snap: BoardSnap, agent: BoardAgent): { gifts: Gift[]; off: string[] } => giftsFor(snap.sideGifts || NONE, { ...agent, id: agent.main ? 'main' : agent.id }, parentOf(snap, agent));
+// The same list as long as nothing in it changed: a new one would make the board glide.
+const shown = new Map<string, { key: string; own: Block[]; board: Block[] }>();
+/** A clone shows the board of the agent it is a clone of, until it has its own. What was given to an agent comes with it. */
 export function boardFor(snap: BoardSnap, agent: BoardAgent): Block[] {
-  const from = agent.shadowOf ? snap.specialists?.find(one => one.id === agent.shadowOf) : undefined;
-  return hasBoard(agent) || hasBoard(from) || snap.sideBoard || BUILT_IN;
+  const own = hasBoard(agent) || hasBoard(parentOf(snap, agent)) || snap.sideBoard || BUILT_IN;
+  if (!snap.sideGifts?.length && !own.some(block => block.data?.given)) return own;
+  const { gifts, off } = givenTo(snap, agent), key = JSON.stringify([gifts.map(gift => [gift.id, gift.at, gift.block]), off]), had = shown.get(agent.id);
+  if (had?.own === own && had.key === key) return had.board;
+  const board: Block[] = withGifts(own, gifts, off); shown.set(agent.id, { key, own, board });
+  return board;
+}
+/** The widgets that were given to this agent and that the person took off its board. */
+export function takenOff(snap: BoardSnap, agent: BoardAgent) {
+  const { gifts, off } = givenTo(snap, agent);
+  return new Set(gifts.filter(gift => off.includes(gift.id)).map(gift => gift.block.data?.widget));
 }
 /** The other agents that have a board of their own; clones go with theirs. */
 export const othersWithBoard = (snap: BoardSnap, id: string) => [snap.mainAgent, ...(snap.specialists || [])].filter(agent => agent?.board && agent.id !== id && !agent.shadowOf).length;

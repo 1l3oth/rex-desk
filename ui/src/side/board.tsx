@@ -17,6 +17,7 @@ import { same } from './same';
 import { Coming } from './sheet';
 import { grow, pin, remove } from './steps';
 import { Foot } from './tools';
+import { Has } from './who';
 import type { AnyKind, Block, SideInfo } from './types';
 
 // The board: blocks in the order of the list. A block draws again only when its own data changed, and one out of sight waits
@@ -110,6 +111,7 @@ function BlockFrame(props: FrameProps) {
       <i className="b-busy" aria-hidden="true" />
       <header>{kind?.face?.(info, block) || <><i className="b-dot" aria-hidden="true" /><Icon type={block.type} /></>}<h3>{name}</h3>
         {block.pinned ? <svg className="b-pin" viewBox="0 0 16 16" width="14" height="14" role="img" aria-label={t('Pinned')}>{PIN}</svg> : null}
+        {desktop ? <Has info={info} block={block} /> : null}
         {on && !turned ? null : <HeadButton block={block} page={page} turned={turned} />}
       </header>
       <div className="b-body" inert={on || turned}>
