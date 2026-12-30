@@ -431,6 +431,12 @@ FunctionEnd
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     DeleteRegKey HKCU "Software\Classes\rexdesk"
+    ; The entry that starts Rex Desk at sign-in (src/autostart.js). One of a source checkout has the same name and starts something else.
+    !insertmacro IsShortcutTarget "$SMSTARTUP\Rex Desk server.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    Pop $RexT0
+    ${If} $RexT0 = 1
+      Delete "$SMSTARTUP\Rex Desk server.lnk"
+    ${EndIf}
     ; Never a folder of somebody else on a bare drive.
     StrLen $RexT0 "$INSTDIR"
     ${If} $RexT0 > 3

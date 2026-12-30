@@ -10,6 +10,7 @@ import { ENGINE } from '../src/engine.js';
 import { OWN_PROGRAMS } from '../src/hosts.js';
 import { PAGES_FILE, pagesOf } from '../src/pages.js';
 import { READY_IDS } from '../src/ready-widgets.js';
+import { becomes } from './becomes.js';
 import { temporary } from './helpers.js';
 
 // What an installer carries of the app, made once for all tests of this file, in the place where Windows has it.
@@ -85,6 +86,6 @@ test('the packed server starts as the program it is, and says so to the window t
       void gone.then(code => reject(new Error(`It ended with ${code}: ${said.wrong}`)));
     });
     assert.equal((await fetch(address)).status, 200); assert.doesNotMatch(said.wrong, LOST);
-    if (windows) assert.ok(existsSync(path.join(version, '.rex-desk-answered')));
+    if (windows) await becomes(() => existsSync(path.join(version, '.rex-desk-answered')), true, 'it says that it answered');
   } finally { child.kill(); await gone; }
 });

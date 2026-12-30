@@ -100,6 +100,18 @@ test('the server says that it answered with its first answer, and clears the old
   await until(() => existsSync(answered), 'the mark'); await until(() => !place.left().includes('0.2.0'), 'the older version to go');
 });
 
+test('a version that answers but cannot open the desk says nothing, and the older one stays to go back to', async t => {
+  const place = installed(['0.2.0', '0.3.0']), answered = path.join(place.versions, '0.3.0', '.rex-desk-answered');
+  const server = http.createServer((request, response) => response.end('ok'));
+  t.after(() => server.close());
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const ask = async () => (await fetch(`http://127.0.0.1:${server.address().port}/api/boot`)).text();
+  let opens; keepVersions(server, { place: place.place, firstMs: 20, opened: new Promise(resolve => { opens = resolve; }) });
+  await ask(); await new Promise(resolve => setTimeout(resolve, 120));
+  assert.ok(!existsSync(answered), 'the desk is still opening'); opens(false); await ask(); await new Promise(resolve => setTimeout(resolve, 120));
+  assert.ok(!existsSync(answered)); assert.ok(place.left().includes('0.2.0'));
+});
+
 test('a saved command that names a script of an older version runs the one of this version', { skip: process.platform !== 'win32' }, () => {
   const { install, place } = installed(['0.3.0']), own = `& node '${place.app}\\scripts\\war-check.mjs'`;
   assert.equal(inOwnVersion(`& node '${install}\\payload\\app\\scripts\\war-check.mjs'`, place), own);

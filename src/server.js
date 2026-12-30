@@ -814,9 +814,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     return json(response, 404, { error: 'Unknown sign-in action.' });
   }
   // Opening a remembered sign-in pulls the newest backup and can take a while; the server listens first or the desktop app counts it failed. Requests wait for it.
-  let opening = Promise.resolve();
+  let opening = Promise.resolve(), couldOpen = true;
   if (!accounts) await openSession(null, null);
-  else { bootStage = 'Opening your desk'; opening = accounts.rememberedSession().then(remembered => { openingId = remembered?.entry.id || ''; return remembered && openSession(remembered.entry, remembered.vaultKey, { staySignedIn: true, remembered: true }); }).catch(() => { session = null; }); }
+  else { bootStage = 'Opening your desk'; opening = accounts.rememberedSession().then(remembered => { openingId = remembered?.entry.id || ''; return remembered && openSession(remembered.entry, remembered.vaultKey, { staySignedIn: true, remembered: true }); }).catch(() => { session = null; couldOpen = false; }); }
   void opening.finally(() => { bootStage = ''; openingId = ''; });
   function busyAgents(store) {
     if (!store) return [];
@@ -2097,7 +2097,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const updateTimer = updates.state.supported ? setInterval(() => void checkForUpdate(), 10 * 60000) : null;
   const firstCheck = updates.state.supported ? setTimeout(() => void checkForUpdate(), 30000) : null;
   updateTimer?.unref(); firstCheck?.unref();
-  const handle = { server, door, address, accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
+  const handle = { server, door, address, opened: opening.then(() => couldOpen), accounts, lockCalls, joins, updates, sendSurvey, checkPlan, get restartWanted() { return restartWanted; }, get store() { return session?.store; }, get desk() { return session?.desk; }, async close() {
     awake.set(false); computer.stop(); voice.stopAll(); featureFlags.stop(); pulse.stop(); clearInterval(timer); for (const item of remoteServers) item.close(); clearInterval(updateTimer); clearTimeout(firstCheck); door.close(); await closeSession(); await terminals.leave(); for (const client of clients) client.end();
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); leaveFolder();
   } };
@@ -2134,7 +2134,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // a tool connection that stayed on for a moment kept the installer from replacing this one.
   if (process.platform === 'win32' && process.env.REX_DESK_VERSION) process.chdir(homedir());
   const app = await createApp({ catchUp: true });
-  keepVersions(app.server);
+  keepVersions(app.server, { opened: app.opened });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
   if (new URL(app.address).port === '4317') {
     void startChores();
