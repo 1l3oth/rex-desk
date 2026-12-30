@@ -776,11 +776,13 @@ fn workspace_in(folder: &Path) -> Option<PathBuf> {
 }
 
 // saved: the folder the note names. It is taken as it is, also while there is no workspace in it: the first sign-in makes one. Rex Desk
-// 0.1.8, asked before that sign-in, wrote down a folder inside the usual one, and one deeper each time.
+// 0.1.8, asked before that sign-in, wrote down a folder inside the usual one, and one deeper each time. So a desk can lie above that note,
+// below it, or inside the usual folder with no note left.
 fn data_folder(saved: Option<&Path>, usual: &Path, ask: bool) -> PathBuf {
-    let Some(saved) = saved else { return usual.to_path_buf() };
+    let Some(saved) = saved else { return workspace_in(usual).unwrap_or_else(|| usual.to_path_buf()) };
     if saved != usual && saved.starts_with(usual) {
-        return saved.ancestors().take_while(|folder| folder.starts_with(usual)).find(|folder| holds_workspace(folder)).unwrap_or(usual).to_path_buf();
+        let above = saved.ancestors().take_while(|folder| folder.starts_with(usual)).find(|folder| holds_workspace(folder)).map(Path::to_path_buf);
+        return above.or_else(|| workspace_in(saved)).or_else(|| workspace_in(usual)).unwrap_or_else(|| usual.to_path_buf());
     }
     if ask && !saved.is_dir() { return usual.to_path_buf(); }
     workspace_in(saved).unwrap_or_else(|| saved.to_path_buf())
@@ -1270,6 +1272,12 @@ mod tests {
         for ask in [true, false] { assert_eq!(from(&deeper, ask), usual, "a server that ran there left no workspace"); }
         wrote(&inside, "accounts.json");
         assert_eq!(from(&deeper, false), inside, "the person signed in there");
+        assert_eq!(data_folder(None, &usual, true), inside, "the note is gone");
+        fs::remove_file(inside.join("accounts.json")).unwrap();
+        wrote(&deeper, "accounts.json");
+        for note in [&usual, &inside, &deeper] { assert_eq!(from(note, true), deeper, "signed in two deeper, {}", note.display()); }
+        fs::remove_file(deeper.join("accounts.json")).unwrap();
+        wrote(&inside, "accounts.json");
         fs::remove_file(inside.join("accounts.json")).unwrap();
         wrote(&usual, "accounts.json");
         for note in [&usual, &inside, &deeper] { assert_eq!(from(note, true), usual, "after the sign-in, {}", note.display()); }
