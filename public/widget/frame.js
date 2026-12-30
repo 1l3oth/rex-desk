@@ -190,7 +190,7 @@
   // What the page works with, and what comes back from Rex Desk.
   function talk() {
     let draw = null, last = null, orders = 0;
-    const waiting = new Map(), text = value => (typeof value === 'string' ? value.slice(0, 80) : '');
+    const waiting = new Map(), worn = new Set(), text = value => (typeof value === 'string' ? value.slice(0, 80) : '');
     const show = () => { if (!draw || !last) return; try { draw(last.data, last.info); } catch (error) { failed(error); } };
     const on = each => { if (typeof each !== 'function') throw new Error('rex.on needs a function.'); draw = each; show(); };
     const order = (what, value) => new Promise(done => { orders += 1; waiting.set(orders, done); post({ kind: 'do', n: orders, what: String(what), value }); });
@@ -204,7 +204,10 @@
     // The letters of the look: this page can load none itself, so Rex Desk hands them over.
     const letters = ({ sans, faces = [] }) => {
       if (typeof sans === 'string') root.style.setProperty('--sans', sans.slice(0, 300));
-      for (const { family, weight, range, bytes } of faces) document.fonts.add(new FontFace(family, bytes, { weight, unicodeRange: range }));
+      for (const { family, weight, range, bytes } of faces) {
+        const name = [family, weight, range].join(); if (worn.has(name)) continue; // another look brought them before
+        worn.add(name); document.fonts.add(new FontFace(family, bytes, { weight, unicodeRange: range }));
+      }
     };
     const heard = {
       letters,

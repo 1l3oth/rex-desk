@@ -11,6 +11,8 @@ const SHOTS = process.env.PIN_SHOTS || '', WAIT = 20_000;
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) : null);
 const run = work => async () => {
   const app = await activityDesk(), browser = await chromium.launch({ args: ['--site-per-process', '--autoplay-policy=no-user-gesture-required'] }); app.work(); app.now();
+  // A notice that pops up in a low window lies over the title that is pressed here.
+  app.desk.notifier.setPrefs({ inapp: false });
   try { await work(app, browser); } finally { await browser.close(); await app.close(); }
 };
 const open = async (app, browser, more = {}) => {

@@ -50,6 +50,11 @@ test('the ready widgets run in the sheet, come onto the board with one press, an
       const family = getComputedStyle(node).fontFamily.split(',')[0].replaceAll('"', ''); return `${family} ${[...document.fonts].some(face => face.status === 'loaded')}`;
     });
     await becomes(letters, 'Kantumruy Pro true', 'the letters of the new look');
+    const files = () => tokens.locator('body').evaluate(() => document.fonts.size), many = await files();
+    for (const [skin, family] of [['cyberpunk', 'Bahnschrift true'], ['tonle', 'Kantumruy Pro true']]) {
+      await page.evaluate(name => window.rexSkin.set(name), skin); await becomes(letters, family, `the letters of ${skin}`);
+    }
+    await page.waitForTimeout(1000); assert.equal(await files(), many, 'a look that comes again brings no second copy of its letters');
     const ink = await page.evaluate(() => {
       const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--accent-ink)'; const is = getComputedStyle(probe).color; probe.remove(); return is;
     });
