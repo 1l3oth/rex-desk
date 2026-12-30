@@ -144,7 +144,7 @@ test('the sign-in shortcut is left alone by a copy that did not make it, and an 
     const folder = path.join(home, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), file = path.join(folder, 'Rex Desk server.lnk');
     mkdirSync(folder, { recursive: true });
     const root = path.join(home, 'checkout'), writes = [];
-    const run = async (command, args, options) => { writes.push({ script: args.at(-1), options }); };
+    const run = async (command, args, options) => { writes.push({ command, script: args.at(-1), options }); };
     const old = Buffer.from(`C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -WindowStyle Hidden -File "${path.join(root, 'Start-RexDesk.ps1')}"`, 'utf16le');
     writeFileSync(file, old);
     await setAutostart(true, path.join(home, 'another-copy'), { run });
@@ -159,7 +159,7 @@ test('the sign-in shortcut is left alone by a copy that did not make it, and an 
     writeFileSync(file, old);
     process.env.REX_DESK_EXE = 'C:\\Rex Desk\\rex-desk.exe';
     assert.equal(await repairAutostart(path.join(home, 'payload'), { run }), true, 'the installed app takes it over');
-    assert.equal(writes.at(-1).options.env.REX_EXE, process.env.REX_DESK_EXE);
+    assert.deepEqual([writes.at(-1).command, writes.at(-1).script], [process.env.REX_DESK_EXE, file], 'and writes it itself');
   } finally {
     Object.defineProperty(process, 'platform', before.platform);
     for (const name of ['APPDATA', 'REX_DESK_EXE']) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];

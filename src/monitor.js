@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { freeMemory } from './free-memory.js';
 import { hideSecrets } from './hide-secrets.js';
+import { nativeProgram, programsHere } from './native.js';
 
 export { hideSecrets };
 
@@ -16,6 +17,8 @@ export async function processList() {
     return stdout.split('\n').filter(Boolean).map(line => { const parts = line.trim().split(/\s+/); const [h, m, sec] = parts[3].split(':').map(Number);
       return { pid: Number(parts[0]), ppid: Number(parts[1]), mb: Math.round(Number(parts[2]) / 1024), cpu: (h * 3600) + (m * 60) + sec, started: new Date(parts.slice(4, 9).join(' ')).toISOString(), name: parts[9], cmd: parts.slice(10).join(' ') }; });
   }
+  const program = nativeProgram();
+  if (program) return (await programsHere({ program })).map(item => ({ ...item, started: item.started ? new Date(item.started).toISOString() : '' }));
   const script = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize,CreationDate,CommandLine,KernelModeTime,UserModeTime | ConvertTo-Json -Compress';
   const { stdout } = await exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   return [].concat(JSON.parse(stdout || '[]')).map(item => ({ pid: item.ProcessId, ppid: item.ParentProcessId, name: String(item.Name || ''), mb: Math.round((item.WorkingSetSize || 0) / 1048576),

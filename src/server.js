@@ -135,7 +135,8 @@ import { BRIDGE_PATH, handleBridge } from './mcp-bridge.js';
 import { onlyHello } from './ready-programs.js';
 import { bridgeOff, signFixed } from './outside/fixed.js';
 import { bridgeWatch, held, signMarked, stepGate } from './outside/mark.js';
-import { removeJevAnywhere } from './anywhere.js';
+import { noteNoJev, removeJevAnywhere } from './anywhere.js';
+import { nativeProgram, startServer } from './native.js';
 import { Awake, keepInMemory } from './awake.js';
 import { scanRoots } from './placement.js';
 import { tursoSignIn, provisionDatabase } from './turso-setup.js';
@@ -281,7 +282,7 @@ const typedHere = (desk, request, response) => !response.rexRemote || Boolean(de
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
 // What the person's own Rex Desk puts right at its start.
-export const startChores = (directory = process.env.REX_DATA_DIR || path.join(root, '.local')) => Promise.allSettled([removeJevAnywhere({ dataRoot: root, done: path.join(directory, 'jev-removed') }), repairAutostart(root)]);
+export const startChores = (directory = process.env.REX_DATA_DIR || path.join(root, '.local')) => Promise.allSettled([removeJevAnywhere({ dataRoot: root, directory }), repairAutostart(root)]);
 export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi, flagsEveryMs = Number(process.env.REX_DESK_FLAGS_MS) || undefined, pulseEveryMs, door: doorOptions = process.env.NODE_TEST_CONTEXT ? null : {}, terminals: terminalOptions = {}, githubLogin = startGithubLogin } = {}) {
   // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
@@ -312,6 +313,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   if (freshInstall) mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
   const newInstallMarker = path.join(dataRoot, 'new-install');
   if (freshInstall) { try { writeFileSync(newInstallMarker, '1', { mode: 0o600 }); } catch {} }
+  if (existsSync(newInstallMarker)) noteNoJev(dataRoot);
   const leaveFolder = await takeFolder(dataRoot, { restartAfter: Number(process.env.REX_RESTART_AFTER) });
   const accounts = dataDirectory ? null : new Accounts(dataRoot, dpapi === undefined ? {} : { dpapi });
   // A copy with its own data folder never self-updates: agents' shells carry the installed app's version, copies took themselves for the app and filled drive C: with 31 MB installers.
@@ -2095,14 +2097,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   return handle;
 }
 
-// Created through WMI so it is not in the job of whoever started this server: a plain detached child would die when that job closes. It keeps this server's port.
+// Not in the job of whoever started this server: a plain detached child would die when that job closes. It keeps this server's port.
 async function startReplacement(port) {
   // The log goes in the data folder: the installed app has no .local and cmd.exe does not start a command whose log folder is missing.
   const log = path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-restart.log');
   try { mkdirSync(path.dirname(log), { recursive: true }); } catch {}
   if (process.platform === 'win32') {
-    // WMI starts it with the user's plain environment, so the folders and the installed app's details this server was given are passed on.
-    const carry = ['REX_DATA_DIR', 'REX_DESK_MEMORY', 'REX_DESK_VERSION', 'REX_DESK_EXE', 'REX_DESK_LINKS', 'REX_CLONE_DIR', 'REX_NO_AUTO_PULL', 'TEMP', 'TMP'].filter(name => process.env[name]).map(name => `set "${name}=${process.env[name]}"&& `).join('');
+    // It starts with the person's plain settings, so the folders and the installed app's details this server was given are passed on.
+    const names = ['REX_DATA_DIR', 'REX_DESK_MEMORY', 'REX_DESK_VERSION', 'REX_DESK_EXE', 'REX_DESK_LINKS', 'REX_CLONE_DIR', 'REX_NO_AUTO_PULL', 'TEMP', 'TMP'].filter(name => process.env[name]), program = nativeProgram();
+    if (program) { await startServer(program, { node: process.execPath, folder: root, log, names: [...names, 'REX_RESTART_AFTER', 'PORT'], env: { ...process.env, REX_RESTART_AFTER: String(process.pid), PORT: String(port) } }); return; }
+    const carry = names.map(name => `set "${name}=${process.env[name]}"&& `).join('');
     const command = `cmd.exe /c "${carry}set REX_RESTART_AFTER=${process.pid}&& set PORT=${port}&& "${process.execPath}" src/server.js >> "${log}" 2>&1"`;
     // ShowWindow 0: without it Windows shows the new server's console, a window that stays as long as Rex Desk runs.
     const script = `$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${command.replaceAll("'", "''")}'; CurrentDirectory = '${root.replaceAll("'", "''")}'; ProcessStartupInformation = $s }; exit $r.ReturnValue`;

@@ -99,7 +99,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/keep-alive.js`: keeps idle local connections open so agent tool calls are not reset
 - `src/reach.js`: network settings for slow lines and office certificates, why a call failed, one safe retry
 - `src/cut-log.js`: logs every connection the server cuts or that ends before its answer
-- `src/one-desk.js`: one server per data folder (`runtime.lock`): whose process number is in it, after a hard stop too. The window asks the same in `desktop/src-tauri/src/owner.rs`, and starts the new server as soon as an old one that closes slowly is gone (`takeover.rs`)
+- `src/one-desk.js`: one server per data folder (`runtime.lock`): whose process number is in it, after a hard stop too. The installed app asks its own program (`src/native.js`), a source checkout tasklist and PowerShell. The window asks the same in `desktop/src-tauri/src/owner.rs`, and starts the new server as soon as an old one that closes slowly is gone (`takeover.rs`)
 - `src/window-key.js`: the key a window of this computer needs for "stay signed in", in the app's own folder; new when the desk moves out of that folder; the desktop app sends it in the address (`desktop/src-tauri/src/window_key.rs`)
 - `src/terminal-door.js`: the one entrance to the terminals: every `/api/door/` address, who gets in, and what ends at sign-out
 - `src/door-key.js`: the key of that entrance, new at every start, in a folder of this person alone; with it the server also proves itself to the desktop app
@@ -178,6 +178,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/outside/copy.js`: `cleanCopy`, the files of a project's last commit in a folder of their own, without git, links, ignored or key files, with the list of what was left out
 - `src/outside/connections.js`: the AIs from outside this computer lets in: the door a press on Connect opens (an address of its own, turned live by the Allow in the browser; while it is open no agent gets the mouse, keyboard, clipboard or screen), what each may do, limits, Pause and Off, and the checks a call must pass. Its records are sealed: never in the cloud copy or on another computer
 - `src/outside/programs.js`: sets up the Claude Code and Codex of this computer with the programs' own commands after a press on Connect, and takes the entry out again on Off
+- `src/hidden-terminal.js`: `hiddenTerminal`: a program that works only in a real terminal (the sign-in of Claude Code), in one nobody sees
 - `src/outside/calls.js`: the tools another AI can call (ask, hand in a task, get the result, stop), and what is held back for the person
 - `src/outside/line.js`: those calls on the live line to our server (`src/phone-relay.js`): locked boxes down, answers up
 - `src/outside/box.js`: the locked call and answer, the same bytes as the server writes
@@ -267,7 +268,11 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/deploy.js`: Vercel and Cloudflare Workers deploys through their REST APIs (list, deploy, status); the token stays in Rex Desk
 - `src/sealed.js`: locks a secret typed on another device
 - `src/keychain.js`: macOS Keychain
-- `src/native.js`: the app's own Windows program: sealing and staying awake
+- `src/native.js`: the app's own Windows program (`rex-desk.exe --rex-...`): sealing, staying awake, what runs here (`programsHere`) and the server that takes over (`startServer`). It does what PowerShell, reg.exe and tasklist did, because antivirus programs watch those; `test/windows-programs.test.js` names every place that still starts one, `test/calm-start.test.js` proves that none starts by itself. Answered in `desktop/src-tauri/src/native.rs`, with:
+  - `programs.rs`: what runs on this computer, and the line a program was started with
+  - `toast.rs`: shows a notification
+  - `shell.rs`: the sign-in shortcut, the folder window, and taking the old Jev entry away
+  - `serve.rs`: starts a new server outside the group of programs that ends with the old one
 - `src/node-version.js`: which Node versions are unsafe, for the installer build and a start from source
 - `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out. A sign-in from a phone gets the code, and opens no browser here
 - `src/turso.js`: cloud sync
@@ -297,7 +302,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `ui/src/components/phone-door.tsx`: the question on the computer, "Let this phone in?"; its words and answers are in `ui/src/lib/phones.ts`
 - `src/phone-https.js`: phone through Tailscale
 - `src/webpush.js`: phone notifications
-- `src/notify.js`: notifications on this computer
+- `src/notify.js`: notifications on this computer: `toastXml` writes one, the app's own program shows it (PowerShell only for a source checkout)
 - `src/poll-backoff.js`: polling that slows down when idle
 - `src/survey.js`: in-app survey
 
@@ -333,7 +338,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/hide-secrets.js`: cuts keys out of a text before a page shows it
 - `src/open-default.js`: opens a file or link in its usual program, and shows a file selected in its folder
 - `src/dev-setup.js`: development switch that skips setup
-- `src/anywhere.js`: removes leftover Jev startup entries
+- `src/anywhere.js`: removes the leftover Jev startup entry, once in an old data folder and never in a new one
 
 Tool lists read as data: `src/agent-reach-tools.json`, `src/obscura-tools.json`.
 

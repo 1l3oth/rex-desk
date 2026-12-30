@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, readlinkSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { nativeProgram, programsHere } from './native.js';
 
 export const ALREADY = 'Rex Desk is already running with this data folder. Use the window that is open. If none opens, restart the computer and open Rex Desk again.';
 // Some disks write times in steps of two seconds.
@@ -14,6 +15,12 @@ const ask = (command, args, env = process.env) => new Promise(resolve => execFil
 const isAlive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const ownerOf = lock => { try { const pid = Number(readFileSync(lock, 'utf8')); return Number.isInteger(pid) && pid > 0 ? pid : 0; } catch (error) { if (error.code === 'ENOENT') return 0; throw error; } };
 
+const oneOf = async (program, pid) => (await programsHere({ program, pid }).catch(() => []))[0];
+const OWN_PROGRAM = program => ({
+  async name(pid) { return (await oneOf(program, pid))?.name || ''; },
+  async more(pid) { const found = await oneOf(program, pid); return found ? { command: found.cmd, started: found.started } : {}; },
+});
+// A source checkout has no program of our own to ask.
 const WINDOWS = {
   // The quick question first; the second one takes a second or two and is asked only about a Node program.
   async name(pid) { return new RegExp(`^"([^"]+)","${pid}"`, 'm').exec(await ask('tasklist.exe', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV']))?.[1] || ''; },
@@ -37,9 +44,10 @@ const MAC = {
   async more(pid) { const text = (await ask('/bin/ps', ['-p', String(pid), '-ww', '-o', 'lstart=,command='], { ...process.env, LC_ALL: 'C' })).trim(); return { command: text.slice(24).trim(), started: Date.parse(text.slice(0, 24)) }; },
 };
 const SYSTEM = { win32: WINDOWS, linux: LINUX, darwin: MAC };
+export const systemHere = (program = nativeProgram()) => (program ? OWN_PROGRAM(program) : SYSTEM[process.platform]);
 
 // Certain only: a program that is not Node, or a Node program that runs something else and began after the lock was written.
-export async function isOther(pid, writtenAt, system = SYSTEM[process.platform]) {
+export async function isOther(pid, writtenAt, system = systemHere()) {
   const name = await system?.name(pid); if (!name) return false;
   if (!/node/i.test(name)) return true;
   const { command, started } = await system.more(pid);
