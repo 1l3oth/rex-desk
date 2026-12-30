@@ -106,6 +106,12 @@ function Install-Exe([string]$file, [string]$label) {
   if ($code -ne 0) { Show-State "$label ended with $code"; throw "$label`: the installer ended with $code." }
 }
 function Set-Marker { New-Item -ItemType Directory -Force $data | Out-Null; Set-Content (Join-Path $data 'try-marker.txt') 'kept' }
+# Where the data lies is written down outside of it. A wrong note opens an empty desk at the next start.
+function Assert-Folder([string]$label) {
+  $note = "$(Get-Content (Join-Path $HOME '.rexdesk\data-folder.txt') -ErrorAction SilentlyContinue)"
+  if ($note -ne $data) { throw "$label`: the data folder is noted as '$note', not '$data'." }
+  Say "$label`: the data folder is noted right"
+}
 function Assert-Marker([string]$label) { if (-not (Test-Path (Join-Path $data 'try-marker.txt'))) { throw "$label`: data written before the upgrade is gone." }; Say "$label`: data kept" }
 
 $exeFolder = Split-Path $exeHome
@@ -194,6 +200,7 @@ if ($upgrade) {
 }
 Assert-Version $exeHome 'exe'
 Assert-Layout 'exe'
+Assert-Folder 'exe'
 Stop-RexDesk
 
 # The next update: this version stands in for the one from before.
@@ -204,6 +211,7 @@ Wait-Running $earlier 'the version before'
 $agent = Start-Agent (Join-Path $earlierFolder 'rex-desk-engine.exe') (Join-Path $earlierFolder 'app') 'agent'
 Update-Exe 'the next update'
 Assert-Layout 'the next update'
+Assert-Folder 'the next update'
 Assert-Agent $agent 'the next update'
 if (-not (Test-Path (Join-Path $earlierFolder 'app\src\server.js'))) { throw 'the next update: the version an agent works from was taken away.' }
 Stop-Agent $agent 'the next update'

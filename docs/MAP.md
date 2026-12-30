@@ -253,7 +253,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/file-edit.js`: safe edits of text and `.env` files
 - `src/images.js`: picture types and cached task images
 - `src/pins.js`: pinned files and links
-- `src/folders.js`: data, memory, and media folders, and moving them
+- `src/folders.js`: data, memory, and media folders, and moving them. Where the data lies is noted in the .rexdesk folder of the person; the window reads it before it starts the server (`data_folder` in `desktop/src-tauri/src/main.rs`)
 - `src/folder-cache.js`: keeps a folder's skill list read once until the folder changes
 - `src/disk.js`: free disk space
 - `src/free-memory.js`: `freeMemory`: how much memory this computer can give, on a Mac more than what is empty. Everything that decides by free memory asks it

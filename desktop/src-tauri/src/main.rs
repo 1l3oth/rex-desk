@@ -30,7 +30,7 @@ use std::{
     fs,
     io::Write,
     net::{SocketAddr, TcpStream},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command},
     sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Mutex},
     thread,
@@ -760,39 +760,37 @@ fn remember_folder(folder: &PathBuf) {
     }
 }
 
-fn holds_workspace(folder: &PathBuf) -> bool {
+fn holds_workspace(folder: &Path) -> bool {
     folder.join("accounts.json").is_file() || folder.join("desk.sqlite").is_file()
 }
 
-fn workspace_in(picked: &PathBuf) -> PathBuf {
-    let inside = |folder: &PathBuf| -> Option<PathBuf> {
-        [folder.clone(), folder.join(".local"), folder.join("Rex Desk")].into_iter().find(|candidate| holds_workspace(candidate))
-    };
-    if let Some(found) = inside(picked) { return found; }
-    if let Ok(entries) = fs::read_dir(picked) {
-        let mut folders: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
-        folders.sort();
-        if let Some(found) = folders.iter().find_map(|folder| inside(folder)) { return found; }
+fn workspace_in(folder: &Path) -> Option<PathBuf> {
+    fn at(folder: &Path) -> Option<PathBuf> {
+        [folder.to_path_buf(), folder.join(".local"), folder.join("Rex Desk")].into_iter().find(|candidate| holds_workspace(candidate))
     }
-    let empty = fs::read_dir(picked).map(|mut entries| entries.next().is_none()).unwrap_or(true);
-    if picked.parent().is_none() || !empty { picked.join("Rex Desk") } else { picked.clone() }
+    at(folder).or_else(|| {
+        let mut folders: Vec<PathBuf> = fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
+        folders.sort();
+        folders.iter().find_map(|folder| at(folder))
+    })
 }
 
-fn choose_data(default: PathBuf, ask: bool) -> PathBuf {
+// saved: the folder the note names. It is taken as it is, also while there is no workspace in it: the first sign-in makes one. Rex Desk
+// 0.1.8, asked before that sign-in, wrote down a folder inside the usual one, and one deeper each time.
+fn data_folder(saved: Option<&Path>, usual: &Path, ask: bool) -> PathBuf {
+    let Some(saved) = saved else { return usual.to_path_buf() };
+    if saved != usual && saved.starts_with(usual) {
+        return saved.ancestors().take_while(|folder| folder.starts_with(usual)).find(|folder| holds_workspace(folder)).unwrap_or(usual).to_path_buf();
+    }
+    if ask && !saved.is_dir() { return usual.to_path_buf(); }
+    workspace_in(saved).unwrap_or_else(|| saved.to_path_buf())
+}
+
+fn choose_data(usual: PathBuf, ask: bool) -> PathBuf {
     let saved = saved_folder();
-    if let Some(saved) = &saved {
-        if saved.is_dir() || !ask {
-            let found = if saved.is_dir() { workspace_in(saved) } else { saved.clone() };
-            if &found != saved { remember_folder(&found); }
-            return found;
-        }
-    }
-    if saved.is_none() && holds_workspace(&default) {
-        remember_folder(&default);
-        return default;
-    }
-    if ask { remember_folder(&default); }
-    default
+    let found = data_folder(saved.as_deref(), &usual, ask);
+    if saved.as_ref() != Some(&found) && (ask || saved.is_some() || holds_workspace(&found)) { remember_folder(&found); }
+    found
 }
 
 fn runtime() -> Result<Runtime, String> {
@@ -1250,6 +1248,47 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn wrote(folder: &Path, file: &str) {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join(file), "x").unwrap();
+    }
+
+    #[test]
+    fn the_data_folder_stays_where_it_is_before_and_after_the_first_sign_in() {
+        let all = std::env::temp_dir().join(format!("rex-data-folder-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&all);
+        let usual = all.join("Rex Desk");
+        let (inside, deeper) = (usual.join("Rex Desk"), usual.join("Rex Desk").join("Rex Desk"));
+        let from = |saved: &Path, ask: bool| data_folder(Some(saved), &usual, ask);
+        assert_eq!(data_folder(None, &usual, true), usual);
+        wrote(&usual, "server.log");
+        for ask in [true, false] {
+            for note in [&usual, &inside, &deeper] { assert_eq!(from(note, ask), usual, "before the sign-in, {}", note.display()); }
+        }
+        wrote(&deeper, "server.log");
+        for ask in [true, false] { assert_eq!(from(&deeper, ask), usual, "a server that ran there left no workspace"); }
+        wrote(&inside, "accounts.json");
+        assert_eq!(from(&deeper, false), inside, "the person signed in there");
+        fs::remove_file(inside.join("accounts.json")).unwrap();
+        wrote(&usual, "accounts.json");
+        for note in [&usual, &inside, &deeper] { assert_eq!(from(note, true), usual, "after the sign-in, {}", note.display()); }
+        let _ = fs::remove_dir_all(&all);
+    }
+
+    #[test]
+    fn a_data_folder_of_the_persons_own_is_followed() {
+        let all = std::env::temp_dir().join(format!("rex-own-folder-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&all);
+        let (usual, own) = (all.join("usual"), all.join("own"));
+        assert_eq!(data_folder(Some(&own), &usual, false), own, "its drive can be away for a moment");
+        assert_eq!(data_folder(Some(&own), &usual, true), usual);
+        wrote(&own, "server.log");
+        assert_eq!(data_folder(Some(&own), &usual, true), own);
+        wrote(&own.join("Rex Desk"), "desk.sqlite");
+        assert_eq!(data_folder(Some(&own), &usual, true), own.join("Rex Desk"));
+        let _ = fs::remove_dir_all(&all);
+    }
 
     #[test]
     fn a_window_stays_on_the_list_until_the_desk_has_loaded() {
