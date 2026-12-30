@@ -114,3 +114,19 @@ test('on an iPhone it fills the width, its link and its codes work, and the X cl
     await becomes(() => page.locator('.bn').count(), 0, 'it is gone'); assert.deepEqual(errors, []);
   });
 });
+
+test('on a phone a banner in the corner leaves the menu and the message box free', async t => {
+  const world = await newsServer(t), app = await activityDesk({ options: { accountApi: world.address, flagsEveryMs: 200 } }); t.after(() => app.close());
+  world.put({ id: 'n1', title: 'A code', html: hello(world), size: 's', place: 'corner' });
+  await onIphone(app, async ({ page, errors, address }) => {
+    const up = page.locator(UP), gap = async (place, name) => {
+      await up.waitFor({ timeout: 40_000 }); await shot(page, `iphone-corner-${name}`);
+      const { y, height } = await up.boundingBox(), free = (await page.locator(place).boundingBox()).y - y - height;
+      assert.ok(free >= 4 && free <= 40, `${name}: ${free} px between the banner and what stands below it`); assert.ok(y >= 8, `${name}: the X is on the screen, the banner begins at ${y}`);
+    };
+    await page.goto(address); await gap('.m-tabs', 'list'); await page.goto(`${address}/#/chat/run-app`); await page.locator('.composer').waitFor(); await gap('.composer', 'chat');
+    await page.locator('.composer textarea').tap(); await page.keyboard.type('Hello');
+    await becomes(() => page.locator('.composer textarea').inputValue(), 'Hello', 'the message box can be used');
+    assert.deepEqual(errors, []);
+  });
+});

@@ -50,4 +50,10 @@ html[data-calm=on] .bn-ring{animation:bn-ring-still 1s step-end}
   .bn.bn,.bn-back.bn-back{animation:none}
   .bn-ring{animation:bn-ring-still 1s step-end}
 }
-@media (max-width:760px){.bn.at-corner{inset:auto 12px max(14px,env(safe-area-inset-bottom)) 12px;width:auto}}
+/* On the phone the corner is above the menu, and in a chat above the message box: both stay in use. It is never so high that the X leaves the screen. */
+@media (max-width:760px){
+  .bn.at-corner{--bn-foot:14px;inset:auto 12px calc(var(--bn-foot) + env(safe-area-inset-bottom,0px)) 12px;width:auto}
+  .bn.at-corner{--bn-tall:min(82dvh,calc(100dvh - var(--bn-foot) - 12px - env(safe-area-inset-bottom,0px) - env(safe-area-inset-top,0px)))}
+  html:has(.chat-shell.show-rail) .bn.at-corner{--bn-foot:76px}
+  html:has(.chat-shell:not(.show-rail) .composer) .bn.at-corner{--bn-foot:132px}
+}
