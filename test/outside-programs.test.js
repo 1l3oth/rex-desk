@@ -1,12 +1,12 @@
 // Claude Code and Codex from Rex Desk, with a stand-in for both programs: no real one is started and nothing leaves this computer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, linkSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { hiddenTerminal } from '../src/hidden-terminal.js';
 import { Programs, inTerminal, personEnvironment } from '../src/outside/programs.js';
 
 const hex = letter => letter.repeat(24);
@@ -59,8 +59,14 @@ function standIn({ platform = 'win32', claude = {}, local = {}, codex = {}, fail
     return child;
   };
 
+  // The terminal nobody sees, on Windows.
+  const unseen = (command, args, options) => {
+    const child = fake(command, args, { ...options, stdio: [], hidden: true });
+    return Object.assign(child, { stop: () => { world.stopped.push(child.pid); child.kill(); } });
+  };
   world.programs = new Programs({
-    spawn: fake, platform, home, env: { PATH: 'x', CODEX_HOME: path.join(home, 'codex') }, ...(limit ? { limit } : {}), ...(commandLimit ? { commandLimit } : {}), ...(now ? { now } : {}),
+    spawn: fake, terminal: unseen, platform, home, env: { PATH: 'x', CODEX_HOME: path.join(home, 'codex') },
+    ...(limit ? { limit } : {}), ...(commandLimit ? { commandLimit } : {}), ...(now ? { now } : {}),
     find: find || (name => ({ command: `/bin/${name}`, args: [] })),
     stopProcessTree: child => { world.stopped.push(child.pid); child.kill(); },
   });
@@ -95,11 +101,8 @@ test('Claude Code: the entry goes in for the whole user, then it signs in in a h
   assert.equal(world.programs.state('claude-code'), '');
   const [add, login] = world.calls;
   assert.deepEqual(add.args, ['mcp', 'add', '--transport', 'http', '--scope', 'user', 'rexdesk', ADDRESS]);
-  assert.equal(login.command.endsWith('powershell.exe'), true);
-  const script = Buffer.from(login.args.at(-1), 'base64').toString('utf16le');
-  assert.match(script, /-ArgumentList 'mcp login rexdesk' -WindowStyle Hidden/);
-  assert.equal(script.includes('cn_'), false, 'the address is not in the script');
-  for (const call of world.calls) assert.equal(call.options.windowsHide, true);
+  assert.deepEqual([login.command, login.args, login.options.hidden], ['/bin/claude', ['mcp', 'login', 'rexdesk'], true], 'itself, with no shell around it');
+  assert.equal(add.options.windowsHide, true);
   assert.equal(world.calls.length, 2);
 });
 
@@ -235,7 +238,7 @@ test('stop ends the sign-in that waits, by its own process only, and leaves no f
 });
 
 test('lock: a program that already ended is not ended again, and no other one is', async () => {
-  const world = standIn();
+  const world = standIn({ platform: 'darwin' });
   const going = world.programs.start('claude-code', ADDRESS);
   await until(() => world.waiting.length);
   // It has ended but says so only now: its number may belong to someone else.
@@ -348,20 +351,31 @@ test('Mac and Linux get their terminal from script, with every argument apart', 
   assert.deepEqual(inTerminal('linux', "/o'dd/claude", ['mcp', '$(x)']), ['script', ['-q', '-e', '-c', "'/o'\\''dd/claude' 'mcp' '$(x)'", '/dev/null']]);
 });
 
-test('Windows: the hidden terminal keeps odd paths and arguments as they are, and the exit code', { skip: process.platform !== 'win32' }, async () => {
+const there = await import('node-pty').then(() => true, () => false);
+const REAL = { skip: process.platform !== 'win32' ? 'Windows only' : !there && !process.env.CI && 'node-pty is not installed here' };
+test('Windows: the hidden terminal keeps odd paths and arguments as they are, and the exit code', REAL, async () => {
   const folder = path.join(mkdtempSync(path.join(os.tmpdir(), 'odd-')), "a b 'c' ’d‘ ឃ $(x) %PATH% & ^");
   mkdirSync(folder);
   const program = path.join(folder, 'node ខ្មែរ.exe'), script = path.join(folder, 'say it.cjs'), out = path.join(folder, 'got.json');
   try { linkSync(process.execPath, program); } catch { copyFileSync(process.execPath, program); }
-  writeFileSync(script, "require('node:fs').writeFileSync(process.argv[2], JSON.stringify({ tty: Boolean(process.stdin.isTTY && process.stdout.isTTY), args: process.argv.slice(3), parent: process.ppid })); process.exit(3);");
+  writeFileSync(script, "require('node:fs').writeFileSync(process.argv[2], JSON.stringify({ tty: Boolean(process.stdin.isTTY && process.stdout.isTTY), args: process.argv.slice(3) })); process.exit(3);");
   const args = ['two words', 'a"quote', "it's", '‘curly’', 'ខ្មែរ', '%PATH%', '$(exit 9)', '`n', 'a&b|c^d>e', 'back\\', 'end\\"', ''];
-  const [command, commandArgs] = inTerminal('win32', program, [script, out, ...args]);
-  const child = spawn(command, commandArgs, { windowsHide: true, stdio: 'ignore' });
+  const child = hiddenTerminal(program, [script, out, ...args], { cwd: folder, env: personEnvironment(process.env) });
   const code = await new Promise(resolve => child.on('exit', resolve));
   assert.equal(code, 3);
   assert.equal(existsSync(out), true);
   const got = JSON.parse(readFileSync(out, 'utf8'));
   assert.deepEqual(got.args, args);
   assert.equal(got.tty, true, 'it is a real terminal');
-  assert.equal(got.parent, child.pid, 'it is in the tree that stop ends');
+});
+
+test('Windows: stop ends what runs in the hidden terminal, and a program that is not there says so', REAL, async () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'hidden-')), out = path.join(folder, 'pid.txt'), script = path.join(folder, 'stay.cjs');
+  const env = personEnvironment(process.env);
+  writeFileSync(script, "require('node:fs').writeFileSync(process.argv[2], String(process.pid)); setInterval(() => {}, 1000);");
+  const child = hiddenTerminal(process.execPath, [script, out], { cwd: folder, env }), ended = new Promise(resolve => child.on('exit', resolve));
+  for (const end = Date.now() + 60000; !existsSync(out) && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 100));
+  const pid = Number(readFileSync(out, 'utf8')); child.stop(); await ended;
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  assert.equal(await new Promise(resolve => hiddenTerminal(path.join(folder, 'gone.exe'), [], { cwd: folder, env }).on('exit', resolve)), -1);
 });
