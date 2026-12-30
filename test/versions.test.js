@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { clearOlder, inOwnVersion, keepVersions, ownPlace } from '../src/versions.js';
+import { clearOlder, dropCopies, inOwnVersion, keepVersions, ownPlace } from '../src/versions.js';
 import { temporary } from './helpers.js';
 
 const put = (file, text = 'x') => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); };
@@ -68,6 +68,24 @@ test('a version an agent still works from stays whole, and goes when that agent 
   await new Promise(resolve => { agent.once('close', resolve); agent.kill(); });
   await clearOlder(place.place);
   assert.deepEqual(place.left(), ['0.3.0', 'current']);
+});
+
+test('the copies of older versions go, one an agent still works in when that agent has ended; a folder of a project stays', { skip: process.platform !== 'win32' }, async t => {
+  const data = temporary('copies'), runtime = path.join(data, 'runtime'), aside = path.join(data, 'runtime.gone'), theirs = path.join(temporary('project-work'), 'runtime');
+  for (const folder of [path.join(runtime, '0.1.7'), path.join(runtime, '0.1.8'), path.join(aside, '0.1.6')]) {
+    for (const file of ['app/src/agent-host.js', 'node/node.exe', 'ready']) put(path.join(folder, file));
+  }
+  put(path.join(theirs, '3.11', 'python.exe')); put(path.join(theirs, 'notes.txt')); put(path.join(theirs, '0.1.8', 'app', 'a.js'));
+  const folders = [runtime, aside, theirs, path.join(data, 'not-there')];
+  const agent = spawn(process.execPath, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { cwd: path.join(runtime, '0.1.8', 'app'), windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => agent.kill());
+  await new Promise(resolve => agent.stdout.once('data', resolve));
+  await dropCopies(folders);
+  assert.deepEqual(readdirSync(data), ['runtime']); assert.deepEqual(readdirSync(runtime), ['0.1.8']); assert.deepEqual(readdirSync(path.join(runtime, '0.1.8')).sort(), ['app', 'node', 'ready']);
+  assert.deepEqual(readdirSync(theirs).sort(), ['3.11', 'notes.txt']);
+  await new Promise(resolve => { agent.once('close', resolve); agent.kill(); });
+  await dropCopies(folders);
+  assert.deepEqual(readdirSync(data), []);
 });
 
 test('the server says that it answered with its first answer, and clears the older versions away after that', async t => {

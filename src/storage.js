@@ -15,7 +15,6 @@ const DATA_PLACES = [
   ['old-artifacts', 'Older agent files', 'artifacts'],
   ['backups', 'Database backups', 'backups'],
   ['handoffs', 'Chat handoffs', 'handoffs'],
-  ['runtime', 'Agent copies of the app', 'runtime'],
 ];
 const HISTORY_DAYS = [0, 365, 180, 90, 30];
 const RAW_DAYS = 7;
@@ -33,7 +32,6 @@ const FRESH_MS = 30000;
 
 export class Storage {
   constructor(desk) { this.desk = desk; this.store = desk.store; this.calls = new Map(); this.nextCall = 0; this.cache = null; this.twins = null; }
-  get version() { return process.env.REX_DESK_VERSION || ''; }
 
   places() {
     const seen = new Set(), list = [];
@@ -50,10 +48,9 @@ export class Storage {
     const agent = this.store.get('specialist', run.specialistId || run.roomAgent || ''), room = run.roomId ? this.store.get('room', run.roomId) : null;
     return { runId, agentId: agent?.id || '', name: agent?.name || room?.name || run.title || '' };
   }
-  protectedPath(place, relative) { return place.id === 'runtime' && this.version && relative.split(/[\\/]/)[0] === this.version; }
 
   scope() {
-    return { places: this.places().map(({ id, label, directory }) => ({ id, label, directory })), databaseDirectory: this.store.directory, voiceDirectory: process.env.REX_VOICE_DIR || path.join(this.store.directory, 'voice'), version: this.version };
+    return { places: this.places().map(({ id, label, directory }) => ({ id, label, directory })), databaseDirectory: this.store.directory, voiceDirectory: process.env.REX_VOICE_DIR || path.join(this.store.directory, 'voice') };
   }
   run(op, args = {}) {
     args = { scope: this.scope(), ...args };
@@ -83,7 +80,6 @@ export class Storage {
     if (op === 'search') return scan.search(args.scope, args.query);
     if (op === 'oldMedia') return scan.oldMedia(args.scope, args.now);
     if (op === 'oldBackups') return scan.oldBackups(args.scope, args.now);
-    if (op === 'oldCopies') return scan.oldCopies(args.scope);
     throw new Error('No such storage job.');
   }
   close() { this.stopWaiting(); const worker = this.worker; this.worker = null; this.noWorker = true; void worker?.terminate().catch(() => {}); }
@@ -117,7 +113,7 @@ export class Storage {
   async list(placeId, folder = '') {
     const place = this.place(placeId), directory = inside(place.directory, folder);
     if (!directory || !existsSync(directory)) throw new Error('That folder is gone.');
-    const items = (await this.run('list', { place: placeId, folder })).map(item => ({ ...item, owner: this.owner(placeId, item.path), locked: this.protectedPath(place, item.path) }));
+    const items = (await this.run('list', { place: placeId, folder })).map(item => ({ ...item, owner: this.owner(placeId, item.path) }));
     return { place: { id: place.id, label: place.label, directory: place.directory }, folder, items };
   }
   async search(query) { return (await this.run('search', { query })).map(item => ({ ...item, owner: this.owner(item.place, item.path) })); }
@@ -138,7 +134,6 @@ export class Storage {
     for (const item of [].concat(items).slice(0, 5000)) {
       const place = this.place(String(item.place || '')), relative = String(item.path || ''), full = inside(place.directory, relative);
       if (!full || full === path.resolve(place.directory)) throw new Error('A whole Rex Desk folder cannot be deleted; open it and pick what to delete.');
-      if (this.protectedPath(place, relative)) throw new Error('Agents run from this copy of the app now, so it stays.');
       if (!existsSync(full)) continue;
       const info = statSync(full), size = info.isDirectory() ? sizeOf(full).bytes : info.size;
       try { rmSync(full, { recursive: true, force: true }); } catch (error) { throw new Error(`${path.basename(full)} could not be deleted: ${error.code === 'EBUSY' || error.code === 'EPERM' ? 'something is using it' : error.message}`); }
@@ -164,7 +159,7 @@ export class Storage {
   }
 
   async clean(id, now = Date.now(), { answerMs = ANSWER_MS, stop = false } = {}) {
-    if (!['raw-output', 'old-media', 'duplicates', 'old-backups', 'old-copies'].includes(id)) throw new Error('No such clean-up.');
+    if (!['raw-output', 'old-media', 'duplicates', 'old-backups'].includes(id)) throw new Error('No such clean-up.');
     let work;
     if (id === 'raw-output') {
       if (stop) { this.stopWaiting(); return { id, waiting: 0, running: Boolean(this.clearing) }; }
@@ -180,7 +175,6 @@ export class Storage {
     else if (id === 'old-media') freed = this.remove(await this.run('oldMedia', { now })).freed;
     else if (id === 'duplicates') freed = this.remove(await this.run('duplicates')).freed;
     else if (id === 'old-backups') freed = this.remove(await this.run('oldBackups', { now })).freed;
-    else if (id === 'old-copies') { for (const item of await this.run('oldCopies')) { try { freed += this.remove([item]).freed; } catch {} } }
     this.forget();
     return { id, before, after: Math.max(0, before - freed), freed, kept, running };
   }

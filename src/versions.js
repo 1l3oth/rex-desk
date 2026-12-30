@@ -2,7 +2,7 @@
 // others (desktop/src-tauri/windows/hooks.nsh), the window picks the one to start (desktop/src-tauri/src/versions.rs), and the server
 // that runs says here that it answered and clears the older ones away.
 import { readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +10,7 @@ export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 const NUMBER = /^\d+(?:\.\d+)+$/, LEFT_OVER = /^gone-/;
 // How Rex Desk 0.1.8 and older kept their one version.
 const OLDER_KIND = new Set(['payload', 'payload.old', 'payload.broken', 'payload.pending']);
+const COPY_PARTS = new Set(['app', 'node', 'ready']);
 // An installer that has not ended after this long never will.
 const WRITING_MS = 24 * 3600000, FIRST_LOOK_MS = 60000, EVERY_MS = 3600000;
 
@@ -30,6 +31,20 @@ export async function dropFolder(folder) {
   try { if (aside !== folder) renameSync(folder, aside); } catch { return false; }
   await rm(aside, { recursive: true, force: true }).catch(() => { /* the next look takes the rest */ });
   return true;
+}
+
+// Rex Desk 0.1.8 and older started agents from a copy of itself in one of these folders. An agent of theirs may still work there, and
+// only what looks like such a copy is taken: a project can have a folder of this name.
+export async function dropCopies(folders) {
+  for (const folder of folders) {
+    let dropped = 0;
+    for (const name of await readdir(folder).catch(() => [])) {
+      if (!NUMBER.test(name) && !LEFT_OVER.test(name)) continue;
+      const parts = await readdir(path.join(folder, name)).catch(() => ['']);
+      if (parts.every(part => COPY_PARTS.has(part)) && await dropFolder(path.join(folder, name))) dropped += 1;
+    }
+    if (dropped) await rmdir(folder).catch(() => { /* something else is in it */ });
+  }
 }
 
 // From now on the window never goes back to the version before this one. Only where the installer keeps the versions: an .msi takes

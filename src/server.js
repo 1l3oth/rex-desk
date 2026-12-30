@@ -386,7 +386,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     mark('database');
     await breathe();
     doing('open session: agents and runs');
-    const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
+    const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, installed: installedServer(root, dataDirectory) });
     // Before the cloud copy is read: only now a new computer still looks new.
     desk.phoneList = new PhoneList(store);
     mark('agents');
@@ -814,7 +814,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   void opening.finally(() => { bootStage = ''; openingId = ''; });
   function busyAgents(store) {
     if (!store) return [];
-    // A chat open in the Claude app is a session waiting, not work; nor is an agent in Rex Desk's private copy (host.outside), which the update leaves running.
+    // A chat open in the Claude app is a session waiting, not work; nor is an agent an update leaves running (host.outside).
     const names = store.list('run').filter(run => ['running', 'waiting', 'starting', 'queued'].includes(run.state) && !run.inApp && !run.host?.outside)
       .map(run => { const id = run.roomAgent || run.specialistId; return (id && id !== 'main' ? store.get('specialist', id)?.name : '') || (run.main || run.role === 'coordinator' ? 'Rex Agent' : run.title) || 'An agent'; });
     return [...new Set(names)];

@@ -13,6 +13,7 @@ import { temporary } from './helpers.js';
 
 // What an installer carries of the app, made once for all tests of this file, in the place where Windows has it.
 const project = fileURLToPath(new URL('..', import.meta.url)), install = temporary('packed'), version = path.join(install, 'versions', '0.3.0'), app = path.join(version, 'app');
+const program = path.join(install, 'rex-desk.exe');
 mkdirSync(app, { recursive: true });
 const windows = process.platform === 'win32', node = windows ? path.join(version, ENGINE) : process.execPath;
 if (windows) await makeEngine({ project, to: node });
@@ -58,12 +59,14 @@ test('every page file comes out of the one file as it went in', () => {
 
 test('the packed app does what the app does: page, chat, widget, terminal, tokens, Codex, explainer', { timeout: 240_000 }, async () => {
   const before = files().map(name => [name, statSync(path.join(app, name)).size]), home = path.join(temporary('packed-home'), 'home');
-  const { said, gone } = start([fileURLToPath(new URL('./fixtures/packed-drive.mjs', import.meta.url)), app, home], home), code = await gone;
+  const { said, gone } = start([fileURLToPath(new URL('./fixtures/packed-drive.mjs', import.meta.url)), app, home], home, { REX_DESK_EXE: program }), code = await gone;
   assert.equal(code, 0, `${said.out}\n${said.wrong}`);
   assert.doesNotMatch(said.wrong, LOST);
   const seen = JSON.parse(readFileSync(path.join(home, 'seen.json'), 'utf8'));
   assert.equal(seen.page.status, 200); assert.ok(seen.page.own > 0, 'the page names files of its own');
   assert.deepEqual(seen.page.bad, []); assert.deepEqual(seen.page.part, [206, 8]); assert.deepEqual(seen.page.away, [404, 404, 404]);
+  // The agent starts straight from the folder of its version, so on Windows an update leaves it working.
+  assert.deepEqual(seen.agent, { program: node, script: path.join(app, 'src', 'agent-host.js'), ...(windows ? { lasts: true } : {}) });
   assert.deepEqual(seen.chat, ['step one', 'step two']); assert.deepEqual(seen.widget, [200, true]); assert.equal(seen.terminal, true); assert.deepEqual(seen.tokens, [1500]);
   assert.ok(seen.codex.includes('desk_message'), seen.codex.join(', ')); assert.ok(seen.locked.length >= 3, seen.locked.join(', '));
   assert.deepEqual([seen.log, seen.warm, seen.startCopy, seen.storage, seen.prettier, seen.explainer], [true, true, false, true, 'a = 1;\n', true]);
@@ -72,7 +75,7 @@ test('the packed app does what the app does: page, chat, widget, terminal, token
 
 test('the packed server starts as the program it is, and says so to the window that would else go back to the version before', { timeout: 120_000 }, async () => {
   writeFileSync(path.join(install, 'versions', 'current'), '0.3.0');
-  const home = path.join(temporary('packed-start'), 'home'), installed = { REX_DESK_VERSION: '0.3.0', REX_DESK_EXE: path.join(install, 'rex-desk.exe') };
+  const home = path.join(temporary('packed-start'), 'home'), installed = { REX_DESK_VERSION: '0.3.0', REX_DESK_EXE: program };
   const { child, said, gone } = start([path.join(app, 'src', 'server.js')], home, { PORT: '0', REX_DATA_DIR: path.join(home, 'data'), ...installed });
   try {
     const address = await new Promise((resolve, reject) => {

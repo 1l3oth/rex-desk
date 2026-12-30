@@ -12,14 +12,13 @@ const size = (value: number) => { const units = ['B', 'KB', 'MB', 'GB', 'TB']; l
 const day = (iso: string) => iso ? new Date(iso).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' }) : '';
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
 const KIND_COLORS: Record<string, string> = { chat: '#3b6cf6', raw: '#e0663f', records: '#8b8fa3', files: '#1f9d63', backups: '#c98a12', models: '#9b5de5' };
-const KIND_LABELS = (): Record<string, string> => ({ chat: t('Chat history'), raw: t('Raw agent output'), records: t('Other records'), files: t('Files'), backups: t('Backups and app copies'), models: t('Voice models') });
-const PLACE_LABELS = (): Record<string, string> => ({ uploads: t('Files you attached'), artifacts: t('Agent files and evidence'), 'room-images': t('Group chat pictures'), 'old-artifacts': t('Older agent files'), backups: t('Database backups'), handoffs: t('Chat handoffs'), runtime: t('Agent copies of the app') });
+const KIND_LABELS = (): Record<string, string> => ({ chat: t('Chat history'), raw: t('Raw agent output'), records: t('Other records'), files: t('Files'), backups: t('Database backups'), models: t('Voice models') });
+const PLACE_LABELS = (): Record<string, string> => ({ uploads: t('Files you attached'), artifacts: t('Agent files and evidence'), 'room-images': t('Group chat pictures'), 'old-artifacts': t('Older agent files'), backups: t('Database backups'), handoffs: t('Chat handoffs') });
 const CLEAN_LABELS = (): Record<string, [string, string]> => ({
   'raw-output': [t('Raw agent output older than 30 days'), t('What agents printed while working (tool results, logs). Messages and the agent\'s memory of the chat stay; old runs show fewer details in Activity.')],
   'old-media': [t('Screenshots and recordings older than 60 days'), t('Agents\' evidence pictures and videos. The chat shows "file removed" where they were.')],
   duplicates: [t('Duplicate files'), t('The same file kept more than once. The oldest copy stays.')],
   'old-backups': [t('Database backups older than 30 days'), t('Copies Rex Desk made before big changes. The newest stays.')],
-  'old-copies': [t('Old copies of the app for agents'), t('Agents run from a copy of the current version; older ones are left over from updates.')],
 });
 const I = {
   folder: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>,
@@ -168,7 +167,7 @@ function useStorage() {
           const where = item.place || place, key = `${where}\n${item.path}`, url = `/api/storage/file?place=${encodeURIComponent(where)}&path=${encodeURIComponent(item.path)}`;
           const owner = item.owner?.name ? (item.owner.agentId ? <button type="button" className="sg-owner" data-sg="chat" data-agent={item.owner.agentId} title={t('Open its chat')}>{item.owner.name}</button> : <span className="sg-owner">{item.owner.name}</span>) : null;
           const sub = item.folder ? (item.files === 1 ? t('1 file') : t`${item.files} files`) : '';
-          return <tr className={box.selected.has(key) ? 'on' : ''} key={key}><td className="sg-check">{item.locked ? <span className="sg-lock" title={t('Agents run from this now, so it stays')}>●</span> : <input type="checkbox" data-sg-pick={key} aria-label={t`Select ${item.name}`} checked={box.selected.has(key)} onChange={() => {}} />}</td>
+          return <tr className={box.selected.has(key) ? 'on' : ''} key={key}><td className="sg-check"><input type="checkbox" data-sg-pick={key} aria-label={t`Select ${item.name}`} checked={box.selected.has(key)} onChange={() => {}} /></td>
             <td><div className="sg-file">{item.folder ? <span className="sg-ic">{I.folder}</span> : IMAGE.test(item.name) ? <img className="sg-thumb" src={url} alt="" loading="lazy" /> : <span className="sg-ic">{I.file}</span>}<div className="sg-fname">{item.folder ? <button type="button" className="sg-name" data-sg="open" data-path={item.path}>{item.name}</button> : <a className="sg-name" href={url} target="_blank" rel="noopener" data-sg-preview={IMAGE.test(item.name) || VIDEO.test(item.name) ? '1' : ''}>{item.name}</a>}<small>{sub ? `${sub}${item.owner?.name ? ' · ' : ''}` : ''}{owner}</small></div></div></td><td className="sg-num">{size(item.size)}</td><td className="sg-date">{day(item.modified)}</td>
             <td className="sg-acts">{item.folder ? null : <button type="button" className="sg-icon-btn" data-sg="reveal" data-place={where} data-path={item.path} title={t('Show in folder')} aria-label={t`Show ${item.name} in its folder`}>{I.reveal}</button>}</td></tr>;
         })}</tbody></table></div> : <p className="sh-empty">{box.query ? t('No file with that name.') : t('This folder is empty.')}</p>}

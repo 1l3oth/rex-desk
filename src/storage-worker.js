@@ -9,7 +9,6 @@ const ops = {
   search: ({ scope, query }) => scan.search(scope, query),
   oldMedia: ({ scope, now }) => scan.oldMedia(scope, now),
   oldBackups: ({ scope, now }) => scan.oldBackups(scope, now),
-  oldCopies: ({ scope }) => scan.oldCopies(scope),
 };
 
 parentPort.on('message', async ({ id, op, args }) => {

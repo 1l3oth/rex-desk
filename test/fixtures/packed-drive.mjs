@@ -1,5 +1,5 @@
 // Uses the packed app (desktop/pack.mjs) as a person would and prints what came of it: node packed-drive.mjs <app folder> <home folder>
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,9 +8,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const [folder, home] = process.argv.slice(2), data = path.join(home, 'data'), file = name => path.join(folder, ...name.split('/')), load = name => import(pathToFileURL(file(name)).href);
-const until = async (check, what) => {
+const until = async (check, what, shown = () => '') => {
   for (const end = Date.now() + 60_000; Date.now() < end; await new Promise(done => setTimeout(done, 50))) { const value = await check(); if (value) return value; }
-  throw new Error(`Never came: ${what}`);
+  throw new Error(`Never came: ${what} ${shown()}`);
 };
 const seen = {}, { createApp } = await load('src/server.js');
 const app = await createApp({ dataDirectory: data, port: 0, requireAccount: false }), { desk, store, address } = app;
@@ -31,7 +31,9 @@ async function page() {
   return get;
 }
 async function chat() {
-  desk.hostOptions = { sdkModule: fileURLToPath(new URL('./fake-sdk.mjs', import.meta.url)), pollMs: 40 };
+  const spawner = (program, args, options) => { seen.agent = { program, script: args[0] }; return spawn(program, args, options); }, patch = desk.patchRun;
+  desk.hostOptions = { sdkModule: fileURLToPath(new URL('./fake-sdk.mjs', import.meta.url)), pollMs: 40, spawner };
+  desk.patchRun = (runId, change) => { if (change.host?.outside) seen.agent.lasts = true; return patch.call(desk, runId, change); };
   const { id } = await desk.startMain({ prompt: 'hello' });
   await until(() => store.get('run', id).state === 'finished' && !desk.live.has(id), 'the answer of the pretend AI');
   seen.chat = store.events(id, { visible: true }).filter(event => event.kind === 'agent-text').map(event => event.text);
@@ -49,7 +51,7 @@ async function terminal() {
   await until(() => desk.terminals.pid && text.includes(`"${id}","text"`), 'the first words of the shell');
   // The answer is put together by the shell, so the typed line alone does not count.
   run('type', { id, text: windows ? 'set /a 40+2\r' : 'echo $((40+2))\r' });
-  await until(() => /\D42\D/.test(text.split(windows ? '40+2' : '40+2))').at(-1)), 'the answer of the shell');
+  await until(() => /\D42\D/.test(text.split(windows ? '40+2' : '40+2))').at(-1)), 'the answer of the shell', () => text.slice(-1500));
   await run('close', { id, sure: true }); seen.terminal = true;
 }
 async function tokens() {
