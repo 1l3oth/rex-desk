@@ -5472,5 +5472,20 @@
   "One agent, a team, a group chat, or everyone.": "ភ្នាក់ងារម្នាក់ ក្រុមមួយ ការជជែកជាក្រុម ឬទាំងអស់គ្នា។",
   "Give it to {0}": "ឱ្យវាទៅ {0}",
   "Widgets": "វីដជិត",
-  "{0} is off this group chat": "{0} ត្រូវបានដកចេញពីការជជែកជាក្រុមនេះ"
+  "{0} is off this group chat": "{0} ត្រូវបានដកចេញពីការជជែកជាក្រុមនេះ",
+  "Pinned. The Gallery is not on your board: press Arrange on the right side to add it.": "បានខ្ទាស់។ វិចិត្រសាលមិននៅលើក្តាររបស់អ្នកទេ៖ ចុច រៀបចំ នៅខាងស្តាំ ដើម្បីបន្ថែមវា។",
+  "{0} is copied. Paste it on the payment page.": "បានចម្លង {0}។ បិទភ្ជាប់វានៅលើទំព័របង់ប្រាក់។",
+  "Your code is {0}": "កូដរបស់អ្នកគឺ {0}",
+  "News": "ព័ត៌មាន",
+  "Guide": "មគ្គុទ្ទេសក៍",
+  "Offer": "ការផ្តល់ជូន",
+  "Press to open it.": "ចុចដើម្បីបើកវា។",
+  "News, updates and guides from Rex Desk show here.": "ព័ត៌មាន បច្ចុប្បន្នភាព និងមគ្គុទ្ទេសក៍ពី Rex Desk បង្ហាញនៅទីនេះ។",
+  "More from Rex Desk": "ព័ត៌មានផ្សេងទៀតពី Rex Desk",
+  "Read": "អាន",
+  "From Rex Desk": "ពី Rex Desk",
+  "Rex Desk itself": "Rex Desk ផ្ទាល់",
+  "Show me offers": "បង្ហាញការផ្តល់ជូនដល់ខ្ញុំ",
+  "Updates, news and guides still come.": "បច្ចុប្បន្នភាព ព័ត៌មាន និងការណែនាំនៅតែមានមក។",
+  "Offers are off. Turn them on again in Settings.": "ការផ្តល់ជូនត្រូវបានបិទ។ អាចបើកវិញនៅក្នុងការកំណត់។"
 }

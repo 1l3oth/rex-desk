@@ -80,8 +80,9 @@ export async function studyAddress(token, { lang, theme } = {}, { base = ACCOUNT
   return `${STUDY_SITE}/study?${new URLSearchParams({ embed: '1', lang: ['en', 'km', 'ko'].includes(lang) ? lang : 'en', theme: theme === 'light' ? 'light' : 'dark', code })}`;
 }
 export const accountComputers = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/computers', { token });
-export const accountFlags = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/flags', { token });
-export const publicFlags = ({ base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/flags');
+// What this account may use. With notices, the ones the app holds, the answer also brings what is new of them (src/news.js).
+export const accountFlags = (token, { base = ACCOUNT_API, fetcher = fetch, notices } = {}) =>
+  callAccountApi(fetcher, base, 'GET', `${token ? '/v1' : ''}/flags${notices === undefined ? '' : `?notices=${notices}`}`, { token });
 export const orbitAssertion = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/orbit/assertion', { token, body: {} });
 export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });
 export const accountSigning = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/signing', { token });

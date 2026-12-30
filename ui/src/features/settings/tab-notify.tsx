@@ -8,6 +8,7 @@ import { noticeAction } from '../../components/notices';
 import { Phones, WebPushRow, useWebPush } from '../../components/webpush';
 import { webPushState } from '../../lib/webpush';
 import { Av } from '../../classic/av';
+import { OffersSwitch } from '../news/offers';
 import { api, refresh, toast, useSt } from './ctx';
 import { Panel, Tip } from './bits';
 
@@ -86,6 +87,7 @@ export default function Notify() {
         <Toggle name="report.phone" on={Boolean(prefs.report?.phone)} label={t('Phone')} help={t('To the phones set up above.')} />
         <Toggle name="report.telegram" on={Boolean(prefs.report?.telegram)} label={t('Telegram')} help={t('To the Telegram chat you linked in Connectors.')} />
       </section>
+      <Card title={t('Rex Desk itself')}><OffersSwitch /></Card>
       <Card title={t('How it reaches you')}>
         <Toggle name="inapp" on={prefs.inapp !== false} label={t('Pop-up inside Rex Desk')} help={onPhone() ? t('At the top of the screen, for chats you are not looking at.') : t('Bottom right, for chats you are not looking at.')} />
         {onPhone() ? null : <Toggle name="windows" on={prefs.windows !== false} label={t('Windows pop-ups')} help={t('When Rex Desk is not the window in front.')} />}

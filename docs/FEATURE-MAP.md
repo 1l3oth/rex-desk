@@ -178,11 +178,23 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/island.test.js`, `test/island-modes.test.js`, `test/island-progress.test.js`, `test/keep-on-top.test.js`.
 
 ### Notifications (`notices`)
-- **Words on screen:** "Notifications", "Unread", "All caught up", "Nothing yet", "Phones that get notices", "This phone", "Remove this phone?".
-- **UI:** `ui/src/components/notices.tsx`, `ui/src/components/webpush.tsx`.
+- **Words on screen:** "Notifications", "Unread", "All caught up", "Nothing yet", "Phones that get notices", "This phone", "Remove this phone?". Tab "Rex Desk": "Update", "News", "Guide", "Offer", "Press to open it.", "More from Rex Desk", and a dot on the bell.
+- **UI:** `ui/src/components/notices.tsx`, `ui/src/components/webpush.tsx`; what Rex Desk itself says: `ui/src/features/news/list.tsx`, `ui/src/features/news/words.tsx`.
 - **Server:** `src/notify.js`, `src/webpush.js`.
-- **Tests:** `test/notify.test.js`, `test/webpush.test.js`, `test/webpush-phones.test.js`, `test/notice-one-home.test.js`.
+- **Tests:** `test/notify.test.js`, `test/webpush.test.js`, `test/webpush-phones.test.js`, `test/notice-one-home.test.js`, `test/news-list-browser.test.js`.
 - **Shots:** ![desktop](feature-map/notices-desktop.png)
+
+### Banner from Rex Desk (`news-banner`)
+- **Words on screen:** the banner's own words, from our server; ours are only the X ("Close"), "Copied" and "... is copied. Paste it on the payment page.". It lies over the app (dark behind it) or stands in the lower right corner.
+- **UI:** `ui/src/features/news/host.tsx`, `ui/src/features/news/banner.tsx`, `ui/src/features/news/frame.tsx`, `ui/src/features/news/quiet.ts`, `ui/src/features/news/data.ts`, `ui/src/features/news/news.css`; inside the frame `public/news/frame.js`.
+- **Server:** `src/news.js`, `src/news-routes.js`, `src/news-page.js`, `src/banner-html.js`.
+- **Tests:** `test/news.test.js`, `test/news-banner-browser.test.js`.
+
+### Small line from Rex Desk (`news-line`)
+- **Words on screen:** the kind ("Update", "News", "Guide", "Offer"), the title of the note, "Read" and an X ("Close"). Over the page on the computer, under "Chats" on the phone. The switch "Show me offers" stands under an open offer and in the settings of Notifications ("Rex Desk itself").
+- **UI:** `ui/src/features/news/line.tsx`, `ui/src/features/news/offers.tsx`, `ui/src/features/news/list.css`.
+- **Server:** `src/news.js`, `src/news-routes.js`.
+- **Tests:** `test/news-list-browser.test.js`.
 
 ### Command palette (`palette`)
 - **Words on screen:** "Jump to a chat, task or setting", groups "Chat", "Agent", "Group chat", "Task", "Place", "Settings".

@@ -18,7 +18,7 @@ async function desk(t, { dir = temporary('pulse'), every = EVERY, answer = () =>
   const who = { dir, answer, flags, told: [], asked: 0, slow };
   const accountFetcher = async (url, options = {}) => {
     const reply = (status, data) => ({ status, ok: status < 400, json: async () => data });
-    if (!String(url).endsWith('/v1/pulse')) { if (String(url).endsWith('/flags')) { who.asked += 1; await who.slow; } return reply(200, { flags: who.flags, plan: null }); }
+    if (!String(url).endsWith('/v1/pulse')) { if (String(url).includes('/flags?')) { who.asked += 1; await who.slow; } return reply(200, { flags: who.flags, plan: null }); }
     who.told.push({ url: String(url), method: options.method, headers: options.headers, text: options.body, body: JSON.parse(options.body) });
     const said = await who.answer(); return said.status ? reply(said.status, said.data ?? {}) : reply(200, said);
   };

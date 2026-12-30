@@ -1,0 +1,59 @@
+/* A banner from Rex Desk itself. The X, the edge and the darker app behind it are ours; what is in the frame is the banner's.
+ * It lies over the app and its file windows, and under every dialog that opens after it. */
+.bn,.bn-back{--bn-dim:rgb(4 4 6/.62);--bn-corner:22px;--bn-tall:calc(82dvh / var(--zoomed,1))}
+.bn-back{position:fixed;inset:0;z-index:57;background:var(--bn-dim)}
+.bn{position:fixed;z-index:57;inset:0;margin:auto;width:min(540px,calc(var(--wide,100vw) - 24px));height:fit-content;border-radius:var(--bn-corner)}
+.bn{background:var(--lg-sheen),color-mix(in srgb,var(--ink) 6%,var(--solid));box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent),var(--lg-pop-lift)}
+.bn.sz-s{width:min(400px,calc(var(--wide,100vw) - 24px))}
+.bn.sz-l{width:min(760px,calc(var(--wide,100vw) - 24px))}
+.bn.at-corner{inset:auto 26px 26px auto;margin:0}
+.bn::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--lg-edge);pointer-events:none}
+/* The banner itself is no button: its own edge shows where the keyboard is. */
+.bn:focus-visible{outline:none}
+.bn.waits,.bn-page.waits{visibility:hidden;pointer-events:none}
+.bn.fresh{pointer-events:none}
+.bn-in{position:relative;overflow:hidden;border-radius:inherit}
+.bn-page.waits{position:absolute;inset:0 0 auto}
+.bn-page iframe{display:block;width:100%;height:min(var(--h),var(--bn-tall));border:0}
+.bn-x{position:absolute;top:12px;right:12px;z-index:2;display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:50%;cursor:pointer}
+.bn-x{background:color-mix(in srgb,var(--ink) 20%,var(--solid));box-shadow:var(--lg-edge),var(--lg-lift);color:var(--ink)}
+.bn-x:hover{background:color-mix(in srgb,var(--ink) 32%,var(--solid))}
+.bn-x:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.bn-x::before{content:"";position:absolute;inset:-7px}
+.bn-x>*{grid-area:1/1;position:relative}
+.bn-ring{width:34px;height:34px;border-radius:50%;opacity:0;pointer-events:none;animation:bn-ring 1s ease-out}
+.bn-sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html.bn-here .dialog-back:not(.confirm-back){z-index:58}
+html.bn-here #toast{z-index:59}
+/* The notices of agents never lie over the X. In the corner they move beside it. */
+html.bn-here .nt-stack{z-index:56}
+@media (min-width:761px){
+  html.bn-here:has(.bn.at-corner) :is(.nt-stack,#update-card){right:min(calc(var(--bn-wide,540px) + 40px),calc(var(--wide,100vw) - 340px))}
+  html.bn-here:has(.bn.sz-s){--bn-wide:400px}
+  html.bn-here:has(.bn.sz-l){--bn-wide:760px}
+}
+
+.bn.up{animation:bn-in .48s cubic-bezier(.2,1.1,.35,1)}
+.bn.up.at-corner{animation-name:bn-in-corner}
+.bn-back{animation:bn-dim .26s}
+.bn.leaves{animation:bn-out .2s forwards;pointer-events:none}
+.bn-back.leaves{animation:bn-dim .2s reverse forwards;pointer-events:none}
+@keyframes bn-in{from{opacity:0;transform:translateY(26px) scale(.955)}}
+@keyframes bn-in-corner{from{opacity:0;transform:translateX(40px)}}
+@keyframes bn-out{to{opacity:0;transform:translateY(14px) scale(.97)}}
+@keyframes bn-dim{from{opacity:0}}
+@keyframes bn-ring{25%{opacity:1;transform:scale(1.18);background:var(--accent);box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 34%,transparent)}}
+@keyframes bn-ring-still{0%{opacity:1;background:var(--accent)}100%{opacity:0;background:var(--accent)}}
+html[data-calm=on] :is(.bn,.bn-back){animation:none}
+html[data-calm=on] .bn-ring{animation:bn-ring-still 1s step-end}
+@media (prefers-reduced-motion:reduce){
+  .bn.bn,.bn-back.bn-back{animation:none}
+  .bn-ring{animation:bn-ring-still 1s step-end}
+}
+/* On the phone the corner is above the menu, and in a chat above the message box: both stay in use. It is never so high that the X leaves the screen. */
+@media (max-width:760px){
+  .bn.at-corner{--bn-foot:14px;inset:auto 12px calc(var(--bn-foot) + env(safe-area-inset-bottom,0px)) 12px;width:auto}
+  .bn.at-corner{--bn-tall:min(82dvh,calc(100dvh - var(--bn-foot) - 12px - env(safe-area-inset-bottom,0px) - env(safe-area-inset-top,0px)))}
+  html:has(.chat-shell.show-rail) .bn.at-corner{--bn-foot:76px}
+  html:has(.chat-shell:not(.show-rail) .composer) .bn.at-corner{--bn-foot:132px}
+}

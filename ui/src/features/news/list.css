@@ -1,0 +1,52 @@
+/* What Rex Desk itself says, in the list of notices (components/notices.tsx) and on the bell. */
+.news-logo{display:block;width:34px;height:34px}
+.nt-kind.news-update,.nt-kind.news-news{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+.nt-kind.news-guide{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
+.nt-kind.news-offer{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.news-dot{position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--solid)}
+.m-round .news-dot{top:2px;right:2px;width:11px;height:11px}
+.news-body{flex:1;min-height:0;overflow-y:auto;padding:4px 4px 8px}
+.nt-pane .news-body .nt-list{overflow:visible}
+.news-more{margin:16px 0 8px;color:var(--muted);font-size:13px;font-weight:600}
+.news-meta{display:flex;align-items:center;gap:8px;margin:0;color:var(--muted);font-size:13px}
+.news-meta time{margin-inline-start:auto;font-size:12.5px}
+.news-note h3{margin:10px 0 0;color:var(--ink);font-size:19px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.news-words{margin-top:8px;font-size:14.5px;line-height:1.6;overflow-wrap:anywhere}
+.news-words :is(p,ul,ol){margin:0 0 10px}
+.news-words :is(ul,ol){padding-inline-start:20px}
+.news-words li{margin:4px 0}
+.news-words h4{margin:14px 0 6px;font-size:15.5px;font-weight:650}
+.news-words a{color:var(--accent);font-weight:600}
+@media (max-width:760px){.news-words{font-size:16px}.news-note h3{font-size:20px}.nt-pane .nt-kind[class*=news-]{background:none}}
+/* The switch for offers, and why none is there. */
+.nt-switch.news-offers{display:flex;align-items:flex-start;gap:12px;color:var(--ink);font-size:13.5px;cursor:pointer}
+.news-offers .nt-lbl{font-weight:500}
+.news-offers small{font-weight:400}
+.news-note .news-offers{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.news-off{margin:2px 6px 14px;padding:10px 14px;border-radius:10px;background:var(--raised);color:var(--ink);font-size:13.5px}
+/* The small line for a note without a banner: over the page on the computer, under the name of the list on the phone. */
+.news-line{display:flex;align-items:center;gap:12px;min-width:0;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font-size:14px;line-height:1.4}
+.news-line>img{flex:none}
+.news-line p{display:flex;flex:1;align-items:center;gap:10px;min-width:0;margin:0}
+.news-line b{flex:0 1 auto;min-width:0;overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.news-line small{flex:1 1 0;min-width:0;overflow:hidden;color:var(--muted);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.news-line .nt-kind{flex:none}
+.news-x{display:grid;flex:none;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:10px;background:none;color:var(--muted);cursor:pointer}
+.news-x:hover{background:var(--raised);color:var(--ink)}
+.news-x:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media (min-width:761px){
+  .chat-shell:has(>.news-line){grid-template-rows:auto minmax(0,1fr)}
+  .chat-shell:has(>.news-line)>:is(.rail,.edge){grid-row:1/3}
+  .chat-shell>.news-line{grid-area:1/2}
+  .chat-shell:has(>.news-line)>.stage{grid-area:2/2}
+  html.rail-off .chat-shell:has(>.news-line){row-gap:10px}
+}
+@media (max-width:760px){
+  .chat-shell>.news-line{display:none}
+  .news-line{gap:10px;margin:4px 0 12px;padding:10px 6px 10px 12px}
+  .news-line p{flex-direction:column;align-items:flex-start;gap:4px}
+  .news-line b{font-size:15.5px;line-height:1.3;white-space:normal}
+  .news-line small{display:none}
+  .news-line .btn.small{min-height:40px;padding:0 16px;border-radius:12px;font-size:15px}
+  .news-x{width:44px;height:44px}
+}

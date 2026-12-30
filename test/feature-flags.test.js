@@ -54,6 +54,6 @@ test('flags: a slow account service never holds up the desk, and signed out asks
     const state = await (await fetch(`${app.address}/api/state`, { headers: { 'x-rex-desk': '1' } })).json();
     assert.ok(Date.now() - started < 2000, 'answered without waiting for the flags');
     assert.deepEqual(state.flags, { voice: false });
-    assert.deepEqual(calls, ['GET /flags']);
+    assert.deepEqual(calls, ['GET /flags?notices=']);
   } finally { await app.close(); }
 });

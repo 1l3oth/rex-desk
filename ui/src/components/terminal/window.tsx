@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSnapshot } from '../../lib/query';
 import { t } from '../../lib/i18n';
 import { focusHome } from '../../lib/keyboard';
+import { hostOf, openAddress } from '../../lib/open-address';
 import { answer, closeTerminal, drawing, hide, isToggle, label, openTerminal, show, stillRuns, stopCommand, useTerminals, wakeTerminals, type About, type Ask, type Term } from '../../lib/terminals';
 import { useUi } from '../../lib/ui-store';
 import { holdWheel } from '../files/window';
@@ -56,7 +57,7 @@ function Question({ ask, terms }: { ask: NonNullable<Ask>; terms: Term[] }) {
     text = each ? t`Paste ${drawing().linesOf(ask.text)} lines? Each line runs.` : t`Paste ${drawing().linesOf(ask.text)} lines?`; keep = t('Don\'t paste'); go = t('Paste');
     // The program that kept the lines together can have ended since: then the question is another one.
     run = () => (drawing().runsEach(ask.id) === each ? drawing().paste(ask.id, ask.text) : answer({ ...ask }));
-  } else if (ask.kind === 'link') { text = t`Open ${drawing().hostOf(ask.url)} in your browser?`; keep = t('Don\'t open'); go = t('Open'); url = ask.url; run = () => drawing().openAddress(ask.url); }
+  } else if (ask.kind === 'link') { text = t`Open ${hostOf(ask.url)} in your browser?`; keep = t('Don\'t open'); go = t('Open'); url = ask.url; run = () => openAddress(ask.url); }
   else {
     const runs = terms.filter(item => item.running && ask.ids.includes(item.id)); if (!runs.length) return null;
     text = stillRuns(runs); keep = runs.length > 1 || runs[0].running === 'tests' ? t('Keep them running') : t('Keep it running'); go = t('Stop and close');

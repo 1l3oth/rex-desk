@@ -20,7 +20,7 @@ export async function onIphone(app, body, { before, argument } = {}) {
   try {
     release = await webkitTurn(); browser = await webkit.launch();
     const context = await browser.newContext({ ...devices['iPhone 13'], locale: 'en-US', serviceWorkers: 'block' });
-    await context.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', 'en'); });
+    await context.addInitScript(() => { if (window.top !== window) return; localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', 'en'); });
     if (before) await context.addInitScript(before, argument);
     const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
     await body({ page, errors, address: `http://127.0.0.1:${way.port}` });

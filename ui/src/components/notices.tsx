@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { t } from '../lib/i18n';
 import { api } from '../lib/api';
@@ -13,13 +13,15 @@ import { nav } from '../classic/open';
 import { useTaskUi } from '../lib/task-store';
 import { live } from '../classic/live';
 import { detachedNow } from '../lib/detach';
+import { askAgain, markAllRead, markRead, useHere, useNewsNow, type News } from '../features/news/data';
+import { NewsRow, NewsTab } from '../features/news/list';
 
 // The bell's list of notices, the pop-ups for chats you are not looking at, and reading aloud a reply from another chat.
 type Prefs = { dndUntil?: number; quietNow?: boolean; inapp?: boolean; sound?: boolean; tone?: string; volume?: number; preview?: boolean; push?: { topic?: string } };
 type Notices = { recent: Notice[]; unread: number; prefs?: Prefs; mutes?: string[]; byKey?: Record<string, number> };
 type Snap = Snapshot & { notices?: Notices; rooms?: { id: string; name: string }[] };
 type Pop = { id: string; item: Notice; more: number };
-const useNotices = create<{ pane: boolean; filter: 'all' | 'unread'; pops: Pop[] }>(() => ({ pane: false, filter: 'all', pops: [] }));
+const useNotices = create<{ pane: boolean; filter: 'all' | 'unread' | 'news'; picked: string; pops: Pop[] }>(() => ({ pane: false, filter: 'all', picked: '', pops: [] }));
 const snap = () => queryClient.getQueryData<Snap>(['state']);
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
@@ -48,10 +50,37 @@ export async function openFromLink(type: string, encoded = '') {
 if (typeof window !== 'undefined') (window as unknown as { __rexOpenLink: (type: string, id: string) => void }).__rexOpenLink = (type, id) => { void openFromLink(type, id); };
 const openItem = async (item: Notice) => { await read(item.key); await goTo(item.target.type, item.target.id || ''); };
 
+export const openNote = (id: string) => useNotices.setState({ pane: true, filter: 'news', picked: id });
+// One of ours: a banner opens over the app again, a note opens in its own tab.
+function openNews(item: News) {
+  if (!item.read) void markRead(item.id);
+  if (item.banner) { closePane(); useHere.setState({ asked: item.id }); } else openNote(item.id);
+}
+
+function Row({ item, agents }: { item: Notice; agents: Agent[] }) {
+  const kind = kindOf(item), from = noticeAgent(item, agents);
+  return (
+    <li className={`nt-row${item.read ? '' : ' unread'}`}><button type="button" className="nt-open" onClick={() => void openItem(item)}>
+      <Av name={from.name} agent={from.agent} size="sm" />
+      <span className="nt-text"><span className="nt-top"><b>{noticeTitle(item)}</b><span className={`nt-kind ${kind.tone}`}>{kind.label}</span></span>
+        {from.project ? <span className="nt-project">{from.project}</span> : null}<small>{noticeBody(item)}</small></span>
+      <span className="nt-when">{when(item.at)}{item.read ? null : <i className="nt-dot" />}</span></button></li>
+  );
+}
+/** What the agents said and what Rex Desk itself says, newest first. */
+function Lines({ list, news, agents, unread }: { list: Notice[]; news: News[]; agents: Agent[]; unread: boolean }) {
+  const lines: { at: number; row: ReactNode }[] = [
+    ...list.map(item => ({ at: Date.parse(item.at), row: <Row key={item.id} item={item} agents={agents} /> })),
+    ...news.map(item => ({ at: Date.parse(item.sent), row: <NewsRow key={`news-${item.id}`} item={item} open={openNews} /> })),
+  ].sort((left, right) => right.at - left.at);
+  if (lines.length) return <ul className="nt-list">{lines.map(line => line.row)}</ul>;
+  return <div className="nt-empty"><b>{unread ? t('All caught up') : t('Nothing yet')}</b><small>{t`When an agent replies, asks you something or stops, it shows here.`}</small></div>;
+}
+
 const GEAR = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></svg>;
 function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
-  const filter = useNotices(state => state.filter), box = useRef<HTMLDivElement>(null), [, setTick] = useState(0);
-  const prefs = data.prefs || {}, waiting = data.recent.filter(item => !item.read), list = filter === 'all' ? data.recent : waiting, dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
+  const filter = useNotices(state => state.filter), picked = useNotices(state => state.picked), news = useNewsNow(), box = useRef<HTMLDivElement>(null), [, setTick] = useState(0);
+  const prefs = data.prefs || {}, waiting = data.recent.filter(item => !item.read), list = filter === 'all' ? data.recent : waiting, unread = waiting.length + news.filter(item => !item.read).length, dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
   // Under the window bar's bell, right-aligned; otherwise beside the list, level with the bell row, never past the bottom.
   useLayoutEffect(() => {
     const place = () => {
@@ -65,8 +94,8 @@ function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
     return () => window.removeEventListener('resize', place);
   });
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>('.tab.on')?.focus();
-    const away = (event: MouseEvent) => { if (!(event.target as Element).closest?.('.nt-pane,.tile[data-action="nt-panel"],.nt-stack')) closePane(); };
+    askAgain(true); box.current?.querySelector<HTMLElement>('.tab.on')?.focus();
+    const away = (event: MouseEvent) => { if (!(event.target as Element).closest?.('.nt-pane,[data-action="nt-panel"],.nt-stack')) closePane(); };
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') closePane(); };
     document.addEventListener('mousedown', away); document.addEventListener('keydown', key);
     const tick = setInterval(() => setTick(value => value + 1), 60000);
@@ -78,12 +107,10 @@ function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
         <button type="button" className="nt-gear" onClick={() => { closePane(); nav.open?.('settings', 'notify'); }} title={t`Notification settings`} aria-label={t`Notification settings`}>{GEAR}</button></div>
       <div className="nt-bar"><div className="pseg">
         <button type="button" className={`tab ${filter === 'all' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'all' })}>{t`All`}</button>
-        <button type="button" className={`tab ${filter === 'unread' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'unread' })}>{t('Unread')}{waiting.length ? <span className="tcount">{waiting.length}</span> : null}</button>
-      </div><span className="spacer" />{waiting.length ? <button type="button" className="btn small quiet" onClick={() => void api('/notices/read', { method: 'POST', data: { all: true } }).then(refresh, (error: Error) => say(error.message, true))}>{t`Mark all as read`}</button> : null}</div>
-      {list.length ? <ul className="nt-list">{list.map(item => { const kind = kindOf(item), from = noticeAgent(item, agents); return (
-        <li key={item.id} className={`nt-row${item.read ? '' : ' unread'}`}><button type="button" className="nt-open" onClick={() => void openItem(item)}>
-          <Av name={from.name} agent={from.agent} size="sm" /><span className="nt-text"><span className="nt-top"><b>{noticeTitle(item)}</b><span className={`nt-kind ${kind.tone}`}>{kind.label}</span></span>{from.project ? <span className="nt-project">{from.project}</span> : null}<small>{noticeBody(item)}</small></span><span className="nt-when">{when(item.at)}{item.read ? null : <i className="nt-dot" />}</span></button></li>
-      ); })}</ul> : <div className="nt-empty"><b>{filter === 'unread' ? t('All caught up') : t('Nothing yet')}</b><small>{t`When an agent replies, asks you something or stops, it shows here.`}</small></div>}
+        <button type="button" className={`tab ${filter === 'unread' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'unread' })}>{t('Unread')}{unread ? <span className="tcount">{unread}</span> : null}</button>
+        <button type="button" className={`tab ${filter === 'news' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'news', picked: '' })}>{t('Rex Desk')}</button>
+      </div><span className="spacer" />{unread ? <button type="button" className="btn small quiet" onClick={() => void Promise.all([api('/notices/read', { method: 'POST', data: { all: true } }), news.length ? markAllRead() : null]).then(refresh, (error: Error) => say(error.message, true))}>{t`Mark all as read`}</button> : null}</div>
+      {filter === 'news' ? <NewsTab list={news} picked={picked} open={openNews} /> : <Lines list={list} news={filter === 'all' ? news : news.filter(item => !item.read)} agents={agents} unread={filter === 'unread'} />}
     </div>
   );
 }

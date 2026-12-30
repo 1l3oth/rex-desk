@@ -14,7 +14,7 @@ export async function lockDesk(t, { flag = true, others = [], name = 'Home PC', 
   const keys = { given: 0, early: 0, none: false }, later = () => new Date(Date.now() + 30 * 86400000).toISOString();
   const fetcher = async (url, options = {}) => {
     const route = `${options.method || 'GET'} ${String(url).replace(API, '')}`, answer = data => ({ status: 200, ok: true, json: async () => data });
-    if (/^GET (\/v1)?\/flags$/.test(route)) return answer({ flags: flag ? { copy_lock: true } : {}, plan: { tier: 'plus', source: 'test' } });
+    if (/^GET (\/v1)?\/flags\?/.test(route)) return answer({ flags: flag ? { copy_lock: true } : {}, plan: { tier: 'plus', source: 'test' } });
     const out = /^DELETE \/v1\/signing\/devices\/(.+)$/.exec(route); if (out && !who.down && !server.down) account.signOut(out[1]);
     if (route === 'POST /v1/sync/database' && !who.down) {
       if (keys.none) return { status: 502, ok: false, json: async () => ({ error: { code: 'sync_upstream', message: 'Not now.' } }) };
