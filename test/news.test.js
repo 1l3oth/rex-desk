@@ -69,6 +69,12 @@ test('news: what was read or closed on one computer counts on all, and a yes alw
   one.news.heard('key-1', { out: ['n7', 'n8'], new: [{ ...SAMPLE, id: 'n8' }] }); one.news.readAll(); assert.ok(one.news.list('en').every(each => each.read));
 });
 
+test('news: all read is what the person can see now, and one that is planned stays new until it was seen', () => {
+  const { news: here } = news('news-planned'), from = '2026-12-31T02:00:00.000Z', at = Date.parse(from), read = () => here.list('en').filter(each => each.read).map(each => each.id).join(' ');
+  here.heard('key-1', { out: ['n7', 'n8'], new: [SAMPLE, { ...SAMPLE, id: 'n8', sent: '2026-12-28T00:00:00.000Z', from }] });
+  here.readAll(at - 1); assert.equal(read(), 'n7'); here.readAll(at); assert.equal(read(), 'n7 n8');
+});
+
 test('news: offers stay away while they are switched off, on all computers, and one that is being tried shows', () => {
   const { news: here, store, ids } = news('news-offers'), offer = { ...SAMPLE, id: 'o1', kind: 'offer', sent: '2026-12-28T00:00:00.000Z', banner: banner('<p>$1</p>') };
   here.heard('key-1', { out: ['n7', 'o1', 'o2'], new: [SAMPLE, offer, { ...offer, id: 'o2', sent: '2026-12-27T00:00:00.000Z', trying: true }] });
