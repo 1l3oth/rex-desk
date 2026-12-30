@@ -21,8 +21,6 @@ const BEFORE: [&str; 2] = ["payload", "payload.old"];
 const BEFORE_NUMBER: &str = ".rex-desk-version";
 // The installer holds it while it works. Windows frees it when the installer dies.
 const LOCK: &str = "Local\\RexDeskPayloadSwap";
-// Another Rex Desk that looks at the same moment holds it for a blink: several AI programs can ask for their connection at once.
-const BLINK_MS: u32 = 400;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Version {
@@ -137,6 +135,9 @@ mod lock {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 
+    // Another Rex Desk that looks at the same moment holds it for a blink: several AI programs can ask for their connection at once.
+    const BLINK_MS: u32 = 400;
+
     pub struct Held(HANDLE);
     impl Drop for Held {
         fn drop(&mut self) {
@@ -155,7 +156,7 @@ mod lock {
                 return None;
             }
             // A lock left by an installer that died comes as abandoned, which is fine.
-            let answer = WaitForSingleObject(handle, super::BLINK_MS);
+            let answer = WaitForSingleObject(handle, BLINK_MS);
             if answer == WAIT_OBJECT_0 || answer == WAIT_ABANDONED {
                 return Some(Held(handle));
             }

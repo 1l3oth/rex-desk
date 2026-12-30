@@ -212,28 +212,44 @@ Open-RexDesk $exeHome "exe $version again"
 Wait-Until 'the older versions are cleared away' { -not (Test-Path $earlierFolder) -and -not (Test-Path (Join-Path $exeFolder 'payload')) } 180
 Stop-RexDesk
 
-# A new version that does not start gives way to the one from before.
-Copy-Item -Recurse $ownFolder $earlierFolder
-Remove-Item (Join-Path $ownFolder '.rex-desk-answered')
+# A new version that never has its desk open gives way to the one from before.
+$mark = Join-Path $ownFolder '.rex-desk-answered'
 $server = Join-Path $ownFolder 'app\src\server.js'
-$whole = [IO.File]::ReadAllBytes($server)
-Set-Content $server 'process.exit(3);'
-Start-Process $exeHome | Out-Null
-Wait-Running $earlier 'a version that does not start'
-Wait-Until 'the version from before is the one in use again' { (Get-Content (Join-Path $versions 'current') -Raw) -eq $earlier } 30
-if (-not (Select-String -Path (Join-Path $data 'updates\install-update.log') -Pattern "Rex Desk $([regex]::Escape($version)) did not start" -Quiet)) { throw 'a version that does not start: the reason is not written down.' }
-Stop-RexDesk
-[IO.File]::WriteAllBytes($server, $whole)
-Set-Current $version
+$whole = [IO.File]::ReadAllText($server)
+$reasons = Join-Path $data 'updates\install-update.log'
+function Test-WayBack([string]$label, [string]$broken, [switch]$Answers) {
+  # What an earlier start left there would pass for this one.
+  foreach ($file in $mark, $reasons, (Join-Path $data 'server.version')) { Remove-Item $file -ErrorAction SilentlyContinue }
+  [IO.File]::WriteAllText($server, $broken)
+  Start-Process $exeHome | Out-Null
+  if ($Answers) { Wait-Running $version "$label, at first" }
+  Wait-Running $earlier $label
+  Wait-Until "$label`: the version from before is the one in use again" { (Get-Content (Join-Path $versions 'current') -Raw) -eq $earlier } 30
+  if (-not (Select-String -Path $reasons -Pattern "Rex Desk $([regex]::Escape($version)) did not start" -Quiet)) { throw "$label`: the reason is not written down." }
+  if (Test-Path $mark) { throw "$label`: it counts as a version that had its desk open." }
+  Stop-RexDesk
+  [IO.File]::WriteAllText($server, $whole)
+  Set-Current $version
+}
+Copy-Item -Recurse $ownFolder $earlierFolder
+Test-WayBack 'a version that does not start' 'process.exit(3);'
+# The real server, whose desk is never done opening, and which ends a while after it answers.
+$opens = '{ opened: app.opened }'
+if (-not $whole.Contains($opens)) { throw "The server of $version does not say $opens any more: this check has to be written again." }
+Test-WayBack 'a version that ends before its desk is open' ($whole.Replace($opens, '{ opened: new Promise(() => {}) }') + "`nsetTimeout(() => process.exit(3), 15000);`n") -Answers
 
 Open-RexDesk $exeHome "exe $version before the uninstall"
 $null = Start-Agent (Join-Path $ownFolder 'rex-desk-engine.exe') (Join-Path $ownFolder 'app') 'last-agent'
+$atSignIn = Join-Path ([Environment]::GetFolderPath('Startup')) 'Rex Desk server.lnk'
+$null = Invoke-Capped $exeHome @('--rex-autostart', "`"$atSignIn`"") 'start at sign-in'
+if (-not (Test-Path $atSignIn)) { throw 'start at sign-in: Rex Desk wrote no entry for it.' }
 # The uninstaller copies itself to a temp folder, starts that copy and ends at once: the copy is waited for by its result.
 $null = Invoke-Capped (Join-Path $env:LOCALAPPDATA 'Rex Desk\uninstall.exe') @('/S') 'exe uninstall'
 $deadline = (Get-Date).AddMinutes(2)
 while ((Get-Date) -lt $deadline -and ((Test-Path $exeHome) -or (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(Au_|Un_[A-Z]?)$' }))) { Start-Sleep -Seconds 1 }
 if (Test-Path $exeFolder) { Show-State 'exe uninstall'; throw "exe: the uninstaller left behind: $((Get-ChildItem $exeFolder -Recurse -File | Select-Object -First 10 -ExpandProperty FullName) -join ', ')" }
 if (Test-Path 'HKCU:\Software\Classes\rexdesk') { throw 'exe: the uninstaller left the rexdesk link in the registry.' }
+if (Test-Path $atSignIn) { throw 'exe: the uninstaller left the entry that starts Rex Desk at sign-in.' }
 $left = @(Get-Leftovers)
 if ($left.Count) { throw "exe: still running after the uninstall: $(($left | ForEach-Object { $_.Name }) -join ', ')" }
 Say 'exe: uninstalled, nothing left'

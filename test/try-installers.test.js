@@ -65,6 +65,10 @@ test('the upgrade check starts from the version Windows has, not from the newest
   assert.match(source, /stable\/latest-windows\.json[\s\S]*-notin 403, 404\) \{ throw \}[\s\S]*stable\/latest\.json/);
 });
 
+test('the check of a version whose desk never opens still finds the place in the server where that is said', () => {
+  const [, opens] = source.match(/^\$opens = '(.+)'$/m); assert.equal(readFileSync('src/server.js', 'utf8').split(opens).length, 2, opens);
+});
+
 test('the installer check never waits without a limit', () => {
   // Linux also downloads about 70 Ubuntu packages, and that alone once took over 10 minutes.
   for (const [job, step, whole, check] of [['try-windows', 'Try the Windows installers', 30, 22], ['try-linux', 'Try the Linux packages', 30, 25]]) {
