@@ -146,7 +146,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
 import { feedbackSender } from './orbit-feedback.js';
-import { DoorCalls, accountSignIn, accountDatabase, unreached, accountFlags, publicFlags, accountMe, accountSigning, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
+import { DoorCalls, accountSignIn, accountDatabase, unreached, accountFlags, accountMe, accountSigning, accountRevokeAll, keptToken, stillSignedIn, billingCheckout, billingOffer, billingOfferClose, billingPortal, billingPack, billingPackQuote, billingDetails, accountComputers, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { AccountDoor, DOOR_CALLS, firstVisit, refusal, strange } from './account-door.js';
 import { READING, saidNo, Signing, SIGNING_CALLS } from './signing.js';
 import { DOOR_PROOF, JOIN_CALLS, JoinCalls } from './join-calls.js';
@@ -159,6 +159,8 @@ import { allChatLinks, copiedLinks } from './chat-links.js';
 import { chatPage, chatSteps } from './chat-page.js';
 import { setBoardForAll } from './side-board.js';
 import { widgetRoute } from './widget-routes.js';
+import { News } from './news.js';
+import { newsRoute } from './news-routes.js';
 import { livePageRoute } from './live-pages.js';
 
 const exec = promisify(execFile);
@@ -342,8 +344,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // "Is it you?" is answered at the computer only, so a phone is sent there and never shown the question.
   const accountNo = (response, error) => { const { status, body: told } = saidNo(error); return response.rexRemote && told.code === 'confirm_needed' ? json(response, 403, HERE_ONLY) : json(response, status, told); };
   const featureFlags = new FeatureFlags({ file: path.join(dataRoot, 'feature-flags.json'), tokenOf: flagToken, ...(flagsEveryMs ? { everyMs: flagsEveryMs, checkMs: Math.min(15000, flagsEveryMs) } : {}),
-    fetchFlags: token => token ? accountFlags(token, accountOptions) : publicFlags(accountOptions) });
+    fetchFlags: async token => { const answer = await accountFlags(token, { ...accountOptions, notices: news.held(token) }); news.heard(token, answer.notices); return answer; } });
   featureFlags.onChange(() => notify());
+  const news = new News({ file: path.join(dataRoot, 'news.json'), storeOf: () => session?.store, tokenOf: flagToken });
+  news.onChange(() => notify());
+  const ourPictures = `${accountApi || ACCOUNT_API}/news/pic/`;
   // A service that has not named this feature since the start gets nothing, not even a first try.
   const pulse = new Pulse({ sessionOf: () => session, tokenOf: flagToken, wanted: () => featureFlags.confirmed('usage_counts'), options: accountOptions, ...(pulseEveryMs ? { everyMs: pulseEveryMs, checkMs: pulseEveryMs } : {}) });
   const cloud = cloudClientFactory || accountFetcher || accountApi ? { ...(cloudClientFactory ? { clientFactory: cloudClientFactory, retryMs: 50 } : {}), ...(accountFetcher ? { accountFetcher } : {}), ...(accountApi ? { accountApi } : {}) } : undefined;
@@ -1014,7 +1019,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyNow(store, response.rexRemote) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyNow(store, response.rexRemote) }, cloudSync: session.cloud || null, flags: featureFlags.values(), news: news.stamp(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -1736,6 +1741,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (scheduleMatch && request.method === 'PUT') { const input = await body(request); return json(response, 200, sentOver ? desk.schedules.change(scheduleMatch[1], input) : await desk.schedules.changeFrom(scheduleMatch[1], input)); }
       if (url.pathname === '/api/side-board' && request.method === 'PUT') return json(response, 200, setBoardForAll(store, await body(request)));
       if (url.pathname.startsWith('/api/pages/')) return livePageRoute(desk, request, response, { url, json, body, here: atThisComputer(request, response) });
+      if (/^\/api\/news(\/|$)/.test(url.pathname)) return await newsRoute(news, request, response, { url, json, body, look: () => featureFlags.look(), pictures: ourPictures });
       if (url.pathname.startsWith('/api/widgets/')) return widgetRoute(desk, request, response, { url, json, body, typed: typedHere(desk, request, response) });
       const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules|manager|always-on))?$/);
       if (specialistMatch) {

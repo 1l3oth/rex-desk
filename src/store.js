@@ -32,7 +32,7 @@ export const thisComputer = () => process.env.REX_COMPUTER_NAME || hostName();
 const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
-export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'aiday', 'sideboard', 'widget']);
+export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'aiday', 'sideboard', 'widget', 'news']);
 // What never leaves this computer; why stands in isPrivate.
 const STAYS = new Set(['widgetyes', 'livepage', 'livepageyes', 'mcpauth', 'copymark', 'chatlinks', 'blocksent', 'cli', 'vaultcopies', 'cloudkept', 'unwritten', 'schedwait']);
 // Linked memory notes, their versions and check questions: the ones a new computer downloads before chats.

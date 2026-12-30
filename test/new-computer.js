@@ -39,7 +39,7 @@ export async function newComputer(t, { locked = true, name = 'Laptop', after = c
     if (route === 'GET /v1/signing') return answer({ on: false, devices: devices(), confirmed: Boolean(fresh()?.fresh) });
     if (route === 'PUT /v1/signing/hand-key') { await calls.tellHandKey(body); return answer({ ok: true }); }
     if (route === 'PUT /v1/sync/recovery') { await calls.keepRecovery(body); return answer({ ok: true }); }
-    if (/^GET (\/v1)?\/flags$/.test(route)) return answer({ flags: { copy_lock: true }, plan: { tier: 'plus', source: 'test' } });
+    if (/^GET (\/v1)?\/flags\?/.test(route)) return answer({ flags: { copy_lock: true }, plan: { tier: 'plus', source: 'test' } });
     const got = await server.fetcher(url, options);
     // Signed in once more after its sign-in was ended: that is another one.
     if (/^POST \/(api\/auth\/sign-in\/|desktop\/exchange)/.test(route) && got.ok && !account.sessions.includes(mine)) { mine = account.signIn(name); calls = account.calls(mine); }

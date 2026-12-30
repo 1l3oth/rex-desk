@@ -29,6 +29,7 @@ import { terminalsHere } from '../lib/terminals';
 import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
+import { askWhenBack } from '../features/news/data';
 import { PhoneDoor } from '../components/phone-door';
 import { TopPin } from '../components/chat/head';
 import { AwayWords, BarNotes, InNoteSlot, NoteBar, NoteSlot, noteTab } from '../components/desk-note';
@@ -90,6 +91,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
   const detached = useDetached(), chat = chatKey(path, mainRunOf(snap));
   useKeyboard(path, chat);
   useEffect(lookWhenFront, []);
+  useEffect(askWhenBack, []);
   const [listFirst] = useState(startsOnList);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector('.chat-shell')?.classList.remove('show-rail'); }, [path]);

@@ -35,5 +35,7 @@ export class FeatureFlags {
     this.timer.unref?.();
     return this;
   }
-  stop() { clearInterval(this.timer); }
+  // A window was opened or loaded again. At most once a minute, and only while it asks at all.
+  look(leastMs = 60000) { if (this.timer && Date.now() - this.triedAt >= leastMs) void this.refresh(); }
+  stop() { clearInterval(this.timer); this.timer = null; }
 }
