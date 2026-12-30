@@ -12,7 +12,7 @@ const makerOf = (snap: BoardSnap, block: Block) => { const id = inSnap(snap, blo
 // The board goes to the person's other computers, the page does not: there only its title is known.
 const titleOf = (block?: Block) => (block && pageOf(block)?.title) || (typeof block?.data?.title === 'string' ? block.data.title : '');
 
-const Body = ({ data, block }: BodyProps<Data>) => <LivePageFrame page={data.page} name={data.name} size={block.size} />;
+const Body = ({ data, block }: BodyProps<Data>) => <LivePageFrame page={data.page} name={data.name} size={block.size} colour={block.colour} />;
 
 export const page: BlockKind<Data> = {
   type: 'page', views: [], name: block => titleOf(block) || t('Live page'),

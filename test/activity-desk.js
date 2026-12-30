@@ -76,8 +76,8 @@ async function answerState(route, bend) {
     return route.abort().catch(() => undefined);
   }
 }
-export async function openActivity(browser, app, { width = 1536, height = 864, lang = 'en', look = 'dark', skin = 'midnight', size = 'compact', tab = 'activity', chat = 'run-app', bend = null, path: hash = '', still = false } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion: still ? 'reduce' : 'no-preference' }), page = await context.newPage(), errors = [], reads = [];
+export async function openActivity(browser, app, { width = 1536, height = 864, lang = 'en', look = 'dark', skin = 'midnight', size = 'compact', tab = 'activity', chat = 'run-app', bend = null, path: hash = '', still = false, system = 'light' } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', colorScheme: system, reducedMotion: still ? 'reduce' : 'no-preference' }), page = await context.newPage(), errors = [], reads = [];
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => reads.push(new URL(request.url()).pathname));
   await page.route(url => url.pathname === '/api/agents/tools', route => route.fulfill({ json: TOOLS }));
   await page.route(url => url.pathname === '/api/state', route => answerState(route, bend));

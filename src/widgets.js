@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { brainOf } from './shadow-clone.js';
 import { allBoards, putOnBoard } from './side-board.js';
+import { colourHint } from './widget-colours.js';
 import { WANTS, readAnew, widgetData } from './widget-data.js';
 
 // Small live widgets an agent makes for the right side of a chat (docs/MAP.md, "Widgets"). A widget is a page in a locked frame
@@ -54,7 +55,7 @@ function valuesOf(given) {
   return JSON.parse(text);
 }
 const LOOK = 'Wait a few seconds, then call desk_widget with action "read" and this id: when shown has a time and wentWrong is empty, it works. Repair what stands in wentWrong.';
-const hints = page => (ONLINE.test(page) ? ['It cannot reach the web or save anything itself. Look numbers up yourself and hand them over with do: "values".'] : []);
+const hints = page => [...(ONLINE.test(page) ? ['It cannot reach the web or save anything itself. Look numbers up yourself and hand them over with do: "values".'] : []), ...colourHint(page)];
 
 export class Widgets {
   constructor(desk) { Object.assign(this, { desk, troubles: new Map(), orders: new Map(), shownAt: new Map() }); }

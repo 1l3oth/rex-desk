@@ -43,6 +43,23 @@ export const EXAMPLE = String.raw`<style>
   setInterval(draw, 60000);
 </script>`;
 
+// What a page of an agent's own needs to wear the look of Rex Desk (ui/src/side/page-look.ts tells it).
+export const FOLLOW = String.raw`<style>
+  /* Only until Rex Desk tells the real ones. */
+  :root{--ground:#1b1e25;--ink:#e8ecf2;--muted:#9aa5b5;--accent:#5aa2ff;--good:#62d29b;--warn:#f0b03c;--bad:#f0786c;--line:#ffffff1a;--fill:#ffffff12;color-scheme:dark}
+  body{margin:0;background:var(--ground);color:var(--ink)}
+</style>
+<script>
+  addEventListener('message', ({ source, data }) => {
+    if (source !== top || data?.rex !== 1 || !data.look) return;
+    const root = document.documentElement;
+    for (const name in data.look) root.style.setProperty('--' + name, data.look[name]);
+    root.style.colorScheme = data.dark ? 'dark' : 'light';
+    root.dataset.size = data.size; root.toggleAttribute('data-calm', data.calm);
+  });
+  top.postMessage({ rex: 1, kind: 'look' }, '*');
+</script>`;
+
 export const guide = doesText => `# A live widget for the person
 
 A widget is one small page on the right side of your chat, under the title you give it. Rex Desk feeds it with live data and saves it with you,
@@ -89,6 +106,17 @@ Scripts, storage, fetch, event streams and full screen work in it, and it may re
 with sound and full click, and the person can make it bigger. Once per address they are asked there; you cannot answer. Keep one address:
 another one asks again. Action "read" says ask, no, off (nothing answers there), refuses (it forbids being shown in a frame) or on.
 Its layout must fit 270 to 500 px of width; it is 170 (s) or 340 px (m) high, and l takes the height of the panel.
+
+## Follow the theme
+The person changes the theme, light or dark and Calm at any time, and the right side changes with it at once. So never write a colour by hand
+(#…, rgb(), white): only the names above, and for a tint color-mix(in srgb, var(--accent) 20%, transparent).
+- A widget has the names already; rex.on runs again at every change.
+- A page of your own (action "page") gets them when it listens. Paste this into its head; --ground is the colour it stands on:
+\`\`\`html
+${FOLLOW}
+\`\`\`
+- With [data-calm] leave out what moves only for show; [data-size=s] is the small one; data.lang is the person's language.
+- A canvas does not know var(): read getComputedStyle(document.documentElement).getPropertyValue('--ink') each time you draw.
 
 ## Afterwards
 Call desk_widget with action "read" and its id after a few seconds, repair what stands in wentWrong, then tell the person in one line what it

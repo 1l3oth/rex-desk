@@ -5,7 +5,8 @@ import { t } from '../lib/i18n';
 import { queryClient } from '../lib/query';
 import { useNear } from './made-frame';
 import { sayNo } from './tell-agent';
-import type { LivePage, Size } from './types';
+import { usePageLook } from './page-look';
+import type { Colour, LivePage, Size } from './types';
 
 // A running web page of this computer at work on the board (src/live-pages.js): the question first, then the page itself, in a
 // frame inside an empty page of ours. It runs only while it is in sight, and comes back by itself when it was stopped.
@@ -77,8 +78,9 @@ function keepIn(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault(); all[event.shiftKey ? all.length - 1 : 0]?.focus();
 }
 
-function Runs({ page, high }: { page: LivePage; high: number }) {
-  const { box, big, setBig } = useBig(), [turn, setTurn] = useState(0);
+type Stands = { page: LivePage; high: number; size: Size; colour: Colour };
+function Runs({ page, high, size, colour }: Stands) {
+  const { box, big, setBig } = useBig(), [turn, setTurn] = useState(0), { frame, loaded } = usePageLook(size, colour);
   const asDialog = big ? { role: 'dialog', 'aria-modal': true, 'aria-label': page.title, onKeyDown: keepIn } : {};
   return (
     <div className="b-page-place" style={{ height: high }}>
@@ -87,26 +89,28 @@ function Runs({ page, high }: { page: LivePage; high: number }) {
           <button type="button" className="b-open" data-page-reload onClick={() => setTurn(count => count + 1)}>{t('Reload')}</button>
           <button type="button" className="b-open" data-page-big onClick={() => setBig(!big)}>{big ? t('Close') : t('Make it bigger')}</button>
         </div>
-        <iframe key={turn} sandbox={BOX} allow="autoplay; fullscreen" referrerPolicy="no-referrer" title={page.title} src={`/api/pages/${page.id}/frame?v=${encodeURIComponent(page.address)}`} />
+        <iframe key={turn} ref={frame} onLoad={loaded} sandbox={BOX} allow="autoplay; fullscreen" referrerPolicy="no-referrer" title={page.title}
+          src={`/api/pages/${page.id}/frame?v=${encodeURIComponent(page.address)}`} />
       </div>
     </div>
   );
 }
 
-function Shown({ page, name, high }: { page: LivePage; name: string; high: number }) {
+function Shown({ page, name, ...rest }: Stands & { name: string }) {
   const { data } = useQuery({
     queryKey: ['live-page', page.id, page.address, page.answer], queryFn: () => api<{ state: State; address?: string }>(`/pages/${page.id}/state`, { timeout: 10_000 }),
     staleTime: 0, refetchInterval: EVERY, refetchIntervalInBackground: false,
   });
   // The desk can already have a newer address than this page: its question must not stand here under the old one.
   if (!data || (data.address && data.address !== page.address)) return <p className="b-none b-late">{t('Loading…')}</p>;
-  if (data.state === 'on') return <Runs key={page.address} page={page} high={high} />;
+  if (data.state === 'on') return <Runs key={page.address} page={page} {...rest} />;
   if (data.state === 'ask' || data.state === 'no') return <Ask key={`${page.address} ${data.state}`} page={page} name={name} no={data.state === 'no'} />;
   return <p className="b-none" role="status" data-page-why={data.state}>{WHY[data.state]()}</p>;
 }
-export function LivePageFrame({ page, name, size }: { page: LivePage | null; name: string; size: Size }) {
+export function LivePageFrame({ page, name, size, colour }: { page: LivePage | null; name: string; size: Size; colour: Colour }) {
   const box = useRef<HTMLDivElement>(null), near = useNear(box), high = useHigh(box, size);
   // The place keeps its height while the page rests out of sight, so the board does not jump.
   if (!page) return <p className="b-none">{WHY.away()}</p>;
-  return <div ref={box} className="b-live" style={near || page.answer !== 'yes' ? undefined : { minHeight: high }}>{near ? <Shown page={page} name={name} high={high} /> : null}</div>;
+  const rests = near || page.answer !== 'yes' ? undefined : { minHeight: high };
+  return <div ref={box} className="b-live" style={rests}>{near ? <Shown page={page} name={name} high={high} size={size} colour={colour} /> : null}</div>;
 }

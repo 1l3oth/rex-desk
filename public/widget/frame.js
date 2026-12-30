@@ -79,8 +79,9 @@
     const order = (what, value) => new Promise(done => { orders += 1; waiting.set(orders, done); post({ kind: 'do', n: orders, what: String(what), value }); });
     const write = said => post({ kind: 'write', text: String(said || '').slice(0, 300) });
     Object.defineProperty(window, 'rex', { value: Object.freeze({ on, do: order, write, ...words() }) });
-    const dress = ({ size, look = {}, calm, lang }) => {
-      root.dataset.size = ['s', 'm', 'l'].includes(size) ? size : 'm'; root.toggleAttribute('data-calm', calm === true); root.lang = text(lang) || 'en';
+    const dress = ({ size, look = {}, dark, calm, lang }) => {
+      root.dataset.size = ['s', 'm', 'l'].includes(size) ? size : 'm';
+      root.toggleAttribute('data-calm', calm === true); root.lang = text(lang) || 'en'; root.style.colorScheme = dark === false ? 'light' : 'dark';
       for (const [name, value] of Object.entries(look)) if (/^[a-z]+$/.test(name) && text(value)) root.style.setProperty(`--${name}`, text(value));
     };
     const heard = {

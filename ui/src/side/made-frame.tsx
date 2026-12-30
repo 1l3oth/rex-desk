@@ -2,11 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { addWords } from '../components/chat/composer';
 import { api } from '../lib/api';
-import { calm } from '../lib/calm';
-import { language, t } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { isOff, tryAgain, useRuns } from './made-run';
-import { allow, coloursAt, isDark, send, tellWhy, trouble, useLooks, wire, type Hears, type Order } from './made-wire';
+import { allow, isDark, lookAt, send, tellWhy, trouble, useLooks, wire, type Hears, type Order } from './made-wire';
 import { controls } from './made-words';
 import { tellAgent } from './tell-agent';
 import type { Colour, Made, Size } from './types';
@@ -102,12 +101,14 @@ function Broken({ widget, runId, name, text, says = '', again }: MadeProps & { t
   );
 }
 
-type FrameProps = MadeProps & { dark: boolean; high: number; onHeight: (height: number) => void };
-function Frame({ dark, high, onHeight, ...props }: FrameProps) {
+type FrameProps = MadeProps & { high: number; onHeight: (height: number) => void };
+function Frame({ high, onHeight, ...props }: FrameProps) {
   const { widget, runId, agentId, size, colour } = props;
   const frame = useRef<HTMLIFrameElement>(null), line = useRef<ReturnType<typeof wire> | null>(null);
-  const [stage, setStage] = useState<'' | 'here' | 'ready'>(''), [tries, setTries] = useState(0), [broken, setBroken] = useState('');
-  const { question, take } = useOrders(widget.id), live = useLive(widget, agentId), looks = useLooks();
+  const [stage, setStage] = useState<'' | 'here' | 'ready'>(''), [turn, setTurn] = useState(() => ({ count: 0, dark: isDark() })), [broken, setBroken] = useState('');
+  const { question, take } = useOrders(widget.id), live = useLive(widget, agentId), looks = useLooks(), dark = isDark();
+  // It starts in the look of that moment and hears of every other one, so a new look never starts it anew.
+  const anew = () => setTurn(({ count }) => ({ count: count + 1, dark: isDark() }));
   const now: Hears = { here: () => setStage('here'), ready: () => setStage('ready'), height: onHeight, order: order => void take(order), write: text => addWords(runId, text), broke: setBroken };
   const hears = useRef(now), made = useRef(widget), asked = useRef(false);
   useLayoutEffect(() => { hears.current = now; });
@@ -115,22 +116,23 @@ function Frame({ dark, high, onHeight, ...props }: FrameProps) {
     if (!frame.current) return;
     const mine = wire(frame.current, made.current, () => hears.current); line.current = mine;
     return () => { mine.end(); line.current = null; };
-  }, [tries]);
+  }, [turn]);
   // The keyboard goes back to where the switch was pressed.
   useEffect(() => { if (asked.current && !question) frame.current?.focus({ preventScroll: true }); asked.current = Boolean(question); }, [question]);
   // The desk did not answer just then: the frame is empty, so it is loaded once more.
-  useEffect(() => { if (stage) return; const clock = setTimeout(() => setTries(count => count + 1), AGAIN); return () => clearTimeout(clock); }, [stage, tries]);
+  useEffect(() => { if (stage) return; const clock = setTimeout(anew, AGAIN); return () => clearTimeout(clock); }, [stage, turn]);
   useEffect(() => {
     const place = frame.current?.parentElement;
     if (stage !== 'ready' || !live || !place) return;
-    line.current?.post({ kind: 'data', data: live.live, computer: live.computer, size, look: coloursAt(place), calm: calm(), lang: language() });
+    const worn = lookAt(place, size);
+    line.current?.dress(worn.dark); line.current?.post({ kind: 'data', data: live.live, computer: live.computer, ...worn });
   }, [stage, live, size, colour, looks]);
-  const again = () => { setBroken(''); setStage(''); setTries(count => count + 1); };
-  const shown = stage === 'ready' && Boolean(live), src = `/api/widgets/${widget.id}/page?v=${encodeURIComponent(widget.changedAt)}&dark=${dark ? 1 : 0}`;
+  const again = () => { setBroken(''); setStage(''); anew(); };
+  const shown = stage === 'ready' && Boolean(live), src = `/api/widgets/${widget.id}/page?v=${encodeURIComponent(widget.changedAt)}&dark=${turn.dark ? 1 : 0}`;
   return (
     <>
       <div className={`b-run${shown && !question ? '' : ' away'}${broken ? ' broke' : ''}`} style={{ height: high }}>
-        <iframe key={tries} ref={frame} className={dark ? 'dark' : ''} sandbox="allow-scripts" referrerPolicy="no-referrer" title={widget.title} src={src} />
+        <iframe key={turn.count} ref={frame} className={dark ? 'dark' : ''} sandbox="allow-scripts" referrerPolicy="no-referrer" title={widget.title} src={src} />
       </div>
       {question ? <Ask {...question} computer={live?.computer || t('this computer')} /> : null}
       {shown || question || broken ? null : <p className="b-none b-late">{t('Loading…')}</p>}
@@ -154,12 +156,11 @@ const Waits = () => (
 
 function Place(props: MadeProps) {
   const { widget, size } = props, box = useRef<HTMLDivElement>(null), near = useNear(box), [said, setSaid] = useState(0);
-  useLooks();
-  const key = `${widget.id} ${size}`, fits = (height: number) => Math.max(24, Math.min(MOST[size], Math.round(height))), high = fits(said || highs()[key] || 84), dark = isDark();
+  const key = `${widget.id} ${size}`, fits = (height: number) => Math.max(24, Math.min(MOST[size], Math.round(height))), high = fits(said || highs()[key] || 84);
   const onHeight = (height: number) => { setSaid(height); keepHigh(key, fits(height)); };
   return (
     <div className="b-live" ref={box} style={{ minHeight: high }}>
-      {near ? <Frame key={`${widget.changedAt} ${dark}`} {...props} dark={dark} high={high} onHeight={onHeight} /> : null}
+      {near ? <Frame key={widget.changedAt} {...props} high={high} onHeight={onHeight} /> : null}
     </div>
   );
 }

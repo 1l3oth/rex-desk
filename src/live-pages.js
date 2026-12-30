@@ -159,7 +159,7 @@ export function framePage(address, deskHost) {
   const may = WIDGET_RULES['Permissions-Policy'].replace('fullscreen=()', `fullscreen=(self "${url.origin}")`);
   const headers = { ...WIDGET_RULES, 'Permissions-Policy': may, 'Content-Security-Policy': rules.join('; ') };
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page</title>
-<style>html,body{height:100%;margin:0;overflow:hidden;background:none}iframe{display:block;width:100%;height:100%;border:0}</style></head>
+<style>html{color-scheme:light dark}html,body{height:100%;margin:0;overflow:hidden;background:none}iframe{display:block;width:100%;height:100%;border:0}</style></head>
 <body><iframe sandbox="${BOX}" allow="autoplay; fullscreen" referrerpolicy="no-referrer" title="Page" src="${inQuotes(url.href)}"></iframe></body></html>`;
   return { headers, html };
 }

@@ -1,6 +1,7 @@
 // A small program with a page of its own, for the tests of a live page (src/live-pages.js): a moving picture, a video, a button, and
 // everything a page could try against the desk around it. node test/live-page-program.js <port> [address of the desk] [as-desk]
 import http from 'node:http';
+import { FOLLOW } from '../src/widget-guide.js';
 
 const [, , port, desk = '', as = ''] = process.argv, seen = [], told = [], streams = new Set();
 const LOOK = `<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#101418;color:#e8edf2;font:14px system-ui}
@@ -47,7 +48,19 @@ const TRIES = `<!doctype html><meta charset="utf-8"><title>Tries</title><p>tries
   document.body.insertAdjacentHTML('beforeend', '<iframe id="inner" src="' + DESK + '/"></iframe><a id="link" target="_top" href="' + DESK + '/gone">x</a>'); document.getElementById('link').click();
   Promise.all(all).then(() => setTimeout(() => tell('done', 'yes'), 1500));
 </script>`;
-const page = { '/': PLAYER, '/other': PLAYER, '/tries': TRIES, '/leave': `<!doctype html><p>leaves</p><script>location.href = ${JSON.stringify(`${desk}/`)}</script>`, '/shy': '<p>shy</p>' };
+// A page that wears the look of Rex Desk, with just the lines the guide gives. heard: everything that ever came in.
+const WEARS = `<!doctype html><meta charset="utf-8"><title>Rex Desk now</title><script>window.heard = []; addEventListener('message', event => {
+  heard.push([event.origin, event.data]); });</script>
+${FOLLOW}<style>body{padding:12px;font:14px system-ui}p{margin:0 0 8px}#quiet{color:var(--muted)}
+.bars{display:flex;gap:6px;align-items:end;height:120px;margin:12px 0;padding:10px;border-radius:10px;background:var(--fill);border:1px solid var(--line)}
+.bars i{flex:1;border-radius:4px;background:var(--accent)}
+.row{display:flex;gap:14px}.row b{font-weight:600}</style><p><b style="font-size:26px">1,284 tests</b></p><p id="quiet">green since this morning</p>
+<div class="bars"><i style="height:38%"></i><i style="height:62%"></i>
+<i style="height:50%"></i><i style="height:84%"></i>
+<i style="height:70%"></i><i style="height:100%"></i><i style="height:92%"></i></div>
+<div class="row"><b style="color:var(--good)">Good</b><b style="color:var(--warn)">Close</b><b style="color:var(--bad)">Wrong</b></div>`;
+const page = { '/wears': WEARS, '/': PLAYER, '/other': PLAYER, '/tries': TRIES,
+  '/leave': `<!doctype html><p>leaves</p><script>location.href = ${JSON.stringify(`${desk}/`)}</script>`, '/shy': '<p>shy</p>' };
 
 async function answer(request, response) {
   const { pathname } = new URL(request.url, 'http://x');

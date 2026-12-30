@@ -25,10 +25,13 @@ function inner(page, scheme) {
   // The agent hears the line of its own page when something breaks.
   return `<!doctype html>\n${head.replace('FROM', String(head.split('\n').length))}${page}\n</body></html>`;
 }
-/** dark: the frame says so from its first moment, or the browser puts a white sheet behind it. */
+// Only this window says whether it is dark or light; the widget inside cannot. Where the two differ the browser puts a sheet behind it.
+const FOLLOWS = `addEventListener('message',event=>{if(event.source!==parent||typeof event.data?.dark!=='boolean')return;
+for(const node of [document.documentElement,document.querySelector('iframe')])node.style.colorScheme=event.data.dark?'dark':'light'})`;
+/** dark: the frame says so from its first moment. */
 export function widgetPage(widget, { dark = true } = {}) {
   const scheme = dark ? 'dark' : 'light';
   return `<!doctype html><html lang="en" style="color-scheme:${scheme}"><head><meta charset="utf-8"><title>Widget</title>
-<style>html,body{height:100%;margin:0;overflow:hidden;background:none}iframe{display:block;width:100%;height:100%;border:0;color-scheme:${scheme}}</style></head>
+<style>html,body{height:100%;margin:0;overflow:hidden;background:none}iframe{display:block;width:100%;height:100%;border:0;color-scheme:${scheme}}</style><script>${FOLLOWS}</script></head>
 <body><iframe sandbox="allow-scripts" title="Widget" srcdoc="${inQuotes(inner(widget.page, scheme))}"></iframe></body></html>`;
 }

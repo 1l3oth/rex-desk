@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { api, ApiError } from '../lib/api';
-import { t } from '../lib/i18n';
+import { calm } from '../lib/calm';
+import { language, t } from '../lib/i18n';
 import { useUi } from '../lib/ui-store';
 import { starts } from './made-run';
 import { controls } from './made-words';
 import { sayNo } from './tell-agent';
-import type { Made } from './types';
+import type { Made, Size } from './types';
 
 // The line between Rex Desk and the locked frame of a widget (public/widget/frame.js is the other end). What comes in is only a
 // wish: an order counts right after a real press, and what it may do the desk decides (src/widgets.js).
@@ -29,6 +30,8 @@ export function wire(frame: HTMLIFrameElement, widget: Made, hears: () => Hears)
   // Asking for a frame that is not there yet is an error between two pages, so its number is asked first.
   const inside = () => (frame.contentWindow?.length ? frame.contentWindow[0] : undefined);
   const post = (message: object) => inside()?.postMessage({ rex: 1, ...message }, '*');
+  // The empty page around it goes light or dark with it: where the two differ, the browser puts a white or black sheet behind the widget.
+  const dress = (dark: boolean) => frame.contentWindow?.postMessage({ rex: 1, dark }, '*');
   const run = starts(widget.id, widget.changedAt, () => post({ kind: 'ping' }));
   let told = 0;
   const on: Record<string, (said: Said, event: MessageEvent) => void> = {
@@ -46,7 +49,7 @@ export function wire(frame: HTMLIFrameElement, widget: Made, hears: () => Hears)
     if (said.kind && Object.hasOwn(on, said.kind)) on[said.kind](said, event);
   };
   addEventListener('message', hear);
-  return { post, end: () => { removeEventListener('message', hear); run.ended(); } };
+  return { post, dress, end: () => { removeEventListener('message', hear); run.ended(); } };
 }
 
 export type Answer = { ok: boolean; why?: string; ask?: string[]; text?: string };
@@ -70,10 +73,12 @@ export function tellWhy({ why = '', text }: Answer, what: string) {
 
 // The look of the page changes without React: theme, look, Calm and language stand on its first element.
 const root = document.documentElement, listening = new Set<() => void>();
-let looks = 0;
-const watch = new MutationObserver(() => { looks += 1; for (const each of listening) each(); });
+// The Christmas colours come with a class of their own, a moment after the name of the look.
+const wears = () => [root.dataset.theme, root.dataset.calm, root.dataset.skin, root.lang, root.classList.contains('xmas')].join();
+let looks = 0, worn = '';
+const watch = new MutationObserver(() => { const now = wears(); if (now === worn) return; worn = now; looks += 1; for (const each of listening) each(); });
 function listen(each: () => void) {
-  if (!listening.size) watch.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-calm', 'data-skin', 'lang'] });
+  if (!listening.size) { worn = wears(); watch.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-calm', 'data-skin', 'lang', 'class'] }); }
   listening.add(each);
   return () => { listening.delete(each); if (!listening.size) watch.disconnect(); };
 }
@@ -88,3 +93,5 @@ export function coloursAt(box: HTMLElement) {
   const list = Object.entries(COLOURS).map(([name, from]) => { drop.style.color = `var(${own && name === 'accent' ? '--wc' : from})`; return [name, getComputedStyle(drop).color]; });
   drop.remove(); return Object.fromEntries(list) as Record<string, string>;
 }
+/** All that a widget or a page hears about the look where it stands. */
+export const lookAt = (box: HTMLElement, size: Size) => ({ look: coloursAt(box), dark: isDark(), calm: calm(), size, lang: language() });

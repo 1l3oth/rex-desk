@@ -8,11 +8,12 @@ import { toolAsks } from '../src/outside/mark.js';
 import { BUILT_IN, setBoardForAll } from '../src/side-board.js';
 import { Store } from '../src/store.js';
 import { WANTS } from '../src/widget-data.js';
-import { EXAMPLE, guide as wholeGuide } from '../src/widget-guide.js';
+import { EXAMPLE, FOLLOW, guide as wholeGuide } from '../src/widget-guide.js';
 import { SKILLS } from '../src/specialists.js';
 import { listSkills, rank } from '../src/toolbox.js';
 import { WIDGET_RULES } from '../src/widget-page.js';
 import { widgetRoute } from '../src/widget-routes.js';
+import { writtenColours } from '../src/widget-colours.js';
 import { DOES, WIDGET } from '../src/widgets.js';
 import { boardFor } from '../ui/src/side/boards.ts';
 import { temporary } from './helpers.js';
@@ -219,7 +220,7 @@ test('the tool: a guide with everything in it, a page from a file, and errors in
   const { desk: made, store, agent } = desk(), writer = agent('Writer'), folder = temporary('widget-file'), file = path.join(folder, 'week.html'); writeFileSync(file, EXAMPLE);
   const { use, close } = await widgetToolOf(made, writer.id);
   const { guide } = await use({}); for (const word of [...WANTS, ...DOES, 'rex.on', 'rex.do', 'textContent', 'desk_schedule']) assert.ok(guide.includes(word), word);
-  assert.ok(guide.length < 11000, `${guide.length}`);
+  assert.ok(guide.length < 12500, `${guide.length}`);
   const { id } = await use({ action: 'make', title: 'This week', file, wants: ['tasks'], wish: 'tasks of the week' }); assert.equal(store.get('widget', id).page, EXAMPLE);
   assert.match(await use({ action: 'make', title: 'No', file: path.join(folder, 'none.html') }), /not there/);
   assert.match(await use({ action: 'make', title: 'No', file: path.join(folder, 'week.txt') }), /\.html file/);
@@ -229,6 +230,24 @@ test('the tool: a guide with everything in it, a page from a file, and errors in
   assert.equal(toolAsks(store, 'run-1', 'desk_widget', { action: 'read' }), ''); assert.equal(toolAsks(store, 'run-1', 'desk_widget', {}), '');
   assert.equal(toolAsks(store, 'run-1', 'desk_widget', { action: 'make' }), 'settings', 'after words from outside a new widget asks first');
   await close(); store.close();
+});
+
+test('colours written by hand are named once with what to use, as a hint only, and the guide says how to follow the theme', () => {
+  const { store, agent, widgets } = desk(), writer = agent('Writer');
+  const page = `<style>#add{color:#FFF}.x{background:linear-gradient(red, var(--accent));box-shadow:0 1px 2px rgba(0, 0, 0, .4)}</style>
+<p id="add" style="color: White">red #404 &#8217;</p><svg><path fill="#12ab9f"/></svg>
+<script>pen.fillStyle = 'navy'; const at = document.querySelector('#add');</script>`;
+  const { id, hints } = widgets.make(writer.id, { title: 'Hand', page }); assert.equal(hints.length, 1);
+  assert.match(hints[0], /^These colours .*: #fff, #12ab9f, rgba\(0, 0, 0, \.4\), red, navy, white\. Use var\(--ink\) for text/); assert.doesNotMatch(hints[0], /\n|#add|#404/);
+  assert.equal(store.get('widget', id).page, page, 'it is taken as it is');
+  assert.equal(widgets.change(writer.id, { id, page: PAGE }).hints.length, 0);
+  assert.match(widgets.change(writer.id, { id, page: '<p style="color:tomato">x</p>' }).hints[0], /tomato/);
+  const many = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `.a{color:#00000${n}}`).join('');
+  assert.match(widgets.make(writer.id, { title: 'Many', page: `<style>${many}</style>` }).hints[0], /#000006 and 2 more/);
+  const fine = ['<p style="color:var(--ink, #fff);background:color-mix(in srgb, var(--accent) 20%, transparent)">white and #fff</p>',
+    '<style>:root{--ink:#fff}.red{fill:currentColor}</style>', EXAMPLE, FOLLOW];
+  for (const one of fine) assert.deepEqual(writtenColours(one), [], one.slice(0, 60));
+  const text = wholeGuide(''); assert.ok(text.includes(FOLLOW)); assert.match(text, /## Follow the theme[\s\S]*never write a colour by hand/); store.close();
 });
 
 test('the board Rex Desk brings is the same one on the page and on the server', () => {
