@@ -507,6 +507,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/release-desktop.mjs`: publishes the installers of one system, corrects notes, cleans up old versions
 - `scripts/release-bucket.mjs`: reads and writes the downloads bucket; a write over a copy that changed meanwhile is refused
 - `scripts/try-installers.ps1`, `scripts/try-installers.sh`: try them in CI (every wait capped; `test/try-installers.test.js`). On Windows also: an update while an agent works, a new version that does not start, an uninstall that leaves nothing
+- `scripts/watch-installed.ps1`: on a test computer only, writes down every program the installed Rex Desk starts and every file that comes, during ten idle minutes and one update. It only reports
 - `scripts/click-app/click-app.mjs`: the click test of the installed app in CI, step by step, with a picture of each and a video when it fails (`test/click-app.test.js`)
   - `native.mjs` with `windows-ui.cs` and `macos-ui.swift` clicks on Windows and Mac; `linux.mjs` with `finder.mjs` on Linux; `wait.mjs` caps every wait
   - `stand-ins.mjs`: the stand-in account service and AI, so no key is needed; `recorder.mjs`: pictures and video; `picture.mjs` (with `windows-read.ps1` on Windows): reads the words in a picture; `step.mjs`: when a step passes, and "picture not read" when a person must look at its picture; `spot.mjs`: where to press
