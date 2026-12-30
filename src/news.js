@@ -98,7 +98,11 @@ export class News {
     if (Number.isSafeInteger(closed)) { const at = Math.max(0, Math.min(closed, item.again)); put(`${id}.closed.${at}`, { closed: at }); }
     return { marked: true };
   }
-  readAll() { for (const { id } of this.#here()) this.mark(id, { read: true }); return { marked: true }; }
+  /** Only those the person can see: one that is planned came early, and still has to show its line and its dot. */
+  readAll(now = Date.now()) {
+    for (const { id, from } of this.#here()) if (!from || Date.parse(from) <= now) this.mark(id, { read: true });
+    return { marked: true };
+  }
   /** Another text whenever the page has something new to ask for, '' while there is nothing at all. */
   stamp() {
     const list = this.list('en');
