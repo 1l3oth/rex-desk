@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { api } from '../../lib/api';
 import { language } from '../../lib/i18n';
+import { queryClient, stateQuery } from '../../lib/query';
 
 // What Rex Desk itself says to the person (src/news.js): banners and small notes.
 
@@ -39,16 +40,42 @@ interface Here {
 export const useHere = create<Here>(() => ({ closed: {}, asked: '' }));
 
 interface Known { list: News[]; /** When it was asked. */ at: number }
-/** All of them, newest first; null while they are not known. stamp: `news` of the desk. */
-export function useNews(stamp: string): Known | null {
+/** `news` of the desk; '' while there is nothing, or only the last desk of this browser is known. */
+export const useStamp = () => useQuery({ ...stateQuery, select: desk => (desk?.kept ? '' : desk?.news || '') }).data || '';
+/** All of them, newest first; null while they are not known. enabled: not even asked for without it. */
+export function useNews(stamp: string, enabled = true): Known | null {
   const lang = language(), closed = useHere(state => state.closed);
   const queryFn = async () => ({ ...await api<{ list: News[] }>(`/news?lang=${lang}`), at: Date.now() });
-  const { data } = useQuery({ queryKey: ['news', stamp, lang], queryFn, staleTime: Infinity, gcTime: 0, placeholderData: keepPreviousData });
+  const { data } = useQuery({ queryKey: ['news', stamp, lang], queryFn, enabled, staleTime: Infinity, gcTime: 0, placeholderData: keepPreviousData });
   return useMemo(() => {
     const marked = (item: News) => (item.id in closed ? { ...item, closedAt: Math.max(closed[item.id], item.closedAt ?? 0) } : item);
     return data ? { at: data.at, list: data.list.map(marked) } : null;
   }, [data, closed]);
 }
+
+const LONGEST_WAIT = 60_000, HOUR = 60 * LONGEST_WAIT;
+/** The time, moved on when one of these moments passes. A computer that sleeps stops its timers, so near one it looks at the clock every minute. */
+export function useMoment(moments: number[]) {
+  const [now, setNow] = useState(() => Date.now()), next = Math.min(...moments.filter(at => at > now));
+  useEffect(() => {
+    if (next === Infinity) return;
+    const wait = Math.max(next - Date.now(), 0), timer = setTimeout(() => setNow(Date.now()), Math.min(wait + 20, wait > HOUR ? HOUR / 2 : LONGEST_WAIT));
+    return () => clearTimeout(timer);
+  }, [next, now]);
+  return now;
+}
+
+const NONE: News[] = [];
+/** Those the person may see now, for Notifications and the dot on the bell. While there is nothing, nothing is asked. */
+export function useNewsNow(): News[] {
+  const stamp = useStamp(), list = useNews(stamp, stamp !== '')?.list || NONE, now = useMoment(list.flatMap(item => [startsAt(item), endsAt(item)]));
+  return stamp ? list.filter(item => hasBegun(item, now) && !isOver(item, now)) : NONE;
+}
+
+const refresh = () => queryClient.refetchQueries({ queryKey: stateQuery.queryKey });
+/** Opened in Notifications: the dot goes, on every computer and phone of this account. */
+export const markRead = (id: string) => api(`/news/${id}/mark`, { method: 'POST', data: { read: true } }).then(refresh, () => { /* the dot stays, and the next press tries again */ });
+export const markAllRead = () => api('/news/read', { method: 'POST', data: {} });
 
 const TRIES = [0, 5_000, 30_000, 120_000];
 /** Closed with the X. The desk keeps it for every computer and phone of this account. */
@@ -62,8 +89,8 @@ export async function close({ id, again }: News) {
 
 // So long before its minute a planned banner is made ready out of sight, so it opens on the minute with its pictures.
 export const AHEAD = 15_000;
-const startsAt = ({ from }: News) => (from ? Date.parse(from) : 0);
-export const isOver = ({ until }: News, now: number) => until !== null && Date.parse(until) <= now;
+const startsAt = ({ from }: News) => (from ? Date.parse(from) : 0), endsAt = ({ until }: News) => (until ? Date.parse(until) : Infinity);
+export const isOver = (item: News, now: number) => endsAt(item) <= now;
 export const hasBegun = (item: News, now: number) => startsAt(item) <= now;
 export const wasClosed = ({ closedAt, again }: News) => closedAt !== null && closedAt >= again;
 
@@ -71,8 +98,8 @@ export const wasClosed = ({ closedAt, again }: News) => closedAt !== null && clo
 export function nextOf(list: News[], now: number) {
   return list.filter(item => item.banner && startsAt(item) - AHEAD <= now && !isOver(item, now)).find((item, at) => (item.closedAt === null ? at === 0 : !wasClosed(item))) || null;
 }
-/** When the list has to be looked at again, or Infinity. */
-export const nextLook = (list: News[], now: number) => Math.min(...list.map(item => startsAt(item) - AHEAD).filter(at => at > now));
+/** When a banner has to be made ready. */
+export const looksAt = (list: News[]) => list.map(item => startsAt(item) - AHEAD);
 // Two clocks are never quite the same: our server may drop one a moment before it ends here.
 const CLOCKS = 5 * 60_000;
 /** The banner on the screen as it is now. Changed: the new one. Closed on another device or taken back by the owner: null. Its end passed: it stays until the X. */

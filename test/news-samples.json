@@ -1,0 +1,92 @@
+[
+ {
+  "name": "plain",
+  "text": "Hello.\nSecond line.\n\nNew part.",
+  "html": "<p>Hello.<br>Second line.</p><p>New part.</p>",
+  "line": "Hello."
+ },
+ {
+  "name": "headings",
+  "text": "# One\n## Two\n### Three\n#### Four stays words",
+  "html": "<h4 class=\"md-h\">One</h4><h4 class=\"md-h\">Two</h4><h4 class=\"md-h\">Three</h4><p>#### Four stays words</p>",
+  "line": "#### Four stays words"
+ },
+ {
+  "name": "bold and italic",
+  "text": "**Bold**, *italic*, 2 * 3 * 4, a*b*c, **open",
+  "html": "<p><strong>Bold</strong>, <em>italic</em>, 2 * 3 * 4, a*b*c, **open</p>",
+  "line": "Bold, italic, 2 * 3 * 4, a*b*c, **open"
+ },
+ {
+  "name": "lists",
+  "text": "- one\n- **two**\n* three\n\n1. first\n2) second\nafter",
+  "html": "<ul><li>one</li><li><strong>two</strong></li><li>three</li></ul><ol><li>first</li><li>second</li></ol><p>after</p>",
+  "line": "one"
+ },
+ {
+  "name": "our links",
+  "text": "[Guides](https://rexdesk.app/guides/) and [home](https://rexdesk.app) and [**bold**](https://rexdesk.app/pricing/?a=1&b=2)",
+  "html": "<p><a href=\"https://rexdesk.app/guides/\" target=\"_blank\" rel=\"noopener noreferrer\">Guides</a> and <a href=\"https://rexdesk.app\" target=\"_blank\" rel=\"noopener noreferrer\">home</a> and <a href=\"https://rexdesk.app/pricing/?a=1&amp;b=2\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>bold</strong></a></p>",
+  "line": "Guides and home and bold"
+ },
+ {
+  "name": "other links become words",
+  "text": "[a](https://example.com) [b](http://rexdesk.app/) [c](https://rexdesk.app.evil.com/) [d](https://rexdesk.app@evil.com/) [e](//rexdesk.app/) [f](https://rexdesk.dev/)",
+  "html": "<p>a b c d e f</p>",
+  "line": "a b c d e f"
+ },
+ {
+  "name": "script links become words",
+  "text": "[a](javascript:alert(1)) [b](data:text/html,x) [c](rexdesk://open) [d](JaVaScRiPt:alert)",
+  "html": "<p>[a](javascript:alert(1)) b c d</p>",
+  "line": "[a](javascript:alert(1)) b c d"
+ },
+ {
+  "name": "a quote cannot leave the link",
+  "text": "[a](https://rexdesk.app/\"onclick=\"x) [b](https://rexdesk.app/'x)",
+  "html": "<p>a b</p>",
+  "line": "a b"
+ },
+ {
+  "name": "tags are words",
+  "text": "<script>alert(1)</script> <img src=x onerror=alert(1)> <b>no</b> &amp; &lt;",
+  "html": "<p>&lt;script&gt;alert(1)&lt;/script&gt; &lt;img src=x onerror=alert(1)&gt; &lt;b&gt;no&lt;/b&gt; &amp;amp; &amp;lt;</p>",
+  "line": "<script>alert(1)</script> <img src=x onerror=alert(1)> <b>no</b> &amp; &lt;"
+ },
+ {
+  "name": "tags inside marks are words",
+  "text": "**<i>x</i>** [<img src=x>](https://rexdesk.app/)",
+  "html": "<p><strong>&lt;i&gt;x&lt;/i&gt;</strong> <a href=\"https://rexdesk.app/\" target=\"_blank\" rel=\"noopener noreferrer\">&lt;img src=x&gt;</a></p>",
+  "line": "<i>x</i> <img src=x>"
+ },
+ {
+  "name": "pictures become words",
+  "text": "![A cat](https://rexdesk.app/cat.png) ![](https://example.com/x.gif) [![x](https://example.com/y.png)](https://rexdesk.app/)",
+  "html": "<p>A cat  <a href=\"https://rexdesk.app/\" target=\"_blank\" rel=\"noopener noreferrer\">x</a></p>",
+  "line": "A cat  x"
+ },
+ {
+  "name": "code is words",
+  "text": "`code` and\n```\nnpm run x\n```",
+  "html": "<p>`code` and<br>```<br>npm run x<br>```</p>",
+  "line": "`code` and"
+ },
+ {
+  "name": "khmer and korean",
+  "text": "**សួស្តី** អ្នកទាំងអស់គ្នា\n\n- 한국어 **글자**",
+  "html": "<p><strong>សួស្តី</strong> អ្នកទាំងអស់គ្នា</p><ul><li>한국어 <strong>글자</strong></li></ul>",
+  "line": "សួស្តី អ្នកទាំងអស់គ្នា"
+ },
+ {
+  "name": "windows line ends",
+  "text": "## A\r\n- b\r\n- c",
+  "html": "<h4 class=\"md-h\">A</h4><ul><li>b</li><li>c</li></ul>",
+  "line": "b"
+ },
+ {
+  "name": "empty",
+  "text": "   \n\n",
+  "html": "",
+  "line": ""
+ }
+]

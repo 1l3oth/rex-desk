@@ -1,24 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { still } from '../../lib/calm';
 import { t } from '../../lib/i18n';
-import { close, hasBegun, isOver, nextLook, nextOf, stillOf, useHere, useNews, type News } from './data';
+import { close, hasBegun, isOver, looksAt, nextOf, stillOf, useHere, useMoment, useNews, type News } from './data';
 import { Frame, type Told } from './frame';
 import { isCovered, whenQuiet } from './quiet';
 import './news.css';
 
-const LEAVES = 200, STEADY = 500, LONGEST_WAIT = 60_000, UNKNOWN = 300;
+const LEAVES = 200, STEADY = 500, UNKNOWN = 300;
 const nameOf = ({ id, rev, lang }: News) => `${id}.${rev}.${lang}`;
-
-/** The time, moved on when a planned banner comes near. A computer that sleeps stops its timers, so it looks at the clock every minute while one is planned. */
-function useMoment(list: News[]) {
-  const [now, setNow] = useState(() => Date.now()), next = nextLook(list, now);
-  useEffect(() => {
-    if (next === Infinity) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(next - Date.now(), 0) + 20, LONGEST_WAIT));
-    return () => clearTimeout(timer);
-  }, [next, now]);
-  return now;
-}
 
 /** Over the app: the keyboard goes to the banner itself, so an Enter by accident presses nothing. It stays there, unless a dialog lies over it, and goes back to where it was. */
 function useKeyboardIn(box: RefObject<HTMLElement | null>, on: boolean) {
@@ -106,7 +95,7 @@ function Popup({ item, last, asked, up, opened, gone }: Asked) {
 }
 
 export default function Banner({ stamp }: { stamp: string }) {
-  const known = useNews(stamp), list = known?.list || [], now = useMoment(list), { asked: wish, closed } = useHere(), [open, setOpen] = useState<News | null>(null);
+  const known = useNews(stamp), list = known?.list || [], now = useMoment(looksAt(list)), { asked: wish, closed } = useHere(), [open, setOpen] = useState<News | null>(null);
   const asked = (wish && list.find(item => item.id === wish && item.banner)) || null;
   let item = asked || open;
   if (!asked && known) item = open ? stillOf(open, known, closed) : nextOf(list, now);

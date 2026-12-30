@@ -178,10 +178,10 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/island.test.js`, `test/island-modes.test.js`, `test/island-progress.test.js`, `test/keep-on-top.test.js`.
 
 ### Notifications (`notices`)
-- **Words on screen:** "Notifications", "Unread", "All caught up", "Nothing yet", "Phones that get notices", "This phone", "Remove this phone?".
-- **UI:** `ui/src/components/notices.tsx`, `ui/src/components/webpush.tsx`.
+- **Words on screen:** "Notifications", "Unread", "All caught up", "Nothing yet", "Phones that get notices", "This phone", "Remove this phone?". Tab "Rex Desk": "Update", "News", "Guide", "Offer", "Press to open it.", "More from Rex Desk", and a dot on the bell.
+- **UI:** `ui/src/components/notices.tsx`, `ui/src/components/webpush.tsx`; what Rex Desk itself says: `ui/src/features/news/list.tsx`, `ui/src/features/news/words.tsx`.
 - **Server:** `src/notify.js`, `src/webpush.js`.
-- **Tests:** `test/notify.test.js`, `test/webpush.test.js`, `test/webpush-phones.test.js`, `test/notice-one-home.test.js`.
+- **Tests:** `test/notify.test.js`, `test/webpush.test.js`, `test/webpush-phones.test.js`, `test/notice-one-home.test.js`, `test/news-list-browser.test.js`.
 - **Shots:** ![desktop](feature-map/notices-desktop.png)
 
 ### Banner from Rex Desk (`news-banner`)
