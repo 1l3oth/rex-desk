@@ -10,11 +10,14 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { temporary } from './helpers.js';
 
+// The counter goes through the chats of every AI on the computer: like the loud ones it starts only for somebody who looks.
+const counted = [];
 const LOUD = /(?:^|[\\/\s"'])(reg|powershell|pwsh|taskkill|tasklist|wmic|wscript|cscript|schtasks)(?:\.exe)?(?=$|["'\s])/i, loud = [], timers = [], real = { ...child }, home = temporary('calm-home');
 Object.assign(process.env, { APPDATA: path.join(home, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(home, 'AppData', 'Local') });
 // A loud program is written down and never started.
 const refused = () => Object.assign(new Error('not started in this test'), { code: 'ENOENT' });
 const isLoud = (command, args) => {
+  if (Array.isArray(args) && args.some(arg => /ai-usage[\\/]child\.js$/.test(arg))) counted.push(1);
   const line = [command, ...(/cmd(\.exe)?$/i.test(command) && Array.isArray(args) ? args : [])].join(' ');
   if (!LOUD.test(line)) return false;
   loud.push(line); return true;
@@ -38,6 +41,8 @@ for (const name of ['execFile', 'exec']) child[name][promisify.custom] = (comman
   : promisify(real[name])(...instead(command, rest[0]), ...rest.slice(1));
 const every = globalThis.setInterval;
 globalThis.setInterval = (work, ms, ...rest) => { timers.push({ work, ms }); return every(work, ms, ...rest); };
+const later = globalThis.setTimeout, once = [];
+globalThis.setTimeout = (work, ms, ...rest) => { if (ms >= 20000 && !work.length) once.push({ work, ms }); return later(work, ms, ...rest); };
 // Memory is always low here.
 os.totalmem = () => 2 ** 60;
 syncBuiltinESMExports();
@@ -61,16 +66,18 @@ for (const [who, installed] of KINDS) test(`the start of ${who} and its timers s
   assert.deepEqual(asked.splice(0), installed ? ['--rex-forget-jev'] : [], 'an old data folder is looked after once');
   const app = await createApp({ dataDirectory: data, port: 0, fetcher: async () => { throw new Error('no network'); } });
   try {
-    assert.ok(app.desk, 'the desk is open');
+    assert.ok(app.desk, 'the desk is open'); app.desk.usage.roots = []; app.desk.usage.book.due = () => false;
     const own = timers.filter(item => item.ms >= 1000), slow = own.find(item => item.ms === 15000); assert.ok(slow, 'the 15 second timer');
     let looked = 0; const { monitor } = app.desk, tick = monitor.tick.bind(monitor); monitor.tick = () => { looked++; return tick(); };
-    // An hour of the 15 second timer, and each other timer a few times.
+    // What waits for a first time after the start, then an hour of the 15 second timer, and each other timer a few times.
+    for (const item of once.splice(0)) item.work();
     for (let at = 0; at < 240; at++) {
       slow.work(); if (at % 60 === 0) for (const item of own) if (item !== slow) item.work();
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     await new Promise(resolve => setTimeout(resolve, 1500));
-    assert.ok(looked >= 20, 'memory was looked at'); assert.deepEqual(loud, []);
+    assert.ok(looked >= 20, 'memory was looked at'); assert.deepEqual(loud, []); assert.equal(counted.length, 0, 'nobody looked at the tokens');
+    assert.equal((await fetch(`${app.address}/api/ai-usage`)).status, 200); await app.desk.usage.running; assert.equal(counted.splice(0).length, 1, 'somebody looks');
   } finally { await app.close(); }
 });
 

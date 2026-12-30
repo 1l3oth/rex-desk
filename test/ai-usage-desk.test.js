@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -136,4 +137,39 @@ test('a very long history: the desk goes on with everything else while the repor
     store.emit('change', { kind: 'aiday', id: '' });
   }
   store.close();
+});
+
+// A counting process that ends when the test says so.
+function pretend() {
+  const made = [];
+  const start = () => {
+    const child = Object.assign(new EventEmitter(), { connected: true, send() {}, kill() { child.stopped = true; child.emit('exit', null); } });
+    child.done = () => { child.emit('message', { done: { problems: 0 } }); child.emit('exit', 0); };
+    made.push(child); return child;
+  };
+  return { made, start };
+}
+const settled = () => new Promise(done => { setTimeout(done, 60); });
+
+test('it counts only while somebody looks, at once, and not again before its time', async () => {
+  const { made, start } = pretend(); let at = Date.now();
+  const { store, usage } = setup({ start, now: () => at, leaves: 40 }), runs = async count => { await waitFor(() => made.length === count); await settled(); assert.equal(made.length, count); };
+  await settled(); assert.equal(made.length, 0, 'nobody looked yet');
+  usage.look(60000); assert.equal((await usage.report()).state.running, true, 'the page knows at once that new numbers come');
+  usage.look(60000); await runs(1); made[0].done(); await usage.running; assert.equal((await usage.report()).state.running, false);
+  at += 59000; usage.look(60000); await runs(1);
+  at += 2000; usage.look(); await runs(1); usage.look(60000); await runs(2);
+  at += 41; await usage.running; assert.equal(made[1].stopped, true, 'nobody looks any more');
+  usage.look(60000); await runs(3); made[2].done(); await usage.running;
+  at += 600000; usage.look(); await runs(4); usage.close(); assert.equal(made[3].stopped, true); store.close();
+});
+
+test('off stops a count, starts none and opens no file of an AI, and what was counted stays', async () => {
+  const { made, start } = pretend(), asked = [], { store, usage } = setup({ start, accounts: async () => { asked.push(1); return {}; } });
+  usage.save([{ day: TODAY, agent: 'agent-1', mark: 1, by: 'a', rows: [line({ in: 7 })] }]);
+  usage.look(); await waitFor(() => made.length === 1); usage.switchOn(false); await usage.running; assert.equal(made[0].stopped, true);
+  usage.look(0); await usage.count(); await settled(); assert.equal(made.length, 1);
+  const { state, ranges } = await usage.report(); assert.deepEqual([state.on, state.running, ranges.today.total.tokens, asked.length], [false, false, 7, 0]);
+  assert.equal(new AiUsage({ store }, {}).on, false, 'also after the next start');
+  usage.switchOn(true); usage.look(60000); await waitFor(() => made.length === 2); assert.equal((await usage.report()).state.on, true); usage.close(); store.close();
 });

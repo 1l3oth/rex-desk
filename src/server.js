@@ -476,7 +476,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (!process.env.NODE_TEST_CONTEXT) desk.telegram.start();
     desk.agentBots = new AgentBots(desk);
     if (!process.env.NODE_TEST_CONTEXT) desk.agentBots.start();
-    if (!process.env.NODE_TEST_CONTEXT) desk.usage.start();
     desk.onMcpSignIn = () => notify();
     // Our Google client secret lives on the Rex Desk server, never in this app.
     desk.mcpSignIn.broker = { base: accountOptions.base || ACCOUNT_API, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) };
@@ -1558,7 +1557,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!local.length && !answered) return json(response, 200, desk.okAll([]));
         return json(response, 200, { answered: answered + (local.length ? desk.okAll(local).answered : 0) });
       }
-      if (url.pathname === '/api/ai-usage' && request.method === 'GET') return json(response, 200, await desk.usage.report());
+      if (url.pathname === '/api/ai-usage' && request.method === 'GET') { desk.usage.look(60000); return json(response, 200, await desk.usage.report()); }
+      if (url.pathname === '/api/ai-usage' && request.method === 'POST') { desk.usage.switchOn((await body(request)).on !== false); return json(response, 200, { on: desk.usage.on }); }
       if (url.pathname === '/api/storage' && request.method === 'GET') return json(response, 200, await desk.storage.summary({ fresh: url.searchParams.get('fresh') === '1', wait: false }));
       // Duplicates are searched only when the person presses Find duplicates: it reads every same-size file.
       if (url.pathname === '/api/storage/duplicates' && request.method === 'POST') return json(response, 200, await desk.storage.summary({ findDuplicates: true }));

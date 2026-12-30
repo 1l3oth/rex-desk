@@ -28,17 +28,28 @@ function countingProcess(script) {
   return child;
 }
 
-// Every token of every AI: keeps the counting process going, saves its sums as one small record for each day and agent, and works out
-// the report when somebody looks.
+// Every token of every AI. The logs are read only while somebody looks at the numbers, and never when the person turned counting off.
+// Saves the sums as one small record for each day and agent, and works out the report from them.
 export class AiUsage {
-  constructor(desk, { every = 10 * MINUTE, first = 2 * MINUTE, script = CHILD, start = () => countingProcess(script), roots, accounts = accountsHere, fetcher = fetch, now = Date.now } = {}) {
+  constructor(desk, { gap = 10 * MINUTE, leaves = MINUTE, script = CHILD, start = () => countingProcess(script), roots, accounts = accountsHere, fetcher = fetch, now = Date.now } = {}) {
     const directory = desk.store.directory;
-    Object.assign(this, { desk, script, store: desk.store, every, first, startChild: start, roots, accounts, now, state: { running: false, at: '', left: 0, problems: 0 } });
+    Object.assign(this, { desk, script, store: desk.store, gap, leaves, startChild: start, roots, accounts, now, lookedAt: 0, endedAt: 0, state: { running: false, at: '', left: 0, problems: 0 } });
     this.notes = new Notes(directory); this.file = path.join(directory, 'ai-usage.sqlite'); this.book = new PriceBook(path.join(directory, 'ai-prices.json'), { fetcher, now });
     this.keyed = new Set(); this.changes = 0; this.listener = ({ kind }) => { if (kind === 'aiday') this.changes += 1; }; this.store.on('change', this.listener);
   }
-  start() { this.timer = setTimeout(() => { void this.count(); this.timer = setInterval(() => void this.count(), this.every); this.timer.unref?.(); }, this.first); this.timer.unref?.(); }
-  close() { this.closed = true; clearTimeout(this.timer); this.store.off('change', this.listener); this.child?.kill(); }
+  close() { this.closed = true; this.store.off('change', this.listener); this.child?.kill(); }
+
+  get on() { return !this.store.get('accounts', 'counting')?.off; }
+  /** The person's switch. Off ends a count that runs; what was counted stays. */
+  switchOn(on) { this.store.put('accounts', 'counting', { id: 'counting', off: !on }); if (!on) this.stop(); }
+  stop() { this.stopped = true; this.child?.kill(); }
+  /** Somebody has the numbers in sight: they are counted now, unless the last count ended less than gap ago. */
+  look(gap = this.gap) {
+    // A test must not read the chats of whoever runs it.
+    if (!this.on || (process.env.NODE_TEST_CONTEXT && !this.roots)) return;
+    this.lookedAt = this.now();
+    if (this.lookedAt - this.endedAt >= gap) void this.count();
+  }
 
   of(runId, key = false) {
     let run = this.store.get('run', runId), seen = 0; if (!run) return null;
@@ -51,13 +62,17 @@ export class AiUsage {
   used(runId, model, tokens) { try { const of = this.of(runId); if (of) this.notes.used({ ...of, model: model || '' }, tokens); } catch { /* one answer less in the report */ } }
 
   // One pass over what is new in the logs. A second call while it runs gets the same one.
-  count() { return this.running ||= this.pass().catch(() => {}).finally(() => { this.running = null; this.state.running = false; }); }
+  count() {
+    if (this.running || !this.on) return this.running || Promise.resolve();
+    this.stopped = false; this.state.running = true; this.lookedAt = this.now();
+    // One that was stopped goes on at the next look.
+    return this.running = this.pass().catch(() => {}).finally(() => { this.running = null; this.state.running = false; this.endedAt = this.stopped ? 0 : this.now(); });
+  }
   async pass() {
     if (this.book.due()) await this.book.refresh();
-    if (this.closed) return;
+    if (this.closed || this.stopped) return;
     // Without its program nothing is counted; what was counted stays, and everything else goes on.
     const gone = goneOf([this.script]); if (gone.length) { this.desk.tellMissing?.(gone); return; }
-    this.state.running = true;
     if (!await this.counted() || this.closed) return;
     // Its own database is damaged, and would be at every count from now on. Everything in it can be counted again.
     for (const end of ['', '-wal', '-shm']) rmSync(`${this.file}${end}`, { force: true, maxRetries: 3, retryDelay: 200 });
@@ -67,6 +82,8 @@ export class AiUsage {
   // Runs the counting process once, and says whether it found its database damaged.
   async counted() {
     let damaged = false;
+    // The page was closed, or the widget is out of sight.
+    const watch = setInterval(() => { if (this.now() - this.lookedAt > this.leaves) this.stop(); }, this.leaves / 4);
     await new Promise(resolve => {
       const child = this.child = this.startChild();
       child.on('error', resolve); child.on('exit', resolve);
@@ -77,7 +94,7 @@ export class AiUsage {
       });
       child.send({ file: this.file, roots: this.roots || logRoots(this.store), notes: this.notes.file, prices: this.book.file, who: whoMap(this.store) });
     });
-    this.child = null; return damaged;
+    clearInterval(watch); this.child = null; return damaged;
   }
   // Whole days of this computer, saved over what was there. After a count from the very beginning (a lost counter file) a day is only
   // replaced as a whole, at the end, by one that is no smaller and, once the day is over, has all its agents: the AIs delete their old logs,
@@ -103,7 +120,8 @@ export class AiUsage {
   // Everything the page shows, for each range at once: changing the range or the AI asks nothing again. Kept until a sum or a price changes.
   async report() {
     const { ranges, listed } = await this.sums();
-    return { ranges, names: this.names(listed), accounts: await this.accounts(), prices: this.book.at ? new Date(this.book.at).toISOString() : '', state: this.state };
+    const { on } = this, prices = this.book.at ? new Date(this.book.at).toISOString() : '';
+    return { ranges, names: this.names(listed), accounts: on ? await this.accounts() : {}, prices, state: { ...this.state, on } };
   }
   // Only the sums of every range, without names and accounts.
   async sums() {

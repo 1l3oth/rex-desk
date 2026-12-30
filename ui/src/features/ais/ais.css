@@ -200,6 +200,8 @@ html:is(.fx-rest, [data-calm='on']) :is(.ais-wave, .ais-rider .ais-face) { anima
 .ais-row > i b { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--accent) 76%, var(--ink)); }
 .ais-row > :is(strong, small) { text-align: right; white-space: nowrap; }
 .ais-more { margin: 4px 0 0 -8px; }
+.ais-counting { margin-top: 20px; }
+.ais-counting small { display: block; padding: 0 4px; }
 .ais-nothing { max-width: 44ch; margin: 24px 0 20px; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); font-size: 15px; line-height: 1.5; }
 .ais-nothing .ctl { margin-top: 12px; }
 .ais-ghost { display: grid; gap: 16px; }

@@ -4,8 +4,8 @@ import { motion } from 'motion/react';
 import { t } from '../../lib/i18n';
 import type { AiId } from '../../lib/ai-levels';
 import { Segments } from '../../components/controls';
-import type { Desk } from './acts';
-import { Face, Num, SOFT } from './bits';
+import { setCounting, type Desk } from './acts';
+import { Face, Num, SOFT, Switch } from './bits';
 import { Chart } from './chart';
 import { ALL, LISTS, RANGES, daysOf, folderOf, isAi, modelText, money, nameOf, reportQuery, rowsOf, sumOf, tokensText, type ListId, type RangeId, type Report, type Sum } from './data';
 
@@ -43,6 +43,10 @@ function Where({ desk, report, range, ai }: { desk: Desk; report: Report; range:
     {list.length > 5 ? <button type="button" className="ctl text ais-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Show fewer') : whole ? t`Show all ${list.length}` : t`Show the top ${list.length}`}</button> : null}</section>;
 }
 
+// The numbers come from files that other programs write, so the person decides whether they are read at all.
+const Counting = ({ on }: { on: boolean }) => <div className="ais-counting"><Switch on={on} set={setCounting}>{t('Count tokens on this computer')}</Switch>
+  <small>{on ? t('Rex Desk reads the chat files of your AIs only while you look at these numbers.') : t('Rex Desk opens no chat files of your AIs. What was counted before stays.')}</small></div>;
+
 type Props = { desk: Desk; ai: AiId | ''; row: string; setRow: (id: string) => void; pick: (ai: AiId) => void; range: RangeId; setRange: (range: RangeId) => void };
 export function Used({ desk, ai, row, setRow, pick, range, setRange }: Props) {
   const query = useQuery(reportQuery), report = query.data;
@@ -59,10 +63,13 @@ export function Used({ desk, ai, row, setRow, pick, range, setRange }: Props) {
     if (known) { known.tokens += found.tokens; known.dollars += found.dollars; known.unpriced = (known.unpriced || 0) + (found.unpriced || 0); }
     else lines.push({ ...found, id, ai, name: seat?.name || (id === 'unknown' ? t('Account not known') : t('Another account')), on: seat ? seat.id === row : undefined, press: seat ? () => setRow(seat.id) : undefined });
   }
+  const first = report.state.on ? t('Give an agent something to do. Here you see at once what it used, for each AI and in total.') : t('Counting is off, so nothing was counted yet.');
+  const never = ever ? t('Nothing was used in this time.') : first, nothing = ai ? t`Nothing went to ${nameOf(ai)} in this time.` : never;
   return <section className="ais-used" aria-label={title}>{head}
     <Total sum={sum} ai={ai} priced={priced} />
     {report.state.running && report.state.left > 0 ? <p className="ais-line" role="status"><i className="dot working" />{t('Still counting your older chats. These numbers still grow.')}</p> : null}
     {sum.tokens ? <><Chart key={`${range}-${ai}`} days={days} ai={ai} label={title} /><Each lines={lines} priced={priced} /><Where desk={desk} report={report} range={range} ai={ai} /></>
-      : <><p className="ais-nothing">{ai ? t`Nothing went to ${nameOf(ai)} in this time.` : ever ? t('Nothing was used in this time.') : t('Give an agent something to do. Here you see at once what it used, for each AI and in total.')}</p>{ai ? null : <Each lines={lines} priced={priced} />}</>}
+      : <><p className="ais-nothing">{nothing}</p>{ai ? null : <Each lines={lines} priced={priced} />}</>}
+    <Counting on={report.state.on} />
   </section>;
 }
