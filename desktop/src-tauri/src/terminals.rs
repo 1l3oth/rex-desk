@@ -17,7 +17,7 @@ const JOB_OBJECT_SET_ATTRIBUTES: u32 = 0x2;
 
 fn wide(text: &str) -> Vec<u16> { text.encode_utf16().chain([0]).collect() }
 
-fn ends_all(job: HANDLE, yes: bool) -> bool {
+pub fn ends_all(job: HANDLE, yes: bool) -> bool {
     let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
     if yes { limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE; }
     unsafe { SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits as *const _ as _, std::mem::size_of_val(&limits) as u32) != 0 }
@@ -146,7 +146,7 @@ fn below(roots: &[u32], all: Vec<(u32, u32, String)>) -> Vec<Program> {
     found
 }
 
-fn programs() -> Vec<(u32, u32, String)> {
+pub fn programs() -> Vec<(u32, u32, String)> {
     let mut all = Vec::new();
     unsafe {
         let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);

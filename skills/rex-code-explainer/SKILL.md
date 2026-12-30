@@ -24,17 +24,17 @@ Self-contained (inline CSS and JS, no internet), light and dark, shown inside Re
    `base`, so line numbers cannot drift. A worked spec is in `examples/mm43949.json`.
 3. **Render.** The script is `scripts/render.mjs` in the folder of this SKILL.md (`<skill folder>`).
    It needs no packages. In the desktop app, use the Node.js that ships with Rex Desk, in
-   `<skill folder>/../../../node/`. If your instructions give a full render command, use that one.
+   `<skill folder>/../../../`. If your instructions give a full render command, use that one.
 
    Windows, PowerShell:
    ```powershell
-   & "<skill folder>\..\..\..\node\node.exe" "<skill folder>\scripts\render.mjs" "<spec.json>" --out "<work folder>\code-explainer-<short-name>.html"
+   & "<skill folder>\..\..\..\rex-desk-engine.exe" "<skill folder>\scripts\render.mjs" "<spec.json>" --out "<work folder>\code-explainer-<short-name>.html"
    ```
    Windows, Git Bash:
    ```bash
-   "<skill folder>/../../../node/node.exe" "<skill folder>/scripts/render.mjs" "<spec.json>" --out "<work folder>/code-explainer-<short-name>.html"
+   "<skill folder>/../../../rex-desk-engine.exe" "<skill folder>/scripts/render.mjs" "<spec.json>" --out "<work folder>/code-explainer-<short-name>.html"
    ```
-   Mac and Linux: the Git Bash form, with `node/node` in place of `node/node.exe`.
+   Mac and Linux: the Git Bash form, with `node/node` in place of `rex-desk-engine.exe`.
    Rex Desk run from its source folder has no bundled Node: use plain `node`.
 
    It prints the output path. Without `--out` the page is written next to the spec. `git` blocks need `git`.

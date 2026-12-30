@@ -12,10 +12,10 @@ const shell = command => guardTool('Bash', { command }, places);
 
 test('agents cannot take down the Rex Desk they run inside', () => {
   for (const command of ['taskkill /F /IM node.exe', 'Stop-Process -Name node -Force', 'Get-Process node | Stop-Process', 'pkill -f node', 'taskkill /PID 4242 /F',
-    'Stop-Process -Id 4242', 'taskkill /IM rex-desk.exe /F', `Remove-Item -Recurse -Force "${data}"`, `rm -rf "${data.replace(/\\/g, '/')}"`, `del "${path.join(install, 'payload', 'app', 'src', 'server.js')}"`,
+    'Stop-Process -Id 4242', 'taskkill /IM rex-desk.exe /F', `Remove-Item -Recurse -Force "${data}"`, `rm -rf "${data.replace(/\\/g, '/')}"`, `del "${path.join(install, 'versions', '0.3.0', 'app', 'src', 'server.js')}"`,
     'set PORT=4317&& node src/server.js'])
     assert.match(shell(command), /^Rex Desk blocked this/, command);
-  assert.match(guardTool('Edit', { file_path: path.join(install, 'payload', 'app', 'src', 'server.js') }, places), /installed Rex Desk app/);
+  assert.match(guardTool('Edit', { file_path: path.join(install, 'versions', '0.3.0', 'app', 'src', 'server.js') }, places), /installed Rex Desk app/);
   assert.match(guardTool('Write', { file_path: path.join(data, 'workspaces', 'w1', 'desk.sqlite') }, places), /database, keys or lock/);
   assert.match(PROTECT_RULE, /never start another Rex Desk server/i);
 });
@@ -29,8 +29,8 @@ test("an agent's ordinary work is not blocked", () => {
 });
 
 test('running a skill script from the installed app is not a kill command, and real kills aimed at Rex Desk stay blocked (L447)', () => {
-  const skill = path.join(install, 'payload', 'app', 'skills', 'rex-code-explainer', 'scripts', 'render.mjs');
-  const render = `& "${path.join(install, 'payload', 'node', 'node.exe')}" "${skill}" D:\\dev\\rex-desk-work\\tmp\\spec.json --out D:\\dev\\rex-desk-work\\tmp\\explainer.html`;
+  const skill = path.join(install, 'versions', '0.3.0', 'app', 'skills', 'rex-code-explainer', 'scripts', 'render.mjs');
+  const render = `& "${path.join(install, 'versions', '0.3.0', 'rex-desk-engine.exe')}" "${skill}" D:\\dev\\rex-desk-work\\tmp\\spec.json --out D:\\dev\\rex-desk-work\\tmp\\explainer.html`;
   assert.equal(guardTool('PowerShell', { command: render }, places), '', 'the code explainer render command runs');
   assert.equal(shell('node scripts/skills.js --dir rex-desk-work'), '');
   for (const command of ['Stop-Process -Name rex-desk -Force', 'kill -9 $(pgrep rex-desk)', 'killall rex-desk', 'tskill rex-desk','cd C:/skills && taskkill /IM rex-desk.exe /F'])

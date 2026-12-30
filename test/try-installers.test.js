@@ -51,7 +51,7 @@ test('a run for one system builds only that one, is refused early when it has th
 });
 
 test('each system is tried as soon as its own build is ready', () => {
-  for (const name of Object.keys(jobs).filter(name => /^(try|held|click)-/.test(name))) assert.deepEqual(needs(name), [name.replace(/^(try|held|click)-/, 'build-')]);
+  for (const name of Object.keys(jobs).filter(name => /^(try|click)-/.test(name))) assert.deepEqual(needs(name), [name.replace(/^(try|click)-/, 'build-')]);
 });
 
 test('the pictures of a click test never go out with a release', () => {
@@ -67,7 +67,7 @@ test('the upgrade check starts from the version Windows has, not from the newest
 
 test('the installer check never waits without a limit', () => {
   // Linux also downloads about 70 Ubuntu packages, and that alone once took over 10 minutes.
-  for (const [job, step, whole, check] of [['try-windows', 'Try the Windows installers', 20, 12], ['try-linux', 'Try the Linux packages', 30, 25]]) {
+  for (const [job, step, whole, check] of [['try-windows', 'Try the Windows installers', 30, 22], ['try-linux', 'Try the Linux packages', 30, 25]]) {
     assert.match(jobs[job], new RegExp(`^ {4}timeout-minutes: ${whole}$`, 'm'));
     assert.match(jobs[job], new RegExp(`- name: ${step}\\n\\s*timeout-minutes: ${check}\\n`));
   }

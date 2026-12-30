@@ -32,6 +32,11 @@ export function newer(candidate, current) {
 }
 const SECURITY = /EPERM|EACCES|UNKNOWN|blocked|policy|virus|denied/i;
 const BLOCKED = "This computer's security stopped the installer, so Rex Desk was not updated.";
+const NO_START = {
+  gone: 'The downloaded installer is gone, so the update could not run. Check for updates to download it again.',
+  blocked: BLOCKED,
+  'not-started': 'The installer did not start. Press Install manually to run it yourself.',
+};
 export function verifyInstaller(bytes, manifest, key = releaseKeys) {
   if (createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw new Error('The downloaded update does not match its published checksum.');
   if (![key].flat().some(trusted => verify(null, bytes, trusted, Buffer.from(manifest.signature || '', 'base64')))) throw new Error('The downloaded update is not signed by the Rex Desk release key.');
@@ -96,18 +101,11 @@ export class Updates {
     const stopped = (log.match(new RegExp(`${mark}(.+)`, 'g')) || []).at(-1)?.slice(mark.length).trim() || '';
     // Security software either refuses the start or ends the installer before its first line: both leave no installer line.
     const refused = new RegExp(`server: the installer did not start: .*(?:${SECURITY.source})`, 'i').test(log), vanished = /server: the server started the installer/.test(log) && !/ installer: /.test(log);
-    // Which program still had a file open: the last such line counts only when that is why the installer stopped.
-    const held = /^a file of Rex Desk is still open/.test(stopped) ? (log.match(/ installer: in the way: (?:close|restart).*/g) || ['']).at(-1).match(/in the way: (close|restart) ?(.*)$/) : null;
-    const inTheWay = held ? { name: held[2].trim().slice(0, 120), close: held[1] === 'close' } : null;
     const why = gone ? 'gone' : helper || stopped ? 'not-installed' : refused || vanished ? 'blocked' : /server: the installer did not start:/.test(log) ? 'not-started' : 'not-installed';
     const manual = helper && /^https:\/\//.test(String(settings.manual || '')) ? String(settings.manual) : '';
-    const heldReason = inTheWay && `A file of Rex Desk was still open in ${inTheWay.name || 'another program'}, so the update stopped. ${inTheWay.close ? `Close ${inTheWay.name}` : 'Restart the computer'}, then try again.`;
-    const reason = why === 'gone' ? 'The downloaded installer is gone, so the update could not run. Check for updates to download it again.'
-      : why === 'blocked' ? BLOCKED
-      : why === 'not-started' ? 'The installer did not start. Press Install manually to run it yourself.'
-        : heldReason || (stopped ? `The installer stopped: ${stopped}` : 'The update did not install. Press Install manually to run the installer yourself.');
+    const reason = NO_START[why] || (stopped ? `The installer stopped: ${stopped}` : 'The update did not install. Press Install manually to run the installer yourself.');
     if (helper) return { version: String(settings.version), why: manual ? 'not-installed' : why, reason: stopped ? `The update stopped: ${stopped}` : 'The update did not install.', stopped, helper: this.platform.startsWith('darwin') ? 'mac' : 'linux', manual, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
-    return { version: String(settings.version), why, reason, stopped, ...(inTheWay ? { inTheWay } : {}), installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
+    return { version: String(settings.version), why, reason, stopped, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
   }
   note(text) { try { mkdirSync(this.directory, { recursive: true }); appendFileSync(path.join(this.directory, 'install-update.log'), `${new Date().toISOString().slice(0, 19)} server: ${text}\r\n`); } catch {} }
   status() {

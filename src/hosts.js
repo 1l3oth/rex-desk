@@ -1,12 +1,13 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
-import { copyFile, rename, rm } from 'node:fs/promises';
+import { copyFile, rename } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { endProcessTree } from './runners.js';
+import { dropFolder } from './versions.js';
 
 const HOST_SCRIPT = fileURLToPath(new URL('./agent-host.js', import.meta.url));
 const APP_PARTS = new Set(['src', 'public', 'node_modules', 'package.json']);
@@ -121,13 +122,6 @@ function copyInChild(job) {
   });
 }
 
-// Windows renames a folder only when nobody works in it, whichever Rex Desk started them. Deleting straight away took the files from under a working agent.
-export async function dropCopy(folder) {
-  const name = path.basename(folder), aside = name.startsWith('gone-') ? folder : path.join(path.dirname(folder), `gone-${Date.now()}-${name}`);
-  try { if (aside !== folder) renameSync(folder, aside); } catch { return false; }
-  await rm(aside, { recursive: true, force: true }).catch(() => {}); return true;
-}
-
 // Windows cannot replace a running program, so agents run from a private copy of this version; skipped under 5 GB free.
 // check: look at every file again, also when the copy says it is ready. onLost: a file of the copy itself was taken away. It is not put back: agents start from the installed files until the next install.
 export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {}, onMissing = () => {}, onLost = () => {}, check = false } = {}) {
@@ -145,7 +139,7 @@ export async function prepareRuntime(directory, { version = process.env.REX_DESK
     if (result.missing) onMissing(result.missing);
     if (!whole()) return null;
   }
-  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) await dropCopy(path.join(directory, name));
+  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) await dropFolder(path.join(directory, name));
   return paths;
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };

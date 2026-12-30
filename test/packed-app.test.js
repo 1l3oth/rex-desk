@@ -1,17 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeEngine } from '../desktop/engine.mjs';
 import { packCode, packPages, packTerminal, pageFiles } from '../desktop/pack.mjs';
+import { ENGINE } from '../src/engine.js';
 import { OWN_PROGRAMS } from '../src/hosts.js';
 import { PAGES_FILE, pagesOf } from '../src/pages.js';
 import { temporary } from './helpers.js';
 
-// What an installer carries of the app, made once for all tests of this file.
-const project = fileURLToPath(new URL('..', import.meta.url)), app = path.join(temporary('packed'), 'app');
+// What an installer carries of the app, made once for all tests of this file, in the place where Windows has it.
+const project = fileURLToPath(new URL('..', import.meta.url)), install = temporary('packed'), version = path.join(install, 'versions', '0.3.0'), app = path.join(version, 'app');
 mkdirSync(app, { recursive: true });
+const windows = process.platform === 'win32', node = windows ? path.join(version, ENGINE) : process.execPath;
+if (windows) await makeEngine({ project, to: node });
 await packCode({ project, app });
 packPages({ project, file: path.join(app, PAGES_FILE) });
 const native = packTerminal({ project, app });
@@ -21,14 +25,14 @@ const files = () => readdirSync(app, { recursive: true, withFileTypes: true }).f
 // A home of its own and none of the AI programs of this computer.
 function surroundings(home) {
   mkdirSync(home, { recursive: true });
-  const windows = process.env.SystemRoot || 'C:\\Windows', settled = { REX_DESK_API: 'http://127.0.0.1:9', REX_NO_AUTO_PULL: '1', NODE_TEST_CONTEXT: 'child', NODE_OPTIONS: '' };
-  const programs = process.platform === 'win32' ? [path.join(windows, 'System32'), windows] : ['/usr/bin', '/bin'];
+  const system = process.env.SystemRoot || 'C:\\Windows', settled = { REX_DESK_API: 'http://127.0.0.1:9', REX_NO_AUTO_PULL: '1', NODE_TEST_CONTEXT: 'child', NODE_OPTIONS: '' };
+  const programs = windows ? [path.join(system, 'System32'), system] : ['/usr/bin', '/bin'];
   const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), REX_DESK_MEMORY: path.join(home, 'memory') };
   for (const name of Object.keys(env)) if (name.toLowerCase() === 'path') delete env[name];
   return { ...env, ...settled, PATH: programs.join(path.delimiter) };
 }
 function start(args, home, more = {}) {
-  const child = spawn(process.execPath, args, { cwd: home, env: { ...surroundings(home), ...more }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), said = { out: '', wrong: '' };
+  const child = spawn(node, args, { cwd: home, env: { ...surroundings(home), ...more }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), said = { out: '', wrong: '' };
   child.stdout.on('data', part => { said.out += part; }); child.stderr.on('data', part => { said.wrong += part; });
   return { child, said, gone: new Promise(done => { child.once('exit', done); }) };
 }
@@ -66,13 +70,16 @@ test('the packed app does what the app does: page, chat, widget, terminal, token
   assert.deepEqual(files().map(name => [name, statSync(path.join(app, name)).size]), before, 'nothing is written into the app folder');
 });
 
-test('the packed server starts as the program it is', { timeout: 120_000 }, async () => {
-  const home = path.join(temporary('packed-start'), 'home'), { child, said, gone } = start([path.join(app, 'src', 'server.js')], home, { PORT: '0', REX_DATA_DIR: path.join(home, 'data') });
+test('the packed server starts as the program it is, and says so to the window that would else go back to the version before', { timeout: 120_000 }, async () => {
+  writeFileSync(path.join(install, 'versions', 'current'), '0.3.0');
+  const home = path.join(temporary('packed-start'), 'home'), installed = { REX_DESK_VERSION: '0.3.0', REX_DESK_EXE: path.join(install, 'rex-desk.exe') };
+  const { child, said, gone } = start([path.join(app, 'src', 'server.js')], home, { PORT: '0', REX_DATA_DIR: path.join(home, 'data'), ...installed });
   try {
     const address = await new Promise((resolve, reject) => {
       child.stdout.on('data', () => { const found = /Rex Desk: (http:\/\/\S+)/.exec(said.out); if (found) resolve(found[1]); });
       void gone.then(code => reject(new Error(`It ended with ${code}: ${said.wrong}`)));
     });
     assert.equal((await fetch(address)).status, 200); assert.doesNotMatch(said.wrong, LOST);
+    if (windows) assert.ok(existsSync(path.join(version, '.rex-desk-answered')));
   } finally { child.kill(); await gone; }
 });

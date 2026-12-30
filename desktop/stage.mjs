@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { nodeAdvice, unsafeNode } from '../src/node-version.js';
 import { PAGES_FILE } from '../src/pages.js';
+import { ENGINE } from '../src/engine.js';
 import { signFiles } from './build.mjs';
+import { makeEngine } from './engine.mjs';
 import { packCode, packPages, packTerminal } from './pack.mjs';
 
 const desktop = path.dirname(fileURLToPath(import.meta.url)), project = path.resolve(desktop, '..');
@@ -19,16 +21,26 @@ if (!existsSync(path.join(project, 'node_modules', 'playwright'))) throw new Err
 execFileSync(process.execPath, [path.join(project, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', 'ui/vite.config.ts', '--logLevel', 'warn'], { cwd: project, stdio: 'inherit' });
 
 rmSync(payload, { recursive: true, force: true });
-mkdirSync(path.join(payload, 'node'), { recursive: true });
-cpSync(process.execPath, path.join(payload, 'node', process.platform === 'win32' ? 'node.exe' : 'node'));
 mkdirSync(app, { recursive: true });
+const engine = await addEngine();
 await packCode({ project, app });
 packPages({ project, file: path.join(app, PAGES_FILE) });
 if (process.env.REX_OFFICIAL_BUILD === '1') writeFileSync(path.join(app, 'build-info.json'), JSON.stringify({ official: true }));
 // Before the list of files is written: signing changes their size.
-signFiles(packTerminal({ project, app }));
+signFiles([engine, ...packTerminal({ project, app })]);
 writeFileList();
 console.log(`Staged Node ${process.version} and Rex Desk into ${payload} (${count(payload)} files)`);
+
+// On Windows the Node is a program of ours beside the code; on Mac and Linux it keeps its name and folder.
+async function addEngine() {
+  const file = process.platform === 'win32' ? path.join(payload, ENGINE) : path.join(payload, 'node', 'node');
+  mkdirSync(path.dirname(file), { recursive: true });
+  if (process.platform === 'win32') await makeEngine({ project, to: file });
+  else cpSync(process.execPath, file);
+  const says = execFileSync(file, ['--version'], { encoding: 'utf8' }).trim();
+  if (says !== process.version) throw new Error(`${path.basename(file)} says ${says}, not ${process.version}.`);
+  return file;
+}
 
 function writeFileList() {
   const list = path.join(payload, '.rex-desk-files');

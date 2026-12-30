@@ -29,7 +29,7 @@ test('the low-disk warning shows once per drop, a missing folder never resets it
 });
 
 test('only the installed app\'s own server watches the disk, not a test or agent copy that inherits its settings', () => {
-  const install = path.join(os.tmpdir(), 'Rex Desk'), exe = path.join(install, 'rex-desk.exe'), app = path.join(install, 'payload', 'app');
+  const install = path.join(os.tmpdir(), 'Rex Desk'), exe = path.join(install, 'rex-desk.exe'), app = path.join(install, 'versions', '1.0.0', 'app');
   const env = { REX_DESK_VERSION: '1.0.0', REX_DESK_EXE: exe, REX_DATA_DIR: path.join(os.tmpdir(), 'data') };
   assert.equal(installedServer(app, undefined, env), true, 'the real app sets REX_DATA_DIR too and still watches');
   assert.equal(installedServer(path.join(os.tmpdir(), 'checkout'), undefined, env), false, 'a copy run from a checkout');

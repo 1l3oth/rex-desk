@@ -28,7 +28,8 @@ pub fn run(args: &[String]) -> Option<i32> {
         "--rex-let-go" => match args.get(2) { Some(name) => crate::terminals::let_go(name), None => 2 },
         "--rex-environment" => crate::terminals::environment(),
         "--rex-under" => crate::terminals::under(&args[2..]),
-        "--rex-holders" => crate::holders::run(&args[2..]),
+        "--rex-connect" => crate::installed::connect(),
+        "--rex-close" => crate::installed::close(),
         "--rex-memory" => match (number(2), number(3)) { (Some(pid), Some(bytes)) => memory(pid as u32, bytes as usize), _ => 2 },
         _ => return None,
     })

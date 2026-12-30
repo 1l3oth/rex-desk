@@ -158,7 +158,7 @@ test('the sign-in shortcut is left alone by a copy that did not make it, and an 
     assert.equal(await repairAutostart(root, { run }), false);
     writeFileSync(file, old);
     process.env.REX_DESK_EXE = 'C:\\Rex Desk\\rex-desk.exe';
-    assert.equal(await repairAutostart(path.join(home, 'payload'), { run }), true, 'the installed app takes it over');
+    assert.equal(await repairAutostart(path.join(home, 'versions', '1.0.0', 'app'), { run }), true, 'the installed app takes it over');
     assert.equal(writes.at(-1).options.env.REX_EXE, process.env.REX_DESK_EXE);
   } finally {
     Object.defineProperty(process, 'platform', before.platform);

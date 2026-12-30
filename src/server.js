@@ -41,7 +41,8 @@ import { inspectRepository, pickFolder, pickRepositoryFolder, cloneRepository, d
 import { githubAccounts, startGithubLogin, cancelGithubLogin, switchGithubAccount } from './github.js';
 import { autostartStatus, repairAutostart, setAutostart } from './autostart.js';
 import { issueBranch } from './branches.js';
-import { profileEnvironment, discoverProfiles } from './agents.js';
+import { connectAll, mendConnections } from './outside-connection.js';
+import { keepVersions } from './versions.js';
 import { CLI_PROVIDERS } from './cli-updates.js';
 import { kindOf, mimeOf } from './files.js';
 import { NEURAL_VOICES } from './voice-out.js';
@@ -450,6 +451,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let listenPort = 0, remoteAt = '', remoteOpen = () => {}; const remoteServers = [];
   function startDesk(desk, store) {
     if (desk.started) return; desk.started = true;
+    void mendConnections(desk.agents).catch(error => console.error('connections of other programs:', error.message));
     desk.port = listenPort; desk.peers.port = listenPort;
     desk.net.token = () => session?.account?.token || store.cloud?.account?.saved?.token || ''; if (accountOptions.base) desk.net.base = accountOptions.base; if (accountOptions.fetcher) desk.net.fetcher = accountOptions.fetcher;
     desk.net.start();
@@ -821,7 +823,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   async function installNow(language = updateWhenIdle?.language) {
     updateWhenIdle = false;
     await updates.install({ language });
-    // This server closes its database and ends, so the installer can replace node.exe (its pre-install step would end it anyway).
+    // This server closes its database and ends, so the one of the new version can open it.
     setTimeout(() => void handle.close().finally(() => process.exit(0)), 300);
   }
   // Every request open now, so a server that stops answering can say what it was holding (stall-watch.js).
@@ -1331,19 +1333,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/agents/mcp' && request.method === 'POST') {
         const { provider } = await body(request);
         aiProvider(provider);
-        const command = provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider), proxy = path.join(root, 'src', 'stdio.js');
-        // Antigravity takes the server command right after its name; the others want -- before it.
-        const args = [...command.args, 'mcp', 'add', ...(provider === 'claude' ? ['--scope', 'user'] : []), 'rex_desk', ...(provider === 'gemini' ? [] : ['--']), process.execPath, proxy];
-        // An agent started from any profile folder must read tasks, so every profile gets the entry.
-        const profiles = discoverProfiles(provider, { configured: desk.agents.selected(provider) });
-        const results = [];
-        for (const item of profiles) {
-          if (desk.agents.mcpInstalled(provider, item.profile)) { results.push({ label: item.label, installed: true, already: true }); continue; }
-          try {
-            await exec(command.command, args, { env: profileEnvironment(provider, item.profile), windowsHide: true, timeout: 30000 });
-            results.push({ label: item.label, installed: desk.agents.mcpInstalled(provider, item.profile) });
-          } catch (error) { results.push({ label: item.label, installed: false, error: String(error.stderr || error.message).trim().split('\n').at(-1) }); }
-        }
+        const results = await connectAll(desk.agents, provider);
         desk.agents.invalidate(provider);
         return json(response, 200, { installed: desk.agents.mcpInstalled(provider), everywhere: results.every(item => item.installed), profiles: results });
       }
@@ -2132,6 +2122,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // a tool connection that stayed on for a moment kept the installer from replacing this one.
   if (process.platform === 'win32' && process.env.REX_DESK_VERSION) process.chdir(homedir());
   const app = await createApp({ catchUp: true });
+  keepVersions(app.server);
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
   if (new URL(app.address).port === '4317') {
     void startChores();
