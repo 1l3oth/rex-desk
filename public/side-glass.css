@@ -40,6 +40,73 @@ html:not([data-calm=on]) .side.wk .b:hover::before{opacity:1}
 html[data-calm=on] .b-pop{background:color-mix(in srgb,var(--ink) 7%,var(--solid))}
 .side.info.wk .b-note{border-radius:13px;background:var(--pane-shine),var(--pane-body);box-shadow:var(--pane-edge),0 14px 26px -10px var(--b-shade)}
 html[data-calm=on] .side.info.wk .b-note{background:color-mix(in srgb,var(--ink) 7%,var(--solid))}
+/* Now: the agent's own desk, close up. The faces stand behind its edge, exactly as on the left (sidebar.css). */
+.side.wk .nd{position:relative}
+html:not([data-calm=on]) .side.info.wk .b.t-now:has(.nd){padding:4px 0 0;background:none;box-shadow:none}html:not([data-calm=on]) .side.wk .b.t-now:has(.nd)::before{display:none}
+html:not([data-calm=on]) .side.wk .b.t-now:has(.nd)>header{padding:0 10px 0 3px}.side.wk .b.t-now:has(.nd)>.b-busy{display:none}
+.nd-seats,.nd-top,.nd-pane,.nd-names{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));padding:0 9%}
+.nd :is(.seat,.ghost,.lamp){--f:46px}.nd :is(.seat,.ghost,.lamp).big{--f:62px}
+.nd-seats{height:54px;margin-top:-10px}.nd .seat{position:relative;min-width:0;height:54px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;outline:0!important}
+.nd .face{--y:.3;position:absolute;left:50%;bottom:0;width:var(--f);height:var(--f);margin-left:calc(var(--f)/-2);transform:translateY(calc(var(--f)*var(--y)));transition:transform .55s var(--spring)}
+.nd :is(.is-asleep,.is-away)>.face{--y:.4}.nd .is-working>.face{--y:.19}.nd .is-waiting>.face{--y:.15}.nd .seat:is(:hover,:focus-visible)>.face{--y:.07}
+.nd .face .avwrap{display:block;width:100%;height:100%}.side.wk .nd :is(.face,.ghost) .av,.nd :is(.face,.ghost) .av img{width:100%;height:100%;margin:0}
+.nd .face .av{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--solid) 92%,transparent)}.nd .seat.is-asleep .avwrap::after{top:-3px;bottom:auto}.nd .seat.is-away .av{filter:grayscale(1) brightness(.7);opacity:.75}
+.nd .seat:focus-visible .avwrap::before{content:"";position:absolute;inset:-5px;border:2px solid var(--accent);border-radius:50%;opacity:1!important;animation:none!important}
+.nd .hand{position:absolute;top:-5px;right:-5px;z-index:4;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--warn);color:var(--on-warn,#241700);box-shadow:0 0 0 2px var(--solid);transform-origin:50% 90%;animation:hand-up 2.6s ease-in-out infinite}.nd .hand svg{width:12px;height:12px}
+.nd-top{position:relative;z-index:2;height:9px;overflow:hidden;clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 100%,0 100%);background:var(--board)}
+.nd .lamp{--light:var(--accent);justify-self:center;width:calc(var(--f) + 26px);height:9px;background:radial-gradient(50% 130% at 50% 0,color-mix(in srgb,var(--light) 72%,#fff),color-mix(in srgb,var(--light) 55%,transparent) 48%,transparent);opacity:0;transition:opacity .5s}
+.nd .lamp.is-waiting{--light:var(--warn)}.nd .lamp:is(.is-working,.is-waiting){opacity:1}
+.nd .spark{position:absolute;left:0;top:0;width:48px;height:9px;background:radial-gradient(50% 90% at 50% 40%,#fff,color-mix(in srgb,var(--accent) 70%,#fff) 40%,transparent);opacity:0}
+.nd-front{position:relative;z-index:2;padding:7px 13px 12px}html[data-calm=on] .nd-front{padding:0}
+html:not([data-calm=on]) .nd-front{border-radius:3px 3px 14px 14px;background:linear-gradient(var(--tint),var(--tint)),var(--pane-body);box-shadow:0 15px 18px -15px var(--under),0 4px 8px -5px var(--under);overflow:hidden}
+html:not([data-calm=on]) .look-solid .nd-front{background:linear-gradient(var(--tint),var(--tint)),color-mix(in srgb,var(--ink) 9%,var(--solid))}
+.nd-front>*{position:relative;z-index:1}.nd-front>.nd-pane{position:absolute;inset:0;z-index:0;align-items:start;overflow:hidden;border-radius:inherit}
+.nd-pane::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--pane-shine);box-shadow:var(--pane-edge)}
+.nd .ghost{justify-self:center;width:var(--f);height:var(--f);margin-top:calc(var(--f)*-.7 - 6px);opacity:.34;transition:transform .55s var(--spring),opacity .5s}.nd .ghost:is(.is-working,.is-waiting){opacity:.7}.nd .ghost.is-away{opacity:.1}.nd .ghost .av{filter:blur(7px) saturate(1.6)}
+html[data-theme=light] .nd .ghost{opacity:.22}html[data-theme=light] .nd .ghost:is(.is-working,.is-waiting){opacity:.55}
+.nd-names{margin:0 -13px 3px}.nd-names i{overflow:hidden;color:var(--name);font:550 11.5px/16px var(--sans);letter-spacing:-.01em;text-align:center;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 0 3px var(--solid),0 0 5px var(--solid)}
+.nd-names .is-working{color:var(--ink);font-weight:650}.nd-names .is-waiting{color:var(--ask)}.nd-names .active{color:var(--ink);font-weight:720}
+.nd-title{display:flex;align-items:baseline;gap:10px;margin-top:3px}.nd-title b{flex:1;min-width:0;overflow:hidden;font:650 15px/1.35 var(--sans);letter-spacing:-.01em;text-overflow:ellipsis;white-space:nowrap}.nd-title time{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.nd .wk-card{margin:8px 0 2px}
+/* The flowing line. The picture slides under its window (side/flow-line.tsx); a mask lets it fade where it is old. */
+.nd-line{position:relative;height:56px;margin:3px 0 5px}.l .nd-line{height:100px}.s .nd-line{height:38px;margin:0 0 3px}
+.nd-line>div{position:absolute;inset:0 9px 0 0;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 32%);mask:linear-gradient(90deg,transparent,#000 32%)}
+.nd-line canvas{position:absolute;top:0;left:-34px;width:calc(100% + 34px);height:100%;color:var(--accent);outline:0 none color-mix(in srgb,var(--accent) 72%,#fff);column-rule-color:color-mix(in srgb,var(--good) 78%,#fff)}
+.nd-end{position:absolute;top:0;right:9px;width:0;height:0}.nd-end>i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:color-mix(in srgb,var(--accent) 30%,transparent)}.nd-end>i:first-child{animation:nd-beat 1.6s ease-in-out infinite alternate}
+.nd-end>i+i{background:var(--good);transform:scale(0)}.nd-end::after{content:"";position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--accent) 28%,#fff)}@keyframes nd-beat{from{transform:scale(.72)}to{transform:scale(1.12)}}
+/* What it does now: a point that rings, and a light that runs over the words. Both only move and fade. */
+.side.wk .act{display:flex;align-items:center;gap:10px;min-height:24px;margin:0;overflow:hidden}.act>i{position:relative;flex:none;width:8px;height:8px;margin:0 0 0 6px;border-radius:50%;background:var(--accent)}
+html:not([data-calm=on]) .act:not(.rests)>i::after{content:"";position:absolute;inset:-8px;border-radius:50%;background:color-mix(in srgb,var(--accent) 60%,transparent);animation:nd-ring 1.6s ease-out infinite}@keyframes nd-ring{from{transform:scale(.33);opacity:1}to{transform:none;opacity:0}}
+html[data-calm=on] .act>i{animation:nd-slow 2.4s ease-in-out infinite}@keyframes nd-slow{50%{opacity:.35}}.act.rests>i{background:var(--muted);animation:none!important}
+.side.wk .lit{position:relative;min-width:0;overflow:hidden;font-size:14px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.s .lit{font-size:12.5px}
+.lit>i{display:none}html:not([data-calm=on]) .act:not(.rests) .lit>i{position:absolute;top:0;bottom:0;left:0;display:block;width:40%;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 50%,transparent);mask:linear-gradient(90deg,transparent,#000 50%,transparent);animation:nd-window 2.4s linear infinite}
+.lit>i>b{display:block;width:250%;overflow:hidden;color:color-mix(in srgb,var(--accent) 80%,var(--ink));background:none;font:inherit;text-overflow:ellipsis;white-space:nowrap;animation:nd-behind 2.4s linear infinite}
+@keyframes nd-window{from{transform:translateX(-100%)}to{transform:translateX(250%)}}@keyframes nd-behind{from{transform:translateX(40%)}to{transform:translateX(-100%)}}
+.side.wk .nd-quiet{margin:2px 0 0 24px;color:var(--muted);font-size:12.5px}.nd-quiet:has(time:empty){display:none}
+.side.wk .nd-step{display:flex;align-items:center;gap:12px;width:100%;min-height:24px;margin:3px 0 -4px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);font:400 12.5px/1.3 var(--sans);white-space:nowrap;font-variant-numeric:tabular-nums;cursor:pointer}.side.wk .nd-step:hover{color:var(--ink)}
+.trk{position:relative;flex:1;height:7px;border-radius:4px;overflow:hidden;background:var(--well);box-shadow:var(--well-edge)}.trk>i{position:absolute;inset:1px;border-radius:3px;overflow:hidden;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 80%,#fff),var(--accent));transition:transform .6s cubic-bezier(.2,.8,.3,1)}
+.b:not(.c-grey) .trk>i{background:var(--wc)}
+html[data-calm=on] .trk{background:color-mix(in srgb,var(--ink) 11%,transparent);box-shadow:none}html[data-calm=on] .trk>i{background:var(--accent);transition:none}html[data-calm=on] .b:not(.c-grey) .trk>i{background:var(--wc)}
+html:not([data-calm=on]) .trk>i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);animation:nd-run 1.9s linear infinite}@keyframes nd-run{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.side.wk :is(.nd-more,.nd-old button){min-height:28px;margin:0 0 0 18px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--muted);font:400 13px/1.35 var(--sans);text-align:left;cursor:pointer}.side.wk :is(.nd-more,.nd-old button):hover{background:var(--drop);color:var(--ink)}
+.side.wk .nd-old{margin:8px 0 0;padding:0;list-style:none}.side.wk .nd-old button{overflow:hidden;max-width:calc(100% - 18px);text-overflow:ellipsis;white-space:nowrap}
+.desk-tag.to-left{animation:tag-left .16s var(--soft)}.desk-tag.to-left::after{right:-4px;left:auto;transform:rotate(225deg)}@keyframes tag-left{from{opacity:0;transform:translate(5px,-50%)}}
+
+/* Messages: the same faces, awake and asleep, and three dots while the other one writes. */
+.side.wk .tk-list{position:relative;margin:0;padding:0;list-style:none}
+.side.wk .tk-list button{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:13px;width:calc(100% + 12px);min-height:48px;margin:0 -6px;padding:5px 6px 5px 8px;border:0;border-radius:11px;overflow:hidden;background:none;color:var(--ink);font:400 13px/1.4 var(--sans);text-align:left;cursor:pointer}
+.side.wk .tk-list button:hover{background:var(--drop);box-shadow:var(--drop-edge)}
+.seat.mini{display:block;margin:4px 0}.side.wk .seat.mini :is(.avwrap,.av){display:block;width:32px;height:32px;margin:0}.seat.mini .av img{width:100%;height:100%}.side.wk :is(.nd :is(.face,.ghost),.seat.mini) .av{border-radius:50%}.side.wk .seat.mini .av:not(.av-agent,.rex-core){display:grid}
+.tk-list .tx{min-width:0}.tk-list :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk-list b{font-weight:620}.tk-list small{min-height:18px;color:var(--muted);font-size:12.5px}.tk-list small em{color:color-mix(in srgb,var(--warn) 76%,var(--ink));font-style:normal}
+.tk-list time{align-self:start;padding-top:2px;color:var(--muted);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}.s .tk-list time{display:none}
+.tk-list .sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 26%,color-mix(in srgb,var(--accent) 30%,transparent) 50%,transparent 74%);opacity:0;pointer-events:none}
+.tw3{display:inline-flex;align-items:center;gap:4px;height:14px;margin-right:8px}.tw3 i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:nd-dots 1s ease-in-out infinite}.tw3 i:nth-child(2){animation-delay:.14s}.tw3 i:nth-child(3){animation-delay:.28s}@keyframes nd-dots{0%,60%,to{transform:none;opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+html[data-calm=on] .side.wk :is(.nd *,.tk-list *):not(.act>i,.halo,.halo::before){transition:none}
+html.fx-rest .side.wk :is(.nd,.tk-list) :is(i,b,.hand),html.fx-rest .side.wk .act>i::after{animation-play-state:paused}
+/* What is out of sight stands still (board.tsx). */
+.side.wk .b[data-far] :is(i,b,.halo,.halo::before){animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){.nd :is(.face,.ghost,.lamp),.trk>i{transition:none}.side.wk :is(.nd .hand,.nd-end>i,.act>i,.act>i::after,.lit>i,.lit>i>b,.trk>i::after,.tw3 i),.desk-tag.to-left{animation:none!important}.side.wk .lit>i{display:none!important}}
+
 html[data-calm=on] :is(.b-choice .drop,.side.wk .b::before,.side.wk .b-busy){transition:none}
 @media (prefers-reduced-motion:reduce){.b-choice .drop,.side.wk .b::before,.side.wk .b-busy{transition:none}}
 }

@@ -17,6 +17,7 @@ import { useClassicOpen } from './open';
 import { newRoomDialog } from '../components/rooms/classic';
 import { FOLDER, MORE, RAIL, SETTINGS_GEAR, SVG } from './icons';
 import { countsOf, desksOf, type Mood } from '../lib/desks';
+import { tellMoods } from '../lib/moods';
 import { doingText } from '../lib/tool-line';
 import { Floor, FreeDesk, type Seat, type Team } from './desks';
 import { Meetings } from './meetings';
@@ -48,6 +49,7 @@ export const stateLabel = (run: any) => guardStopped(run) ? t('Stopped') : ({ st
 const COLLAPSED = 'rex-desk-collapsed';
 const readCollapsed = () => { try { return new Set<string>(JSON.parse(localStorage.getItem(COLLAPSED) || '[]')); } catch { return new Set<string>(); } };
 
+const MAIN_MOOD: Record<string, Mood> = { replying: 'working', waiting: 'waiting' };
 export function Rail() {
   const { data } = useSnapshot();
   const snap = (data || {}) as any;
@@ -136,6 +138,9 @@ export function Rail() {
     return words.filter(Boolean).join(' · ');
   };
   const moodOf = (agent: any): Mood => { const state = stateOf(agent); return state === 'stopped' || state === 'working' || state === 'waiting' ? state : agent.status?.state === 'offline' ? 'away' : (agent.status?.state || 'idle') !== 'idle' || agent.status?.watching || isOnline(agent) || awake(agent) ? 'here' : 'asleep'; };
+  const mainMood = MAIN_MOOD[mainLive.state] || 'here';
+  // The right side shows the same faces: it hears the moods from here, before the page is drawn.
+  useLayoutEffect(() => { tellMoods({ ...Object.fromEntries(specialists.map(agent => [agent.id, moodOf(agent)])), main: mainMood }); });
   const isOpen = (agent: any) => Boolean(agent.runId && agent.runId === current) || (path === '/specialist' && pageId === agent.id);
   const seatOf = (agent: any): Seat => {
     const mood = moodOf(agent), clones = clonesHere(agent).map(clone => ({ id: clone.id, agent: clone, mood: moodOf(clone), task: (snap.tasks || []).find((task: any) => task.id === clone.shadowTask) || clone.shadowTask || null, active: isOpen(clone) }));

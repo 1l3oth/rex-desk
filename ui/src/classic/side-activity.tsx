@@ -38,7 +38,7 @@ export function long(seconds = 0) {
   if (minutes < 60) return t`${minutes} min`;
   return minutes < 1440 ? t`${Math.floor(minutes / 60)} h ${minutes % 60} min` : t`${Math.round(minutes / 1440)}d`;
 }
-const clock = (seconds: number) => `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : ''}${String(Math.floor(seconds / 60) % 60).padStart(seconds >= 3600 ? 2 : 1, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+export const clock = (seconds: number) => `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : ''}${String(Math.floor(seconds / 60) % 60).padStart(seconds >= 3600 ? 2 : 1, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
 const askedFor = new Map<string, string>();
 /** The rows of this chat: read when Activity opens, then only what is new, together with the changes the page hears anyway. */

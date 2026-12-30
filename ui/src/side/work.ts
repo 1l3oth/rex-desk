@@ -1,10 +1,18 @@
-import type { SideInfo } from './types';
+import type { BoardAgent, SideInfo, TeamTask } from './types';
 import { subagentsFromEvents } from '../components/chat/sidebits';
 import { clonesAtWork } from '../lib/clones';
+import { t } from '../lib/i18n';
 import type { DoneRow } from '../lib/way';
 
 // What several blocks ask about an agent's work.
 export const tasksWith = ({ snap, agent }: SideInfo) => (snap.teamTasks || []).filter(task => task.managerId === agent.id || task.workerId === agent.id);
+
+/** The other agent of a task between two. */
+export function withWhom(task: TeamTask, { agent, snap }: SideInfo): { id: string; name: string; agent: BoardAgent | null } {
+  const mine = task.managerId === agent.id, id = (mine ? task.workerId : task.managerId) || '';
+  const other = id === 'main' ? snap.mainAgent : snap.specialists?.find(one => one.id === id);
+  return { id, name: (mine ? task.workerName : task.managerName) || other?.name || t('Rex Agent'), agent: id === 'main' ? { id, name: '', main: true } : other || null };
+}
 
 /** Another word when there is something new to read about what the agent did (useDoings). */
 export function markOf(info: SideInfo): string {

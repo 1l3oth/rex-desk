@@ -85,7 +85,7 @@ function BlockFrame({ block, info, wide, order, at, count, on, held }: FrameProp
   const arranged = on ? { tabIndex: 0, 'aria-describedby': 'b-help', onKeyDown: (event: KeyboardEvent<HTMLElement>) => keys(event, agent, block) } : {};
   return (
     <section ref={box} className={`b ${block.size}${wide ? ' wide' : ''}${held ? ' held' : ''}${block.pinned ? ' pin' : ''}${busy ? ' busy' : ''} t-${block.type} look-${block.look} c-${block.colour}`}
-      style={{ order }} data-block={block.id} data-at={at} aria-label={on ? t`${name}, ${at} of ${count}` : name} {...arranged}>
+      style={{ order }} data-block={block.id} data-far={seen ? undefined : ''} data-at={at} aria-label={on ? t`${name}, ${at} of ${count}` : name} {...arranged}>
       <i className="b-busy" aria-hidden="true" />
       <header>{kind?.face?.(info, block) || <i className="b-dot" aria-hidden="true" />}<h3>{name}</h3>
         {block.pinned ? <svg className="b-pin" viewBox="0 0 16 16" width="14" height="14" role="img" aria-label={t('Pinned')}>{PIN}</svg> : null}

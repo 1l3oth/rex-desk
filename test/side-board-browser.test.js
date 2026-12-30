@@ -21,9 +21,9 @@ const over = page => page.evaluate(() => {
 test('the board shows six blocks with what the agent does, and says nothing twice', run(async (app, browser) => {
   await app.card(); app.work(); app.now();
   const { page, errors } = await open(browser, app), now = page.locator('.b.t-now');
-  await now.getByText('2 steps done').waitFor({ timeout: 20000 });
+  await now.getByText('Step 3 of 5').waitFor({ timeout: 20000 });
   await becomes(() => names(page), ['Now', 'Messages', 'Gallery', 'Files', 'Terminal', 'About']);
-  const says = ['Search finds every note', '41 min so far', 'Put the best match first', 'Putting notes with the word in the title first', 'Try it with 2,000 notes', 'Show it to you'];
+  const says = ['Search finds every note', '41:', 'Putting notes with the word in the title first', 'Step 3 of 5'];
   await becomes(() => now.innerText(), new RegExp(says.join('[\\s\\S]*')));
   await becomes(() => page.locator('.b.t-messages').innerText(), /Code Reviewer[\s\S]*It is good\. One small thing/);
   const files = await page.locator('.b.t-files').innerText(); assert.ok(files.indexOf('score.ts') < files.indexOf('list.ts'), `the newest change first: ${files}`);
@@ -77,7 +77,7 @@ test('every agent has its own board; one from a newer Rex Desk keeps its place a
 test('a block draws again only when its own data changed, and one out of sight waits', run(async (app, browser) => {
   app.work(); app.now();
   app.desk.specialists.update('app', { board: [block('about', 'm', 'more'), block('now', 'l', 'line'), block('messages', 'l', 'talks'), block('terminal', 'l', 'last')] });
-  const { page, reads } = await open(browser, app, { height: 640 }); await page.locator('.b.t-now .wk-way').waitFor({ timeout: 20000 }); await page.waitForTimeout(1500);
+  const { page, reads } = await open(browser, app, { height: 640 }); await page.locator('.b.t-now .nd-step').waitFor({ timeout: 20000 }); await page.waitForTimeout(1500);
   await page.evaluate(() => { window.drawn = {}; 
     for (const node of document.querySelectorAll('.b')) {
       const kind = node.dataset.block, count = () => { window.drawn[kind] = (window.drawn[kind] || 0) + 1; };
