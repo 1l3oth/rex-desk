@@ -142,7 +142,7 @@ test('an update and the clearing of a work folder wait for a card\'s program; a 
 });
 
 // The words of the script the terminal runs, on either system.
-const script = ({ args }) => (win ? Buffer.from(/-EncodedCommand (\S+)/.exec(args)[1], 'base64').toString('utf16le') : args[1]);
+const script = ({ args }) => (win ? /-Command "([\s\S]*)"$/.exec(args)[1].replaceAll('\\"', '"') : args[1]);
 const claudeOf = profile => (profile ? path.resolve(profile) : undefined);
 
 test('the sign-in of an AI account runs in a terminal, on the folder of that account and of no other', async () => {
@@ -164,7 +164,7 @@ test('the sign-in of an AI account runs in a terminal, on the folder of that acc
 
 test('an AI that is not installed is installed first in that terminal, and Antigravity signs out in its own prompt', () => {
   const roots = { home: temporary('ai-home'), appData: temporary('ai-data') }, agents = found => new AgentProfiles({ config: () => ({}) }, { roots, found: () => found });
-  const codex = agents(false).terminalJob({ provider: 'codex' }, { HOME: '/home', CODEX_HOME: '/another' }); assert.deepEqual(codex.about, { kind: 'ai-in', what: 'Codex', installs: true }); assert.equal(codex.env.CODEX_HOME, undefined); assert.match(script(codex), win ? /install\.ps1/ : /install\.sh/); assert.match(script(codex), /'codex' 'login'/);
+  const codex = agents(false).terminalJob({ provider: 'codex' }, { HOME: '/home', CODEX_HOME: '/another' }); assert.deepEqual(codex.about, { kind: 'ai-in', what: 'Codex', installs: true }); assert.equal(codex.env.CODEX_HOME, undefined); assert.match(script(codex), win ? /install\.ps1/ : /install\.sh/); assert.match(script(codex), /'codex'.* 'login'/);
   const { profile } = agents(true).addProfile('gemini', 'work'), out = agents(true).terminalJob({ provider: 'gemini', profile, act: 'out' }, { HOME: '/home' });
   assert.deepEqual(out.about, { kind: 'ai-out', what: 'Antigravity' }); assert.equal(out.env.ANTIGRAVITY_GEMINI_DIR, path.join(profile, '.gemini')); assert.deepEqual(out.args, []);
   assert.throws(() => agents(false).terminalJob({ provider: 'gemini', profile, act: 'out' }, {}), /not installed/); assert.throws(() => agents(true).terminalJob({ provider: 'claude', act: 'out' }, {}), /signs out by itself/);

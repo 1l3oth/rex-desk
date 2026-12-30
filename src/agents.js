@@ -38,6 +38,8 @@ export const cliFound = ({ command, args = [] }, exists = existsSync) => {
 // A sign-in is the person's own: their settings, on the folder of the chosen account.
 const signInEnvironment = (provider, profile, settings) => { const { REX_AI_PROVIDER: _ours, ...env } = profileEnvironment(provider, profile, settings); return env; };
 const psQuote = value => `'${String(value).replace(/'/g, "''")}'`;
+// A bare name is looked up as a program, never as a script of that name (npm puts a claude.ps1 beside its own): Windows runs no scripts as it comes.
+const psCall = (command, args) => `& ${path.isAbsolute(command) ? psQuote(command) : `(Get-Command ${psQuote(command)} -CommandType Application -ErrorAction Stop)[0]`} ${args.map(psQuote).join(' ')}`;
 const shQuote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 const signedInLine = 'When the browser says you are signed in, you are done here.';
 const notFoundLine = name => `${name} sign-in failed: ${name} was not found. Press Set up or Sign in in Rex Desk again to install it.`;
@@ -45,7 +47,7 @@ const exitLine = name => `${name} sign-in failed. Read the message above, then p
 const runFile = ({ command, args = [] }) => args.find(arg => /\.(c|m)?js$/i.test(String(arg))) || command;
 
 export function signInWindowScript({ name, found, install, executable, bare, args }) {
-  const call = found ? `& ${[executable.command, ...executable.args, ...args].map(psQuote).join(' ')}` : `& ${psQuote(bare)} ${args.map(psQuote).join(' ')}`;
+  const call = found ? psCall(executable.command, [...executable.args, ...args]) : psCall(bare, args);
   const file = found && runFile(executable), checked = file && path.isAbsolute(file);
   const run = checked
     ? `if (Test-Path -LiteralPath ${psQuote(file)}) { ${call}; $rexCode = $LASTEXITCODE } else { $rexCode = 127 }`
@@ -219,6 +221,26 @@ const SIGN_IN_HOSTS = { codex: ['openai.com', 'chatgpt.com'], claude: ['anthropi
 
 const NO_FILE_MS = 30 * 60000;
 const accountKey = status => status?.loggedIn && status.account ? `${String(status.account).toLowerCase()}|${status.organization || ''}` : '';
+const MARK = 'REXDESK-SIGNIN-STARTS';
+// What starts the sign-in that shows no window, after the AI's own installer when it is not there yet. The sign-in's own words begin at the mark.
+function hiddenSignIn({ found, install, executable, bare, args }) {
+  const words = found ? [...executable.args, ...args] : args, program = found ? executable.command : bare;
+  if (process.platform !== 'win32') {
+    const installs = found ? '' : `${install} || { echo REXDESK-INSTALL-FAILED; exit 3; }; export PATH="$HOME/.local/bin:$PATH"; `;
+    return { command: 'bash', commandArgs: ['-lc', `${installs}echo ${MARK}; ${[program, ...words].map(shQuote).join(' ')}`], output: '' };
+  }
+  // Started without a shell it writes no mark: everything it says is about the sign-in.
+  if (path.isAbsolute(program) && /\.(?:exe|com)$/i.test(program)) return { command: program, commandArgs: words, output: MARK };
+  const installs = [install,
+    "$env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $env:Path",
+    "$env:Path = (Join-Path $env:LOCALAPPDATA 'agy\\bin') + ';' + (Join-Path $env:APPDATA 'npm') + ';' + $env:Path",
+    "$env:Path = (Join-Path $HOME '.local\\bin') + ';' + (Join-Path $env:LOCALAPPDATA 'Programs\\OpenAI\\Codex\\bin') + ';' + $env:Path",
+    `if (-not (Get-Command ${psQuote(bare)} -CommandType Application -ErrorAction SilentlyContinue)) { Write-Output 'REXDESK-INSTALL-FAILED'; exit 3 }`];
+  const script = ["$ErrorActionPreference = 'Continue'", "$ProgressPreference = 'SilentlyContinue'", ...(found ? [] : installs),
+    `Write-Output '${MARK}'`, psCall(program, words), 'exit $LASTEXITCODE'];
+  return { command: 'powershell.exe', commandArgs: ['-NoProfile', '-Command', script.join('\n')], output: '' };
+}
+
 export class AgentProfiles {
   constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, stopProcessTree = stopTree, checkKey = checkOpenRouterKey, roots = { home }, found = cliFound } = {}) { this.roots = roots; this.found = found; this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.stopTree = child => { try { stopProcessTree(child); } catch {} }; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
   openrouterKey() { const saved = this.store.get?.('secret', 'openrouter'); try { return saved ? this.store.decrypt(saved) : process.env.OPENROUTER_API_KEY || ''; } catch { return ''; } }
@@ -406,7 +428,7 @@ export class AgentProfiles {
     const { env, ...parts } = this.signInParts(provider, profile, { settings }), say = { ...parts, bare: bareName[provider] };
     this.invalidate(provider);
     const [file, args] = process.platform === 'win32'
-      ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(signInWindowScript(say), 'utf16le').toString('base64')].map(winArg).join(' ')]
+      ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoLogo', '-NoProfile', '-Command', signInWindowScript(say)].map(winArg).join(' ')]
       // The person's own profile file runs first and could name another account.
       : ['/bin/bash', ['-lc', `${Object.entries(signInEnvironment(provider, profile, {})).map(([key, value]) => `export ${key}=${shQuote(value)}; `).join('')}${signInShellLine(say)}`]];
     return { about: { ...about, ...(parts.found ? {} : { installs: true }) }, ended, cwd: home, env, file, args };
@@ -414,24 +436,8 @@ export class AgentProfiles {
   loginHidden({ provider, profile, executable, found, install, name, env, args }) {
     this.jobs ||= new Map();
     const old = this.jobs.get(provider); if (old?.child && !old.done) { old.done = true; clearTimeout(old.timer); this.stopTree(old.child); }
-    const MARK = 'REXDESK-SIGNIN-STARTS';
-    let command, commandArgs;
-    if (process.platform === 'win32') {
-      const run = found ? `& ${[executable.command, ...executable.args, ...args].map(psQuote).join(' ')}` : `& ${psQuote(bareName[provider])} ${args.map(psQuote).join(' ')}`;
-      const script = ["$ErrorActionPreference = 'Continue'", "$ProgressPreference = 'SilentlyContinue'",
-        ...(found ? [] : [install,
-          "$env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $env:Path",
-          "$env:Path = (Join-Path $HOME '.local\\bin') + ';' + (Join-Path $env:LOCALAPPDATA 'Programs\\OpenAI\\Codex\\bin') + ';' + (Join-Path $env:LOCALAPPDATA 'agy\\bin') + ';' + (Join-Path $env:APPDATA 'npm') + ';' + $env:Path",
-          `if (-not (Get-Command ${psQuote(bareName[provider])} -ErrorAction SilentlyContinue)) { Write-Output 'REXDESK-INSTALL-FAILED'; exit 3 }`]),
-        `Write-Output '${MARK}'`, run, 'exit $LASTEXITCODE'].join('\n');
-      [command, commandArgs] = ['powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]];
-    } else {
-      const quote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
-      const run = found ? [executable.command, ...executable.args, ...args].map(quote).join(' ') : [bareName[provider], ...args].map(quote).join(' ');
-      const line = `${found ? '' : `${install} || { echo REXDESK-INSTALL-FAILED; exit 3; }; export PATH="$HOME/.local/bin:$PATH"; `}echo ${MARK}; ${run}`;
-      [command, commandArgs] = ['bash', ['-lc', line]];
-    }
-    const job = { provider, profile, state: found ? 'signing-in' : 'installing', url: '', error: '', at: Date.now(), output: '' };
+    const { command, commandArgs, output } = hiddenSignIn({ found, install, executable, bare: bareName[provider], args });
+    const job = { provider, profile, state: found ? 'signing-in' : 'installing', url: '', error: '', at: Date.now(), output };
     this.jobs.set(provider, job);
     const fail = message => { if (job.done) return; job.done = true; job.state = 'failed'; job.error = message; clearTimeout(job.timer); this.invalidate(provider); };
     let child;
