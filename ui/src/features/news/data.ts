@@ -2,10 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { api } from '../../lib/api';
+import { detachedHere } from '../../lib/detach';
 import { language } from '../../lib/i18n';
 import { queryClient, stateQuery } from '../../lib/query';
 
 // What Rex Desk itself says to the person (src/news.js): banners and small notes.
+
+/** Not a chat in a window of its own, nor the desk inside another page. */
+export const isMainWindow = () => !detachedHere && !document.documentElement.classList.contains('embed');
 
 const AWAY = 60_000;
 /** The person can see this window now. */
@@ -39,17 +43,17 @@ interface Here {
 }
 export const useHere = create<Here>(() => ({ closed: {}, asked: '' }));
 
-interface Known { list: News[]; /** When it was asked. */ at: number }
+interface Known { list: News[]; /** The person wants to see offers. */ offers: boolean; /** When it was asked. */ at: number }
 /** `news` of the desk; '' while there is nothing, or only the last desk of this browser is known. */
 export const useStamp = () => useQuery({ ...stateQuery, select: desk => (desk?.kept ? '' : desk?.news || '') }).data || '';
 /** All of them, newest first; null while they are not known. enabled: not even asked for without it. */
 export function useNews(stamp: string, enabled = true): Known | null {
   const lang = language(), closed = useHere(state => state.closed);
-  const queryFn = async () => ({ ...await api<{ list: News[] }>(`/news?lang=${lang}`), at: Date.now() });
+  const queryFn = async () => ({ ...await api<{ list: News[]; offers: boolean }>(`/news?lang=${lang}`), at: Date.now() });
   const { data } = useQuery({ queryKey: ['news', stamp, lang], queryFn, enabled, staleTime: Infinity, gcTime: 0, placeholderData: keepPreviousData });
   return useMemo(() => {
     const marked = (item: News) => (item.id in closed ? { ...item, closedAt: Math.max(closed[item.id], item.closedAt ?? 0) } : item);
-    return data ? { at: data.at, list: data.list.map(marked) } : null;
+    return data ? { ...data, list: data.list.map(marked) } : null;
   }, [data, closed]);
 }
 
@@ -76,6 +80,12 @@ const refresh = () => queryClient.refetchQueries({ queryKey: stateQuery.queryKey
 /** Opened in Notifications: the dot goes, on every computer and phone of this account. */
 export const markRead = (id: string) => api(`/news/${id}/mark`, { method: 'POST', data: { read: true } }).then(refresh, () => { /* the dot stays, and the next press tries again */ });
 export const markAllRead = () => api('/news/read', { method: 'POST', data: {} });
+/** Offers of ours on or off, for every computer and phone of this account. Our server is not told. */
+export async function wantOffers(on: boolean) {
+  await api('/news/offers', { method: 'POST', data: { on } }); await refresh();
+  // While no offer is out nothing else changes, so the list has to be asked by itself.
+  await queryClient.invalidateQueries({ queryKey: ['news'] });
+}
 
 const TRIES = [0, 5_000, 30_000, 120_000];
 /** Closed with the X. The desk keeps it for every computer and phone of this account. */
@@ -103,7 +113,7 @@ export const looksAt = (list: News[]) => list.map(item => startsAt(item) - AHEAD
 // Two clocks are never quite the same: our server may drop one a moment before it ends here.
 const CLOCKS = 5 * 60_000;
 /** The banner on the screen as it is now. Changed: the new one. Closed on another device or taken back by the owner: null. Its end passed: it stays until the X. */
-export function stillOf(open: News, { list, at }: Known, closed: Here['closed']) {
+export function stillOf(open: News, { list, at }: Pick<Known, 'list' | 'at'>, closed: Here['closed']) {
   // Closed here: also when it is on the list no more.
   if (closed[open.id] >= open.again) return null;
   const found = list.find(item => item.id === open.id);

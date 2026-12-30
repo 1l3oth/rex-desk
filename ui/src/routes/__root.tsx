@@ -28,9 +28,10 @@ import { TerminalWindow } from '../components/terminal/window';
 import { terminalsHere } from '../lib/terminals';
 import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
-import { NoticesHost, toggleNotices } from '../components/notices';
+import { NoticesHost, openNote, toggleNotices } from '../components/notices';
 import { askWhenBack } from '../features/news/data';
 import { NewsHost } from '../features/news/host';
+import { NewsLine } from '../features/news/line';
 import { NewsDot } from '../features/news/list';
 import { PhoneDoor } from '../components/phone-door';
 import { TopPin } from '../components/chat/head';
@@ -113,6 +114,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         {detachedHere ? null : <aside data-feature="rail" data-spot="list" className="rail" id="rail"><Rail /></aside>}
         {detachedHere ? null : <ListEdge />}
+        <NewsLine read={openNote} />
         <main className="stage" id="stage">{away ? <DetachedNote chat={away} name={chatName(snap, away)} /> : children ?? <Outlet />}</main>
       </div>
       <ProfilePopHost />

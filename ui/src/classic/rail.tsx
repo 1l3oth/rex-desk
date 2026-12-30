@@ -22,10 +22,11 @@ import { Floor, FreeDesk, type Seat, type Team } from './desks';
 import { Meetings } from './meetings';
 import { Add, Below, ClonesLine, Dock, Edge, Places, Tabs, type Tab } from './rail-bar';
 import { RailItem, type Act } from './rows';
-import { toggleNotices } from '../components/notices';
+import { openNote, toggleNotices } from '../components/notices';
 import { openMoreSheet } from '../components/more-sheet';
 import { PhoneListCard } from '../components/webpush';
 import { ComputerChip } from '../components/computer-chip';
+import { NewsLine } from '../features/news/line';
 import { NewsDot } from '../features/news/list';
 import { OfferCard } from '../features/offer/side-card';
 import { useWeekShows, WeekCard } from '../features/welcome/week';
@@ -212,6 +213,7 @@ export function Rail() {
   const phoneHead = <div className="m-head"><div className="m-bar"><button type="button" className="m-me" onClick={() => open('person')} aria-label={t('About you')}><span className="av icon">{SVG.person}</span></button><h2>{t('Chats')}</h2><ComputerChip />
     <button type="button" className="m-round" data-action="nt-panel" onClick={toggleNotices} aria-label={t('Notifications')}><span>{PH.bell}</span>{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : <NewsDot />}</button>
     <button type="button" className="m-round" data-action="m-more" onClick={openMoreSheet} aria-label={t('More')}><span>{PH.more}</span></button></div>
+    <NewsLine read={openNote} />
     <label className="m-search"><span>{PH.search}</span><input id="m-search" type="search" placeholder={t('Search')} autoComplete="off" value={phoneFind} onChange={event => setPhoneFind(event.target.value)} /></label>
     {agents.length > 3 || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}</div>;
   const ic = (d: ReactNode) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;

@@ -190,6 +190,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `src/news.js`, `src/news-routes.js`, `src/news-page.js`, `src/banner-html.js`.
 - **Tests:** `test/news.test.js`, `test/news-banner-browser.test.js`.
 
+### Small line from Rex Desk (`news-line`)
+- **Words on screen:** the kind ("Update", "News", "Guide", "Offer"), the title of the note, "Read" and an X ("Close"). Over the page on the computer, under "Chats" on the phone. The switch "Show me offers" stands under an open offer and in the settings of Notifications ("Rex Desk itself").
+- **UI:** `ui/src/features/news/line.tsx`, `ui/src/features/news/offers.tsx`, `ui/src/features/news/list.css`.
+- **Server:** `src/news.js`, `src/news-routes.js`.
+- **Tests:** `test/news-list-browser.test.js`.
+
 ### Command palette (`palette`)
 - **Words on screen:** "Jump to a chat, task or setting", groups "Chat", "Agent", "Group chat", "Task", "Place", "Settings".
 - **UI:** `ui/src/components/palette.tsx` (Ctrl+K).

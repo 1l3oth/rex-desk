@@ -3,11 +3,12 @@ import { firstLine } from '../../../../public/news/notice-text.js';
 import { t } from '../../lib/i18n';
 import { when } from '../../lib/notices';
 import { markRead, useNewsNow, type News } from './data';
+import { OffersOff, OffersSwitch } from './offers';
 import { Words } from './words';
 import './list.css';
 
 const KINDS: Record<News['kind'], () => string> = { update: () => t('Update'), news: () => t('News'), guide: () => t('Guide'), offer: () => t('Offer') };
-const Kind = ({ kind }: { kind: News['kind'] }) => <span className={`nt-kind news-${kind}`}>{KINDS[kind]()}</span>;
+export const Kind = ({ kind }: { kind: News['kind'] }) => <span className={`nt-kind news-${kind}`}>{KINDS[kind]()}</span>;
 
 /** One of ours among the notices of the agents. A banner has no words of its own here: it opens. */
 export function NewsRow({ item, open }: { item: News; open: (item: News) => void }) {
@@ -24,17 +25,17 @@ function Note({ item }: { item: News }) {
   return (
     <article className="news-note">
       <p className="news-meta"><img src="/favicon.svg" alt="" width="22" height="22" /><span>{t('Rex Desk')}</span><Kind kind={item.kind} /><time dateTime={item.sent}>{when(item.sent)}</time></p>
-      <h3 lang={item.lang}>{item.title}</h3><div lang={item.lang}><Words text={item.text} /></div>
+      <h3 lang={item.lang}>{item.title}</h3><div lang={item.lang}><Words text={item.text} /></div>{item.kind === 'offer' ? <OffersSwitch /> : null}
     </article>
   );
 }
 
 /** The tab "Rex Desk". The note that was picked, or the newest one, stands open on top; banners open over the app. */
 export function NewsTab({ list, picked, open }: { list: News[]; picked: string; open: (item: News) => void }) {
-  if (!list.length) return <div className="nt-empty"><b>{t('Nothing yet')}</b><small>{t('News, updates and guides from Rex Desk show here.')}</small></div>;
+  if (!list.length) return <><OffersOff /><div className="nt-empty"><b>{t('Nothing yet')}</b><small>{t('News, updates and guides from Rex Desk show here.')}</small></div></>;
   const first = list.find(item => item.id === picked) || list[0], note = first.banner ? null : first, rest = list.filter(item => item !== note);
   return (
-    <div className="news-body">
+    <div className="news-body"><OffersOff />
       {note ? <Note key={note.id} item={note} /> : null}
       {note && rest.length ? <h4 className="news-more">{t('More from Rex Desk')}</h4> : null}
       {rest.length ? <ul className="nt-list">{rest.map(item => <NewsRow key={item.id} item={item} open={open} />)}</ul> : null}

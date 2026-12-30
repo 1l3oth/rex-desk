@@ -50,10 +50,11 @@ export async function openFromLink(type: string, encoded = '') {
 if (typeof window !== 'undefined') (window as unknown as { __rexOpenLink: (type: string, id: string) => void }).__rexOpenLink = (type, id) => { void openFromLink(type, id); };
 const openItem = async (item: Notice) => { await read(item.key); await goTo(item.target.type, item.target.id || ''); };
 
+export const openNote = (id: string) => useNotices.setState({ pane: true, filter: 'news', picked: id });
 // One of ours: a banner opens over the app again, a note opens in its own tab.
 function openNews(item: News) {
   if (!item.read) void markRead(item.id);
-  if (item.banner) { closePane(); useHere.setState({ asked: item.id }); } else useNotices.setState({ filter: 'news', picked: item.id });
+  if (item.banner) { closePane(); useHere.setState({ asked: item.id }); } else openNote(item.id);
 }
 
 function Row({ item, agents }: { item: Notice; agents: Agent[] }) {
@@ -94,7 +95,7 @@ function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
   });
   useEffect(() => {
     askAgain(true); box.current?.querySelector<HTMLElement>('.tab.on')?.focus();
-    const away = (event: MouseEvent) => { if (!(event.target as Element).closest?.('.nt-pane,.tile[data-action="nt-panel"],.nt-stack')) closePane(); };
+    const away = (event: MouseEvent) => { if (!(event.target as Element).closest?.('.nt-pane,[data-action="nt-panel"],.nt-stack')) closePane(); };
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') closePane(); };
     document.addEventListener('mousedown', away); document.addEventListener('keydown', key);
     const tick = setInterval(() => setTick(value => value + 1), 60000);
