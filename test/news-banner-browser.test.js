@@ -107,6 +107,8 @@ test('on an iPhone it fills the width, its link and its codes work, and the X cl
     assert.equal(await inside.locator('img').evaluate(node => node.naturalWidth), 640);
     await inside.getByRole('link', { name: 'Visit us' }).tap();
     await becomes(() => page.evaluate(() => window.opened), ['https://www.producthunt.com/products/rex-desk'], 'the link opens');
+    // This engine writes to the clipboard of the computer itself, so only where nobody works at it.
+    if (process.env.CI) { await inside.getByRole('button', { name: 'Copy the code' }).tap(); await inside.getByRole('button', { name: 'Copied' }).waitFor(); }
     await inside.getByRole('button', { name: 'Use it now' }).tap(); await page.locator('.dialog-back.settings').waitFor(); await page.goBack();
     await page.locator('.dialog-back.settings').waitFor({ state: 'detached' }); await page.locator('.bn-x').tap();
     await becomes(() => page.locator('.bn').count(), 0, 'it is gone'); assert.deepEqual(errors, []);

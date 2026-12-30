@@ -15,10 +15,13 @@
   const shows = () => Boolean(document.body.innerText.trim()) || [...document.images].some(picture => picture.naturalWidth && picture.getClientRects().length);
   const height = () => Math.ceil(document.body.getBoundingClientRect().height);
 
+  // The code is copied out of a field, as a person would do it. Handing it over in a copy event leaves the clipboard empty in WebKit.
   function copy(code) {
-    let done = false;
-    const put = event => { event.clipboardData.setData('text/plain', code); event.preventDefault(); done = true; };
-    document.addEventListener('copy', put); document.execCommand('copy'); document.removeEventListener('copy', put);
+    const field = document.createElement('textarea'), had = document.activeElement;
+    field.value = code; field.readOnly = true; field.style.cssText = 'position:fixed;top:0;left:-9999px;font-size:16px;-webkit-user-select:text;user-select:text';
+    document.body.append(field); field.focus({ preventScroll: true }); field.setSelectionRange(0, code.length);
+    const done = document.execCommand('copy');
+    field.remove(); had?.focus({ preventScroll: true });
     return done;
   }
   function said(button) {
