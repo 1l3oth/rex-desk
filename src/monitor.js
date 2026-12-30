@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { isNode } from './engine.js';
 import { freeMemory } from './free-memory.js';
 import { hideSecrets } from './hide-secrets.js';
 
@@ -50,12 +51,12 @@ export function classify(list, { selfPid = process.pid, personal = 0 } = {}) {
     if (inAgent(item)) continue;
     if (mine && /^(java|node|cmd|python|php|dotnet)(\.exe)?$/.test(name)) groups.previews.push(item);
     else if (mine && /^(chrome|msedge|chromium)(\.exe)?$/.test(name)) groups.browsers.push(item);
-    else if (/^node(\.exe)?$/.test(name) && /(^|[\s"\\/])src[\\/]server\.js"?\s*$/.test(item.cmd)) groups.servers.push(item);
-    else if (/^node(\.exe)?$/.test(name) && HELPER.test(item.cmd) && !alive.has(item.ppid)) groups.leftovers.push(item);
+    else if (isNode(name) && /(^|[\s"\\/])src[\\/]server\.js"?\s*$/.test(item.cmd)) groups.servers.push(item);
+    else if (isNode(name) && HELPER.test(item.cmd) && !alive.has(item.ppid)) groups.leftovers.push(item);
   }
   // A helper whose parent is a leftover is a leftover too (npx starts the real server as its child).
   const left = new Set(groups.leftovers.map(item => item.pid));
-  for (const item of list) if (!left.has(item.pid) && left.has(item.ppid) && /^node(\.exe)?$/i.test(item.name)) { groups.leftovers.push(item); left.add(item.pid); }
+  for (const item of list) if (!left.has(item.pid) && left.has(item.ppid) && isNode(item.name)) { groups.leftovers.push(item); left.add(item.pid); }
   return groups;
 }
 

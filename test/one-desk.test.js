@@ -52,6 +52,9 @@ test('what cannot be found out counts as Rex Desk', async () => {
   assert.equal(await isOther(9, now, system('node', { command: '', started: later })), false); assert.equal(await isOther(9, now, system('node', { command: 'node other.js', started: NaN })), false);
   assert.equal(await isOther(9, now, system('node', { command: 'node src/server.js', started: later })), false); assert.equal(await isOther(9, now, system('node', { command: 'node other.js', started: now + 1000 })), false);
   assert.equal(await isOther(9, now, system('node', { command: 'node other.js', started: later })), true); assert.equal(await isOther(9, now, system('svchost.exe')), true);
+  const ours = { command: '"C:/Rex Desk/rex-desk-engine.exe" src/server.js', started: later };
+  assert.equal(await isOther(9, now, system('rex-desk-engine.exe', ours)), false, 'our own name for Node');
+  assert.equal(await isOther(9, now, system('rex-desk.exe')), true, 'the window is no server');
 });
 
 test('after an update the new server waits for the old one to end, and refuses when it does not', async t => {

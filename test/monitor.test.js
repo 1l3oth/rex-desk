@@ -13,6 +13,7 @@ test('the monitor sorts processes: working agents with their tools, previews, le
     { pid: 500, ppid: 9999, name: 'node.exe', mb: 30, cmd: 'node C:/npm-cache/_npx/x/node_modules/@playwright/mcp/cli.js --browser chrome' },
     { pid: 501, ppid: 500, name: 'node.exe', mb: 20, cmd: 'node child' },
     { pid: 600, ppid: 70, name: 'node.exe', mb: 11, cmd: 'C:\nodejs\node.exe src/server.js' },
+    { pid: 610, ppid: 70, name: 'rex-desk-engine.exe', mb: 12, cmd: '"C:\\Rex Desk\\rex-desk-engine.exe" src/server.js' },
     { pid: 50, ppid: 1, name: 'WindowsTerminal.exe', mb: 80, cmd: 'wt' },
     { pid: 70, ppid: 1, name: 'explorer.exe', mb: 90, cmd: 'explorer' },
   ];
@@ -23,7 +24,7 @@ test('the monitor sorts processes: working agents with their tools, previews, le
   assert.deepEqual(groups.terminals.map(item => item.pid), [400], 'your own Claude Code is never a leftover');
   assert.equal(groups.terminals[0].app, 'Windows Terminal', 'it says which app opened it');
   assert.deepEqual(groups.leftovers.map(item => item.pid).sort(), [500, 501], 'a helper whose app closed, and its child');
-  assert.deepEqual(groups.servers.map(item => item.pid), [600]);
+  assert.deepEqual(groups.servers.map(item => item.pid), [600, 610], 'another Rex Desk counts under both names of its engine');
 });
 
 test('a tool server (MCP) is not called a preview, and a shown command line carries no key', async () => {

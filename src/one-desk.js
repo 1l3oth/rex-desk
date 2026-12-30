@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, readlinkSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { isNode } from './engine.js';
 
 export const ALREADY = 'Rex Desk is already running with this data folder. Use the window that is open. If none opens, restart the computer and open Rex Desk again.';
 // Some disks write times in steps of two seconds.
@@ -41,7 +42,7 @@ const SYSTEM = { win32: WINDOWS, linux: LINUX, darwin: MAC };
 // Certain only: a program that is not Node, or a Node program that runs something else and began after the lock was written.
 export async function isOther(pid, writtenAt, system = SYSTEM[process.platform]) {
   const name = await system?.name(pid); if (!name) return false;
-  if (!/node/i.test(name)) return true;
+  if (!/node/i.test(name) && !isNode(name)) return true;
   const { command, started } = await system.more(pid);
   return Boolean(command) && !/server\.js/i.test(command) && started > writtenAt + STEP_MS;
 }

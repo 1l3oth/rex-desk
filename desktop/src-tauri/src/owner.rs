@@ -13,7 +13,8 @@ fn listed(text: &str, pid: u32) -> Option<String> {
 }
 
 fn can_be_server(name: &str) -> bool {
-    name.is_empty() || name.to_lowercase().contains("node")
+    let name = name.to_lowercase();
+    name.is_empty() || name.contains("node") || name.contains("rex-desk-engine")
 }
 
 #[cfg(windows)]
@@ -68,8 +69,8 @@ mod tests {
         assert_eq!(listed(text, 1234).as_deref(), Some("node.exe"));
         assert_eq!(listed(text, 123).as_deref(), Some("svchost.exe"));
         assert_eq!(listed("INFO: No tasks are running which match the specified criteria.", 12), None);
-        assert!(can_be_server("node.exe") && can_be_server("node") && can_be_server(""));
-        assert!(!can_be_server("svchost.exe"));
+        assert!(can_be_server("node.exe") && can_be_server("node") && can_be_server("") && can_be_server("rex-desk-engine.exe"));
+        assert!(!can_be_server("svchost.exe") && !can_be_server("rex-desk.exe"));
         assert!(!is_server(std::process::id()), "this test is no Node program");
     }
 }
