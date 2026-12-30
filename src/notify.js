@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { nativeProgram, runNative } from './native.js';
 import { savesLater } from './store.js';
 
 const clip = (value, size) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > size ? `${text.slice(0, size - 1)}…` : text; };
@@ -18,19 +19,14 @@ export const needsOk = item => ['approval', 'file', 'terminal'].includes(item?.k
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false, replies: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
+// Only where there is no program of our own: a source checkout. A hidden PowerShell is what antivirus programs look for.
 const SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null',
   '[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null',
-  '$t = [Security.SecurityElement]::Escape($env:REX_TOAST_TITLE); $b = [Security.SecurityElement]::Escape($env:REX_TOAST_BODY)',
-  '$xml = New-Object Windows.Data.Xml.Dom.XmlDocument',
-  '$audio = if ($env:REX_TOAST_SOUND) { "<audio src=\'ms-winsoundevent:Notification." + $env:REX_TOAST_SOUND + "\'/>" } else { "<audio silent=\'true\'/>" }',
-  '$open = if ($env:REX_TOAST_LINK) { " activationType=\'protocol\' launch=\'" + [Security.SecurityElement]::Escape($env:REX_TOAST_LINK) + "\'" } else { \'\' }',
-  '$xml.LoadXml("<toast$open><visual><binding template=\'ToastGeneric\'><text>$t</text><text>$b</text></binding></visual>$audio</toast>")',
-  "$id = if ($env:REX_TOAST_APP) { $env:REX_TOAST_APP } else { '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe' }",
-  '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))',
+  '$xml = New-Object Windows.Data.Xml.Dom.XmlDocument', '$xml.LoadXml($env:REX_TOAST)',
+  "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($xml))",
 ].join('; ');
-const TOAST_APP = 'com.rexdesk.desktop';
 // Without REX_DESK_LINKS (a source checkout, an older app) the toast carries no link: Windows would have nothing to open it.
 export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
   if (!/^[a-z][a-z0-9.-]{1,30}$/.test(scheme)) return '';
@@ -38,11 +34,21 @@ export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
   const id = ['task', 'run', 'room', 'inbox'].includes(type) && target.id ? encodeURIComponent(target.id).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : '';
   return `${scheme}://open${type ? `/${type}` : ''}${id ? `/${id}` : ''}`;
 }
-function windowsToast(title, body, { sound = 'Default', target = null } = {}) {
+const MARKS = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+// XML has no way to write most control characters, and Windows shows nothing when one is in it.
+const inXml = text => text.replace(/[^\P{Cc}\s]/gu, '').replace(/[&<>"']/g, mark => MARKS[mark]);
+/** The notification as Windows reads it: what somebody wrote stays text, and a click opens the link. */
+export function toastXml(title, body, { sound = 'Default', link = '' } = {}) {
+  const open = link ? ` activationType='protocol' launch='${inXml(link)}'` : '';
+  const audio = /^(Default|IM|Mail|Reminder|SMS)$/.test(sound) ? `<audio src='ms-winsoundevent:Notification.${sound}'/>` : "<audio silent='true'/>";
+  return `<toast${open}><visual><binding template='ToastGeneric'><text>${inXml(clip(title, 100))}</text><text>${inXml(clip(body, 220))}</text></binding></visual>${audio}</toast>`;
+}
+function computerNotice(title, body, { sound = 'Default', target = null } = {}) {
   if (process.platform === 'darwin') { macNotice(title, body, sound); return; }
   if (process.platform !== 'win32') return;
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', SCRIPT],
-    { windowsHide: true, timeout: 15000, env: { ...process.env, REX_TOAST_TITLE: clip(title, 100), REX_TOAST_BODY: clip(body, 220), REX_TOAST_APP: process.env.REX_DESK_EXE ? TOAST_APP : '', REX_TOAST_LINK: toastLink(target), REX_TOAST_SOUND: /^(Default|IM|Mail|Reminder|SMS)$/.test(sound) ? sound : '' } }, () => {});
+  const xml = toastXml(title, body, { sound, link: toastLink(target) }), program = nativeProgram();
+  if (program) { runNative(program, ['--rex-toast'], Buffer.from(xml), { timeout: 15000 }).catch(error => console.error(`Notification: ${error.message}`)); return; }
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', SCRIPT], { windowsHide: true, timeout: 15000, env: { ...process.env, REX_TOAST: xml } }, () => {});
 }
 
 function macNotice(title, body, sound) {
@@ -50,7 +56,7 @@ function macNotice(title, body, sound) {
 }
 
 export class Notifier {
-  constructor(store, { show = windowsToast, focused = () => false, viewing = () => '', enabled = () => true, minGapMs = 2500, copyWins = null } = {}) {
+  constructor(store, { show = computerNotice, focused = () => false, viewing = () => '', enabled = () => true, minGapMs = 2500, copyWins = null } = {}) {
     Object.assign(this, { store, show, focused, viewing, enabled, minGapMs, copyWins }); this.states = new Map(); this.seen = new Set(); this.lastAt = 0; this.roomToast = new Map(); this.importantAt = new Map(); this.asked = new Map(); this.started = false;
   }
   start() {

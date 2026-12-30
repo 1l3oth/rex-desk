@@ -13,6 +13,14 @@ mod installed;
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]
+mod programs;
+#[cfg(windows)]
+mod serve;
+#[cfg(windows)]
+mod shell;
+#[cfg(windows)]
+mod toast;
+#[cfg(windows)]
 mod sight;
 mod takeover;
 mod versions;

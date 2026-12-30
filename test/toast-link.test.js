@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
-import { toastLink } from '../src/notify.js';
+import { toastLink, toastXml } from '../src/notify.js';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const waitFor = async (check, what) => { for (let attempt = 0; attempt < 400; attempt++) { if (await check()) return; await sleep(25); } throw new Error(`timed out waiting for ${what}`); };
@@ -20,9 +20,16 @@ test('a notification names the screen it opens, and only a safe link', () => {
   assert.equal(toastLink({ type: 'tasks' }, 'bad scheme"'), '');
 });
 
-test('the toast script and the installer carry the link', () => {
+test('what somebody wrote stays text in a notification, and a click opens the link', () => {
+  const xml = toastXml('Ann & <b>\u0007 "Bo"', "it's\n</text><image/>", { link: "rexdesk://open/task/a'b" });
+  assert.equal(xml, "<toast activationType='protocol' launch='rexdesk://open/task/a&apos;b'><visual><binding template='ToastGeneric'><text>Ann &amp; &lt;b&gt; &quot;Bo&quot;</text>"
+    + "<text>it&apos;s &lt;/text&gt;&lt;image/&gt;</text></binding></visual><audio src='ms-winsoundevent:Notification.Default'/></toast>");
+  assert.match(toastXml('កិច្ចការ 😀', '', { sound: '' }), /^<toast><visual>.*<text>កិច្ចការ 😀<\/text><text><\/text>.*<audio silent='true'\/><\/toast>$/);
+  assert.match(toastXml('', '', { sound: "x'/><a" }), /<audio silent='true'\/>/, 'only sounds of the list');
+});
+
+test('the installer carries the link', () => {
   const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  assert.match(read('src/notify.js'), /activationType=\\'protocol\\' launch=\\'" \+ \[Security\.SecurityElement\]::Escape\(\$env:REX_TOAST_LINK\)/, 'the link is escaped, and never part of the script text');
   const hooks = read('desktop/src-tauri/windows/hooks.nsh');
   assert.match(hooks, /Software\\Classes\\rexdesk\\shell\\open\\command" "" '"\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe" "%1"'/);
   assert.match(hooks, /NSIS_HOOK_POSTUNINSTALL[\s\S]*DeleteRegKey HKCU "Software\\Classes\\rexdesk"/);

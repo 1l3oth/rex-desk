@@ -8,13 +8,19 @@ import { signInDone } from '../../lib/sign-in';
 import { AIS, levelsNow, type AiId } from '../../lib/ai-levels';
 import { startAi, stillOpen, terminalsHere } from '../../lib/terminals';
 import { askConfirm } from '../../../../public/confirm.js';
-import { ACCOUNTS, AUTO, aiOf, folderOf, nameOf, seatsOf, type Accounts, type Profile, type Seat, type Snap } from './data';
+import { ACCOUNTS, AUTO, aiOf, folderOf, nameOf, reportQuery, seatsOf, type Accounts, type Profile, type Seat, type Snap } from './data';
 
 const toast = (text: string, bad = false) => useUi.getState().say(text, bad);
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 const snapNow = () => queryClient.getQueryData<Snap>(['state']);
 const listNow = () => queryClient.getQueryData<Accounts>(ACCOUNTS);
 const run = (job: () => Promise<unknown>) => void job().catch((error: Error) => toast(error.message, true));
+export const setCounting = (on: boolean) => run(async () => {
+  const show = (now: boolean) => queryClient.setQueryData(reportQuery.queryKey, old => old && { ...old, state: { ...old.state, on: now } });
+  show(on);
+  try { await api('/ai-usage', { method: 'POST', data: { on } }); await queryClient.invalidateQueries(reportQuery); }
+  catch (error) { show(!on); throw error; }
+});
 const pause = () => new Promise(resolve => setTimeout(resolve, 3000));
 export const serviceOf = (ai: AiId) => ({ claude: t('Claude'), codex: 'ChatGPT', gemini: t('Google'), openrouter: 'OpenRouter' })[ai];
 export const toolOf = (ai: AiId) => ai === 'codex' ? 'the Codex CLI' : ai === 'gemini' ? 'the Antigravity CLI' : t('Claude Code');

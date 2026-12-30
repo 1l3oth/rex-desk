@@ -10,8 +10,8 @@ fn can_be_server(name: &str) -> bool {
 
 #[cfg(windows)]
 pub fn is_server(pid: u32) -> bool {
-    let all = crate::terminals::programs();
-    all.is_empty() || all.iter().any(|(number, _, name)| *number == pid && can_be_server(name))
+    let all = crate::programs::all();
+    all.is_empty() || all.iter().any(|item| item.pid == pid && can_be_server(&item.name))
 }
 
 #[cfg(not(windows))]

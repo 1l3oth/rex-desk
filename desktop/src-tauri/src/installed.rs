@@ -47,8 +47,8 @@ pub fn close() -> i32 {
     let Some(folder) = Program::open(own).and_then(|this| this.file().parent().map(Path::to_path_buf)).filter(|folder| folder.parent().is_some()) else { return 2 };
     for _ in 0..25 {
         // The handle is held while its file is looked at, so what is ended is what was looked at.
-        let ours: Vec<Program> = crate::terminals::programs().into_iter().filter(|(pid, _, _)| *pid != own)
-            .filter_map(|(pid, _, _)| Program::open(pid)).filter(|program| lies_in(&program.file(), &folder)).collect();
+        let ours: Vec<Program> = crate::programs::all().into_iter().filter(|item| item.pid != own)
+            .filter_map(|item| Program::open(item.pid)).filter(|program| lies_in(&program.file(), &folder)).collect();
         if ours.is_empty() { return 0; }
         ours.iter().for_each(Program::end);
         std::thread::sleep(Duration::from_millis(200));
@@ -94,12 +94,12 @@ mod tests {
     #[test]
     fn a_program_is_ended_without_the_ones_it_started() {
         let mut child = Command::new("cmd.exe").args(["/c", "ping -n 30 127.0.0.1 >nul"]).spawn().unwrap();
-        let below = || crate::terminals::programs().into_iter().find(|(_, parent, name)| *parent == child.id() && name.eq_ignore_ascii_case("ping.exe")).map(|(pid, _, _)| pid);
+        let below = || crate::programs::all().into_iter().find(|item| item.parent == child.id() && item.name.eq_ignore_ascii_case("ping.exe")).map(|item| item.pid);
         let ping = (0..100).find_map(|_| { std::thread::sleep(Duration::from_millis(50)); below() }).expect("ping");
         end_alone(child.id());
         assert!(child.wait().is_ok());
-        assert!(crate::terminals::programs().iter().any(|(pid, _, _)| *pid == ping), "what it started goes on");
+        assert!(crate::programs::all().iter().any(|item| item.pid == ping), "what it started goes on");
         end_alone(ping);
-        assert!(!crate::terminals::programs().iter().any(|(pid, _, _)| *pid == ping));
+        assert!(!crate::programs::all().iter().any(|item| item.pid == ping));
     }
 }

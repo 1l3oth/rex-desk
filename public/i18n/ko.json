@@ -5417,5 +5417,9 @@
   "No pictures yet.": "아직 사진이 없어요.",
   "Download {0}": "{0} 다운로드",
   "Pinned. Find it in the Gallery on the right side.": "고정했어요. 오른쪽의 갤러리에서 찾을 수 있어요.",
-  "Pinned. The Gallery is not on your board: press Arrange on the right side to add it.": "고정했어요. 갤러리가 보드에 없어요. 오른쪽에서 정리를 눌러 추가하세요."
+  "Pinned. The Gallery is not on your board: press Arrange on the right side to add it.": "고정했어요. 갤러리가 보드에 없어요. 오른쪽에서 정리를 눌러 추가하세요.",
+ "Count tokens on this computer": "이 컴퓨터에서 토큰 세기",
+ "Rex Desk reads the chat files of your AIs only while you look at these numbers.": "이 숫자를 보고 있을 때만 Rex Desk가 AI의 채팅 파일을 읽어요.",
+ "Rex Desk opens no chat files of your AIs. What was counted before stays.": "Rex Desk가 AI의 채팅 파일을 열지 않아요. 전에 센 숫자는 그대로 남아요.",
+ "Counting is off, so nothing was counted yet.": "세기가 꺼져 있어서 아직 센 것이 없어요."
 }

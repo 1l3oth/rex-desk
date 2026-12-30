@@ -5,12 +5,17 @@ import { createApp } from '../src/server.js';
 import { pickFolder } from '../src/repositories.js';
 import { quietRunner, testFolder } from './test-desk.js';
 
-const fake = answer => { const calls = [], start = (command, args) => { calls.push([command, args]); return Object.assign(answer instanceof Error ? Promise.reject(answer) : Promise.resolve({ stdout: answer }), { child: { kill() {} } }); }; return { calls, start }; };
+const fake = answer => { const calls = [], start = (command, args, options) => { calls.push([command, args, options]); return Object.assign(answer instanceof Error ? Promise.reject(answer) : Promise.resolve({ stdout: answer }), { child: { kill() {} } }); }; return { calls, start }; };
 
 test('the folder window of each system gives the path, and closing it gives nothing', async () => {
-  const windows = fake('D:\\Photos\n'); assert.deepEqual(await pickFolder("ភ្ជាប់ថត ' $(x)", { platform: 'win32', start: windows.start }), { path: 'D:\\Photos' });
-  const script = Buffer.from(windows.calls[0][1].at(-1), 'base64').toString('utf16le');
-  assert.ok(script.includes(Buffer.from("ភ្ជាប់ថត ' $(x)").toString('base64')) && !script.includes('$(x)'), 'the words reach the window without being read as commands');
+  const windows = fake('D:\\Photos\n'), odd = "ភ្ជាប់ថត ' $(x)";
+  assert.deepEqual(await pickFolder(odd, { platform: 'win32', start: windows.start }), { path: 'D:\\Photos' });
+  const [command, args, options] = windows.calls[0]; assert.equal(command, 'powershell.exe'); assert.equal(options.env.REX_FOLDER_TITLE, odd);
+  assert.ok(!args.join(' ').includes('$(x)'), 'the words reach the window without being read as commands');
+  const app = fake('D:\\រូបភាព'), before = process.env.REX_DESK_EXE; process.env.REX_DESK_EXE = process.execPath;
+  try { assert.deepEqual(await pickFolder(odd, { platform: 'win32', start: app.start }), { path: 'D:\\រូបភាព' }); }
+  finally { if (before === undefined) delete process.env.REX_DESK_EXE; else process.env.REX_DESK_EXE = before; }
+  assert.deepEqual(app.calls[0].slice(0, 2), [process.execPath, ['--rex-folder', odd]], 'the app opens its own');
   const mac = fake('/Users/ann/Photos/\n'); assert.deepEqual(await pickFolder('Attach a folder', { platform: 'darwin', start: mac.start }), { path: '/Users/ann/Photos/' }); assert.equal(mac.calls[0][0], 'osascript');
   const linux = fake('/home/ann/Photos\n'); assert.deepEqual(await pickFolder('Attach a folder', { platform: 'linux', start: linux.start }), { path: '/home/ann/Photos' }); assert.equal(linux.calls[0][0], 'zenity');
   assert.deepEqual(await pickFolder('x', { platform: 'darwin', start: fake(Object.assign(new Error('no'), { stderr: 'User canceled. (-128)', code: 1 })).start }), { path: '' });

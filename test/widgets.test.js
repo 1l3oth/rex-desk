@@ -95,7 +95,8 @@ test('live data comes under its own names, and a source with nothing says so wit
   READINGS.battery_status = { hasBattery: false }; made.computer = { run: made.computer.run };
   assert.deepEqual((await widgets.data(id, writer.id)).data.battery, { missing: 'none' });
   READINGS.battery_status = { hasBattery: true, percent: 78, pluggedIn: false, minutesLeft: 192 };
-  made.usage = { sums: async () => { throw new Error('no'); } }; assert.deepEqual((await widgets.data(id, writer.id)).data.tokens, { missing: 'none' });
+  made.usage = { on: true, look() {}, sums: async () => { throw new Error('no'); } }; assert.deepEqual((await widgets.data(id, writer.id)).data.tokens, { missing: 'none' });
+  made.usage = { on: false }; assert.deepEqual((await widgets.data(id, writer.id)).data.tokens, { missing: 'off' }, 'the person turned counting off');
   store.saveConfig({ ...store.publicConfig(), control: { enabled: false } });
   assert.deepEqual((await widgets.data(id, writer.id)).data.battery, { missing: 'off' }, 'the person turned computer control off');
   store.close();

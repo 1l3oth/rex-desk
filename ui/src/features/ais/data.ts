@@ -84,14 +84,18 @@ export type RangeId = typeof RANGES[number];
 export const LISTS = ['agents', 'tasks', 'projects', 'models'] as const;
 export type ListId = typeof LISTS[number];
 export type Range = { from: string; active: number; total: Sum & { by: Record<string, Sum> }; counts: Record<string, number>; days: Day[]; accounts: Row[] } & Record<ListId, Row[]>;
-export type Report = { ranges: Record<RangeId, Range>; names: { agents: Record<string, string>; tasks: Record<string, { number?: string; title?: string }>; chats: Record<string, string> }; accounts: Record<string, string[]>; prices: string; state: { running: boolean; at: string; left: number; problems: number } };
+export type Report = { ranges: Record<RangeId, Range>; names: { agents: Record<string, string>; tasks: Record<string, { number?: string; title?: string }>; chats: Record<string, string> }; accounts: Record<string, string[]>; prices: string; state: { on: boolean; running: boolean; at: string; left: number; problems: number } };
 
 export const reportQuery = queryOptions({
   queryKey: ['ai-usage'],
   queryFn: () => api<Report>('/ai-usage', { timeout: 20_000 }),
   staleTime: 60_000,
-  // While the desk still counts older chats the numbers grow: read them again now and then.
-  refetchInterval: query => query.state.data?.state.running ? 15_000 : false,
+  // The desk counts only while this page asks. New work is counted in seconds, months of older chats take their time.
+  refetchInterval: ({ state: { data } }) => {
+    if (!data?.state.on) return false;
+    if (!data.state.running) return 600_000;
+    return data.state.left ? 15_000 : 4000;
+  },
 });
 
 const NONE: Sum = { tokens: 0, dollars: 0 };

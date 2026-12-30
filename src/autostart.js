@@ -30,16 +30,17 @@ export async function repairAutostart(root, { run = exec } = {}) {
 }
 
 async function writeShortcut(root, run) {
+  // The app writes the shortcut to itself.
+  if (process.env.REX_DESK_EXE) { await run(process.env.REX_DESK_EXE, ['--rex-autostart', link()], { windowsHide: true, timeout: 20000 }); return; }
   // A hidden PowerShell window alone still appears at sign-in, so a checkout runs it in a console that is never shown.
-  const executable = process.env.REX_DESK_EXE;
   const script = [
     '$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($env:REX_LINK)',
-    executable ? '$shortcut.TargetPath = $env:REX_EXE' : '$shortcut.TargetPath = Join-Path $env:SystemRoot "System32\\conhost.exe"',
-    executable ? '$shortcut.Arguments = "--background"' : '$shortcut.Arguments = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:REX_SCRIPT`" -NoBrowser"',
+    '$shortcut.TargetPath = Join-Path $env:SystemRoot "System32\\conhost.exe"',
+    '$shortcut.Arguments = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:REX_SCRIPT`" -NoBrowser"',
     '$shortcut.WorkingDirectory = $env:REX_ROOT',
     '$shortcut.WindowStyle = 7',
     '$shortcut.Save()',
   ].join('; ');
   await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20000,
-    env: { ...process.env, REX_LINK: link(), REX_SCRIPT: path.join(root, 'Start-RexDesk.ps1'), REX_ROOT: executable ? path.dirname(executable) : root, REX_EXE: executable || '' } });
+    env: { ...process.env, REX_LINK: link(), REX_SCRIPT: path.join(root, 'Start-RexDesk.ps1'), REX_ROOT: root } });
 }

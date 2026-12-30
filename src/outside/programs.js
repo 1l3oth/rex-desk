@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cliFound } from '../agents.js';
-import { resolveCommand, stopTree, winArg } from '../processes.js';
+import { hiddenTerminal } from '../hidden-terminal.js';
+import { resolveCommand, stopTree } from '../processes.js';
 
 const APPS = { 'claude-code': 'claude', codex: 'codex' };
 const AGENT_ONLY = /^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_AGENT.*|ANTHROPIC_.*|REX_.*|AI_AGENT|AGENT|CI|NODE_TEST_CONTEXT)$/i;
@@ -22,18 +23,11 @@ function findProgram(name, platform) {
   return cliFound(platform === 'win32' && !path.isAbsolute(found.command) ? { ...found, command: `${found.command}.exe` } : found) ? found : null;
 }
 
-const psQuote = value => `'${String(value).replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
 const shQuote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
-// Claude Code signs in only in a real terminal, also when it opens the browser itself: it gets one that nobody sees.
+// Claude Code signs in only in a real terminal, also when it opens the browser itself: it gets one that nobody sees. On Windows that is
+// one of ours (hiddenTerminal), on Mac and Linux the system's `script` makes it.
 export function inTerminal(platform, command, args) {
-  if (platform === 'win32') {
-    // Start-Process joins its arguments with spaces, so each one is quoted first. Not -Wait: that also waits for a browser the program opened. The handle is read so the exit code is kept.
-    const script = ["$ErrorActionPreference = 'Stop'", "$ProgressPreference = 'SilentlyContinue'",
-      `try { $p = Start-Process -FilePath ${psQuote(command)} -ArgumentList ${psQuote(args.map(winArg).join(' '))} -WindowStyle Hidden -PassThru; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode } catch { exit 127 }`].join('\n');
-    return [path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]];
-  }
   if (platform === 'darwin') return ['/usr/bin/script', ['-q', '/dev/null', command, ...args]];
   return ['script', ['-q', '-e', '-c', [command, ...args].map(shQuote).join(' '), '/dev/null']];
 }
@@ -44,9 +38,9 @@ function freeName(others) {
 }
 
 export class Programs {
-  constructor({ spawn = nodeSpawn, env = process.env, home = os.homedir(), now = Date.now, platform = process.platform, find = findProgram,
+  constructor({ spawn = nodeSpawn, terminal = hiddenTerminal, env = process.env, home = os.homedir(), now = Date.now, platform = process.platform, find = findProgram,
     stopProcessTree = stopTree, root = 'https://mcp.rexdesk.dev', limit = 10 * 60000, commandLimit = 60000 } = {}) {
-    Object.assign(this, { spawn, home, now, platform, find, stopProcessTree, root, limit, commandLimit, env: personEnvironment(env) });
+    Object.assign(this, { spawn, terminal, home, now, platform, find, stopProcessTree, root, limit, commandLimit, env: personEnvironment(env) });
     // Set by the desk: is this one of its own connections? Another account or another Rex Desk has entries of its own.
     this.own = () => false;
     this.found = new Map(); this.jobs = new Map(); this.turns = new Map(); this.closed = false;
@@ -138,12 +132,14 @@ export class Programs {
     await this.takeOut(app, program, entries.filter(entry => this.ours(entry.url)));
     const name = freeName(entries.filter(entry => !this.ours(entry.url)));
     const mcp = [...program.args, 'mcp'], cwd = this.home;
-    const login = async (command, args, input) => !over() && (await this.run(command, args, { cwd, job, input })).code === 0;
+    const login = async (command, args, how) => !over() && (await this.run(command, args, { cwd, job, ...how })).code === 0;
     if (over()) return null;
     if (app === 'claude-code') {
       const added = await this.run(program.command, [...mcp, 'add', '--transport', 'http', '--scope', 'user', name, address], { cwd });
+      if (added.code !== 0) return null;
+      const words = [...mcp, 'login', name];
       // Linux's `script` ends when its input does, so there it stays open.
-      return added.code === 0 ? () => login(...inTerminal(this.platform, program.command, [...mcp, 'login', name]), this.platform === 'linux') : null;
+      return () => (this.platform === 'win32' ? login(program.command, words, { hidden: true }) : login(...inTerminal(this.platform, program.command, words), { input: this.platform === 'linux' }));
     }
     // Codex signs in as it adds. Only when it did not see that our address asks for a sign-in is one more needed.
     return async () => {
@@ -203,20 +199,21 @@ export class Programs {
   }
 
   // Starts one program and ends only that one, with what it started. With a job it waits as long as the job does.
-  run(command, args, { cwd, job, read = false, input = false }) {
+  run(command, args, { cwd, job, read = false, input = false, hidden = false }) {
     return new Promise(resolve => {
       let out = '', child, timer, grace, over = false;
       const done = code => { if (over) return; over = true; clearTimeout(timer); clearTimeout(grace); if (job) job.end = null; resolve({ code, out }); };
       // The number of a program that already ended may belong to another one by now, so it is not touched.
       const end = () => {
         if (over || grace) return;
-        if (child.exitCode === null && child.signalCode === null) { try { this.stopProcessTree(child); } catch { /* gone */ } }
+        if (hidden) child.stop();
+        else if (child.exitCode === null && child.signalCode === null) { try { this.stopProcessTree(child); } catch { /* gone */ } }
         grace = setTimeout(done, 5000, -1);
         grace.unref?.();
       };
       try {
-        child = this.spawn(command, args, { cwd, env: this.env, windowsHide: true, detached: this.platform !== 'win32',
-          stdio: [input ? 'pipe' : 'ignore', read ? 'pipe' : 'ignore', 'ignore'] });
+        const started = { cwd, env: this.env, windowsHide: true, detached: this.platform !== 'win32', stdio: [input ? 'pipe' : 'ignore', read ? 'pipe' : 'ignore', 'ignore'] };
+        child = hidden ? this.terminal(command, args, { cwd, env: this.env }) : this.spawn(command, args, started);
       } catch { resolve({ code: -1, out }); return; }
       child.on('error', () => done(-1));
       // A browser the program opened can keep its pipes open, so only what is read waits for them.

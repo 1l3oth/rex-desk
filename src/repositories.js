@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { detectElectron } from './electron-runtime.js';
 import { detectProject } from './project-detect.js';
+import { nativeProgram } from './native.js';
 import { ghCommand } from './processes.js';
 
 const exec = promisify(execFile);
@@ -81,17 +82,8 @@ export async function inspectRepository(directory, { execute = run } = {}) {
     flow: found.flowRuntime ? { available: true, ...found.flowRuntime } : null, electron: detectElectron(root),
     suggested: { setupCommand: found.setupCommand, testCommand: found.testCommand, devCommand: found.devCommand, from: found.from } };
 }
-// The dialog can end up behind the browser window: a second click cancels the waiting one and opens a new one.
-let pending = null;
-export async function pickRepositoryFolder() {
-  if (process.platform !== 'win32') throw new Error('Paste the full path of the project folder on this computer.');
-  try { return await pickFolder('Choose the source code Git repository for Rex Desk'); }
-  catch (error) { throw new Error(`${error.message} Paste the absolute repository path instead.`); }
-}
-/** Opens the folder window of this computer and gives the path the person chose, or '' when they closed it. */
-export async function pickFolder(title, { platform = process.platform, start = exec } = {}) {
-  if (pending) { pending.cancelled = true; try { pending.child.kill(); } catch {} pending = null; }
-  const script = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+// Only for a source checkout on Windows: the app opens the folder window itself.
+const FOLDER_WINDOW = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
@@ -105,14 +97,29 @@ $owner.Location = New-Object System.Drawing.Point(($area.X + [int]($area.Width /
 $owner.Size = New-Object System.Drawing.Size(1, 1)
 $owner.Show(); $owner.Activate(); $owner.BringToFront()
 $picker = New-Object System.Windows.Forms.FolderBrowserDialog
-$picker.Description = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(String(title)).toString('base64')}'))
+$picker.Description = $env:REX_FOLDER_TITLE
 $picker.ShowNewFolderButton = $false
 try { if ($picker.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($picker.SelectedPath) } }
 finally { $picker.Dispose(); $owner.Dispose() }`;
-  const [command, args] = platform === 'win32' ? ['powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]]
-    : platform === 'darwin' ? ['osascript', ['-e', 'on run argv', '-e', 'POSIX path of (choose folder with prompt (item 1 of argv))', '-e', 'end run', String(title)]]
-      : ['zenity', ['--file-selection', '--directory', `--title=${title}`]];
-  const running = start(command, args, { windowsHide: true, timeout: 300000 });
+function folderWindow(title, platform) {
+  const program = nativeProgram(process.env, platform);
+  if (program) return [program, ['--rex-folder', title]];
+  if (platform === 'win32') return ['powershell.exe', ['-NoProfile', '-STA', '-Command', FOLDER_WINDOW]];
+  if (platform === 'darwin') return ['osascript', ['-e', 'on run argv', '-e', 'POSIX path of (choose folder with prompt (item 1 of argv))', '-e', 'end run', title]];
+  return ['zenity', ['--file-selection', '--directory', `--title=${title}`]];
+}
+// The dialog can end up behind the browser window: a second click cancels the waiting one and opens a new one.
+let pending = null;
+export async function pickRepositoryFolder() {
+  if (process.platform !== 'win32') throw new Error('Paste the full path of the project folder on this computer.');
+  try { return await pickFolder('Choose the source code Git repository for Rex Desk'); }
+  catch (error) { throw new Error(`${error.message} Paste the absolute repository path instead.`); }
+}
+/** Opens the folder window of this computer and gives the path the person chose, or '' when they closed it. */
+export async function pickFolder(title, { platform = process.platform, start = exec } = {}) {
+  if (pending) { pending.cancelled = true; try { pending.child.kill(); } catch {} pending = null; }
+  const [command, args] = folderWindow(String(title), platform);
+  const running = start(command, args, { windowsHide: true, timeout: 300000, env: { ...process.env, REX_FOLDER_TITLE: String(title) } });
   const state = { child: running.child, cancelled: false };
   pending = state;
   try {
