@@ -9,6 +9,7 @@ import { packCode, packPages, packTerminal, pageFiles } from '../desktop/pack.mj
 import { ENGINE } from '../src/engine.js';
 import { OWN_PROGRAMS } from '../src/hosts.js';
 import { PAGES_FILE, pagesOf } from '../src/pages.js';
+import { READY_IDS } from '../src/ready-widgets.js';
 import { temporary } from './helpers.js';
 
 // What an installer carries of the app, made once for all tests of this file, in the place where Windows has it.
@@ -57,7 +58,7 @@ test('every page file comes out of the one file as it went in', () => {
   for (const name of ['public/../src/server.js', 'package.json', 'public', 'public/no-such-file.js', '__proto__/a', 'public/constructor']) assert.equal(packed.has(name), false, name);
 });
 
-test('the packed app does what the app does: page, chat, widget, terminal, tokens, Codex, explainer', { timeout: 240_000 }, async () => {
+test('the packed app does what the app does: page, chat, widgets, banner, terminal, tokens, Codex, explainer', { timeout: 240_000 }, async () => {
   const before = files().map(name => [name, statSync(path.join(app, name)).size]), home = path.join(temporary('packed-home'), 'home');
   const { said, gone } = start([fileURLToPath(new URL('./fixtures/packed-drive.mjs', import.meta.url)), app, home], home, { REX_DESK_EXE: program }), code = await gone;
   assert.equal(code, 0, `${said.out}\n${said.wrong}`);
@@ -68,6 +69,7 @@ test('the packed app does what the app does: page, chat, widget, terminal, token
   // The agent starts straight from the folder of its version, so on Windows an update leaves it working.
   assert.deepEqual(seen.agent, { program: node, script: path.join(app, 'src', 'agent-host.js'), ...(windows ? { lasts: true } : {}) });
   assert.deepEqual(seen.chat, ['step one', 'step two']); assert.deepEqual(seen.widget, [200, true]); assert.equal(seen.terminal, true); assert.deepEqual(seen.tokens, [1500]);
+  assert.deepEqual(seen.ready, { shown: READY_IDS.map(() => true), taken: true }); assert.deepEqual(seen.banner, { status: 200, words: true, runs: true });
   assert.ok(seen.codex.includes('desk_message'), seen.codex.join(', ')); assert.ok(seen.locked.length >= 3, seen.locked.join(', '));
   assert.deepEqual([seen.log, seen.warm, seen.startCopy, seen.storage, seen.prettier, seen.explainer], [true, true, false, true, 'a = 1;\n', true]);
   assert.deepEqual(files().map(name => [name, statSync(path.join(app, name)).size]), before, 'nothing is written into the app folder');

@@ -1,17 +1,23 @@
 // Uses the packed app (desktop/pack.mjs) as a person would and prints what came of it: node packed-drive.mjs <app folder> <home folder>
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { READY_IDS, readyWidget } from '../../src/ready-widgets.js';
 
 const [folder, home] = process.argv.slice(2), data = path.join(home, 'data'), file = name => path.join(folder, ...name.split('/')), load = name => import(pathToFileURL(file(name)).href);
 const until = async (check, what, shown = () => '') => {
   for (const end = Date.now() + 60_000; Date.now() < end; await new Promise(done => setTimeout(done, 50))) { const value = await check(); if (value) return value; }
   throw new Error(`Never came: ${what} ${shown()}`);
 };
+const print = (text, form) => createHash('sha256').update(text).digest(form);
+// A banner that came earlier, as it is kept for a start without internet and without an account.
+const notice = { id: 'n1', rev: 1, words: { en: { title: 'News' } }, banner: { html: { en: '<p>Hello from us</p>' } } };
+mkdirSync(data, { recursive: true }); writeFileSync(path.join(data, 'news.json'), JSON.stringify({ who: print('', 'hex').slice(0, 16), list: [notice] }));
 const seen = {}, { createApp } = await load('src/server.js');
 const app = await createApp({ dataDirectory: data, port: 0, requireAccount: false }), { desk, store, address } = app;
 // The programs and accounts of this computer stay out of it.
@@ -19,7 +25,7 @@ Object.assign(desk.agents, { roots: { home, appData: home }, found: () => false,
 
 async function page() {
   const first = await fetch(address), html = await first.text(), cookie = first.headers.get('set-cookie')?.split(';')[0] || '';
-  const get = (name, headers = {}) => fetch(new URL(name, address), { headers: { cookie, ...headers } });
+  const get = (name, headers = {}, more = {}) => fetch(new URL(name, address), { ...more, headers: { cookie, ...headers } });
   const own = [...html.matchAll(/(?:src|href)="(\/[^"#?]+)/g)].map(match => match[1]);
   const vendor = ['codemirror/lib/codemirror.js', 'three/three.module.js', 'three/three.core.js', 'driver/driver.js.mjs', 'driver/driver.css'].map(name => `/vendor/${name}`);
   const files = {};
@@ -42,6 +48,19 @@ async function widget(get) {
   store.put('specialist', 'writer', { id: 'writer', kind: 'specialist', name: 'Writer', slug: 'writer', projectSlug: 'notes', provider: 'claude' });
   const { id } = desk.widgets.make('writer', { title: 'Tokens', page: '<p id="here"></p>', wants: ['tokens'] }), answer = await get(`/api/widgets/${id}/page`);
   seen.widget = [answer.status, (await answer.text()).includes('id=&quot;here&quot;')];
+}
+// The page of each widget that comes with Rex Desk, and of one the agent takes as its own.
+async function readyWidgets(get) {
+  const inFrame = id => readyWidget(id).page.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  const shows = async (id, from = id) => { const answer = await get(`/api/widgets/${id}/page`); return answer.status === 200 && (await answer.text()).includes(inFrame(from)); };
+  const [first] = READY_IDS, headers = { 'x-rex-desk': '1', 'content-type': 'application/json' };
+  const taken = await get(`/api/widgets/${first}/take`, headers, { method: 'POST', body: JSON.stringify({ agent: 'writer', title: 'Battery' }) }), { id } = await taken.json();
+  seen.ready = { shown: await Promise.all(READY_IDS.map(each => shows(each))), taken: id !== first && await shows(id, first) };
+}
+async function banner(get) {
+  const { list } = await (await get('/api/news')).json(), answer = await get(`/api/news/${list[0]?.id}/page`), html = await answer.text();
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] || '', rules = answer.headers.get('content-security-policy') || '';
+  seen.banner = { status: answer.status, words: html.includes('<p>Hello from us</p>'), runs: script.length > 500 && rules.includes(`'sha256-${print(script, 'base64')}'`) };
 }
 async function terminal() {
   const run = (name, input, call = {}) => app.door.routes.get(name).run(input, call), windows = process.platform === 'win32';
@@ -86,7 +105,7 @@ function explainer() {
 
 try {
   const get = await page();
-  await chat(); await widget(get); await terminal(); await tokens();
+  await chat(); await widget(get); await readyWidgets(get); await banner(get); await terminal(); await tokens();
   seen.codex = await tools('src/stdio.js', [], { REX_DATA_DIR: data, REX_DESK_URL: `${address}/mcp` });
   seen.locked = await tools('src/outside/read-tools.js', [home]);
   await beside(); explainer();

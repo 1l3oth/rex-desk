@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { bannerPage, cleanBanner } from './banner-html.js';
+import { pages } from './pages.js';
 
 // The page of a banner as it stands in its frame. The rules let one script run, ours (public/news/frame.js), known by its print: whatever
 // a banner brings along stays dead. It loads nothing but our own pictures and has no way out: a link only tells Rex Desk that it was
 // pressed, and the page around it lets no frame go anywhere else.
 const STYLE = 'html,body{background:none}html{scrollbar-width:thin}[data-still] *,[data-still] *::before,[data-still] *::after{animation:none!important;transition:none!important}';
 let script = '';
-const ours = () => (script ||= readFileSync(new URL('../public/news/frame.js', import.meta.url), 'utf8').trim());
+const ours = () => (script ||= pages.text('public/news/frame.js').trim());
 const print = text => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
 
 /** pictures: what the address of every picture of ours begins with. */

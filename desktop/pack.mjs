@@ -40,6 +40,7 @@ const oldPlaces = (project, used) => ({
       const name = slashed(path.relative(project, file)); if (!name.startsWith('src/')) return undefined;
       const text = readFileSync(file, 'utf8'); if (!text.includes('import.meta')) return undefined;
       if (/import\.meta\.(?!url\b)/.test(text)) throw new Error(`${name}: only import.meta.url finds its place in the packed app.`);
+      if (/\.\.\/public\/[^'"`\n]*['"`], import\.meta\.url/.test(text)) throw new Error(`${name}: the packed app has no public folder, read it with src/pages.js.`);
       if (text.includes('new Worker(new URL(import.meta.url)')) used.add(name);
       for (const [, to] of text.matchAll(/new URL\('(\.[^']*\w)', import\.meta\.url\)/g)) used.add(path.posix.join(path.posix.dirname(name), to));
       return { contents: text.replaceAll('import.meta.url', `new URL('${HERE}/${name}', import.meta.url).href`), loader: 'js' };
