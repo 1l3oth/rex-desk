@@ -12,6 +12,14 @@ mod terminals;
 mod holders;
 #[cfg(windows)]
 mod native;
+#[cfg(windows)]
+mod programs;
+#[cfg(windows)]
+mod serve;
+#[cfg(windows)]
+mod shell;
+#[cfg(windows)]
+mod toast;
 mod payload_swap;
 #[cfg(windows)]
 mod sight;

@@ -28,10 +28,26 @@ pub fn run(args: &[String]) -> Option<i32> {
         "--rex-let-go" => match args.get(2) { Some(name) => crate::terminals::let_go(name), None => 2 },
         "--rex-environment" => crate::terminals::environment(),
         "--rex-under" => crate::terminals::under(&args[2..]),
+        "--rex-programs" => crate::programs::run(number(2).map(|pid| pid as u32)),
+        "--rex-toast" => crate::toast::run(),
+        "--rex-serve" => crate::serve::run(&args[2..]),
+        "--rex-folder" => crate::shell::folder(args.get(2).map(String::as_str).unwrap_or("")),
+        "--rex-autostart" => match args.get(2) { Some(file) => crate::shell::autostart(file), None => 2 },
+        "--rex-forget-jev" => crate::shell::forget_jev(),
         "--rex-holders" => crate::holders::run(&args[2..]),
         "--rex-memory" => match (number(2), number(3)) { (Some(pid), Some(bytes)) => memory(pid as u32, bytes as usize), _ => 2 },
         _ => return None,
     })
+}
+
+// What the server reads on stdout.
+pub fn out(bytes: &[u8]) -> i32 { let mut to = std::io::stdout(); if to.write_all(bytes).and_then(|_| to.flush()).is_ok() { 0 } else { 2 } }
+
+pub fn answer(done: windows::core::Result<String>) -> i32 {
+    match done {
+        Ok(text) => out(text.as_bytes()),
+        Err(error) => { let _ = writeln!(std::io::stderr(), "{error}"); 1 }
+    }
 }
 
 // The same DPAPI call .NET's ProtectedData makes (no extra entropy, this Windows user), so keys sealed by the old
@@ -60,7 +76,7 @@ fn seal(unseal: bool) -> i32 {
         return 2;
     }
     match transform(&data, unseal) {
-        Ok(bytes) => if std::io::stdout().write_all(&bytes).and_then(|_| std::io::stdout().flush()).is_ok() { 0 } else { 2 },
+        Ok(bytes) => out(&bytes),
         Err(code) => {
             let _ = writeln!(std::io::stderr(), "Windows could not {} the key (error {:#x}).", if unseal { "open" } else { "seal" }, code);
             if unseal { 3 } else { 1 }

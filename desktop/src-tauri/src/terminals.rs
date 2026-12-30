@@ -4,14 +4,16 @@
 // program makes the Job, starts the process in it, gives that process the only handle and leaves, so it never stands in the way of
 // an update.
 use std::collections::HashMap;
-use std::io::Write;
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, SetHandleInformation, DUPLICATE_SAME_ACCESS, FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE};
+use crate::native::out;
+use crate::programs::{self, on_one_line};
+use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, SetHandleInformation, DUPLICATE_SAME_ACCESS, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::TOKEN_QUERY;
-use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows_sys::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows_sys::Win32::System::JobObjects::{CreateJobObjectW, JobObjectExtendedLimitInformation, OpenJobObjectW, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE};
-use windows_sys::Win32::System::Threading::{CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess, GetProcessTimes, GetStartupInfoW, InitializeProcThreadAttributeList, OpenProcess, OpenProcessToken, TerminateProcess, UpdateProcThreadAttribute, CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_QUERY_LIMITED_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW};
+use windows_sys::Win32::System::Threading::{CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess, GetStartupInfoW, InitializeProcThreadAttributeList, OpenProcessToken, TerminateProcess, UpdateProcThreadAttribute, CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW};
 
 const JOB_OBJECT_SET_ATTRIBUTES: u32 = 0x2;
 
@@ -93,30 +95,37 @@ pub fn let_go(name: &str) -> i32 {
     }
 }
 
-// `--rex-environment`: the person's settings as Windows gives them to a new program now, with everything installed since Rex Desk
-// started and nothing of Rex Desk's own. NAME=value, each ended by a zero byte.
-pub fn environment() -> i32 {
+// The person's settings as Windows gives them to a new program now, with everything installed since Rex Desk started and nothing of
+// Rex Desk's own. Empty when Windows does not tell.
+pub fn settings() -> Vec<(OsString, OsString)> {
+    let mut all = Vec::new();
     unsafe {
         let mut token: HANDLE = null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 { return 1; }
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 { return all; }
         let mut block: *mut core::ffi::c_void = null_mut();
         let made = CreateEnvironmentBlock(&mut block, token, 0);
         CloseHandle(token);
-        if made == 0 { return 1; }
-        let (mut at, mut text) = (block as *const u16, Vec::new());
+        if made == 0 { return all; }
+        let mut at = block as *const u16;
         while *at != 0 {
             let mut end = at;
             while *end != 0 { end = end.add(1); }
-            text.extend_from_slice(String::from_utf16_lossy(std::slice::from_raw_parts(at, end.offset_from(at) as usize)).as_bytes());
-            text.push(0);
+            let text = std::slice::from_raw_parts(at, end.offset_from(at) as usize);
+            // From the second letter: Windows has names of its own that begin with "=".
+            if let Some(cut) = (1..text.len()).find(|cut| text[*cut] == u16::from(b'=')) { all.push((OsString::from_wide(&text[..cut]), OsString::from_wide(&text[cut + 1..]))); }
             at = end.add(1);
         }
         DestroyEnvironmentBlock(block);
-        out(&text)
     }
+    all
 }
 
-fn out(bytes: &[u8]) -> i32 { let mut to = std::io::stdout(); if to.write_all(bytes).and_then(|_| to.flush()).is_ok() { 0 } else { 2 } }
+// `--rex-environment`: the same as NAME=value, each ended by a zero byte.
+pub fn environment() -> i32 {
+    let all = settings();
+    if all.is_empty() { return 1; }
+    out(all.iter().map(|(name, value)| format!("{}={}\0", name.to_string_lossy(), value.to_string_lossy())).collect::<String>().as_bytes())
+}
 
 struct Program { pid: u32, parent: u32, name: String, line: String }
 
@@ -124,69 +133,25 @@ struct Program { pid: u32, parent: u32, name: String, line: String }
 pub fn under(roots: &[String]) -> i32 {
     let roots: Vec<u32> = roots.iter().filter_map(|text| text.parse().ok()).collect();
     let mut text = String::from("programs\n");
-    for item in below(&roots, programs()) {
-        text += &format!("{}\t{}\t{}\t{}\n", item.pid, item.parent, item.name, item.line.replace(['\t', '\r', '\n', '\0'], " "));
+    for item in below(&roots, programs::all()) {
+        text += &format!("{}\t{}\t{}\t{}\n", item.pid, item.parent, item.name, on_one_line(&item.line));
     }
     out(text.as_bytes())
 }
 
-fn below(roots: &[u32], all: Vec<(u32, u32, String)>) -> Vec<Program> {
+fn below(roots: &[u32], all: Vec<programs::Program>) -> Vec<Program> {
     let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
-    for (at, (pid, parent, _)) in all.iter().enumerate() { if pid != parent { children.entry(*parent).or_default().push(at); } }
+    for (at, item) in all.iter().enumerate() { if item.pid != item.parent { children.entry(item.parent).or_default().push(at); } }
     let mut found: Vec<Program> = Vec::new();
-    let mut next: Vec<(usize, u64)> = all.iter().enumerate().filter(|(_, item)| roots.contains(&item.0)).map(|(at, _)| (at, 0)).collect();
+    let mut next: Vec<(usize, u64)> = all.iter().enumerate().filter(|(_, item)| roots.contains(&item.pid)).map(|(at, _)| (at, 0)).collect();
     while let Some((at, parents)) = next.pop() {
-        let (pid, parent, name) = &all[at];
-        let (started, line) = about(*pid);
+        let programs::Program { pid, parent, name, started, .. } = &all[at];
         // A number is given out again: a program older than its "parent" belongs to another one.
-        if started < parents || found.iter().any(|item| item.pid == *pid) { continue; }
-        found.push(Program { pid: *pid, parent: *parent, name: name.clone(), line });
-        next.extend(children.get(pid).into_iter().flatten().map(|child| (*child, started)));
+        if *started < parents || found.iter().any(|item| item.pid == *pid) { continue; }
+        found.push(Program { pid: *pid, parent: *parent, name: name.clone(), line: programs::line(*pid) });
+        next.extend(children.get(pid).into_iter().flatten().map(|child| (*child, *started)));
     }
     found
-}
-
-fn programs() -> Vec<(u32, u32, String)> {
-    let mut all = Vec::new();
-    unsafe {
-        let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if list == INVALID_HANDLE_VALUE { return all; }
-        let mut item: PROCESSENTRY32W = std::mem::zeroed();
-        item.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(list, &mut item);
-        while more != 0 {
-            let end = item.szExeFile.iter().position(|unit| *unit == 0).unwrap_or(item.szExeFile.len());
-            all.push((item.th32ProcessID, item.th32ParentProcessID, String::from_utf16_lossy(&item.szExeFile[..end])));
-            more = Process32NextW(list, &mut item);
-        }
-        CloseHandle(list);
-    }
-    all
-}
-
-#[link(name = "ntdll")]
-extern "system" { fn NtQueryInformationProcess(process: HANDLE, class: i32, info: *mut core::ffi::c_void, size: u32, needed: *mut u32) -> i32; }
-const PROCESS_COMMAND_LINE: i32 = 60;
-#[repr(C)]
-struct Text { bytes: u16, room: u16, at: *const u16 }
-
-// When it started, and the line it was started with. Zero and nothing for a program we may not ask.
-fn about(pid: u32) -> (u64, String) {
-    unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if process.is_null() { return (0, String::new()); }
-        let mut times: [FILETIME; 4] = std::mem::zeroed();
-        let [started, ended, kernel, user] = &mut times;
-        let known = GetProcessTimes(process, started, ended, kernel, user) != 0;
-        let since = if known { (started.dwHighDateTime as u64) << 32 | started.dwLowDateTime as u64 } else { 0 };
-        let mut room = vec![0u64; 8200];
-        let size = std::mem::size_of_val(room.as_slice()) as u32;
-        let asked = NtQueryInformationProcess(process, PROCESS_COMMAND_LINE, room.as_mut_ptr() as _, size, null_mut());
-        CloseHandle(process);
-        let text = &*(room.as_ptr() as *const Text);
-        let line = if asked >= 0 && !text.at.is_null() { String::from_utf16_lossy(std::slice::from_raw_parts(text.at, text.bytes as usize / 2)) } else { String::new() };
-        (since, line)
-    }
 }
 
 #[cfg(test)]
@@ -198,7 +163,7 @@ mod tests {
         let mut child = std::process::Command::new("cmd.exe").args(["/c", "ping -n 20 127.0.0.1 >nul"]).spawn().unwrap();
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let found = loop {
-            let found = below(&[std::process::id()], programs());
+            let found = below(&[std::process::id()], programs::all());
             if found.iter().any(|item| item.name.eq_ignore_ascii_case("ping.exe")) || std::time::Instant::now() > end { break found; }
             std::thread::sleep(std::time::Duration::from_millis(100));
         };
