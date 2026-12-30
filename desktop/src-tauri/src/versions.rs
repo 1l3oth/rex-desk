@@ -14,13 +14,15 @@ pub const ENGINE: &str = "rex-desk-engine.exe";
 const CURRENT: &str = "current";
 const INSTALLING: &str = "installing";
 const FINISHED: &str = ".rex-desk-complete";
-// Written by the server once it has answered (src/versions.js).
+// Written by the server once it has answered with its desk open (src/versions.js).
 const ANSWERED: &str = ".rex-desk-answered";
 const BEFORE: [&str; 2] = ["payload", "payload.old"];
 // Its number, which the first installer with version folders reads from the program it replaces.
 const BEFORE_NUMBER: &str = ".rex-desk-version";
 // The installer holds it while it works. Windows frees it when the installer dies.
 const LOCK: &str = "Local\\RexDeskPayloadSwap";
+// Another Rex Desk that looks at the same moment holds it for a blink: several AI programs can ask for their connection at once.
+const BLINK_MS: u32 = 400;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Version {
@@ -118,6 +120,11 @@ pub fn before(install: &Path, failed: &Version) -> Option<Version> {
     candidates(install, &failed.number).into_iter().find(|version| parts(&version.number) < parts(&failed.number) && version.whole(install))
 }
 
+// Put here by an installer, and its server never had its desk open. An .msi and a portable copy say nothing of that.
+pub fn never_opened(install: &Path, version: &Version) -> bool {
+    word(&install.join(FOLDER).join(CURRENT)) == version.name() && !version.folder.join(ANSWERED).is_file()
+}
+
 // From now on, until the next update.
 pub fn choose(install: &Path, version: &Version) {
     let folder = install.join(FOLDER);
@@ -148,7 +155,7 @@ mod lock {
                 return None;
             }
             // A lock left by an installer that died comes as abandoned, which is fine.
-            let answer = WaitForSingleObject(handle, 0);
+            let answer = WaitForSingleObject(handle, super::BLINK_MS);
             if answer == WAIT_OBJECT_0 || answer == WAIT_ABANDONED {
                 return Some(Held(handle));
             }
@@ -285,6 +292,34 @@ mod tests {
         at.version("0.2.0", &[FINISHED, ANSWERED]);
         at.write("versions/current", "0.2.0");
         assert_eq!(before(&at.0, &at.used("0.2.0")), None);
+    }
+
+    #[test]
+    fn only_a_version_an_installer_put_here_can_be_one_that_never_opened() {
+        let at = Install::new("opened");
+        at.version("0.2.0", &[FINISHED]);
+        let version = at.used("0.2.0");
+        assert!(!never_opened(&at.0, &version), "a portable copy leaves no word of it");
+        at.write("versions/current", "0.2.0");
+        assert!(never_opened(&at.0, &version));
+        at.write("versions/0.2.0/.rex-desk-answered", "");
+        assert!(!never_opened(&at.0, &version));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn two_that_look_at_the_same_moment_both_find_it() {
+        let at = Install::new("both");
+        at.version("0.2.0", &[FINISHED]);
+        let (name, (tell, told)) = (at.lock(), std::sync::mpsc::channel());
+        let other = std::thread::spawn(move || {
+            let _held = lock::take(&name).expect("the other one looks first");
+            tell.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        });
+        told.recv().unwrap();
+        assert_eq!(at.used("0.2.0").number, "0.2.0");
+        other.join().unwrap();
     }
 
     #[test]

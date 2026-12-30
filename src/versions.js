@@ -1,6 +1,6 @@
 // On Windows each installed version lies whole in versions\<version> beside rex-desk.exe. The installer writes a new one beside the
 // others (desktop/src-tauri/windows/hooks.nsh), the window picks the one to start (desktop/src-tauri/src/versions.rs), and the server
-// that runs says here that it answered and clears the older ones away.
+// that runs says here that it answered with its desk open, and clears the older ones away.
 import { readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -65,13 +65,16 @@ export async function clearOlder(place) {
 }
 
 // Looks a minute after the first answer and then every hour, because an agent can work from an older version for a long time.
-export function keepVersions(server, { place = ownPlace(), firstMs = FIRST_LOOK_MS, everyMs = EVERY_MS } = {}) {
+// opened: whether the desk could be opened. The server answers before that, and a version that cannot open it is one to go back from.
+export function keepVersions(server, { place = ownPlace(), firstMs = FIRST_LOOK_MS, everyMs = EVERY_MS, opened = Promise.resolve(true) } = {}) {
   if (!place) return;
   const look = () => { void clearOlder(place).catch(error => console.error('older versions:', error.message)); };
-  server.once('request', (request, response) => response.once('finish', () => {
+  const answered = new Promise(resolve => { server.once('request', (request, response) => response.once('finish', resolve)); });
+  void Promise.all([opened, answered]).then(([open]) => {
+    if (!open) return;
     sayAnswered(place);
     setTimeout(look, firstMs).unref(); setInterval(look, everyMs).unref();
-  }));
+  });
 }
 
 // A command the person saved can name a script of ours by the folder of a version that is gone by now.

@@ -726,7 +726,7 @@ impl Runtime {
         Runtime { node: version.engine.clone(), app: version.app(), data, bundled: true, installed: Some(version) }
     }
     fn number(&self) -> &str {
-        self.installed.as_ref().map_or(env!("CARGO_PKG_VERSION"), |version| &version.number)
+        self.installed.as_ref().map_or(env!("CARGO_PKG_VERSION"), |version| version.number.as_str())
     }
 }
 
@@ -944,8 +944,7 @@ fn open_server(runtime: &mut Runtime, for_good: bool) -> Result<(), String> {
             }
         },
     };
-    let install = std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf)).unwrap_or_default();
-    let Some(older) = runtime.installed.as_ref().and_then(|failed| versions::before(&install, failed)) else {
+    let Some(older) = older_than(runtime) else {
         if let Some(child) = child { owner::collect(child); }
         return Err(why);
     };
@@ -953,10 +952,23 @@ fn open_server(runtime: &mut Runtime, for_good: bool) -> Result<(), String> {
         let _ = child.kill();
         let _ = child.wait();
     }
+    go_back(runtime, older, for_good, &why)
+}
+
+fn install_folder() -> PathBuf {
+    std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf)).unwrap_or_default()
+}
+
+fn older_than(runtime: &Runtime) -> Option<versions::Version> {
+    runtime.installed.as_ref().and_then(|failed| versions::before(&install_folder(), failed))
+}
+
+// why: what the version in use ended with.
+fn go_back(runtime: &mut Runtime, older: versions::Version, for_good: bool, why: &str) -> Result<(), String> {
     let next = Runtime::of(older, runtime.data.clone());
     let failed = std::mem::replace(runtime, next);
     open_server(runtime, for_good)?;
-    if let Some(opened) = &runtime.installed { versions::choose(&install, opened); }
+    if let Some(opened) = &runtime.installed { versions::choose(&install_folder(), opened); }
     let what = format!("Rex Desk {} did not start on this computer, so Rex Desk {} was opened again.", failed.number(), runtime.number());
     // The card about the last update reads its reason here (src/updates.js).
     if let Ok(mut log) = fs::OpenOptions::new().append(true).create(true).open(runtime.data.join("updates").join("install-update.log")) {
@@ -1012,6 +1024,12 @@ fn wait_for_server(seconds: u64) -> bool {
 
 // after_update: the server that runs is of another version than the one in use.
 fn restart(after_update: bool) -> Result<(), String> {
+    restart_after(after_update, false)
+}
+
+// died: the server ended by itself. A new version whose server answers and then ends before its desk was ever open gives way to the one
+// before it: it would do the same at every start.
+fn restart_after(after_update: bool, died: bool) -> Result<(), String> {
     if RESTARTING.swap(true, Ordering::SeqCst) {
         return Err("Rex Desk is already restarting.".into());
     }
@@ -1021,6 +1039,12 @@ fn restart(after_update: bool) -> Result<(), String> {
         let deadline = Instant::now() + Duration::from_secs(5);
         while server_running() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(200));
+        }
+        if died && runtime.installed.as_ref().is_some_and(|version| versions::never_opened(&install_folder(), version)) {
+            if let Some(older) = older_than(&runtime) {
+                let why = crash_reason(&runtime);
+                return go_back(&mut runtime, older, false, &why);
+            }
         }
         open_server(&mut runtime, false)
     });
@@ -1210,7 +1234,7 @@ fn main() {
                     gone = true;
                     if silence.start(alive) {
                         // It cannot start again by itself: the start page says why (startup_error) and has the Restart button.
-                        if restart(false).is_err() && !away {
+                        if restart_after(false, !alive).is_err() && !away {
                             away = true;
                             to_start_page(&window, "down=1");
                         }
