@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { queryClient } from '../lib/query';
@@ -97,12 +97,15 @@ function Runs({ page, high, size, colour }: Stands) {
 }
 
 function Shown({ page, name, ...rest }: Stands & { name: string }) {
-  const { data } = useQuery({
+  const { data, isPlaceholderData: before } = useQuery({
     queryKey: ['live-page', page.id, page.address, page.answer], queryFn: () => api<{ state: State; address?: string }>(`/pages/${page.id}/state`, { timeout: 10_000 }),
     staleTime: 0, refetchInterval: EVERY, refetchIntervalInBackground: false,
+    // The page can be here before the yes for it is: loaded a second time it would start over and lose a press.
+    placeholderData: keepPreviousData,
   });
+  const lostItsYes = before && page.answer !== 'yes' && data?.state === 'on';
   // The desk can already have a newer address than this page: its question must not stand here under the old one.
-  if (!data || (data.address && data.address !== page.address)) return <p className="b-none b-late">{t('Loading…')}</p>;
+  if (!data || lostItsYes || (data.address && data.address !== page.address)) return <p className="b-none b-late">{t('Loading…')}</p>;
   if (data.state === 'on') return <Runs key={page.address} page={page} {...rest} />;
   if (data.state === 'ask' || data.state === 'no') return <Ask key={`${page.address} ${data.state}`} page={page} name={name} no={data.state === 'no'} />;
   return <p className="b-none" role="status" data-page-why={data.state}>{WHY[data.state]()}</p>;

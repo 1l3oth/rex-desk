@@ -24,15 +24,19 @@ const answer = async (page, id, what = 'yes') => {
   await button.waitFor({ state: 'detached', timeout: WAIT });
 };
 // Presses with the mouse where it really is: the chat is drawn at nine tenths, which Playwright does not count inside of frames.
+// A page that just grew knows its new size before it is on the screen, and until then the browser gives the mouse to what stood there
+// before. A person presses what they see, so this waits until the button feels the pointer.
 async function press(page, id, what) {
-  // The page inside hears of a new size a moment after its frame has it.
-  const outer = () => blockOf(page, id).locator('iframe').evaluate(node => node.clientWidth), inner = () => inside(page, id).locator('html').evaluate(() => innerWidth);
-  await becomes(async () => Math.abs(await outer() - await inner()) < 2, true, 'the page inside has its size');
-  const frame = await blockOf(page, id).locator('iframe').evaluate(node => node.getBoundingClientRect().toJSON());
-  const spot = await inside(page, id).locator(what).evaluate(node => {
-    const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, wide: innerWidth };
-  });
-  const scale = frame.width / spot.wide; await page.mouse.click(frame.x + spot.x * scale, frame.y + spot.y * scale);
+  const frame = blockOf(page, id).locator('iframe'), button = inside(page, id).locator(what);
+  let step = 0;
+  const feels = async () => {
+    const place = await frame.evaluate(node => node.getBoundingClientRect().toJSON());
+    const spot = await button.evaluate(node => { const box = node.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, wide: innerWidth }; });
+    const scale = place.width / spot.wide; step = 1 - step;
+    await page.mouse.move(place.x + spot.x * scale + step, place.y + spot.y * scale);
+    return button.evaluate(node => node.matches(':hover'));
+  };
+  await becomes(feels, true, 'the button feels the pointer'); await page.mouse.down(); await page.mouse.up();
 }
 const time = async (page, id) => Number.parseFloat(await inside(page, id).locator('#time').textContent());
 const moves = async (page, id) => {
@@ -69,6 +73,17 @@ test('it asks, runs after Allow, moves, takes a click, grows without starting ag
   show(app, `${program.address}other`, { id }); await block.locator('[data-page-yes]').waitFor({ timeout: WAIT }); assert.equal(await block.locator('iframe').count(), 0, 'another address asks again');
   await answer(page, id, 'no'); await block.getByText('You said no to this page.').waitFor({ timeout: WAIT }); assert.ok(!(await program.asked()).seen.some(one => one.path === '/other'));
   assert.deepEqual(errors, []);
+}));
+
+test('the page that came after Allow stays the same one when the desk tells of the yes a moment later', run(async ({ app, program, browser }) => {
+  const id = show(app, program.address), { page, errors } = await openActivity(browser, app, { tab: '' }), frame = blockOf(page, id).locator('iframe');
+  const isState = one => new URL(one.url()).pathname === '/api/state', isAsked = one => new URL(one.url()).pathname === `/api/pages/${id}/state`;
+  let tell = null; const late = new Promise(done => { tell = done; });
+  await page.route('**/api/state', async route => { await late; await route.fallback(); });
+  await answer(page, id); await inside(page, id).locator('#time').waitFor({ timeout: WAIT }); await frame.evaluate(node => { node.dataset.first = 'yes'; });
+  const asked = page.waitForResponse(isState).then(() => page.waitForResponse(isAsked)); tell(); await asked;
+  await press(page, id, '#play'); await inside(page, id).getByText('Play', { exact: true }).waitFor();
+  assert.equal(await blockOf(page, id).locator('iframe[data-first]').count(), 1, 'it was not loaded again'); assert.deepEqual(errors, []);
 }));
 
 test('a page of its own kind: storage, an event stream, full screen, the height of the panel, and it may reload itself', run(async ({ app, program, browser }) => {
