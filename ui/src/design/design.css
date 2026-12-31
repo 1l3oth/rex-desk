@@ -1,0 +1,109 @@
+/* The glue of the design parts (ui/src/design). The look itself comes from the app: public/sidebar.css names the glass, public/side-glass.css draws
+   it, ui/src/styles/controls.css the small controls. Nothing here names a colour of its own, and no screen that is there already uses these classes. */
+
+/* The ground for blocks outside the right side: the same glass, without the panel around it. */
+.side.info.wk.ds-blocks { position: relative; inset: auto; display: block; width: auto; min-width: 0; padding: 0; border: 0; border-radius: 0; overflow: visible; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; contain: none; font-family: var(--sans); }
+/* Themes with a ground of their own (Angkor, Lacquer) draw it on the right side, not here. */
+html[data-skin][data-theme] .side.info.wk.ds-blocks { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.side.info.wk.ds-blocks::before, .side.info.wk.ds-blocks::after { display: none; }
+.side.info.wk.ds-blocks .b > header { cursor: default; }
+.ds-blocks .b:not(:has(> header)) { padding-top: 12px; }
+.ds-end { flex: none; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* Buttons. On glass they take its light by themselves; in Calm the same names are flat. */
+.ds-btn.ctl { background: var(--sheet, var(--ctl-fill)); box-shadow: var(--sheet-edge, none); font-weight: 560; white-space: nowrap; }
+.ds-btn.ctl:hover { background: var(--drop, var(--ctl-over)); }
+.ds-btn.ctl.text { background: none; box-shadow: none; }
+.ds-btn.ctl.text:hover { background: var(--ctl-fill); }
+.ds-btn.ctl.main { background: var(--accent); box-shadow: inset 0 1px 0 color-mix(in srgb, white 45%, transparent), 0 6px 14px -8px var(--accent); font-weight: 640; }
+.ds-btn.ctl.main:hover { filter: brightness(1.08); }
+.ds-btn.ctl.danger { color: color-mix(in srgb, var(--bad) 66%, var(--ink)); }
+html[data-calm=on] .ds-btn.ctl:not(.text, .main) { box-shadow: inset 0 0 0 1px var(--ctl-hair); }
+html[data-calm=on] .ds-btn.ctl.main { background: var(--accent); box-shadow: none; }
+.ds-btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.ds-btns.start { justify-content: flex-start; }
+
+/* One line: words at the left, what is set at the right. */
+.ds-line { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.ds-line + .ds-line { box-shadow: inset 0 1px 0 var(--ctl-hair); }
+.ds-line > span:first-child { flex: 1; min-width: 0; color: var(--ink); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.ds-line small { display: block; margin-top: 1px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.ds-time.ctl-field { width: auto; font-variant-numeric: tabular-nums; }
+.ds-time.ctl-field input::-webkit-calendar-picker-indicator { display: none; }
+:is(.side.wk, .b-pop) .ctl-field { background: var(--well); box-shadow: var(--well-edge); }
+/* Off a pane the label of a switch is at least a finger high; its light goes over in the time a finger needs. */
+.ds-line .agp-switch::before { content: ""; position: absolute; inset: -12px -6px; }
+
+/* Rows: a face or a picture, two lines of words, what is short at the end. */
+.ds-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.ds-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; box-sizing: border-box; width: calc(100% + 12px); min-height: 48px; margin: 0 -6px; padding: 4px 6px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 400 13.5px/1.4 var(--sans); text-align: left; }
+button.ds-row { cursor: pointer; }
+button.ds-row:hover { background: var(--drop, var(--ctl-fill)); box-shadow: var(--drop-edge, none); }
+button.ds-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ds-row:not(:has(> .ds-lead)) { grid-template-columns: minmax(0, 1fr) auto; }
+.ds-row .tx { min-width: 0; }
+.ds-row :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-row b { font-weight: 620; }
+.ds-row small { color: var(--muted); font-size: 12.5px; }
+.ds-row .ds-end { align-self: start; padding-top: 2px; }
+.ds-lead { display: grid; place-items: center; width: 32px; height: 32px; color: var(--muted); }
+.ds-lead .seat.mini, .ds-lead .seat.mini :is(.avwrap, .av) { display: block; width: 32px; height: 32px; margin: 0; }
+.ds-lead .av img { width: 100%; height: 100%; }
+
+/* What works: a way of steps with its words. */
+.ds-steps { display: flex; align-items: center; gap: 12px; min-height: 24px; color: var(--muted); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ds-big { display: flex; align-items: baseline; gap: 8px; color: var(--ink); font: 700 30px/1.1 var(--sans); letter-spacing: -.02em; }
+.ds-big small { color: var(--muted); font: 400 13px/1.4 var(--sans); letter-spacing: 0; }
+
+/* Nothing there, on its way, went wrong. */
+.ds-none { display: grid; justify-items: start; gap: 4px; padding: 4px 0 2px; }
+.ds-none.whole { justify-items: center; gap: 8px; padding: 64px 24px; text-align: center; }
+.ds-none :is(b, p) { margin: 0; }
+.ds-none b { color: var(--ink); font-size: 14px; font-weight: 640; }
+.ds-none.whole b { font-size: 21px; letter-spacing: -.01em; }
+.ds-none p { max-width: 56ch; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ds-none.whole p { font-size: 14px; }
+.ds-none .ds-btn { margin-top: 8px; }
+.ds-wait { display: grid; gap: 14px; padding: 8px 0 4px; }
+.ds-wait > span { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: 12px; }
+.ds-wait i { display: block; height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 15%, transparent); animation: ds-wait 1.8s ease-in-out infinite; }
+.ds-wait i:first-child { height: 32px; border-radius: 50%; }
+@keyframes ds-wait { 50% { opacity: .4; } }
+
+/* What stands over the page: the same pane, closed, so no words shine through it. */
+html:not([data-calm=on]) .b-pop.ds-pop { background: var(--pane-shine), var(--pane-body); box-shadow: var(--pane-edge), 0 24px 44px -12px var(--b-shade); }
+html[data-calm=on] .b-pop.ds-pop { background: color-mix(in srgb, var(--ink) 7%, var(--solid)); }
+.b-pop.ds-pop { position: relative; z-index: auto; box-sizing: border-box; width: 340px; max-width: 100%; padding: 6px 16px 16px; font-size: 13.5px; }
+.ds-pop > header { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-right: -8px; }
+.ds-pop > header h2 { flex: 1; min-width: 0; margin: 0; color: var(--ink); font: 650 15px/1.3 var(--sans); letter-spacing: 0; overflow-wrap: anywhere; text-transform: none; }
+.ds-pop > footer { margin-top: 14px; }
+.b-pop.ds-pop.ask { padding: 16px; }
+.ds-pop.ask h2 { margin: 0 0 6px; color: var(--ink); font: 650 16px/1.35 var(--sans); letter-spacing: 0; overflow-wrap: anywhere; text-transform: none; }
+.ds-pop.ask p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.ctl-pops.ds-float > .ctl-menu { width: auto; max-height: none; padding: 0; overflow: visible; border: 0; background: none; box-shadow: none; }
+@media (max-width: 760px) {
+  .ds-row { min-height: 56px; }
+  .ds-line { min-height: 52px; }
+  html:not([data-calm=on]) .b-pop.ds-pop { background: color-mix(in srgb, var(--ink) 7%, var(--solid)); }
+  .ctl-sheet .b-pop.ds-pop.ds-pop { width: 100%; padding: 0; background: none; box-shadow: none; }
+  .ctl-sheet .ds-pop > header { display: none; }
+  /* The glass of the sides begins at 761 px. On a phone the same parts are plain, in both moods. */
+  .ds-desk .nd-title { display: flex; align-items: baseline; gap: 10px; }
+  .ds-desk .nd-title b { flex: 1; min-width: 0; font: 650 15px/1.35 var(--sans); }
+  .ds-desk .nd-title time { color: var(--muted); font-size: 13px; }
+  .ds-act { display: flex; align-items: center; gap: 10px; min-height: 28px; margin: 0; font-size: 14px; font-weight: 600; }
+  .ds-act > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: ds-wait 2.4s ease-in-out infinite; }
+  .ds-act .lit { min-width: 0; overflow-wrap: anywhere; }
+  .ds-act .lit > i { display: none; }
+  .ds-dots { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
+  .ds-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: ds-wait 1s ease-in-out infinite; }
+  .ds-dots i:nth-child(2) { animation-delay: .14s; }
+  .ds-dots i:nth-child(3) { animation-delay: .28s; }
+  .ds-trk { position: relative; flex: 1; height: 7px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--ink) 11%, transparent); }
+  .ds-trk > i { position: absolute; inset: 1px; border-radius: 3px; background: var(--accent); }
+}
+@media (prefers-reduced-motion: reduce) { .ds-wait i, .ds-act > i, .ds-dots i { animation: none; } }
+.ds-field { display: grid; gap: 6px; margin: 4px 0 10px; }
+.ds-field label { color: var(--muted); font-size: 12.5px; }
+.ds-field .ctl-field { width: 100%; }
+.ds-field p { margin: 0; }

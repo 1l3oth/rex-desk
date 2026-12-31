@@ -1,0 +1,18 @@
+import './design.css';
+import type { ReactNode } from 'react';
+import { t } from '../lib/i18n';
+import { Button } from './controls';
+
+/** Nothing there yet: what will stand here, and the one thing to do. whole: it is all that stands on a page. */
+export function Empty({ title, children, action, whole = false }: { title: string; children?: ReactNode; action?: ReactNode; whole?: boolean }) {
+  return <div className={`ds-none${whole ? ' whole' : ''}`}><b>{title}</b>{children ? <p>{children}</p> : null}{action}</div>;
+}
+const WIDTHS = ['72%', '54%', '63%', '48%', '58%'];
+/** On its way. It has the shape of the rows that come, and never a spinner. */
+export const Loading = ({ rows = 3 }: { rows?: number }) => (
+  <div className="ds-wait" role="status" aria-label={t('Loading')}>{WIDTHS.slice(0, rows).map(width => <span key={width}><i /><i style={{ width }} /></span>)}</div>
+);
+/** It went wrong: what happened in plain words, what is safe, and a way on. */
+export function Problem({ title, children, onRetry }: { title: string; children?: ReactNode; onRetry: () => void }) {
+  return <div className="ds-none" role="alert"><b>{title}</b>{children ? <p>{children}</p> : null}<Button onClick={onRetry}>{t('Try again')}</Button></div>;
+}
