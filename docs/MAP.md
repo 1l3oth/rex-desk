@@ -116,6 +116,7 @@ Find the job in the first table, open that file, and search for the name given. 
   - `desktop/terminal-files.mjs`: which files of `node-pty` go into the app
 - `src/person-env.js`: the settings of a program that is the person's own, without those of Rex Desk and its agents
 - `src/exit-log.js`: logs why the server exits, or that the last one was stopped from outside
+- `src/before-stop.js`: notes the programs the server starts and its big file jobs (`fileJob`), names only; after a stop from outside the next start puts the last two minutes into the log
 - `src/app-guard.js`: stops agents from harming Rex Desk itself
 
 ### AIs and runners

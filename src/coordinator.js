@@ -110,6 +110,7 @@ import { hideTelegramTag, typedWords, TURN_FAILED, TURN_WAITS } from './telegram
 import { boardForAll, boardOf, giftsHere } from './side-board.js';
 import { Widgets } from './widgets.js';
 import { LivePages } from './live-pages.js';
+import { fileJob } from './before-stop.js';
 
 const exec = promisify(execFile);
 const EVIDENCE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.pdf': 'application/pdf', '.txt': 'text/plain', '.log': 'text/plain', '.json': 'application/json', '.html': 'text/html', '.zip': 'application/zip' };
@@ -3237,7 +3238,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (this.closed || this.tidying || this.live.size || Date.now() - (Date.parse(last.at || '') || 0) < everyMs) return null;
     this.tidying = true;
     try {
-      const seen = { ...last.seen }, results = await this.tidyWorktrees({ seen, stop: () => this.closed || this.live.size > 0 });
+      const seen = { ...last.seen }, results = await fileJob('work folder tidy', () => this.tidyWorktrees({ seen, stop: () => this.closed || this.live.size > 0 }));
       if (this.closed) return results;
       for (const folder of Object.keys(seen)) if (!existsSync(folder)) delete seen[folder];
       this.store.put('meta', 'worktree-tidy', { at: results.some(result => result.stopped) ? last.at || '' : now(), seen });

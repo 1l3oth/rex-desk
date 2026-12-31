@@ -939,6 +939,8 @@ fn stop_server(runtime: &Runtime, alone: bool) {
     let Ok(text) = fs::read_to_string(runtime.data.join("runtime.lock")) else { return };
     let Ok(pid) = text.trim().parse::<u32>() else { return };
     if !owner::is_server(pid) { return; }
+    // The person quits or restarts: the next start must not take it for a stop from outside (src/exit-log.js).
+    let _ = fs::remove_file(runtime.data.join("server-alive.json"));
     #[cfg(windows)]
     let mut command = {
         if alone { return installed::end_alone(pid); }

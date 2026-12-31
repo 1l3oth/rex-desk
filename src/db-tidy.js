@@ -8,6 +8,7 @@ import { closeSync, existsSync, fsyncSync, openSync, readSync, renameSync, rmSyn
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { freeMemory } from './free-memory.js';
+import { fileJob } from './before-stop.js';
 
 const MB = 1024 * 1024;
 // The share of the progress bar the warm-up read takes, when there is one.
@@ -252,7 +253,7 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {}, options =
     }
   } catch (error) { return Promise.resolve({ skipped: error.message }); }
   const started = Date.now();
-  return new Promise(resolve => {
+  return fileJob('database tidy', () => new Promise(resolve => {
     let total = 0, timer = null, result = {}, warm = null, offset = 0;
     const worker = new Worker(new URL(import.meta.url), { workerData: { tidy: true, file, options } });
     // Never backwards: the copy file is gone for a moment after the swap, and that tick would read 0.
@@ -282,6 +283,6 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {}, options =
     };
     worker.once('error', error => { result.error = error.message; });
     worker.once('exit', finish);
-  });
+  }));
 }
 

@@ -12,6 +12,7 @@ import { Notes } from './notes.js';
 import { PriceBook } from './prices.js';
 import { allTokens } from './read.js';
 import { reports, rowsOf } from './report.js';
+import { fileJob } from '../before-stop.js';
 
 const CHILD = fileURLToPath(new URL('./child.js', import.meta.url)), MINUTE = 60000;
 const RANGES = { today: 0, 7: 6, 30: 29, 90: 89, all: null }, LISTS = ['agents', 'tasks', 'projects', 'models', 'accounts', 'chats'], TOP = 40;
@@ -66,7 +67,7 @@ export class AiUsage {
     if (this.running || !this.on) return this.running || Promise.resolve();
     this.stopped = false; this.state.running = true; this.lookedAt = this.now();
     // One that was stopped goes on at the next look.
-    return this.running = this.pass().catch(() => {}).finally(() => { this.running = null; this.state.running = false; this.endedAt = this.stopped ? 0 : this.now(); });
+    return this.running = fileJob('token count', () => this.pass()).catch(() => {}).finally(() => { this.running = null; this.state.running = false; this.endedAt = this.stopped ? 0 : this.now(); });
   }
   async pass() {
     if (this.book.due()) await this.book.refresh();

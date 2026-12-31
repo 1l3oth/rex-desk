@@ -14,6 +14,7 @@ export function plainProblem(error, folder, free = freeSpace) {
 }
 import { spawn } from 'node:child_process';
 import { selectCommand } from './open-default.js';
+import { fileJob } from './before-stop.js';
 
 const releaseKeys = ['MCowBQYDK2VwAyEAJmCa3mqqjlD4lVjyGWHafrS3Sye2kdJDtyPJ1WndQtw=', 'MCowBQYDK2VwAyEA6MpHcyNjV9KlhtbrEsVhnAh+xCmlLoOXY0bJduoeXjk=']
   .map(key => createPublicKey(`-----BEGIN PUBLIC KEY-----
@@ -115,6 +116,9 @@ export class Updates {
   }
   async check() {
     if (!this.state.supported || this.checking) return this.status();
+    return fileJob('update check', () => this.ask());
+  }
+  async ask() {
     this.checking = true;
     try {
       // Asked with the last answer's ETag: while nothing is new the bucket answers 304 with no body, so checking often is cheap.
@@ -137,7 +141,7 @@ export class Updates {
       this.state.available = { version: manifest.version, notes: String(manifest.notes || '').slice(0, 4000), publishedAt: manifest.publishedAt || '' };
       const ending = manualDownloads[this.platform], manual = ending && (manifest.downloads || []).find(item => String(item?.name || '').toLowerCase().endsWith(ending) && /^https:\/\//.test(String(item?.url || '')));
       if (manual) this.state.available.manual = String(manual.url);
-      await this.download(manifest.version, update);
+      await fileJob('update file', () => this.download(manifest.version, update));
       this.etag = etag;
     } catch (error) { this.state.error = plainProblem(error, this.directory, this.freeSpace || freeSpace); }
     finally { this.checking = false; }

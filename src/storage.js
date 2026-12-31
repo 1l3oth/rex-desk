@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads';
 import { showInFolder } from './open-default.js';
 import * as scan from './storage-scan.js';
 import { sizeOf, inside } from './storage-scan.js';
+import { fileJob } from './before-stop.js';
 
 const FILE_PLACES = [
   ['uploads', 'Files you attached', 'uploads'],
@@ -90,7 +91,7 @@ export class Storage {
     const count = () => {
       if (this.counting) return this.counting;
       const { forgotten } = this;
-      this.counting = this.run('summary', { now: Date.now() }).then(data => {
+      this.counting = fileJob('storage count', () => this.run('summary', { now: Date.now() })).then(data => {
         // Something went while this was counted: it is shown, and counted again.
         this.cache = { at: this.forgotten === forgotten ? Date.now() : 0, data };
         try { writeFileSync(kept, JSON.stringify({ at: new Date().toISOString(), data })); } catch {}

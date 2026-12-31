@@ -2129,7 +2129,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   if (unsafeNode()) console.error(`Warning: ${nodeAdvice()} Rex Desk starts anyway.`);
   // A failing background job is logged, not fatal: Node would otherwise end the whole server and every agent's chat.
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
-  const life = exitLog({ file: path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-alive.json'), version: process.env.REX_DESK_VERSION || '' });
+  const notes = process.env.REX_DATA_DIR || path.join(root, '.local');
+  const life = exitLog({ file: path.join(notes, 'server-alive.json'), doings: path.join(notes, 'server-doings.log'), version: process.env.REX_DESK_VERSION || '' });
   prepareNetwork();
   // A program works in the folder of the one that starts it, unless told another. Windows moves no folder a program works in, so
   // a tool connection that stayed on for a moment kept the installer from replacing this one.

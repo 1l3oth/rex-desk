@@ -4,6 +4,7 @@ import { starterPage } from './memory.js';
 import { projectOwner } from './store.js';
 import { FileNames } from './file-names.js';
 import { FileWalk } from './file-walk.js';
+import { fileJob } from './before-stop.js';
 const starter = file => { const name = path.basename(file); if (!['user.md', 'chat-style.md'].includes(name)) return false; try { return starterPage(name, readFileSync(file, 'utf8')); } catch { return false; } };
 
 // What is new goes up at once. Of what is older a few go in each round, and none any more when the cloud space is almost full: that room is for what is new.
@@ -260,7 +261,7 @@ export class FileBackup {
     if (this.running) { this.again = true; return this.running.then(() => this.running); }
     if (!this.sync.ready || this.sync.closed || (!this.plus() && !this.gone().length && !this.names.due())) return Promise.resolve();
     this.more = false;
-    this.running = (async () => {
+    this.running = fileJob('cloud copy of files', async () => {
       try {
         await this.removeGone(); if (!this.plus()) { if (this.names.due()) await this.names.look(this.index() || { files: {} }); return; }
         if (!this.index()) { const result = await this.restoreMissing(); this.lastRestored = result.restored; if (result.restored) this.sync.notify(); }
@@ -269,7 +270,7 @@ export class FileBackup {
         await this.backup(); const kept = this.index(); this.error = kept?.pause?.why || Object.values({ ...kept?.old, ...kept?.later })[0]?.why || '';
       } catch (error) { this.error = String(error.message || error); }
       finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } else if (this.more) this.soon(NEXT_FEW); }
-    })();
+    });
     return this.running;
   }
 }
