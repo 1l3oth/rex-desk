@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { knockWords } from './share-words.js';
 import { PAGE_BYTES, readyApart, refused } from './share-page.js';
 
 // The links a person made to pages of their agents, as our server holds them. Only a person makes one: no agent has a tool for it.
@@ -32,14 +33,16 @@ export class Shares {
     // A link was made or ended while this answer was on its way: it does not know that yet.
     if (turn === this.turn) this.keep(shares);
   }
-  keep(list) {
+  keep(told) {
+    const out = new Set(this.store.get('meta', 'shares-kept-out')?.ids);
+    const list = told.map(share => share.knocks?.length ? { ...share, knocks: share.knocks.filter(one => !out.has(one.id)) } : share);
     const before = this.kept(), waited = new Set(before.flatMap(share => (share.knocks || []).map(one => one.id)));
     if (JSON.stringify(before) === JSON.stringify(list)) return;
     this.store.put('meta', 'shares', { list });
     for (const share of list.filter(isOpen)) {
-      if (!share.knocks?.some(one => !waited.has(one.id))) continue;
-      const target = { type: 'share', id: share.id };
-      this.desk.notifier?.notify({ kind: 'knock', title: 'Someone is at the door', body: share.title, from: 'Rex Desk', target, source: `knock:${share.id}` });
+      const at = (share.knocks || []).findLastIndex(one => !waited.has(one.id)); if (at < 0) continue;
+      const { device, country } = share.knocks[at], visitor = { nth: share.count + 1 + at, device, country }, target = { type: 'share', id: share.id };
+      this.desk.notifier?.notify({ kind: 'knock', title: knockWords(visitor).title, body: share.title, from: 'Rex Desk', target, visitor, source: `knock:${share.id}` });
     }
     const waits = new Set(list.filter(share => isOpen(share) && share.knocks?.length).map(share => share.id));
     for (const share of before) if (share.knocks?.length && !waits.has(share.id)) this.desk.notifier?.read({ key: `share:${share.id}` });
@@ -60,6 +63,12 @@ export class Shares {
     return this.put(share);
   }
   async letIn(id, knock) { this.mustBeOn(); return this.put((await this.api('POST', `/v1/shares/${encodeURIComponent(id)}/let-in`, { knock: String(knock || '') })).share); }
+  /** The server has no word for it: the knock goes away here, and stays away when the server names it again. */
+  keepOut(id, knock) {
+    this.mustBeOn(); const share = this.kept().find(one => one.id === id), ids = this.store.get('meta', 'shares-kept-out')?.ids || [];
+    if (!share?.knocks?.some(one => one.id === knock)) throw refused('gone');
+    this.store.put('meta', 'shares-kept-out', { ids: [...ids, knock].slice(-500) }); return this.put(share);
+  }
   async end(id) { this.mustBeOn(); return this.put((await this.api('DELETE', `/v1/shares/${encodeURIComponent(id)}`)).share); }
   mustBeOn() { if (!this.may()) throw Object.assign(new Error('Sharing pages is not switched on for this account.'), { status: 403, code: 'share_off' }); }
 
@@ -77,16 +86,17 @@ export class Shares {
   }
 }
 
-const WAY = /^\/api\/shares(?:\/([\w-]{1,80})(\/let-in)?)?$/;
+const WAY = /^\/api\/shares(?:\/([\w-]{1,80})(\/let-in|\/keep-out)?)?$/;
 /** typed: the window of this computer, or a phone it said yes to. Nobody else makes, opens or ends a link. */
 export async function shareRoute(shares, request, response, { url, json, body, typed }) {
-  const [known, id, letIn] = WAY.exec(url.pathname) || [], way = `${request.method}${id ? ' one' : ''}${letIn ? ' let-in' : ''}`;
-  if (!known || !['GET', 'POST', 'POST one let-in', 'DELETE one'].includes(way)) return json(response, 404, { error: 'Not found.' });
+  const [known, id, door = ''] = WAY.exec(url.pathname) || [], way = `${request.method}${id ? ' one' : ''}${door.replace('/', ' ')}`;
+  if (!known || !['GET', 'POST', 'POST one let-in', 'POST one keep-out', 'DELETE one'].includes(way)) return json(response, 404, { error: 'Not found.' });
   try {
     if (way === 'GET') { await shares.look(url.searchParams.has('every') ? 50000 : OFTEN, { always: url.searchParams.has('open') }); return json(response, 200, { shares: shares.view() }); }
     if (!typed) return json(response, 403, { error: 'Do this on your computer.', code: 'here_only' });
     if (way === 'DELETE one') return json(response, 200, { share: await shares.end(id) });
     const input = await body(request, 8192);
-    return json(response, 200, { share: letIn ? await shares.letIn(id, input.knock) : await shares.make(input) });
+    if (door === '/keep-out') return json(response, 200, { share: shares.keepOut(id, input.knock) });
+    return json(response, 200, { share: door ? await shares.letIn(id, input.knock) : await shares.make(input) });
   } catch (error) { return json(response, error.status || 502, { error: error.message, code: error.code || (error.reason ? 'offline' : '') }); }
 }

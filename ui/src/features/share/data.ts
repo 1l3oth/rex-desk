@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { ApiError, api } from '../../lib/api';
-import { locale, t } from '../../lib/i18n';
+import { t } from '../../lib/i18n';
 import { queryClient, unseen, useSnapshot } from '../../lib/query';
 
 // Pages of an agent that a person shared with people outside Rex Desk: what our server told the engine (src/shares.js).
@@ -49,6 +49,8 @@ const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 async function change<T>(way: string, method: string, data?: unknown) { const answer = await api<T>(`/shares${way}`, { method, ...(data ? { data } : {}) }); await refresh(); return answer; }
 export const makeLink = ({ run, file, title }: Page, people: number | null, days: number) => change('', 'POST', { run, file, title, people, days });
 export const letIn = (share: Share, knock: string) => change(`/${share.id}/let-in`, 'POST', { knock });
+/** Only here: the server has no word for it, the visitor just waits on. */
+export const keepOut = (share: Share, knock: string) => change(`/${share.id}/keep-out`, 'POST', { knock });
 export const stopSharing = (share: Share) => change(`/${share.id}`, 'DELETE');
 /** Why it did not work, in words for a person. */
 export function whyNot(error: unknown) {
@@ -65,17 +67,11 @@ export function whyNot(error: unknown) {
   return (words[code] || (() => t('That did not work. Try again.')))();
 }
 
-// Many browsers know no names in Khmer and would take the language of the computer: English then, and our own word for Cambodia.
-const countryOf = (code: string) => {
-  if (code === 'KH') return t('Cambodia');
-  try { return new Intl.DisplayNames([locale(), 'en'], { type: 'region' }).of(code) || code; } catch { return ''; }
-};
-/** "Phone in Cambodia". */
-export function someone({ device, country }: { device: Device; country: string }) {
-  const place = /^[A-Z]{2}$/.test(country) && country !== 'XX' ? countryOf(country) : '';
-  if (device === 'laptop') return place ? t`Laptop in ${place}` : t('A laptop');
-  if (device === 'tablet') return place ? t`Tablet in ${place}` : t('A tablet');
-  return place ? t`Phone in ${place}` : t('A phone');
+/** How many opened it, the same words in the small window and in the Gallery. */
+export function opened({ count, people }: Share) {
+  if (!count) return t('Nobody opened it yet');
+  if (people !== null) return t`${count} of ${people} opened it`;
+  return count === 1 ? t('1 person opened it') : t`${count} people opened it`;
 }
 export function timeLeft(share: Share) {
   const hours = Math.max(1, Math.ceil((Date.parse(share.until) - Date.now()) / 3600000)), days = Math.round(hours / 24);

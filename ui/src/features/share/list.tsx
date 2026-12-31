@@ -1,30 +1,23 @@
 import './share.css';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { t } from '../../lib/i18n';
-import { openShare, stopSharing, useCopied, useShares, whyNot, type Share } from './data';
+import { opened, openShare, useShares, type Share } from './data';
 import { SHARE } from './icons';
+import { wantsIn } from './words';
 
-// Gallery, "Shared": every link that is open, of all chats.
+// Gallery, "Shared": every link that is open, of all chats. A press opens the small window; everything else is done there.
 function Line({ share }: { share: Share }) {
-  const { copied, copy } = useCopied(), row = useRef<HTMLButtonElement>(null), [wrong, setWrong] = useState('');
-  const open = () => openShare({ ...share.source, title: share.title }, row.current);
-  const came = () => { if (share.people !== null) return t`${share.count} of ${share.people} came in`; return share.count === 1 ? t('1 person came in') : t`${share.count} people came in`; };
-  const stop = async () => { try { await stopSharing(share); } catch (error) { setWrong(whyNot(error)); } };
-  const says = wrong || (share.knocks.length ? t('Someone is at the door') : came());
+  const row = useRef<HTMLButtonElement>(null), knocks = share.knocks.length > 0;
   return (
     <li>
-      <button ref={row} type="button" className="pin-open" title={share.url} aria-haspopup="dialog" onClick={open}>
+      <button ref={row} type="button" className="pin-open" title={share.url} aria-haspopup="dialog" onClick={() => openShare({ ...share.source, title: share.title }, row.current)}>
         <span className="sh-icon link" aria-hidden="true">{SHARE}</span>
         <span className="sh-text">
           <b>{share.title}</b>
-          <small className={wrong ? 'shp-wrong' : ''} role={wrong ? 'alert' : undefined}>{says}</small>
+          <small>{knocks ? wantsIn(share.count + 1) : opened(share)}</small>
         </span>
-        {share.knocks.length ? <i className="shp-dot" /> : null}
+        {knocks ? <i className="shp-dot" /> : null}
       </button>
-      <span className="shp-acts">
-        <button type="button" onClick={() => void copy(share.url).then(done => { if (!done) open(); })}>{copied ? t('Copied') : t('Copy')}</button>
-        <button type="button" className="bad" onClick={() => void stop()}>{t('Stop')}</button>
-      </span>
     </li>
   );
 }

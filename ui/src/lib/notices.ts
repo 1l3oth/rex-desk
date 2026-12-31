@@ -1,15 +1,19 @@
 import { t, locale } from '../../../public/i18n.js';
+import { someone, wantsIn, type Visitor } from '../features/share/words';
 
 // Notices: what each kind is called, who it is from, how long ago, and the short tones they play.
-export type Notice = { id: string; key: string; kind: string; title: string; body: string; at: string; read?: boolean; alert?: boolean; label?: string; from?: string; agentId?: string; project?: string; target: { type: string; id?: string } };
-export const KIND = (): Record<string, [string, string]> => ({ work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'], knock: [t('Someone is at the door'), 'ask'], phone: [t('Phone'), 'ask'] });
+export type Notice = { id: string; key: string; kind: string; title: string; body: string; at: string; read?: boolean; alert?: boolean; label?: string; from?: string; agentId?: string; project?: string; target: { type: string; id?: string }; /** Who knocks at a shared page, the how manyth. */ visitor?: Visitor & { nth: number } };
+export const KIND = (): Record<string, [string, string]> => ({ work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'], knock: [t('Shared'), 'ask'], phone: [t('Phone'), 'ask'] });
 // A phone that came in is said in the person's language; every other notice holds an agent's own words.
 export const noticeTitle = (item: Notice) => {
-  if (item.kind === 'knock') return t('Someone is at the door');
+  if (item.visitor) return wantsIn(item.visitor.nth);
   return item.kind === 'phone' ? t`${item.from || ''} came in` : item.title;
 };
 /** Plain words: the marks around bold ones are left out. */
-export const noticeBody = (item: Notice) => (item.kind === 'phone' ? t(item.body) : String(item.body)).replaceAll('**', '');
+export function noticeBody(item: Notice) {
+  const body = item.kind === 'phone' ? t(item.body) : String(item.body).replaceAll('**', '');
+  return item.visitor ? `${someone(item.visitor)} · ${body}` : body;
+}
 export const TONES = (): [string, string][] => [['chime', t('Chime')], ['soft', t('Soft')], ['pop', t('Pop')], ['bell', t('Bell')]];
 export const kindOf = (item: Notice) => { const [kindLabel, tone] = KIND()[item.kind] || [t('Update'), 'reply']; return { label: item.label ? t(item.label) : kindLabel, tone }; };
 

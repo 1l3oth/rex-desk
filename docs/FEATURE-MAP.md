@@ -185,8 +185,8 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/notices-desktop.png)
 
 ### Share a page (`share`)
-- **Words on screen:** "Share" and "Shared" under a page an agent made and in its full view. The small window: "Share this page", "Some people", "Anyone with the link", "Open for", "Make the link"; then "Copy", "came in.", "Someone is at the door", "Let in", "Stop sharing". "Shared" in the Gallery. Only there when it is switched on for the account.
-- **UI:** `ui/src/features/share/window.tsx`, `ui/src/features/share/list.tsx`, `ui/src/features/share/data.ts`, `ui/src/features/share/icons.tsx`, `ui/src/features/share/share.css`.
+- **Words on screen:** "Share" and "Shared" under a page an agent made and in its full view. The small window: "Share this page", "Some people", "Anyone with the link", "Open for", "Make the link"; then "Copy", "Nobody opened it yet", "A 6th person wants in", "Keep out", "Let in", "Stop sharing". "Shared" in the Gallery. Only there when it is switched on for the account.
+- **UI:** `ui/src/features/share/window.tsx`, `ui/src/features/share/list.tsx`, `ui/src/features/share/data.ts`, `ui/src/features/share/words.ts`, `ui/src/features/share/icons.tsx`, `ui/src/features/share/share.css`.
 - **Server:** `src/shares.js`, `src/share-page.js`.
 - **Tests:** `test/share-page.test.js`, `test/share-browser.test.js`.
 

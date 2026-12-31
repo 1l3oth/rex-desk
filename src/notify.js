@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { nativeProgram, runNative } from './native.js';
+import { knockWords } from './share-words.js';
 import { savesLater } from './store.js';
 
 const clip = (value, size) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > size ? `${text.slice(0, size - 1)}…` : text; };
@@ -172,11 +173,14 @@ export class Notifier {
   }
   keyOf(target) { return `${target.type}:${target.id || ''}`; }
   wanted(kind) { const kinds = this.prefs().kinds; if (kind === 'room') return kinds.room === 'all'; if (kind === 'mention') return kinds.room !== 'off'; return kinds[kind] !== false; }
-  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', about = [], source = '', save = true, alone = false, safety = false }) {
+  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', about = [], source = '',
+    save = true, alone = false, safety = false, visitor = null }) {
     const prefs = this.prefs(), key = this.keyOf(target), looking = this.focused() && this.viewing() === key, muted = this.muted(key), wanted = this.wanted(kind), quiet = this.quietNow();
     const once = ['ask', 'result'].includes(kind), joins = once && !alone && this.called(kind, safety);
     const alert = toast && wanted && !muted && !quiet && !looking && !joins, away = alert && this.enabled() && (prefs.push.always || !this.focused());
     const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, ...this.sender(agentId, about), read: looking || muted || !wanted, alert, away, ...(alone ? { alone } : {}), ...(safety ? { safety } : {}), ...(source ? { source } : {}) };
+    if (visitor) notice.visitor = visitor;
+    if (visitor) body = `${knockWords(visitor).who} · ${body}`;
     // Not saved (the database takes nothing now): then it is not in the app's list, so it shows on the screen also with the window in front.
     if (save) { this.store.put('notice', notice.id, notice); this.prune(); }
     const phone = away && (PHONE_KINDS.has(kind) || (prefs.push.replies && ['reply', 'room'].includes(kind)));

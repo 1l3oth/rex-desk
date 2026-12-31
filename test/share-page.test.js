@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { readyPage } from '../src/share-page.js';
+import { knockWords } from '../src/share-words.js';
 import { temporary } from './helpers.js';
 import { until } from './locked-desk.js';
 import { picture } from './news-world.js';
@@ -72,9 +73,17 @@ test('from the press to the door: made, two come in, the third knocks, is let in
   assert.equal(world.comes(share).in, true); assert.equal(world.comes(share, 'laptop', 'KR').in, true);
   const third = world.comes(share, 'tablet', 'FR'); assert.equal(third.in, false); assert.equal(third.page, ''); third.knock();
   app.desk.shares.askedAt = 0; await call('GET', '?open'); const seen = (await state()).shares[0]; assert.equal(seen.count, 2); assert.equal(seen.knocks[0].device, 'tablet');
-  const bell = () => app.store.list('notice').filter(one => one.kind === 'knock'); assert.equal(bell().length, 1); assert.equal(bell()[0].body, '3 days in Siem Reap');
+  const bell = () => app.store.list('notice').filter(one => one.kind === 'knock'); assert.equal(bell().length, 1); assert.equal(bell()[0].title, 'A 3rd person wants in');
+  assert.deepEqual(bell()[0].visitor, { nth: 3, device: 'tablet', country: 'FR' });
   app.desk.shares.askedAt = 0; await call('GET'); assert.equal(bell().length, 1, 'the same knock rings once');
   const after = await call('POST', `/${share.id}/let-in`, { knock: seen.knocks[0].id }); assert.equal(after.share.people, 3); assert.equal(after.share.count, 3); assert.equal(bell()[0].read, true);
+
+  world.comes(share, 'phone', 'KH').knock(); await app.desk.shares.look(0); const [fourth] = (await state()).shares[0].knocks; assert.equal(bell().length, 2);
+  assert.deepEqual((await call('POST', `/${share.id}/keep-out`, { knock: fourth.id })).share.id, share.id); assert.deepEqual((await state()).shares[0].knocks, []);
+  assert.equal(world.shares[0].knocks.length, 1, 'the server was told nothing'); assert.equal((await call('POST', `/${share.id}/keep-out`, { knock: fourth.id })).code, 'gone');
+  await app.desk.shares.look(0); assert.deepEqual((await state()).shares[0].knocks, [], 'it stays away'); assert.ok(bell().every(one => one.read)); assert.equal(bell().length, 2);
+  world.comes(share, 'laptop', 'KR').knock(); await app.desk.shares.look(0); assert.equal((await state()).shares[0].knocks.length, 1, 'the next one knocks as ever');
+
   assert.equal((await call('DELETE', `/${share.id}`)).share.state, 'stopped'); assert.deepEqual((await state()).shares, []); assert.equal(world.pages.size, 0);
 });
 
@@ -103,4 +112,10 @@ test('a link made while an older answer is on its way stays', async t => {
   const { app, make } = await desk(t), { shares } = app.desk, { api } = shares; await make({ title: 'First page' }); let go;
   shares.api = (...given) => (given[0] === 'GET' ? new Promise(done => { go = () => done({ shares: [] }); }) : api(...given));
   const asked = shares.look(0); await make({ title: 'Second page' }); go(); await asked; assert.equal(shares.view().length, 2);
+});
+
+test('the words at the door, in the notice too', () => {
+  const says = (nth, device = 'phone', country = 'KH') => Object.values(knockWords({ nth, device, country })).join('. ');
+  assert.equal(says(6), 'A 6th person wants in. Phone in Cambodia'); assert.equal(says(11, 'laptop', 'XX'), 'An 11th person wants in. Laptop');
+  assert.deepEqual([2, 3, 8, 21].map(nth => says(nth).slice(0, 7)), ['A 2nd p', 'A 3rd p', 'An 8th ', 'A 21st ']);
 });

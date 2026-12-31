@@ -61,7 +61,9 @@ function Tabs({ data }: { data: Data }) {
   const box = useNewest(all), knocks = shares.some(one => one.knocks.length);
   const counts = { media: all.media.length, files: all.files.length, links: all.links.length, pinned: data.pinned, shared: shares.length };
   const list = tabs.map(([id, label]): Pick => ({
-    id, label: <>{label}{counts[id] ? <span className="tcount">{counts[id] > 99 ? '99+' : counts[id]}</span> : null}{id === 'shared' && knocks ? <i className="shp-dot" /> : null}</>,
+    id,
+    label: <>{label}{counts[id] && !(id === 'shared' && knocks) ? <span className="tcount">{counts[id] > 99 ? '99+' : counts[id]}</span> : null}
+      {id === 'shared' && knocks ? <i className="shp-dot" /> : null}</>,
     mark: { 'data-gallery': id, 'data-pin-tab': id === 'pinned' ? '' : undefined },
   }));
   return (

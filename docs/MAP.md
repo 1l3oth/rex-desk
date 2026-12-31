@@ -270,7 +270,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/rexdesk-account.js`: Rex Desk account: sign-in, cloud key, billing
 - `src/feature-flags.js`: features the account server allows, kept for offline
 - `src/news.js`: our own notices and banners: what came, in which language, what was read or closed, and the offers switch; `src/news-routes.js`: `/api/news…`
-- `src/shares.js`: pages a person shared with people outside: the list, the link, who knocks, and `/api/shares…`; `src/share-page.js`: gets one page ready to go out (its pictures in it, looked through, not too big), in a worker
+- `src/shares.js`: pages a person shared with people outside: the list, the link, who knocks, and `/api/shares…`; `src/share-page.js`: gets one page ready to go out (its pictures in it, looked through, not too big), in a worker; `src/share-words.js`: who is at the door, in words
 - `src/news-page.js`: the locked frame of a banner: only our script `public/news/frame.js` runs in it and only our own pictures come; `src/banner-html.js`: how a banner is cleaned and the little style before it, the same file as on our server
 - `src/pulse.js`: usage counts for the account service, numbers only, with a switch in Settings
 - `src/account-door.js`: signing in to that account from the app window: first proof, second step, the 3 days, trust; it holds a sign-in, half or whole, also one from the browser, until a desk is open
@@ -410,7 +410,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/playbook.tsx`: playbook step row and editor; `ui/src/features/pages/project.tsx`: project page
 - `ui/src/components/notices.tsx`: notifications
 - `ui/src/features/news/data.ts`: our own notices on the page: when they are asked for, which banner is next, which one stays; `host.tsx` beside it loads the rest only when there is one
-- `ui/src/features/share/`: Share: `window.tsx` (the small window, the button in the full view, the buttons in the messages), `list.tsx` ("Shared" in the Gallery), `data.ts` (what the engine knows, the words, when it asks), `icons.tsx`, `share.css`
+- `ui/src/features/share/`: Share: `window.tsx` (the small window, the button in the full view, the buttons in the messages), `list.tsx` ("Shared" in the Gallery), `data.ts` (what the engine knows, when it asks), `words.ts` (who is at the door), `icons.tsx`, `share.css`
 - `ui/src/features/news/banner.tsx`: the banner that pops up (only its X closes it), `frame.tsx`: its locked frame and what may come out of it, `quiet.ts`: the moment it may open, `code.ts`: its copy and "use this code" buttons, `news.css`: how it looks and moves
 - `ui/src/features/news/list.tsx`: our own notices in Notifications (rows, the tab "Rex Desk", the dot on the bell); `line.tsx`: the small line for a note without a banner; `offers.tsx`: the switch "Show me offers"; `words.tsx`: a small note drawn from its text with `public/news/notice-text.js`, the same file as on our server
 - `ui/src/lib/open-address.ts`: the one function that opens an address from outside in the browser

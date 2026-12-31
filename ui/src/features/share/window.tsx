@@ -6,7 +6,8 @@ import { GLIDE, move } from '../../design/line/moves';
 import { calm, still } from '../../lib/calm';
 import { t } from '../../lib/i18n';
 import { useUi } from '../../lib/ui-store';
-import { addressOf, closeShare, headingBy, letIn, makeLink, openShare, pageOf, shareOf, someone, stopSharing, timeLeft, useCopied, useShareNews, useShareWindow, useShares, whyNot, type Page, type Share } from './data';
+import { addressOf, closeShare, headingBy, keepOut, letIn, makeLink, opened, openShare, pageOf, shareOf, stopSharing, timeLeft, useCopied, useShareNews, useShareWindow, useShares, whyNot, type Page, type Share } from './data';
+import { someone, wantsIn } from './words';
 import { DEVICE, LESS, MORE, SHARE } from './icons';
 
 // Share, in the chat and in the full view of a page: how many people, how long, a link. Then who came in, who knocks, and Stop.
@@ -71,9 +72,8 @@ function Making({ page }: { page: Page }) {
 }
 
 function Came({ share }: { share: Share }) {
-  const last = share.came.at(-1), { count, people } = share;
-  const said = () => { if (people !== null) return t`${count} of ${people}`; return count === 1 ? t('1 person') : t`${count} people`; };
-  return <p className="shp-came" role="status"><b>{said()}</b> {t('came in.')} {last ? t`The last one: ${someone(last)}.` : t('Send the link to them.')}</p>;
+  const last = share.came.at(-1);
+  return <p className="shp-came" role="status"><b>{opened(share)}</b>{last ? t`The last one: ${someone(last)}.` : t('Send the link to them.')}</p>;
 }
 function Live({ share }: { share: Share }) {
   const { copied, copy } = useCopied(), link = useRef<HTMLInputElement>(null), [knock] = share.knocks;
@@ -89,8 +89,9 @@ function Live({ share }: { share: Share }) {
       {share.people === null ? null : <Seats people={share.people} came={share.came} />}
       <Came share={share} />
       {knock ? (
-        <div className="shp-door" title={someone(knock)}>
-          <span>{t('Someone is at the door')}</span>
+        <div className="shp-door">
+          <span><b>{wantsIn(share.count + 1)}</b>{someone(knock)}</span>
+          <button type="button" className="quiet" disabled={busy} onClick={() => void run(() => keepOut(share, knock.id))}>{t('Keep out')}</button>
           <button type="button" disabled={busy} onClick={() => void run(() => letIn(share, knock.id))}>{t('Let in')}</button>
         </div>
       ) : null}
