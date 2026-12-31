@@ -17,6 +17,7 @@ How things look stands in one place: [DESIGN.md](../DESIGN.md). Read that first.
 - No big title in the middle with equal cards under it. No card that floats alone in an empty window.
 - Things that belong together stand in one block. What is used together stands close together.
 - The title and the buttons of a page stand where they stand on every other page.
+- The title and the buttons of a page stand where they stand on every other page.
 - When nothing that is there fits, say so before you make something new.
 
 ## The rule that is checked
