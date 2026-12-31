@@ -29,7 +29,9 @@ test('its functions use nothing that Tauri names only after it has read them', (
 });
 
 test('an update closes the window alone, and touches no version but its own', () => {
-  assert.equal(before.match(/KillProcess/g).length, 1);
+  assert.equal(before.match(/RexCloseWindow/g).length, 1); assert.match(uninstall, /RexCloseWindow/);
+  assert.match(part('!macro RexCloseWindow', '!macroend'), /RestartManager_ShutdownFile "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"/);
+  assert.doesNotMatch(hooks, /KillProcess/, 'it takes a name alone, so it would close a Rex Desk of another folder too');
   for (const text of [before, after]) {
     assert.doesNotMatch(text, /RMDir/);
     for (const line of text.match(/^\s*(?:Rename|Delete) .*$/gm)) assert.match(line, /\\versions\\(?:\$\{VERSION\}\\|installing")/, line);

@@ -63,6 +63,12 @@ FunctionEnd
   Call RexWriteLog
 !macroend
 
+; Closes the window that runs from this folder, by its file: another Rex Desk in another folder has the same name. No question is asked,
+; the window keeps nothing and comes back at the end.
+!macro RexCloseWindow
+  !insertmacro RestartManager_ShutdownFile "$INSTDIR\${MAINBINARYNAME}.exe" $RexT0
+!macroend
+
 Function RexUnlock
   System::Call 'kernel32::ReleaseMutex(p $RexLock)'
   System::Call 'kernel32::CloseHandle(p $RexLock)'
@@ -347,10 +353,7 @@ FunctionEnd
     FileWrite $RexFile "$RexT0"
     FileClose $RexFile
   ${EndIf}
-  ; The window asks nothing and keeps nothing: it is closed without a question, and opened again at the end.
-  nsis_tauri_utils::KillProcessCurrentUser "$INSTDIR\${MAINBINARYNAME}.exe"
-  Pop $RexT0
-  Sleep 500
+  !insertmacro RexCloseWindow
   Push "$INSTDIR"
   Call RexPlainFolder
   Push "$INSTDIR\versions"
@@ -425,10 +428,15 @@ FunctionEnd
   ${If} $EXEDIR == $INSTDIR
     ; A newer installer runs this one in place, to clear the way for itself. It only needs the window gone: the version here stays for
     ; the agents that work from it, until the new server clears it away.
-    nsis_tauri_utils::KillProcessCurrentUser "$INSTDIR\${MAINBINARYNAME}.exe"
-    Pop $RexT0
-    Sleep 500
-    Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro RexCloseWindow
+    ; The installer stops with a question when the program is still there. A virus scanner can hold it for a moment after its end.
+    ${For} $RexCount 1 20
+      Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+      ${IfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+        ${Break}
+      ${EndIf}
+      Sleep 500
+    ${Next}
     SetErrorLevel 0
     Quit
   ${EndIf}

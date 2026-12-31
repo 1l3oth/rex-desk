@@ -31,10 +31,10 @@ $exeHome = Join-Path $env:LOCALAPPDATA 'Rex Desk\rex-desk.exe'
 
 function Show-State([string]$why) {
   Write-Host "--- $why. Programs running now:"
-  Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'rex-desk|node|msiexec|setup|^Un_|^Au_|powershell|playwright' } |
+  Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'rex-desk|node|msiexec|setup|uninstall|^Un_|^Au_|powershell|playwright' } |
     ForEach-Object { Write-Host ('{0} {1} {2}' -f $_.ProcessId, $_.Name, $_.CommandLine) }
   $logs = @(Get-ChildItem $data -Filter 'server*.log' -ErrorAction SilentlyContinue) + @(Get-ChildItem (Split-Path $exeHome), (Join-Path $data 'updates') -Filter 'install-update.log' -ErrorAction SilentlyContinue)
-  $logs | ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
+  $logs | ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 | ForEach-Object { Write-Host $_ } }
 }
 # Start-Process -Wait also waits for every program the installer starts, so one that stays open would hold the step forever:
 # only the installer itself is waited for, and never longer than its limit.
