@@ -29,6 +29,8 @@ html[data-calm=on] .ds-btn.ctl.main { background: var(--accent); box-shadow: non
 .ds-line > span:first-child { flex: 1; min-width: 0; color: var(--ink); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .ds-line small { display: block; margin-top: 1px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .ds-time.ctl-field { width: auto; font-variant-numeric: tabular-nums; }
+.ds-line:has(input:disabled) { color: var(--muted); }
+.ds-time.ctl-field:has(input:disabled) { opacity: .5; }
 .ds-time.ctl-field input::-webkit-calendar-picker-indicator { display: none; }
 :is(.side.wk, .b-pop) .ctl-field { background: var(--well); box-shadow: var(--well-edge); }
 /* Off a pane the label of a switch is at least a finger high; its light goes over in the time a finger needs. */
@@ -72,8 +74,9 @@ button.ds-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .ds-none .ds-btn { margin-top: 8px; }
 .ds-wait { display: grid; gap: 14px; padding: 8px 0 4px; }
 .ds-wait > span { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: 12px; }
+.ds-wait.plain > span { grid-template-columns: 1fr; min-height: 32px; }
 .ds-wait i { display: block; height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 15%, transparent); animation: ds-wait 1.8s ease-in-out infinite; }
-.ds-wait i:first-child { height: 32px; border-radius: 50%; }
+.ds-wait i:first-child:not(:only-child) { height: 32px; border-radius: 50%; }
 @keyframes ds-wait { 50% { opacity: .4; } }
 
 /* What stands over the page: the same pane, closed, so no words shine through it. */

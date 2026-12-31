@@ -15,7 +15,7 @@ import { ACT, APP, RELEASE, REVIEWER, TEAMS } from '../living/people';
 
 // What `npm run look` photographs: the window of the app with the new thing at its place, beside what stands there already.
 const root = document.documentElement, given: Partial<typeof file> = { ...file }, One = given.default, place = window.rexPlace || given.place || 'over';
-const examples: Record<string, ReactNode> = given.examples || { full: One ? <One /> : null };
+const own: Record<string, ReactNode> = given.examples || {}, examples = { full: One ? <One /> : Object.values(own)[0], ...own } as Record<string, ReactNode>;
 Object.assign(window, { rexCalm: { get value() { return root.dataset.calm === 'on'; }, set() { /* the command says so */ } } });
 
 declare global { interface Window { /** Said by the command when the file does not say it. */ rexPlace?: string } }

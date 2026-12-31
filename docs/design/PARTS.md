@@ -77,7 +77,7 @@ if (await ask({ title: t`Delete the group ${name}?`, why: t('Its agents stay. Th
 ```
 
 ## Empty, Loading, Problem
-Every list has all three. **Empty:** says what will stand here and the one thing to do; `whole` when nothing else is on the page. **Loading:** the shape of the rows that come. **Problem:** what went wrong in plain words, with a way on.
+Every list has all three. **Empty:** says what will stand here and the one thing to do; `whole` when nothing else is on the page. **Loading:** the shape of the rows that come, `plain` when they have no face. **Problem:** what went wrong in plain words, with a way on.
 ```tsx
 {failed ? <Problem title={t('Could not load this.')} onRetry={again} /> : null}
 {!failed && !items ? <Loading /> : null}

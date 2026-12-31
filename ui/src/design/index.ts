@@ -5,7 +5,7 @@ export { Button, Buttons, Choice, CloseButton, SwitchLine, TextField, TimeLine }
 export { BigNumber, Steps, Typing, Working } from './alive';
 export { Empty, Loading, Problem } from './states';
 export { Menu, PopupButton, ask } from './over';
-export { Page } from './page';
+export { Page } from './pageframe';
 export { SearchField, DayField, ICONS } from '../components/controls';
 export { FlowLine } from '../side/flow-line';
 export { calm, still, useCalm } from '../lib/calm';

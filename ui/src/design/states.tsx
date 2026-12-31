@@ -9,9 +9,11 @@ export function Empty({ title, children, action, whole = false }: { title: strin
   return whole ? <section className="b m look-glass c-grey ds-whole" aria-label={title}>{words}</section> : words;
 }
 const WIDTHS = ['72%', '54%', '63%', '48%', '58%'];
-/** On its way. It has the shape of the rows that come, and never a spinner. */
-export const Loading = ({ rows = 3 }: { rows?: number }) => (
-  <div className="ds-wait" role="status" aria-label={t('Loading')}>{WIDTHS.slice(0, rows).map(width => <span key={width}><i /><i style={{ width }} /></span>)}</div>
+/** On its way. It has the shape of the rows that come, and never a spinner. plain: the rows have no face. */
+export const Loading = ({ rows = 3, plain = false }: { rows?: number; plain?: boolean }) => (
+  <div className={`ds-wait${plain ? ' plain' : ''}`} role="status" aria-label={t('Loading')}>
+    {WIDTHS.slice(0, rows).map(width => <span key={width}>{plain ? null : <i />}<i style={{ width }} /></span>)}
+  </div>
 );
 /** It went wrong: what happened in plain words, what is safe, and a way on. */
 export function Problem({ title, children, onRetry }: { title: string; children?: ReactNode; onRetry: () => void }) {
