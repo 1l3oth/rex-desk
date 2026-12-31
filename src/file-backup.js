@@ -152,9 +152,11 @@ export class FileBackup {
   hosted() { const { account, connection } = this.sync; return Boolean(account?.signedIn && connection?.url && account.saved?.url === connection.url); }
   remoteKey(key) { return `${this.sync.workspace}/${key}`; }
   // No answer at all: is it this file, or does the account answer nothing any more? Then the others need not wait for it one by one.
+  // What went up counts at once: the account is asked for the space only twice an hour, and a fast line fills the last room in between.
   async putFile(name, bytes) {
     const { account } = this.sync;
     try { await account.putFile(name, bytes); } catch (error) { if (error.code === 'no_answer' && account.answers) error.away = !await account.answers(); throw error; }
+    const files = this.sync.space?.files; if (files) files.used = (files.used || 0) + bytes.length;
   }
   // The files of old backups, which stood in the database. One that is refused stays there and is tried again later. now: all are tried at once.
   // Null when none is left or the backup pauses, else why one did not go.
@@ -216,9 +218,13 @@ export class FileBackup {
   }
   // What goes up now, of everything that did not go yet. In a full cloud only what came after it was full is tried: it can be small enough.
   round(index, items) {
-    const { limit = 0, used = 0 } = this.sync.space?.files || {}, few = limit && used >= limit * ROOM ? 0 : OLD_AT_ONCE, day = Date.now() - OLD; let old = 0;
+    const { limit = 0, used = 0 } = this.sync.space?.files || {}, day = Date.now() - OLD; let old = 0, room = limit ? limit * ROOM - used : Infinity;
     const ready = items.filter(item => !this.rests(index, item.key) && (!this.full || item.at > this.fullAt));
-    const now = ready.filter(item => item.at >= day || (old += 1) <= few); this.more = Boolean(few) && now.length < ready.length;
+    const now = ready.filter(item => {
+      const size = Number.parseInt(item.stamp, 10), fresh = item.at >= day; if (!fresh && (old >= OLD_AT_ONCE || size > room)) return false;
+      room -= size; if (!fresh) old += 1; return true;
+    });
+    this.more = old > 0 && now.length < ready.length;
     return now;
   }
   // Something changed here meanwhile: after a few files the round begins anew, so what is new never waits for the rest.
@@ -268,7 +274,7 @@ export class FileBackup {
         if (this.hosted() && !this.index()?.inFolder) await this.moveToFolder(this.index() || { files: {} });
         if (this.hosted() && (this.recheck || this.names.due())) await this.findLost(this.index());
         await this.backup(); const kept = this.index(); this.error = kept?.pause?.why || Object.values({ ...kept?.old, ...kept?.later })[0]?.why || '';
-      } catch (error) { this.error = String(error.message || error); }
+      } catch (error) { this.error = String(error.message || error); this.more = false; }
       finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } else if (this.more) this.soon(NEXT_FEW); }
     });
     return this.running;

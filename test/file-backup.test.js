@@ -408,3 +408,17 @@ test('a full cloud is said once, old files do not take the last room, and a new 
   room = true; app.clock(1000); const file = path.join(app.store.media('artifacts'), 'run-0', 'small.png'); writeFileSync(file, 's'); later(file);
   assert.deepEqual(await app.run(1), ['small.png']);
 });
+
+test('old files stop before the last room, also when many go up between two looks at the space', async t => {
+  const app = manyOld(t, 0), folder = path.join(app.store.media('artifacts'), 'run-0'), big = 1000; mkdirSync(folder, { recursive: true });
+  for (let n = 0; n < 30; n += 1) writeFileSync(path.join(folder, `big-${n}.png`), Buffer.alloc(big, 1));
+  app.sync.space = { paid: true, files: { used: 80 * big, limit: 100 * big } };
+  await app.run(); for (let round = 0; round < 10 && app.files.more; round += 1) await app.run(1);
+  assert.ok(app.tried.length >= 13 && app.tried.length <= 15, `${app.tried.length} of 30 went up`); assert.equal(app.files.more, false, 'and no round follows for nothing');
+  const fresh = path.join(folder, 'zz-new.png'); writeFileSync(fresh, 'new'); later(fresh); assert.deepEqual(await app.run(1), ['zz-new.png'], 'what is new still goes');
+});
+
+test('a round that ended with an error waits for the usual next one', async t => {
+  const app = manyOld(t, 30); t.mock.method(app.account, 'putFile', async () => { throw Object.assign(new Error('Not allowed.'), { status: 403 }); });
+  await app.run(); assert.equal(app.error(), 'Not allowed.'); assert.equal(app.files.more, false);
+});
