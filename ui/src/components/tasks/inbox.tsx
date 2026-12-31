@@ -24,7 +24,7 @@ function Face({ snap, entry, size = '' }: { snap: Snapshot; entry: Entry; size?:
   if (entry.tg) return <span className={`av ${size} icon`} aria-hidden="true">{TG_ICON}</span>;
   const device = deviceOf(entry);
   if (device) return <span className={`av ${size} ny-device`} aria-hidden="true">{device}</span>;
-  if (entry.outside || entry.there) return <span className={`av ${size} ny-ai`}><AskTile ask={entry.outside} /></span>;
+  if ((entry.outside && !entry.outside.runId) || entry.there) return <span className={`av ${size} ny-ai`}><AskTile ask={entry.outside} /></span>;
   const agent = entry.who.agent;
   if (agent?.kind === 'main' || (!agent && entry.who.name === 'Rex Agent')) return <RexCore size={size} agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} />;
   return <Av name={entry.who.name} agent={agent || (snap.specialists || []).find(item => item.name === entry.who.name) || null} size={size} />;

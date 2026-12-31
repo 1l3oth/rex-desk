@@ -247,7 +247,7 @@ From a screenshot to the feature and its code, without searching.
 ## Work
 
 ### Needs you (`needs-you`)
-- **Words on screen:** "Needs you", "in line", "Later", "Undo", "Yes, go ahead", "Looks good", "Both are right", "Write your answer…", "Your desk is clear".
+- **Words on screen:** "Needs you", "in line", "Later", "Undo", "Yes, go ahead", "Looks good", "Both are right", "Write your answer…", "May it go on with its work?", "It wants to run a command", "Your desk is clear".
 - **UI:** `ui/src/components/tasks/inbox.tsx`, `ui/src/components/tasks/desk-asks.tsx`, `ui/src/components/tasks/desk-outside.tsx` questions of another AI, with the changes of its task (`ui/src/components/tasks/outside-changes.tsx`), `ui/src/components/tasks/desk-sheet.tsx`, `ui/src/components/tasks/desk-pictures.tsx`, `ui/src/components/tasks/pages.tsx` (picks inbox, tasks or one task by address).
 - **Server:** `/api/interactions/*`; store `interaction`.
 - **Tests:** `test/new-look-tasks.test.js`, `test/needs-you-steps.test.js`, `test/needs-you-taps.test.js`, `test/desk-line.test.js`, `test/answer-now-label.test.js`, `test/parked-ask.test.js`.

@@ -35,6 +35,7 @@ let ctxRef = null, island = null, leaving = 0, view = null, workRoot = null;
 const face = person => person.ask || person.there ? <AskTile ask={person.ask} size={26} /> : <Av name={person.name} agent={person.agent} size="sm" />;
 
 function who(ctx, item) {
+  if (item.outside?.runId) return { name: item.who.name, agent: item.who.agent };
   if (item.outside || item.there) return { name: item.who.name, agent: null, ask: item.outside, there: item.there };
   if (item.net) return { name: item.who.name, agent: item.who.agent };
   const snap = ctx.ui.snap, run = ctx.runById(item.runId), agents = snap.specialists || [];
@@ -224,7 +225,7 @@ export function syncIsland(ctx = ctxRef) {
   // The Needs you page says it all itself: nothing shows over it, and a new question joins the line there.
   const { atDesk } = useTaskUi.getState();
   if (atDesk) { state.open = false; state.userOpen = false; state.hover = false; }
-  if (state.seen && !atDesk) { const fresh = list.findIndex(item => !state.seen.has(item.id) && !((item.net || item.outside || item.there) && onNet())); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
+  if (state.seen && !atDesk) { const fresh = list.findIndex(item => !state.seen.has(item.id) && !((item.net || (item.outside && !item.outside.runId) || item.there) && onNet())); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   state.seen = new Set([...(state.seen || []), ...ids]);
   // One card for all that waits there: put away and back again, it is new.
   if (!ids.includes('there')) state.seen.delete('there');

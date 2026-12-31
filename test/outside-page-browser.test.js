@@ -154,13 +154,27 @@ test('Outside AIs on a computer: connecting, one AI, limits and every no', { tim
     await page.locator('.yd-tile', { hasText: 'Read all of it' }).click(); await page.locator('.yd-tile', { hasText: 'Yes, start' }).waitFor(); assert.equal((await page.locator('.oai-paper blockquote').innerText()).includes(long.trim().slice(-40)), true);
     side.set({ waiting: [taskAsk()] }); await go('inbox'); await page.getByText('ChatGPT has a task for App Agent').first().waitFor(); await seen('question'); await button('Details').click(); await page.getByText('ChatGPT, from chatgpt.com').waitFor(); await seen('question-details');
     const before = did('press').length; await page.locator('.yd-tile', { hasText: 'Yes, start' }).dblclick(); await until(() => !side.told.waiting.length, 'the yes'); await page.getByText('Your desk is clear').waitFor({ timeout: 10_000 }); assert.deepEqual(did('press').slice(before).map(input => input.choice), ['yes']);
-    const asks = { 'ask-send': question('marked.send', { cn: '', name: 'Docs Agent' }, ['App Agent wants to send something out.', 'It goes to Telegram.', 'Its chat has read words from Docs Agent.', 'Say yes only if this is what you want.'], { details: ['The new settings page is ready to try. It opens in 0.4 seconds now.'] }),
+    const asks = { 'ask-send': question('marked.send', { cn: '', name: 'Docs Agent (@docs-agent)', agent: 'Docs Agent', owner: 'Dara' },
+      ['App Agent wants to send something out.', 'It goes to Telegram.', 'A yes lets it go on with all its work, until it reads words from outside again.', 'Say yes only if this is what you want.'],
+      { runId: 'run-app', details: ['The new settings page is ready to try. It opens in 0.4 seconds now.'] }),
       'ask-tool': question('tool.allow', { cn: '', name: 'Slack' }, ['Slack changed a tool.', 'It is off until you allow it.', 'New words in a tool are new orders to your agents.'], { details: ['New: delete_message'] }),
       'ask-skip': question('tool.skip', { cn: '', name: 'Slack' }, ['Other people can write in Slack.', 'Skip the question anyway?', 'If you skip it, your agent no longer asks before it sends or changes something after reading Slack.']),
       'ask-answer': question('answer.send', { cn: chatgpt().id, name: 'ChatGPT' }, ['Send this answer of App Agent to ChatGPT?', 'The notes are in D:\\notes\\today.md.', 'Rex Desk held it: it may hold a secret, a key, a path on this computer or a link.'], { details: ['path'] }) };
     const FIRST = { 'ask-send': 'No', 'ask-tool': 'Keep it off', 'ask-skip': 'Keep asking', 'ask-answer': 'No' }, SIGNS = { 'ask-send': ['', 'warn', 'none'], 'ask-tool': ['', 'warn'], 'ask-skip': ['warn'], 'ask-answer': [] };
     for (const [name, ask] of Object.entries(asks)) { side.set({ waiting: [ask] }); await go('inbox'); await page.locator('.oai-paper').waitFor(); assert.equal(await page.locator('.yd-tile').first().locator('b').innerText(), FIRST[name], `${name}: the careful answer is the first`); assert.equal(await page.locator('.yd-tile.yes b').innerText(), FIRST[name], `${name}: and the only one that stands out`); assert.deepEqual(await page.locator('.oai-ticks li').evaluateAll(lines => lines.map(line => line.className)), SIGNS[name], `${name}: a risk has no tick`); await seen(name); }
-    side.set({ waiting: [asks['ask-send']] }); await go('inbox'); await page.getByText('May App Agent send something out?').first().waitFor(); await page.getByText('It goes to Telegram.').waitFor(); assert.match(await page.locator('.oai-paper blockquote').innerText(), /The new settings page is ready to try/); assert.equal(await page.locator('.oai-paper pre').count(), 0);
+    // The card of an own agent: its face and name, whose words it read in the small line, and the step folded away.
+    const { store } = desk.app, asker = desk.ids['App Agent'];
+    store.put('run', 'run-app', { id: 'run-app', role: 'specialist', specialistId: asker, state: 'finished', provider: 'claude', createdAt: ago(9), taskIds: [] });
+    store.put('specialist', asker, { ...store.get('specialist', asker), runId: 'run-app' });
+    const says = 'The new settings page is ready to try.', paper = page.locator('.oai-paper'), { expect } = await import('playwright/test');
+    side.set({ waiting: [asks['ask-send']] }); await go('inbox');
+    await page.getByText('May it go on with its work?', { exact: true }).waitFor();
+    await page.getByText("App Agent read a message from Dara's Docs Agent.", { exact: true }).waitFor();
+    await expect(page.locator('.yd-who')).toContainText('App Agent, words from Docs Agent (@docs-agent)');
+    await expect(page.locator('.yd .oai-tile')).toHaveCount(0);
+    await paper.getByText('It goes to Telegram.').waitFor(); await expect(paper).not.toContainText(says);
+    await button('It wants to send something out').click(); await expect(paper.locator('blockquote')).toContainText(says); await seen('ask-send-open');
+    await go('net'); await expect(page.locator('[data-outside-ask]')).toHaveCount(0);
     const { once, facts, details, choices, from, ...bare } = taskAsk(); side.set({ waiting: [bare], locked: true }); await go('inbox'); await page.getByText('A question waits for you on Home PC').first().waitFor(); assert.deepEqual(await page.locator('.yd-tile b').allInnerTexts(), ['Later']); await seen('question-elsewhere'); delete side.told.locked;
   });
   await t.test('a task that is done: its changes are read before the yes, a file changed meanwhile stops it, and the answer is looked at again', async () => {

@@ -18,10 +18,12 @@ export function pretendQuestion() {
       made.add(pressed);
       return handlers[action](pressed);
     },
-    yes: (action, choice = 'yes') => { const pressed = question.pressed(action, choice); return handlers[pressed.values.do](pressed); },
+    yes: (action, choice = 'yes') => { const pressed = question.pressed(action, choice); question.of(action).over = true; return handlers[pressed.values.do](pressed); },
     press: async ({ id, choice }) => { const item = question.asked.find(each => each.id === id); return item ? question.yes(item.action, choice) : { why: 'failed' }; },
     close: (cn, number) => { question.closed.push([cn, number]); },
-    waiting: () => question.asked,
+    waiting: () => question.pending(),
+    pending: () => question.asked.filter(each => !each.over),
+    end: item => { item.over = true; },
     hand: id => question.asked.find(each => each.id === id),
     onScreen: () => false,
     someoneWaits: () => false,

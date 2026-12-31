@@ -20,8 +20,8 @@ import { openLimits } from './limits';
 import { pausedWhy } from './one-ai';
 
 export const openQuestion = (id: string) => { useTaskUi.getState().set({ picked: id, nyOpen: true }); nav.open?.('inbox'); };
-/** Everybody who waits for a yes, the risky ones on top. A device that gets no words has nothing to open here: Notes says it. */
-const asksOf = (data?: Outside) => outsideEntries({ outside: data?.locked ? [] : data?.waiting } as Parameters<typeof outsideEntries>[0]).map(entry => entry.outside!);
+/** Everybody from outside who waits for a yes, the risky ones on top; an own agent that asks stands in Needs you. A device that gets no words has nothing to open here: Notes says it. */
+const asksOf = (data?: Outside) => outsideEntries({ outside: data?.locked ? [] : data?.waiting } as Parameters<typeof outsideEntries>[0]).map(entry => entry.outside!).filter(ask => !ask.runId);
 export const waitCount = (net: Net, data?: Outside) => net.waiting.length + asksOf(data).length;
 
 function AskRow({ ask, data }: { ask: OutsideAsk; data: Outside }) {

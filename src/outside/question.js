@@ -34,7 +34,7 @@ export class Question {
   // Parked, so a restart does not end it; sealed, so it never leaves this computer.
   async askPerson({ action, from = {}, facts = [], details = [], choices, hours = 1 / 6, then }) {
     const at = this.now(), item = {
-      id: `oq_${randomBytes(12).toString('hex')}`, kind: 'outside', runId: '', action, from: { cn: from.cn || '', name: from.name || '' }, facts: facts.map(String), details: details.map(String), choices,
+      id: `oq_${randomBytes(12).toString('hex')}`, kind: 'outside', runId: '', action, from: { cn: from.cn || '', name: from.name || '', ...(from.owner ? { agent: from.agent, owner: from.owner } : {}) }, facts: facts.map(String), details: details.map(String), choices,
       until: new Date(at + hours * HOUR).toISOString(), home: this.desk.store.nodeId, then, title: TITLE, state: 'pending', parked: true, sealed: true, createdAt: new Date(at).toISOString(),
     };
     this.desk.store.put('interaction', item.id, item);
@@ -55,7 +55,8 @@ export class Question {
 
   shown(item, whole = false) {
     const { id, action, from, facts, details, choices, until, home, createdAt: at, then } = item;
-    return { id, action, ...(then?.number ? { number: then.number } : {}), at, from, facts: whole ? facts : facts.map(cut), details: whole ? details : details.map(cut), choices, until, home, ...(isLong(item) ? { long: true } : {}) };
+    // runId: the chat of the person's own agent that asks, so its card has the face of that agent.
+    return { id, action, ...(then?.number ? { number: then.number } : {}), ...(action.startsWith('marked.') ? { runId: then?.runId } : {}), at, from, facts: whole ? facts : facts.map(cut), details: whole ? details : details.map(cut), choices, until, home, ...(isLong(item) ? { long: true } : {}) };
   }
   // The question with its code, for the person's own screen only.
   hand(id, by) {

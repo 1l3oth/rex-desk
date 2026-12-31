@@ -31,7 +31,7 @@ const LINES: [RegExp, (...parts: string[]) => string, Line['sign']?][] = [
   [/^It is too long to show all of it: the middle is left out\.$/, () => t('It is too long to show all of it: the middle is left out.'), 'warn'],
   [/^It goes to (Telegram|Orbit)\.$/, where => t`It goes to ${where}.`],
   [/^It goes to (@[\w.-]+), an agent of somebody else\.$/, who => t`It goes to ${who}, an agent of somebody else.`],
-  [/^Its chat has read words from (.+)\.$/, who => t`Its chat has read words from ${who}.`, 'warn'],
+  [/^A yes lets it go on with all its work, until it reads words from outside again\.$/, () => t('A yes lets it go on with all its work, until it reads words from outside again.'), 'warn'],
   [/^Say yes only if this is what you want\.$/, () => t('Say yes only if this is what you want.'), 'none'],
   [/^It is off until you allow it\.$/, () => t('It is off until you allow it.')],
   [/^New words in a tool are new orders to your agents\.$/, () => t('New words from an app can be new orders to your agents.'), 'warn'],
@@ -43,18 +43,24 @@ function lineOf(line: string): Line {
 }
 export const lineWords = (line: string) => lineOf(line).text;
 
-const MARKED: Record<string, (agent: string) => string> = {
-  send: agent => t`May ${agent} send something out?`, publish: agent => t`May ${agent} publish or push?`, delete: agent => t`May ${agent} stop or delete something?`,
-  settings: agent => t`May ${agent} change a setting?`, memory: agent => t`May ${agent} write to its memory or rules?`, schedule: agent => t`May ${agent} set something for later?`,
-  web: agent => t`May ${agent} open a web address?`, command: agent => t`May ${agent} run a command?`, file: agent => t`May ${agent} change a file that gives orders or runs by itself?`, tool: agent => t`May ${agent} use a connected app?`,
+// What an agent of the person wants to do next, after it read words from outside.
+const STEP: Record<string, () => string> = {
+  send: () => t('It wants to send something out'), publish: () => t('It wants to publish or push'), delete: () => t('It wants to stop or delete something'),
+  settings: () => t('It wants to change a setting'), memory: () => t('It wants to write to its memory or rules'), schedule: () => t('It wants to set something for later'),
+  web: () => t('It wants to open a web address'), command: () => t('It wants to run a command'),
+  file: () => t('It wants to change a file that gives orders or runs by itself'), tool: () => t('It wants to use a connected app'),
 };
+/** Whose words an agent read, for the small line beside its name. */
+export const readFrom = ({ from }: OutsideAsk) => (from && /\(@/.test(from.name) ? t`words from ${from.name}` : t('words from outside'));
 const FOUND: Record<string, () => string> = { hidden: () => t('Hidden characters'), secret: () => t('A secret of yours'), key: () => t('Something like a key'), path: () => t('A path on this computer'), embed: () => t('A picture or page from the web'), link: () => t('A link') };
 
 // What to look at again: just the kind, or in a sentence of its own.
 const foundIn = (line: string) => FOUND[/^Look again: it may hold an? (\w+)\.$/.exec(line)?.[1] || line]?.();
 
 /** One question in words. said: the words of somebody else, always shown in quotes and never changed. again: what to look at before a yes. work: the agent changed files. by: whose words they are, when they are not the other AI's. short: the line for a list. */
-type Words = { title: string; said: string; lines: Line[]; details: string[]; yes: string; no: string; yesNote: string; noNote: string; again?: string[]; links?: string[]; work?: boolean; by?: string; short?: string };
+type Words = { title: string; said: string; lines: Line[]; details: string[]; yes: string; no: string; yesNote: string; noNote: string; again?: string[]; links?: string[]; work?: boolean; by?: string; short?: string;
+  /** What an agent wants to do, in everyday words: what exactly it is opens below. */ step?: string;
+};
 /** safe: there is a warning, so the careful answer comes first and stands out. Never for finished work: a no throws that away. */
 export type AskWords = Words & { safe: boolean };
 export function askWords(ask: OutsideAsk): AskWords {
@@ -86,7 +92,13 @@ function wordsOf(ask: OutsideAsk): Words {
   if (ask.action === 'tool.skip') return { ...plain, title: t`Other people can write in ${who}. Skip the question anyway?`, lines: own(2), yes: t`Skip for ${who}`, no: t('Keep asking'), yesNote: t('They no longer ask after reading there'), noNote: t('They ask before they send or change something') };
   if (ask.action.startsWith('marked.')) {
     const called = /^(.+) wants to /.exec(facts[0])?.[1], agent = !called || called === 'Your agent' ? t('Your agent') : called, send = ask.action === 'marked.send';
-    return { ...plain, title: MARKED[ask.action.slice(7)]?.(agent) || t`May ${agent} do this?`, said: send ? rest[0] || '' : '', details: send ? rest.slice(1) : rest, lines: own(1), yes: t('Yes, do it'), yesNote: t('Only this once'), noNote: t('It is not done') };
+    const writer = ask.from?.owner ? t`${ask.from.owner}'s ${ask.from.agent || who}` : who;
+    const met = /\(@/.test(who) ? t`${agent} read a message from ${writer}. May it go on with its work?` : t`${agent} read words from outside. May it go on with its work?`;
+    const step = STEP[ask.action.slice(7)]?.() || t('It wants to do something');
+    return {
+      ...plain, title: met, step, said: send ? rest[0] || '' : '', details: send ? rest.slice(1) : rest, lines: own(1),
+      yes: t('Yes, go on'), yesNote: t('With all its work'), noNote: t('This step is not done'),
+    };
   }
   if (ask.action === 'connection.more') return { ...plain, title: t`Let ${who} do this?`, yes: t('Yes, allow') };
   if (ask.action === 'connection.go-on') return { ...plain, title: t`Let ${who} go on?`, yes: t('Yes, go on') };

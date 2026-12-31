@@ -5,7 +5,7 @@ import { later, outside, useOutside, type OutsideAsk } from '../../lib/outside';
 import { queryClient } from '../../lib/query';
 import type { WaitsThere } from '../../lib/waits-there';
 import { letThisPhoneIn } from '../phone-yes';
-import { askWords } from '../../lib/outside-words';
+import { askWords, type AskWords } from '../../lib/outside-words';
 import { ICONS } from '../controls';
 import { again, dayClock, Lines, press, tell, Warn } from '../../features/net/ai-bits';
 import { Sheet, useDeskLine, type Tile } from './desk-sheet';
@@ -33,13 +33,19 @@ function Paper({ work, children }: { work: boolean; children: ReactNode }) {
   return <div ref={box} className={`yd-paper oai-paper${work ? ' work' : ''}`} tabIndex={0}><div className="oai-text">{children}</div>{more ? <button type="button" className="oai-below" onClick={on}>{t('More below')}{ICONS.down}</button> : null}</div>;
 }
 
+// What an agent wants to do: one line in everyday words, and what exactly it is once opened.
+function Step({ words, open, turn }: { words: AskWords; open: boolean; turn: () => void }) {
+  return <><button type="button" className="oai-step" aria-expanded={open} onClick={turn}><span>{words.step}</span>{ICONS.down}</button>
+    {open ? <>{words.said ? <blockquote>{words.said}</blockquote> : null}{words.details.length ? <pre>{words.details.join('\n')}</pre> : null}</> : null}</>;
+}
+
 // What another AI, or an agent that read outside words, wants a yes for. Only a press here counts, so it goes out at once: there is no Undo to wait for.
-export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk }) {
+export function OutsideQuestion({ entry, ask, profile = '' }: { entry: Entry; ask: OutsideAsk; /** Of an own agent that asks. */ profile?: string }) {
   const desk = useDeskLine(), { data } = useOutside(false), [open, setOpen] = useState(false), [whole, setWhole] = useState<OutsideAsk | null>(null), [reading, setReading] = useState(false);
   const words = askWords(whole || ask), cut = Boolean(ask.long && !whole), ai = data?.mine.find(item => item.id === ask.from?.cn);
   const work = Boolean(words.work && ask.once), looked = useLook(ask, work), look = looked.data, moved = Boolean(look?.files.some(file => file.moved));
   if (!ask.once) return <Sheet entry={entry} text={entry.text} />;
-  const read = async () => { if (reading) return; setReading(true); try { const answer = await outside('read', { id: ask.id }); if (answer.ask) setWhole(answer.ask); else tell(answer); } finally { setReading(false); } };
+  const read = async () => { if (reading) return; setReading(true); try { const answer = await outside('read', { id: ask.id }); if (answer.ask) { setWhole(answer.ask); if (words.step) setOpen(true); } else tell(answer); } finally { setReading(false); } };
   const send = (choice: 'yes' | 'no') => async () => {
     const answer = await press(whole || ask, choice).catch(() => ({ why: 'failed' }));
     // With nobody else in line the card itself says which files are in the way: a message would lie over them.
@@ -48,17 +54,18 @@ export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk 
     return ok;
   };
   // The lines of a question whose words are its own already stand in the title.
-  const details = words.details.length > 0, own = ask.action.startsWith('marked.') || ask.action === 'tool.allow';
+  const details = words.details.length > 0, own = Boolean(words.step) || ask.action === 'tool.allow';
   const paper = (
     <Paper work={work}>
-      {words.said ? <blockquote>{words.said}</blockquote> : null}
+      {words.step ? <Step words={words} open={open} turn={() => setOpen(!open)} /> : null}
+      {words.said && !words.step ? <blockquote>{words.said}</blockquote> : null}
       {words.again?.length ? <Warn><b>{t('Look at it again before you send it.')}</b>{words.again.map(what => <small key={what}>{what}</small>)}</Warn> : null}
       {words.links?.length ? <p className="oai-soft">{t('Web addresses in it:')} {words.links.map(link => <b key={link}>{link}</b>)}</p> : null}
       {!work ? null : look ? <Changes look={look} /> : looked.isError ? <p role="alert">{t('The changes did not load.')} <button type="button" className="ctl" disabled={looked.isFetching} onClick={() => void looked.refetch()}>{t('Try again')}</button></p> : <p role="status">{t('Opening…')}</p>}
       {look?.asks ? <><h3>{t`${look.agent} has a question for you`}</h3><blockquote>{cut && [...look.asks].length > CUT ? `${[...look.asks].slice(0, CUT).join('')}…` : look.asks}</blockquote></> : null}
-      {own && details ? <pre>{words.details.join('\n')}</pre> : null}
+      {own && details && !words.step ? <pre>{words.details.join('\n')}</pre> : null}
       <Lines lines={words.lines} />
-      {open ? <dl className="oai-facts">{ai ? <><div><dt>{t('Who')}</dt><dd>{ai.back ? t`${ai.name}, from ${ai.back}` : ai.name}</dd></div>{data?.limit ? <div><dt>{t('Today')}</dt><dd>{t`${data.limit.tasks[0]} of ${data.limit.tasks[1]} tasks, ${data.limit.questions[0]} of ${data.limit.questions[1]} questions`}</dd></div> : null}</> : null}
+      {open && !words.step ? <dl className="oai-facts">{ai ? <><div><dt>{t('Who')}</dt><dd>{ai.back ? t`${ai.name}, from ${ai.back}` : ai.name}</dd></div>{data?.limit ? <div><dt>{t('Today')}</dt><dd>{t`${data.limit.tasks[0]} of ${data.limit.tasks[1]} tasks, ${data.limit.questions[0]} of ${data.limit.questions[1]} questions`}</dd></div> : null}</> : null}
         {!own ? words.details.map((line, index) => <div key={line}><dt>{index ? '' : t('Details')}</dt><dd>{line}</dd></div>) : null}</dl> : null}
     </Paper>
   );
@@ -70,7 +77,7 @@ export function OutsideQuestion({ entry, ask }: { entry: Entry; ask: OutsideAsk 
   const no: Tile | null = ask.action === 'task.take-in' && !words.work ? null : { key: 'no', yes: careful, label: words.no, note: words.noNote, press: from => desk.answer({ from, now: true, kept: true, said: words.no, about: words.title, send: send('no') }) };
   const who = entry.who.name, about = !ask.from?.cn || ask.action === 'task.take-in' ? null : words.by ? t`The words in quotes are from ${words.by}.` : ai?.back ? t`The words in quotes are from ${who}. It came in from ${ai.back}, with your sign-in.` : t`The words in quotes are from ${who}.`;
   return (
-    <Sheet entry={entry} text={moved ? t('These files changed meanwhile, so it cannot go in') : words.title} more={moved ? t('Your files are as you left them. Put them back and look again, or throw this away and have the task done again.') : words.said ? about : null} paper={paper}
+    <Sheet entry={entry} profile={profile} text={moved ? t('These files changed meanwhile, so it cannot go in') : words.title} more={moved ? t('Your files are as you left them. Put them back and look again, or throw this away and have the task done again.') : words.said ? about : null} paper={paper}
       // Finished work keeps its two answers in one place, as a wrong press throws it away: only the one that stands out changes.
       tiles={(careful && !words.work ? [no, yes] : [yes, no]).filter(tile => tile !== null)}
       write={no ? <span className="oai-until">{t`No answer until ${dayClock(ask.until)} counts as No.`}</span> : null}

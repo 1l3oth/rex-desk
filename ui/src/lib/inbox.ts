@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import { netWords } from './net-words';
 import type { LostWait, SignInAsk } from './signing';
-import { askWords } from './outside-words';
+import { askWords, readFrom } from './outside-words';
 import type { OutsideAsk } from './outside';
 import { OWN, type WaitsThere } from './waits-there';
 import type { Agent, ComputerAsk, Expired, Interaction, NetWaiting, PhoneAsk, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
@@ -48,9 +48,11 @@ export const netEntries = (snap: Snapshot): Entry[] => (snap.netWaiting || []).m
 });
 
 /** What the person's own other AIs wait for, and an agent that has read outside words. */
-export const outsideEntries = (snap: Snapshot): Entry[] => (snap.outside || []).filter(ask => !OWN.has(ask.action)).map(outside => ({
-  id: outside.id, kind: 'outside' as const, outside, who: { name: outside.from?.name || t('Outside AIs'), project: '', agent: null }, at: outside.at || '', text: askWords(outside).title, sub: outside.from?.name ? t('Outside AIs') : '',
-}));
+export const outsideEntries = (snap: Snapshot): Entry[] => (snap.outside || []).filter(ask => !OWN.has(ask.action)).map(outside => {
+  const entry = { id: outside.id, kind: 'outside' as const, outside, at: outside.at || '', text: askWords(outside).title }, name = outside.from?.name;
+  if (outside.runId) return { ...entry, who: asker(snap, outside.runId), sub: readFrom(outside) };
+  return { ...entry, who: { name: name || t('Outside AIs'), project: '', agent: null }, sub: name ? t('Outside AIs') : '' };
+});
 
 // A phone without a yes from the computer gets no words of what waits there, so it stands in line once, however much it is.
 export const thereEntries = (snap: Snapshot): Entry[] => {

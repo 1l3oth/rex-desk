@@ -214,6 +214,13 @@ ul.oai-apps { width: 100%; margin: 0; padding: 4px 16px; box-sizing: border-box;
 .oai-paper blockquote::before { content: open-quote; }
 .oai-paper blockquote::after { content: close-quote; }
 .oai-paper pre { margin: 0 0 14px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What an agent wants to do: a line that opens. */
+.oai-step { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin: 0 0 14px; padding: 8px 14px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+.oai-step:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.oai-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.oai-step > svg { flex: none; width: 18px; height: 18px; color: var(--soft); }
+.oai-step[aria-expanded=true] > svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) { .oai-step > svg { transition: transform .16s ease; } }
 .oai-paper .oai-facts { margin-top: 12px; border-top: 1px solid var(--yd-line); }
 .oai-text > .oai-warn { margin: 0 0 14px; }
 .oai-paper .oai-warn small { display: block; }

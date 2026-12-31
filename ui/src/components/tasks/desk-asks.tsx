@@ -282,7 +282,7 @@ export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?:
     const again = async () => { if (busy) return; setBusy(true); try { const { url } = await api<{ url: string }>('/mcp-sign-in/start', { method: 'POST', data: { name: mcp.name } }); window.open(url, '_blank', 'noopener'); } catch (error) { say((error as Error).message, true); } finally { setBusy(false); } };
     return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), note: t('The sign-in page opens next'), press: () => void again() }]} />;
   }
-  if (entry.outside) return <OutsideQuestion entry={entry} ask={entry.outside} />;
+  if (entry.outside) return <OutsideQuestion entry={entry} ask={entry.outside} profile={entry.outside.runId ? profile : ''} />;
   if (entry.there) return <WaitsThereCard entry={entry} there={entry.there} />;
   if (entry.net) {
     const { net } = entry;

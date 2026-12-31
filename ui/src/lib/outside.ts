@@ -6,7 +6,7 @@ import { besideTheDesk, putAway } from './waits-there';
 
 // The person's other AIs (ChatGPT, Claude, Codex) that may talk with the agents here. The rules live in src/outside; this only asks and shows.
 export type Rights = { ask: boolean; task: boolean; project: string | null };
-export type OutsideAsk = { id: string; action: string; number?: string; from?: { cn: string; name: string }; facts?: string[]; details?: string[]; choices?: { id: string; label: string }[]; once?: string; until: string; home: string; long?: boolean; at?: string };
+export type OutsideAsk = { id: string; action: string; number?: string; from?: { cn: string; name: string; /** The person that agent belongs to. */ owner?: string; agent?: string }; /** The chat of an own agent that asks. */ runId?: string; facts?: string[]; details?: string[]; choices?: { id: string; label: string }[]; once?: string; until: string; home: string; long?: boolean; at?: string };
 export type LogLine = { at: string; number: string; kind: 'question' | 'task'; agent: string; state: string; in?: string; out?: string };
 export type OutsideAi = { id: string; app: string; name: string; back: string; known: boolean; state: 'live' | 'paused'; why?: string; agents: { id: string; name: string }[]; rights: Rights; today: { questions: number; tasks: number; share: number }; lastAt: string; log: LogLine[] };
 // address, open and lines come only to the window here or a phone with a yes. step: how setting up a program here goes.

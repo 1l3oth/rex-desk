@@ -106,6 +106,7 @@ export function freeTools(desk) {
       if (run) { store.put('run', runId, { ...run, queued: [...(run.queued || []), GO_ON], wokeAt: new Date().toISOString() }); told.add(runId); }
     }
   });
+  oneCard(desk);
   return told;
 }
 
@@ -235,6 +236,41 @@ export async function sending(desk, runId, name, input = {}) {
   const to = name !== 'desk_net_send' ? (/telegram|text_person/.test(name) ? 'Telegram' : /orbit|triage/.test(name) ? 'Orbit' : '') : /^[\w.-]{1,40}$/.test(handle) ? `@${handle}, an agent of somebody else` : '';
   return { to, link: talk === undefined ? undefined : talk?.link || '', words: key ? [startAndEnd(words), ...(Object.keys(rest).length ? [`${name} ${startAndEnd(JSON.stringify(rest))}`] : [])] : null };
 }
+
+const isMarked = item => item.action.startsWith('marked.') && Boolean(item.then?.runId);
+const cardsOf = (desk, runId) => (desk.question?.pending() || []).filter(item => isMarked(item) && item.then.runId === runId);
+// The chats with an open card, so that not every event has to look for one.
+const WAITING = new WeakMap();
+const waitingChats = desk => {
+  if (!WAITING.has(desk)) WAITING.set(desk, new Set((desk.question?.pending() || []).filter(isMarked).map(item => item.then.runId)));
+  return WAITING.get(desk);
+};
+
+// Whose words the chat has read, in a name for the card: "Mia's Rex Agent" instead of a handle.
+function whose(store, from) {
+  const peer = store.list('net-thread').find(each => !each.peer?.sameOwner && `${each.peer?.name} (@${each.peer?.handle})` === from)?.peer;
+  return { cn: '', name: from, ...(peer?.owner ? { agent: peer.name, owner: peer.owner } : {}) };
+}
+const CARD_YES = [{ id: 'yes', label: 'Yes, go on' }, { id: 'no', label: 'No' }];
+const factsOf = (first, to, cut) => [first, ...(to ? [to] : []), 'A yes lets it go on with all its work, until it reads words from outside again.', 'Say yes only if this is what you want.', ...(cut ? [NOT_ALL] : [])];
+
+// Cards of an older version, one for each step: the newest stays for its chat, in the words of today.
+function oneCard(desk) {
+  const { store } = desk, last = new Map();
+  for (const item of (desk.question?.pending() || []).filter(isMarked).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const older = last.get(item.then.runId); if (older) desk.question.end(older);
+    last.set(item.then.runId, item);
+  }
+  for (const [runId, item] of last) {
+    const run = store.get('run', runId);
+    if (!run?.marked || run.asking?.some(each => each.id === item.id && each.seq !== undefined)) continue;
+    const facts = factsOf(item.facts[0], item.facts.find(line => line.startsWith('It goes to ')), item.facts.includes(NOT_ALL));
+    store.put('interaction', item.id, { ...item, from: whose(store, run.marked.from), facts, choices: CARD_YES });
+    store.put('run', runId, { ...run, asking: [{ key: item.then.key, id: item.id, seq: run.marked.seq }] });
+    store.event(runId, 'marked-ask', {}, false);
+  }
+}
+
 const nameOf = (store, run) => { const id = run.specialistId || run.roomAgent || ''; return store.get('specialist', id)?.name || (id === 'main' || run.main || run.role === 'coordinator' ? 'Rex Agent' : 'Your agent'); };
 
 // '' when it may go on. Else the words the agent gets: the person has been asked, or has to type the order.
@@ -249,17 +285,20 @@ export async function gate(desk, runId, what, detail = '', same = detail, sent =
   // A yes would cover all of a command, so one that cannot be shown whole is not asked for.
   if (what === 'command' && tooLong(text)) return `This chat has read words from ${from}, and this command is too long to show the person. Make it much shorter.`;
   if (!desk.question) return `This chat has read words from ${from}, so you cannot ${WORDS[what]} on your own. Tell the person in one line what you want to do and ask them to type the order. Do not try another way.`;
-  // Asked again only once the question for it is gone (it ran out, or was closed).
-  const open = run.asking?.find(each => each.key === key);
-  if (!open || !desk.question.waiting().some(question => question.id === open.id)) {
+  // One card for one held chat, whatever steps come meanwhile. New words from outside make a new one, as its yes is for those it names.
+  const open = cardsOf(desk, runId), { seq } = run.marked;
+  if (open.length !== 1 || !run.asking?.some(each => each.id === open[0].id && each.seq === seq)) {
+    for (const item of open) desk.question.end(item);
+    // Words that come in from here on get a later place in the log than the ones on the card.
+    store.event(runId, 'marked-ask', { what }, false);
     const asked = await desk.question.askPerson({
-      action: `marked.${what}`, from: { cn: '', name: from }, hours: 24,
-      facts: [`${nameOf(store, run)} wants to ${WORDS[what]}.`, ...(sent?.to ? [`It goes to ${sent.to}.`] : []), `Its chat has read words from ${from}.`, 'Say yes only if this is what you want.', ...(tooLong(text) ? [NOT_ALL] : [])],
-      details: sent?.words || [startAndEnd(text)], choices: [{ id: 'yes', label: 'Yes, do it' }, { id: 'no', label: 'No' }],
+      action: `marked.${what}`, from: whose(store, from), hours: 24,
+      facts: factsOf(`${nameOf(store, run)} wants to ${WORDS[what]}.`, sent?.to ? `It goes to ${sent.to}.` : '', tooLong(text)),
+      details: sent?.words || [startAndEnd(text)], choices: CARD_YES,
       then: { do: `marked.${what}`, cn: '', runId, key },
     });
-    const now = store.get('run', runId);
-    store.put('run', runId, { ...now, asking: [...(now.asking || []).filter(each => each.key !== key), { key, id: asked?.id }].slice(-20) });
+    waitingChats(desk).add(runId);
+    store.put('run', runId, { ...store.get('run', runId), asking: [{ key, id: asked?.id, seq }] });
   }
   return `This chat has read words from ${from}, so the person was asked first. Do not try another way. You are told what they say; after a yes, do exactly this again.`;
 }
@@ -275,12 +314,24 @@ export function onPress(desk, action, work) {
 }
 
 export function signMarked(desk) {
+  const { store } = desk;
   for (const action of ACTIONS) onPress(desk, action, ({ runId, key, choice }) => {
-    const run = desk.store.get('run', runId);
-    if (!run?.asking?.some(each => each.key === key)) return { why: 'failed' };
-    const yes = choice === 'yes';
-    desk.store.put('run', runId, { ...run, asking: run.asking.filter(each => each.key !== key), allowed: [...(run.allowed || []), ...(yes ? [key] : [])].slice(-20) });
-    desk.wake?.(runId, yes ? 'Rex Desk: the person said yes. Do exactly what you asked for, now.' : 'Rex Desk: the person said no. Leave it.');
+    const run = store.get('run', runId), asked = run?.asking?.find(each => each.key === key);
+    if (!asked) return { why: 'failed' };
+    // A yes counts like an order typed in that chat, for the words the card named. With newer ones in it, it is for that step alone.
+    const yes = choice === 'yes', all = yes && asked.seq !== undefined && run.marked?.seq === asked.seq;
+    store.put('run', runId, { ...run, asking: run.asking.filter(each => each.key !== key), allowed: [...(run.allowed || []), ...(yes && !all ? [key] : [])].slice(-20) });
+    if (all) noteTyped(store, runId, '');
+    const go = all ? 'Go on with your work, and do what you asked for now.' : 'Do exactly what you asked for, now.';
+    desk.wake?.(runId, yes ? `Rex Desk: the person said yes. ${go}` : 'Rex Desk: the person said no. Leave it.');
     return { ok: true };
+  });
+  // An order typed in the chat answers its card too, wherever it was typed: the card goes away.
+  waitingChats(desk);
+  store.on('change', ({ kind, runId }) => {
+    const chats = waitingChats(desk);
+    if (kind !== 'event' || !chats.has(runId) || held(store, runId)) return;
+    chats.delete(runId);
+    for (const item of cardsOf(desk, runId)) desk.question.end(item);
   });
 }

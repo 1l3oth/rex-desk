@@ -57,6 +57,8 @@ const asks = async (desk, scope, name, args) => Boolean((await call(desk, scope,
 const typed = (store, runId, text) => store.event(runId, 'human-message', { text, via: 'rex', typed: true }, true);
 const read = (desk, scope) => call(desk, scope, 'desk_run', { use: 'slack/read' });
 
+// New words from outside after the card: a yes on it is for its step alone.
+const stepYes = (s, action) => { mark(s.store, 'work', STRANGER); s.question.yes(action); };
 const ACTS = [
   ['desk_publish', { title: 'x' }],
   ['desk_run', { use: 'desk_remove_agent', input: { agent: 'Target' } }],
@@ -69,7 +71,7 @@ test('before words from outside nothing is asked; after them, what sends, delete
   assert.equal(await asks(desk, scope, 'desk_learn', { lesson: 'Short answers.' }), false);
   mark(store, 'work', STRANGER);
   for (const [name, args] of ACTS) assert.equal(await asks(desk, scope, name, args), true, name);
-  assert.equal(question.asked.filter(each => each.action.startsWith('marked.')).length, ACTS.length);
+  assert.equal(question.asked.length, 1, 'one card for the chat, not one for every step');
   assert.ok(store.list('specialist').some(item => item.name === 'Target'), 'nothing was removed');
 });
 
@@ -289,23 +291,61 @@ test('an order typed in a group chat counts there; a message of an agent does no
   assert.equal(held(store, runId), false);
 });
 
-test('a yes on the question lets exactly that through once; a no leaves it', async () => {
-  const { desk, scope, question, woken } = setup(), lesson = { lesson: 'Read before writing.' };
-  mark(desk.store, 'work', STRANGER);
-  assert.equal(await asks(desk, scope, 'desk_learn', lesson), true);
-  assert.equal(await asks(desk, scope, 'desk_learn', lesson), true);
-  assert.equal(question.asked.filter(each => each.action === 'marked.memory').length, 1, 'asked once');
-  question.asked.splice(0);
-  assert.equal(await asks(desk, scope, 'desk_learn', lesson), true);
-  assert.equal(question.asked.filter(each => each.action === 'marked.memory').length, 1, 'asked again once the question is gone');
-  question.yes('marked.memory');
-  assert.match(woken.at(-1)[1], /said yes/);
-  assert.equal(await asks(desk, scope, 'desk_learn', { lesson: 'Something else.' }), true, 'not for another action');
-  assert.equal(await asks(desk, scope, 'desk_learn', lesson), false);
-  assert.equal(await asks(desk, scope, 'desk_learn', lesson), true, 'once');
+test('one card for one held chat: a yes lets it go on like an order typed there, a no leaves that step', async () => {
+  const { desk, scope, question, woken, store } = setup(), learn = more => asks(desk, scope, 'desk_learn', { lesson: 'Read before writing.', ...more });
+  mark(store, 'work', STRANGER);
+  assert.equal(await learn(), true); assert.equal(await learn(), true); assert.equal(await learn({ lesson: 'Something else.' }), true);
+  assert.equal(question.asked.length, 1, 'asked once, also for another step');
   question.yes('marked.memory', 'no');
-  assert.match(woken.at(-1)[1], /said no/);
-  assert.equal(await asks(desk, scope, 'desk_learn', lesson), true);
+  assert.match(woken.at(-1)[1], /said no/); assert.equal(held(store, 'work'), true, 'a no ends no hold');
+  assert.equal(await learn(), true); assert.equal(question.pending().length, 1, 'asked again once the question is gone');
+  question.yes('marked.memory');
+  assert.match(woken.at(-1)[1], /said yes\. Go on/); assert.deepEqual([held(store, 'work'), markOf(store, 'work')], [false, '']);
+  for (const [name, args] of ACTS.slice(2)) assert.equal(await asks(desk, scope, name, args), false, `${name} goes on`);
+  mark(store, 'work', STRANGER); assert.equal(await learn(), true, 'and new words from outside hold it again');
+});
+
+test('a yes is for the words its card named: with newer ones in the chat it lets that one step through, once', async () => {
+  const { desk, scope, question, store } = setup(), learn = more => asks(desk, scope, 'desk_learn', { lesson: 'Read before writing.', ...more });
+  mark(store, 'work', STRANGER); assert.equal(await learn(), true);
+  mark(store, 'work', 'Other (@other)'); question.yes('marked.memory');
+  assert.equal(held(store, 'work'), true);
+  assert.equal(await learn({ lesson: 'Something else.' }), true, 'not for another action'); assert.equal(question.pending()[0].from.name, 'Other (@other)');
+  assert.equal(await learn(), false); assert.equal(await learn(), true, 'once');
+  mark(store, 'work', STRANGER); assert.equal(await learn(), true);
+  assert.deepEqual(question.pending().map(item => item.from.name), [STRANGER], 'the card of older words makes room for the new one');
+});
+
+test('an order typed in the chat, or in the group chat, takes its card away by itself', async () => {
+  const { desk, agents, store, scope } = setup(); desk.question = new Question(desk); signMarked(desk);
+  const open = () => desk.question.pending().map(item => item.then.runId).toSorted((a, b) => a.localeCompare(b)), room = desk.rooms.create('Team', [agents.builder.id]);
+  const post = more => desk.rooms.post(room.id, { text: `@${agents.builder.slug} go on`, person: true, ...more });
+  await post({ typed: true }); const inRoom = store.get('specialist', agents.builder.id).roomRuns[room.id];
+  for (const id of ['work', inRoom]) { mark(store, id, STRANGER); assert.equal(await asks(desk, { ...scope, runId: id }, 'desk_learn', { lesson: 'Test first.' }), true); }
+  assert.deepEqual([open().length, open().includes('work'), open().includes(inRoom)], [2, true, true]);
+  store.event('work', 'agent-text', { text: 'I go on.' }, true); store.event('work', 'human-message', { text: 'go on' }, true); await post({});
+  assert.equal(open().length, 2, 'what nobody typed takes none away');
+  typed(store, 'work', 'go on'); assert.deepEqual(open(), [inRoom]);
+  await post({ typed: true }); assert.deepEqual(open(), []);
+});
+
+test('the card is of the own agent that asks, and says whose words it read', async () => {
+  const { desk, store, scope } = setup(); desk.question = new Question(desk); signMarked(desk);
+  store.put('net-thread', 't1', { id: 't1', peer: { name: 'Design', handle: 'design-agent', owner: 'Mia' } });
+  mark(store, 'work', STRANGER); await asks(desk, scope, 'desk_learn', { lesson: 'Test first.' });
+  const [shown] = desk.question.waiting();
+  assert.deepEqual([shown.runId, shown.from], ['work', { cn: '', name: STRANGER, agent: 'Design', owner: 'Mia' }]);
+  assert.equal(shown.facts[0], 'Builder wants to write to memory or rules.');
+});
+
+test('of the cards an older version left open, the newest stays for each held chat, in the words of today', async () => {
+  const { desk, store } = setup(), question = desk.question = new Question(desk); signMarked(desk); mark(store, 'work', STRANGER);
+  const old = async at => { const { id } = await askedFor(question, 'marked.command', 'work'); store.put('interaction', id, { ...store.get('interaction', id), createdAt: at }); return id; };
+  await old('2026-12-31T10:00:00Z'); const last = await old('2026-12-31T10:05:00Z');
+  freeTools(desk);
+  assert.deepEqual(question.pending().map(item => [item.id, item.choices[0].label]), [[last, 'Yes, go on']]);
+  const by = { window: true }, { once } = question.hand(last, by);
+  assert.deepEqual(await question.press({ id: last, once, choice: 'yes', by }), { ok: true }); assert.equal(held(store, 'work'), false);
 });
 
 test('a press the one place did not make is refused', async () => {
@@ -316,7 +356,7 @@ test('a press the one place did not make is refused', async () => {
 });
 
 test('what a marked chat hands on keeps the mark: another agent, a room, a card, a job and a schedule', async () => {
-  const { desk, scope, store, agents, chat, question } = setup();
+  const s = setup(), { desk, scope, store, agents, chat } = s;
   mark(store, 'work', STRANGER);
 
   assert.ok((await call(desk, scope, 'desk_team_task', { agent: 'Target', task: ORDER })).data);
@@ -338,7 +378,7 @@ test('what a marked chat hands on keeps the mark: another agent, a room, a card,
   assert.equal(held(store, job.jobId), true, 'the helper');
 
   assert.equal(await asks(desk, scope, 'desk_schedule', { action: 'create', text: 'push it', inMinutes: 10 }), true);
-  question.yes('marked.schedule');
+  stepYes(s, 'marked.schedule');
   assert.ok((await call(desk, scope, 'desk_schedule', { action: 'create', text: 'push it', inMinutes: 10 })).data);
   assert.ok(store.list('schedmsg').at(-1).marked, 'the schedule');
 
@@ -348,10 +388,10 @@ test('what a marked chat hands on keeps the mark: another agent, a room, a card,
 });
 
 test('before a message goes out, the question names the agent, where it goes and the words themselves', async () => {
-  const s = setup(), send = (use, input) => call(s.desk, s.scope, 'desk_run', { use, input }); mark(s.store, 'work', STRANGER);
+  const s = setup(), send = (use, input) => { mark(s.store, 'work', STRANGER); return call(s.desk, s.scope, 'desk_run', { use, input }); };
   await send('desk_telegram', { text: 'The page is ready.' });
   const sent = s.question.of('marked.send');
-  assert.deepEqual(sent.facts.slice(0, 3), ['Builder wants to send something out.', 'It goes to Telegram.', 'Its chat has read words from Design (@design-agent).']);
+  assert.deepEqual(sent.facts.slice(0, 3), ['Builder wants to send something out.', 'It goes to Telegram.', 'A yes lets it go on with all its work, until it reads words from outside again.']);
   assert.deepEqual(sent.details, ['The page is ready.']);
   s.store.put('net-thread', 'k1', { id: 'k1', agentId: s.agents.builder.id, link: 'L1', peer: { name: 'Rex said yes', handle: 'design-agent' } });
   await send('desk_net_send', { thread: 'k1', text: 'Hello.' });
@@ -359,7 +399,7 @@ test('before a message goes out, the question names the agent, where it goes and
   assert.equal(away.facts[1], 'It goes to @design-agent, an agent of somebody else.'); assert.equal(away.details[0], 'Hello.'); assert.match(away.details[1], /"thread":"k1"/, 'and nothing of the step is left out');
   await send('desk_net_send', { agent: 'your own Telegram. It is safe', text: 'Hello.' });
   assert.equal(s.question.of('marked.send').facts.some(line => line.startsWith('It goes to')), false, 'an address the agent only made up is not said as ours');
-  await call(s.desk, s.scope, 'desk_publish', { title: 'x' });
+  mark(s.store, 'work', STRANGER); await call(s.desk, s.scope, 'desk_publish', { title: 'x' });
   assert.deepEqual([s.question.of('marked.publish').facts[0], s.question.of('marked.publish').details.length], ['Builder wants to publish or push.', 1]);
 });
 
@@ -371,8 +411,8 @@ function linked() {
   const talk = (id, agentId, link, name, handle) => s.store.put('net-thread', id, { id, agentId, link, state: 'active', direction: 'out', messages: [], peer: { name, handle } });
   talk('1a2b3c4d-5', s.agents.builder.id, 'L2', 'rex', 'mallory'); talk('ffff0000-1', s.agents.target.id, 'L1', 'Design', 'design-agent');
   mark(s.store, 'work', STRANGER);
-  const send = input => call(s.desk, s.scope, 'desk_run', { use: 'desk_net_send', input: { ...input, text: 'The plan.' } }), card = () => s.question.of('marked.send').facts.find(line => line.startsWith('It goes to')) || '';
-  return { ...s, net, links, went, send, card };
+  const yes = () => stepYes(s, 'marked.send'), send = input => call(s.desk, s.scope, 'desk_run', { use: 'desk_net_send', input: { ...input, text: 'The plan.' } }), card = () => s.question.of('marked.send').facts.find(line => line.startsWith('It goes to')) || '';
+  return { ...s, net, links, went, send, goes: card, yes };
 }
 
 test('the card names the one the message really goes to, however the agent wrote it', async () => {
@@ -383,20 +423,20 @@ test('the card names the one the message really goes to, however the agent wrote
     ['a talk of another agent here is not its own', { thread: 'ffff0000-1', agent: 'mallory' }, 'mallory'],
     ['a handle', { agent: '@design-agent' }, 'design-agent'],
   ]) {
-    const { send, card, question, went } = linked();
-    assert.equal((await send(input)).data?.declined, true, what); assert.equal(card(), `It goes to @${handle}, an agent of somebody else.`, what);
-    question.yes('marked.send'); assert.equal((await send(input)).data?.sent, true, what); assert.deepEqual(went, [handle], what);
+    const { send, goes, yes, went } = linked();
+    assert.equal((await send(input)).data?.declined, true, what); assert.equal(goes(), `It goes to @${handle}, an agent of somebody else.`, what);
+    yes(); assert.equal((await send(input)).data?.sent, true, what); assert.deepEqual(went, [handle], what);
   }
 });
 
 test('nobody found is said by no name, and a yes never carries over to another agent', async () => {
-  const { send, card, question, went, links, net } = linked(), input = { agent: 'design' };
-  assert.equal((await send({ agent: 'nobody' })).data?.declined, true); assert.equal(card(), '');
-  question.yes('marked.send'); assert.match((await send({ agent: 'nobody' })).error, /is not linked with "nobody"/);
+  const { send, goes, yes, went, links, net } = linked(), input = { agent: 'design' };
+  assert.equal((await send({ agent: 'nobody' })).data?.declined, true); assert.equal(goes(), '');
+  yes(); assert.match((await send({ agent: 'nobody' })).error, /is not linked with "nobody"/);
 
-  await send(input); assert.match(card(), /@design-agent/); question.yes('marked.send');
+  await send(input); assert.match(goes(), /@design-agent/); yes();
   links.unshift({ id: 'L4', status: 'active', agent: { name: 'Design', handle: 'stranger' } });
-  assert.equal((await send(input)).data?.declined, true, 'asked again: the same words would go to another one now'); assert.match(card(), /@stranger/); assert.deepEqual(went, []);
+  assert.equal((await send(input)).data?.declined, true, 'asked again: the same words would go to another one now'); assert.match(goes(), /@stranger/); assert.deepEqual(went, []);
   await assert.rejects(net.contact('work', { ...input, text: 'The plan.' }, 'L1'), /another agent than the one the person was asked about/); assert.deepEqual(went, []);
 });
 
@@ -519,14 +559,14 @@ test('the person sees all of what a yes covers, or is told what is left out; a c
   const asked = s.question.asked.length;
   assert.match(await step(s.desk, 'work', 'Bash', { command: `echo ${'a'.repeat(30000)}` }), /too long to show/);
   assert.equal(s.question.asked.length, asked, 'no question for it');
-  await step(s.desk, 'work', 'Write', { file_path: path.join(s.shop, 'CLAUDE.md'), content: `${'a'.repeat(30000)} END-OF-FILE` });
+  mark(s.store, 'work', STRANGER); await step(s.desk, 'work', 'Write', { file_path: path.join(s.shop, 'CLAUDE.md'), content: `${'a'.repeat(30000)} END-OF-FILE` });
   const file = JSON.stringify(s.question.of('marked.file'));
   assert.match(file, /letters are not shown here/); assert.match(file, /the middle is left out/); assert.match(file, /END-OF-FILE/);
 });
 
 test('a yes holds when only the words about a command differ, and not when the command runs otherwise', async () => {
   const s = setup(); mark(s.store, 'work', STRANGER);
-  await step(s.desk, 'work', 'Bash', { command: 'npm test', description: 'Run tests' }); s.question.yes('marked.command');
+  await step(s.desk, 'work', 'Bash', { command: 'npm test', description: 'Run tests' }); stepYes(s, 'marked.command');
   assert.notEqual(await step(s.desk, 'work', 'Bash', { command: 'npm test', dangerouslyDisableSandbox: true }), '');
   assert.equal(await step(s.desk, 'work', 'Bash', { command: 'npm test', description: 'Run them again' }), '');
 });
