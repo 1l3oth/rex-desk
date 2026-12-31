@@ -1,5 +1,5 @@
 import { isCountry, nth, takesAn } from '../../../../src/share-words.js';
-import { locale, t } from '../../lib/i18n';
+import { locale, t } from '../../lib/i18n.ts';
 
 export type Visitor = { device: string; country: string };
 // Many browsers know no names in Khmer and would take the language of the computer: English then, and our own word for Cambodia.

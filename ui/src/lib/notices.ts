@@ -1,5 +1,5 @@
 import { t, locale } from '../../../public/i18n.js';
-import { someone, wantsIn, type Visitor } from '../features/share/words';
+import { someone, wantsIn, type Visitor } from '../features/share/words.ts';
 
 // Notices: what each kind is called, who it is from, how long ago, and the short tones they play.
 export type Notice = { id: string; key: string; kind: string; title: string; body: string; at: string; read?: boolean; alert?: boolean; label?: string; from?: string; agentId?: string; project?: string; target: { type: string; id?: string }; /** Who knocks at a shared page, the how manyth. */ visitor?: Visitor & { nth: number } };
