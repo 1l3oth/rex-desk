@@ -87,9 +87,12 @@
 </script>
 <script>
   const status = document.getElementById('status'), button = document.getElementById('restart'), anyway = document.getElementById('anyway');
+  let driveAway = false;
   function showError(message) {
     status.textContent = message;
     status.className = 'error';
+    driveAway = message.startsWith('The drive with your data is not connected');
+    button.textContent = driveAway ? 'Try again' : 'Restart Rex Desk';
     button.hidden = false; button.disabled = false;
   }
   if (new URLSearchParams(location.search).has('down')) {
@@ -120,7 +123,7 @@
   setInterval(() => { if (!noted) openRexDesk(); lastError(); whoAnswers(); }, 2000);
   anyway.addEventListener('click', () => { anyway.disabled = true; ask('open_desk', { anyway: true }).catch(() => false).then(opens => { if (!opens) anyway.disabled = false; }); });
   button.addEventListener('click', async () => {
-    button.disabled = true; anyway.hidden = true; restarting = true; status.className = ''; status.textContent = 'Restarting Rex Desk…';
+    button.disabled = true; anyway.hidden = true; restarting = true; status.className = ''; status.textContent = driveAway ? 'Looking for the drive…' : 'Restarting Rex Desk…';
     try { await ask('restart_server'); status.textContent = 'Rex Desk is back. Opening it…'; openRexDesk(); }
     catch (error) { if (!(await openRexDesk())) showError(String(error)); }
     finally { restarting = false; }

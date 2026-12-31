@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod data_note;
 mod door;
 mod owner;
 mod heal;
@@ -30,7 +31,7 @@ use std::{
     fs,
     io::Write,
     net::{SocketAddr, TcpStream},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Child, Command},
     sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Mutex},
     thread,
@@ -739,62 +740,6 @@ fn checkout() -> Option<PathBuf> {
         .find(|root| root.join("src").join("server.js").is_file())
 }
 
-fn pointer_file() -> Option<PathBuf> {
-    #[cfg(windows)]
-    let home = std::env::var_os("USERPROFILE");
-    #[cfg(not(windows))]
-    let home = std::env::var_os("HOME");
-    home.map(|home| PathBuf::from(home).join(".rexdesk").join("data-folder.txt"))
-}
-
-fn saved_folder() -> Option<PathBuf> {
-    let text = fs::read_to_string(pointer_file()?).ok()?;
-    let line = text.lines().next()?.trim().trim_start_matches('\u{feff}');
-    if line.is_empty() { None } else { Some(PathBuf::from(line)) }
-}
-
-fn remember_folder(folder: &PathBuf) {
-    if let Some(file) = pointer_file() {
-        if let Some(parent) = file.parent() { let _ = fs::create_dir_all(parent); }
-        let _ = fs::write(file, folder.to_string_lossy().as_bytes());
-    }
-}
-
-fn holds_workspace(folder: &Path) -> bool {
-    folder.join("accounts.json").is_file() || folder.join("desk.sqlite").is_file()
-}
-
-fn workspace_in(folder: &Path) -> Option<PathBuf> {
-    fn at(folder: &Path) -> Option<PathBuf> {
-        [folder.to_path_buf(), folder.join(".local"), folder.join("Rex Desk")].into_iter().find(|candidate| holds_workspace(candidate))
-    }
-    at(folder).or_else(|| {
-        let mut folders: Vec<PathBuf> = fs::read_dir(folder).ok()?.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
-        folders.sort();
-        folders.iter().find_map(|folder| at(folder))
-    })
-}
-
-// saved: the folder the note names. It is taken as it is, also while there is no workspace in it: the first sign-in makes one. Rex Desk
-// 0.1.8, asked before that sign-in, wrote down a folder inside the usual one, and one deeper each time. So a desk can lie above that note,
-// below it, or inside the usual folder with no note left.
-fn data_folder(saved: Option<&Path>, usual: &Path, ask: bool) -> PathBuf {
-    let Some(saved) = saved else { return workspace_in(usual).unwrap_or_else(|| usual.to_path_buf()) };
-    if saved != usual && saved.starts_with(usual) {
-        let above = saved.ancestors().take_while(|folder| folder.starts_with(usual)).find(|folder| holds_workspace(folder)).map(Path::to_path_buf);
-        return above.or_else(|| workspace_in(saved)).or_else(|| workspace_in(usual)).unwrap_or_else(|| usual.to_path_buf());
-    }
-    if ask && !saved.is_dir() { return usual.to_path_buf(); }
-    workspace_in(saved).unwrap_or_else(|| saved.to_path_buf())
-}
-
-fn choose_data(usual: PathBuf, ask: bool) -> PathBuf {
-    let saved = saved_folder();
-    let found = data_folder(saved.as_deref(), &usual, ask);
-    if saved.as_ref() != Some(&found) && (ask || saved.is_some() || holds_workspace(&found)) { remember_folder(&found); }
-    found
-}
-
 fn runtime() -> Result<Runtime, String> {
     runtime_with(false)
 }
@@ -807,7 +752,7 @@ fn runtime_with(ask: bool) -> Result<Runtime, String> {
     let mut why = MISSING.to_string();
     if cfg!(windows) {
         match versions::find(folder, env!("CARGO_PKG_VERSION")) {
-            versions::Found::Use(version) => { let data = choose_data(data_home(&version.folder), ask); return Ok(Runtime::of(version, data)); }
+            versions::Found::Use(version) => { let data = data_note::choose(data_home(&version.folder), ask)?; return Ok(Runtime::of(version, data)); }
             versions::Found::Installing => return Err("Rex Desk is being updated right now. Open it again once the update has finished.".into()),
             versions::Found::Broken(file) => why = format!("A file of Rex Desk is missing: {}. A protection program (antivirus) may have removed it. Allow Rex Desk in that program, then install Rex Desk again. Your chats are kept.", file.display()),
             versions::Found::Nothing => {}
@@ -816,7 +761,7 @@ fn runtime_with(ask: bool) -> Result<Runtime, String> {
         for beside in [folder.join("payload"), folder.join("..").join("Resources").join("payload"), folder.join("..").join("lib").join("Rex Desk").join("payload")] {
             let (node, app) = (beside.join("node").join("node"), beside.join("app"));
             if node.is_file() && app.join("src").join("server.js").is_file() {
-                return Ok(Runtime { node, app, data: choose_data(data_home(&beside), ask), bundled: true, installed: None });
+                return Ok(Runtime { node, app, data: data_note::choose(data_home(&beside), ask)?, bundled: true, installed: None });
             }
         }
     }
@@ -1189,8 +1134,8 @@ fn main() {
             }
             thread::spawn(move || {
                 let fail = |message: String| { set_error(&message); let _ = window.eval(&format!("showError({message:?})")); };
-                let mut runtime = match runtime_with(true) {
-                    Ok(runtime) => runtime,
+                let (mut runtime, waited) = match data_note::wait_for_drive(|| runtime_with(true), &fail, server_running) {
+                    Ok(found) => found,
                     Err(message) => return fail(message),
                 };
                 if server_running() && server_outdated(&runtime) {
@@ -1203,7 +1148,8 @@ fn main() {
                     }
                     ensure_browser(&runtime);
                 }
-                { let mut list = start_pages(); if !list.iter().any(|(label, _)| label == "main") { list.push(("main".into(), None)); } }
+                // After "Try again" the start page has asked for the desk itself (open_desk).
+                if !waited { let mut list = start_pages(); if !list.iter().any(|(label, _)| label == "main") { list.push(("main".into(), None)); } }
                 open_desk_again(window.app_handle(), &runtime);
                 let mut silence = takeover::Silence::default();
                 // Its process ended, so the page needs a fresh load once it is back; a server that was only frozen needs none.
@@ -1250,53 +1196,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn wrote(folder: &Path, file: &str) {
-        fs::create_dir_all(folder).unwrap();
-        fs::write(folder.join(file), "x").unwrap();
-    }
-
-    #[test]
-    fn the_data_folder_stays_where_it_is_before_and_after_the_first_sign_in() {
-        let all = std::env::temp_dir().join(format!("rex-data-folder-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&all);
-        let usual = all.join("Rex Desk");
-        let (inside, deeper) = (usual.join("Rex Desk"), usual.join("Rex Desk").join("Rex Desk"));
-        let from = |saved: &Path, ask: bool| data_folder(Some(saved), &usual, ask);
-        assert_eq!(data_folder(None, &usual, true), usual);
-        wrote(&usual, "server.log");
-        for ask in [true, false] {
-            for note in [&usual, &inside, &deeper] { assert_eq!(from(note, ask), usual, "before the sign-in, {}", note.display()); }
-        }
-        wrote(&deeper, "server.log");
-        for ask in [true, false] { assert_eq!(from(&deeper, ask), usual, "a server that ran there left no workspace"); }
-        wrote(&inside, "accounts.json");
-        assert_eq!(from(&deeper, false), inside, "the person signed in there");
-        assert_eq!(data_folder(None, &usual, true), inside, "the note is gone");
-        fs::remove_file(inside.join("accounts.json")).unwrap();
-        wrote(&deeper, "accounts.json");
-        for note in [&usual, &inside, &deeper] { assert_eq!(from(note, true), deeper, "signed in two deeper, {}", note.display()); }
-        fs::remove_file(deeper.join("accounts.json")).unwrap();
-        wrote(&inside, "accounts.json");
-        fs::remove_file(inside.join("accounts.json")).unwrap();
-        wrote(&usual, "accounts.json");
-        for note in [&usual, &inside, &deeper] { assert_eq!(from(note, true), usual, "after the sign-in, {}", note.display()); }
-        let _ = fs::remove_dir_all(&all);
-    }
-
-    #[test]
-    fn a_data_folder_of_the_persons_own_is_followed() {
-        let all = std::env::temp_dir().join(format!("rex-own-folder-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&all);
-        let (usual, own) = (all.join("usual"), all.join("own"));
-        assert_eq!(data_folder(Some(&own), &usual, false), own, "its drive can be away for a moment");
-        assert_eq!(data_folder(Some(&own), &usual, true), usual);
-        wrote(&own, "server.log");
-        assert_eq!(data_folder(Some(&own), &usual, true), own);
-        wrote(&own.join("Rex Desk"), "desk.sqlite");
-        assert_eq!(data_folder(Some(&own), &usual, true), own.join("Rex Desk"));
-        let _ = fs::remove_dir_all(&all);
-    }
 
     #[test]
     fn a_window_stays_on_the_list_until_the_desk_has_loaded() {

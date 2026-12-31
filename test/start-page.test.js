@@ -54,3 +54,14 @@ test('a restart that fails says why, with a note too, and can be pressed again',
   await page.locator('#restart').click(); await page.getByText('Rex Desk is already restarting.').waitFor();
   assert.match(await words(), /already restarting/); assert.equal(await page.locator('#restart').isEnabled(), true);
 });
+
+test('while the drive with the data is away the page names it and offers Try again', async t => {
+  const rust = readFileSync(new URL('../desktop/src-tauri/src/data_note.rs', import.meta.url), 'utf8'), away = /const AWAY: &str = "(.+)";/.exec(rust)[1];
+  const message = `${away}: E:`; let connected = false;
+  const answers = { not_proven: false, open_desk: () => connected, startup_error: () => connected ? '' : message, restart_server: () => connected ? '' : { error: message } };
+  const { page, times } = await start(t, '', answers);
+  const again = page.getByRole('button', { name: 'Try again' });
+  await again.click(); await page.getByText(message).waitFor(); assert.equal(await again.isEnabled(), true);
+  connected = true; await again.click(); await page.getByText(/Rex Desk is back/).waitFor();
+  assert.equal(times('restart_server'), 2);
+});
