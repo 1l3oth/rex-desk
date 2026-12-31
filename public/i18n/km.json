@@ -631,7 +631,6 @@
  "Freed lately": "បានដោះលែងថ្មីៗនេះ",
  "Fresh start: the agent gets a summary of this chat and starts again": "ចាប់ផ្ដើមថ្មី: ភ្នាក់ងារទទួលបានសេចក្ដីសង្ខេបនៃការជជែកនេះ ហើយចាប់ផ្ដើមម្ដងទៀត",
  "Fri": "សុ",
- "From": "ពី",
  "From elevenlabs.io → Profile → API keys": "ពី elevenlabs.io → ប្រវត្តិរូប → API keys",
  "From Hugging Face": "ពី Hugging Face",
  "from the project": "ពីគម្រោង",
@@ -1660,7 +1659,7 @@
  "Worktrees": "Worktrees",
  "Worktrees refreshed.": "បានផ្ទុក worktrees ឡើងវិញ។",
  "Worktrees that were removed. Their tasks stay listed so you can see where the work happened.": "worktrees ដែលត្រូវបានដកចេញ។ កិច្ចការរបស់វានៅតែមានក្នុងបញ្ជី ដើម្បីឱ្យអ្នកឃើញកន្លែងដែលការងារបានកើតឡើង។",
- "Worktrees your agents make, and the ones Rex Desk finds in your projects, show here with the tasks that live in each one.": "worktrees ដែលភ្នាក់ងាររបស់អ្នកបង្កើត និងមួយដែល Rex Desk រកឃើញក្នុងគម្រោងរបស់អ្នក បង្ហាញនៅទីនេះជាមួយកិច្ចការដែលរស់នៅក្នុងមួយៗ។",
+ "Nothing here yet. When agents work side by side, each one gets its own copy of the project. Those copies stand here.": "មិនទាន់មានអ្វីនៅទីនេះទេ។ ពេលភ្នាក់ងារធ្វើការទន្ទឹមគ្នា ម្នាក់ៗទទួលបានច្បាប់ចម្លងនៃគម្រោងរៀងខ្លួន។ ច្បាប់ចម្លងទាំងនោះបង្ហាញនៅទីនេះ។",
  "Write a message first.": "សរសេរសារជាមុនសិន។",
  "Write a model name first.": "សរសេរឈ្មោះម៉ូដែលជាមុនសិន។",
  "Write a note first.": "សរសេរកំណត់ចំណាំជាមុនសិន។",
@@ -5483,5 +5482,9 @@
  "Count tokens on this computer": "រាប់តូខឹនលើកុំព្យូទ័រនេះ",
  "Rex Desk reads the chat files of your AIs only while you look at these numbers.": "Rex Desk អានឯកសារជជែករបស់ AI របស់អ្នក តែពេលអ្នកកំពុងមើលលេខទាំងនេះប៉ុណ្ណោះ។",
  "Rex Desk opens no chat files of your AIs. What was counted before stays.": "Rex Desk មិនបើកឯកសារជជែករបស់ AI របស់អ្នកទេ។ អ្វីដែលបានរាប់ពីមុននៅដដែល។",
- "Counting is off, so nothing was counted yet.": "ការរាប់ត្រូវបានបិទ ដូច្នេះមិនទាន់មានអ្វីត្រូវបានរាប់ទេ។"
+ "Counting is off, so nothing was counted yet.": "ការរាប់ត្រូវបានបិទ ដូច្នេះមិនទាន់មានអ្វីត្រូវបានរាប់ទេ។",
+ "Hour": "ម៉ោង",
+ "Minutes": "នាទី",
+ "Pick a time: {0}": "ជ្រើសម៉ោង៖ {0}",
+ "Cannot be pressed yet": "មិនទាន់ចុចបានទេ"
 }

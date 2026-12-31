@@ -1,5 +1,6 @@
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Picker, type PickItem } from '../../components/picker';
+import { TimeField } from '../../design/time';
 import { t } from '../../lib/i18n';
 
 export const ST_ICON: Record<string, React.ReactNode> = {
@@ -30,6 +31,12 @@ export const Chev = () => <svg className="st-chev" viewBox="0 0 16 16" width="14
 
 export function Field({ label, help, children }: { label: ReactNode; help?: ReactNode; children: ReactNode }) {
   return <label className="st-field"><span>{label}</span>{children}{help ? <small>{help}</small> : null}</label>;
+}
+/** A time in the form: the form reads and saves it by its name, like 09:00. */
+export function TimeOf({ name, at, label }: { name: string; at: string; label: string }) {
+  const [value, setValue] = useState(at), kept = useRef<HTMLInputElement>(null), first = useRef(true);
+  useEffect(() => { if (first.current) first.current = false; else kept.current?.dispatchEvent(new Event('change', { bubbles: true })); }, [value]);
+  return <><input ref={kept} type="hidden" name={name} value={value} /><div className="st-time"><TimeField label={label} value={value} onChange={setValue} /></div></>;
 }
 export function Check({ name, on, label, help, data }: { name?: string; on: boolean; label: ReactNode; help?: ReactNode; data?: Record<string, string> }) {
   return <label className="st-check"><input type="checkbox" name={name} defaultChecked={on} {...data} /><span><b>{label}</b>{help ? <small>{help}</small> : null}</span></label>;

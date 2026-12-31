@@ -631,7 +631,6 @@
  "Freed lately": "최근 정리한 항목",
  "Fresh start: the agent gets a summary of this chat and starts again": "새로 시작: 에이전트가 이 채팅의 요약을 받아 다시 시작해요",
  "Fri": "금",
- "From": "보낸 사람",
  "From elevenlabs.io → Profile → API keys": "elevenlabs.io → Profile → API keys에서",
  "From Hugging Face": "Hugging Face에서",
  "from the project": "프로젝트에서",
@@ -1660,7 +1659,7 @@
  "Worktrees": "워크트리",
  "Worktrees refreshed.": "워크트리를 새로고침했어요.",
  "Worktrees that were removed. Their tasks stay listed so you can see where the work happened.": "삭제된 워크트리예요. 작업이 어디서 이뤄졌는지 볼 수 있도록 작업은 목록에 남아요.",
- "Worktrees your agents make, and the ones Rex Desk finds in your projects, show here with the tasks that live in each one.": "에이전트가 만든 워크트리와 Rex Desk가 프로젝트에서 찾은 워크트리가 각각의 작업과 함께 여기에 보여요.",
+ "Nothing here yet. When agents work side by side, each one gets its own copy of the project. Those copies stand here.": "아직 아무것도 없어요. 에이전트들이 나란히 일하면 각자 프로젝트 사본을 하나씩 받아요. 그 사본들이 여기에 보여요.",
  "Write a message first.": "먼저 메시지를 입력하세요.",
  "Write a model name first.": "먼저 모델 이름을 입력하세요.",
  "Write a note first.": "먼저 노트를 입력하세요.",
@@ -5483,5 +5482,9 @@
  "Count tokens on this computer": "이 컴퓨터에서 토큰 세기",
  "Rex Desk reads the chat files of your AIs only while you look at these numbers.": "이 숫자를 보고 있을 때만 Rex Desk가 AI의 채팅 파일을 읽어요.",
  "Rex Desk opens no chat files of your AIs. What was counted before stays.": "Rex Desk가 AI의 채팅 파일을 열지 않아요. 전에 센 숫자는 그대로 남아요.",
- "Counting is off, so nothing was counted yet.": "세기가 꺼져 있어서 아직 센 것이 없어요."
+ "Counting is off, so nothing was counted yet.": "세기가 꺼져 있어서 아직 센 것이 없어요.",
+ "Hour": "시",
+ "Minutes": "분",
+ "Pick a time: {0}": "시간 고르기: {0}",
+ "Cannot be pressed yet": "아직 누를 수 없음"
 }

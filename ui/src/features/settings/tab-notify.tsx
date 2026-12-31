@@ -8,6 +8,7 @@ import { noticeAction } from '../../components/notices';
 import { Phones, WebPushRow, useWebPush } from '../../components/webpush';
 import { webPushState } from '../../lib/webpush';
 import { Av } from '../../classic/av';
+import { TimeField } from '../../design/time';
 import { OffersSwitch } from '../news/offers';
 import { api, refresh, toast, useSt } from './ctx';
 import { Panel, Tip } from './bits';
@@ -71,7 +72,10 @@ export default function Notify() {
         {dnd ? <><p className="nt-dnd on">{t`Quiet until ${new Date(prefs.dndUntil).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`}</p><button type="button" className="btn small" data-action="nt-dnd" data-minutes="0">{t('Turn off')}</button></>
           : <div className="nt-chips">{([[30, t('30 minutes')], [60, t('1 hour')], [180, t('3 hours')], [720, t('Until tomorrow')]] as [number, string][]).map(([minutes, label]) => <button type="button" key={minutes} className="btn small" data-action="nt-dnd" data-minutes={minutes}>{label}</button>)}</div>}
         <Toggle name="quiet.on" on={Boolean(quiet.on)} label={t('Quiet hours every day')} help={t('Kept in the list, but no pop-ups and no sound.')} />
-        <div className="nt-row2"><label>{t('From')}<input type="time" data-nt-pref="quiet.from" defaultValue={quiet.from || '22:00'} /></label><label>To<input type="time" data-nt-pref="quiet.to" defaultValue={quiet.to || '08:00'} /></label></div>
+        <div className="nt-row2">
+          <label>{t('Starts at')}<TimeField label={t('Starts at')} value={quiet.from || '22:00'} onChange={at => void savePref('quiet.from', at)} /></label>
+          <label>{t('Ends at')}<TimeField label={t('Ends at')} value={quiet.to || '08:00'} onChange={at => void savePref('quiet.to', at)} /></label>
+        </div>
         {prefs.quietNow && !dnd ? <p className="muted small">{t('Quiet hours are on now.')}</p> : null}
       </Card>
       <Card title={t('What to tell you')}>

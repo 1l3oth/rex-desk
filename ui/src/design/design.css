@@ -29,10 +29,22 @@ html[data-calm=on] .ds-btn.ctl.main { background: var(--accent); box-shadow: non
 .ds-line + .ds-line { box-shadow: inset 0 1px 0 var(--ctl-hair); }
 .ds-line > span:first-child { flex: 1; min-width: 0; color: var(--ink); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .ds-line small { display: block; margin-top: 1px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
-.ds-time.ctl-field { width: auto; font-variant-numeric: tabular-nums; }
+.ds-time.ctl-field { width: auto; gap: 4px; padding-right: 2px; font-variant-numeric: tabular-nums; }
+.ds-time.ctl-field input { width: 9ch; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
+.ds-clock-at { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.ds-clock-at:is(:hover, [aria-expanded=true]) { color: var(--ink); }
+.ds-clock-at:disabled { cursor: default; }
+.b-pop.ds-pop.ds-clocks { display: flex; gap: 4px; width: auto; padding: 6px; }
+.ds-hours { position: relative; box-sizing: border-box; width: 96px; max-height: min(236px, var(--room, 236px)); overflow-y: auto; scrollbar-width: thin; }
+.ds-hours + .ds-hours { width: 72px; }
+.ds-hours .ctl-row { justify-content: center; font-variant-numeric: tabular-nums; }
+.ds-hours .ctl-row[aria-checked=true] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+/* On the pages from before the design system a time looks like the fields beside it. */
+:is(.agp, .agp-form) .ds-time.ctl-field { height: 26px; padding: 0 0 0 8px; border: 1px solid var(--g-line); border-radius: 6px; background: var(--bg); font-size: 12.5px; }
+html[data-theme=dark] :is(.agp, .agp-form) .ds-time.ctl-field { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+:is(.nt-card, .st-field) .ds-time.ctl-field { width: 100%; height: 32px; padding-left: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 13px; }
 .ds-line:has(input:disabled) { color: var(--muted); }
 .ds-time.ctl-field:has(input:disabled) { opacity: .5; }
-.ds-time.ctl-field input::-webkit-calendar-picker-indicator { display: none; }
 :is(.b.ds-b, .b-pop.ds-pop) .ctl-field { background: var(--well); box-shadow: var(--well-edge); }
 /* Off a pane the label of a switch is at least a finger high; its light goes over in the time a finger needs. */
 .ds-line .agp-switch::before { content: ""; position: absolute; inset: -12px -6px; }
@@ -100,6 +112,11 @@ html[data-calm=on] .b-pop.ds-pop { background: color-mix(in srgb, var(--ink) 7%,
   .confirm-back > div:has(> .ds-pop) { width: 100%; }
   .b-pop.ds-pop.ask { width: 100%; padding: 20px 16px 24px; border-radius: 16px 16px 0 0; }
   .ctl-sheet .ds-menu .ctl-row { min-height: 48px; }
+  .ds-clock .ds-clocks.ds-pop { gap: 8px; width: 100%; padding: 0; }
+  .ds-clock .ds-hours.ds-hours { flex: 1; max-height: 264px; }
+  .ds-clock .ctl-row { min-height: 44px; font-size: 17px; }
+  .ds-clock-at { width: 40px; }
+  :is(.agp, .agp-form, .nt-card, .st-field) .ds-time.ctl-field { height: 40px; font-size: 16px; }
   .ctl-sheet .ds-menu hr { height: 1px; margin: 4px 8px; border: 0; background: var(--ctl-hair); }
   /* The glass of the sides begins at 761 px. On a phone the same parts are plain, in both moods. */
   .ds-desk .nd-title { display: flex; align-items: baseline; gap: 10px; }

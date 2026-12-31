@@ -79,7 +79,7 @@ function Controls() {
           <SwitchLine label={t('Sound')} on={on} onChange={setOn} /><SwitchLine label={t('Do not disturb')} on={quiet} onChange={setQuiet} /></Block></Blocks>
         <Blocks><Block><Buttons start><Button kind="main">{t('Save')}</Button><Button icon={ICONS.plus}>{t('Add a task')}</Button></Buttons>
           <div className="lv-gap"><Buttons start>
-            <Button kind="quiet">{t('Not now')}</Button><Button kind="danger">{t('Delete')}</Button><Button off>{t('Save')}</Button>
+            <Button kind="quiet">{t('Not now')}</Button><Button kind="danger">{t('Delete')}</Button><Button off>{t('Cannot be pressed yet')}</Button>
           </Buttons></div></Block></Blocks>
       </Two>
     </Part>

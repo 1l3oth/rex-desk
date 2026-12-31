@@ -2,6 +2,7 @@
 export { Block, Blocks } from './ground';
 export { AgentDesk, Face, Row, Rows } from './people';
 export { Button, Buttons, Choice, CloseButton, SwitchLine, TextField, TimeLine } from './controls';
+export { TimeField } from './time';
 export { BigNumber, Steps, Typing, Working } from './alive';
 export { Empty, Loading, Problem } from './states';
 export { Menu, PopupButton, ask } from './over';

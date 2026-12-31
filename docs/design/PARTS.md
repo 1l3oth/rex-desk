@@ -53,12 +53,13 @@ On something that is no `Page` and not the right side, put `<Blocks>` around the
 `main`: one on a page or in a popup, never two. Nothing: every other button. `quiet`: the way out. `danger`: takes something away. `off`: cannot be pressed now.
 Always with a word. `Buttons start`: at the left, in a list or an empty place.
 
-## Choice, SwitchLine, TimeLine, TextField, SearchField, DayField
+## Choice, SwitchLine, TimeLine, TimeField, TextField, SearchField, DayField
 **Choice:** one of two to five short words. More than five: `Menu`. **SwitchLine:** on or off, counts at once.
 ```tsx
 <Choice whole label={t('Size')} value={size} onChange={setSize} items={[['small', t('Small')], ['large', t('Large')]]} />
 <SwitchLine label={t('Sound')} on={on} onChange={setOn} />
 <TimeLine label={t('Starts at')} value="22:00" onChange={setFrom} off={!on} />
+<TimeField label={t('Time')} value="09:00" onChange={setTime} />
 <TextField label={t('Name')} value={name} onChange={setName} wrong={name ? '' : t('Write a name first')} />
 ```
 

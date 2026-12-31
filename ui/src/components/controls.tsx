@@ -18,6 +18,7 @@ export const ICONS = {
   down: line(<path d="m6 9 6 6 6-6" />, 14, 2.4),
   up: line(<path d="M12 19V5M6 11l6-6 6 6" />, 18, 2.4),
   again: line(<><path d="M20 11a8 8 0 1 0-2.3 6.3" /><path d="M20 5v6h-6" /></>, 16, 1.9),
+  clock: line(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>, 16, 1.8),
   gear: line(<><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></>, 18, 1.9),
   copy: line(<><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M5 15V6a1 1 0 0 1 1-1h9" /></>, 16, 1.8),
   folder: line(<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />, 16, 1.8),

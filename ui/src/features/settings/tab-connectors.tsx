@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
 import { api, put, refresh, toast, useSettings, useSt } from './ctx';
-import { Check, Field, Panel, Tip } from './bits';
+import { Check, Field, Panel, TimeOf, Tip } from './bits';
 
 const TYPE_NAMES: Record<string, () => string> = { tasks: () => t('Task trackers'), work: () => t('Project tools'), chat: () => t('Chat'), code: () => t('Code hosts'), docs: () => t('Docs and files'), tools: () => t('Developer tools') };
 const TRACKERS = ['orbit', 'flow', 'morningmate'];
@@ -440,7 +440,7 @@ function useSchedule(picking: boolean) {
     <p className="muted">{t('At the set time Rex Desk looks for new tasks, Rex Agent sorts them, and agents start work up to your daily limit. Questions wait in Needs you.')}</p>
     <Tip id="schedule" text={t('Set it for when you start your day, with a small limit like 3 runs. You come back to finished work and a short list of questions.')} />
     <Check name="schedule.enabled" on={Boolean(schedule.enabled)} label={t('Start work on its own on a schedule')} />
-    <div className="st-row"><Field label={t('Time')}><input name="schedule.time" defaultValue={schedule.time || '09:00'} type="time" /></Field><Field label={t('Most runs a day')} help={t('Runs use the plan of the AI each agent is on.')}><input name="schedule.maxRuns" defaultValue={schedule.maxRuns || 6} type="number" min="1" max="20" /></Field></div>
+    <div className="st-row"><Field label={t('Time')}><TimeOf name="schedule.time" at={schedule.time || '09:00'} label={t('Time')} /></Field><Field label={t('Most runs a day')} help={t('Runs use the plan of the AI each agent is on.')}><input name="schedule.maxRuns" defaultValue={schedule.maxRuns || 6} type="number" min="1" max="20" /></Field></div>
     <fieldset className="st-days"><legend>{t('Days')}</legend>{DAYS().map((name, index) => <label key={index}><input type="checkbox" name="schedule.days" value={index} defaultChecked={days.includes(index)} /><span>{name}</span></label>)}</fieldset>
     {hasTracker ? <Check name="schedule.fix" on={schedule.fix !== false} label={t('Start runs for new issues')} help={t('New Flow or Morningmate issues start in the order the tracker lists them. Needs a project for them.')} /> : null}
     <div className="st-actions"><button type="button" className="btn small" disabled={scheduling} onClick={() => void runNow()}>{scheduling ? t('Starting…') : t('Run it now')}</button></div>

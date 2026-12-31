@@ -127,7 +127,7 @@ export default function Worktrees() {
       <Stage title={t('Worktrees')} meta={t`${active.length} in use · ${gone.length} removed`} actions={<span className="md-in"><button className="btn small" data-wt-act="rescan">{t('Refresh')}</button></span>} top>
         <div data-feature="worktrees" className="page wt-page">
           {projects.length > 1 ? <div className="wt-filter" role="group" aria-label={t('Project')}>{['', ...projects].map(name => <button type="button" key={name} className={`chip-btn small${name === filter ? ' on' : ''}`} data-wt-act="filter" data-project={name}>{name || t('All projects')}</button>)}</div> : null}
-          {items.length ? null : <div className="empty"><h2>{t('No worktrees yet')}</h2><p>{t('Worktrees your agents make, and the ones Rex Desk finds in your projects, show here with the tasks that live in each one.')}</p></div>}
+          {items.length ? null : <div className="empty"><h2>{t('No worktrees yet')}</h2><p>{t('Nothing here yet. When agents work side by side, each one gets its own copy of the project. Those copies stand here.')}</p></div>}
           {active.length ? <><h3 className="wt-sec">{t('In use')} <span className="cnt">{active.length}</span></h3>{grid(active)}</> : null}
           {gone.length ? <><h3 className="wt-sec">{t('History')} <span className="cnt">{gone.length}</span></h3><p className="muted small">{t('Worktrees that were removed. Their tasks stay listed so you can see where the work happened.')}</p>{grid(gone)}</> : null}
         </div>

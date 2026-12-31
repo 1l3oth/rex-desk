@@ -17,6 +17,7 @@ const connectorName = (type: string) => TRACKER_NAMES[type] || type;
 import { loopFindsNothing } from '../../../../public/agent-loop.js';
 import { answerQuestion, duplicateAgent, followAgent, moveAgent, openAgentChat, refresh, removeAgent, toast } from './actions';
 import { NotesSection } from './notes';
+import { TimeField } from '../../design/time';
 import { ScheduleForm, ruleOfItem, ruleText } from './schedule-form';
 import { useAgentUi, useProfilePop } from './store';
 
@@ -217,7 +218,7 @@ function Work({ agent, snap, loop, options, chosen }: { agent: any; snap: any; l
     <Group title={t('Work hours')} note={hours.on && offDuty ? t`Off duty now until ${hours.start}.` : ''}>
       <Row label={t('Keep to work hours')} sub={t('During these hours the agent works. Off hours its loop pauses and scheduled messages wait.')}><Toggle on={hours.on} label={t('Work hours')} change={on => saveHours({ on })} /></Row>
       {hours.on ? <>
-        <Row label={t('Hours')}><div className="agp-time"><input type="time" key={`s${hours.start}`} defaultValue={hours.start} aria-label={t('Starts at')} onChange={event => { if (event.target.value) void saveHours({ start: event.target.value }); }} /><span>{t('to')}</span><input type="time" key={`e${hours.end}`} defaultValue={hours.end} aria-label={t('Ends at')} onChange={event => { if (event.target.value) void saveHours({ end: event.target.value }); }} /></div></Row>
+        <Row label={t('Hours')}><div className="agp-time"><TimeField label={t('Starts at')} value={hours.start} onChange={start => void saveHours({ start })} /><span>{t('to')}</span><TimeField label={t('Ends at')} value={hours.end} onChange={end => void saveHours({ end })} /></div></Row>
         <Row label={t('Days')}><div className="agp-seg agp-days" role="group" aria-label={t('Work days')}>{[1, 2, 3, 4, 5, 6, 0].map(day => <label key={day}><input type="checkbox" checked={hours.days.includes(day)} onChange={event => void saveHours({ days: event.target.checked ? [...hours.days, day] : hours.days.filter((item: number) => item !== day) })} /><span>{dayName(day)}</span></label>)}</div></Row>
       </> : null}
     </Group>

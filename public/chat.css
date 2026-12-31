@@ -898,7 +898,7 @@ html.has-win-bar .page-view.pv .pv-bar{padding-top:10px}
 .nt-switch input:focus-visible + .nt-track{outline:2px solid var(--accent);outline-offset:2px}
 .nt-lbl{display:flex;flex-direction:column}.nt-lbl b{font-weight:500}.nt-lbl small,.nt-field small{color:var(--muted);font-size:12px}
 .nt-field{display:flex;flex-direction:column;gap:6px;color:var(--ink);font-size:13.5px}.nt-field span{display:flex;flex-direction:column}.nt-field b{font-weight:500}
-.nt-card select,.nt-card input[type=time]{width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px}
+.nt-card select{width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px}
 .nt-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.nt-row2 label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .nt-card input[type=range]{width:100%;accent-color:var(--accent)}
 .nt-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -1953,9 +1953,9 @@ html[data-theme=light] .page.agp{--g-bg:color-mix(in srgb,var(--panel) 80%,#fff)
 .agp-seg button[disabled]{cursor:default}.agp-seg button[disabled]:not(.on){opacity:.5}
 .agp-days span{padding:0 7px;min-width:34px}
 .agp-time{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
-.agp input[type=time],.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select{height:26px;padding:0 8px;border:1px solid var(--g-line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
-.agp input[type=time]:focus,.agp-form input[type=date]:focus,.agp-form input[type=number]:focus,.agp-formrow select:focus{outline:0;border-color:var(--accent)}
-html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp input[type=time],.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select){background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select{height:26px;padding:0 8px;border:1px solid var(--g-line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
+.agp-form input[type=date]:focus,.agp-form input[type=number]:focus,.agp-formrow select:focus{outline:0;border-color:var(--accent)}
+html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select){background:color-mix(in srgb,var(--ink) 7%,transparent)}
 .agp .agp-rc .pick2,.agp .agp-rc [class*="pick"]>button{font-size:12.5px}
 .agp-form{display:flex;flex-direction:column;gap:8px;margin:0}
 .agp-formrow{display:flex;align-items:center;gap:6px}.agp-grow{flex:1}.agp-form .agp-formrow{flex-wrap:wrap}.agp-form input[type=number]{width:64px}.agp-sbox{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:8px;background:var(--g-seg)}.agp-sline{align-items:flex-start}.agp-slabel{flex:0 0 64px;padding-top:4px;color:var(--muted);font-size:12px}.agp-sfield{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;color:var(--muted);font-size:12px}.agp-stime{display:inline-flex;align-items:center;gap:2px}.agp-smore{display:block}.agp-smore>summary{cursor:pointer;color:var(--muted);font-size:12px;width:max-content}.agp-smore[open]>summary{margin-bottom:8px}.agp-smore>.agp-sline+.agp-sline,.agp-smore>.agp-scheck{margin-top:8px}.agp-scheck{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;cursor:pointer;width:max-content;max-width:100%}.agp-spreview{color:var(--muted);font-size:12px;line-height:1.4;min-width:0}.agp-spreview.bad{color:var(--danger)}
@@ -1990,7 +1990,7 @@ html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp input[type=time],.agp-f
   .agp-seg{display:flex;width:100%}.agp-seg label,.agp-seg button{flex:1}.agp-seg span,.agp-seg button{width:100%;height:28px;padding:0 4px}
   .agp-days span{min-width:0}
   .agp-sline{flex-direction:column;align-items:stretch;gap:4px}.agp-slabel{flex:none;padding-top:0}
-  .agp-form input[type=time],.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select{height:auto;min-height:32px;padding:4px 8px;font-size:16px}
+  .agp-form input[type=date],.agp-form input[type=number],.agp-formrow select{height:auto;min-height:32px;padding:4px 8px;font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){.agp *{transition:none!important}}
 
@@ -2599,12 +2599,11 @@ html:has(.iv[open]){overflow:hidden}
 /* iPhone draws time and date pickers at its own size, so they pushed past their column. On a phone they use the app's own box,
    shrink to their column and read left-aligned; tapping still opens iPhone's own wheel, and an empty one keeps its height. */
 @media (max-width:760px){
-  input[type=time],input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box;text-align:left}
-  input[type=time]::-webkit-date-and-time-value,input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.3em}
-  .agp-time{min-width:0}.agp-time input[type=time]{flex:1 1 0;width:0}
-  .agp-formrow input[type=time]{flex:0 1 112px;width:112px}
+  input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box;text-align:left}
+  input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.3em}
+  .agp-time{min-width:0}.agp-time .ds-time{flex:1 1 0}
   .nt-row2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.nt-row2 label{min-width:0}
-  .st-field{min-width:0}.st-field input[type=time]{width:100%}
+  .st-field{min-width:0}
   .aps-row .cn-time{width:112px}
 }
 /* Sign out and Remove on each account row (L123): quiet links at the row end. */

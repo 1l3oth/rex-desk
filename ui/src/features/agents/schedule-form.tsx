@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { t, locale } from '../../lib/i18n';
+import { TimeField } from '../../design/time';
 import { refresh, toast } from './actions';
 import { makeRule, nextTimes, presetOf, localZone, today } from '../../../../public/schedule-rule.js';
 
@@ -77,7 +78,7 @@ export function ScheduleForm({ agent, item = null, done }: { agent: any; item?: 
       <label className="agp-blabel" id={`${field}-label`} htmlFor={field}>{t('Message')}</label>
       <textarea id={field} aria-labelledby={`${field}-label`} className="agp-text" name="text" rows={2} maxLength={4000} required value={text} onChange={event => setText(event.target.value)} placeholder={t('For example: check new tasks and tell me what needs me.')} />
       <div className="agp-formrow">
-        {custom ? null : <input type="time" value={form.time} required onChange={event => set({ time: event.target.value })} aria-label={t('Time')} />}
+        {custom ? null : <TimeField label={t('Time')} value={form.time} onChange={time => set({ time })} />}
         <select value={form.preset} onChange={event => set({ preset: event.target.value })} aria-label={t('How often')}>
           <option value="once">{t('Once')}</option><option value="daily">{t('Every day')}</option><option value="weekdays">{t('Weekdays')}</option><option value="weekly">{t('Days of the week')}</option><option value="custom">{t('Custom…')}</option>
         </select>
@@ -92,9 +93,9 @@ export function ScheduleForm({ agent, item = null, done }: { agent: any; item?: 
               <option value="minutes">{t('minutes')}</option><option value="hours">{t('hours')}</option><option value="days">{t('days')}</option><option value="weeks">{t('weeks')}</option><option value="months">{t('months')}</option>
             </select>
           </Line>
-          {windowed ? <Line label={t('Between')}><input type="time" value={form.start} onChange={event => set({ start: event.target.value })} aria-label={t('Starts at')} /><span>{t('and')}</span><input type="time" value={form.end} onChange={event => set({ end: event.target.value })} aria-label={t('Ends at')} /></Line> : (
+          {windowed ? <Line label={t('Between')}><TimeField label={t('Starts at')} value={form.start} onChange={start => set({ start })} /><span>{t('and')}</span><TimeField label={t('Ends at')} value={form.end} onChange={end => set({ end })} /></Line> : (
             <Line label={t('At')}>
-              {form.times.map((time: string, index: number) => <span key={index} className="agp-stime"><input type="time" value={time} onChange={event => set({ times: form.times.map((value: string, at: number) => at === index ? event.target.value : value) })} aria-label={t('Time')} />{form.times.length > 1 ? <button type="button" className="icon-btn agp-x" aria-label={t('Remove this time')} title={t('Remove this time')} onClick={() => set({ times: form.times.filter((_: string, at: number) => at !== index) })}>×</button> : null}</span>)}
+              {form.times.map((time: string, index: number) => <span key={index} className="agp-stime"><TimeField label={t('Time')} value={time} onChange={next => set({ times: form.times.map((value: string, at: number) => at === index ? next : value) })} />{form.times.length > 1 ? <button type="button" className="icon-btn agp-x" aria-label={t('Remove this time')} title={t('Remove this time')} onClick={() => set({ times: form.times.filter((_: string, at: number) => at !== index) })}>×</button> : null}</span>)}
               {form.times.length < 12 ? <button type="button" className="btn small" onClick={() => set({ times: [...form.times, '13:00'] })}>{t('Add a time')}</button> : null}
             </Line>
           )}
