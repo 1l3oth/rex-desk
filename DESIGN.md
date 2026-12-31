@@ -46,7 +46,7 @@ The templates stand in `ui/src/design/templates/`.
 2. Copy the template to where your file will live. Look whether the app has this already: one feature, one place.
 3. Fill it with ready parts, no colour, corner or shadow of your own. Every word through `t()`, and its Khmer in `public/i18n/km.json` and Korean in `ko.json` belong to your change.
 4. Run `node scripts/design-check.mjs`. It names what to repair.
-5. Make the pictures with `npm run look -- path/to/your-file.tsx` and open both. They show it at its place in the app: Lively, Calm, dark, light, phone, Khmer, empty, loading, very long names. It takes about a minute and touches neither the running app nor its data: always do it.
+5. Make the pictures with `npm run look -- path/to/your-file.tsx` and open both. They show what your file exports as `examples` (the templates do), at its place in the app: Lively, Calm, dark, light, phone, Khmer, empty, loading, very long names. It takes about a minute and touches neither the running app nor its data: always do it.
 6. Answer the ten questions the command prints, the last one honestly: would a stranger think it was always there? One "no" means back to 3.
 
 ## Ten rules that are never broken

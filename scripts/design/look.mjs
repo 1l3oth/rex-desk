@@ -53,7 +53,10 @@ async function photograph(page, shot, { loose, said }) {
   await page.evaluate(wear => window.rexLook.wear(wear), { theme, skin, calm, lang, words: said[lang] || {}, example });
   await page.waitForTimeout(500);
   const place = await page.evaluate(() => window.rexLook.place), small = example !== 'full' || lang !== 'en' ? { x: 290, y: 0, width: 760, height: 480 } : undefined;
-  if (place === 'over') { const button = page.locator('.b-body button').first(); if (await button.count()) { await button.click(); await page.waitForTimeout(500); } }
+  // A popup that opens by itself stays as it is; any other is opened by its button.
+  if (place === 'over' && !await page.locator('[role=dialog]').count()) {
+    const button = page.locator('.b-body button').first(); if (await button.count()) { await button.click(); await page.waitForTimeout(500); }
+  }
   const picture = await page.screenshot(phone ? {} : { clip: CUT[place] || small });
   if (place === 'over') { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
   return picture;

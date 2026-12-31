@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { t } from '../lib/i18n';
 import { Button } from './controls';
 
-/** Nothing there yet: what will stand here, and the one thing to do. whole: it is all that stands on a page. */
+/** Nothing there yet: what will stand here, and the one thing to do. whole: it is all that stands on a page, on a pane of its own. */
 export function Empty({ title, children, action, whole = false }: { title: string; children?: ReactNode; action?: ReactNode; whole?: boolean }) {
-  return <div className={`ds-none${whole ? ' whole' : ''}`}><b>{title}</b>{children ? <p>{children}</p> : null}{action}</div>;
+  const words = <div className={`ds-none${whole ? ' whole' : ''}`}><b>{title}</b>{children ? <p>{children}</p> : null}{action}</div>;
+  return whole ? <section className="b m look-glass c-grey ds-whole" aria-label={title}>{words}</section> : words;
 }
 const WIDTHS = ['72%', '54%', '63%', '48%', '58%'];
 /** On its way. It has the shape of the rows that come, and never a spinner. */
