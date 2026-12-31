@@ -7,6 +7,9 @@ import { temporary } from './helpers.js';
 
 const schema = { requestedSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } };
 
+// In Khmer the word "Agent" stays in Latin letters.
+const leftEnglish = (text, code) => /[a-z]{3}/i.test(code === 'km' ? text.replace(/\bAgent\b/g, '') : text);
+
 test('Babysit on a real desk: the agent list and the page agree', { timeout: 240000 }, async t => {
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = temporary('babysit-look-memory');
   const app = await createApp({ dataDirectory: temporary('babysit-look'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) }), { store, desk } = app;
@@ -102,7 +105,7 @@ test('Babysit on a real desk: the agent list and the page agree', { timeout: 240
     const plain = await reasons(); assert.equal(plain.length, english.length); assert.ok(plain.includes('Publishing always stays with you.')); assert.equal(await page.locator('.bby-left', { hasText: 'It asked you directly, so I left it to you.' }).count(), 1); assert.doesNotMatch(plain.join(' '), /saved rule allows|push or release|babysitter|the person/);
     for (const code of ['km', 'ko']) {
       await page.evaluate(lang => localStorage.setItem('rex-lang', lang), code); await page.reload(); await row('Design Agent').waitFor({ timeout: 20000 });
-      const shown = await reasons(); assert.equal(shown.length, english.length); assert.deepEqual(shown.filter(text => /[a-z]{3}/i.test(text)), [], code);
+      const shown = await reasons(); assert.equal(shown.length, english.length); assert.deepEqual(shown.filter(text => leftEnglish(text, code)), [], code);
     }
     await page.evaluate(() => localStorage.setItem('rex-lang', 'en'));
     for (const item of store.list('babysit-log')) store.delete('babysit-log', item.id);
@@ -201,7 +204,7 @@ test('Babysit in the chat is one small pill beside "...", and nothing in the hea
     assert.equal(await pill.getAttribute('aria-label'), spoken, `${name}: the phone says it in full too`);
     for (const code of ['km', 'ko']) for (const size of [COMPUTER, PHONE]) {
       await at(size, code); await apart(`${name}, ${code}, ${size.width}`);
-      assert.doesNotMatch(`${await words()} ${await pill.getAttribute('aria-label')}`, /[a-z]{3}/i, `${name}, ${code}`);
+      assert.equal(leftEnglish(`${await words()} ${await pill.getAttribute('aria-label')}`, code), false, `${name}, ${code}`);
     }
   };
   await t.test('each state has its short words, and a screen reader hears all of it', async () => {

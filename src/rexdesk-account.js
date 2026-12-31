@@ -192,7 +192,7 @@ export class AccountLink extends CopyCalls {
   }
   // files: { from, to, sum }, at most 20. For each: moved, gone (nothing there), other (not the one with that sum, so it stays).
   async moveFiles(files) { return (await this.ask('POST', '/v1/files/move', { files }, { timeoutMs: 120000 })).files; }
-  over() { this.ended = ENDED; this.clear(); }
+  over() { const had = this.signedIn; this.ended = ENDED; this.clear(); if (had) this.onOver?.(); }
   async ask(method, pathname, body, options = {}) {
     const asked = this.saved; if (!asked?.token) throw Object.assign(new Error('Sign in with your Rex Desk account first.'), { status: 401, code: 'signed_out' });
     try { return await callAccountApi(this.fetcher, this.base, method, pathname, { token: asked.token, body, ...options }); }

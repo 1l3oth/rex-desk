@@ -47,6 +47,17 @@ test('a key was given a moment ago, so the look at the account comes later: the 
   assert.equal((await at.signIn()).reason, 'SLOW_DOWN'); assert.equal((await at.post('login', { email: LINA, passphrase: OWN })).body.current?.email, LINA); at.rested(); cloudOf(at).account.lastTry -= 5000; await goesOn(at, { early: at.who.early });
 });
 
+for (const locked of [false, true]) test(`${locked ? 'a locked' : 'an open'} copy, nothing waits: the account says first that the sign-in ended, and signed in again it goes on at once`, async t => {
+  const at = await laptop(t, { locked }), cloud = cloudOf(at); await until(() => !cloud.files.running && !status(at).pending, 'all is up there'); at.signedOut();
+  await assert.rejects(cloud.account.place(), { status: 401 });
+  assert.ok(status(at).accountNote); assert.equal(cloud.ready, false, 'its key may have ended too, so it does not count until the cloud took it'); await login(at); await goesOn(at);
+});
+test('the sign-in ended and the key of the copy still works: the copy goes on with it', async t => {
+  const at = await laptop(t), cloud = cloudOf(at); await until(() => !cloud.files.running && !status(at).pending, 'all is up there'); at.server.sessions.clear();
+  await assert.rejects(cloud.account.place(), { status: 401 }); write(at, 'local:21');
+  await connected(at); await until(() => !status(at).pending, 'what is new still goes up'); assert.ok(status(at).accountNote);
+});
+
 test('signed out here in Settings and in again: the same copy, and nothing of the sign-in was kept in between', async t => {
   const at = await laptop(t), { account } = cloudOf(at), { token } = account.saved, url = status(at).url; await at.page('/api/database/account-signout', { method: 'POST' });
   const kept = JSON.parse(at.app.store.decrypt(readFileSync(account.file, 'utf8'))); assert.deepEqual([kept.url, Object.keys(kept.user), JSON.stringify(kept).includes(token)], [url, ['id'], false]); assert.equal(status(at).accountNote, '');

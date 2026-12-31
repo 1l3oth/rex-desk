@@ -8,7 +8,8 @@ const REST = 60000, AGAIN = 10 * 60000;
 const SKIP = new Set(['node_modules', '.git', '.cache', 'cache', 'worktrees', 'tmp', 'temp', '__pycache__', '.venv', 'venv', 'dist', 'build']);
 // What a browser keeps for itself: its whole profile folder, and the folders in it when only a part is left.
 const BROWSER = new Set(['leveldb', 'local storage', 'session storage', 'service worker', 'shared_proto_db', 'crashpad', 'code cache', 'gpucache']);
-const isProfile = names => names.has('Local State') || (names.has('Preferences') && (names.has('Local Storage') || names.has('Web Data') || names.has('History')));
+const BESIDE = ['Local Storage', 'Session Storage', 'History', 'Favicons', 'Top Sites'];
+const isProfile = names => names.has('Local State') || (names.has('Preferences') && BESIDE.some(name => names.has(name)));
 const PASSING = /\.(tmp|lock)$/i;
 
 async function statsOf(files) {

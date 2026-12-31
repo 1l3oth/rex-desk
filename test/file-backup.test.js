@@ -381,6 +381,8 @@ test('of 2,500 files the newest goes up first and all go in the end, a few old o
   const app = manyOld(t, 2500), artifacts = app.store.media('artifacts'), profile = path.join(artifacts, 'run-1', 'prof');
   for (const folder of ['Default/Sync Data/LevelDB', 'Default']) mkdirSync(path.join(profile, folder), { recursive: true });
   for (const file of ['Local State', 'notes.json', 'Default/one.log', 'Default/Sync Data/LevelDB/000003.log']) writeFileSync(path.join(profile, file), 'x');
+  // Only a part of one is left.
+  const part = path.join(artifacts, 'run-2', 'prof'); mkdirSync(part, { recursive: true }); for (const file of ['Preferences', 'Top Sites', 'two.log']) writeFileSync(path.join(part, file), 'x');
   const fresh = path.join(artifacts, 'run-4', 'zz-new.png'); writeFileSync(fresh, 'new'); later(fresh);
   const first = await app.run(); assert.equal(first[0], 'zz-new.png');
   assert.equal(first.length, 21, 'the new one and 20 old ones'); assert.equal(app.files.more, true);

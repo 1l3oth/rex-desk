@@ -87,6 +87,7 @@ export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi, queue, locking } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
     this.account = new AccountLink(store, { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) });
+    this.account.onOver = () => this.signInEnded();
     this.connectionFile = path.join(store.directory, CONNECTION_FILE);
     this.marker = path.join(store.directory, 'turso.migrated');
     this.stopFile = path.join(store.directory, 'cloud.stopped');
@@ -725,6 +726,8 @@ export class TursoSync {
     if (!this.closed && !this.renewing && this.account.due?.(this.connection, { failing: true })) this.renewing = setTimeout(() => { this.renewing = null; void this.open(); }, 50);
     else if (!this.account.signedIn) { this.error = 'The cloud database no longer accepts its key. Your changes wait on this computer. Connect it again with a new key.'; this.notify(); }
   }
+  // The account ended the sign-in of this desk, and the key of the copy may have ended with it: it counts again once the cloud has taken it.
+  signInEnded() { if (this.ready && !this.closed) { this.ready = false; void this.open(); } }
   // A sign-in was ended here, and the keys of the copy may have ended with it: the next one is there before anything else is asked. Asked too soon, it waits the seconds the account wants.
   async renewKey() {
     const { account } = this; if (this.closed || !this.enabled || this.connection.url !== account.saved?.url) return;
