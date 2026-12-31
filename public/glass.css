@@ -417,7 +417,8 @@ html.has-win-bar .chat-shell{padding-top:40px}
 :root{--panel:color-mix(in srgb,#fff calc(var(--solid-mix) + 18%),rgba(255,255,255,.42))}
 html[data-theme=dark]{--panel:color-mix(in srgb,#151922 calc(var(--solid-mix) + 22%),rgba(255,255,255,.04))}
 .rail,.stage-main,.stage>.side{contain:layout paint}
-.feed{contain:content;overscroll-behavior:contain}
+/* A layer of its own: a new word then draws its own line again, not the whole chat with all its bubbles. */
+.feed{contain:content;overscroll-behavior:contain;will-change:transform}
 html,body{height:100%;overflow:hidden}
 .chat-shell{height:100dvh;max-height:100dvh;overflow:hidden}
 .head-actions [data-action="chat-to-room"].head-add::before{content:none}

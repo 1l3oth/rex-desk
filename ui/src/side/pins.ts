@@ -40,5 +40,12 @@ export function usePins(board: RefObject<HTMLElement | null>, rows: Block[][]) {
     const look = () => { if (box.scrollTop > 1) box.dataset.scrolled = ''; else delete box.dataset.scrolled; };
     look(); box.addEventListener('scroll', look, { passive: true }); return () => box.removeEventListener('scroll', look);
   }, []);
+  // When there is more than fits, its scrollbar stays for good. Left to the browser it was taken away and put back at every change,
+  // and every block was laid out twice for it.
+  useLayoutEffect(() => {
+    const box = scroll.current, list = board.current; if (!box || !list) return;
+    const measure = () => { box.toggleAttribute('data-long', box.scrollHeight > box.clientHeight); }, watch = new ResizeObserver(measure);
+    watch.observe(box); watch.observe(list); return () => watch.disconnect();
+  }, [board]);
   return scroll;
 }

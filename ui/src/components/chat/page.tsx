@@ -11,7 +11,7 @@ import { FINISHED, WORKING, answeredItems, attachmentText, mainRun, personalAgen
 import { useFollowEnd } from '../../lib/follow-end';
 import { trimmed } from '../../lib/chat-log';
 import { useHold, useNear } from '../../lib/older';
-import { chatQuery, dropMessage, freshen, loadOlder, loadSteps, olderLeft, onPartial, shortenChat, useSnapshot, type LivePart } from '../../lib/query';
+import { chatQuery, dropMessage, freshen, loadOlder, loadSteps, olderLeft, shortenChat, useSnapshot } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
 import { markdown } from '../../lib/rich';
 import type { Agent, Run, Snapshot } from '../../lib/types';
@@ -21,7 +21,7 @@ import { quietError } from '../../lib/api';
 import { Composer, type Command } from './composer';
 import { ContextRing } from './context-ring';
 import { DecisionCard } from './decision';
-import { AgentId, Bubble, PinChat, RowView, toRows } from './items';
+import { AgentId, PinChat, RowView, toRows } from './items';
 import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
@@ -36,6 +36,7 @@ import { WhatItDoes } from '../../classic/side-activity';
 import { Terminal } from './activity';
 import { CloneStrip, cloneInfo } from './clones';
 import { BabysitPill, openBabysit, turnOff, useBabysit } from './babysit';
+import { LiveReply, useLiveReply } from './live-reply';
 import { LiveWait } from './live-wait';
 import { keepCopy, readCopy } from '../../lib/last-desk';
 import { chatPath, placeAhead } from '../../lib/last-chat';
@@ -122,16 +123,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const waiting = useMemo(() => stillSending(outbox, events, cut), [outbox, events, cut]);
   useEffect(() => { outboxes.set(run.id, waiting); }, [run.id, waiting]);
 
-  // The reply as it is written; it leaves when the saved message lands, or 4 s after it ends.
-  const [partial, setPartial] = useState<{ text: string; doneAt: number; eventId: string }>({ text: '', doneAt: 0, eventId: '' });
-  useEffect(() => onPartial((data: LivePart) => {
-    if (data.tool || data.voiceOnly || data.runId !== run.id) return;
-    setPartial(current => data.done ? (current.text ? { text: String(data.text || current.text), doneAt: Date.now(), eventId: String(data.eventId || '') } : current) : { text: String(data.text || ''), doneAt: 0, eventId: '' });
-  }), [run.id]);
-  const saved = partial.eventId && events.some(event => event.uid === partial.eventId);
-  useEffect(() => { if (!partial.doneAt) return; const timer = setTimeout(() => setPartial({ text: '', doneAt: 0, eventId: '' }), 4000); return () => clearTimeout(timer); }, [partial.doneAt]);
-  const savedText = partial.text.trim() && !saved && events.some(event => ['agent-text', 'message'].includes(event.kind) && String(event.text || event.message || '').trim() === partial.text.trim());
-  const liveText = partial.text.trim() && !saved && !savedText ? partial.text : '';
+  const { reply, writes } = useLiveReply(run.id, events);
 
   const refresh = useCallback(() => Promise.all([freshen(client, ['state']), freshen(client, ['messages', run.id])]), [client, run.id]);
 
@@ -259,9 +251,9 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
             return <div key={item.at} className={`msg mine sending${local && old ? ' stuck' : ''}`}><div className="avatar" /><div className="bubble"><div className="md"><span className="md-in" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /></div><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
           })}
           {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={((snap.tasks || []).find(task => task.id === (run as any).taskId) as any)?.titleEn as string || run.title || (run as any).branch || t`Run ${String(run.id).slice(0, 8)}`} note={item === pending.find(other => other.babysit?.learn) ? t('Your answers here become rules, so I can answer your agents the way you would.') : ''} onDone={() => void refresh()} /></div>)}
-          {live || liveText || loading || waiting.length || pending.length ? null : run.main ? <HabitOffer /> : agent ? <AgentHabit agent={agent} events={events} /> : null}
+          {live || writes || loading || waiting.length || pending.length ? null : run.main ? <HabitOffer /> : agent ? <AgentHabit agent={agent} events={events} /> : null}
           <SplitCard run={run} />
-          {liveText ? <Bubble name={typingName} html={markdown(liveText)} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span><span className="cap">{run.state === 'starting' ? t('Preparing…') : nowText((run as any).activity?.verb ? (run as any).activity : { verb: 'Thinking' })}</span></div></div>
+          {writes ? <LiveReply reply={reply} name={typingName} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span><span className="cap">{run.state === 'starting' ? t('Preparing…') : nowText((run as any).activity?.verb ? (run as any).activity : { verb: 'Thinking' })}</span></div></div>
             : !loading && ((run as any).waitingOn || run.state === 'queued') ? <div className="msg" aria-live="polite"><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="cap">{run.state === 'queued' ? t('Queued') : nowText({ wait: (run as any).waitingOn })}</span></div></div> : null}
         </div>
       </Stage>

@@ -12,6 +12,7 @@ html[data-theme=light] :is(.side.wk, .b-pop) { --b-shade: color-mix(in srgb, bla
 .wk-word:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .b-scroll { position: relative; flex: 1; min-height: 0; padding: 10px 10px 14px; overflow: hidden auto; overscroll-behavior: contain; font: 400 13.5px/1.4 var(--sans); }
+.b-scroll[data-long] { overflow-y: scroll; }
 /* Where a block stands is its `order` (board.tsx); the keyboard goes the same way. */
 .b-board { position: relative; flex: none; display: flex; flex-wrap: wrap; gap: 8px; reading-flow: flex-visual; }
 .wk .b { --wc: var(--b-grey); --tint: transparent; position: relative; flex: 0 0 100%; box-sizing: border-box; display: flex; flex-direction: column; min-width: 0; padding: 4px 12px 12px; border-radius: 12px; }
