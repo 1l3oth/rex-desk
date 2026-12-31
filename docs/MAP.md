@@ -365,6 +365,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/boot.ts` and `FirstDesk` in `ui/src/routes/__root.tsx`: the start screen stays until the desk answers once, never an empty desk or an error
 - `ui/src/lib/last-chat.ts`: the last open chat and its scroll place, kept for the next start
 - `ui/src/lib/chat-log.ts`: a chat as the page holds it: its newest page, older pages and opened steps joined in one list
+- `ui/src/lib/page-cards.ts`: a page card far from the screen is emptied and loads again before it is seen (`restPageCards`)
 - `ui/src/lib/older.ts`: older messages load while scrolling up, and the place being read stays
 - `ui/src/lib/desk-line.ts`: Needs you: the order of the line, where each agent stands, and how a question is cut into a headline and the rest
 - `ui/src/lib/held.ts`: an answer given in Needs you waits a few seconds for Undo before it is sent; leaving the page sends it

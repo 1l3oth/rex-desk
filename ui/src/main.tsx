@@ -11,6 +11,7 @@ import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
 import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
 import { wireXmas } from './classic/xmas';
+import { restPageCards } from './lib/page-cards';
 import { wireRest } from './lib/rest';
 import { loadQuietly } from './lib/warm';
 import { wireGlass } from './lib/glass';
@@ -63,7 +64,7 @@ if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) add
 const alone = location.pathname === '/files';
 if (!alone) wireNameComputer((type, id) => nav.open?.(type, id));
 wireXmas();
-wireRest();
+wireRest(); restPageCards();
 wireGlass();
 wireSkins();
 if (!alone && !location.hash.startsWith('#/signin')) wireLive();
