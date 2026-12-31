@@ -5,6 +5,7 @@
 .side.info.wk.ds-blocks { position: relative; inset: auto; display: block; width: auto; min-width: 0; padding: 0; border: 0; border-radius: 0; overflow: visible; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; contain: none; font-family: var(--sans); }
 /* Themes with a ground of their own (Angkor, Lacquer) draw it on the right side, not here. */
 html[data-skin][data-theme] .side.info.wk.ds-blocks { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.b-board > .side.info.wk.ds-blocks { flex: 1 0 100%; }
 .side.info.wk.ds-blocks::before, .side.info.wk.ds-blocks::after { display: none; }
 .side.info.wk.ds-blocks .b > header { cursor: default; }
 .ds-blocks .b:not(:has(> header)) { padding-top: 12px; }
