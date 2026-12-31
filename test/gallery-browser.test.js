@@ -159,6 +159,8 @@ test('while the agent works the links are read only when there is a new message'
   fill(app); app.work(); app.now();
   const { page, reads } = await open(browser, app), asked = () => reads.filter(at => at.endsWith('/links')).length;
   await becomes(async () => (await tabs(page))[2], 'Links 3');
+  // The report of the finished handoff comes some seconds after the start. Between two steps it would fold the first ones away.
+  await becomes(() => app.store.events('run-app').some(event => event.kind === 'task-report'), true, 'the report is in the chat');
   await page.waitForTimeout(1500);
   reads.length = 0;
   for (const word of ['one', 'two', 'three']) {
