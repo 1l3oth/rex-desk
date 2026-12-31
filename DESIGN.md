@@ -26,27 +26,28 @@ On a phone (760 px and less) both moods are plain: no glass, no desk. The parts 
 
 ## What do you build?
 
-Everything comes from one import: `ui/src/design/index.ts`. Need a part that is not in it? Say so, do not draw your own.
+Copy the template, it works in both moods, every theme and on the phone already. All parts come from one import: `ui/src/design/index.ts`. Need a part that is not in it? Say so, do not draw your own.
+The templates stand in `ui/src/design/templates/`.
 
-| You build | Put together from | Nearest real screen |
-|---|---|---|
-| A page | `Page`, in it `Blocks` with `Block` | Your AIs: `ui/src/features/ais/page.tsx` |
-| A panel or a group of things | `Block` with `Rows` and `Row`, `SwitchLine`, `TextField` | an agent's page: `ui/src/features/agents/page.tsx` |
-| A block on the right side | `Block` with `Rows`, `BigNumber`, `Steps`, `Working`; an agent close up: `AgentDesk` | `ui/src/side/blocks/` |
-| A popup at a button | `Popup` with `SwitchLine`, `TimeLine`, `Choice`; on a phone it is a sheet by itself | Style of a block: `ui/src/side/style-rows.tsx` |
-| A menu | `MenuButton` | the sort menu: `ui/src/components/tasks/` |
-| A question to the person | `if (await ask({ title, yes })) ...` | deleting a chat |
-| Nothing there, loading, went wrong | `Empty`, `Loading`, `Problem` | first visit of Tasks |
-| Buttons | `Buttons` with `Button`: one `main`, then `plain`, `quiet`, `danger` | every popup |
+| You build | Copy | Parts in it | Nearest real screen |
+|---|---|---|---|
+| A page | `page.template.tsx` | `Page` with `Block`, `Rows`, `Row`, `Face` | Your AIs: `ui/src/features/ais/page.tsx` |
+| A panel, a group of settings | `panel.template.tsx` | `Block` with `TextField`, `Choice`, `SwitchLine`, `TimeLine` | an agent's page: `ui/src/features/agents/page.tsx` |
+| A block on the right side | `side-block.template.tsx` | `Block` with `Rows`, `BigNumber`, `Steps`, `Working`, `AgentDesk` | `ui/src/side/blocks/` |
+| A popup at a button | `popup.template.tsx` | `PopupButton` with `SwitchLine`, `TimeLine`, `Choice` | Style of a block: `ui/src/side/style-rows.tsx` |
+| A menu | `menu.template.tsx` | `Menu` | the sort menu: `ui/src/components/tasks/` |
+| A question to the person | `question.template.tsx` | `if (await ask({ title, yes })) ...` | deleting a chat |
+| Something to pick on a phone | `phone-sheet.template.tsx` | `PopupButton` with `Rows` | adding agents to a group |
+| Nothing there, loading, went wrong | in every template | `Empty` (`whole` on a page), `Loading`, `Problem` | first visit of Tasks |
 
 ## Six steps
 
 1. Say in one sentence what the person must see first. That is the loudest thing.
-2. Look at the nearest real screen, and whether the app has this already. One feature, one place.
-3. Fill it with ready parts, no colour, corner or shadow of your own. Every word through `t()`, with Khmer and Korean.
-4. Run `node scripts/design-check.mjs` and `npm run lint`.
-5. Make pictures and look at them: Lively and Calm, dark and light, wide and phone, Khmer, one very long name.
-6. Put yours beside its neighbour at real size. Would a stranger think it was always there? If not, go back to 3.
+2. Copy the template to where your file will live. Look whether the app has this already: one feature, one place.
+3. Fill it with ready parts, no colour, corner or shadow of your own. Every word through `t()`, with Khmer in `public/i18n/km.json` and Korean in `ko.json`.
+4. Run `node scripts/design-check.mjs`. It names what to repair.
+5. Make the pictures with `npm run look -- path/to/your-file.tsx` and open both. They show it in the app: Lively, Calm, dark, light, phone, Khmer, empty, loading, very long names.
+6. Answer the ten questions the command prints, the last one honestly: would a stranger think it was always there? One "no" means back to 3.
 
 ## Ten rules that are never broken
 

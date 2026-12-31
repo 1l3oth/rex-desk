@@ -1,59 +1,36 @@
-# Rule: Contextual Layout Before Page Creation (from Rex, 2026-12-15)
+# Where things stand on a page
 
-## Trigger
-Apply whenever creating or modifying a page, screen, route, panel, modal, or major section.
+How things look stands in one place: [DESIGN.md](../DESIGN.md). Read that first. This page holds the one rule about width that is checked, and the five answers a commit gives.
 
-## Required pre-check
-Before writing layout code, inspect:
-1. The app shell and navigation structure.
-2. The nearest sibling page performing a similar job.
-3. The existing page header, content grid, spacing scale, and container widths.
-4. The components immediately adjacent to the new surface.
+## Before you build a page, screen or panel
 
-Do not design in isolation. The new surface must extend the existing layout grammar.
+- Look at the window around it and at the nearest page that does a similar job. Yours goes on with what is there: same head, same edges, same gaps.
+- Choose by what is in it, not from habit:
 
-## Layout selection
-Choose the layout from the content and task, not from a default template.
+| In it | Stands like |
+|---|---|
+| Many things to compare | the whole width, side by side |
+| A list and one thing of it | list at the left, the thing at the right; what is picked stays picked |
+| Settings | the sections at the left, their contents at the right |
+| Long reading, or one single form | may be narrower |
 
-- Data-dense, comparative, or multi-panel work: use the existing full-width, grid, or split-pane structure.
-- List plus detail: preserve the master-detail relationship and selection state.
-- Settings or configuration: use stable section navigation with a content region.
-- Long-form reading or a single focused form: a constrained measure is allowed.
-- Marketing or editorial content: use intentional composition, not a stack of centered sections.
+- No big title in the middle with equal cards under it. No card that floats alone in an empty window.
+- Things that belong together stand in one block. What is used together stands close together.
+- The title and the buttons of a page stand where they stand on every other page.
+- When nothing that is there fits, say so before you make something new.
 
-## Centered-column restriction
+## The rule that is checked
+
 Do not wrap a new page in a centered max-width container with auto side margins by default.
 
-A centered column is permitted only when:
-- The content is primarily prose and needs a readable line length.
-- The page has one focused input or confirmation task.
-- A constrained measure improves comprehension or focus.
-
-When using one, state what it constrains and why the surrounding space should remain empty.
-
-## Consistency constraints
-- Reuse the nearest existing container width, page padding, header pattern, and card style.
-- Do not introduce a new spacing scale, radius, shadow, or grid without justification.
-- Align new components to the existing baseline grid and content edges.
-- Preserve navigation placement and page-level hierarchy.
-- If the existing pattern does not fit, report the conflict before inventing a new pattern.
-
-## Prohibited defaults
-- Centered hero followed by equal-width feature cards.
-- Every section centered horizontally.
-- A floating centered card used for dashboards, settings, or detail views.
-- A new layout grammar that appears only on this page.
-- Full-width stacked sections with no relationship to the surrounding interface.
+It is allowed for long reading, or when the page asks for one single thing. Then write `/* layout: <what it holds and why the rest stays empty> */` on the line or just above it.
 
 ## Acceptance check
-Before finishing, answer:
+
+A commit that changes a page, screen, panel or modal ends with a `Layout review:` block, one line for each answer.
+
 1. Which existing page did you use as the layout reference?
-2. What determines this page's width?
+2. What determines this page's width? ("A max-width container" alone is no answer.)
 3. Which existing components and tokens did you reuse?
 4. If you used a centered column, what content constraint justifies it?
 5. Does this page look like it belongs beside its neighbors?
-
-If the answer to question 2 is only "a max-width container," revise the layout.
-
-## Failure condition
-Treat the task as incomplete if the new surface introduces an unrelated layout pattern, duplicates existing components, or cannot be explained by the content and surrounding interface.

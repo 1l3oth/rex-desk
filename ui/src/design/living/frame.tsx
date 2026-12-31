@@ -62,10 +62,10 @@ function People({ turn }: { turn: number }) {
 const Panes = ({ turn }: { turn: number }) => (
   <Part name="Blocks" lively="A pane of glass. Its edge lights up while something works, digits roll." calm="A flat block. The number is simply there. Who writes still shows it.">
     <Two>
-      <Blocks><Block title={t('Tokens')} icon={ICONS.up} busy end={t('Today')}><BigNumber value={(1285621 + turn * 1874).toLocaleString('en-US')} words="tokens" /></Block></Blocks>
+      <Blocks><Block title={t('Tokens')} icon={ICONS.up} busy end={t('Today')}><BigNumber value={(1285621 + turn * 1874).toLocaleString('en-US')} words={t('tokens')} /></Block></Blocks>
       <Blocks><Block title={t('Messages')} onOpen={nothing}><Rows>
         <Row lead={<Face agent={REVIEWER} waits />} title="Code Reviewer" sub="May I merge the change?" end="09:14" onClick={nothing} />
-        <Row lead={<Face agent={APP} />} title="App Agent" sub={<><Typing />writes</>} end="09:12" onClick={nothing} />
+        <Row lead={<Face agent={APP} />} title="App Agent" sub={<Typing />} end="09:12" onClick={nothing} />
       </Rows></Block></Blocks>
     </Two>
   </Part>
@@ -90,12 +90,12 @@ function Over() {
   return (
     <Part name="Popup and question" lively="The same pane of glass, closed: no words shine through." calm="One flat, closed ground. Same size, same order.">
       <div className="lv-two lv-free">
-        <PopupPane title={t('Quiet hours')} onClose={nothing}>
+        <PopupPane title={t('Hours')} onClose={nothing}>
           <SwitchLine label={t('On')} on={on} onChange={setOn} />
           <TimeLine label={t('Starts at')} value={from} onChange={setFrom} off={!on} />
           <TimeLine label={t('Ends at')} value={until} onChange={setUntil} off={!on} />
         </PopupPane>
-        <QuestionPane danger title="Delete this chat?" why="The files it made stay." yes={t('Delete')} onYes={nothing} onNo={nothing} />
+        <QuestionPane danger title={t`Delete the group ${'Notes app'}?`} why={t('Its agents stay. They go back to the agent list.')} yes={t('Delete')} onYes={nothing} onNo={nothing} />
       </div>
     </Part>
   );
@@ -103,9 +103,11 @@ function Over() {
 const States = () => (
   <Part name="Nothing, loading, problem" lively="Grey shapes of what comes, never a spinner." calm="The same. Loading always moves, also here.">
     <div className="lv-three">
-      <Blocks><Block title={t('Tasks')}><Empty title="No tasks yet" action={<Button icon={ICONS.plus}>{t('Add a task')}</Button>}>What an agent should do next stands here.</Empty></Block></Blocks>
+      <Blocks><Block title={t('Tasks')}><Empty title={t('No tasks yet')} action={<Button icon={ICONS.plus}>{t('Add a task')}</Button>}>
+        {t('What an agent should do next stands here.')}
+      </Empty></Block></Blocks>
       <Blocks><Block title={t('Tasks')}><Loading /></Block></Blocks>
-      <Blocks><Block title={t('Tasks')}><Problem title="The tasks did not load" onRetry={nothing}>Nothing is lost.</Problem></Block></Blocks>
+      <Blocks><Block title={t('Tasks')}><Problem title={t`Could not load ${t('Tasks')}`} onRetry={nothing} /></Block></Blocks>
     </div>
   </Part>
 );

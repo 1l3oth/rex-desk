@@ -1,77 +1,25 @@
-# Rex Desk design system rule (from Rex, 2026-12-15)
+# What the design check looks at
 
-Use the project's existing tokens, components, and patterns. Don't recreate what exists or introduce a parallel styling system.
+How things look stands in one place: [DESIGN.md](../DESIGN.md). Read that first. This page only says what is checked and what a commit must say.
 
-Pages, screens, panels and modals also follow [LAYOUT-RULES.md](LAYOUT-RULES.md) (Contextual Layout Before Page Creation).
+## The rules `node scripts/design-check.mjs` names
 
-## Context (fill in before building)
-- Primary task: the one job this screen must make effortless
-- User: role, environment, expertise, constraints
-- First thing they should notice: primary element
-- Brand character: three specific traits
+It reads `ui/src` in every test run and in CI (`test/design-rules.test.js`). Each message names the line of the rule below. Old breaks stand in `test/design-allowlist.json`: repair new code, never add to that list.
 
-### Rex Desk context
-- Primary task: give work to AI agents and see what they are doing, in one chat per agent or group room, without leaving the app. Every screen should make it effortless to read an agent's reply and answer it, or to answer what Needs you.
-- User: a solo developer or small team lead running AI agents on their own computers. Works on Windows or Mac and checks in from the phone; uses the app in English, Khmer or Korean. Technical, but does not want to manage tools, terminals or settings to get work done. Often has several agents busy at once and comes back after a break.
-- First thing they should notice: the open chat and its message box. On other screens, the one item that needs the person now.
-- Brand character, taken from the current UI:
-  1. Native desktop app: system font (Segoe UI on Windows, the system font on Mac), title bar, flat compact sidebar; it should feel like the Claude, Codex and Grok desktop apps, not a web page.
-  2. Quiet and chat first: neutral greys with one blue accent, plain-text replies, one big rounded message box, dark first with light mirroring it.
-  3. Dense working tool: compact icon rows with tooltips instead of big text button lists, small type, sidebar space kept for agents and chats.
-
-## Build one point of view
-State your strongest visual decision before building: type, layout, density, or color. Everything else supports it. If the screen could belong to any SaaS product with a logo swap, it isn't specific enough.
-
-## Prevent these known failure modes
-
-### Visual defaults
-- No blue-purple gradients, neon glow, blurred orbs, dot grids, or decorative blobs.
-- No glassmorphism unless it communicates a real layer or state.
-- No oversized radii or pill shapes applied to everything.
-- Don't use one typeface with no contrast in scale, weight, or spacing.
-- Don't spread one accent color across buttons, icons, links, borders, and backgrounds.
-
-### Layout and hierarchy
-- Don't default to hero, subtitle, two CTAs, screenshot, feature grid, testimonials, FAQ.
-- Don't give every section equal weight or make every card identical.
-- Establish one clear primary action per view and group related content deliberately.
-- Keep navigation stable. Don't reorganize structure without a reason.
-
-### Content
-- Use real copy and realistic data lengths. No lorem ipsum.
-- No invented metrics, testimonials, logos, or uptime claims.
-- Don't stack label, sublabel, helper text, and hint saying the same thing.
-- Use proper visible labels. Placeholder text is not a label.
-
-### States and interaction
-- Design empty, loading, error, success, disabled, and long-content states.
-- Don't use modals for routine tasks or confirmations the user already committed to.
-- Motion must explain state, direct attention, or reward interaction. No decorative bouncing, wiggling, or floating badges.
-- Preserve user context. No full reloads that lose scroll position or input.
-
-### Accessibility
-- Meet contrast requirements in every theme, not just the default.
-- Include landmarks, semantic structure, visible focus states, and correct ARIA only where native semantics aren't enough.
-- Respect system font scaling and zoom. Don't lock type sizes.
-- Ensure touch targets are large enough and errors are announced clearly.
-
-### System and responsiveness
-- Reuse components before creating new ones.
+- Don't let generated code drift from the project's tokens. A colour is always a name: `var(--ink)`, `var(--accent)`; the ready parts have them already.
+- No blue-purple gradients, neon glow, blurred orbs, dot grids, or decorative blobs. Glass comes only from the parts of `ui/src/design/` and the names of the app.
 - Use the spacing scale consistently; no arbitrary one-off values.
+- No oversized radii or pill shapes applied to everything.
+- Use proper visible labels. Placeholder text is not a label.
+- Respect system font scaling and zoom. Don't lock type sizes.
+- Include landmarks, semantic structure, visible focus states, and correct ARIA only where native semantics aren't enough.
 - Test long headings, long names, narrow viewports, and translated text (en, km, ko) for overflow.
-- Don't let generated code drift from the project's tokens.
 
 ## Review before finishing
-Compare the result against every failure mode above. Then answer:
+
+A commit that changes `ui/src` ends with a `Design review:` block, one line for each answer. A page, screen, panel or modal needs the `Layout review:` block of [LAYOUT-RULES.md](LAYOUT-RULES.md) too. `scripts/review-check.mjs` looks for both in CI.
+
 1. Which parts still look like generic AI output?
 2. Which visual choices are decorative rather than functional?
 3. Which states or accessibility requirements are missing?
 4. What did you assume instead of checking in the project?
-
-Revise once based on your answers. If a requirement conflicts with an existing pattern, flag the conflict rather than inventing a workaround.
-
-## How the repo checks it
-`test/design-rules.test.js` runs `scripts/design-check.mjs` on `ui/src` in every test run and in CI. It fails on new raw colors, gradients, glow, blur or glass, spacing and radius off the scale, fields with only a placeholder, type that ignores zoom, clickable elements without focus, translations far longer than their English, and a centered max-width column with auto side margins (from [LAYOUT-RULES.md](LAYOUT-RULES.md); allowed with a `/* layout: <what it constrains and why> */` comment on the line or just above). It reads `ui/src` and, for the layout rule, `public/*.css`. Each failure names its rule by file and line. Breaks that were there before the check are listed in `test/design-allowlist.json`; fix new code instead of adding to it.
-Run it alone with `node scripts/design-check.mjs`.
-
-CI also runs `scripts/review-check.mjs`: every commit of a push (or the pull request description) that changes `ui/src` needs a `Design review:` block with the 4 answers above, one per line under the heading, and a change to a page, screen, panel or modal also a `Layout review:` block with the 5 answers of [LAYOUT-RULES.md](LAYOUT-RULES.md). Without them the run fails and says what is missing. A commit that is pushed already is answered by a later commit of the same push that names its hash (7 signs or more) and has the whole block; it counts nowhere else.

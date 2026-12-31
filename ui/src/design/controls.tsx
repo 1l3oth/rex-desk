@@ -7,7 +7,7 @@ import { useWide } from '../side/alive';
 import { t } from '../lib/i18n';
 
 export type ButtonKind = 'main' | 'plain' | 'quiet' | 'danger';
-const LOOK: Record<ButtonKind, string> = { main: ' main', plain: '', quiet: ' text', danger: ' danger' };
+export const LOOK: Record<ButtonKind, string> = { main: ' main', plain: '', quiet: ' text', danger: ' danger' };
 type ButtonProps = { children: ReactNode; onClick?: () => void; /** One main button on a page or in a popup, never two. */ kind?: ButtonKind; icon?: ReactNode; off?: boolean };
 /** A button always has a word. */
 export function Button({ children, onClick, kind = 'plain', icon, off = false }: ButtonProps) {

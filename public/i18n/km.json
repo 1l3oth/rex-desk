@@ -2669,6 +2669,7 @@
  "Give a task an agent (on the task, or in List) and it shows here as that agent's line: what it does now, next and later.": "ដាក់ភ្នាក់ងារឱ្យកិច្ចការមួយ (នៅលើកិច្ចការ ឬក្នុងបញ្ជី) ហើយវាបង្ហាញនៅទីនេះជាជួររបស់ភ្នាក់ងារនោះ៖ អ្វីដែលវាធ្វើឥឡូវ បន្ទាប់ និងពេលក្រោយ។",
  "Fold": "បត់",
  "Unfold": "ពន្លា",
+ "What an agent should do next stands here.": "អ្វីដែលភ្នាក់ងារគួរធ្វើបន្ទាប់ បង្ហាញនៅទីនេះ។",
  "No tasks yet": "មិនទាន់មានកិច្ចការទេ",
  "Add a task in List. Pieces of a task (its subtasks) grow under it here.": "បន្ថែមកិច្ចការក្នុងបញ្ជី។ ផ្នែកនៃកិច្ចការ (កិច្ចការរងរបស់វា) បង្ហាញនៅក្រោមវានៅទីនេះ។",
  "No pieces yet. Split this task into smaller ones below; each gets its own agent and line.": "មិនទាន់មានផ្នែកទេ។ បំបែកកិច្ចការនេះជាកិច្ចការតូចៗខាងក្រោម។ នីមួយៗមានភ្នាក់ងារ និងជួររបស់វាផ្ទាល់។",

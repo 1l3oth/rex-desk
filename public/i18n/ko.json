@@ -2669,6 +2669,7 @@
  "Give a task an agent (on the task, or in List) and it shows here as that agent's line: what it does now, next and later.": "작업에 에이전트를 배정하면(작업에서 또는 목록에서) 여기에 그 에이전트의 줄로 보여요: 지금, 다음, 나중에 할 일.",
  "Fold": "접기",
  "Unfold": "펼치기",
+ "What an agent should do next stands here.": "에이전트가 다음에 할 일이 여기에 표시돼요.",
  "No tasks yet": "아직 작업 없음",
  "Add a task in List. Pieces of a task (its subtasks) grow under it here.": "목록에서 작업을 추가하세요. 작업의 조각(하위 작업)은 여기에서 그 아래로 자라요.",
  "No pieces yet. Split this task into smaller ones below; each gets its own agent and line.": "아직 조각이 없어요. 아래에서 이 작업을 더 작게 나누면 조각마다 에이전트와 줄이 생겨요.",

@@ -22,7 +22,8 @@
     "dupes": "jscpd",
     "build:ui": "vite build --config ui/vite.config.ts",
     "dev:ui": "vite --config ui/vite.config.ts",
-    "check:ui": "tsc -p ui/tsconfig.json"
+    "check:ui": "tsc -p ui/tsconfig.json",
+    "look": "node scripts/design/look.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.0",

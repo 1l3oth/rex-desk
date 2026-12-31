@@ -23,10 +23,12 @@ const fromPublic = {
   // The app waits for its words from the server; a loose page brings them along.
   transform: (code, id) => id.endsWith('/public/i18n.js') ? code.replace('useLanguage(code, await load(code));', "useLanguage('en');") : null,
 };
-/** One entry as one script and one style, nothing written. */
-export async function bundle(entry) {
+const LOOK_FILE = 'virtual:look-file';
+/** One entry as one script and one style, nothing written. shown: the file `npm run look` is asked for. */
+export async function bundle(entry, shown = '') {
+  const asked = { name: 'look-file', enforce: 'pre', resolveId: id => id === LOOK_FILE ? shown : null };
   const result = await build({
-    root: path.join(ROOT, 'ui'), configFile: false, logLevel: 'error', publicDir: false, plugins: [fromPublic, react()],
+    root: path.join(ROOT, 'ui'), configFile: false, logLevel: 'error', publicDir: false, plugins: [asked, fromPublic, react()],
     define: { 'process.env.NODE_ENV': '"production"' },
     build: { write: false, target: 'es2022', cssCodeSplit: false, assetsInlineLimit: Infinity, modulePreload: false,
       rollupOptions: { input: path.join(ROOT, entry), external: [/^\/waterfest-scene\.js$/], output: { format: 'es', codeSplitting: false } } },
@@ -36,7 +38,7 @@ export async function bundle(entry) {
 }
 
 /** Only the words the parts use: a catalog has thousands. */
-function words(script) {
+export function words(script) {
   const used = key => key.split(/\{\d\}/).every(piece => script.includes(piece) || script.includes(piece.replaceAll("'", "\\'")));
   const pick = code => Object.fromEntries(Object.entries(JSON.parse(read(`public/i18n/${code}.json`))).filter(([key]) => key.length > 1 && used(key)));
   return { km: pick('km'), ko: pick('ko') };
@@ -45,6 +47,10 @@ function words(script) {
 export const skins = () => [...read('ui/src/features/settings/tab-general.tsx').matchAll(/\['([\w-]+)', \(\) => t\('([^']+)'\), '#/g)].map(([, value, name]) => [value, name]);
 
 const safe = text => text.replaceAll('</script', String.raw`<\/script`).replaceAll('<!--', String.raw`<\!--`);
+/** A script and a style as one page that opens as a file. */
+export const onePage = ({ script, style }) => `<!doctype html><html lang="en" data-theme="dark" data-skin="midnight" data-calm="off">`
+  + `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
+  + `<style>${publicStyles()}\n${style}</style></head><body><div id="root"></div><script type="module">${safe(script)}</script></body></html>`;
 export async function livingPage() {
   const [frame, shell] = [await bundle('ui/src/design/living/frame.tsx'), await bundle('ui/src/design/living/shell.ts')], base = publicStyles();
   const kept = [`<style>${base}</style>`, `<style>${shell.style}</style>`, `<script type="text/plain" id="rex-css">${safe(`${base}\n${frame.style}`)}</script>`,

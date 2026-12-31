@@ -1,0 +1,10 @@
+/* Only the pictures of `npm run look`: the window around the new thing. */
+#root { height: 100dvh; }
+.chat-shell { --left-now: 300px; }
+.stage-main.lk-chat { display: block; padding: 24px; color: var(--ink); font: 400 14px/1.5 var(--sans); }
+.lk-under { margin-top: 12px; }
+.lk-wrong { margin: 24px; color: var(--bad); font: 400 14px/1.5 var(--mono, monospace); white-space: pre-wrap; }
+@media (max-width: 760px) {
+  .stage:has(.lk-chat) { display: block; overflow: auto; }
+  .lk-chat { display: none !important; }
+}

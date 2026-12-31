@@ -1,11 +1,11 @@
 import './design.css';
 import '../styles/side-board.css';
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Pop } from '../components/controls';
+import { ICONS, Pop } from '../components/controls';
 import { showOverlay } from '../components/overlay';
 import { t } from '../lib/i18n';
-import { Button, Buttons, CloseButton } from './controls';
+import { Button, Buttons, CloseButton, LOOK, type ButtonKind } from './controls';
 
 type PaneProps = { title: string; onClose: () => void; children: ReactNode; /** Buttons, the main one last. */ foot?: ReactNode };
 /** What a popup looks like. Use Popup; this one is for showing it on a page. */
@@ -42,3 +42,44 @@ function Question({ asked, end }: { asked: Asked; end: (yes: boolean) => void })
 }
 /** Asks the person and gives back true or false: if (await ask({ title, yes })) ... */
 export const ask = (asked: Asked) => new Promise<boolean>(done => { showOverlay(close => <Question asked={asked} end={yes => { close(); done(yes); }} />); });
+
+type PopupButtonProps = {
+  /** The word on the button, and the title of what opens. */ word: string; icon?: ReactNode; kind?: ButtonKind;
+  /** What stands in the popup. close() closes it. */ children: (close: () => void) => ReactNode;
+  /** Buttons at the foot, only when something must be saved. */ foot?: (close: () => void) => ReactNode;
+};
+/** A button and the popup it opens. On a phone the popup is a sheet from the bottom. */
+export function PopupButton({ word, icon, kind = 'plain', children, foot }: PopupButtonProps) {
+  const from = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false), close = () => setOpen(false);
+  return (
+    <>
+      <button ref={from} type="button" className={`ctl ds-btn${LOOK[kind]}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{icon}{word}</button>
+      {open ? <Popup from={from} title={word} onClose={close} foot={foot?.(close)}>{children(close)}</Popup> : null}
+    </>
+  );
+}
+export type MenuLine = { kind: 'run'; label: string; run: () => void; danger?: boolean } | { kind: 'switch'; label: string; on: boolean; onChange: (on: boolean) => void } | { kind: 'line' };
+const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+function walk(event: KeyboardEvent<HTMLElement>) {
+  const step = STEP[event.key], rows = [...event.currentTarget.querySelectorAll<HTMLElement>('.ctl-row')], at = rows.findIndex(row => row === document.activeElement); if (!step) return;
+  event.preventDefault(); rows[(at + step + rows.length) % rows.length]?.focus();
+}
+function MenuRow({ row, close }: { row: MenuLine; close: () => void }) {
+  if (row.kind === 'line') return <hr />;
+  if (row.kind === 'run') return <button type="button" role="menuitem" className={`ctl-row${row.danger ? ' danger' : ''}`} onClick={() => { close(); row.run(); }}><span>{row.label}</span></button>;
+  return <button type="button" role="menuitemcheckbox" aria-checked={row.on} className="ctl-row" onClick={() => row.onChange(!row.on)}><span>{row.label}</span>{row.on ? ICONS.tick : null}</button>;
+}
+/** A button and its menu: every row does one thing at once. */
+export function Menu({ word, icon, rows }: { word: string; icon?: ReactNode; rows: MenuLine[] }) {
+  const from = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false), close = () => setOpen(false);
+  return (
+    <>
+      <button ref={from} type="button" className="ctl ds-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{icon}{word}</button>
+      {open ? (
+        <Pop from={from} title={word} close={close}><div className="ds-menu" role="menu" tabIndex={-1} onKeyDown={walk}>
+          {rows.map(row => <MenuRow key={'label' in row ? row.label : 'line'} row={row} close={close} />)}
+        </div></Pop>
+      ) : null}
+    </>
+  );
+}
