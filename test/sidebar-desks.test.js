@@ -4,6 +4,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { now, thisComputer } from '../src/store.js';
+import { becomes, stands } from './becomes.js';
 import { needsPage, quietRunner, testFolder } from './test-desk.js';
 
 // Two teams and one agent that was stopped. App Agent works and so does one of its two clones; Release Agent waits for the person; the rest sleep.
@@ -96,9 +97,11 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
   });
 
   await t.test('the label of a face stands beside the left side, at the height of the face, and covers no desk', async () => {
+    // The window just became big again: a list that still scrolls takes the label away.
+    await stands(face(page, 'Blog Writer'));
     for (const name of PEOPLE.map(([, name]) => name)) {
-      await face(page, name).hover(); await page.locator('.desk-tag b', { hasText: name }).waitFor(); await page.waitForTimeout(250);
-      assert.deepEqual(await page.evaluate(name => { const node = document.querySelector('.desk-tag'), tag = node.getBoundingClientRect(), head = document.querySelector(`#rail .seat[aria-label^="${name}"] .face`).getBoundingClientRect(), rail = document.getElementById('rail').getBoundingClientRect(); return { beside: tag.left >= rail.right && tag.left < rail.right + 14, level: tag.top + tag.height / 2 > head.top && tag.top + tag.height / 2 < head.bottom, inside: tag.right <= innerWidth && tag.top > 0 && tag.bottom < innerHeight, solid: !/rgba|\/|transparent/.test(getComputedStyle(node).backgroundColor), seen: getComputedStyle(node).opacity === '1' }; }, name), { beside: true, level: true, inside: true, solid: true, seen: true }, name);
+      await face(page, name).hover();
+      await becomes(() => page.evaluate(name => { const node = document.querySelector('.desk-tag'); if (node?.querySelector('b').textContent !== name) return 'no label of this name'; const tag = node.getBoundingClientRect(), head = document.querySelector(`#rail .seat[aria-label^="${name}"] .face`).getBoundingClientRect(), rail = document.getElementById('rail').getBoundingClientRect(); return { beside: tag.left >= rail.right && tag.left < rail.right + 14, level: tag.top + tag.height / 2 > head.top && tag.top + tag.height / 2 < head.bottom, inside: tag.right <= innerWidth && tag.top > 0 && tag.bottom < innerHeight, solid: !/rgba|\/|transparent/.test(getComputedStyle(node).backgroundColor), seen: getComputedStyle(node).opacity === '1' }; }, name), { beside: true, level: true, inside: true, solid: true, seen: true }, name);
     }
   });
 
