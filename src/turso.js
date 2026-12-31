@@ -700,10 +700,16 @@ export class TursoSync {
       if (over !== told) this.store.put('meta', 'cloud-database-over', { over });
       if (over && !told) this.onSpace?.('database', this.space);
       if (this.space?.paid && this.files.unpaid) { this.files.unpaid = false; void this.files.run?.(); }
+      if (share < 0.95 && this.store.get('meta', 'cloud-files-full')?.full) this.store.put('meta', 'cloud-files-full', { full: false });
       if (share < 1 && this.files.full) { this.files.full = false; void this.files.run?.(); }
       this.notify();
     } catch {}
     return this.space;
+  }
+  // A file did not fit any more. Said once, until there is room again.
+  filesFull() {
+    if (this.store.get('meta', 'cloud-files-full')?.full) return;
+    this.store.put('meta', 'cloud-files-full', { full: true }); this.onSpace?.('files', this.space);
   }
   fail(error) {
     if (FULL.test(String(error?.message || error))) { this.state = 'full'; this.error = 'Your cloud space is full. Everything stays on this computer, and the changes upload by themselves once there is room. Add space on rexdesk.app.'; this.notify(); return; }

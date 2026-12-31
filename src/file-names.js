@@ -99,9 +99,9 @@ export class FileNames {
     const { files, sync } = this, { account } = sync, signIn = account.saved, { url } = sync.connection, { copyKey } = sync, put = new Set(); let uploaded = 0, end = null;
     const left = () => (account.saved !== signIn ? 'The Rex Desk account changed, so this backup stopped.' : sync.closed || sync.shut || sync.connection?.url !== url ? 'The cloud copy changed, so this backup stopped.' : '');
     const stop = () => left() || (sync.closing ? 'Rex Desk is closing. The other files go up at the next start.' : '');
-    const all = files.unsent(index), waiting = all.filter(item => !files.rests(index, item.key));
+    const all = await files.unsent(index), waiting = files.round(index, all);
     const trying = index.trying ||= {}, now = new Set(all.map(item => item.key)); for (const key of Object.keys(trying)) if (!now.has(key)) this.loosen(index, key, [trying[key].at]);
-    for (let from = 0; from < waiting.length && !end; from += AT_ONCE) {
+    for (let from = 0; from < waiting.length && !end && !files.newer(uploaded); from += AT_ONCE) {
       const part = waiting.slice(from, from + AT_ONCE), there = await this.entries(part.map(item => item.key)), sent = []; this.nameThem(index, part);
       try {
         for (const item of part) {

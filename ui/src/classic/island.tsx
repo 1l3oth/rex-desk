@@ -21,6 +21,7 @@ import { queryClient } from '../lib/query';
 import { Av } from './av';
 import { openProfile } from '../features/agents/store';
 import { Track } from '../components/playbook';
+import { whenHere } from '../lib/late-picture';
 const track = entry => <Track view={trackView(entry.playbook, { stepId: entry.stepId, round: entry.round })} />;
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
@@ -28,7 +29,7 @@ const SPEAKER = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stro
 const CHEV = dir => <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d={dir < 0 ? 'M10 4 6 8l4 4' : 'M6 4l4 4-4 4'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const CHECK = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="isl-tick" d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 
-const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {}, gonePics: new Set() };
+const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {}, gonePics: new Set(), foundPics: new Map() };
 let ctxRef = null, island = null, leaving = 0, view = null, workRoot = null;
 const face = person => person.ask || person.there ? <AskTile ask={person.ask} size={26} /> : <Av name={person.name} agent={person.agent} size="sm" />;
 
@@ -95,6 +96,17 @@ function actions(ctx, item) {
 const SHOWN = 3;
 const askPictures = ctx => (asks(ctx)[state.index]?.request?.pictures || []).filter(picture => picture?.url && String(picture.type || '').startsWith('image/')).map(picture => ({ src: picture.url, alt: picture.title || '' }));
 const sideOf = title => /\bbefore\b/i.test(title) ? t('Before') : /\bafter\b/i.test(title) ? t('After') : '';
+// It is looked for again until it is here, then it takes its place by itself.
+function pictureGone(url) {
+  if (state.gonePics.has(url)) return;
+  const draw = () => { state.sig = ''; syncIsland(); };
+  state.gonePics.add(url); draw();
+  whenHere(url, here => { state.foundPics.set(url, here); state.gonePics.delete(url); draw(); }, () => {
+    // Its question is answered or folded away: it is tried anew when it shows again.
+    if (document.querySelector('.isl-gone')) return true;
+    state.gonePics.delete(url); return false;
+  });
+}
 function shots(ctx, item) {
   if (kindOf(item) !== 'review') return null;
   const pictures = (item.request?.pictures || []).filter(picture => picture?.url);
@@ -105,7 +117,7 @@ function shots(ctx, item) {
     const side = sideOf(picture.title || ''), name = picture.title || t('Picture');
     // A picture that does not load (not synced to this computer yet) says so instead of a broken image.
     if (state.gonePics.has(picture.url)) return <span key={picture.url} className="isl-shot isl-gone" role="img">{t('Not on this computer yet')}</span>;
-    return <button key={picture.url} type="button" className="isl-shot" data-island-pic={picture.url} title={name} aria-label={`${t`Open picture`}: ${name}`}><img src={picture.url} alt={name} loading="lazy" draggable={false} onError={() => { state.gonePics.add(picture.url); state.sig = ''; syncIsland(); }} />{side ? <span className="isl-side">{side}</span> : null}</button>;
+    return <button key={picture.url} type="button" className="isl-shot" data-island-pic={picture.url} title={name} aria-label={`${t`Open picture`}: ${name}`}><img src={state.foundPics.get(picture.url) || picture.url} alt={name} loading="lazy" draggable={false} onError={() => pictureGone(picture.url)} />{side ? <span className="isl-side">{side}</span> : null}</button>;
   });
   const more = images.length > room ? <button type="button" className="isl-shot isl-more" data-island-pic={images[room].url} aria-label={t`${images.length - room} more pictures`}>+{images.length - room}</button> : null;
   const files = others.slice(0, 2).map(picture => <button key={picture.url} type="button" className="isl-file" {...(picture.page ? { 'data-page-open': picture.url } : { 'data-open-url': picture.url })}>{picture.title || t('Open')}</button>);

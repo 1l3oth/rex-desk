@@ -1,7 +1,7 @@
 // The files of a locked cloud copy: hidden names, a key of their own for new ones, and what does not belong is noticed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, utimesSync } from 'node:fs';
+import { rmSync, utimesSync, statSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { MARKER, lockIt } from './fake-account.js';
 import { AccountLink } from '../src/rexdesk-account.js';
@@ -51,8 +51,8 @@ test('while the copy is being locked no file goes up, and what waited goes up lo
 });
 test('a file that came in at the last moment has no entry: its computer sends it again, and the readable one goes', async t => {
   const { account, list: [a, b] } = await desk(t, ['Home PC', 'Laptop']), late = `data/uploads/last ${MARKER}.txt`;
-  account.points['done:read'] = async () => { delete account.points['done:read']; save(b, late, 'at the last moment'); account.lie(MINE + late, Buffer.from(b.store.encryptBytes(Buffer.from('at the last moment')), 'base64')); const index = b.cloud.files.index(); index.files[late] = b.cloud.files.walk().find(item => item.key === late).stamp; b.cloud.files.saveIndex(index); };
-  account.since = account.asked.length; await lock(a, [a, b]); assert.ok(account.folder.has(MINE + late)); const one = await fresh(t, account, a); await one.cloud.files.running; assert.equal(textAt(one, late), null, 'nobody takes in a file without an entry'); assert.equal(await one.cloud.files.fetchOne(late), false); assert.equal(one.cloud.files.why(late).reason, 'not-in-backup');
+  account.points['done:read'] = async () => { delete account.points['done:read']; save(b, late, 'at the last moment'); account.lie(MINE + late, Buffer.from(b.store.encryptBytes(Buffer.from('at the last moment')), 'base64')); const index = b.cloud.files.index(), { size, mtimeMs } = statSync(placeOf(b, late)); index.files[late] = `${size}:${Math.floor(mtimeMs)}`; b.cloud.files.saveIndex(index); };
+  await b.cloud.files.running; account.since = account.asked.length; await lock(a, [a, b]); assert.ok(account.folder.has(MINE + late)); const one = await fresh(t, account, a); await one.cloud.files.running; assert.equal(textAt(one, late), null, 'nobody takes in a file without an entry'); assert.equal(await one.cloud.files.fetchOne(late), false); assert.equal(one.cloud.files.why(late).reason, 'not-in-backup');
   await recheck(b); await settle([a, b]); await whole(t, account, a, { ...FILES, [late]: 'at the last moment' });
 });
 

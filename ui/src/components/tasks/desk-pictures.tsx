@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { beforeAfter } from '../../lib/desk-line';
+import { whenHere } from '../../lib/late-picture';
 import type { Picture } from '../../lib/task-types';
 import { openImage, openPage } from '../chat/viewer';
 
@@ -24,8 +25,10 @@ function Compare({ pair }: { pair: [Picture, Picture] }) {
 }
 
 function One({ picture }: { picture: Picture }) {
-  const [gone, setGone] = useState(false), title = picture.title || '', url = picture.url || '';
-  if (isImage(picture)) return gone ? <p className="yd-gone">{t('Not on this computer yet')}</p> : <img className="md-media" src={url} alt={title || t('Picture')} onError={() => setGone(true)} />;
+  const title = picture.title || '', own = picture.url || '', [gone, setGone] = useState(false), [url, setUrl] = useState(own);
+  useEffect(() => (gone ? whenHere(own, here => { setUrl(here); setGone(false); }) : undefined), [gone, own]);
+  if (isImage(picture) && gone) return <p className="yd-gone">{t('Not on this computer yet')}</p>;
+  if (isImage(picture)) return <img className="md-media" src={url} alt={title || t('Picture')} onError={() => setGone(true)} />;
   if (String(picture.type).startsWith('video/')) return <video src={url} controls preload="metadata" aria-label={title} />;
   return <button type="button" className="btn" onClick={() => { if (picture.page) openPage(url, title || undefined); else window.open(url, '_blank', 'noopener'); }}>{t('Open')} {title}</button>;
 }

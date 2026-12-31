@@ -199,9 +199,9 @@ test('the project keeps its memory out when its last agent is removed, and a new
 test('the memory page, rules and playbooks of the project are not backed up either', async t => {
   const { a } = await two(t), memory = temporary('out-pages'), files = a.cloud.files; files.memoryDirectory = memory;
   for (const file of ['projects/shop.md', 'projects/shop.web.md', 'projects/shopping.md', 'workflows/shop.md', 'workflows/shop.json', 'playbooks/shop.json', 'playbooks/shop--bug.clone.json', 'user.md']) { mkdirSync(path.dirname(path.join(memory, file)), { recursive: true }); writeFileSync(path.join(memory, file), 'Text'); }
-  const found = () => files.walk().map(item => item.key).sort(); assert.equal(found().length, 8);
-  a.rules.set('shop', { noCloud: true }); assert.deepEqual(found(), ['memory/projects/shop.web.md', 'memory/projects/shopping.md', 'memory/user.md']);
-  a.rules.set('shop', { noCloud: false }); assert.equal(found().length, 8);
+  const found = async () => (await files.walk()).map(item => item.key).sort(); assert.equal((await found()).length, 8);
+  a.rules.set('shop', { noCloud: true }); assert.deepEqual(await found(), ['memory/projects/shop.web.md', 'memory/projects/shopping.md', 'memory/user.md']);
+  a.rules.set('shop', { noCloud: false }); assert.equal((await found()).length, 8);
 });
 
 test('the switch answers in 3 seconds with "not known yet" when the cloud is slow, and with no cloud there is nothing to wait for', async t => {

@@ -330,6 +330,10 @@ export class Desk {
     this.agentBrowser = new AgentBrowser(this); this.evidence.agentBrowser = () => this.agentBrowser;
     this.agentReach = new AgentReach(this);
     if (store.cloud) store.cloud.onSpace = (level, space) => {
+      if (level === 'files') {
+        this.tellMain('**Your cloud space is full**, so new pictures and files stay only on this computer until there is room. Add 5 GB on rexdesk.app/pricing.', { cloudSpace: level });
+        return;
+      }
       const mb = bytes => Math.round(bytes / 1024 ** 2), gb = bytes => (bytes / 1024 ** 3).toFixed(bytes >= 1024 ** 3 ? 1 : 2);
       const text = level === 'still' ? `**Your cloud backup has not moved for ${space.minutes} minutes** (${space.waiting} changes wait). Nothing is lost: everything is on this computer, and it keeps trying by itself. Until it moves, your other computers do not see the newest changes from here. You can follow it in Settings, Account and backup.` : level === 'database' ? `**Your chats and settings take more cloud space than your plan has** (${mb(space.database.used)} of ${mb(space.database.limit)} MB). Nothing is lost: everything stays on this computer too. To make room, choose how long to keep chat history in Settings, Storage. Until then the cloud may be slow or stop taking new changes.` : level >= 95 ? `**Your cloud space is almost full** (${gb(space.files.used)} of ${gb(space.files.limit)} GB). Chats and changes keep syncing; new files wait here until there is room. Add 5 GB on rexdesk.app/pricing, or delete big files you no longer need.` : `**Your cloud space is 80% full** (${gb(space.files.used)} of ${gb(space.files.limit)} GB). Nothing to do yet; when it fills up, new files wait on this computer. You can add 5 GB on rexdesk.app/pricing.`;
       this.tellMain(text, { cloudSpace: level });

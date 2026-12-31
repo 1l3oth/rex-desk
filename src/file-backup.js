@@ -1,19 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { starterPage } from './memory.js';
 import { projectOwner } from './store.js';
 import { FileNames } from './file-names.js';
+import { FileWalk } from './file-walk.js';
 const starter = file => { const name = path.basename(file); if (!['user.md', 'chat-style.md'].includes(name)) return false; try { return starterPage(name, readFileSync(file, 'utf8')); } catch { return false; } };
 
-const FILE_LIMIT = 25 * 1024 * 1024;
-const MAX_FILES = 2000;
+// What is new goes up at once. Of what is older a few go in each round, and none any more when the cloud space is almost full: that room is for what is new.
+const OLD = 86400000, OLD_AT_ONCE = 20, NEXT_FEW = 10000, ROOM = 0.95;
 // A file the server refused, or that got no answer, waits 5 minutes, then twice as long each time. After this many in a row it is the server and not the file, so everything waits.
 const IN_A_ROW = 5, FIRST_WAIT = 5 * 60000, FILE_WAIT = 6 * 3600000, PAUSE = 3600000;
 const waitFor = (tries, most) => Math.min(FIRST_WAIT * 2 ** Math.min(tries - 1, 20), most);
 // A clock that was set back must not make it wait for longer than it ever would.
 const waits = (until, most) => until > Date.now() && until <= Date.now() + most;
+const FULL = 'Your cloud space is full; files wait here until there is room.';
 const EVIDENCE = /\.(png|jpe?g|webp|gif|svg|bmp|mp3|mp4|webm|wav|ogg|m4a|mov|html?|txt|md|json|pdf|log|csv)$/i;
-const SKIP = new Set(['node_modules', '.git', '.cache', 'cache', 'worktrees', 'tmp', 'temp', '__pycache__', '.venv', 'venv', 'dist', 'build']);
 const DATA_FOLDERS = ['uploads', 'room-images', 'artifacts'];
 
 // The memory page, rules and playbooks of one project.
@@ -23,7 +24,7 @@ export function projectFiles(owner) {
 }
 
 export class FileBackup {
-  constructor(sync) { this.sync = sync; this.names = new FileNames(this); this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); this.goneFile = path.join(sync.store.directory, 'file-backup-gone.json'); }
+  constructor(sync) { this.sync = sync; this.names = new FileNames(this); this.folders = new FileWalk(); this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); this.goneFile = path.join(sync.store.directory, 'file-backup-gone.json'); }
   roots() {
     const roots = this.sync.store.backupOff('files') ? [] : DATA_FOLDERS.map(folder => ({ prefix: `data/${folder}/`, directory: this.sync.store.media(folder), only: folder === 'artifacts' ? EVIDENCE : null }));
     if (this.memoryDirectory) roots.unshift({ prefix: 'memory/', directory: this.memoryDirectory, only: null });
@@ -107,23 +108,10 @@ export class FileBackup {
     this.saveIndex(index);
     return { restored };
   }
-  walk() {
-    const found = [], out = new Set(this.sync.store.privateOwners().filter(id => id.startsWith('project:')).flatMap(projectFiles));
-    for (const root of this.roots()) {
-      let counted = 0;
-      const visit = (directory, relative) => {
-        let entries; try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return; }
-        for (const entry of entries) {
-          if (counted >= MAX_FILES) return;
-          const full = path.join(directory, entry.name), key = `${root.prefix}${relative}${entry.name}`;
-          if (entry.isDirectory()) { if (!SKIP.has(entry.name.toLowerCase()) && !this.kept(`${key}/`)) visit(full, `${relative}${entry.name}/`); continue; }
-          if (!entry.isFile() || out.has(key) || /\.(tmp|lock)$/i.test(entry.name) || (root.only && !root.only.test(entry.name)) || starter(full)) continue;
-          try { const stat = statSync(full); if (stat.size <= FILE_LIMIT) { counted += 1; found.push({ key, file: full, stamp: `${stat.size}:${Math.floor(stat.mtimeMs)}` }); } } catch {}
-        }
-      };
-      visit(root.directory, '');
-    }
-    return found;
+  async walk() {
+    const { sync } = this, out = new Set(sync.store.privateOwners().filter(id => id.startsWith('project:')).flatMap(projectFiles));
+    const found = await this.folders.look(this.roots(), { enter: key => !this.kept(key), stop: () => Boolean(sync.closed) });
+    return found.filter(item => !out.has(item.key) && !starter(item.file));
   }
   // Rex Desk Plus brings files from the cloud and backs them up. Without it (stopped or ended) nothing is fetched or uploaded:
   // files open only from this computer's disk. Unknown (not checked yet) counts as on; the service's 402 turns it off until a check says paid.
@@ -197,14 +185,13 @@ export class FileBackup {
     if (!this.plus()) return { uploaded: 0, skipped: 'Files are backed up with Rex Desk Plus.' };
     const { store } = this.sync;
     const index = this.index() || { files: {} }; let uploaded = 0;
-    if (this.full) return { uploaded: 0, skipped: 'Your cloud space is full; files wait here until there is room.' };
     if (waits(index.pause?.until, PAUSE)) return { uploaded: 0, skipped: index.pause.why };
     this.inRow = 0;
     if (this.sync.lock) return this.names.send(index);
-    const signIn = this.sync.account.saved, moved = () => this.sync.account.saved !== signIn;
-    for (const item of this.unsent(index)) {
+    const signIn = this.sync.account.saved, moved = () => this.sync.account.saved !== signIn || Boolean(this.sync.lock || this.sync.halted || this.sync.shut);
+    for (const item of this.round(index, await this.unsent(index))) {
+      if (this.newer(uploaded)) break;
       if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
-      if (this.rests(index, item.key)) continue;
       let data; try { data = readFileSync(item.file); } catch { continue; }
       try { await this.putFile(this.remoteKey(item.key), Buffer.from(store.encryptBytes(data), 'base64')); }
       catch (error) {
@@ -217,15 +204,24 @@ export class FileBackup {
       index.files[item.key] = item.stamp; uploaded += 1; this.took(index, item.key); this.saveIndex(index);
     }
     this.saveIndex(index);
-    return { uploaded };
+    return this.full ? { uploaded, skipped: FULL } : { uploaded };
   }
-  unsent(index) {
-    const items = this.walk().filter(item => index.files[item.key] !== item.stamp && index.skipped?.[item.key] !== item.stamp), here = new Set(items.map(item => item.key));
+  async unsent(index) {
+    const items = (await this.walk()).filter(item => index.files[item.key] !== item.stamp && index.skipped?.[item.key] !== item.stamp), here = new Set(items.map(item => item.key));
     for (const key of Object.keys(index.later || {})) if (!here.has(key)) delete index.later[key];
     if (!items.length) delete index.pause;
-    // What did not go before comes last, so it holds up none of the others.
-    return items.sort((a, b) => Number(Boolean(index.later?.[a.key])) - Number(Boolean(index.later?.[b.key])));
+    // The newest first. What did not go before comes last, so it holds up none of the others.
+    return items.sort((a, b) => Number(Boolean(index.later?.[a.key])) - Number(Boolean(index.later?.[b.key])) || b.at - a.at || (a.key < b.key ? -1 : 1));
   }
+  // What goes up now, of everything that did not go yet. In a full cloud only what came after it was full is tried: it can be small enough.
+  round(index, items) {
+    const { limit = 0, used = 0 } = this.sync.space?.files || {}, few = limit && used >= limit * ROOM ? 0 : OLD_AT_ONCE, day = Date.now() - OLD; let old = 0;
+    const ready = items.filter(item => !this.rests(index, item.key) && (!this.full || item.at > this.fullAt));
+    const now = ready.filter(item => item.at >= day || (old += 1) <= few); this.more = Boolean(few) && now.length < ready.length;
+    return now;
+  }
+  // Something changed here meanwhile: after a few files the round begins anew, so what is new never waits for the rest.
+  newer(uploaded) { return Boolean(this.again) && uploaded >= OLD_AT_ONCE; }
   rests(index, key) { return waits(index.later?.[key]?.until, FILE_WAIT); }
   took(index, key, later = index.later) { this.inRow = 0; delete later?.[key]; delete index.pause; }
   // The account did not take a file: null goes on with the next one, anything else ends this round. old: what waits of the files of an old backup.
@@ -240,7 +236,7 @@ export class FileBackup {
       this.saveIndex(index); return all ? { uploaded, skipped: why } : null;
     }
     if (error.code !== 'quota' && error.status !== 413) throw error;
-    this.full = true; this.error = error.message; this.sync.notify?.(); return { uploaded, skipped: error.message };
+    this.full = true; this.fullAt = Date.now(); this.error = error.message; this.sync.filesFull?.(); this.sync.notify?.(); return { uploaded, skipped: error.message };
   }
   async restoreMissing() {
     const fromFolder = this.hosted() ? (await this.restoreFromFolder()).restored : 0;
@@ -263,6 +259,7 @@ export class FileBackup {
   run() {
     if (this.running) { this.again = true; return this.running.then(() => this.running); }
     if (!this.sync.ready || this.sync.closed || (!this.plus() && !this.gone().length && !this.names.due())) return Promise.resolve();
+    this.more = false;
     this.running = (async () => {
       try {
         await this.removeGone(); if (!this.plus()) { if (this.names.due()) await this.names.look(this.index() || { files: {} }); return; }
@@ -271,7 +268,7 @@ export class FileBackup {
         if (this.hosted() && (this.recheck || this.names.due())) await this.findLost(this.index());
         await this.backup(); const kept = this.index(); this.error = kept?.pause?.why || Object.values({ ...kept?.old, ...kept?.later })[0]?.why || '';
       } catch (error) { this.error = String(error.message || error); }
-      finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } }
+      finally { this.running = null; if (this.again && !this.sync.closed) { this.again = false; this.running = this.run(); } else if (this.more) this.soon(NEXT_FEW); }
     })();
     return this.running;
   }

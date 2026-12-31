@@ -105,8 +105,8 @@ test('a restore replaces the blank about-me page a new computer starts with, and
   await second.cloud.connect({ url: URL_, authToken: 'k' });
   for (let i = 0; i < 100 && !/short answers/.test(readFileSync(path.join(memory, 'user.md'), 'utf8')); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.match(readFileSync(path.join(memory, 'user.md'), 'utf8'), /short answers/, 'the saved page came back over the blank one');
-  assert.ok(!second.cloud.files.walk().some(item => item.key === 'memory/chat-style.md'), 'the starter chat style is not backed up either');
+  assert.ok(!(await second.cloud.files.walk()).some(item => item.key === 'memory/chat-style.md'), 'the starter chat style is not backed up either');
   writeFileSync(path.join(memory, 'user.md'), USER_STARTER);
-  assert.ok(!second.cloud.files.walk().some(item => item.key === 'memory/user.md'), 'a blank page is never uploaded over the saved one');
+  assert.ok(!(await second.cloud.files.walk()).some(item => item.key === 'memory/user.md'), 'a blank page is never uploaded over the saved one');
   await second.cloud.close(); second.close();
 });
