@@ -23,7 +23,8 @@
     "build:ui": "vite build --config ui/vite.config.ts",
     "dev:ui": "vite --config ui/vite.config.ts",
     "check:ui": "tsc -p ui/tsconfig.json",
-    "look": "node scripts/design/look.mjs"
+    "look": "node scripts/design/look.mjs",
+    "kit": "node scripts/design/kit.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.0",

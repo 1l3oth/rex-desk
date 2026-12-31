@@ -30,7 +30,7 @@ const QUESTIONS = [
 ];
 const stop = why => { console.error(`\n${why}\n`); process.exit(1); };
 
-async function chrome() {
+export async function chrome() {
   const { chromium } = await import('playwright');
   for (const channel of [undefined, 'msedge', 'chrome']) { try { return await chromium.launch({ channel }); } catch { /* the next one */ } }
   return stop('No browser to make pictures with. Install Chrome, or run: npx playwright install chromium');

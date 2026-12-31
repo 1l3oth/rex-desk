@@ -19,3 +19,5 @@ export const TEAMS: Team[] = [
 ];
 const nothing = () => undefined;
 export const ACT: Act = { open: nothing, front: nothing, pin: nothing };
+/** By their short names, for the kit. */
+export const FACES: Record<string, BoardAgent> = { app: APP, reviewer: REVIEWER, release: RELEASE, designer: DESIGNER, writer: WRITER };

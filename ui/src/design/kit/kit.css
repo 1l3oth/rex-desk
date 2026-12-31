@@ -1,0 +1,9 @@
+/* Only loose pages (docs/design/kit). */
+html:has(.chat-shell) #root { height: 100dvh; }
+html:not(:has(.chat-shell)), html:not(:has(.chat-shell)) body { height: auto; overflow: auto; }
+.chat-shell { --left-now: 300px; }
+.kit-chat { padding: 24px; color: var(--ink); font: 400 14px/1.5 var(--sans); }
+.stage-main.kit-chat { display: block; overflow: auto; }
+.kit-unknown { color: var(--bad); font: 400 14px/1.5 var(--sans); }
+.kit-looks { position: fixed; z-index: 90; bottom: 14px; left: 50%; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 14px; background: var(--solid); box-shadow: 0 0 0 1px var(--line), 0 12px 28px -12px var(--bg); transform: translateX(-50%); }
+.kit-looks select { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font: 560 13px/1 var(--sans); }

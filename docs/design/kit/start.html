@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-skin="midnight" data-calm="off">
+<!-- A drawing in the real look of Rex Desk. Copy this file, change what is inside <body>, open it in a browser.
+     The tags that begin with rex- are the parts of the app; the bar at the foot changes mood, light and theme.
+     Everything else is plain HTML. Colours only by name: var(--ink) var(--muted) var(--accent) var(--good) var(--warn) var(--bad) var(--line).
+     One file to send or to show: npm run kit -- my-drawing.html
+     Faces: who="app | reviewer | release | designer | writer". Icons: plus find filter dots back next tick down up again gear copy folder warn out link. -->
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My drawing</title>
+  <link rel="stylesheet" href="rex-desk.css"><script src="rex-desk.js" defer></script>
+</head>
+<body>
+<rex-window>
+  <rex-agents></rex-agents>
+
+  <!-- A page. For a chat with its right side write <rex-chat> ... <div slot="side"> blocks </div></rex-chat> in its place. -->
+  <rex-page title="Tasks">
+    <rex-button slot="action" kind="main" icon="plus">Add a task</rex-button>
+
+    <rex-block title="In progress" end="2" half>
+      <rex-rows>
+        <rex-row who="app" title="Search finds every note" sub="App Agent" end="12:40"></rex-row>
+        <rex-row who="reviewer" waits title="Check the new sign-in" sub="Code Reviewer" end="09:14"></rex-row>
+      </rex-rows>
+    </rex-block>
+
+    <rex-block title="Now" half>
+      <rex-desk who="app" beside="reviewer, release" title="Search finds every note" end="12:40">
+        <rex-working words="Reading every note once"></rex-working>
+        <rex-steps at="3" of="5"></rex-steps>
+      </rex-desk>
+    </rex-block>
+
+    <rex-block title="Tokens" end="Today" busy half><rex-number value="1,285,621" words="tokens"></rex-number></rex-block>
+
+    <rex-block title="Settings" half>
+      <rex-field label="Name" value="App Agent"></rex-field>
+      <rex-choice whole label="Size" items="Small, Medium, Large" value="Medium"></rex-choice>
+      <rex-switch label="Sound" on></rex-switch>
+      <rex-time label="Starts at" value="22:00"></rex-time>
+      <rex-buttons>
+        <rex-popup word="More" icon="gear"><rex-switch label="Do not disturb"></rex-switch></rex-popup>
+        <rex-menu word="Order" items="Newest first, Oldest first"></rex-menu>
+        <rex-button kind="danger" asks="Delete the group Notes app?" why="Its agents stay." yes="Delete">Delete</rex-button>
+        <rex-button kind="main">Save</rex-button>
+      </rex-buttons>
+    </rex-block>
+
+    <rex-block title="Nothing yet" half><rex-empty title="No tasks yet">What an agent should do next stands here.</rex-empty></rex-block>
+    <rex-block title="On its way" half><rex-loading rows="2"></rex-loading></rex-block>
+    <rex-block title="Went wrong" half><rex-problem title="Could not load this."></rex-problem></rex-block>
+  </rex-page>
+</rex-window>
+</body>
+</html>

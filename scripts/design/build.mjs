@@ -46,7 +46,7 @@ export function words(script) {
 /** The themes a person can pick, from Settings. */
 export const skins = () => [...read('ui/src/features/settings/tab-general.tsx').matchAll(/\['([\w-]+)', \(\) => t\('([^']+)'\), '#/g)].map(([, value, name]) => [value, name]);
 
-const safe = text => text.replaceAll('</script', String.raw`<\/script`).replaceAll('<!--', String.raw`<\!--`);
+export const safe = text => text.replaceAll('</script', String.raw`<\/script`).replaceAll('<!--', String.raw`<\!--`);
 /** A script and a style as one page that opens as a file. */
 export const onePage = ({ script, style }) => `<!doctype html><html lang="en" data-theme="dark" data-skin="midnight" data-calm="off">`
   + `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`

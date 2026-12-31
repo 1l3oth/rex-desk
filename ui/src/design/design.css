@@ -113,7 +113,8 @@ html[data-calm=on] .b-pop.ds-pop { background: color-mix(in srgb, var(--ink) 7%,
 .ds-field label { color: var(--muted); font-size: 12.5px; }
 .ds-field .ctl-field { width: 100%; }
 .ds-field p { margin: 0; }
-.ds-page > .ds-blocks > .b-board { gap: 16px; }
+.ds-page > .ds-blocks > .b-board { gap: 16px; align-items: flex-start; }
+@media (min-width: 761px) { .side.info.wk.ds-blocks .b.s { flex: 0 0 calc(50% - 8px); } }
 .ds-page > .ds-blocks .ds-none.whole { flex: 1 0 100%; }
 /* An agent at its desk is a pane already: the block around it steps back, as in Now on the right side. */
 html:not([data-calm=on]) .side.info.wk .b.look-glass:has(> .b-body > .nd:not(.ds-desk)) { padding: 4px 0 0; background: none; box-shadow: none; }

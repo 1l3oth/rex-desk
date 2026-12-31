@@ -44,9 +44,9 @@ The templates stand in `ui/src/design/templates/`.
 
 1. Say in one sentence what the person must see first. That is the loudest thing.
 2. Copy the template to where your file will live. Look whether the app has this already: one feature, one place.
-3. Fill it with ready parts, no colour, corner or shadow of your own. Every word through `t()`, with Khmer in `public/i18n/km.json` and Korean in `ko.json`.
+3. Fill it with ready parts, no colour, corner or shadow of your own. Every word through `t()`, and its Khmer in `public/i18n/km.json` and Korean in `ko.json` belong to your change.
 4. Run `node scripts/design-check.mjs`. It names what to repair.
-5. Make the pictures with `npm run look -- path/to/your-file.tsx` and open both. They show it in the app: Lively, Calm, dark, light, phone, Khmer, empty, loading, very long names.
+5. Make the pictures with `npm run look -- path/to/your-file.tsx` and open both. They show it at its place in the app: Lively, Calm, dark, light, phone, Khmer, empty, loading, very long names. It takes about a minute and touches neither the running app nor its data: always do it.
 6. Answer the ten questions the command prints, the last one honestly: would a stranger think it was always there? One "no" means back to 3.
 
 ## Ten rules that are never broken
@@ -62,10 +62,14 @@ The templates stand in `ui/src/design/templates/`.
 9. A question is one short sentence with its buttons in view. When something gets lost, "Go back" stands first and is the main one. The X always closes.
 10. When you redesign, first list everything the old screen could do, and show where each thing stands now.
 
-Examples show Rex Agent, App Agent, Code Reviewer and Release Agent, never a shop, a customer or real people. Words are neutral for every AI.
+Examples show Rex Agent, App Agent, Code Reviewer and Release Agent, never a shop, a customer or real people. Words are neutral for every AI. Say a thing once: in a popup called "Sound" the switch is called "On".
 
 ## Open only when needed
 
+- [docs/design/PARTS.md](docs/design/PARTS.md): every part, when, when not, and the lines to copy
+- [docs/design/TASTE.md](docs/design/TASTE.md): pairs of wrong and right
+- [docs/design/NAMES.md](docs/design/NAMES.md): colours, sizes and glass by name, for something that is no part
+- [docs/design/MOVES.md](docs/design/MOVES.md): what moves, in Lively and in Calm
+- A loose drawing or report in our look: `npm run kit -- my-folder`, then copy its `start.html`
 - See every part, Lively beside Calm: `node scripts/design/build.mjs`, then open `.look/living.html`
-- Room, columns, widths: [docs/LAYOUT-RULES.md](docs/LAYOUT-RULES.md)
-- Checks in detail: [docs/DESIGN-RULES.md](docs/DESIGN-RULES.md)
+- What the checks look at, and what a commit says: [docs/DESIGN-RULES.md](docs/DESIGN-RULES.md), [docs/LAYOUT-RULES.md](docs/LAYOUT-RULES.md)
