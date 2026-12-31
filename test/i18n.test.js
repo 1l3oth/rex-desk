@@ -43,6 +43,10 @@ test('the language picker is one dropdown that lists every language by its own n
   useLanguage('en');
 });
 
+test('in Khmer an agent is always "Agent"', () => {
+  assert.ok(!readFileSync(path.join(pages, 'i18n', 'km.json'), 'utf8').includes('ភ្នាក់ងារ'), 'docs/i18n/khmer-glossary.md says why');
+});
+
 test('Korean is a full language: every key the Khmer file has is in ko.json, and nothing else', () => {
   assert.ok(LANGUAGES.some(language => language.code === 'ko' && language.native === '한국어' && language.locale === 'ko-KR'));
   const km = loadLanguage('km'), ko = loadLanguage('ko');

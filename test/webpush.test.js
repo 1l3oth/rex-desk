@@ -44,7 +44,7 @@ test('a real notice opens on the phone with its own key, and fits the 4096-byte 
 });
 
 test('long text is cut by whole letters to fit once locked, Khmer included', () => {
-  const khmer = 'សួស្តី​ពិភពលោក '.repeat(400), out = fitPayload({ title: 'ភ្នាក់ងារ', body: khmer, tag: 't' });
+  const khmer = 'សួស្តី​ពិភពលោក '.repeat(400), out = fitPayload({ title: 'សារពី Agent', body: khmer, tag: 't' });
   const size = Buffer.byteLength(JSON.stringify(out));
   assert.ok(size <= PLAIN_BYTES && size > PLAIN_BYTES - 40, String(size));
   assert.ok(out.body.endsWith('…'));

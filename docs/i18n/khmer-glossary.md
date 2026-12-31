@@ -17,7 +17,7 @@ word that sounds wrong; change it once in `public/i18n/km.json` and in this tabl
 
 | English | Khmer | Note |
 |---|---|---|
-| agent | ភ្នាក់ងារ | Rex Agent stays Latin |
+| agent | Agent | Always in Latin letters, with a space to the Khmer around it. Rex, 12-31: people say it that way |
 | project | គម្រោង | |
 | task | កិច្ចការ | |
 | issue | បញ្ហា | |
