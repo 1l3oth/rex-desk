@@ -99,12 +99,13 @@ export function LiveLine({ runId, steps, act = {}, says = '', who = '', since, .
   );
 }
 /** One agent of a group chat that answers: the same line with its name in front. */
-export function MemberLine({ runId, name, events, act, onTerm }: { runId: string; name: string; events: ChatEvent[]; act?: Act; onTerm?: () => void }) {
+type MemberProps = { runId: string; name: string; events: ChatEvent[]; act?: Act; /** When its turn began. */ began?: string; onTerm?: () => void };
+export function MemberLine({ runId, name, events, act, began, onTerm }: MemberProps) {
   const { steps, since } = useMemo(() => {
     const { items } = transcript(events), from = items.findLastIndex(item => item.role !== 'tool');
     return { steps: items.slice(from + 1).filter((item): item is Step => item.role === 'tool' && !item.behind), since: items[from]?.at };
   }, [events]);
-  return <LiveLine runId={runId} who={name} steps={steps} act={act} since={since} onTerm={onTerm} />;
+  return <LiveLine runId={runId} who={name} steps={steps} act={act} since={began || since} onTerm={onTerm} />;
 }
 /** It waits for something: the same line, standing still. */
 export const RestLine = ({ words }: { words: string }) => <WorkLine kind="think" words={words} rests />;

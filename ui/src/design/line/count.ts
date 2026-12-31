@@ -26,6 +26,14 @@ export function whenDone(steps: WorkStep[]): Small[] {
   for (const step of all) { const had = kinds.get(step.kind); kinds.set(step.kind, { ...small(step), failed: step.state === 'failed' || Boolean(had?.failed) }); }
   return [...kinds.values()];
 }
+const PAUSE = 15 * 60_000, gap = (from?: string, to?: string) => Date.parse(to || '') - Date.parse(from || '');
+/**
+ * When a group of steps began and ended. said: when the row before it came, if that was not the agent's; next: its answer. A turn can begin with
+ * something the chat does not show, long after that row, and a turn that was cut off has its answer hours later: a long pause is no work.
+ */
+export function spanOfSteps({ said, first, last, next }: { said?: string; first: string; last?: string; next?: string }) {
+  return { began: said && gap(said, first) < PAUSE ? said : first, ended: next && gap(last, next) < PAUSE ? next : last };
+}
 /** "13 s", "1 min 7 s", "2 h 5 min": the parts, for the words around them. */
 export function timeParts(seconds: number): { form: 's' | 'min' | 'h'; first: number; second: number } {
   const all = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));

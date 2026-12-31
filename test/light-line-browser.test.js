@@ -70,3 +70,17 @@ test('with less motion the pictures stand still and the words change', () => run
   await becomes(() => live.locator('.wl-w').innerText(), /odd time zones/); await becomes(() => kindsIn(page, '.wl.live'), 'read');
   assert.equal(await live.evaluate(line => line.getAnimations({ subtree: true }).length), 0);
 }, { still: true }));
+
+test('a group chat shows what an agent does for the room, not the task it works on meanwhile', () => run(async ({ app, page }) => {
+  const { store, desk } = app, room = desk.rooms.create('Clock team', ['app', 'review']), agent = store.get('specialist', 'app'), began = new Date(Date.now() - 67000).toISOString();
+  store.put('run', 'room-app', { ...store.get('run', 'run-app'), id: 'room-app', roomAgent: 'app', roomOf: room.id, state: 'running', turnStartedAt: began });
+  store.put('specialist', 'app', { ...agent, roomRuns: { [room.id]: 'room-app' } });
+  const task = await desk.localTasks.create({ title: 'Its own task', assignee: 'app' });
+  store.put('run', 'task-app', { ...store.get('run', 'run-app'), id: 'task-app', role: 'worker', taskId: task.id, taskIds: [task.id], state: 'running', turnStartedAt: new Date().toISOString() });
+  store.event('room-app', 'agent-tool', { id: 'r1', tool: 'Grep', input: { pattern: 'midnight' } }, true);
+  desk.setActivity('room-app', stepOf('WebSearch', { query: 'odd time zones' }).verb, 'WebSearch', { call: { tool: 'WebSearch', input: { query: 'odd time zones' } } });
+  desk.setActivity('task-app', stepOf('Read', { file_path: '/work/own.ts' }).verb, 'Read', { call: { tool: 'Read', input: { file_path: '/work/own.ts' } } });
+  await page.goto(`${app.address}/#/room/${room.id}`); const line = page.locator('.wl.live');
+  await becomes(() => line.locator('.wl-w').innerText(), /^App Agent: .*odd time zones/); await becomes(() => line.locator('time').innerText(), /^1 min/);
+  await becomes(() => line.locator('.wl-d .wl-sm').count(), 1); assert.equal(await line.count(), 1);
+}));

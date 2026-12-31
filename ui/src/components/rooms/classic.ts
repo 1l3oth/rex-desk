@@ -5,12 +5,12 @@ import { createElement } from 'react';
 import { pickAgentsDialog } from '../pick-agents';
 import { Av } from '../../classic/av';
 import { api } from '../../lib/api';
-import { hhmm, tokenText, type ChatEvent } from '../../lib/chat';
+import { WORKING, hhmm, tokenText, type ChatEvent } from '../../lib/chat';
 import { t, locale } from '../../lib/i18n';
 import { queryClient } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 import { agentPicture, initials } from '../../classic/av';
-import type { Agent, Snapshot } from '../../lib/types';
+import type { Agent, Run, Snapshot } from '../../lib/types';
 
 // The classic group chat's helpers (public/chat-rooms.js), for the parts drawn by the classic HTML builders.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -61,6 +61,13 @@ export function runIdsOf(snap: Snapshot, room: AnyRoom, only?: AnyMessage) {
     if (member.state === 'busy' && member.runId) ids.push(member.runId);
   }
   return [...new Set(ids)];
+}
+
+type RoomRun = Run & { roomOf?: string; roomTurn?: { roomId?: string } | null; turnStartedAt?: string; activity?: { verb?: string; tool?: string } };
+/** The session a member answers this room with. It can be busy in its own chat too, and that is not for the room. */
+export function roomTurnOf(snap: Snapshot, room: AnyRoom, member: AnyMessage) {
+  const ids = runIdsOf(snap, room, member);
+  return (snap.runs as RoomRun[] | undefined)?.find(run => ids.includes(run.id) && WORKING.includes(run.state) && (run.roomTurn?.roomId || run.roomOf) === room.id);
 }
 
 export async function newRoomDialog(snap: Snapshot, opened: (id: string) => void) {

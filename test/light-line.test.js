@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KINDS, workKind } from '../src/work-kind.js';
-import { countOf, failedOf, timeParts, whenDone, whileItWorks } from '../ui/src/design/line/count.ts';
+import { countOf, failedOf, spanOfSteps, timeParts, whenDone, whileItWorks } from '../ui/src/design/line/count.ts';
 
 // The light line of a chat: which picture a step gets, how many stand there, and what is left of them when the turn is over.
 test('every tool has the picture of its work, whatever the AI calls it', () => {
@@ -39,4 +39,12 @@ test('steps that are not read yet are counted, and have no picture', () => {
 test('the time is said in seconds, then minutes, then hours', () => {
   const said = seconds => { const { form, first, second } = timeParts(seconds); return `${form} ${first} ${second}`; };
   assert.deepEqual([0, 13.9, 60, 67, 3599, 3600, 7500, -5, NaN].map(said), ['s 0 0', 's 13 0', 'min 1 0', 'min 1 7', 'min 59 59', 'h 1 0', 'h 2 5', 's 0 0', 's 0 0']);
+});
+
+test('a long pause before or after the steps is not counted as work', () => {
+  const at = minutes => new Date(Date.UTC(2026, 11, 31, 9, minutes)).toISOString();
+  assert.deepEqual(spanOfSteps({ said: at(0), first: at(1), last: at(3), next: at(4) }), { began: at(0), ended: at(4) });
+  assert.deepEqual(spanOfSteps({ said: at(0), first: at(240), last: at(243), next: at(244) }), { began: at(240), ended: at(244) }, 'the row before is from hours ago');
+  assert.deepEqual(spanOfSteps({ first: at(1), last: at(3), next: at(600) }), { began: at(1), ended: at(3) }, 'cut off, and answered much later');
+  assert.deepEqual(spanOfSteps({ first: at(1), last: at(3) }), { began: at(1), ended: at(3) });
 });

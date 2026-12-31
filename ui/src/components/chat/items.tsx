@@ -10,6 +10,7 @@ import { SpeakButton } from './voice';
 import { CopyButton } from './copy';
 import { SmallPicture } from '../small-picture';
 import { answerGlides } from '../../design';
+import { spanOfSteps } from '../../design/line/count';
 import { StepsDone, type Behind } from './work';
 
 // The pin key of the chat on screen, so a picture or file in any message can be pinned.
@@ -30,7 +31,8 @@ export function toRows(items: (Item | Answered)[]): Row[] {
   const rows: Row[] = [], used = new Map<string, number>(); let group: Step[] = [];
   const flush = (next?: Item | Answered) => {
     const before = rows.at(-1), said = before && before.kind !== 'steps' && before.item.role !== 'agent' ? String(before.item.at) : '';
-    if (group.length) rows.push({ key: `s:${before?.key || group[0].at}`, kind: 'steps', steps: group, began: said || group[0].at, ended: next?.role === 'agent' ? next.at : endOf(group.at(-1)) });
+    const span = () => spanOfSteps({ said, first: group[0].at, last: endOf(group.at(-1)), next: next?.role === 'agent' ? next.at : undefined });
+    if (group.length) rows.push({ key: `s:${before?.key || group[0].at}`, kind: 'steps', steps: group, ...span() });
     group = [];
   };
   items.forEach(item => {

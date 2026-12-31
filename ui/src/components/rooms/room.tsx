@@ -30,7 +30,7 @@ import { PinFloat } from '../chat/pins';
 import { Files } from '../chat/items';
 import { MemberLine } from '../chat/work';
 import { attachedFiles } from '../../lib/chat';
-import { awayDialog, awayUntil, ctx, nameHash, refresh, roomMarkdown, runIdsOf, type AnyMessage, type AnyRoom } from './classic';
+import { awayDialog, awayUntil, ctx, nameHash, refresh, roomMarkdown, roomTurnOf, runIdsOf, type AnyMessage, type AnyRoom } from './classic';
 import { RoomSkeleton } from '../skeletons';
 import { RoomAgents, RoomSide } from './side';
 
@@ -214,8 +214,9 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
             : <div className="empty"><h2>{room.name}</h2><p>{t('Mention an agent with @ to talk to it, and a task with #. Agents answer only when they are mentioned, and each one reads this room before it answers.')}</p></div>}
           {asks.map(item => <div key={item.id} className="msg rmsg"><div className="ravcol"><Av name={owner.get(String(item.runId))!} size="sm" /></div><DecisionCard item={item} runTitle={owner.get(String(item.runId))!} onDone={() => void refresh()} /></div>)}
           {room.members.filter((member: any) => member.writing).map((member: any) => {
-            const id = runIdsOf(snap, room, member).at(-1) || '', run = (snap.runs || []).find(item => item.id === id) as { activity?: { verb?: string; tool?: string } } | undefined;
-            return <MemberLine key={member.id} runId={id} name={member.name} events={events.get(id) || NO_EVENTS} act={run?.activity} onTerm={() => { if (id) void go({ to: '/chat/$runId', params: { runId: id } }); }} />;
+            const run = roomTurnOf(snap, room, member), id = run?.id || '';
+            const open = () => { if (id) void go({ to: '/chat/$runId', params: { runId: id } }); };
+            return <MemberLine key={member.id} runId={id} name={member.name} events={events.get(id) || NO_EVENTS} act={run?.activity} began={run?.turnStartedAt} onTerm={open} />;
           })}
           {working.length ? <div className="rstop">{working.map((member: any) => <button key={member.runId} type="button" className="btn small danger" onClick={() => void stopRun(member.runId)} title={t`Stop ${member.name} now`}>{t`Stop ${member.name}`}</button>)}<span className="muted small">{t('Or just write: they read new messages between steps.')}</span></div> : null}
         </div>

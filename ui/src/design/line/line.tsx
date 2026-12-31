@@ -13,6 +13,7 @@ import { Swap } from './swap';
 export function timeWords(seconds: number) {
   const { form, first, second } = timeParts(seconds);
   if (form === 's') return t`${first} s`;
+  if (!second) return form === 'min' ? t`${first} min` : t`${first} h`;
   return form === 'min' ? t`${first} min ${second} s` : t`${first} h ${second} min`;
 }
 /** Counts by itself, so a second that passes draws nothing else. ahead: how far the clock of the computer it works on is before this one, in ms. */
