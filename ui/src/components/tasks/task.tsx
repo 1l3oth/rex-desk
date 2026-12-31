@@ -240,6 +240,7 @@ function Blank({ children }: { children: ReactNode }) {
 export function TaskPage({ id }: { id: string }) {
   const { snap, open } = useDesk();
   const task = (snap?.tasks || []).find(item => item.id === id);
+  useEffect(() => { void api('/pulls/look', { method: 'POST', data: { taskId: id } }).catch(() => { /* The next round finds it. */ }); }, [id]);
   const book = useQuery({ queryKey: ['playbook', task?.projectSlug || '', task?.playbook || 'task'], queryFn: () => api<Playbook>(`/playbook?project=${encodeURIComponent(task?.projectSlug || '')}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null), enabled: Boolean(task), staleTime: 30_000 }).data;
   if (!snap) return null;
   if (!task) return <Blank><div className="tsk-none"><h2>{t('That task is gone.')}</h2><button type="button" className="ctl" onClick={() => open('tasks')}>{t('See all tasks')}</button></div></Blank>;

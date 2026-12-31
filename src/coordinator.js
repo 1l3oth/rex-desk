@@ -75,6 +75,7 @@ import { issueBranch, uniqueBranch, provisionalTitle } from './branches.js';
 import { effectiveRepository } from './project-detect.js';
 import { inspectRepository } from './repositories.js';
 import { Worktrees, longPath } from './worktrees.js';
+import { PullFinder } from './pull-finder.js';
 import { ProjectRules } from './project-rules.js';
 import { ChatSplits } from './chat-split.js';
 import { Pins } from './pins.js';
@@ -298,7 +299,7 @@ export class Desk {
     this.query = new TrackerQuery(store, this.sources, { fetcher: (...ask) => noted(fetch, this.usage.notes)(...ask), apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
     if (!runnerFactory && installed) this.watchInstalled();
-    this.monitor = new Monitor(this); this.files = new Files(this); this.projectFiles = new ProjectFiles(this); this.shownFile = null; this.worktrees = new Worktrees(this);
+    this.monitor = new Monitor(this); this.files = new Files(this); this.projectFiles = new ProjectFiles(this); this.shownFile = null; this.worktrees = new Worktrees(this); this.pulls = new PullFinder(this);
     this.evidence = new Evidence(store, runId => this.run(runId), (runId, kind, data) => {
       store.event(runId, kind, data);
     }, () => this.mcpUrl);
@@ -872,21 +873,6 @@ export class Desk {
       request: { taskId: task.id, issue: task.title, provider: 'claude', note: 'An agent asked to start this run. It starts only if you approve.' }, method: 'dispatch' });
     if (answer.action !== 'accept') throw new Error('The human did not approve starting this run. Do not start it another way.');
     return this.startTask({ ...input, parentRunId });
-  }
-  async findPullRequests({ run = exec } = {}) {
-    const candidates = this.store.list('run').filter(item => item.role === 'worker' && item.branch && !item.prUrl && item.repositoryId);
-    for (const item of candidates) {
-      const repository = this.store.config().repositories.find(entry => entry.id === item.repositoryId);
-      if (!repository?.path) continue;
-      try {
-        const { stdout } = await run(ghCommand(), ['pr', 'list', '--head', item.branch, '--state', 'all', '--json', 'url,number,state,baseRefName', '--limit', '1'], { cwd: repository.path, windowsHide: true, timeout: 20000 });
-        const [pr] = JSON.parse(String(stdout || '[]'));
-        if (!pr?.url) continue;
-        const current = this.run(item.id), settled = terminalStates.has(current.state) || current.state === 'needs_evidence';
-        this.patchRun(item.id, { prUrl: pr.url, prNumber: pr.number, prState: pr.state, targetBranch: pr.baseRefName || current.targetBranch, ...(settled ? { state: 'published' } : {}) });
-        this.store.event(item.id, 'pull-request-found', { url: pr.url, number: pr.number, state: pr.state, note: 'Opened outside Rex Desk; found by the branch name.' }, true);
-      } catch {}
-    }
   }
   async startMain({ prompt = '', telegram, a2a = '', marked = '', ...picked } = {}) {
     if (this.store.list('run').some(run => run.role === 'coordinator' && (!run.main || run.computer === thisComputer()) && !terminalStates.has(run.state))) throw new Error('The main agent is already running. Talk to it in its chat.');

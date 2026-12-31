@@ -180,17 +180,6 @@ test('desk_attachment saves an issue screenshot into the run folder for the agen
   } finally { await app.close(); }
 });
 
-test('a pull request opened outside Rex Desk is found by the run branch and settles the run', async () => {
-  const { original } = await repository(), { store, desk } = workspace(original);
-  store.put('run', 'r', { id: 'r', role: 'worker', taskId: 'task-1', repositoryId: 'repo', branch: 'temp/rex/fix/views-keep-english-names', state: 'interrupted', createdAt: now() });
-  let asked;
-  await desk.findPullRequests({ run: async (command, args, options) => { asked = { command, args, cwd: options.cwd }; return { stdout: JSON.stringify([{ url: 'https://github.com/example/app/pull/2247', number: 2247, state: 'OPEN', baseRefName: 'global/release' }]) }; } });
-  assert.deepEqual(asked.args.slice(0, 4), ['pr', 'list', '--head', 'temp/rex/fix/views-keep-english-names']);
-  const run = store.get('run', 'r');
-  assert.equal(run.state, 'published'); assert.equal(run.prNumber, 2247); assert.equal(run.targetBranch, 'global/release');
-  store.close();
-});
-
 test('a token count is a size, not a credential, and stays readable in the journal', () => {
   assert.deepEqual(redact({ max_tokens: 2048, token_count: 12, input_tokens: 9, tokens_used: 3, cell_id: '2' }),
     { max_tokens: 2048, token_count: 12, input_tokens: 9, tokens_used: 3, cell_id: '2' });

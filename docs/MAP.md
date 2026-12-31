@@ -97,6 +97,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/toolbox.js`: `desk_find` and `desk_run`: the person's other MCP tools and skills
 - `src/processes.js`: running programs (finds claude, codex and gh in their install folders when PATH is stale), git helpers, making worktrees, free ports
 - `src/push-words.js`: `publishIntent`: what a message of the person says about publishing (push, pull request, a stop, or nothing). "Deploy" and the like count only where `goesOutDirect` in `src/coordinator.js` says so, and only when everything around the word is on its lists. What follows "push to main" must be on `MAIN_TAIL`. New sentences go into the table in `test/publish-consent.test.js`
+- `src/pull-finder.js`: pull requests opened outside Rex Desk, found by the branch of a run: one question per project in 15 minutes, and at once when a card is opened
 - `src/push-problem.js`: why a git push failed, in one line for the person
 - `src/headless.js`: starts programs with no console window on Windows
 - `src/stall-watch.js`: logs every freeze over 2 seconds with what the server was doing
