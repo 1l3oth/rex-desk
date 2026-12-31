@@ -1,4 +1,4 @@
-import { t, locale } from './i18n';
+import { dateText, t, locale } from './i18n';
 import type { Run, Snapshot } from './types';
 
 // One saved line of a run, as /api/runs/:id/messages returns it.
@@ -108,7 +108,7 @@ export function clearedText(event: { role?: string; why?: string; minutes?: numb
 
 function limitWaitText(event: ChatEvent) {
   const date = new Date(event.resumeAt || ''), title = event.title || 'Claude';
-  const time = Number.isNaN(+date) ? '' : date.toDateString() === new Date().toDateString() ? hhmm(date) : `${date.toLocaleDateString(locale(), { weekday: 'short' })} ${hhmm(date)}`;
+  const time = Number.isNaN(+date) ? '' : date.toDateString() === new Date().toDateString() ? hhmm(date) : `${dateText(date, { weekday: 'short' })} ${hhmm(date)}`;
   const head = event.why === 'one' ? t`This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : event.why === 'gemini' ? t`${title} hit its usage limit.` : t`Every signed-in ${title} account has hit its usage limit.`;
   return `${head} ${t`It tries again by itself at ${time}, or send a message to try sooner.`}`;
 }

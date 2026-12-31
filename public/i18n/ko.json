@@ -2298,7 +2298,7 @@
  "Not added": "추가 안 됨",
  "Orbit connects through its MCP server: agents use your goals, notes and knowledge, and a goal's tasks come into Tasks.": "Orbit은 MCP 서버로 연결돼요. 에이전트가 목표, 노트, 지식을 쓰고, 목표의 작업은 작업 목록으로 들어와요.",
  "Goals": "목표",
- "On, but finds nothing: choose where its tasks come from above": "켜져 있지만 찾은 게 없어요: 위에서 작업 출처를 고르세요",
+ "On, but finds nothing: choose where its tasks come from": "켜져 있지만 찾은 게 없어요: 작업 출처를 고르세요",
  "Keep chat history": "채팅 기록 보관",
  "Forever": "계속",
  "1 year": "1년",

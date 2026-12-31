@@ -8,6 +8,8 @@ const words = (value: string, place: string, options: Intl.DateTimeFormatOptions
 };
 /** 22:00 as the picked language writes it: 10:00 PM, 오후 10:00. */
 export const timeText = (value: string, place = EN) => words(value, place, { hour: '2-digit', minute: '2-digit' });
+/** The same in a sentence: 9:00 AM, 오전 9:00. */
+export const saidTime = (value: string, place = EN) => words(value, place, { hour: 'numeric', minute: '2-digit' });
 /** Only the hour: 10 PM, 오후 10시. */
 export const hourText = (hour: number, place = EN) => words(`${hour}:00`, place, { hour: 'numeric' });
 export const timeOf = (hour: number, minute: number) => `${pad(hour)}:${pad(minute)}`;

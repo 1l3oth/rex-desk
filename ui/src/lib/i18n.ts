@@ -10,6 +10,8 @@ export function dateText(date: Date, options: Intl.DateTimeFormatOptions) {
   const time = options.hour ? date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
   return [day, options.day ? date.getDate() : '', options.month ? KM_MONTHS[date.getMonth()] : '', options.year ? date.getFullYear() : '', time].filter(Boolean).join(' ');
 }
+/** Only the day, short: Mon, 월, ច័ន្ទ. 0 is Sunday. */
+export const dayName = (day: number) => language() === 'km' ? KM_DAYS[day] || '' : dateText(new Date(2024, 0, 7 + day), { weekday: 'short' });
 // "3 December" or "3 December 2026".
 export const longDay = (value: string | number, year = true) => {
   const day = new Date(value), form: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) };

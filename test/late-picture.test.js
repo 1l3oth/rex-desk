@@ -8,7 +8,7 @@ import { activityDesk, ago, openActivity } from './activity-desk.js';
 // A picture for an OK that is still on its way from the other computer (ui/src/lib/late-picture.ts): its place turns into the picture by itself.
 const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const places = [
-  { name: 'the island', path: '', gone: '.isl-gone', shown: '.isl-shot img', open: page => page.locator('#island').hover() },
+  { name: 'the island', path: '', gone: '.isl-gone', shown: '.isl-shot img[data-small=ready]', open: page => page.locator('#island').hover() },
   { name: 'Needs you', path: 'inbox', gone: '.yd-gone', shown: '.yd-look img', open: async () => {} },
 ];
 
@@ -21,5 +21,5 @@ for (const place of places) test(`a picture that arrives later takes its place i
   const gone = page.locator(place.gone).first(); await place.open(page); await gone.waitFor(); assert.equal(await gone.textContent(), 'Not on this computer yet');
   const folder = path.join(app.store.media('artifacts'), 'ab12'); mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'late.png'), PICTURE);
   await page.locator(place.shown).first().waitFor({ timeout: 90_000 });
-  await page.waitForFunction(where => document.querySelector(where)?.naturalWidth === 1, place.shown); assert.equal(await page.locator(place.gone).count(), 0); assert.deepEqual(errors, []);
+  await page.waitForFunction(where => document.querySelector(where)?.naturalWidth > 0, place.shown); assert.equal(await page.locator(place.gone).count(), 0); assert.deepEqual(errors, []);
 });

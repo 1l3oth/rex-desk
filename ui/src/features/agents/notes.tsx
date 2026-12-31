@@ -1,14 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { t, locale } from '../../lib/i18n';
+import { t } from '../../lib/i18n';
+import { momentText } from '../../lib/said-time';
 import { queryClient } from '../../lib/query';
 import { askConfirm } from '../../components/files/confirm';
 import { exportNotes, notesQuery, toast } from './actions';
 import { useAgentUi } from './store';
 
 const LIMIT = 8 * 1024;
-const when = (at?: string) => at ? new Date(at).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const when = (at?: string) => at ? momentText(at, { month: 'short', day: 'numeric' }) : '';
 const size = (bytes: number) => `${Math.round(bytes / 102.4) / 10} KB`;
 
 export function NotesSection({ agent }: { agent: any }) {

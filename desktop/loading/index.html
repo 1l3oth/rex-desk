@@ -96,11 +96,11 @@
 <script>
   const status = document.getElementById('status'), button = document.getElementById('restart'), anyway = document.getElementById('anyway');
   const another = document.getElementById('another'), kept = document.getElementById('kept');
-  const AWAY = 'The drive with your data is not connected';
+  const AWAY = /^Drive (.+) is not connected$/;
   // The language picked in Rex Desk lies on the drive that is away, so these words follow the computer's.
   const LANG = String(navigator.language || '').slice(0, 2).toLowerCase(), WORDS = {
     km: {
-      [AWAY]: 'ឌ្រាយដែលមានទិន្នន័យរបស់អ្នកមិនបានភ្ជាប់ទេ',
+      'Drive {0} is not connected': 'ឌ្រាយ {0} មិនបានភ្ជាប់ទេ',
       'Try again': 'ព្យាយាមម្ដងទៀត',
       'Choose another folder': 'ជ្រើសរើសថតផ្សេង',
       'Your old data stays on that drive.': 'ទិន្នន័យចាស់របស់អ្នកនៅតែមានក្នុងឌ្រាយនោះដដែល។',
@@ -112,7 +112,7 @@
       'The window to choose a folder did not open.': 'បង្អួចសម្រាប់ជ្រើសរើសថតមិនបានបើកទេ។',
     },
     ko: {
-      [AWAY]: '데이터가 있는 드라이브가 연결되어 있지 않아요',
+      'Drive {0} is not connected': '{0} 드라이브가 연결되어 있지 않아요',
       'Try again': '다시 시도',
       'Choose another folder': '다른 폴더 선택',
       'Your old data stays on that drive.': '이전 데이터는 그 드라이브에 그대로 있어요.',
@@ -127,8 +127,8 @@
   const word = text => WORDS[LANG]?.[text] || text;
   let driveAway = false;
   function showError(message) {
-    driveAway = message.startsWith(AWAY);
-    status.textContent = driveAway ? word(AWAY) + message.slice(AWAY.length) : message;
+    const drive = AWAY.exec(message)?.[1] || ''; driveAway = Boolean(drive);
+    status.textContent = driveAway ? word('Drive {0} is not connected').replace('{0}', () => drive) : message;
     status.className = 'error';
     button.textContent = driveAway ? word('Try again') : 'Restart Rex Desk';
     button.hidden = false; button.disabled = false;

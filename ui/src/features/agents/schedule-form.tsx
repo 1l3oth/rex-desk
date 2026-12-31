@@ -1,20 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo, useState } from 'react';
 import { api } from '../../lib/api';
-import { t, locale } from '../../lib/i18n';
+import { dateText, dayName, t, locale } from '../../lib/i18n';
+import { momentText } from '../../lib/said-time';
 import { TimeField } from '../../design/time';
-import { timeText } from '../../design/clock';
+import { saidTime } from '../../design/clock';
 import { refresh, toast } from './actions';
 import { makeRule, nextTimes, presetOf, localZone, today } from '../../../../public/schedule-rule.js';
 
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
-const dayName = (day: number) => new Date(2024, 0, 7 + day).toLocaleDateString(locale(), { weekday: 'short' });
 const nthName = (nth: number) => ({ 1: t('first'), 2: t('second'), 3: t('third'), 4: t('fourth'), [-1]: t('last') } as Record<number, string>)[nth];
 const unitName = (freq: string, every: number) => ({ minutes: t`${every} min`, hours: every === 1 ? t('hour') : t`${every} hours`, days: every === 1 ? t('day') : t`${every} days`, weeks: every === 1 ? t('week') : t`${every} weeks`, months: every === 1 ? t('month') : t`${every} months` } as Record<string, string>)[freq] || '';
-const shortDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
-const when = (at: Date) => at.toLocaleString(locale(), { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const shortDate = (date: string) => dateText(new Date(`${date}T12:00:00`), { month: 'short', day: 'numeric' });
+const when = (at: Date, zone: string) => momentText(at, { weekday: 'short', month: 'short', day: 'numeric' }, zone);
 
-const written = (time: string) => timeText(time, locale());
+const written = (time: string) => saidTime(time, locale());
 
 export function ruleOfItem(item: any) {
   try { return item.rule || makeRule({ ...item, repeat: item.repeat || 'once' }); } catch { return null; }
@@ -35,16 +35,17 @@ export function ruleText(rule: any) {
 
 // One id for each new message, so pressing Add again after an error makes no second one. Works without https too, as on a phone.
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-const blank = () => ({ preset: 'daily', time: '09:00', date: '', days: [new Date().getDay()], freq: 'hours', every: 1, times: ['09:00'], start: '09:00', end: '17:00', month: { by: 'day', day: new Date().getDate(), nth: 1, weekday: new Date().getDay() }, from: '', endType: 'never', endDate: '', endCount: 10, workHours: true });
+const blank = () => ({ preset: 'daily', time: '09:00', date: '', days: [new Date().getDay()], freq: 'hours', every: 1, times: ['09:00'], start: '09:00', end: '17:00', month: { by: 'day', day: new Date().getDate(), nth: 1, weekday: new Date().getDay() }, from: '', endType: 'never', endDate: '', endCount: 10, workHours: true, tz: localZone() });
 function fromItem(item: any) {
   const rule = ruleOfItem(item), base = blank(); if (!rule) return base;
   const preset = presetOf(rule);
   return { ...base, preset, time: (rule.times || [])[0] || rule.window?.start || base.time, date: rule.date || '', days: rule.days?.length ? rule.days : base.days, freq: rule.freq === 'once' ? base.freq : rule.freq, every: rule.every, times: rule.times || base.times,
-    start: rule.window?.start || base.start, end: rule.window?.end || base.end, month: { ...base.month, ...(rule.month || {}) }, from: rule.start || '', endType: rule.end?.type || 'never', endDate: rule.end?.date || '', endCount: rule.end?.count || base.endCount, workHours: item.workHours !== false };
+    start: rule.window?.start || base.start, end: rule.window?.end || base.end, month: { ...base.month, ...(rule.month || {}) }, from: rule.start || '', endType: rule.end?.type || 'never', endDate: rule.end?.date || '', endCount: rule.end?.count || base.endCount, workHours: item.workHours !== false, tz: rule.tz || base.tz };
 }
 function toInput(form: any) {
   const end = form.endType === 'date' ? { type: 'date', date: form.endDate } : form.endType === 'count' ? { type: 'count', count: form.endCount } : undefined;
-  const shared = { tz: localZone(), ...(form.from ? { start: form.from } : {}), ...(end ? { end } : {}) };
+  // One that is changed on a computer in another country keeps its own zone.
+  const shared = { tz: form.tz, ...(form.from ? { start: form.from } : {}), ...(end ? { end } : {}) };
   if (form.preset !== 'custom') return { repeat: form.preset, time: form.time, date: form.preset === 'once' ? form.date : '', days: form.days, ...shared };
   const windowed = form.freq === 'minutes' || form.freq === 'hours';
   return { freq: form.freq, every: form.every, ...(windowed ? { window: { start: form.start, end: form.end } } : { times: form.times }), days: form.days, ...(form.freq === 'months' ? { month: form.month.by === 'day' ? { by: 'day', day: Number(form.month.day) } : { by: 'weekday', nth: Number(form.month.nth), weekday: Number(form.month.weekday) } } : {}), ...shared };
@@ -85,7 +86,7 @@ export function ScheduleForm({ agent, item = null, done }: { agent: any; item?: 
         <select value={form.preset} onChange={event => set({ preset: event.target.value })} aria-label={t('How often')}>
           <option value="once">{t('Once')}</option><option value="daily">{t('Every day')}</option><option value="weekdays">{t('Weekdays')}</option><option value="weekly">{t('Days of the week')}</option><option value="custom">{t('Custom…')}</option>
         </select>
-        {form.preset === 'once' ? <input type="date" value={form.date} min={today(localZone())} onChange={event => set({ date: event.target.value })} aria-label={t('Date')} /> : null}
+        {form.preset === 'once' ? <input type="date" value={form.date} min={today(form.tz)} onChange={event => set({ date: event.target.value })} aria-label={t('Date')} /> : null}
       </div>
       {form.preset === 'weekly' ? <Days days={form.days} change={days => set({ days })} label={t('Days')} /> : null}
       {custom ? (
@@ -127,7 +128,7 @@ export function ScheduleForm({ agent, item = null, done }: { agent: any; item?: 
         </details>
       ) : hoursBox}
       <div className="agp-formrow">
-        <small className={`agp-spreview${preview.error ? ' bad' : ''}`} aria-live="polite">{preview.error ? preview.error : preview.times!.length ? t`Next: ${preview.times!.map(when).join(' · ')}` : t('With these settings it would never be sent.')}</small>
+        <small className={`agp-spreview${preview.error ? ' bad' : ''}`} aria-live="polite">{preview.error ? preview.error : preview.times!.length ? t`Next: ${preview.times!.map(at => when(at, form.tz)).join(' · ')}` : t('With these settings it would never be sent.')}</small>
         <span className="agp-grow" />
         {item ? <button type="button" className="btn small" onClick={() => done?.()}>{t('Cancel')}</button> : null}
         <button className="btn small primary" disabled={busy || !preview.rule || !preview.times?.length}>{item ? t('Save') : t('Add')}</button>

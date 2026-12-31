@@ -7,8 +7,8 @@ use std::{
     time::Duration,
 };
 
-// desktop/loading/index.html knows this message by its first words and then offers "Try again" and "Choose another folder".
-const AWAY: &str = "The drive with your data is not connected";
+// desktop/loading/index.html knows this message by the words around the drive and then offers "Try again" and "Choose another folder".
+const AWAY: (&str, &str) = ("Drive ", " is not connected");
 
 fn note_file() -> Option<PathBuf> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
@@ -55,7 +55,11 @@ fn missing_drive(saved: &Path) -> Option<PathBuf> {
 }
 
 fn away_message(drive: &Path) -> String {
-    format!("{AWAY}: {}", drive.display().to_string().trim_end_matches('\\'))
+    format!("{}{}{}", AWAY.0, drive.display().to_string().trim_end_matches('\\'), AWAY.1)
+}
+
+fn says_away(why: &str) -> bool {
+    why.starts_with(AWAY.0) && why.ends_with(AWAY.1)
 }
 
 // saved: the folder the note names. It is taken as it is, also while there is no workspace in it: the first sign-in makes one. Rex Desk
@@ -123,7 +127,7 @@ pub fn take(picked: &Path) -> Result<(), String> {
 pub fn wait_for_drive<T>(look: impl Fn() -> Result<T, String>, say: impl Fn(String), started: impl Fn() -> bool) -> Result<(T, bool), String> {
     let first = look();
     match first {
-        Err(why) if why.starts_with(AWAY) => say(why),
+        Err(why) if says_away(&why) => say(why),
         other => return other.map(|found| (found, false)),
     }
     loop {
@@ -163,7 +167,7 @@ mod tests {
         write_note(&note, &own);
         for ask in [true, false, true] {
             let why = choose_by(Some(&note), &usual, ask).unwrap_err();
-            assert!(why.starts_with(AWAY) && why.contains(drive.display().to_string().trim_end_matches('\\')), "{why}");
+            assert!(says_away(&why) && why.contains(drive.display().to_string().trim_end_matches('\\')), "{why}");
             assert_eq!(noted(&note), Some(own.clone()), "the next start looks there again");
         }
         let _ = fs::remove_dir_all(&all);

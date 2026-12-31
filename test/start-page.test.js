@@ -58,8 +58,8 @@ test('a restart that fails says why, with a note too, and can be pressed again',
 });
 
 test('while the drive with the data is away the page names it and offers Try again', async t => {
-  const rust = readFileSync(new URL('../desktop/src-tauri/src/data_note.rs', import.meta.url), 'utf8'), away = /const AWAY: &str = "(.+)";/.exec(rust)[1];
-  const message = `${away}: E:`; let connected = false;
+  const rust = readFileSync(new URL('../desktop/src-tauri/src/data_note.rs', import.meta.url), 'utf8'), [, before, after] = /const AWAY: \(&str, &str\) = \("(.+)", "(.+)"\);/.exec(rust);
+  const message = `${before}E:${after}`; assert.equal(message, AWAY); let connected = false;
   const answers = { not_proven: false, open_desk: () => connected, startup_error: () => connected ? '' : message, restart_server: () => connected ? '' : { error: message } };
   const { page, times } = await start(t, '', answers);
   const again = page.getByRole('button', { name: 'Try again' });
@@ -68,7 +68,7 @@ test('while the drive with the data is away the page names it and offers Try aga
   assert.equal(times('restart_server'), 2);
 });
 
-const AWAY = 'The drive with your data is not connected: E:';
+const AWAY = 'Drive E: is not connected';
 test('while the drive is away the person can choose another folder, and only a chosen one is opened', async t => {
   let answer = false, chosen = false; const status = () => page.locator('#status').innerText();
   const { page, asked, times, looks } = await start(t, '', { not_proven: false, open_desk: () => chosen, startup_error: () => chosen ? '' : AWAY,
@@ -84,9 +84,9 @@ test('while the drive is away the person can choose another folder, and only a c
 });
 
 test('the words about the drive are there in Khmer and Korean, and any other fault offers no other folder', async t => {
-  for (const [locale, first, second] of [['km-KH', 'ព្យាយាមម្ដងទៀត', 'ជ្រើសរើសថតផ្សេង'], ['ko-KR', '다시 시도', '다른 폴더 선택']]) {
+  for (const [locale, away, first, second] of [['km-KH', 'ឌ្រាយ E: មិនបានភ្ជាប់ទេ', 'ព្យាយាមម្ដងទៀត', 'ជ្រើសរើសថតផ្សេង'], ['ko-KR', 'E: 드라이브가 연결되어 있지 않아요', '다시 시도', '다른 폴더 선택']]) {
     const { page } = await start(t, '', { not_proven: false, open_desk: false, startup_error: AWAY }, { locale });
-    await page.getByRole('button', { name: first }).waitFor(); await page.getByRole('button', { name: second }).waitFor();
+    await page.getByRole('button', { name: first }).waitFor(); await page.getByRole('button', { name: second }).waitFor(); assert.equal(await page.locator('#status').innerText(), away);
     assert.doesNotMatch(await page.locator('main').innerText(), /drive|folder|again/i);
     if (process.env.NEXT_SHOTS) await page.screenshot({ path: path.join(process.env.NEXT_SHOTS, `start-page-${locale.slice(0, 2)}.png`) });
   }

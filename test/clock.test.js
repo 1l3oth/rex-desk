@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hourText, minutesAround, readTime, spanOf, stepTime, timeText } from '../ui/src/design/clock.ts';
+import { hourText, minutesAround, readTime, saidTime, spanOf, stepTime, timeText } from '../ui/src/design/clock.ts';
 
 test('a time is written in the picked language', () => {
   assert.equal(timeText('22:00', 'en-US'), '10:00 PM'); assert.equal(timeText('22:00', 'ko-KR'), '오후 10:00');
   assert.equal(timeText('00:05', 'en-US'), '12:05 AM'); assert.equal(hourText(22, 'en-US'), '10 PM'); assert.equal(hourText(9, 'ko-KR'), '오전 9시');
+  assert.equal(saidTime('09:00', 'en-US'), '9:00 AM'); assert.equal(saidTime('09:00', 'ko-KR'), '오전 9:00'); assert.equal(saidTime('16:05', 'km-KH'), '4:05 PM');
 });
 
 test('every time reads back as it was written, in each language', () => {

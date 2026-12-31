@@ -22,6 +22,7 @@ import { Av } from './av';
 import { openProfile } from '../features/agents/store';
 import { Track } from '../components/playbook';
 import { whenHere } from '../lib/late-picture';
+import { SmallPicture } from '../components/small-picture';
 const track = entry => <Track view={trackView(entry.playbook, { stepId: entry.stepId, round: entry.round })} />;
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
@@ -117,7 +118,7 @@ function shots(ctx, item) {
     const side = sideOf(picture.title || ''), name = picture.title || t('Picture');
     // A picture that does not load (not synced to this computer yet) says so instead of a broken image.
     if (state.gonePics.has(picture.url)) return <span key={picture.url} className="isl-shot isl-gone" role="img">{t('Not on this computer yet')}</span>;
-    return <button key={picture.url} type="button" className="isl-shot" data-island-pic={picture.url} title={name} aria-label={`${t`Open picture`}: ${name}`}><img src={state.foundPics.get(picture.url) || picture.url} alt={name} loading="lazy" draggable={false} onError={() => pictureGone(picture.url)} />{side ? <span className="isl-side">{side}</span> : null}</button>;
+    return <button key={picture.url} type="button" className="isl-shot" data-island-pic={picture.url} title={name} aria-label={`${t`Open picture`}: ${name}`}><SmallPicture src={state.foundPics.get(picture.url) || picture.url} alt={name} draggable={false} onError={() => pictureGone(picture.url)} />{side ? <span className="isl-side">{side}</span> : null}</button>;
   });
   const more = images.length > room ? <button type="button" className="isl-shot isl-more" data-island-pic={images[room].url} aria-label={t`${images.length - room} more pictures`}>+{images.length - room}</button> : null;
   const files = others.slice(0, 2).map(picture => <button key={picture.url} type="button" className="isl-file" {...(picture.page ? { 'data-page-open': picture.url } : { 'data-open-url': picture.url })}>{picture.title || t('Open')}</button>);

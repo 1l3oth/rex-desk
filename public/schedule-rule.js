@@ -19,6 +19,8 @@ function wall(ms, tz) {
   const parts = Object.fromEntries(formatter(tz).formatToParts(new Date(ms)).map(part => [part.type, part.value]));
   return { y: Number(parts.year), m: Number(parts.month), d: Number(parts.day), minutes: Number(parts.hour) % 24 * 60 + Number(parts.minute) };
 }
+/** The date and the time a clock in that zone shows at this moment: { date: '2026-12-31', time: '16:00' }. */
+export function clockIn(ms, tz) { const at = wall(ms, tz); return { date: `${at.y}-${pad(at.m)}-${pad(at.d)}`, time: timeOf(at.minutes) }; }
 const offset = (ms, tz) => { const at = wall(ms, tz); return Date.UTC(at.y, at.m - 1, at.d) + at.minutes * 60000 - Math.floor(ms / 60000) * 60000; };
 // Wall clock in a zone to an instant: a time skipped by a clock change lands just after it, a repeated one on its first pass.
 function instant(day, minutes, tz) {

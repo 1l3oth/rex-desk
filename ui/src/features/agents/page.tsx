@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { GettingBetter } from '../../components/better';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { t, locale, statusText } from '../../lib/i18n';
+import { dayName, t, locale, statusText } from '../../lib/i18n';
+import { momentText } from '../../lib/said-time';
 import { useSnapshot } from '../../lib/query';
 import { Picker } from '../../components/picker';
 import { ModelPick } from '../../components/model-pick';
@@ -18,12 +19,32 @@ import { loopFindsNothing } from '../../../../public/agent-loop.js';
 import { answerQuestion, duplicateAgent, followAgent, moveAgent, openAgentChat, refresh, removeAgent, toast } from './actions';
 import { NotesSection } from './notes';
 import { TimeField } from '../../design/time';
-import { timeText } from '../../design/clock';
+import { saidTime } from '../../design/clock';
 import { ScheduleForm, ruleOfItem, ruleText } from './schedule-form';
 import { useAgentUi, useProfilePop } from './store';
 
 const providerName = (name: string) => name === 'gemini' ? t('Gemini (Antigravity)') : aiName(name);
-const STEP: Record<number, string> = { 15: '15m', 30: '30m', 60: '1h', 120: '2h', 240: '4h', 1440: '1 day' };
+function stepName(minutes: number) {
+  if (minutes >= 1440) return t('1 day');
+  return minutes >= 60 ? t`${minutes / 60}h` : t`${minutes}m`;
+}
+function nextCheck(minutes: number) {
+  if (minutes <= 0) return t('Checking soon');
+  return t`Next check in ${minutes >= 60 ? t`${Math.round(minutes / 60)} h` : t`${minutes} min`}`;
+}
+function loopStatus({ on, blind, offDuty, start, nextIn }: { on: boolean; blind: boolean; offDuty: boolean; start: string; nextIn: number | null }) {
+  if (blind) return t('On, but finds nothing: choose where its tasks come from');
+  if (!on) return t('Off');
+  if (offDuty) return t`Off duty until ${saidTime(start, locale())}`;
+  return nextIn === null ? t('First check soon') : nextCheck(nextIn);
+}
+function idleText(idle: any, start: string) {
+  if (!idle) return '';
+  if (!idle.on) return t('Off');
+  if (idle.offDuty) return t`Off duty until ${saidTime(start, locale())}`;
+  const waits = idle.waitingOnYou ? t('Waits on you in Needs you') : t('Nothing open');
+  return [nextCheck(Math.max(0, Math.round((Date.parse(idle.nextAt) - Date.now()) / 60000))), idle.pick ? t`Will pick up: ${idle.pick}` : waits].join(' · ');
+}
 const everyLabel = (minutes: number) => minutes >= 1440 ? t('Once a day') : minutes >= 60 ? (minutes === 60 ? t`Every ${minutes / 60} hour` : t`Every ${minutes / 60} hours`) : t`Every ${minutes} minutes`;
 const minutesOf = (value: string) => { const [hour, minute] = String(value).split(':').map(Number); return hour * 60 + minute; };
 // Same rule as the server's inHours.
@@ -33,7 +54,6 @@ function onShift(hours: any, date = new Date()) {
   if (start < end) return days.includes(date.getDay()) && at >= start && at < end;
   return at >= start ? days.includes(date.getDay()) : at < end && days.includes((date.getDay() + 6) % 7);
 }
-const dayName = (day: number) => new Date(2024, 0, 7 + day).toLocaleDateString(locale(), { weekday: 'short' });
 
 const Row = ({ label, sub = '', extra = '', children }: { label: React.ReactNode; sub?: React.ReactNode; extra?: string; children?: React.ReactNode }) => (
   <div className={`agp-r${extra}`}><div className="agp-rl"><span>{label}</span>{sub ? <small>{sub}</small> : null}</div><div className="agp-rc">{children}</div></div>
@@ -82,9 +102,8 @@ function WhereRows({ agent, snap }: { agent: any; snap: any }) {
 function AlwaysOn({ agent }: { agent: any }) {
   const view = useQuery({ queryKey: ['always-on', agent.id], queryFn: () => api<any>(`/specialists/${agent.id}/always-on`), refetchInterval: 15_000 });
   const data = view.data, inbox: any[] = data?.inbox || [], waits: any[] = data?.waits || [], approvals: any[] = data?.approvals || [];
-  const until = (at: string) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
-  const idle = data?.idle, mins = idle ? Math.max(0, Math.round((Date.parse(idle.nextAt) - Date.now()) / 60000)) : 0;
-  const idleSub = !idle ? '' : !idle.on ? t('Off') : idle.offDuty ? t`Off duty until ${timeText(agent.loop?.hours?.start || '08:00', locale())}` : [mins <= 0 ? t('Checking soon') : t`Next check in ${mins >= 60 ? `${Math.round(mins / 60)} h` : t`${mins} min`}`, idle.pick ? t`Will pick up: ${idle.pick}` : idle.waitingOnYou ? t('Waits on you in Needs you') : t('Nothing open')].join(' · ');
+  const until = (at: string) => momentText(at);
+  const idle = data?.idle, idleSub = idleText(idle, agent.loop?.hours?.start || '08:00');
   return (
     <Group title={t('Always on')} note={t`What arrives while ${agent.name} is busy or away waits here and reaches it next, in the order it came.`}>
       {idle ? <Row label={t('Pick up unfinished work')} sub={<span className="agp-wrap">{idleSub}</span>}><Toggle on={idle.on} label={t('Pick up unfinished work')} change={on => run(async () => { await put(agent, { loop: { idle: on } }); await view.refetch(); })} /></Row> : null}
@@ -100,11 +119,16 @@ const HELD: Record<string, () => string> = { hours: () => t('Waiting for work ho
 
 function Schedules({ agent, snap }: { agent: any; snap: any }) {
   const items = (snap.schedules || []).filter((item: any) => item.agentId === agent.id), [editing, setEditing] = useState('');
-  const when = (item: any) => item.on && item.nextAt ? t`Next ${new Date(item.nextAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : item.lastAt ? t('Sent') : t('Paused');
+  // In the zone of the message, as its rule is, so the two times fit together on every computer.
+  const dayOf = (item: any, at: string) => momentText(at, { weekday: 'short' }, ruleOfItem(item)?.tz);
+  const when = (item: any) => {
+    if (item.on && item.nextAt) return t`Next ${dayOf(item, item.nextAt)}`;
+    return item.lastAt ? t('Sent') : t('Paused');
+  };
   return (
     <Group title={t('Scheduled messages')} note={t`Rex Desk sends these to ${agent.name} at the time you set, as if you typed them.`}>
       {items.map((item: any) => editing === item.id ? <Block key={item.id}><ScheduleForm agent={agent} item={item} done={() => setEditing('')} /></Block> : (
-        <Row key={item.id} extra={item.on ? ' agp-sched' : ' agp-sched off'} label={<span className="agp-wrap">{item.text}</span>} sub={`${ruleText(ruleOfItem(item))} · ${when(item)}${item.setBy ? ` · ${t`Set by ${item.setBy.name || t('another agent')}`}` : ''}${item.on && item.held ? ` · ${HELD[item.held]?.() || ''}` : ''}${item.missed ? ` · ${t`Rex Desk was closed at ${new Date(item.missed).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}; sent when it opened`}` : ''}${item.error ? ` · ${item.error}` : ''}`}>
+        <Row key={item.id} extra={item.on ? ' agp-sched' : ' agp-sched off'} label={<span className="agp-wrap">{item.text}</span>} sub={`${ruleText(ruleOfItem(item))} · ${when(item)}${item.setBy ? ` · ${t`Set by ${item.setBy.name || t('another agent')}`}` : ''}${item.on && item.held ? ` · ${HELD[item.held]?.() || ''}` : ''}${item.missed ? ` · ${t`Rex Desk was closed at ${dayOf(item, item.missed)}; sent when it opened`}` : ''}${item.error ? ` · ${item.error}` : ''}`}>
           {item.repeat === 'once' && !item.on ? null : <Toggle on={item.on} label={t('On')} change={on => run(async () => { await api(`/schedules/${item.id}`, { method: 'PUT', data: { on } }); await refresh(); })} />}
           <button type="button" className="icon-btn agp-x" title={t('Edit')} aria-label={t('Edit')} onClick={() => setEditing(item.id)}>{PEN}</button>
           <button type="button" className="icon-btn agp-x" title={t('Delete')} aria-label={t('Delete')} onClick={() => void run(async () => { await api(`/schedules/${item.id}`, { method: 'DELETE' }); toast(t('Deleted.')); await refresh(); })}>{BIN}</button>
@@ -136,7 +160,7 @@ function Head({ agent, loop }: { agent: any; loop: any }) {
   const tone = agentTone(agent);
   const unsure = (agent.unsure || []).filter(Boolean), lessons = agent.lessons || [];
   const hue = [...String(agent.id)].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 7);
-  const stats: [unknown, string][] = [[unsure.length, unsure.length === 1 ? t('question for you') : t('questions for you')], [lessons.length, lessons.length === 1 ? t('lesson learned') : t('lessons learned')], [loop.on ? STEP[loop.every] || `${loop.every}m` : t('Off'), t('own loop')]];
+  const stats: [unknown, string][] = [[unsure.length, unsure.length === 1 ? t('question for you') : t('questions for you')], [lessons.length, lessons.length === 1 ? t('lesson learned') : t('lessons learned')], [loop.on ? stepName(Number(loop.every)) : t('Off'), t('own loop')]];
   const rename = (event?: React.FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     const name = (document.getElementById('sp-name') as HTMLInputElement | null)?.value.trim() || '';
@@ -196,8 +220,8 @@ function Work({ agent, snap, loop, options, chosen }: { agent: any; snap: any; l
   const nextIn = next ? Math.max(0, Math.round((next.getTime() - Date.now()) / 60000)) : null;
   const hours = { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5], ...(loop.hours || {}) }, offDuty = hours.on && !onShift(hours);
   const blind = loopFindsNothing(loop, agent.taskSources, (snap.config?.sources || []).map((source: any) => source.id));
-  const status = blind ? t('On, but finds nothing: choose where its tasks come from above') : loop.on && offDuty ? t`Off duty until ${timeText(hours.start, locale())}` : loop.on ? (nextIn === null ? t('First check soon') : nextIn <= 0 ? t('Checking soon') : t`Next check in ${nextIn >= 60 ? `${Math.round(nextIn / 60)} h` : t`${nextIn} min`}`) : t('Off');
-  const last = loop.lastAt ? t`Last ${new Date(loop.lastAt).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
+  const status = loopStatus({ on: loop.on, blind, offDuty, start: hours.start, nextIn });
+  const last = loop.lastAt ? t`Last ${momentText(loop.lastAt, { month: 'short', day: 'numeric' })}` : '';
   const saveHours = (change: Record<string, unknown>) => saveLoop({ hours: { on: hours.on, start: hours.start, end: hours.end, days: hours.days, ...change } });
   const sources = (id: string, on: boolean) => run(async () => { const taskSources = options.map(([key]) => key).filter(key => key === id ? on : chosen.has(key)); await put(agent, { taskSources }); await refresh(); });
   const manager = (on: boolean) => run(async () => { await api(`/specialists/${agent.id}/manager`, { method: 'POST', data: { on } }); toast(on ? t`${agent.name} is now a manager.` : t`${agent.name} is no longer a manager.`); await refresh(); });
@@ -209,14 +233,14 @@ function Work({ agent, snap, loop, options, chosen }: { agent: any; snap: any; l
     <Group title={t('Own loop')}>
       <Row label={t('Check tasks by itself')} sub={t`${agent.name} looks at its tasks and starts work on its own.`}><Toggle on={loop.on} label={t('Own loop')} change={on => saveLoop({ on })} /></Row>
       <div className={`agp-fold${loop.on ? '' : ' off'}`}>
-        <Row label={t('How often')}><div className="agp-seg" role="radiogroup" aria-label={t('How often')}>{[15, 30, 60, 120, 240, 1440].map(minutes => <label key={minutes} title={everyLabel(minutes)}><input type="radio" name={`loop-every-${agent.id}`} value={minutes} checked={Number(loop.every) === minutes} onChange={() => void saveLoop({ every: minutes })} /><span>{STEP[minutes]}</span></label>)}</div></Row>
+        <Row label={t('How often')}><div className="agp-seg" role="radiogroup" aria-label={t('How often')}>{[15, 30, 60, 120, 240, 1440].map(minutes => <label key={minutes} title={everyLabel(minutes)}><input type="radio" name={`loop-every-${agent.id}`} value={minutes} checked={Number(loop.every) === minutes} onChange={() => void saveLoop({ every: minutes })} /><span>{stepName(minutes)}</span></label>)}</div></Row>
         <Block><label className="agp-blabel" htmlFor={`lp-prompt-${agent.id}`}>{t('On each check')}</label><textarea id={`lp-prompt-${agent.id}`} key={loop.prompt || ''} className="agp-text" rows={2} maxLength={2000} placeholder={t('Optional. For example: pick up QA issues first and test them in the browser.')} defaultValue={loop.prompt || ''} onBlur={event => { if (event.target.value !== (loop.prompt || '')) void saveLoop({ prompt: event.target.value }); }} /></Block>
         <Row extra=" agp-status" label={<>{loop.on ? <i className={`agp-dot${offDuty || blind ? ' rest' : ' on'}`} /> : null}{status}</>} sub={last}>
           <button type="button" className="btn small" onClick={() => void run(async () => { await api(`/specialists/${agent.id}/loop`, { method: 'POST', data: {} }); toast(t`${agent.name} is checking its tasks.`); await refresh(); })}>{t('Check now')}</button>
         </Row>
       </div>
     </Group>
-    <Group title={t('Work hours')} note={hours.on && offDuty ? t`Off duty now until ${timeText(hours.start, locale())}.` : ''}>
+    <Group title={t('Work hours')} note={hours.on && offDuty ? t`Off duty now until ${saidTime(hours.start, locale())}.` : ''}>
       <Row label={t('Keep to work hours')} sub={t('During these hours the agent works. Off hours its loop pauses and scheduled messages wait.')}><Toggle on={hours.on} label={t('Work hours')} change={on => saveHours({ on })} /></Row>
       {hours.on ? <>
         <Row label={t('Hours')}><div className="agp-time"><TimeField label={t('Starts at')} value={hours.start} onChange={start => void saveHours({ start })} /><span>{t('to')}</span><TimeField label={t('Ends at')} value={hours.end} onChange={end => void saveHours({ end })} /></div></Row>

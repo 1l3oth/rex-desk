@@ -61,18 +61,32 @@ test('the hours of an agent and the time of a message are fields of the same kin
   assert.deepEqual(errors, []);
 });
 
-test('the two sentences on the page of an agent write the time as its fields do', LIMIT, async t => {
+test('the sentences on the page of an agent fit together, in the zone of the message and in each language', LIMIT, async t => {
   const { app, browser } = await world(t), today = new Date().getDay();
   // Off duty the whole day, whatever the clock of this computer says.
   app.desk.specialists.update('app', { loop: { on: true, every: 60, hours: { on: true, start: '09:00', end: '18:00', days: [(today + 3) % 7] } } });
-  await app.desk.schedules.create('app', { text: 'Read the new notes', repeat: 'daily', time: '16:00' });
-  const said = [['en', 'Every day at 04:00 PM', 'Off duty now until 09:00 AM.'], ['ko', '매일 오후 04:00', '지금은 오전 09:00까지 근무 외 시간이에요.'],
-    ['km', 'រៀងរាល់ថ្ងៃ នៅម៉ោង 04:00 PM', 'ឈប់សម្រាកឥឡូវនេះរហូតដល់ 09:00 AM។']];
-  for (const [lang, every, off] of said) {
+  await app.desk.schedules.create('app', { text: 'Read the new notes', repeat: 'daily', time: '16:00', tz: 'Asia/Seoul' });
+  // The browser of the test runs in another zone than the message.
+  const said = [['en', /^Every day at 4:00 PM · Next \w{3} 4:00 PM$/, 'Off duty now until 9:00 AM.', 'Mon', '15m'], ['ko', /^매일 오후 4:00 · .*오후 4:00/, '지금은 오전 9:00까지 근무 외 시간이에요.', '월', '15분'],
+    ['km', /^រៀងរាល់ថ្ងៃ នៅម៉ោង 4:00 PM · .*ថ្ងៃ.* 4:00 PM$/, 'ឈប់សម្រាកឥឡូវនេះរហូតដល់ 9:00 AM។', 'ច័ន្ទ', '15 នាទី']];
+  for (const [lang, every, off, monday, quarter] of said) {
     const { page, context, errors } = await go(browser, app, 'specialist?id=app', { lang });
     await page.locator('[data-feature="agent-page"]').waitFor(); await page.locator('.agp-tabs button').nth(2).click();
-    await page.getByText(every).first().waitFor(); await page.getByText(off).first().waitFor();
-    await page.getByText(off).first().scrollIntoViewIfNeeded(); await shot(page, `sentences-${lang}`); assert.deepEqual(errors, []); await context.close();
+    await page.getByText(off).first().waitFor(); await becomes(() => page.locator('.agp-sched small').first().innerText(), every);
+    assert.equal(await page.locator('.agp-days span').first().innerText(), monday); assert.equal(await page.locator('.agp-seg span').first().innerText(), quarter);
+    if (lang === 'km') assert.doesNotMatch(await page.locator('.agp-seg').allInnerTexts().then(all => all.join(' ')), /[a-z]/i);
+    await page.getByText(off).first().scrollIntoViewIfNeeded(); await shot(page, `sentences-${lang}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seg = page.locator('.agp-days').first(); await seg.scrollIntoViewIfNeeded(); await shot(page, `sentences-phone-${lang}`);
+    const { x, width } = await seg.boundingBox(); assert.ok(x >= 0 && x + width <= 390, `${lang}: the days fit on a phone, ${x} to ${x + width}`);
+    const cut = await page.locator('.agp-time input').evaluateAll(all => all.filter(one => one.scrollWidth > one.clientWidth).length); assert.equal(cut, 0, `${lang}: a time is cut off`);
+    await page.setViewportSize({ width: 1536, height: 864 });
+    if (lang === 'en') {
+      await page.locator('.agp-sched').getByRole('button', { name: 'Edit' }).click(); await becomes(() => page.locator('.agp-spreview').first().innerText(), /^Next: \w{3}, \w{3} \d+, 4:00 PM · /);
+      await page.locator('.agp-form').first().getByRole('button', { name: 'Save' }).click(); await page.locator('.agp-sched').waitFor();
+      assert.equal(app.store.list('schedmsg')[0].rule.tz, 'Asia/Seoul', 'a change on a computer in another country keeps the zone');
+    }
+    assert.deepEqual(errors, []); await context.close();
   }
 });
 
