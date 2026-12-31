@@ -18,6 +18,7 @@ import { loopFindsNothing } from '../../../../public/agent-loop.js';
 import { answerQuestion, duplicateAgent, followAgent, moveAgent, openAgentChat, refresh, removeAgent, toast } from './actions';
 import { NotesSection } from './notes';
 import { TimeField } from '../../design/time';
+import { timeText } from '../../design/clock';
 import { ScheduleForm, ruleOfItem, ruleText } from './schedule-form';
 import { useAgentUi, useProfilePop } from './store';
 
@@ -83,7 +84,7 @@ function AlwaysOn({ agent }: { agent: any }) {
   const data = view.data, inbox: any[] = data?.inbox || [], waits: any[] = data?.waits || [], approvals: any[] = data?.approvals || [];
   const until = (at: string) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   const idle = data?.idle, mins = idle ? Math.max(0, Math.round((Date.parse(idle.nextAt) - Date.now()) / 60000)) : 0;
-  const idleSub = !idle ? '' : !idle.on ? t('Off') : idle.offDuty ? t`Off duty until ${agent.loop?.hours?.start || '08:00'}` : [mins <= 0 ? t('Checking soon') : t`Next check in ${mins >= 60 ? `${Math.round(mins / 60)} h` : t`${mins} min`}`, idle.pick ? t`Will pick up: ${idle.pick}` : idle.waitingOnYou ? t('Waits on you in Needs you') : t('Nothing open')].join(' · ');
+  const idleSub = !idle ? '' : !idle.on ? t('Off') : idle.offDuty ? t`Off duty until ${timeText(agent.loop?.hours?.start || '08:00', locale())}` : [mins <= 0 ? t('Checking soon') : t`Next check in ${mins >= 60 ? `${Math.round(mins / 60)} h` : t`${mins} min`}`, idle.pick ? t`Will pick up: ${idle.pick}` : idle.waitingOnYou ? t('Waits on you in Needs you') : t('Nothing open')].join(' · ');
   return (
     <Group title={t('Always on')} note={t`What arrives while ${agent.name} is busy or away waits here and reaches it next, in the order it came.`}>
       {idle ? <Row label={t('Pick up unfinished work')} sub={<span className="agp-wrap">{idleSub}</span>}><Toggle on={idle.on} label={t('Pick up unfinished work')} change={on => run(async () => { await put(agent, { loop: { idle: on } }); await view.refetch(); })} /></Row> : null}
@@ -195,7 +196,7 @@ function Work({ agent, snap, loop, options, chosen }: { agent: any; snap: any; l
   const nextIn = next ? Math.max(0, Math.round((next.getTime() - Date.now()) / 60000)) : null;
   const hours = { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5], ...(loop.hours || {}) }, offDuty = hours.on && !onShift(hours);
   const blind = loopFindsNothing(loop, agent.taskSources, (snap.config?.sources || []).map((source: any) => source.id));
-  const status = blind ? t('On, but finds nothing: choose where its tasks come from above') : loop.on && offDuty ? t`Off duty until ${hours.start}` : loop.on ? (nextIn === null ? t('First check soon') : nextIn <= 0 ? t('Checking soon') : t`Next check in ${nextIn >= 60 ? `${Math.round(nextIn / 60)} h` : t`${nextIn} min`}`) : t('Off');
+  const status = blind ? t('On, but finds nothing: choose where its tasks come from above') : loop.on && offDuty ? t`Off duty until ${timeText(hours.start, locale())}` : loop.on ? (nextIn === null ? t('First check soon') : nextIn <= 0 ? t('Checking soon') : t`Next check in ${nextIn >= 60 ? `${Math.round(nextIn / 60)} h` : t`${nextIn} min`}`) : t('Off');
   const last = loop.lastAt ? t`Last ${new Date(loop.lastAt).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
   const saveHours = (change: Record<string, unknown>) => saveLoop({ hours: { on: hours.on, start: hours.start, end: hours.end, days: hours.days, ...change } });
   const sources = (id: string, on: boolean) => run(async () => { const taskSources = options.map(([key]) => key).filter(key => key === id ? on : chosen.has(key)); await put(agent, { taskSources }); await refresh(); });
@@ -215,7 +216,7 @@ function Work({ agent, snap, loop, options, chosen }: { agent: any; snap: any; l
         </Row>
       </div>
     </Group>
-    <Group title={t('Work hours')} note={hours.on && offDuty ? t`Off duty now until ${hours.start}.` : ''}>
+    <Group title={t('Work hours')} note={hours.on && offDuty ? t`Off duty now until ${timeText(hours.start, locale())}.` : ''}>
       <Row label={t('Keep to work hours')} sub={t('During these hours the agent works. Off hours its loop pauses and scheduled messages wait.')}><Toggle on={hours.on} label={t('Work hours')} change={on => saveHours({ on })} /></Row>
       {hours.on ? <>
         <Row label={t('Hours')}><div className="agp-time"><TimeField label={t('Starts at')} value={hours.start} onChange={start => void saveHours({ start })} /><span>{t('to')}</span><TimeField label={t('Ends at')} value={hours.end} onChange={end => void saveHours({ end })} /></div></Row>

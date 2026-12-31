@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { chromium } from 'playwright';
+import { becomes } from './becomes.js';
 
 // The start page of the desktop program, with the program pretended: what it is asked, and what it answers.
-async function start(t, note = '', answers = {}) {
+async function start(t, note = '', answers = {}, more = {}) {
   const html = readFileSync(new URL('../desktop/loading/index.html', import.meta.url), 'utf8'), browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 900, height: 700 } }), asked = [], elsewhere = [];
+  const page = await browser.newPage({ viewport: { width: 900, height: 700 }, ...more }), asked = [], elsewhere = [];
   page.setDefaultTimeout(60_000);
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -64,4 +66,30 @@ test('while the drive with the data is away the page names it and offers Try aga
   await again.click(); await page.getByText(message).waitFor(); assert.equal(await again.isEnabled(), true);
   connected = true; await again.click(); await page.getByText(/Rex Desk is back/).waitFor();
   assert.equal(times('restart_server'), 2);
+});
+
+const AWAY = 'The drive with your data is not connected: E:';
+test('while the drive is away the person can choose another folder, and only a chosen one is opened', async t => {
+  let answer = false, chosen = false; const status = () => page.locator('#status').innerText();
+  const { page, asked, times, looks } = await start(t, '', { not_proven: false, open_desk: () => chosen, startup_error: () => chosen ? '' : AWAY,
+    choose_data: () => { chosen = answer === true; return answer; }, restart_server: () => chosen ? '' : { error: AWAY } });
+  const another = page.getByRole('button', { name: 'Choose another folder' }); await another.waitFor(); await page.getByText('Your old data stays on that drive.').waitFor();
+  if (process.env.NEXT_SHOTS) await page.screenshot({ path: path.join(process.env.NEXT_SHOTS, 'start-page-lively.png') });
+  await another.click(); await becomes(() => another.isEnabled(), true); await looks(1);
+  assert.equal(times('restart_server'), 0, 'closing the window opens nothing'); assert.equal(await status(), AWAY);
+  answer = { error: 'That folder cannot be used.' }; await another.click(); await page.getByText('That folder cannot be used.').waitFor();
+  assert.equal(times('restart_server'), 0); await becomes(() => another.isEnabled(), true);
+  answer = true; await another.click(); await page.getByText(/Rex Desk is back/).waitFor(); assert.equal(times('restart_server'), 1); assert.equal(await another.isVisible(), false);
+  assert.deepEqual(asked.find(([name]) => name === 'choose_data'), ['choose_data', { title: 'Choose a folder for Rex Desk' }]);
+});
+
+test('the words about the drive are there in Khmer and Korean, and any other fault offers no other folder', async t => {
+  for (const [locale, first, second] of [['km-KH', 'ព្យាយាមម្ដងទៀត', 'ជ្រើសរើសថតផ្សេង'], ['ko-KR', '다시 시도', '다른 폴더 선택']]) {
+    const { page } = await start(t, '', { not_proven: false, open_desk: false, startup_error: AWAY }, { locale });
+    await page.getByRole('button', { name: first }).waitFor(); await page.getByRole('button', { name: second }).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(), /drive|folder|again/i);
+    if (process.env.NEXT_SHOTS) await page.screenshot({ path: path.join(process.env.NEXT_SHOTS, `start-page-${locale.slice(0, 2)}.png`) });
+  }
+  const { page } = await start(t, '', { not_proven: false, open_desk: false, startup_error: 'Rex Desk did not start.' });
+  await page.getByRole('button', { name: 'Restart Rex Desk' }).waitFor(); assert.equal(await page.locator('#another').isVisible(), false); assert.equal(await page.locator('#kept').isVisible(), false);
 });

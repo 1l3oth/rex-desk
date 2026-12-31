@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-// desktop/loading/index.html knows this message by its first words and then offers "Try again".
+// desktop/loading/index.html knows this message by its first words and then offers "Try again" and "Choose another folder".
 const AWAY: &str = "The drive with your data is not connected";
 
 fn note_file() -> Option<PathBuf> {
@@ -91,8 +91,35 @@ pub fn choose(usual: PathBuf, ask: bool) -> Result<PathBuf, String> {
     choose_by(note_file().as_deref(), &usual, ask)
 }
 
-// At the start of the window. While the drive is away it says so once and waits until "Try again" has started the server; only that button
-// starts it, so that two starts never meet. The bool says whether it waited.
+const NOT_USABLE: &str = "That folder cannot be used.";
+
+// Where a desk goes in the folder the person picked: the one that is there already, the folder itself when it is empty, else a folder of its own in it.
+fn place_in(picked: &Path) -> PathBuf {
+    if let Some(found) = workspace_in(picked) { return found; }
+    let empty = fs::read_dir(picked).is_ok_and(|mut entries| entries.next().is_none());
+    if empty { picked.to_path_buf() } else { picked.join("Rex Desk") }
+}
+
+// The note names the new folder only once a file could be written there: a note about a folder that does not work would be the next dead end.
+fn take_by(note: &Path, picked: &Path) -> Result<(), String> {
+    // The drive came back while the person was choosing: their own data opens.
+    if noted(note).as_deref().and_then(missing_drive).is_none() { return Ok(()); }
+    let (folder, unusable) = (place_in(picked), |_: std::io::Error| NOT_USABLE.to_string());
+    let trial = folder.join(".rex-desk-trial");
+    fs::create_dir_all(&folder).map_err(unusable)?;
+    fs::write(&trial, "x").map_err(unusable)?;
+    let _ = fs::remove_file(&trial);
+    write_note(note, &folder);
+    if noted(note).as_deref() == Some(folder.as_path()) { Ok(()) } else { Err(NOT_USABLE.into()) }
+}
+
+/// The person chose another folder on the start page, because the drive of the noted one is away. Nothing on that drive is touched.
+pub fn take(picked: &Path) -> Result<(), String> {
+    take_by(&note_file().ok_or(NOT_USABLE)?, picked)
+}
+
+// At the start of the window. While the drive is away it says so once and waits until a button of the start page has started the server; only
+// that page starts it, so that two starts never meet. The bool says whether it waited.
 pub fn wait_for_drive<T>(look: impl Fn() -> Result<T, String>, say: impl Fn(String), started: impl Fn() -> bool) -> Result<(T, bool), String> {
     let first = look();
     match first {
@@ -169,6 +196,30 @@ mod tests {
         write_note(&note, &own);
         assert_eq!(choose_by(Some(&note), &usual, true), Ok(own.join("Rex Desk")));
         assert_eq!(noted(&note), Some(own.join("Rex Desk")));
+        let _ = fs::remove_dir_all(&all);
+    }
+
+    #[test]
+    fn another_folder_is_noted_only_when_the_person_chose_one_that_works() {
+        let all = fresh("another-folder");
+        let (note, own, usual) = (all.join("data-folder.txt"), drive_that_is_away().join("Data"), all.join("usual"));
+        let (empty, full, desk, file) = (all.join("empty"), all.join("full"), all.join("desk"), all.join("a-file"));
+        fs::create_dir_all(&empty).unwrap();
+        wrote(&full, "letter.txt");
+        wrote(&desk.join("Rex Desk"), "desk.sqlite");
+        fs::write(&file, "x").unwrap();
+        write_note(&note, &own);
+        assert_eq!(take_by(&note, &file), Err(NOT_USABLE.to_string()));
+        assert_eq!(noted(&note), Some(own.clone()), "a folder that does not work changes nothing");
+        for (picked, place) in [(&empty, empty.clone()), (&full, full.join("Rex Desk")), (&desk, desk.join("Rex Desk"))] {
+            write_note(&note, &own);
+            assert_eq!(take_by(&note, picked), Ok(()));
+            assert_eq!(noted(&note), Some(place.clone()));
+            assert_eq!(choose_by(Some(&note), &usual, false), Ok(place.clone()));
+            assert!(!place.join(".rex-desk-trial").exists());
+        }
+        assert_eq!(take_by(&note, &empty), Ok(()));
+        assert_eq!(noted(&note), Some(desk.join("Rex Desk")), "a drive that is there keeps its note");
         let _ = fs::remove_dir_all(&all);
     }
 

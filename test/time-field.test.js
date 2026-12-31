@@ -61,6 +61,21 @@ test('the hours of an agent and the time of a message are fields of the same kin
   assert.deepEqual(errors, []);
 });
 
+test('the two sentences on the page of an agent write the time as its fields do', LIMIT, async t => {
+  const { app, browser } = await world(t), today = new Date().getDay();
+  // Off duty the whole day, whatever the clock of this computer says.
+  app.desk.specialists.update('app', { loop: { on: true, every: 60, hours: { on: true, start: '09:00', end: '18:00', days: [(today + 3) % 7] } } });
+  await app.desk.schedules.create('app', { text: 'Read the new notes', repeat: 'daily', time: '16:00' });
+  const said = [['en', 'Every day at 04:00 PM', 'Off duty now until 09:00 AM.'], ['ko', '매일 오후 04:00', '지금은 오전 09:00까지 근무 외 시간이에요.'],
+    ['km', 'រៀងរាល់ថ្ងៃ នៅម៉ោង 04:00 PM', 'ឈប់សម្រាកឥឡូវនេះរហូតដល់ 09:00 AM។']];
+  for (const [lang, every, off] of said) {
+    const { page, context, errors } = await go(browser, app, 'specialist?id=app', { lang });
+    await page.locator('[data-feature="agent-page"]').waitFor(); await page.locator('.agp-tabs button').nth(2).click();
+    await page.getByText(every).first().waitFor(); await page.getByText(off).first().waitFor();
+    await page.getByText(off).first().scrollIntoViewIfNeeded(); await shot(page, `sentences-${lang}`); assert.deepEqual(errors, []); await context.close();
+  }
+});
+
 test('the time of the daily start is saved by the settings form', LIMIT, async t => {
   const { app, browser } = await world(t), board = { id: 'board', type: 'orbit', name: 'Board', url: 'http://127.0.0.1:1', enabled: false };
   app.store.saveConfig({ ...app.store.config(), sources: [board] });

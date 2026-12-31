@@ -45,6 +45,12 @@ pub fn folder(title: &str) -> i32 {
     crate::native::answer(pick(title))
 }
 
+/// The same window, for the start page (folder_window.rs). It runs on a thread of its own.
+pub fn ask(title: &str) -> Result<String> {
+    ready();
+    pick(title)
+}
+
 fn pick(title: &str) -> Result<String> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;

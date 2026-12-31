@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { t, locale } from '../../lib/i18n';
 import { TimeField } from '../../design/time';
+import { timeText } from '../../design/clock';
 import { refresh, toast } from './actions';
 import { makeRule, nextTimes, presetOf, localZone, today } from '../../../../public/schedule-rule.js';
 
@@ -13,15 +14,17 @@ const unitName = (freq: string, every: number) => ({ minutes: t`${every} min`, h
 const shortDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 const when = (at: Date) => at.toLocaleString(locale(), { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+const written = (time: string) => timeText(time, locale());
+
 export function ruleOfItem(item: any) {
   try { return item.rule || makeRule({ ...item, repeat: item.repeat || 'once' }); } catch { return null; }
 }
 // One line for the list: how often, then the end.
 export function ruleText(rule: any) {
   if (!rule) return '';
-  const at = (rule.times || []).join(', '), picked = rule.days || [], days = picked.join() === '1,2,3,4,5' ? t('Weekdays') : picked.length === 7 ? '' : picked.map(dayName).join(', ');
+  const at = (rule.times || []).map(written).join(', '), picked = rule.days || [], days = picked.join() === '1,2,3,4,5' ? t('Weekdays') : picked.length === 7 ? '' : picked.map(dayName).join(', ');
   const head = rule.freq === 'once' ? t`${shortDate(rule.date)} at ${at}`
-    : rule.freq === 'minutes' || rule.freq === 'hours' ? `${t`Every ${unitName(rule.freq, rule.every)}`}, ${rule.window.start}–${rule.window.end}${days ? ` · ${days}` : ''}`
+    : rule.freq === 'minutes' || rule.freq === 'hours' ? `${t`Every ${unitName(rule.freq, rule.every)}`}, ${written(rule.window.start)}–${written(rule.window.end)}${days ? ` · ${days}` : ''}`
     : rule.freq === 'days' ? (rule.every === 1 ? t`Every day at ${at}` : t`Every ${unitName('days', rule.every)} at ${at}`)
     : rule.freq === 'weeks' ? (rule.days.join() === '1,2,3,4,5' && rule.every === 1 ? t`Weekdays at ${at}` : rule.every === 1 ? (picked.length === 7 ? t`Every day at ${at}` : t`${days} at ${at}`) : t`Every ${unitName('weeks', rule.every)} on ${days} at ${at}`)
     : `${rule.every === 1 ? t('Monthly') : t`Every ${unitName('months', rule.every)}`} ${rule.month.by === 'day' ? (rule.month.day === -1 ? t('on the last day') : t`on day ${rule.month.day}`) : t`on the ${nthName(rule.month.nth)} ${dayName(rule.month.weekday)}`} ${t`at ${at}`}`;

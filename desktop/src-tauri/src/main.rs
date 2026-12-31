@@ -2,6 +2,7 @@
 
 mod data_note;
 mod door;
+mod folder_window;
 mod owner;
 mod heal;
 mod leftovers;
@@ -1021,6 +1022,15 @@ async fn restart_server() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| restart(false)).await.map_err(|error| error.to_string())?
 }
 
+// "Choose another folder" on the start page, while the drive with the data is away. Says whether the person chose one.
+#[tauri::command]
+async fn choose_data(title: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || match folder_window::ask(&title)? {
+        Some(folder) => data_note::take(&folder).map(|()| true),
+        None => Ok(false),
+    }).await.map_err(|error| error.to_string())?
+}
+
 fn ensure_browser(runtime: &Runtime) {
     if !runtime.bundled {
         return;
@@ -1052,7 +1062,7 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| open_from_args(app, &args)))
-        .invoke_handler(tauri::generate_handler![restart_server, startup_error, open_desk, not_proven])
+        .invoke_handler(tauri::generate_handler![restart_server, choose_data, startup_error, open_desk, not_proven])
         .setup(|app| {
             let handle = app.handle().clone();
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
