@@ -54,8 +54,8 @@ button.ds-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .ds-lead { display: grid; place-items: center; width: 32px; height: 32px; color: var(--muted); }
 .ds-lead .seat.mini, .ds-lead .seat.mini :is(.avwrap, .av) { display: block; width: 32px; height: 32px; margin: 0; }
 .ds-lead .halo { width: auto; height: auto; }
-.ds-blocks .b-icon .seat.mini, .side.info.wk .b-icon .seat.mini :is(.avwrap, .av) { display: block; width: 20px; height: 20px; margin: 0; }
-.ds-blocks .b-icon .seat .avwrap > .halo { display: none; }
+.side.wk .b-icon .seat.mini, .side.info.wk .b-icon .seat.mini :is(.avwrap, .av) { display: block; width: 20px; height: 20px; margin: 0; }
+.side.wk .b-icon .seat .avwrap > .halo { display: none; }
 :is(.ds-lead, .b-icon) .av { border-radius: 50%; }
 :is(.ds-lead, .b-icon) .av img { width: 100%; height: 100%; }
 
