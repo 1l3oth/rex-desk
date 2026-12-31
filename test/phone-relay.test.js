@@ -2,6 +2,8 @@ import { source } from './ui-source.js';
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import net from 'node:net';
+import { createHash } from 'node:crypto';
 import { PhoneRelay, relayProblem } from '../src/phone-relay.js';
 import { relayFrame, readRelayFrame, RELAY_OP } from '../src/phone-relay-frame.js';
 
@@ -16,6 +18,7 @@ function fakeSocket() {
   socket.play = (op, streamId, payload) => socket.emit('message', { data: relayFrame(op, streamId, payload) });
   return socket;
 }
+const letIn = socket => socket.play(RELAY_OP.WELCOME, 0, Buffer.from('{}'));
 const beats = ms => { for (let left = ms; left > 0; left -= 20000) mock.timers.tick(Math.min(20000, left)); };
 const waitFor = async check => { for (let i = 0; i < 100; i++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 10)); } throw new Error('timed out'); };
 
@@ -143,12 +146,12 @@ test('the desk pings the relay now and then, and dials again when the link has g
   try {
     const { desk } = fakeDesk(1), socket = fakeSocket(); let closed = 0; socket.close = () => { closed++; socket.emit('close', { code: 1006 }); };
     let dials = 0; const relay = new PhoneRelay(desk, { socket: () => (dials++, socket) });
-    relay.setEnabled(true); socket.emit('open');
+    relay.setEnabled(true); socket.emit('open'); letIn(socket);
     mock.timers.tick(20000);
     assert.ok(socket.sent.some(frame => frame.op === RELAY_OP.PING), 'a ping went out');
     socket.play(RELAY_OP.PONG, 0, Buffer.from('{}')); beats(60000);
     assert.equal(closed, 0, 'a link that answered is kept');
-    beats(80000);
+    beats(40000);
     assert.equal(closed, 1, 'a silent link is closed');
     assert.equal(dials, 2, 'and dialled again');
     relay.stop();
@@ -160,11 +163,11 @@ test('a dead link that never reports its close is let go at once and dialled aga
   try {
     const { desk } = fakeDesk(1), sockets = [];
     const relay = new PhoneRelay(desk, { socket: () => { const socket = fakeSocket(); socket.close = () => {}; sockets.push(socket); return socket; }, spread: () => 1 });
-    relay.setEnabled(true); sockets[0].emit('open');
+    relay.setEnabled(true); sockets[0].emit('open'); letIn(sockets[0]);
     beats(80000);
     assert.equal(relay.state, 'offline', 'the silent link is dropped without waiting for its close');
     assert.equal(relay.view().problem.detail, 'no answer from the relay');
-    mock.timers.tick(2399); assert.equal(sockets.length, 1, 'the wait is spread a little past two seconds');
+    mock.timers.tick(599); assert.equal(sockets.length, 1, 'the wait is spread a little past half a second');
     mock.timers.tick(1); assert.equal(sockets.length, 2, 'then it dials again');
     sockets[0].emit('close', { code: 1006 }); assert.equal(relay.state, 'connecting', 'a late close of the old line changes nothing');
     relay.stop();
@@ -176,13 +179,13 @@ test('a freeze of this desk is not read as a dead link: only real silence closes
   try {
     const { desk } = fakeDesk(1), socket = fakeSocket(); let closed = 0; socket.close = () => { closed++; socket.emit('close', { code: 1006 }); };
     const relay = new PhoneRelay(desk, { socket: () => socket });
-    relay.setEnabled(true); socket.emit('open');
+    relay.setEnabled(true); socket.emit('open'); letIn(socket);
     mock.timers.tick(20000); socket.play(RELAY_OP.PONG, 0, Buffer.from('{}'));
     mock.timers.setTime(Date.now() + 75000); mock.timers.tick(1);
     assert.equal(closed, 0, 'the stall itself does not close a healthy link');
     socket.play(RELAY_OP.PONG, 0, Buffer.from('{}')); beats(60000);
     assert.equal(closed, 0, 'and the pong read after the stall keeps it');
-    beats(80000);
+    beats(40000);
     assert.equal(closed, 1, 'a link that stays silent with the desk running is still closed');
     relay.stop();
   } finally { mock.timers.reset(); }
@@ -227,7 +230,7 @@ test('a reply read before the late beat after a freeze is not pushed into the fu
   try {
     const { desk } = fakeDesk(1), socket = fakeSocket(); let closed = 0; socket.close = () => { closed++; socket.emit('close', { code: 1006 }); };
     const relay = new PhoneRelay(desk, { socket: () => socket });
-    relay.setEnabled(true); socket.emit('open');
+    relay.setEnabled(true); socket.emit('open'); letIn(socket);
     mock.timers.tick(20000);
     mock.timers.setTime(Date.now() + 75000); socket.play(RELAY_OP.PONG, 0, Buffer.from('{}'));
     const replied = Date.now();
@@ -277,7 +280,7 @@ test('a text ping the relay answers by itself replaces the old ping, so an idle 
   try {
     const { desk } = fakeDesk(1), socket = fakeSocket();
     const relay = new PhoneRelay(desk, { socket: () => socket });
-    relay.setEnabled(true); socket.emit('open');
+    relay.setEnabled(true); socket.emit('open'); letIn(socket);
     mock.timers.tick(20000);
     assert.ok(socket.sent.some(frame => frame.text === 'ping') && socket.sent.some(frame => frame.op === RELAY_OP.PING), 'both go until the relay answers a text ping');
     socket.emit('message', { data: 'pong' }); socket.sent.length = 0; beats(40000);
@@ -376,4 +379,71 @@ test('the name goes both ways: a new name from the phone is kept, one given here
   desk.peers.self.name = 'Studio'; relay.sayName();
   const said = socket.sent.at(-1); assert.equal(said.op, RELAY_OP.COMPUTER); assert.deepEqual(JSON.parse(said.payload), { name: 'Studio' });
   relay.stop();
+});
+
+// A server on this computer that a real socket dials. mood: silent takes the connection and says nothing, unwelcoming opens the socket and answers pings only, fine welcomes.
+async function relayServer(t, mood) {
+  const server = { mood, dials: 0, open: new Set() }, frame = (op, data) => Buffer.concat([Buffer.from([0x80 | op, data.length]), data]);
+  const listener = net.createServer(line => {
+    const now = server.mood; server.dials++; server.open.add(line); line.on('close', () => server.open.delete(line)); line.on('error', () => {});
+    line.once('data', head => {
+      if (now === 'silent') return;
+      const key = /sec-websocket-key: (.+)\r\n/i.exec(String(head))[1], accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+      line.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+      if (now === 'fine') line.write(frame(2, Buffer.from(relayFrame(RELAY_OP.WELCOME, 0, Buffer.from('{}')))));
+      else line.on('data', data => { if (data[0] === 0x88) line.end(); else line.write(frame(1, Buffer.from('pong'))); });
+    });
+  });
+  await new Promise(resolve => { listener.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { for (const line of server.open) line.destroy(); listener.close(); });
+  server.url = `ws://127.0.0.1:${listener.address().port}/v1/relay/desk`; return server;
+}
+const within = async (check, ms, what) => { for (const end = Date.now() + ms; !check();) { assert.ok(Date.now() < end, what); await new Promise(resolve => { setTimeout(resolve, 20); }); } };
+
+for (const [mood, what, words] of [
+  ['unwelcoming', 'takes the socket and never welcomes', /^other: no welcome from the relay$/],
+  ['silent', 'takes the connection and never answers', /^unreachable: no answer to the dial$/],
+]) test(`a server that ${what}: the desk hangs up, dials again and is online once the server is fine`, async t => {
+  const warn = t.mock.method(console, 'warn', () => {}), server = await relayServer(t, mood), { desk, events } = fakeDesk(1);
+  const relay = new PhoneRelay(desk, { url: server.url, welcomeMs: 300, spread: () => 0 }); t.after(() => relay.stop());
+  relay.setEnabled(true); await within(() => server.dials === 1, 5000, 'it dials'); const [first] = server.open;
+  await within(() => server.dials > 1, 8000, 'it never dialled again');
+  assert.ok(events.some(([, kind, data]) => kind === 'phone-relay-error' && words.test(data.message)), JSON.stringify(events));
+  server.mood = 'fine'; await within(() => relay.online, 20000, 'it is online again');
+  await within(() => !server.open.has(first), 8000, 'the line that was given up is really closed');
+  const lines = warn.mock.calls.map(call => call.arguments[0]).filter(line => /Phone relay:/.test(line));
+  assert.ok(lines.some(line => /back after/.test(line))); for (const line of lines) assert.match(line, /^\d{4}-\d\d-\d\dT[\d:.]+Z Phone relay: /);
+});
+
+function dialler() {
+  const { desk } = fakeDesk(1), sockets = [];
+  const dial = () => { const socket = fakeSocket(); socket.close = () => { socket.closed = true; }; sockets.push(socket); return socket; };
+  return { relay: new PhoneRelay(desk, { socket: dial, spread: () => 0.5 }), sockets };
+}
+const steps = seconds => { for (let left = seconds; left > 0; left--) mock.timers.tick(1000); };
+
+test('the desk waits 30 seconds for the welcome, then dials with the usual waits; a welcome in time ends the wait', () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] }); const warn = mock.method(console, 'warn', () => {});
+  try {
+    const { relay, sockets } = dialler(); relay.setEnabled(true); sockets[0].emit('open');
+    for (let at = 0; at < 29; at++) { steps(1); sockets[0].emit('message', { data: 'pong' }); }
+    assert.equal(sockets[0].closed, undefined, 'not before'); steps(1); assert.equal(sockets[0].closed, true, 'answered pings are no welcome'); assert.equal(relay.state, 'offline');
+    steps(2); assert.equal(sockets.length, 2); steps(30 + 4); assert.equal(sockets.length, 2, 'the second wait is five seconds'); steps(1); assert.equal(sockets.length, 3);
+    steps(29); sockets[2].emit('open'); letIn(sockets[2]);
+    for (let at = 0; at < 120; at++) { steps(1); sockets[2].emit('message', { data: 'pong' }); }
+    assert.equal(relay.state, 'online'); assert.equal(sockets.length, 3); assert.equal(sockets[2].closed, undefined); relay.stop();
+    relay.start(); relay.stop(); steps(60); assert.equal(relay.state, 'off', 'a line hung up by hand is not counted as failed'); assert.equal(sockets.length, 4);
+  } finally { warn.mock.restore(); mock.timers.reset(); }
+});
+
+test('a computer that was busy still reads the welcome that waited; one that is always busy does not wait for ever', () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] }); const warn = mock.method(console, 'warn', () => {});
+  const busy = ms => { mock.timers.setTime(Date.now() + ms); mock.timers.tick(1); };
+  try {
+    const { relay, sockets } = dialler(); relay.setEnabled(true); sockets[0].emit('open');
+    steps(27); busy(75000); assert.equal(sockets[0].closed, undefined, 'the welcome may wait unread');
+    letIn(sockets[0]); steps(40); assert.equal(relay.state, 'online'); assert.equal(sockets.length, 1); relay.stop();
+    relay.setEnabled(true); sockets[1].emit('open'); for (let at = 0; at < 20 && !sockets[1].closed; at++) busy(9000);
+    assert.equal(sockets[1].closed, true); relay.stop();
+  } finally { warn.mock.restore(); mock.timers.reset(); }
 });

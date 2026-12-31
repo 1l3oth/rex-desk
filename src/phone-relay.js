@@ -10,6 +10,7 @@ const SIGN_OUT_MS = 8000, SIGN_OUT_AGAIN_MS = 30000, SIGN_OUT_SLOW_MS = 60 * 600
 const RETRY_MS = [2000, 5000, 15000, 30000, 60000], QUICK_MS = 500;
 const REPLACED_MS = 30000, MAX_REPLACED = 3, STABLE_MS = 60000, REPLACED_SLOW_MS = 5 * 60000;
 const PING_MS = 20000, DEAD_MS = 70000, STALL_MS = 2000;
+const WELCOME_MS = 30000, WELCOME_LOOKS = 6;
 // An answer waits while this much of the line is not sent yet, so a small message never stands behind a large file.
 const HELD = 1024 * 1024, HELD_LOOK_MS = 20;
 const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer', 'content-length']);
@@ -28,9 +29,12 @@ export function relayProblem({ code, reason = '', error = '', opened = false } =
   const words = String(reason || error || '').trim(), detail = (words && code ? `${words}, code ${code}` : words || (code ? `closed with code ${code}` : '')).slice(0, 200);
   return { reason: opened ? 'other' : 'unreachable', detail };
 }
+const say = text => console.warn(`${new Date().toISOString()} Phone relay: ${text}`);
+
 export class PhoneRelay {
-  constructor(desk, { url = RELAY_URL, socket = (target, token) => new WebSocket(target, { headers: { authorization: `Bearer ${token}` } }), port = () => desk.port, spread = Math.random } = {}) {
-    this.desk = desk; this.url = url; this.makeSocket = socket; this.port = port; this.spread = spread;
+  constructor(desk, { url = RELAY_URL, socket = (target, token) => new WebSocket(target, { headers: { authorization: `Bearer ${token}` } }),
+    port = () => desk.port, spread = Math.random, welcomeMs = WELCOME_MS } = {}) {
+    this.desk = desk; this.url = url; this.makeSocket = socket; this.port = port; this.spread = spread; this.welcomeMs = welcomeMs; this.greeting = null;
     this.secret = randomBytes(24).toString('base64url');
     this.streams = new Map(); this.socket = null; this.state = 'off'; this.tries = 0; this.timer = null; this.publicUrl = ''; this.problem = null; this.account = ''; this.replacedTries = 0; this.timers = new Map();
     this.list = desk.phoneList || new PhoneList(desk.store); this.waiting = new Map(); this.saidAt = new Map();
@@ -203,6 +207,7 @@ export class PhoneRelay {
     let socket; try { socket = this.makeSocket(this.dialUrl(), token); } catch (error) { this.failed({ error: error.message }); this.state = 'offline'; return this.retry(); }
     this.socket = socket; socket.binaryType = 'arraybuffer';
     let opened = false, error = '';
+    this.awaitWelcome(socket, () => opened);
     socket.addEventListener('open', () => { opened = true; this.heard = Date.now(); this.keepAlive(socket); this.send(RELAY_OP.HELLO, 0, json({ token, desk: this.store.nodeId, name: this.desk.peers?.self?.name || '', phones: this.phonesOn(), computer: true, mayTurnOn: this.untouched() })); });
     socket.addEventListener('message', event => { if (this.socket !== socket) return; this.heard = Date.now();
       // The relay answers a text ping with a text pong by itself, without waking up (L88): from then on only text pings go.
@@ -215,12 +220,30 @@ export class PhoneRelay {
   closed(socket, what) {
     this.release(socket); if (this.socket !== socket) return;
     const held = this.state === 'online' && Date.now() - this.onlineAt >= STABLE_MS;
+    clearTimeout(this.greeting);
     this.socket = null; this.account = ''; this.aiOnly = false; this.desk.outside?.line.lost(); this.dropStreams(); this.failed(what);
     // Not paid, but we did not say the line is for an outside AI: once more, saying so.
     const stay = what.code === 4002 && !this.dialedAi && this.outsideWanted() ? '' : STOP_CODES[what.code]; this.state = stay || 'offline';
     // The relay's edge cuts a working line every hour or two: dial back at once so phones barely notice. Only a line that held,
     // so a relay that drops each desk right after letting it in is not dialled every half second by all of them.
     if (!stay) this.retry(held ? QUICK_MS : 0); else if (what.code === 4001) this.retryReplaced();
+  }
+  // From the dial to the welcome. A line that opens and answers pings can still be one our server never let in, and a dial can stay without any answer.
+  // A look that comes late means this computer was busy, and the welcome may wait unread: it never ends the line, unless every look is late.
+  awaitWelcome(socket, opened) {
+    const every = this.welcomeMs / WELCOME_LOOKS; let left = WELCOME_LOOKS;
+    const look = () => {
+      clearTimeout(this.greeting); const last = Date.now();
+      this.greeting = setTimeout(() => {
+        if (this.socket !== socket) return;
+        const late = Date.now() - last - every; left--;
+        if (left > 0 || (late > STALL_MS && left > -WELCOME_LOOKS)) { look(); return; }
+        // First, so the log has our words and not those of the socket.
+        this.closed(socket, { reason: opened() ? 'no welcome from the relay' : 'no answer to the dial', opened: opened() });
+        try { socket.close(); } catch { /* it is given up anyway */ }
+      }, every); this.greeting.unref?.();
+    };
+    look();
   }
   keepAlive(socket) {
     this.release(socket);
@@ -245,9 +268,10 @@ export class PhoneRelay {
     this.downAt ??= Date.now();
     this.problem = relayProblem(what);
     const message = [this.problem.reason, this.problem.detail].filter(Boolean).join(': ');
-    this.store.event('', 'phone-relay-error', { message }); console.warn(`Phone relay: ${message}`);
+    this.store.event('', 'phone-relay-error', { message }); say(message);
   }
   stop() {
+    clearTimeout(this.greeting);
     clearTimeout(this.timer); clearTimeout(this.signer); this.timer = null; const socket = this.socket; this.release(socket); this.socket = null; this.account = ''; this.aiOnly = false; this.desk.outside?.line.lost(); this.dropStreams();
     try { socket?.close(); } catch {} this.state = 'off';
   }
@@ -267,8 +291,9 @@ export class PhoneRelay {
   dropStreams() { for (const stream of this.streams.values()) stream.request?.destroy(); this.streams.clear(); }
 
   onFrame({ op, streamId, payload }) {
+    if (op === RELAY_OP.WELCOME) clearTimeout(this.greeting);
     if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; let ai; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; ai = hello.ai; } catch {} this.aiOnly = ai?.only === true; this.desk.outside?.line.welcome(ai); if (!this.aiOnly) this.desk.peers?.relayUp?.(); this.list.begin(); this.signOutSoon();
-      if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
+      if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; say(`back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
       return; }
     if (op === AI.CALL || op === AI.STATE) return this.desk.outside?.line.frame(op, payload);
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
