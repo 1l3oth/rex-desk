@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT, bundle, onePage, words } from './build.mjs';
-import { explain, newBreaks } from '../design-check.mjs';
+import { advise, explain, newAdvice, newBreaks } from '../design-check.mjs';
 
 const WIDE = { width: 1180, height: 760 }, PHONE = { width: 390, height: 780 };
 const CUT = { side: { x: 740, y: 0, width: 440, height: 620 }, over: { x: 296, y: 0, width: 760, height: 560 } };
@@ -96,6 +96,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const open = file.endsWith('.html') ? [] : unsaid(readFileSync(file, 'utf8'));
   if (wrong.length) console.log(`Went wrong while it was drawn:\n  ${wrong.join('\n  ')}\n`);
   const broken = newBreaks(); if (broken.length) console.log(`Breaks a design rule:\n${broken.map(item => explain(item)).join('\n')}\n`);
+  const advice = file.endsWith('.html') ? [] : newAdvice([path.relative(ROOT, file)]); if (advice.length) console.log(`Advice, it holds nothing back:\n${advice.map(advise).join('\n')}\n`);
   if (open.length) console.log(`No Khmer or Korean yet, add them to public/i18n/km.json and ko.json:\n  ${open.join('\n  ')}\n`);
   console.log(`Open both pictures and look at them:\n  ${sheets.join('\n  ')}\n\nTen questions. One "no" means: repair it and run this again.`);
   for (const [index, question] of QUESTIONS.entries()) console.log(`  ${index + 1}. ${question}`);

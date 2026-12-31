@@ -24,10 +24,10 @@ export type BlockProps = {
 /** One pane of glass with a title; in Calm a flat block. Every group of things on a page or on the right side is one. */
 export function Block({ title, icon, onOpen, end, busy = false, half = false, children }: BlockProps) {
   return (
-    <section className={`b ${half ? 's' : 'm'} look-glass c-grey${busy ? ' busy' : ''}`} aria-label={title}>
+    <section className={`b ${half ? 's' : 'm'} ds-b look-glass c-grey${busy ? ' busy' : ''}`} aria-label={title}>
       <i className="b-busy" aria-hidden="true" />
       {title ? (
-        <header>{icon ? <span className="b-icon">{icon}</span> : null}<h3>{title}</h3>{end ? <span className="ds-end">{end}</span> : null}
+        <header>{icon ? <span className="b-icon ds-icon">{icon}</span> : null}<h3>{title}</h3>{end ? <span className="ds-end">{end}</span> : null}
           {onOpen ? <button type="button" className="b-open" aria-label={t`Open ${title}`} onClick={onOpen}>{t('Open')}</button> : null}
         </header>
       ) : null}

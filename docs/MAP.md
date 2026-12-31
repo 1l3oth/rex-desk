@@ -513,6 +513,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/design/names.mjs`: writes `docs/design/NAMES.md` out of the real styles
 - `scripts/design/look.mjs`: `npm run look -- <file>`, two sheets of pictures of a new thing in the app, and ten questions about it
 - `scripts/design/build.mjs`: makes the living page of the design parts, one file that needs no server
+- `scripts/design-hints.mjs`: what the design check says to use instead (the nearest name, the part), and its advice
+- `lint/route-tree.mjs`: makes `ui/src/routeTree.gen.ts` for the type check, so a fresh checkout needs no build first
 - `scripts/design-check.mjs`: new code in ui/src that breaks docs/DESIGN-RULES.md, or a centered page column that breaks docs/LAYOUT-RULES.md
 - `scripts/black-screen-heal-test.ps1`: freezes a test desk's WebView2 GPU process (port 4337, never 4317) and checks the window draws again by itself (`desktop/src-tauri/src/heal.rs`)
 - `scripts/webview2-watch.ps1`: read-only log of which WebView2 process is replaced while the window heals

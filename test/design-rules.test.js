@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ADVICE, adviceFor, hintFor, nameFor } from '../scripts/design-hints.mjs';
 import { RULES, explain, newBreaks, ruleFile, ruleLine, scanSource } from '../scripts/design-check.mjs';
 
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
@@ -51,5 +52,41 @@ test('a break says in plain words which rule it breaks and where that rule is wr
   const said = explain(item, rules);
   assert.match(said, /^ui\/src\/x\.css:1 breaks a design rule \(docs\/DESIGN-RULES\.md:\d+, radius\)\. A corner radius off the scale/);
   const [column] = scanSource('.page{max-width:960px;margin:0 auto}', 'ui/src/x.css');
-  assert.match(explain(column, rules), /^ui\/src\/x\.css:1 breaks a design rule \(docs\/LAYOUT-RULES\.md:25, centered-column\)\. A centered max-width column/);
+  assert.match(explain(column, rules), /^ui\/src\/x\.css:1 breaks a design rule \(docs\/LAYOUT-RULES\.md:\d+, centered-column\)\. A centered max-width column/);
+});
+
+test('a break names what to use instead, so that a small AI can repair it', () => {
+  const said = (source, file = 'ui/src/x.css') => explain(scanSource(source, file)[0], rules);
+  assert.match(said('.x{background:#1b1e24}'), /#1b1e24 -> var\(--solid\)/);
+  assert.match(said('.x{color:#e6e8ec}'), /#e6e8ec -> var\(--ink\)/);
+  assert.match(said('.x{border:1px solid #ddd}'), /#ddd -> var\(--line\)/);
+  assert.match(said('.x{color:rgb(208, 34, 45)}'), /-> var\(--bad\)/);
+  assert.doesNotMatch(said('#feed{color:#fff}'), /#feed ->/);
+  assert.match(said('.x{backdrop-filter:blur(12px)}'), /Glass is our look, but it comes from the parts: Block, AgentDesk, PopupButton/);
+  assert.match(said('.x{padding:7px 12px}'), /7px -> 6px/);
+  assert.match(said('.x{border-radius:28px}'), /28px -> 16px/);
+  assert.match(said('<input placeholder={t("Name")} />', 'ui/src/x.tsx'), /TextField/);
+  assert.deepEqual([nameFor('#12', 'words'), hintFor('focus', 'x')], ['', '']);
+});
+
+test('advice is given for glass by hand, movement, wordless and small buttons and small text, and never counts as a break', () => {
+  const adviceOf = (source, file = 'ui/src/x.css') => adviceFor(source, file).map(item => item.rule), found = [
+    [['glass'], '.x{background:var(--pane-shine),var(--pane-body)}'], [[], '.x{background:var(--pane-body)}', 'ui/src/design/x.css'],
+    [['movement'], '.x{animation:turn 2s linear infinite}'], [[], 'html:not([data-calm=on]) .x{animation:turn 2s linear infinite}'],
+    [['small-button'], '.x-btn{height:28px}'], [[], '.x-btn{height:32px}.x-btn::before{height:8px}.x-btn svg{height:16px}'],
+    [['small-text'], '.x{font:400 11px/1.4 var(--sans)}'], [[], '.x{font:400 12px/1.4 var(--sans)}'], [[], '.x{font-size:1.2em}'],
+    [['wordless-button'], '<button type="button" aria-label={t("Copy")}>{ICONS.copy}</button>', 'ui/src/x.tsx'],
+    [[], '<button type="button" aria-label={t("Close")}>{ICONS.cross}</button><button type="button">{ICONS.copy}{t("Copy")}</button>', 'ui/src/x.tsx'],
+  ];
+  for (const [wanted, source, file] of found) assert.deepEqual(adviceOf(source, file), wanted, source);
+  assert.deepEqual(Object.keys(ADVICE).filter(rule => rule in RULES), [], 'advice is no rule');
+});
+
+test('the styles of the design parts reach only the parts: a screen that is there already never changes because of them', () => {
+  const bare = read('ui/src/design/design.css').replaceAll(/\/\*[\s\S]*?\*\//g, ''), loose = [];
+  for (const [, selector] of bare.matchAll(/([^{}]+)\{/g)) {
+    const one = selector.trim(); if (!one || /^(?:@|\d+%$|from$|to$)/.test(one)) continue;
+    if (!/\.ds-/.test(one.replaceAll(/:not\([^)]*\)/g, ''))) loose.push(one);
+  }
+  assert.deepEqual(loose, [], 'name a class of the parts (ds-) in each of them');
 });

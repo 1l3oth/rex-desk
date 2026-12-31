@@ -77,7 +77,7 @@ export function Menu({ word, icon, rows }: { word: string; icon?: ReactNode; row
       <button ref={from} type="button" className="ctl ds-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{icon}{word}</button>
       {open ? (
         <Pop from={from} title={word} close={close}><div className="ds-menu" role="menu" tabIndex={-1} onKeyDown={walk}>
-          {rows.map(row => <MenuRow key={'label' in row ? row.label : 'line'} row={row} close={close} />)}
+          {rows.map((row, at) => <MenuRow key={'label' in row ? row.label : `line after ${JSON.stringify(rows[at - 1])}`} row={row} close={close} />)}
         </div></Pop>
       ) : null}
     </>

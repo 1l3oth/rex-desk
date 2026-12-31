@@ -102,8 +102,9 @@ test('becomes waits for the value, and says what stands there when it never come
 test('a file that a commit imports and does not hold is named', () => {
   const all = new Set(['test/a.test.js', 'src/a.js', 'ui/src/lib/b.ts']);
   const text = 'import { a } from \'../src/a.js\';\nimport {\n  one,\n} from \'./pretend.js\';\nconst made = "import x from \'./not-real.js\'";\n';
-  const texts = [['test/a.test.js', text], ['ui/src/c.tsx', 'import { b } from \'./lib/b\';\nimport \'./tree.gen\';\n']];
-  assert.deepEqual(missingImports(texts, all), [{ file: 'test/a.test.js', wanted: 'test/pretend.js' }]);
+  const address = 'export const ROOT = new URL(\'../..\', import.meta.url), FILE = \'./none.txt\';\nexport { a } from \'./lost.js\';\nexport type { B } from \'../lib/b\';\n';
+  const texts = [['test/a.test.js', text], ['src/x/c.js', address], ['ui/src/c.tsx', 'import { b } from \'./lib/b\';\nimport \'./tree.gen\';\n']];
+  assert.deepEqual(missingImports(texts, all), [{ file: 'test/a.test.js', wanted: 'test/pretend.js' }, { file: 'src/x/c.js', wanted: 'src/x/lost.js' }, { file: 'src/x/c.js', wanted: 'src/lib/b' }]);
 });
 
 test('the tests for a change: those that read it as text, hold its words or import it', () => {

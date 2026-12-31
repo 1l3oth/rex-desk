@@ -1,7 +1,7 @@
 // What a file imports from this project, and whether it is there. The type check does not see it for .js files.
 import path from 'node:path';
 
-const FIXED = String.raw`^(?:import|export)\b[^'"\n]*|^\}\s*from\s*`, WANTED = String.raw`['"](\.\.?\/[^'"\n]+)['"]`;
+const FIXED = String.raw`^import\b[^'"\n]*|^export\s*(?:type\s*)?[*{][^'"\n]*|^\}\s*from\s*`, WANTED = String.raw`['"](\.\.?\/[^'"\n]+)['"]`;
 export const IMPORT = new RegExp(String.raw`(?:${FIXED}|\bawait import\(\s*)${WANTED}`, 'gm');
 const AT_THE_TOP = new RegExp(`(?:${FIXED})${WANTED}`, 'gm');
 const ENDS = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js'];

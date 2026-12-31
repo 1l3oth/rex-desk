@@ -59,8 +59,8 @@ How code is written here, as by a senior engineer. A program checks every line b
 ## What people see
 
 34. A screen reader can say the name of every field and button, and the keyboard can use them. `label-has-associated-control`, `control-has-associated-label`, `click-events-have-key-events`, `interactive-supports-focus`
-35. Every text has Khmer, and the unseen sign between Khmer words stays in. `scripts/i18n-keys.mjs`, `rex/khmer-signs`
-36. The page keeps [DESIGN-RULES.md](DESIGN-RULES.md) and [LAYOUT-RULES.md](LAYOUT-RULES.md). `scripts/design-check.mjs`. A style with `:has()` before its last part ends in a class: else every change on the page costs the whole page. `test/style-speed.test.js`
+35. Every text of the app has Khmer in `public/i18n/km.json`, written without unseen signs: the browser breaks the lines by itself. Text a person or an agent wrote is never cleaned of them. `scripts/i18n-keys.mjs`, `test/i18n.test.js`, `rex/khmer-signs`
+36. The page keeps [DESIGN-RULES.md](DESIGN-RULES.md) and [LAYOUT-RULES.md](LAYOUT-RULES.md). `scripts/design-check.mjs`. A style of the design parts names a `ds-` class, so it changes nothing else. A style with `:has()` before its last part ends in a class: else every change on the page costs the whole page. `test/style-speed.test.js`
 
 ## Commits and tests
 

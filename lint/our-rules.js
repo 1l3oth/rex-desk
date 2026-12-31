@@ -131,8 +131,8 @@ const openAddress = {
   }),
 };
 
-// The Khmer sign for "a word ends here" cannot be seen, and without it the text breaks in the wrong place.
-const WORD_END = '\u200b';
+// The Khmer sign for "a word ends here" cannot be seen. What a person or an agent wrote keeps it: without it that text breaks in the wrong place.
+const WORD_END = '\u200b', SIGN_SAYS = 'This takes U+200B out of what somebody wrote. Khmer needs it between words there: leave it in. (Only our own words in km.json are written without it.)';
 const khmerSigns = {
   create: context => ({
     CallExpression(node) {
@@ -140,7 +140,7 @@ const khmerSigns = {
       if (!['replace', 'replaceAll'].includes(nameOf(node.callee)) || !(pattern?.value instanceof RegExp)) return;
       const signs = new RegExp(pattern.value.source, pattern.value.flags.replace(/[gy]/g, ''));
       // "All but letters" makes a name or a key: that is not the text a person reads.
-      if (signs.test(WORD_END) && !['\u1780', '!'].some(sign => signs.test(sign))) report(context, pattern, 'This takes U+200B out of the text. Khmer needs it between words: leave it in.');
+      if (signs.test(WORD_END) && !['\u1780', '!'].some(sign => signs.test(sign))) report(context, pattern, SIGN_SAYS);
     },
   }),
 };

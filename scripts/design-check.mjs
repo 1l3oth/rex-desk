@@ -1,11 +1,13 @@
 // Checks ui/src against docs/DESIGN-RULES.md and docs/LAYOUT-RULES.md, so a rule break fails the tests instead of waiting for a person to spot it.
 // Only new code is flagged: what was already there is listed in test/design-allowlist.json (one short id per line of code).
-//   node scripts/design-check.mjs            lists the breaks not in the allowlist
+//   node scripts/design-check.mjs            lists the breaks not in the allowlist, and advice for what changed since the last commit
 //   node scripts/design-check.mjs --update   writes today's breaks into the allowlist (only to drop fixed ones or after a reviewed exception)
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ADVICE, adviceFor, hintFor } from './design-hints.mjs';
 import { collectKeys, loadLanguage } from './i18n-keys.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -13,15 +15,40 @@ const RULES_FILE = 'docs/DESIGN-RULES.md', LAYOUT_FILE = 'docs/LAYOUT-RULES.md',
 
 // Each check names the line of DESIGN-RULES.md (or LAYOUT-RULES.md, when it has file) it enforces (found by its words, so the line number stays right when the file changes).
 export const RULES = {
-  'raw-color': { says: 'A raw color value. Use a color token from public/chat.css (var(--ink), var(--accent)...), or currentColor in icons.', rule: "Don't let generated code drift from the project's tokens." },
-  decoration: { says: 'A gradient, glow, blur or glass effect. Use a flat surface unless it shows a real layer or state.', rule: 'No blue-purple gradients, neon glow, blurred orbs' },
+  'raw-color': {
+    says: 'A colour written as a value. Write its name, so it follows the theme and the light; currentColor in icons.',
+    rule: "Don't let generated code drift from the project's tokens.",
+  },
+  decoration: {
+    says: 'Glass, a gradient, a glow or a blur drawn by hand. Glass is our look, but it comes from the parts: Block, AgentDesk, PopupButton '
+      + '(ui/src/design/index.ts). Something that is no part wears the names: background: var(--sheet); box-shadow: var(--sheet-edge).',
+    rule: 'No blue-purple gradients, neon glow, blurred orbs',
+  },
   spacing: { says: 'A spacing value off the scale (0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64 px).', rule: 'Use the spacing scale consistently' },
   radius: { says: 'A corner radius off the scale (0 to 4, 6, 8, 10, 12, 14, 16 px, or 50% / 999px for a true circle or pill).', rule: 'No oversized radii or pill shapes applied to everything.' },
-  'placeholder-label': { says: 'A field with a placeholder and no visible label. Put it in a <label>, or point a <label htmlFor> or aria-labelledby at it.', rule: 'Placeholder text is not a label.' },
-  'locked-type': { says: 'Type that ignores zoom or is too small to read: no vw/vh font sizes, no zoom locks, nothing under 11px.', rule: "Respect system font scaling and zoom. Don't lock type sizes." },
-  focus: { says: 'A clickable element a keyboard cannot reach or see: use a <button>, or give it role, tabIndex and a key handler; never remove the outline without a :focus-visible style.', rule: 'visible focus states' },
-  'centered-column': { file: LAYOUT_FILE, says: 'A centered max-width column with auto side margins. Use the layout of the nearest sibling page (full width, grid, split pane). If the content really needs a narrow measure (prose, one focused form), say so in a comment on the line or just above: /* layout: <what it constrains and why> */.', rule: 'Do not wrap a new page in a centered max-width container' },
-  'translation-length': { says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the screen in that language.', rule: 'translated text (en, km, ko) for overflow' },
+  'placeholder-label': {
+    says: 'A field with a placeholder and no visible label. Take TextField or SearchField (ui/src/design/index.ts), or put it in a <label>.',
+    rule: 'Placeholder text is not a label.',
+  },
+  'locked-type': {
+    says: 'Type that ignores zoom or is too small to read: no vw/vh font sizes, no zoom locks, nothing under 11px. Take var(--text-xs) to var(--text-xl).',
+    rule: "Respect system font scaling and zoom. Don't lock type sizes.",
+  },
+  focus: {
+    says: 'A clickable element a keyboard cannot reach or see: take Button or Row with onClick (ui/src/design/index.ts), or give it role, tabIndex and a key '
+      + 'handler; never remove the outline without a :focus-visible style.',
+    rule: 'visible focus states',
+  },
+  'centered-column': { file: LAYOUT_FILE,
+    says: 'A centered max-width column with auto side margins. Take Page with Block in it (ui/src/design/index.ts): it uses the whole window. If the content '
+      + 'really needs a narrow measure (prose, one focused form), say so in a comment on the line or just above: /* layout: <what it constrains and why> */.',
+    rule: 'Do not wrap a new page in a centered max-width container',
+  },
+  'translation-length': {
+    says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the '
+      + 'screen in that language.',
+    rule: 'translated text (en, km, ko) for overflow',
+  },
 };
 
 const SPACING = new Set([0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64]);
@@ -138,10 +165,34 @@ export const loadAllowed = () => new Set(existsSync(path.join(root, ALLOW_FILE))
 
 // One plain line per break: what is wrong, where, and which line of the rules it breaks.
 export function explain(item, text) {
-  return `${item.file}:${item.line} breaks a design rule (${ruleFile(item.rule)}:${ruleLine(item.rule, text?.[ruleFile(item.rule)] ?? text)}, ${item.rule}). ${RULES[item.rule].says}\n    ${item.text}`;
+  const hint = hintFor(item.rule, item.text);
+  return `${item.file}:${item.line} breaks a design rule (${ruleFile(item.rule)}:${ruleLine(item.rule, text?.[ruleFile(item.rule)] ?? text)}, ${item.rule}). ${RULES[item.rule].says}${hint && ` ${hint}`}\n    ${item.text}`;
 }
 
 export function newBreaks() { const allowed = loadAllowed(); return scan().filter(item => !allowed.has(item.id)); }
+
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+const before = file => { try { return git('show', `HEAD:${file}`); } catch { return ''; } };
+/** What stands in ui/src and is not in the last commit yet. Without git there is nothing to say. */
+export function changedFiles() {
+  try {
+    const names = git('diff', '--name-only', '--diff-filter=ACMR', 'HEAD', '--', 'ui/src') + git('ls-files', '--others', '--exclude-standard', '--', 'ui/src');
+    return [...new Set(names.split('\n'))].filter(name => /\.(?:tsx?|css)$/.test(name));
+  } catch { return []; }
+}
+/** Advice for the lines that are new. It is only said, nothing is refused because of it. */
+export function newAdvice(names = changedFiles()) {
+  return names.flatMap(name => {
+    const file = name.replaceAll('\\', '/'), old = new Set(adviceFor(before(file), file).map(item => `${item.rule} ${item.text}`));
+    return adviceFor(readFileSync(path.resolve(root, file), 'utf8'), file).filter(item => !old.has(`${item.rule} ${item.text}`));
+  });
+}
+export const advise = item => `${item.file}:${item.line} (advice, ${item.rule}) ${ADVICE[item.rule]}\n    ${item.text}`;
+function sayAdvice() {
+  const names = changedFiles(), advice = newAdvice(names), screens = names.filter(name => name.endsWith('.tsx') && !before(name));
+  if (advice.length) console.log(`\nAdvice, it holds nothing back:\n${advice.map(advise).join('\n')}`);
+  if (screens.length) console.log(`\nNow look at it: ${screens.slice(0, 5).map(name => `npm run look -- ${name}`).join('\n                ')}`);
+}
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (process.argv.includes('--update')) {
@@ -153,5 +204,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     for (const item of fresh) console.log(explain(item, text));
     console.log(fresh.length ? `${fresh.length} new design breaks.` : 'No new design breaks.');
     process.exitCode = fresh.length ? 1 : 0;
+    sayAdvice();
   }
 }
