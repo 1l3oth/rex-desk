@@ -251,10 +251,10 @@ $null = Start-Agent (Join-Path $ownFolder 'rex-desk-engine.exe') (Join-Path $own
 $atSignIn = Join-Path ([Environment]::GetFolderPath('Startup')) 'Rex Desk server.lnk'
 $null = Invoke-Capped $exeHome @('--rex-autostart', "`"$atSignIn`"") 'start at sign-in'
 if (-not (Test-Path $atSignIn)) { throw 'start at sign-in: Rex Desk wrote no entry for it.' }
-# The uninstaller copies itself to a temp folder, starts that copy and ends at once: the copy is waited for by its result.
+# The uninstaller copies itself to a temp folder, starts that copy and ends at once. Removing the folder is the last thing the copy does.
 $null = Invoke-Capped (Join-Path $env:LOCALAPPDATA 'Rex Desk\uninstall.exe') @('/S') 'exe uninstall'
 $deadline = (Get-Date).AddMinutes(2)
-while ((Get-Date) -lt $deadline -and ((Test-Path $exeHome) -or (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(Au_|Un_[A-Z]?)$' }))) { Start-Sleep -Seconds 1 }
+while ((Get-Date) -lt $deadline -and (Test-Path $exeFolder)) { Start-Sleep -Seconds 1 }
 if (Test-Path $exeFolder) { Show-State 'exe uninstall'; throw "exe: the uninstaller left behind: $((Get-ChildItem $exeFolder -Recurse -File | Select-Object -First 10 -ExpandProperty FullName) -join ', ')" }
 if (Test-Path 'HKCU:\Software\Classes\rexdesk') { throw 'exe: the uninstaller left the rexdesk link in the registry.' }
 if (Test-Path $atSignIn) { throw 'exe: the uninstaller left the entry that starts Rex Desk at sign-in.' }
