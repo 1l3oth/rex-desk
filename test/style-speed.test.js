@@ -42,3 +42,18 @@ test('no style makes the browser work out the whole page at every change', () =>
     .flatMap(name => slowOnes(readFileSync(path.join(ROOT, folder, name), 'utf8')).map(head => `${folder}/${name}: ${head}`)));
   assert.deepEqual(found, [], 'give the last part of these a class of its own');
 });
+
+// Small and seldom drawn: icons, and the frames of one look.
+const KNOWN = new Set(['--ic', '--frame', '--frame-mine', '--leaf']);
+/** Pictures kept in a variable: at each small change the browser takes such a picture for a new one and draws all that wears it again. */
+export function picturesInVariables(css) {
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[\w-]+)\s*:\s*[^;{}"']*url\(/g)].map(([, name]) => name).filter(name => !KNOWN.has(name));
+}
+
+test('no style keeps a picture in a variable', () => {
+  assert.deepEqual(picturesInVariables('.a{--stone:url("data:x;y");color:red}.b{--two:red url(a.svg)}'), ['--stone', '--two']);
+  assert.deepEqual(picturesInVariables('.a{--c:red;background:url(a.svg)}.b{--ic:url(b.svg)}/* --x:url(c) */'), []);
+  const found = FOLDERS.flatMap(folder => readdirSync(path.join(ROOT, folder)).filter(name => name.endsWith('.css'))
+    .flatMap(name => picturesInVariables(readFileSync(path.join(ROOT, folder, name), 'utf8')).map(head => `${folder}/${name}: ${head}`)));
+  assert.deepEqual(found, [], 'write the picture out in background-image');
+});

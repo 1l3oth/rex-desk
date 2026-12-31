@@ -36,13 +36,22 @@ test('a reply streams into the open chat after a refused first stream, and chats
     await page.waitForFunction(() => performance.getEntriesByType('resource').filter(entry => entry.name.endsWith('/api/events')).length >= 1, null, { timeout: 15000 });
     await page.waitForTimeout(2500);
     assert.ok(refused >= 2, 'the refused stream is opened again');
+    // React writes a field's name again each time it draws the message box, also when nothing in it is new.
+    await page.evaluate(() => {
+      window.__drawn = 0;
+      const watch = new MutationObserver(list => { window.__drawn += list.length; });
+      watch.observe(document.querySelector('.composer'), { attributes: true, childList: true, subtree: true });
+    });
     let text = '';
     for (const word of ['The', 'live', 'reply', 'streams', 'in', 'word', 'by', 'word.']) {
       text = `${text} ${word}`.trim();
       app.desk.store.emit('partial', { runId: 'chat-a', text: word.endsWith('.') ? `${text}\n\n${'More of the reply. '.repeat(20)}` : text });
       await page.waitForTimeout(60);
+      // The page itself is drawn once, when the reply begins.
+      if (word === 'The') { await showing('chat-a', 'The'); await page.evaluate(() => { window.__drawn = 0; }); }
     }
     await showing('chat-a', 'The live reply streams in word by word.');
+    assert.equal(await page.evaluate(() => window.__drawn), 0, 'a written word draws its own bubble, not the message box too');
     await page.waitForTimeout(400);
     assert.ok(await below() <= 2, `follows the streaming reply (${await below()}px below)`);
 
