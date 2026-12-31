@@ -4,6 +4,8 @@ import type { BlockKind, BodyProps, SideInfo } from '../types';
 import { useSideTab } from '../../classic/side-tab';
 import { PinnedList, chatPinsOf, pinChatKey } from '../../components/chat/pins';
 import { SharedList, collectShared, isSaid, withChatLinks, type ChatLink } from '../../components/files/shared';
+import { useShares } from '../../features/share/data';
+import { SharedLinks } from '../../features/share/list';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { Choice, type Pick } from '../choice';
@@ -48,19 +50,24 @@ function useNewest(found: Found) {
   return box;
 }
 
-const TABS = () => [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]] as const;
+const TABS = () => [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')], ['shared', t('Shared')]] as const;
+function Inside({ tab, data, all }: { tab: ReturnType<typeof TABS>[number][0]; data: Data; all: Found }) {
+  if (tab === 'shared') return <SharedLinks />;
+  return tab === 'pinned' ? <PinnedList chat={data.chat} /> : <SharedList shared={all} tab={tab} pinChat={data.chat} rows />;
+}
 function Tabs({ data }: { data: Data }) {
   const all = useAll(data), part = useSideTab(state => state.part), setPart = useSideTab(state => state.setPart);
-  const tab = TABS().find(([id]) => id === part)?.[0] || 'media';
-  const box = useNewest(all), counts = { media: all.media.length, files: all.files.length, links: all.links.length, pinned: data.pinned };
-  const list = TABS().map(([id, label]): Pick => ({
-    id, label: <>{label}{counts[id] ? <span className="tcount">{counts[id] > 99 ? '99+' : counts[id]}</span> : null}</>,
+  const { on, shares } = useShares(), tabs = TABS().filter(([id]) => on || id !== 'shared'), tab = tabs.find(([id]) => id === part)?.[0] || 'media';
+  const box = useNewest(all), knocks = shares.some(one => one.knocks.length);
+  const counts = { media: all.media.length, files: all.files.length, links: all.links.length, pinned: data.pinned, shared: shares.length };
+  const list = tabs.map(([id, label]): Pick => ({
+    id, label: <>{label}{counts[id] ? <span className="tcount">{counts[id] > 99 ? '99+' : counts[id]}</span> : null}{id === 'shared' && knocks ? <i className="shp-dot" /> : null}</>,
     mark: { 'data-gallery': id, 'data-pin-tab': id === 'pinned' ? '' : undefined },
   }));
   return (
     <div data-feature="gallery" className="b-gal" ref={box}>
       <Choice className="b-gal-tabs" whole label={t('Gallery')} list={list} at={tab} pick={setPart} />
-      <div className="b-gal-in" key={tab}>{tab === 'pinned' ? <PinnedList chat={data.chat} /> : <SharedList shared={all} tab={tab} pinChat={data.chat} rows />}</div>
+      <div className="b-gal-in" key={tab}><Inside tab={tab} data={data} all={all} /></div>
     </div>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { chatKey, detachedHere, homePath, isDetached, mainRunOf } from '../../lib/detach';
 import { t } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
+import { headingBy } from '../../features/share/data';
+import { ShareButton } from '../../features/share/window';
 import { FileWindow, downloadUrl, fileWindowOrder, openFile, openImage, openPage, placeWindow, useFileWindow, useFiles, type Place } from '../files/window';
 
 export { openFile, openImage, openPage, useFiles };
@@ -96,7 +98,11 @@ function PageView() {
     if (!page) return;
     close.current?.focus();
     // Escape closes it wherever the focus is in Rex Desk (keys typed inside the page itself stay with the page).
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); useFiles.setState({ page: null }); } };
+    // A small window that is open above the page (Share) closes first.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector('.shp-float')) return;
+      event.preventDefault(); event.stopPropagation(); useFiles.setState({ page: null });
+    };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [page]);
@@ -104,7 +110,13 @@ function PageView() {
   const done = () => useFiles.setState({ page: null });
   return (
     <div className="page-view pv" role="dialog" aria-modal="true" aria-label={page.title}>
-      <div className="pv-bar"><b>{page.title}</b><span className="spacer" /><a className="btn small" href={downloadUrl(page.src)} download>{t('Download')}</a><a className="btn small pv-new" href={page.src} target="_blank" rel="noopener noreferrer">{t('Open in a new window')}</a><button ref={close} type="button" className="btn small" onClick={done}>{t('Close')}</button></div>
+      <div className="pv-bar">
+        <b>{page.title}</b><span className="spacer" />
+        <ShareButton src={page.src} title={page.title} />
+        <a className="btn small" href={downloadUrl(page.src)} download>{t('Download')}</a>
+        <a className="btn small pv-new" href={page.src} target="_blank" rel="noopener noreferrer">{t('Open in a new window')}</a>
+        <button ref={close} type="button" className="btn small" onClick={done}>{t('Close')}</button>
+      </div>
       <iframe className="pv-frame" sandbox="allow-scripts" src={page.src} title={page.title} />
     </div>
   );
@@ -129,8 +141,7 @@ export function Viewer() {
       const button = (event.target as Element | null)?.closest?.<HTMLElement>('[data-page-open]'); if (!button) return;
       event.preventDefault();
       // The bar shows the page's own title from the message ("Explanation: Weekly report"), not the button's words.
-      const heading = button.closest('.md-in, .msg, li')?.querySelector('strong')?.textContent?.replace(/^Explanation(?: of #\S+)?:\s*/, '').trim();
-      openPage(button.dataset.pageOpen || '', heading || button.textContent?.trim() || undefined);
+      openPage(button.dataset.pageOpen || '', headingBy(button) || undefined);
     };
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);

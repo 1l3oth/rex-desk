@@ -7,6 +7,7 @@
   --well:rgba(3,5,10,.34);--well-edge:inset 0 1px 4px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.045);
   --board:color-mix(in srgb,var(--ink) 27%,var(--solid));--pane:linear-gradient(180deg,color-mix(in srgb,var(--ink) 15%,var(--solid)),color-mix(in srgb,var(--ink) 6%,var(--solid)));
   --pane-glare:linear-gradient(103deg,rgba(255,255,255,.1) 0,rgba(255,255,255,.03) 34%,transparent 35%),linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 60%);--pane-edge:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.075);
+  --ball:radial-gradient(circle at 34% 26%,#fff,color-mix(in srgb,var(--accent) 50%,#fff) 15%,var(--accent) 50%,color-mix(in srgb,var(--accent) 58%,#1b1050));--ball-glow:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 60%,transparent),transparent);
   --under:rgba(0,0,0,.55);--name:color-mix(in srgb,var(--ink) 90%,var(--solid));--ask:color-mix(in srgb,var(--warn) 78%,var(--ink));--busy:color-mix(in srgb,var(--accent) 62%,var(--ink));
   --pane-body:linear-gradient(180deg,color-mix(in srgb,var(--ink) 14%,var(--solid)) 0,color-mix(in srgb,var(--ink) 8.5%,var(--solid)) 64px,color-mix(in srgb,var(--ink) 5.5%,var(--solid)) 210px);
   --pane-shine:linear-gradient(103deg,rgba(255,255,255,.062) 0,rgba(255,255,255,.02) 27%,transparent 27.4%),linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.012) 70px,transparent 120px);

@@ -44,6 +44,8 @@ Only on the left side, the right side, in `Blocks` and in popups. In Calm the fi
 | `var(--pane-low)` | its edge and shadow when it lies | made of several | made of several |
 | `var(--busy)` | the words of what works | `color-mix(in srgb,#5aa2ff 62%,#e6e8eb)` | `color-mix(in srgb,#0969da 78%,#1f2328)` |
 | `var(--ask)` | the words of what waits for the person | `color-mix(in srgb,#d29922 78%,#e6e8eb)` | `color-mix(in srgb,#9a6700 62%,#1f2328)` |
+| `var(--ball)` | a round place that is taken | made of several | made of several |
+| `var(--ball-glow)` | the light around it | made of several | made of several |
 
 ## Small controls
 

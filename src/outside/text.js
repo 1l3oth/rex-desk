@@ -195,6 +195,12 @@ function unknownLink(text, links) {
   return [...found, ...targets.map(target => target.replace(/^<|>$/g, ''))].some(link => !known(link));
 }
 
+/** For something longer than an answer, like a whole page: is a key in it, or one of these secrets, also written as an address or as signs of a page? */
+export function carriesKey(input, secrets = []) {
+  const seen = [...new Set([input, percentDecoded(input), entitiesDecoded(input)])];
+  return seen.some(holdsKey) || holdsSecret(seen, secrets);
+}
+
 // Anything found holds the whole answer for the person: nothing is cut out and sent unseen.
 export function checkOut(input, { secrets = [], links = [] } = {}) {
   // The length limit comes first: no check reads more than can go out, plus room for what lies across the cut.

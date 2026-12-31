@@ -6,7 +6,7 @@ import { terminalFiles } from './terminal-files.mjs';
 
 // Each is started by its own path: as a program (src/hosts.js, OWN_PROGRAMS) or as a worker inside one. The two big ones share their
 // code in parts, a small one has all it needs in its own file.
-const BIG = ['server', 'agent-host'], SMALL = ['stdio', 'terminal-host', 'ai-usage/child', 'outside/read-tools', 'storage-worker', 'chat-reads', 'db-tidy', 'start-copy'];
+const BIG = ['server', 'agent-host'], SMALL = ['stdio', 'terminal-host', 'ai-usage/child', 'outside/read-tools', 'storage-worker', 'chat-reads', 'db-tidy', 'start-copy', 'share-page'];
 // Read from the disk while the app runs.
 const DATA = ['src/agent-reach-tools.json', 'src/obscura-tools.json'];
 const SCRIPTS = { all: ['electron-isolation.cjs', 'war-check.mjs', 'war-setup.mjs'], win32: ['computer-windows.ps1', 'start-flow-tomcat.ps1'] };

@@ -15,6 +15,7 @@ import { live } from '../classic/live';
 import { detachedNow } from '../lib/detach';
 import { askAgain, markAllRead, markRead, useHere, useNewsNow, type News } from '../features/news/data';
 import { NewsRow, NewsTab } from '../features/news/list';
+import { openShareById } from '../features/share/data';
 
 // The bell's list of notices, the pop-ups for chats you are not looking at, and reading aloud a reply from another chat.
 type Prefs = { dndUntil?: number; quietNow?: boolean; inapp?: boolean; sound?: boolean; tone?: string; volume?: number; preview?: boolean; push?: { topic?: string } };
@@ -35,6 +36,7 @@ async function goTo(type: string, id = '') {
   if (type === 'notices') { useNotices.setState({ pane: true }); await refresh(); return; }
   closePane();
   // A question opens on itself in Needs you, even once it is answered, never just on the first one waiting.
+  if (type === 'share') { openShareById(id); return; }
   if (type === 'inbox' && id) { useTaskUi.getState().set({ picked: id, nyOpen: true }); nav.open?.('inbox'); return; }
   nav.open?.(type, id);
 }

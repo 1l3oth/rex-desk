@@ -89,7 +89,7 @@ export function onPartial(listener: (data: LivePart) => void) { partialListeners
 // Voice mode is on screen somewhere (its body writes this every two seconds): no pop-ups, no sounds, and no slow pace, for the person hears it without seeing it.
 export const voiceOnScreen = () => { try { return Date.now() - Number(localStorage.getItem('rex-voice-live') || 0) < 5000; } catch { return false; } };
 // Nobody sees this window: a hidden tab, or a desktop window that is minimized, in the tray or behind others (that one still calls itself visible, see lib/rest.ts).
-const unseen = () => (document.hidden || Boolean((globalThis as { __rexOutOfSight?: boolean }).__rexOutOfSight)) && !voiceOnScreen();
+export const unseen = () => (document.hidden || Boolean((globalThis as { __rexOutOfSight?: boolean }).__rexOutOfSight)) && !voiceOnScreen();
 
 // The server pings "change" on every edit; the cache refreshes at most about once a second, and at once after a reconnect.
 // The whole desk is one big answer that the server works out anew each time, so it comes at most a quarter of the time: four times as far apart

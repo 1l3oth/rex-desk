@@ -184,6 +184,12 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/notify.test.js`, `test/webpush.test.js`, `test/webpush-phones.test.js`, `test/notice-one-home.test.js`, `test/news-list-browser.test.js`.
 - **Shots:** ![desktop](feature-map/notices-desktop.png)
 
+### Share a page (`share`)
+- **Words on screen:** "Share" and "Shared" under a page an agent made and in its full view. The small window: "Share this page", "Some people", "Anyone with the link", "Open for", "Make the link"; then "Copy", "came in.", "Someone is at the door", "Let in", "Stop sharing". "Shared" in the Gallery. Only there when it is switched on for the account.
+- **UI:** `ui/src/features/share/window.tsx`, `ui/src/features/share/list.tsx`, `ui/src/features/share/data.ts`, `ui/src/features/share/icons.tsx`, `ui/src/features/share/share.css`.
+- **Server:** `src/shares.js`, `src/share-page.js`.
+- **Tests:** `test/share-page.test.js`, `test/share-browser.test.js`.
+
 ### Banner from Rex Desk (`news-banner`)
 - **Words on screen:** the banner's own words, from our server; ours are only the X ("Close"), "Copied" and "... is copied. Paste it on the payment page.". It lies over the app (dark behind it) or stands in the lower right corner.
 - **UI:** `ui/src/features/news/host.tsx`, `ui/src/features/news/banner.tsx`, `ui/src/features/news/frame.tsx`, `ui/src/features/news/quiet.ts`, `ui/src/features/news/data.ts`, `ui/src/features/news/news.css`; inside the frame `public/news/frame.js`.

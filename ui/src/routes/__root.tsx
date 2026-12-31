@@ -22,6 +22,7 @@ import { useKeyboard } from '../lib/keyboard';
 import { WelcomeGate } from '../features/welcome/gate';
 import { StarCard } from '../components/star';
 import { OverlayHost } from '../components/overlay';
+import { ShareHost } from '../features/share/window';
 import { Palette } from '../components/palette';
 import { KeysHelp } from '../components/keys-help';
 import { TerminalWindow } from '../components/terminal/window';
@@ -130,6 +131,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <UpdateCard />
       {winBarKind() ? null : <SyncNote />}
       <NoticesHost />
+      <ShareHost />
       <NewsHost />
       {document.documentElement.classList.contains('embed') ? null : <PhoneDoor />}
       <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}${toast.action ? ' has-action' : ''}` : ''}><span>{toast?.text || ''}</span>{toast?.action ? <button type="button" className="toast-act" onClick={() => { const run = toast.action!.run; useUi.setState({ toast: null }); run(); }}>{toast.action.label}</button> : null}</div>

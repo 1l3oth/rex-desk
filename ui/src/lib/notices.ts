@@ -2,9 +2,12 @@ import { t, locale } from '../../../public/i18n.js';
 
 // Notices: what each kind is called, who it is from, how long ago, and the short tones they play.
 export type Notice = { id: string; key: string; kind: string; title: string; body: string; at: string; read?: boolean; alert?: boolean; label?: string; from?: string; agentId?: string; project?: string; target: { type: string; id?: string } };
-export const KIND = (): Record<string, [string, string]> => ({ work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'], phone: [t('Phone'), 'ask'] });
+export const KIND = (): Record<string, [string, string]> => ({ work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'], knock: [t('Someone is at the door'), 'ask'], phone: [t('Phone'), 'ask'] });
 // A phone that came in is said in the person's language; every other notice holds an agent's own words.
-export const noticeTitle = (item: Notice) => item.kind === 'phone' ? t`${item.from || ''} came in` : item.title;
+export const noticeTitle = (item: Notice) => {
+  if (item.kind === 'knock') return t('Someone is at the door');
+  return item.kind === 'phone' ? t`${item.from || ''} came in` : item.title;
+};
 /** Plain words: the marks around bold ones are left out. */
 export const noticeBody = (item: Notice) => (item.kind === 'phone' ? t(item.body) : String(item.body)).replaceAll('**', '');
 export const TONES = (): [string, string][] => [['chime', t('Chime')], ['soft', t('Soft')], ['pop', t('Pop')], ['bell', t('Bell')]];
