@@ -24,7 +24,7 @@ const run = work => async () => {
   const app = await activityDesk(), browser = await chromium.launch();
   try { await work(app, browser); } finally { await browser.close(); await app.close(); }
 };
-const drawn = page => page.locator('.b.t-gallery .sh-cell img').evaluateAll(list => list.slice(0, 6).every(image => image.complete && image.naturalWidth > 0));
+const drawn = page => page.locator('.b.t-gallery .sh-cell img').evaluateAll(list => list.slice(0, 6).every(image => image.complete && image.naturalWidth > 1));
 const shot = async (page, name) => {
   if (!SHOTS) return;
   await becomes(() => drawn(page), true, `${name}: the pictures show`);
@@ -210,4 +210,30 @@ test('it fits in every language, look and text size, also with a hundred of each
     await shot(page, `fits-${name}-${tab}`); await context.close();
   }
   assert.deepEqual(cut, []);
+}));
+
+/** Small pictures that hold far more than their place can show: "120x90 holds 1600x900". */
+const tooBig = page => page.locator('.sh-thumb img, .att-thumb img, .attach .thumb, .pin-thumb, .sg-thumb').evaluateAll(list => list.filter(image => image.naturalWidth > 1).flatMap(image => {
+  const { width, height } = image.getBoundingClientRect(), sharp = Math.max(1, devicePixelRatio) * 1.5;
+  const most = Math.max(width, height * 16 / 9) * sharp + 32;
+  return width && image.naturalWidth > most && image.naturalHeight > height * sharp ? [`${Math.round(width)}x${Math.round(height)} holds ${image.naturalWidth}x${image.naturalHeight}`] : [];
+}));
+// It reports and holds nothing back ("todo"): a full file in a small place costs the whole window its speed (12-31: a third of it).
+test('a small picture never holds the full file, and a film stands still until the mouse is on it', { todo: 'only reports' }, run(async (app, browser) => {
+  fill(app); app.work(); app.now();
+  // A moving picture of two frames, red and blue.
+  const film = Buffer.from('R0lGODlhQAAwAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAQAAwAAAIWgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTql'
+    + 'zJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtGnRgAAh+QQBCgABACwAAAAAQAAwAIEAAP8AAAAAAAAAAAAIWgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBD'
+    + 'ihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtGnRgAA7', 'base64');
+  writeFileSync(path.join(app.store.media('artifacts'), 'run-app', 'film.gif'), film);
+  app.store.put('artifact', 'film', { id: 'film', runId: 'run-app', file: 'film.gif', type: 'image/gif', title: 'film.gif', createdAt: ago(1) });
+  const { page, block: gallery, reads } = await open(browser, app), first = gallery.locator('.sh-thumb').first(), source = () => first.locator('img').getAttribute('src');
+  await becomes(() => drawn(page), true, 'the pictures show');
+  assert.deepEqual(await tooBig(page), []);
+  await becomes(source, /^blob:/, 'a still picture');
+  await first.hover(); await becomes(source, /film\.gif$/, 'it plays under the mouse');
+  await page.mouse.move(5, 5); await becomes(source, /^blob:/, 'and stands still again');
+  const pictures = () => reads.filter(name => name.startsWith('/artifacts/run-app/')).length, before = pictures();
+  await gallery.locator('[data-gallery=files]').click(); await gallery.locator('[data-gallery=media]').click();
+  await becomes(() => drawn(page), true); assert.equal(pictures(), before, 'each small picture is made once');
 }));

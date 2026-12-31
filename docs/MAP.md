@@ -377,6 +377,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/styles/composer-float.css`: the glass message box, its chip, ring and popups
 - `ui/src/styles/glass.css`: the one glass look of every floating piece (head pills, message box, popups, menu, plan trail, island), tied to the glass slider, plus the short wait before hover-only buttons fade out
 - `ui/src/lib/hover-grace.ts`: `useHoverGrace`, hover popups that open fast and stay a moment after the pointer leaves (plan trail, More menu)
+- `ui/src/components/small-picture.tsx`: a file as a small still picture in a list (Gallery, attachments, pins, Settings, Files); `ui/src/lib/small-pictures.ts` makes each one once, only when its place is in view, and says whether the file is a film
 - `ui/src/components/files/shared.tsx`: media, files, and links of a chat: found in its messages, and drawn as lists for the Gallery and a group chat
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs of a group chat, sub-agent cards, finished report line, grey loading rows

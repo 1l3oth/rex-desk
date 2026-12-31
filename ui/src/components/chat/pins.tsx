@@ -9,6 +9,7 @@ import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
 import { boardNow } from '../../side/arrange';
 import { openFile, openImage } from '../files/window';
+import { SmallPicture } from '../small-picture';
 import '../../styles/chat-extra.css';
 
 // Local extension of the snapshot until the shared types gain "pins" (see the notes).
@@ -192,7 +193,7 @@ export function PinnedList({ chat, loadOlder }: { chat: string; loadOlder?: (ste
       {pins.map(pin => {
         const link = pin.kind === 'link', picture = isPicture(pin);
         const title = link ? (pin.name && pin.name !== pin.url ? pin.name : linkName(pin.url || '')) : pin.name || '';
-        const thumb = picture ? <img className="pin-thumb" src={pin.url} alt="" loading="lazy" />
+        const thumb = picture ? <SmallPicture className="pin-thumb" src={pin.url || ''} alt="" />
           : pin.kind === 'media' ? <span className="sh-icon pin-video" aria-hidden="true">{'▶'}</span>
           : link ? <span className="sh-icon link" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l.8-.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
           : <span className="sh-icon" aria-hidden="true">{(String(pin.name || '').split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>;

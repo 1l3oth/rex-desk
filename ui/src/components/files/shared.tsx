@@ -3,6 +3,7 @@ import { uploadUrl, type ChatEvent } from '../../lib/chat';
 import { PinButton, WhoWhen, linkName, when } from '../chat/pins';
 import { downloadUrl, openFile, openImage } from './window';
 import { openFolder } from './list';
+import { SmallPicture } from '../small-picture';
 
 // Shared pictures, files and links, found in what was said in this chat (the classic collectShared, without pins).
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
@@ -104,7 +105,7 @@ export function SharedList({ shared, tab, pinChat, rows = false, most = Infinity
     return <div className="sh-grid">{shared.media.slice(0, most).map(item => (
       <div key={item.url} className="sh-cell">
         <a className="sh-thumb" href={item.url} title={`${item.name} · ${item.from} · ${when(item.at)}`} onClick={event => { event.preventDefault(); if (item.video) void openFile(item.path || item.url); else openImage(item.url, pictures); }}>
-          {item.video ? <><span className="sh-video" aria-hidden="true">▶</span><span className="sh-cap">{item.name}</span></> : <img src={item.url} alt={item.name} loading="lazy" />}
+          {item.video ? <><span className="sh-video" aria-hidden="true">▶</span><span className="sh-cap">{item.name}</span></> : <SmallPicture src={item.url} alt={item.name} />}
         </a>
         {pinChat ? <PinButton chat={pinChat} kind="media" item={item} /> : null}
       </div>

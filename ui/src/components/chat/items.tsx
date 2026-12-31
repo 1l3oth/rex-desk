@@ -10,6 +10,7 @@ import { openFile, openImage } from './viewer';
 import { FolderIcon, openFolder } from '../files/list';
 import { SpeakButton } from './voice';
 import { CopyButton } from './copy';
+import { SmallPicture } from '../small-picture';
 
 // The pin key of the chat on screen, so a picture or file in any message can be pinned.
 export const PinChat = createContext<string | null>(null);
@@ -82,7 +83,7 @@ export function Files({ text, part }: { text: string; part: 'top' | 'cards' }) {
 function Thumb({ url, name, path, list, chat }: { url: string; name: string; path: string; list: { src: string; alt: string }[]; chat: string | null }) {
   const [broken, setBroken] = useState(false);
   if (broken) return <button type="button" className="att-card" title={path} onClick={() => void openFile(path)}>{FILE_ICON}<span className="att-text"><b>{name}</b><small>{t('Not found')}</small></span></button>;
-  return <a className="att-thumb" href={url} title={name} onClick={event => { event.preventDefault(); openImage(url, list); }}><img src={url} alt={name} loading="lazy" onError={() => setBroken(true)} />{chat ? <PinButton chat={chat} kind="media" item={{ url, path, name }} /> : null}</a>;
+  return <a className="att-thumb" href={url} title={name} onClick={event => { event.preventDefault(); openImage(url, list); }}><SmallPicture src={url} alt={name} onError={() => setBroken(true)} />{chat ? <PinButton chat={chat} kind="media" item={{ url, path, name }} /> : null}</a>;
 }
 
 type Behind = NonNullable<Step['behind']>;

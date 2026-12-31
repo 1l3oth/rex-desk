@@ -12,6 +12,7 @@ import { phone } from '../../lib/keyboard';
 import { openFile, saveFile, showList, unsavedFile, useFiles } from '../files/window';
 import { FolderIcon, openFolder, useProject, useSnap } from '../files/list';
 import { addRef, dropRef, holdRefs, refPath, refsOf, refTag, setRefs, useRefs, useRefsOf, type Ref } from '../../lib/refs';
+import { SmallPicture } from '../small-picture';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -298,7 +299,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
       const tag = refTag(ref, refs, own?.path || ''), unsaved = !ref.dir && unsavedFile(ref.path);
       return (
         <span key={ref.path} className={`attach ref ${ref.gone ? 'bad' : ''}`} title={ref.path}>
-          {IMAGE.test(ref.path) && !ref.dir ? <img className="thumb" src={`/api/files/raw?path=${encodeURIComponent(ref.path)}`} alt="" /> : <span>{ref.dir ? <FolderIcon size={14} /> : ICON.file}</span>}
+          {IMAGE.test(ref.path) && !ref.dir ? <SmallPicture className="thumb" src={`/api/files/raw?path=${encodeURIComponent(ref.path)}`} alt="" /> : <span>{ref.dir ? <FolderIcon size={14} /> : ICON.file}</span>}
           {ref.project ? <button type="button" className="nm" onClick={() => void (ref.dir ? openFolder(ref.path) : openFile(ref.path))}>{ref.name}{tag ? <small className="ref-tag">{tag}</small> : null}</button> : <span className="nm">{ref.name}{tag ? <small className="ref-tag">{tag}</small> : null}</span>}
           {ref.gone ? <span className="ref-warn">{t('Not found')}</span> : unsaved ? <><span className="ref-warn">{t('Not saved')}</span><button type="button" className="ref-save" title={t('Your agent reads the saved file. Save it first.')} onClick={() => void saveFile(ref.path)}>{t('Save')}</button></> : null}
           <button type="button" aria-label={t`Remove ${ref.name}`} title={t('Remove')} onClick={() => dropRef(chatKey, ref.path)}>×</button>
@@ -307,7 +308,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     })}
     {files.map((file, index) => (
       <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
-        {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <span>{ICON.file}</span>}
+        {file.path && IMAGE.test(file.path) ? <SmallPicture className="thumb" src={uploadUrl(file.path)} alt="" /> : <span>{ICON.file}</span>}
         <span className="nm">{file.name}</span>{file.path ? null : <span className="sp" />}
         <button type="button" aria-label={t('Remove')} onClick={() => { returned.delete(chatKey); setFiles(current => current.filter((_, at) => at !== index)); if (file.path) onRemove?.(file.path); }}>×</button>
       </span>
