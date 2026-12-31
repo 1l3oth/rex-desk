@@ -7,6 +7,8 @@ The parts move by themselves. You need this page only for something that is no p
 | An agent works | a ring turns around its face | the same ring | `Face` |
 | Something is being done | light runs over the words, a ring at the point | the point fades slowly | `Working` |
 | Somebody writes | three dots | the same | `Typing` |
+| An agent works, in a chat | seven pictures, each moves the way the work moves; a finished step glides to the right end, at the end all glide home | slower pictures, things fade | `WorkLine`, `WorkDone` |
+| The same, on the right side | a small glass screen that shows the work | slower | `Scene` |
 | A list comes | grey shapes fade in and out | the same | `Loading` |
 | A block works | light travels along its edge | nothing | `Block busy` |
 | A number changes | digits roll | the new one is there | `BigNumber` |

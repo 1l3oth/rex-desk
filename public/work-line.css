@@ -1,0 +1,102 @@
+/* The light line of the chat and the small screen on the right side (ui/src/design/line). Endless movement is only transform and opacity,
+   and only on HTML boxes, never on a part of an SVG: the graphics card moves it by itself, at the full rate of the screen. */
+.steps{position:relative;width:100%}
+.wl{position:relative;isolation:isolate;display:flex;align-items:center;gap:11px;width:calc(100% + 16px);min-height:38px;margin:0 -8px;padding:0 8px;border:0;border-radius:11px;background:none;color:var(--ink);font:500 15px/1.5 var(--sans);text-align:left;cursor:pointer;transition:background-color .2s}
+.wl:hover{background:color-mix(in srgb,var(--ink) 4.5%,transparent)}.wl:focus-visible,.wl-list button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wl-i{position:relative;flex:none;width:24px;height:24px}.wl-i>span{position:absolute;inset:0}
+.wl-w{position:relative;flex:1;min-width:0;height:23px}.wl-w>span{position:absolute;inset:0 auto auto 0;max-width:100%}
+.wl-lit{position:relative;display:block;overflow:hidden;color:color-mix(in srgb,var(--ink) 74%,transparent);letter-spacing:-.005em;text-overflow:ellipsis;white-space:nowrap}
+.wl-lit>i{position:absolute;inset:0 auto 0 0;display:block;width:46%;overflow:hidden;font-style:normal;-webkit-mask:linear-gradient(90deg,transparent,#000 50%,transparent);mask:linear-gradient(90deg,transparent,#000 50%,transparent);animation:wl-in 2.7s linear infinite}
+.wl-lit>i>b::before{content:attr(data-words)}.wl-lit>i>b{display:block;width:217.4%;overflow:hidden;color:color-mix(in srgb,var(--accent) 88%,white);font:inherit;text-overflow:ellipsis;animation:wl-back 2.7s linear infinite}html[data-theme=light] .wl-lit>i>b{color:var(--accent)}
+@keyframes wl-in{from{transform:translateX(-100%)}to{transform:translateX(217.4%)}}@keyframes wl-back{from{transform:translateX(46%)}to{transform:translateX(-100%)}}
+html[data-calm=on] .wl-lit>i,.wl.rests .wl-lit>i{display:none}html[data-calm=on] .wl-lit{color:var(--ink)}.wl.rests .wl-lit{color:var(--muted)}
+.wl-d{display:flex;flex:none;align-items:center;gap:8px}.wl-d:empty{display:none}.wl-before{color:var(--muted);font:500 13px/1 var(--sans);font-variant-numeric:tabular-nums}
+.wl-sm{position:relative;display:block;flex:none;width:18px;height:18px}.wl-sm>.wi{--c:var(--muted);position:absolute;left:0;top:0;transform:scale(.75);transform-origin:0 0}.wl-sm.bad>.wi{--c:var(--bad)}
+.wl time{flex:none;min-width:68px;color:var(--muted);font:500 13px/1 var(--sans);font-variant-numeric:tabular-nums;text-align:right}
+.wl.did{display:inline-flex;gap:10px;width:auto;max-width:calc(100% + 16px);padding-right:10px;color:var(--muted);font-size:14px}.wl.did time{min-width:0}.wl-n{white-space:nowrap}.wl-bad{color:var(--bad);font-weight:600}
+.wl-more{flex:none;width:14px;height:14px;transition:transform .34s cubic-bezier(.22,.8,.24,1)}.wl-more svg{display:block;width:100%;height:100%}.wl[aria-expanded=true] .wl-more{transform:rotate(180deg)}
+/* The line that worked, for the moment it fades away over the one that is done. */
+.wl.wl-gone{position:absolute;inset:0 -8px auto;margin:0;pointer-events:none}.wl-gone :is(.wl-d,.wl-i){visibility:hidden}.msg:has(>.wl-gone){position:relative}
+
+/* The steps, when the line is pressed. */
+.wl-list{margin:0;padding:0;list-style:none}.wl-list button:not(.linkish){display:flex;align-items:center;gap:12px;width:100%;min-height:34px;padding:0;border:0;border-radius:8px;background:none;color:color-mix(in srgb,var(--ink) 82%,transparent);font:500 14px/1.4 var(--sans);text-align:left;cursor:pointer}.wl-list button:not(.linkish):hover{color:var(--ink)}
+.wl-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wl-list small{flex:none;color:var(--muted);font:400 13px/1 var(--sans);font-variant-numeric:tabular-nums}.wl-list small.tstate.bad{color:var(--bad)}.wl-list small.tstate.run{color:var(--accent)}
+.wl-chg{display:flex;flex:none;gap:6px;font:500 13px/1 var(--sans);font-variant-numeric:tabular-nums}.wl-chg b{color:var(--good);font-weight:500}.wl-chg i{color:var(--bad);font-style:normal}
+.wl-open{margin:2px 0 10px 30px;color:color-mix(in srgb,var(--ink) 80%,transparent);font-size:14px;line-height:1.6;overflow-wrap:anywhere}.wl-open .wl-at{display:block;margin:0 0 6px}.wl-open p{margin:0}
+.wl-open :is(code,pre){display:block;margin:0;padding:0;border:0;background:none;color:inherit;font:13px/1.7 var(--mono);white-space:pre-wrap}.wl-open pre.wl-out{margin-top:6px;color:var(--muted)}.wl-open .linkish{margin-top:6px}
+.wl-list .behind{min-height:34px;color:var(--muted);font-size:14px;line-height:34px}
+@media (max-width:760px){.wl.live .wl-d{display:none}.wl-list button:not(.linkish){min-height:44px}}
+
+/* Seven pictures, each moves the way the work moves. */
+.wi{--c:var(--accent);--s:1;position:relative;display:block;width:24px;height:24px}.wi :is(i,b){position:absolute;display:block;font-style:normal}.wi svg{display:block;width:100%;height:100%}
+.wi-think i{inset:3px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 34% 28%,white,color-mix(in srgb,var(--c) 50%,white) 22%,var(--c) 58%,color-mix(in srgb,var(--c) 60%,midnightblue));animation:wi-breathe calc(2.8s*var(--s)) ease-in-out infinite}
+.wi-think i b{inset:-3px;border-radius:50%;background:conic-gradient(transparent,color-mix(in srgb,white 85%,transparent) 18%,transparent 42%,color-mix(in srgb,midnightblue 55%,transparent) 70%,transparent);animation:wi-spin calc(2.2s*var(--s)) linear infinite}
+.wi-think::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 48%,transparent),transparent);animation:wi-glow calc(2.8s*var(--s)) ease-in-out infinite}
+@keyframes wi-breathe{50%{transform:scale(1.1)}}@keyframes wi-glow{0%,100%{opacity:.35;transform:scale(.86)}50%{opacity:.95;transform:scale(1.14)}}@keyframes wi-spin{to{transform:rotate(1turn)}}
+.wi-read::before{content:"";position:absolute;inset:2px 4px;border:1.75px solid var(--c);border-radius:4px}.wi-read b{left:8px;width:8px;height:1.75px;border-radius:1px;background:color-mix(in srgb,var(--c) 50%,transparent)}.wi-read b:nth-child(1){top:7px}.wi-read b:nth-child(2){top:11px}.wi-read b:nth-child(3){top:15px;width:5px}
+.wi-read i{left:5.75px;right:5.75px;top:5px;height:2.5px;border-radius:2px;background:var(--c);box-shadow:0 0 8px color-mix(in srgb,var(--c) 80%,transparent);animation:wi-scan calc(1.7s*var(--s)) cubic-bezier(.45,0,.55,1) infinite alternate}@keyframes wi-scan{to{transform:translateY(11.5px)}}
+.wi-web::before{content:"";position:absolute;inset:2px;border:1.75px solid var(--c);border-radius:50%}.wi-web b{inset:2px;border:1.75px solid var(--c);border-radius:50%;opacity:.75;animation:wi-turn calc(4.2s*var(--s)) linear infinite}.wi-web b:nth-child(2){animation-delay:calc(-1.4s*var(--s))}.wi-web b:nth-child(3){animation-delay:calc(-2.8s*var(--s))}.wi-web i{left:3px;right:3px;top:11.2px;height:1.6px;background:var(--c);opacity:.75}
+@keyframes wi-turn{from{transform:rotateY(0)}to{transform:rotateY(180deg)}}
+.wi-write i{left:3px;top:19px;width:18px;height:2px;border-radius:1px;background:var(--c);transform-origin:0 50%;animation:wi-line calc(2.3s*var(--s)) cubic-bezier(.4,0,.3,1) infinite}.wi-write b{left:1px;top:2px;width:16px;height:16px;color:var(--c);animation:wi-pen calc(2.3s*var(--s)) cubic-bezier(.4,0,.3,1) infinite}
+@keyframes wi-line{0%{transform:scaleX(.04);opacity:1}58%,78%{transform:scaleX(1);opacity:1}94%{transform:scaleX(1);opacity:0}95%,100%{transform:scaleX(.04);opacity:0}}@keyframes wi-pen{0%{transform:translate(0,0)}58%{transform:translate(9px,0)}72%{transform:translate(8px,-3px)}92%,100%{transform:translate(0,0)}}
+.wi-run i{left:1px;top:5px;width:14px;height:14px;color:var(--c);opacity:0;animation:wi-go calc(1.5s*var(--s)) linear infinite}.wi-run i:nth-child(2){animation-delay:calc(-.75s*var(--s))}.wi-run b{right:1px;bottom:4px;width:9px;height:2px;border-radius:1px;background:var(--c);animation:wi-soft calc(1.5s*var(--s)) ease-in-out infinite}
+@keyframes wi-go{0%{transform:translateX(-5px);opacity:0}30%{opacity:1}62%{opacity:1}100%{transform:translateX(8px);opacity:0}}@keyframes wi-soft{50%{opacity:.25}}
+.wi-look i{inset:2px;animation:wi-focus calc(2.2s*var(--s)) cubic-bezier(.45,0,.55,1) infinite}.wi-look i b{width:6px;height:6px;border:0 solid var(--c)}.wi-look i b:nth-child(1){left:0;top:0;border-width:1.9px 0 0 1.9px;border-top-left-radius:4px}.wi-look i b:nth-child(2){right:0;top:0;border-width:1.9px 1.9px 0 0;border-top-right-radius:4px}.wi-look i b:nth-child(3){right:0;bottom:0;border-width:0 1.9px 1.9px 0;border-bottom-right-radius:4px}.wi-look i b:nth-child(4){left:0;bottom:0;border-width:0 0 1.9px 1.9px;border-bottom-left-radius:4px}
+.wi-look>b{left:8.5px;top:8.5px;width:7px;height:7px;border-radius:50%;background:var(--c);animation:wi-dot calc(2.2s*var(--s)) cubic-bezier(.45,0,.55,1) infinite}@keyframes wi-focus{50%{transform:scale(.8)}}@keyframes wi-dot{50%{transform:scale(1.35)}}
+.wi-talk b{width:14px;height:10px;border-radius:5px;background:var(--c)}.wi-talk b:nth-child(1){left:1px;top:2px;border-bottom-left-radius:1.5px;transform-origin:0 100%;animation:wi-say calc(2.4s*var(--s)) cubic-bezier(.3,0,.3,1) infinite}.wi-talk b:nth-child(2){right:1px;bottom:2px;border-bottom-right-radius:1.5px;background:color-mix(in srgb,var(--c) 45%,var(--solid));transform-origin:100% 100%;animation:wi-say calc(2.4s*var(--s)) cubic-bezier(.3,0,.3,1) infinite;animation-delay:calc(-1.2s*var(--s))}@keyframes wi-say{0%,100%{transform:scale(.72);opacity:.4}30%,62%{transform:none;opacity:1}}
+/* standing still: a finished step */
+.wi.still *,.wi.still::before{animation:none!important}.wi.still.wi-web b:nth-child(1){transform:rotateY(62deg)}.wi.still.wi-web b:nth-child(2){transform:rotateY(90deg)}.wi.still.wi-web b:nth-child(3){display:none}.wi.still.wi-read i{transform:translateY(6px);box-shadow:none}.wi.still.wi-run i:nth-child(1){opacity:1}.wi.still.wi-think::before{display:none}.wi.still.wi-write i{transform:none}.wi.still.wi-write b{transform:translate(6px,0)}
+html[data-calm=on] .wi{--s:1.7}
+@media (prefers-reduced-motion:reduce){.wi *,.wi::before,.wl-lit>i,.wl-lit>i>b{animation:none!important}.wl-lit>i{display:none}.wi-run i:nth-child(1){opacity:1}.wl-more{transition:none}}
+
+/* ---- the small screen: it shows the work itself, no profile ---- */
+.ws{--u:1px;--t:1;position:relative;display:block;flex:none;width:calc(64*var(--u));height:calc(44*var(--u));border-radius:calc(8*var(--u));overflow:hidden;isolation:isolate;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 17%,var(--solid)),color-mix(in srgb,var(--accent) 6%,var(--solid)))}
+.ws::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;background:linear-gradient(132deg,rgba(255,255,255,.17),transparent 40%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.2);pointer-events:none}
+.ws .in{position:absolute;inset:0}.ws :is(i,b){display:block;font-style:normal}
+.ws .roll{position:absolute;left:calc(9*var(--u));right:calc(9*var(--u));top:0;z-index:1}
+.ws .ln{width:calc(var(--w)*var(--u));height:calc(3*var(--u));margin:0 0 calc(5*var(--u)) calc(var(--in,0)*var(--u));border-radius:calc(2*var(--u));background:color-mix(in srgb,var(--ink) 52%,transparent)}
+/* thinks: light moving behind glass */
+.ws-think i{position:absolute;width:calc(40*var(--u));height:calc(40*var(--u));border-radius:50%}
+.ws-think i:nth-child(1){left:calc(-2*var(--u));top:calc(-8*var(--u));background:radial-gradient(closest-side,var(--accent),transparent);animation:ws-drift calc(3.4s*var(--t)) ease-in-out infinite alternate}
+.ws-think i:nth-child(2){right:calc(-4*var(--u));bottom:calc(-12*var(--u));background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 45%,#fff),transparent);opacity:.75;animation:ws-drift calc(2.7s*var(--t)) ease-in-out infinite alternate-reverse}
+@keyframes ws-drift{from{transform:translate(0,0)}to{transform:translate(calc(24*var(--u)),calc(14*var(--u)))}}
+/* reads: lines pass under a reading light */
+.ws-read .roll{animation:ws-half calc(7s*var(--t)) linear infinite}@keyframes ws-half{to{transform:translateY(-50%)}}
+.ws-read .eye{position:absolute;left:0;right:0;top:calc(16*var(--u));height:calc(11*var(--u));background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 70%,transparent),color-mix(in srgb,var(--accent) 14%,transparent));box-shadow:inset calc(2.5*var(--u)) 0 0 var(--accent)}
+/* searches: pages pass by, one after the other */
+.ws-web .strip{position:absolute;top:calc(7*var(--u));left:calc(11*var(--u));display:flex;gap:calc(6*var(--u));animation:ws-pages calc(4.8s*var(--t)) cubic-bezier(.6,0,.2,1) infinite}
+@keyframes ws-pages{0%,6%{transform:translateX(0)}25%,31%{transform:translateX(calc(-38*var(--u)))}50%,56%{transform:translateX(calc(-76*var(--u)))}75%,81%{transform:translateX(calc(-114*var(--u)))}100%{transform:translateX(calc(-152*var(--u)))}}
+.ws-web .pg{flex:none;width:calc(32*var(--u));height:calc(34*var(--u));padding:calc(4*var(--u));border-radius:calc(4*var(--u)) calc(4*var(--u)) 0 0;background:color-mix(in srgb,var(--ink) 16%,var(--solid));box-shadow:0 calc(2*var(--u)) calc(6*var(--u)) rgba(0,0,0,.22)}
+.ws-web .pg .hd{height:calc(9*var(--u));margin:0 0 calc(4*var(--u));border-radius:calc(2*var(--u));background:var(--hd,color-mix(in srgb,var(--accent) 75%,transparent))}.ws-web .pg .ln{margin-bottom:calc(3*var(--u));height:calc(2.5*var(--u))}
+/* writes: a line grows behind the cursor */
+.ws-write{-webkit-mask:linear-gradient(180deg,rgba(0,0,0,.25),#000 62%);mask:linear-gradient(180deg,rgba(0,0,0,.25),#000 62%)}
+.ws-write .roll{top:calc(5*var(--u));animation:ws-shift calc(3.4s*var(--t)) linear infinite}.ws-write .ln{background:color-mix(in srgb,var(--accent) 60%,var(--ink));transform-origin:0 50%}
+@keyframes ws-shift{0%,42%{transform:translateY(0)}50%,92%{transform:translateY(calc(-8*var(--u)))}100%{transform:translateY(calc(-16*var(--u)))}}
+.ws-write .g1{animation:ws-grow1 calc(3.4s*var(--t)) linear infinite}.ws-write .g2{animation:ws-grow2 calc(3.4s*var(--t)) linear infinite}
+@keyframes ws-grow1{0%{transform:scaleX(0)}42%,100%{transform:scaleX(1)}}@keyframes ws-grow2{0%,50%{transform:scaleX(0)}92%,100%{transform:scaleX(1)}}
+.ws-write .car{position:absolute;left:calc(1.5*var(--u));top:calc(30*var(--u));width:calc(2*var(--u));height:calc(7*var(--u));border-radius:var(--u);background:color-mix(in srgb,var(--accent) 35%,#fff);animation:ws-car calc(3.4s*var(--t)) linear infinite}html[data-theme=light] .ws-write .car{background:var(--accent)}
+@keyframes ws-car{0%{transform:translate(0,0)}42%{transform:translate(calc(40*var(--u)),0)}50%{transform:translate(calc(6*var(--u)),calc(8*var(--u)))}92%{transform:translate(calc(36*var(--u)),calc(8*var(--u)))}100%{transform:translate(0,calc(16*var(--u)))}}
+/* runs: results come in one by one */
+.ws-run .box{position:absolute;left:0;right:0;top:calc(4*var(--u));height:calc(27*var(--u));overflow:hidden}
+.ws-run .roll{animation:ws-rows calc(2.6s*var(--t)) cubic-bezier(.5,0,.2,1) infinite}@keyframes ws-rows{0%,10%{transform:translateY(0)}50%,60%{transform:translateY(calc(-9*var(--u)))}100%{transform:translateY(calc(-18*var(--u)))}}
+.ws-run .rw{display:flex;align-items:center;gap:calc(5*var(--u));height:calc(9*var(--u))}.ws-run .rw b{width:calc(5*var(--u));height:calc(5*var(--u));border-radius:50%;background:var(--good)}.ws-run .rw .ln{margin:0}
+.ws-run .ask{position:absolute;left:calc(9*var(--u));top:calc(33*var(--u));display:flex;align-items:center;gap:calc(4*var(--u))}.ws-run .ask svg{width:calc(8*var(--u));height:calc(8*var(--u));color:var(--accent)}
+.ws-run .ask i{width:calc(5*var(--u));height:calc(7*var(--u));border-radius:var(--u);background:var(--ink);animation:ws-blink 1.2s ease-in-out infinite}@keyframes ws-blink{50%{opacity:.12}}
+/* looks: the picture itself, and a page when there is none */
+.ws-look :is(img,.shot){position:absolute;left:0;top:0;width:100%;display:block;animation:ws-pan calc(4.6s*var(--t)) ease-in-out infinite alternate}@keyframes ws-pan{from{transform:translateY(-6%)}to{transform:translateY(var(--far,-46%))}}
+.ws-look .ray{position:absolute;inset:0;z-index:2;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.34) 50%,transparent 70%);animation:ws-ray calc(2.3s*var(--t)) ease-in-out infinite}@keyframes ws-ray{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+/* asks another agent: two people talking */
+.ws-talk .bb{position:absolute;padding:calc(4*var(--u)) calc(5*var(--u));border-radius:calc(6*var(--u))}.ws-talk .bb .ln{margin:0;height:calc(2.5*var(--u));background:color-mix(in srgb,var(--ink) 70%,transparent)}.ws-talk .bb .ln+.ln{margin-top:calc(3*var(--u))}
+.ws-talk .q{left:calc(6*var(--u));top:calc(5*var(--u));border-bottom-left-radius:calc(2*var(--u));background:color-mix(in srgb,var(--accent) 60%,transparent);transform-origin:0 100%;animation:ws-one calc(3.2s*var(--t)) ease-out infinite}
+.ws-talk .a{right:calc(6*var(--u));bottom:calc(5*var(--u));border-bottom-right-radius:calc(2*var(--u));background:color-mix(in srgb,var(--ink) 26%,transparent);transform-origin:100% 100%;animation:ws-two calc(3.2s*var(--t)) ease-out infinite}
+@keyframes ws-one{0%{opacity:0;transform:scale(.8) translateY(20%)}9%,92%{opacity:1;transform:none}100%{opacity:0;transform:none}}@keyframes ws-two{0%,42%{opacity:0;transform:scale(.8) translateY(20%)}51%,92%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+.ws-look .shot{display:grid;gap:calc(4*var(--u));padding:calc(6*var(--u)) calc(9*var(--u))}.ws-look .shot .ln{margin:0}.ws-look .shot .big{width:auto;height:calc(24*var(--u));margin:0;border-radius:calc(4*var(--u));background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 75%,transparent),color-mix(in srgb,var(--good) 45%,transparent))}
+@media (prefers-reduced-motion:reduce){.ws *{animation:none!important}}
+/* On the desk of the right side it stands in front of the faces, on the edge. */
+.ws-on{--u:2px;position:absolute;z-index:1;top:calc(68px - 44*var(--u));left:calc(9% + 82%*(var(--me,0) + .5)/var(--n,1));display:block;width:calc(64*var(--u));height:calc(44*var(--u));margin-left:calc(-32*var(--u));pointer-events:none;transform-origin:50% 100%;animation:ws-up .55s var(--spring)}
+@keyframes ws-up{from{opacity:0;transform:translateY(14px) scale(.86)}}.ws-on>span{position:absolute;inset:0;display:block}.ws-on .ws{--u:inherit;--t:1.1;border-radius:10px 10px 3px 3px;box-shadow:0 -6px 40px -14px var(--accent)}
+/* Its own face steps aside to the corner of the screen: still there to press, to wait and to wave. */
+.nd.has-screen .nd-seats{margin-top:14px}.nd.has-screen .seat.big{z-index:2}.nd.has-screen .seat.big>.face{transform:translate(-58px,-51px) scale(.5)}.nd.has-screen .seat.big:is(:hover,:focus-visible)>.face{transform:translate(-58px,-54px) scale(.58)}
+html[data-calm=on] .ws-on{--u:1.5px;position:relative;top:auto;left:auto;margin:0 auto 8px;animation:none}html[data-calm=on] .ws-on .ws{--t:2;border-radius:10px;box-shadow:none}
+@media (prefers-reduced-motion:reduce){.ws-on,.ws *{animation:none!important}}

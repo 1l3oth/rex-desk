@@ -106,8 +106,6 @@
  "{0} agents · {1}": "{0} Agent · {1}",
  "{0} agents · started {1}": "{0} Agent · ចាប់ផ្ដើម {1}",
  "{0} and {1}": "{0} និង {1}",
- "{0} and {1} are replying…": "{0} និង {1} កំពុងឆ្លើយតប…",
- "{0} and {1} others are replying…": "{0} និងអ្នកផ្សេងទៀត {1} នាក់កំពុងឆ្លើយតប…",
  "{0} are working. Updating restarts Rex Desk and would cut them off.": "{0} កំពុងធ្វើការ។ ការធ្វើបច្ចុប្បន្នភាពនឹងចាប់ផ្ដើម Rex Desk ឡើងវិញ ហើយនឹងកាត់ផ្ដាច់ពួកគេ។",
  "{0} being worked on": "{0} កំពុងត្រូវបានធ្វើការ",
  "{0} open · {1} waiting · {2} done": "{0} បើក · {1} រង់ចាំ · {2} រួចរាល់",
@@ -140,7 +138,6 @@
  "{0} is on it.": "{0} កំពុងធ្វើវា។",
  "{0} is replying…": "{0} កំពុងឆ្លើយតប…",
  "{0} is signed in on this computer. Signing in to another account closes that desk and stops its working agents.": "{0} បានចូលនៅលើកុំព្យូទ័រនេះ។ ការចូលគណនីផ្សេងនឹងបិទ Desk នោះ ហើយបញ្ឈប់ Agent ដែលកំពុងធ្វើការរបស់វា។",
- "{0} is typing": "{0} កំពុងវាយ",
  "{0} is working on it": "{0} កំពុងធ្វើការលើវា",
  "{0} is working. Updating restarts Rex Desk and would cut it off.": "{0} កំពុងធ្វើការ។ ការធ្វើបច្ចុប្បន្នភាពនឹងចាប់ផ្ដើម Rex Desk ឡើងវិញ ហើយនឹងកាត់ផ្ដាច់វា។",
  "{0} lights, {1} links": "{0} ពន្លឺ {1} តំណ",
@@ -5486,5 +5483,11 @@
  "Hour": "ម៉ោង",
  "Minutes": "នាទី",
  "Pick a time: {0}": "ជ្រើសម៉ោង៖ {0}",
- "Cannot be pressed yet": "មិនទាន់ចុចបានទេ"
+ "Cannot be pressed yet": "មិនទាន់ចុចបានទេ",
+ "1 step": "1 ជំហាន",
+ "{0} s": "{0} វិ",
+ "{0} min {1} s": "{0} នាទី {1} វិ",
+ "Show the steps": "បង្ហាញជំហាន",
+ "{0}: {1}": "{0}: {1}",
+ "running…": "កំពុងដំណើរការ…"
 }

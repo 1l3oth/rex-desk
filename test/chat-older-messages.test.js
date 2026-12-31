@@ -149,8 +149,8 @@ test('a busy chat opens with the messages of both sides, and scrolling up reache
   await page.goto(`${base}/#/chat/busy`);
   await page.getByText('The last thing I asked').waitFor({ timeout: 20000 });
   await page.getByText(`Answer ${TURNS} from the agent`).waitFor({ timeout: 5000 });
-  // The list that is open while the agent works shows its latest steps only, so the person's last message is right above it.
-  assert.ok(await page.locator('li.step').count() <= 30, 'an open list does not read all its steps by itself'); assert.equal(await page.locator('.steps[open] .count').last().innerText(), `${STEPS * 3} steps`);
+  // While the agent works its steps are one line, so the person's last message is right above it.
+  assert.equal(await page.locator('li.step').count(), 0, 'nothing reads all its steps by itself'); assert.equal(await page.locator('.wl.live .wl-before').textContent(), `+${STEPS * 3 - 8}`);
   working = setInterval(step, 500);
 
   await page.mouse.move(300, 400);
@@ -168,9 +168,10 @@ test('a busy chat opens with the messages of both sides, and scrolling up reache
   for (let look = 0; look < 6; look++) { await page.waitForTimeout(400); seen.push(await at()); }
   assert.deepEqual([...new Set(seen)], [place]);
 
-  // A folded line opens with all its steps.
+  // A folded line opens with its steps; what is not read yet comes when the person gets near it.
   const fold = page.locator('.steps').filter({ has: page.locator('.count', { hasText: /^60 steps$/ }) }).first();
-  await fold.locator('summary').click(); await fold.locator('li.step').nth(59).waitFor({ timeout: 15000 });
+  await fold.locator('.wl').click(); await fold.locator('li.step').nth(1).waitFor({ timeout: 15000 });
+  for (let look = 0; look < 40 && await fold.locator('.behind').count(); look++) { await fold.locator('.behind').evaluateAll(rows => rows[0]?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(250); }
   assert.equal(await fold.locator('li.step').count(), 60); assert.equal(await fold.locator('.tstate.run').count(), 0, 'every one with its result');
 });
 

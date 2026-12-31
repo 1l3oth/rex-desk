@@ -8,7 +8,9 @@ import { chatPath, placeAtLoad, rememberPlace } from './last-chat';
 const KEYS = new Set(['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End', ' ']);
 export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: boolean, onEnd?: (end: boolean) => void, remember = false) {
   const stick = useRef(true), mark = useRef(0), touched = useRef(0), held = useRef(false);
-  const pin = (box: HTMLElement, on: boolean) => { stick.current = on; box.style.overflowAnchor = on ? 'none' : ''; };
+  const open = useRef(false);
+  // data-end says it to those who make the chat longer and glide with it (ui/src/design/line/moves.ts).
+  const pin = (box: HTMLElement, on: boolean) => { stick.current = on; box.style.overflowAnchor = on ? 'none' : ''; if (open.current) box.dataset.end = on ? 'on' : ''; };
   const jump = (box: HTMLElement) => { box.scrollTop = box.scrollHeight; mark.current = box.scrollTop; };
   useLayoutEffect(() => {
     const box = scroller.current, inner = box?.querySelector<HTMLElement>('#feed-inner'); if (!box || !inner) return;
@@ -22,10 +24,13 @@ export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: 
     const key = (event: KeyboardEvent) => { if (KEYS.has(event.key)) touch(); };
     const down = (event: PointerEvent) => { if (event.target === box) { held.current = true; touch(); } };
     const up = () => { if (held.current) { held.current = false; touch(); } };
+    // The person unrolled something to read it: the chat stays there when its end went out of sight.
+    const read = () => { pin(box, box.scrollHeight - box.scrollTop - box.clientHeight < 80); onEnd?.(stick.current); };
+    box.addEventListener('rex-read', read);
     box.addEventListener('wheel', touch, { passive: true }); box.addEventListener('touchmove', touch, { passive: true });
     box.addEventListener('pointerdown', down); window.addEventListener('pointerup', up); window.addEventListener('keydown', key);
     return () => {
-      watch.disconnect();
+      watch.disconnect(); box.removeEventListener('rex-read', read);
       box.removeEventListener('wheel', touch); box.removeEventListener('touchmove', touch);
       box.removeEventListener('pointerdown', down); window.removeEventListener('pointerup', up); window.removeEventListener('keydown', key);
     };
@@ -33,6 +38,7 @@ export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: 
   // The first messages arrive: open at the newest, except the chat a reload brings back, which goes back to where it was read.
   useLayoutEffect(() => {
     const box = scroller.current; if (!ready || !box) return;
+    open.current = true;
     const back = remember ? placeAtLoad(chatPath()) : 0;
     if (back > 80) { pin(box, false); box.scrollTop = Math.max(0, box.scrollHeight - box.clientHeight - back); mark.current = box.scrollTop; onEnd?.(false); return; }
     pin(box, true); jump(box); onEnd?.(true);

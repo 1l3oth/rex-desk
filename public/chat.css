@@ -107,12 +107,10 @@ html[data-skin=waterfest][data-theme=light] .boot-bar::after{background:#e9b949}
 .feed-inner>*{min-width:0;max-width:100%}
 /* The reply being written (L56): right under the chat, with a soft caret; the "typing" dots step aside while it shows. */
 .live-reply:empty{display:none}.live-reply{padding-top:14px}
-body.live-replying #feed-inner .bubble.typing{display:none}
 .live-caret{display:inline-block;width:7px;height:1em;margin-left:2px;vertical-align:-2px;border-radius:2px;background:var(--accent);opacity:.7;animation:live-blink 1s steps(2,start) infinite}
 @keyframes live-blink{to{visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.live-caret{animation:none}}
 .feed .md{overflow-wrap:anywhere}.feed .md pre{max-width:100%;overflow-x:auto}
-.steps summary .latest{flex:1 1 0}
 /* layout: the chat is read like prose, so its messages keep a readable line length; the empty sides are the stage around the conversation. */
 .feed-inner{max-width:820px;margin:0 auto;padding:0 20px;display:flex;flex-direction:column;gap:14px}
 .msg{display:flex;gap:10px;max-width:100%}.msg.mine{flex-direction:row-reverse}
@@ -167,12 +165,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .avatar.big{width:56px;height:56px;font-size:20px;background:var(--accent);color:var(--accent-ink)}
 .page .row{margin-bottom:12px}
 
-.bubble.typing{display:flex;align-items:center;gap:10px;padding:12px 16px}
-.dots{display:inline-flex;gap:4px;align-items:center}.dots i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite ease-in-out}
-.dots i:nth-child(2){animation-delay:.18s}.dots i:nth-child(3){animation-delay:.36s}
-@keyframes blink{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
 .cap{font-size:12px;color:var(--muted)}
-@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}}
 
 .rail-head .spacer{flex:1}
 .welcome{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:56px 12px 24px}
@@ -217,13 +210,6 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .qhint{color:var(--muted);font-size:12px;margin-left:auto}
 
 /* ---- agent steps ---- */
-.steps{margin:2px 0 2px 38px;font-size:13px;color:var(--muted)}
-.steps summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;list-style:none;padding:2px 0}.steps summary::-webkit-details-marker{display:none}
-.steps summary::before{content:'▸';font-size:11px;width:10px;transition:transform .15s}.steps[open] summary::before{transform:rotate(90deg)}
-.steps .count{font-weight:600;color:var(--ink);white-space:nowrap}.steps .latest{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.steps[open] .latest{display:none}
-.steps ul{list-style:none;margin:4px 0 0;padding:0 0 0 14px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:3px}
-.step{display:flex;gap:10px;align-items:baseline}.step .when{font-size:11px;opacity:.7;flex:none}.step .what{min-width:0;overflow-wrap:anywhere}.step.bad{color:var(--bad)}
 .steplink{margin-left:auto;font-size:12px;flex:none}
 
 /* ---- question card, smaller and easier to read ---- */
@@ -278,8 +264,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .msg:not(.mine) .who{display:none}
 .msg.mine{justify-content:flex-start}.msg.mine .bubble{background:var(--mine);border:0;border-radius:18px;padding:8px 14px}.msg.mine .who{display:none}
 .msg .md{font-size:15.5px;line-height:1.65}
-.bubble.typing{padding:6px 0!important}
-.steps{margin-left:0}.qa{margin-left:0}
+.qa{margin-left:0}
 .term{margin:2px 0}.term summary{display:flex;gap:10px;align-items:baseline;cursor:pointer;list-style:none}.term summary::-webkit-details-marker{display:none}
 .term summary .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tstate{font-size:11px;flex:none}.tstate.ok{color:var(--good)}.tstate.bad{color:var(--bad)}.tstate.run{color:var(--accent)}
@@ -1230,8 +1215,6 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 }
 
 /* a step's "view" link and its state never break into letters on a narrow screen */
-.step .linkish,.step .tstate{flex:none;white-space:nowrap}
-.step .what{flex:1}
 
 /* ---- phone: the chat list like a messenger ---- */
 .m-head,.m-chats{display:none}

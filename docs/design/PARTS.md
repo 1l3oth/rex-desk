@@ -39,6 +39,15 @@ On something that is no `Page` and not the right side, put `<Blocks>` around the
 ```
 **Calm:** they keep moving, more quietly.
 
+## WorkLine, WorkDone, Scene
+**When:** an agent works, in a chat. One light line: a moving picture for the kind of work, the words, the finished steps small at the right, the time. **Not:** on the right side, where `Working` or `Scene` stands, and never with a face, a box or glass.
+```tsx
+<WorkLine kind="read" words="Reads clock.ts" steps={finished} since={began} more={step => <Output of={step} />} />
+<WorkDone steps={steps} seconds={81} more={step => <Output of={step} />} />
+```
+`kind`: think read web write run talk look; `src/work-kind.js` says which tool is which. `rests`: it waits, nothing moves. In a chat put `WorkDone` in the place of `WorkLine` in the same moment: the small pictures glide home by themselves.
+`Scene kind="read"`: the same work as a small glass screen, for the right side only. **Calm:** slower pictures, things fade, no light over the words. **Phone:** the small pictures stay away while it works.
+
 ## BigNumber
 **When:** the one number a Block is about. **Not:** two of them in one Block.
 ```tsx

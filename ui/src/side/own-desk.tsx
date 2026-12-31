@@ -75,11 +75,13 @@ function useSparks(mates: Mate[]) {
   return top;
 }
 
-export function OwnDesk({ mates, children }: { mates: Mate[]; children: ReactNode }) {
+/** screen: what it works on right now, standing on the desk (design/line/screen.tsx). */
+export function OwnDesk({ mates, children, screen }: { mates: Mate[]; children: ReactNode; screen?: ReactNode }) {
   const [said, say] = useState<Said | null>(null), top = useSparks(mates);
   return (
-    <div className="nd" style={{ '--n': mates.length } as CSSProperties}>
+    <div className={`nd${screen ? ' has-screen' : ''}`} style={{ '--n': mates.length, '--me': mates.findIndex(mate => mate.me) } as CSSProperties}>
       <div className="nd-seats">{mates.map(mate => <Seat key={mate.id} mate={mate} say={say} />)}</div>
+      {screen}
       <div className="nd-top" ref={top} aria-hidden="true">{mates.map(mate => <Lamp key={mate.id} mate={mate} />)}<i className="spark" /></div>
       <div className="nd-front">
         <div className="nd-pane" aria-hidden="true">{mates.map(mate => <Ghost key={mate.id} mate={mate} />)}</div>

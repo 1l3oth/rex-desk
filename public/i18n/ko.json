@@ -106,8 +106,6 @@
  "{0} agents · {1}": "에이전트 {0}명 · {1}",
  "{0} agents · started {1}": "에이전트 {0}명 · {1} 시작",
  "{0} and {1}": "{0}, {1}",
- "{0} and {1} are replying…": "{0}, {1} 님이 답하는 중…",
- "{0} and {1} others are replying…": "{0} 님 외 {1}명이 답하는 중…",
  "{0} are working. Updating restarts Rex Desk and would cut them off.": "{0}이(가) 작업 중이에요. 업데이트하면 Rex Desk가 다시 시작되어 작업이 중단돼요.",
  "{0} being worked on": "{0} 작업 중",
  "{0} open · {1} waiting · {2} done": "진행 {0} · 대기 {1} · 완료 {2}",
@@ -140,7 +138,6 @@
  "{0} is on it.": "{0}이(가) 맡았어요.",
  "{0} is replying…": "{0}이(가) 답하는 중…",
  "{0} is signed in on this computer. Signing in to another account closes that desk and stops its working agents.": "이 컴퓨터에 {0}(으)로 로그인되어 있어요. 다른 계정으로 로그인하면 그 데스크가 닫히고 작업 중인 에이전트가 멈춰요.",
- "{0} is typing": "{0} 입력 중",
  "{0} is working on it": "{0}이(가) 작업 중",
  "{0} is working. Updating restarts Rex Desk and would cut it off.": "{0}이(가) 작업 중이에요. 업데이트하면 Rex Desk가 다시 시작되어 작업이 중단돼요.",
  "{0} lights, {1} links": "조명 {0}개, 링크 {1}개",
@@ -5486,5 +5483,11 @@
  "Hour": "시",
  "Minutes": "분",
  "Pick a time: {0}": "시간 고르기: {0}",
- "Cannot be pressed yet": "아직 누를 수 없음"
+ "Cannot be pressed yet": "아직 누를 수 없음",
+ "1 step": "1단계",
+ "{0} s": "{0}초",
+ "{0} min {1} s": "{0}분 {1}초",
+ "Show the steps": "단계 보기",
+ "{0}: {1}": "{0}: {1}",
+ "running…": "실행 중…"
 }

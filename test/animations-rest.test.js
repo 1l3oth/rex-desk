@@ -31,7 +31,7 @@ async function withPage(run, skin = 'midnight') {
 const setUp = page => page.evaluate(() => {
   const box = document.createElement('div'); box.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
   box.innerHTML = '<div class="item is-working" id="t-row"><span class="avwrap"><span class="av">A</span><i class="halo"></i></span><span class="sub">Working<i class="lit" data-t="Working"></i><i class="lit" data-t="Working"></i></span></div><div class="item is-waiting"><span class="avwrap"></span></div><button class="win-working"><i></i></button><span class="ch-badge think"><svg></svg></span>'
-    + '<span class="bubble typing"><span class="dots"><i></i></span></span><i class="mini on"></i><i class="spin"></i>';
+    + '<span class="wi wi-web"><b></b></span><i class="mini on"></i><i class="spin"></i>';
   document.body.append(box);
   // Every endless animation on the page (a sleeping agent's ring is still on purpose): does it run by itself at normal speed, and
   // does it stand somewhere new on every drawn frame?

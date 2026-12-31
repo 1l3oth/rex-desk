@@ -12,16 +12,19 @@ export type TermEntry = { id?: string; tool?: string; input?: Input; at: string;
 // A file an agent changed: its name and counts, and the changed lines when opened. Open files stay open across redraws.
 const openChanges = new Set<string>();
 const changeKey = (change: FileChange) => [change.file, change.added, change.removed, change.created ? 1 : 0, (change.diff || []).length].join('|');
+/** The changed lines themselves. */
+export function Diff({ change }: { change: FileChange }) {
+  if (change.hidden) return <p className="muted small">{t`Not shown: this file usually holds secrets.`}</p>;
+  if (!change.diff.length) return <p className="muted small">{t`No line changes.`}</p>;
+  return <pre className="diff">{change.diff.map((line, index) => line === '…' ? <span key={index} className="dgap">⋯</span> : <span key={index} className={line[0] === '+' ? 'dadd' : 'ddel'}>{line}</span>)}{change.more ? <span className="dgap">{t`… ${change.more} more lines`}</span> : null}</pre>;
+}
 export function Change({ change }: { change?: FileChange | null }) {
   if (!change) return null;
   const key = changeKey(change), name = String(change.file).split(/[\\/]/).filter(Boolean).slice(-3).join('/');
-  const body = change.hidden ? <p className="muted small">{t`Not shown: this file usually holds secrets.`}</p>
-    : change.diff.length ? <pre className="diff">{change.diff.map((line, index) => line === '…' ? <span key={index} className="dgap">⋯</span> : <span key={index} className={line[0] === '+' ? 'dadd' : 'ddel'}>{line}</span>)}{change.more ? <span className="dgap">{t`… ${change.more} more lines`}</span> : null}</pre>
-    : <p className="muted small">{t`No line changes.`}</p>;
   return (
     <details className="dfile" data-dfile={key} open={openChanges.has(key)} onToggle={event => { if (event.currentTarget.open) openChanges.add(key); else openChanges.delete(key); }}>
       <summary><span className="dname" title={change.file}>{change.created ? t('Created') : t('Changed')} {name}</span><span className="dchg add">+{change.added}</span><span className="dchg del">−{change.removed}</span></summary>
-      {body}
+      <Diff change={change} />
     </details>
   );
 }

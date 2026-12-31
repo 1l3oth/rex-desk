@@ -28,6 +28,7 @@ import { CopyButton } from '../chat/copy';
 import { Viewer, openFile } from '../chat/viewer';
 import { PinFloat } from '../chat/pins';
 import { Files } from '../chat/items';
+import { MemberLine } from '../chat/work';
 import { attachedFiles } from '../../lib/chat';
 import { awayDialog, awayUntil, ctx, nameHash, refresh, roomMarkdown, runIdsOf, type AnyMessage, type AnyRoom } from './classic';
 import { RoomSkeleton } from '../skeletons';
@@ -36,7 +37,7 @@ import { RoomAgents, RoomSide } from './side';
 // A group chat (public/chat-rooms.js roomStage) in the same markup and classes, so the classic styles draw it as before.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // How many messages of each room come with the desk (src/rooms.js snapshot), and with each older part.
-const ROOM_PAGE = 150;
+const ROOM_PAGE = 150, NO_EVENTS: ChatEvent[] = [];
 type Reply = { id: string; name: string; text: string } | null;
 const REPLY_ICON = <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const MIC = <svg className="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
@@ -212,7 +213,10 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
           {messages.length ? messages.map(render)
             : <div className="empty"><h2>{room.name}</h2><p>{t('Mention an agent with @ to talk to it, and a task with #. Agents answer only when they are mentioned, and each one reads this room before it answers.')}</p></div>}
           {asks.map(item => <div key={item.id} className="msg rmsg"><div className="ravcol"><Av name={owner.get(String(item.runId))!} size="sm" /></div><DecisionCard item={item} runTitle={owner.get(String(item.runId))!} onDone={() => void refresh()} /></div>)}
-          {replying.length ? <div className="msg" aria-live="polite"><div className="avatar">{initials(replying[0])}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span><span className="cap">{replying.length === 1 ? t`${replying[0]} is replying…` : replying.length === 2 ? t`${replying[0]} and ${replying[1]} are replying…` : t`${replying[0]} and ${replying.length - 1} others are replying…`}</span></div></div> : null}
+          {room.members.filter((member: any) => member.writing).map((member: any) => {
+            const id = runIdsOf(snap, room, member).at(-1) || '', run = (snap.runs || []).find(item => item.id === id) as { activity?: { verb?: string; tool?: string } } | undefined;
+            return <MemberLine key={member.id} runId={id} name={member.name} events={events.get(id) || NO_EVENTS} act={run?.activity} onTerm={() => { if (id) void go({ to: '/chat/$runId', params: { runId: id } }); }} />;
+          })}
           {working.length ? <div className="rstop">{working.map((member: any) => <button key={member.runId} type="button" className="btn small danger" onClick={() => void stopRun(member.runId)} title={t`Stop ${member.name} now`}>{t`Stop ${member.name}`}</button>)}<span className="muted small">{t('Or just write: they read new messages between steps.')}</span></div> : null}
         </div>
       </Stage>

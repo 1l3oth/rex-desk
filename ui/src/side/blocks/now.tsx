@@ -6,6 +6,9 @@ import { useCalm } from '../../lib/calm';
 import { t } from '../../lib/i18n';
 import { lineText } from '../../lib/tool-line';
 import { forYou, stepNow, wayOf, type Doings, type Stop } from '../../lib/way';
+import { workKind } from '../../../../src/work-kind.js';
+import { WorkScreen } from '../../design/line/screen';
+import type { WorkKind } from '../../design/line/count';
 import { Lit, useWide } from '../alive';
 import { FlowLine } from '../flow-line';
 import { OwnDesk, type Mate } from '../own-desk';
@@ -14,6 +17,7 @@ import { helpersAtWork, markOf, tasksWith, withWhom } from '../work';
 // Now: the agent's own desk close up, with what it does, how busy it was and which step it is on; in Calm the same without the
 // desk. A phone shows the line in short. "Open" shows the whole line, every row of it.
 type Data = {
+  /** What kind of work it does now; nothing when it does none. */ kind: WorkKind | '';
   runId: string; mark: string; moved: string; pose: Pose; title: string; face: SideInfo['face']; tone: string; person: string;
   helpers: number; after: { id: string; title: string }[]; whole: ActivityProps | null; meeting: SideInfo['snap'] | null; mates: Mate[];
 };
@@ -147,8 +151,9 @@ function Front({ data, work, goTo, block, open }: DeskProps) {
 }
 function Desk(props: DeskProps) {
   const calm = useCalm(), front = <Front {...props} />;
-  if (calm) return <div className="nd"><div className="nd-front">{front}</div></div>;
-  return <OwnDesk mates={props.block.size === 's' ? props.data.mates.filter(mate => mate.me) : props.data.mates}>{front}</OwnDesk>;
+  const { kind } = props.data, screen = kind && props.block.size !== 's' ? <WorkScreen kind={kind} /> : null;
+  if (calm) return <div className={`nd${screen ? ' has-screen' : ''}`}>{screen}<div className="nd-front">{front}</div></div>;
+  return <OwnDesk mates={props.block.size === 's' ? props.data.mates.filter(mate => mate.me) : props.data.mates} screen={screen}>{front}</OwnDesk>;
 }
 
 function Body({ data, block, open, goTo }: BodyProps<Data>) {
@@ -190,7 +195,9 @@ export const now: BlockKind<Data> = {
     const { snap, run, agent, working, stopped, doing, face, title } = info, pose = poseOf({ snap, run, agent, working, doing, stopped, last: '' });
     // Only a phone still shows it here; on a computer "Open" does.
     const whole = block.size === 'l' && block.view !== 'only' && block.view !== 'big';
+    const act = run.activity as { tool?: string; says?: { key?: string } | null } | undefined;
     return {
+      kind: pose.kind === 'works' ? workKind(act?.tool, {}, '', act?.says) as WorkKind : '',
       runId: run.id, mark: markOf(info), moved: run.activity?.at || '', pose, title, face, tone: TONE[pose.kind], person: Array.from(snap.person || '').at(0)?.toUpperCase() || '',
       helpers: helpersAtWork(info), after: waitsAfter(snap, agent.id, String(info.task?.id || '')), whole: whole ? activityOf(info) : null,
       meeting: pose.kind === 'meeting' ? snap : null, mates: matesOf(info),

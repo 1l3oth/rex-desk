@@ -9,7 +9,8 @@ import { Floor } from '../../classic/desks';
 import { useCalm } from '../../lib/calm';
 import { stateQuery } from '../../lib/query';
 import {
-  AgentDesk, BigNumber, Block, Button, Buttons, Choice, Empty, Face, ICONS, Loading, Menu, Page, PopupButton, Problem, Row, Rows, Steps, SwitchLine, TextField, TimeLine, Typing, Working, ask,
+  AgentDesk, BigNumber, Block, Button, Buttons, Choice, Empty, Face, ICONS, Loading, Menu, Page, PopupButton, Problem, Row, Rows, Scene, Steps, SwitchLine, TextField, TimeLine, Typing,
+  WorkDone, WorkLine, Working, ask, type WorkKind, type WorkStep,
 } from '..';
 import type { ButtonKind } from '../controls';
 import { QuestionPane } from '../over';
@@ -41,6 +42,14 @@ function OneOf({ said }: { said: Said }) {
   const items = pairs(said.items), [now, setNow] = useState(said.value || items[0][0]);
   return <Choice whole={'whole' in said} label={said.label || ''} value={now} items={items} onChange={setNow} />;
 }
+/** steps="read: Reads clock.ts; web: Searches the web". done: the turn is over. */
+function OneLine({ said }: { said: Said }) {
+  const [since] = useState(() => new Date().toISOString());
+  const each = (said.steps || '').split(';').map(one => one.split(':')).filter(([kind]) => kind.trim());
+  const steps = each.map(([kind, ...words], at): WorkStep => ({ id: `${at}`, kind: kind.trim() as WorkKind, words: words.join(':').trim() }));
+  if ('done' in said) return <WorkDone steps={steps} seconds={Number(said.seconds || 0)} />;
+  return <WorkLine kind={(said.kind || 'think') as WorkKind} words={said.words || 'Thinks'} steps={steps} since={'rests' in said ? undefined : since} rests={'rests' in said} />;
+}
 const press = ({ asks, why, yes = '' }: Said) => asks ? () => void ask({ title: asks, why, yes, danger: true }) : nothing;
 
 const TAGS: Record<string, Tag> = {
@@ -55,6 +64,7 @@ const TAGS: Record<string, Tag> = {
   face: said => <Face agent={someone(said.who)} waits={'waits' in said} />,
   desk: ({ who, title, end, beside }, inside) => <AgentDesk agent={someone(who)} title={title} end={end} beside={beside ? pairs(beside).map(([name]) => someone(name)) : []}>{inside}</AgentDesk>,
   working: ({ words }) => <Working words={words} />, typing: () => <Typing />, steps: ({ at, of }) => <Steps at={Number(at)} of={Number(of)} />,
+  line: said => <OneLine said={said} />, screen: ({ kind = 'think' }) => <Scene kind={kind as WorkKind} />,
   number: ({ value, words }) => <BigNumber value={value} words={words} />,
   buttons: (said, inside) => <Buttons start={'start' in said}>{inside}</Buttons>,
   button: (said, inside) => <Button kind={(said.kind || 'plain') as ButtonKind} icon={icon(said.icon)} off={'off' in said} onClick={press(said)}>{inside}</Button>,

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import type { Plan } from '../../lib/chat-head';
+import { WorkLine } from '../../design';
 
 // A chat with no copy on this computer yet: while its messages come, show what the agent is doing now
 // (its plan step, its action in plain words, the files it touched) over glass placeholder bubbles, never a blank page.
@@ -23,7 +24,7 @@ export function LiveWait({ plan, doing, idle, parentId, cloneId }: { plan: Plan 
       {step || action || files.length ? (
         <div className="lw-card" role="status">
           {step ? <div className="lw-step">{plan ? <span className="lw-segs" aria-hidden="true">{plan.steps.map((item, index) => <i key={index} className={item.phase} />)}</span> : null}<span>{step}</span></div> : null}
-          {action ? <div className="lw-now"><span className="lw-dot" aria-hidden="true" />{action}</div> : null}
+          {action ? <WorkLine kind="think" words={action} /> : null}
           {files.length ? <div className="lw-files"><span className="lw-label">{t('Files it touched')}</span>{files.map(file => <code key={file} title={file}>{base(file)}</code>)}</div> : null}
         </div>
       ) : null}

@@ -56,8 +56,8 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     const page = await openChat(browser, base);
     await page.locator('#draft').tap();
     await page.keyboard.insertText('Start. ');
-    // The page finishes its first loads before watching starts, so only what the island does is counted.
-    await settled(page, { quiet: 1500 });
+    // The page finishes its first loads before watching starts, so only what the island does is counted. The time in the chat moves every second.
+    await settled(page, { quiet: 800 });
     await page.evaluate(() => {
       const outside = node => !(node.nodeType === 1 ? node : node.parentElement)?.closest('.island-dock, .ch-badge, .ch-prog');
       window.__draft = document.getElementById('draft'); window.__pill = document.querySelector('#island .isl-prog-pill');
