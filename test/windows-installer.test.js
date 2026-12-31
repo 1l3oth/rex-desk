@@ -52,8 +52,8 @@ test('when it stops it says why, lets go of the folder and opens Rex Desk again'
 });
 
 test('an uninstall in the middle of an update leaves the version its agents work from; a real one leaves nothing', () => {
-  const inPlace = uninstall.slice(uninstall.indexOf('$EXEDIR == $INSTDIR'), uninstall.indexOf('${EndIf}'));
-  inOrder(inPlace, 'Delete "$INSTDIR\\${MAINBINARYNAME}.exe"', 'Quit'); assert.doesNotMatch(inPlace, /RMDir|versions"/);
+  const inPlace = uninstall.slice(uninstall.indexOf('$EXEDIR == $INSTDIR'), uninstall.indexOf('$UpdateMode'));
+  inOrder(inPlace, 'RexCloseWindow', 'Delete "$INSTDIR\\${MAINBINARYNAME}.exe"', 'Quit'); assert.doesNotMatch(inPlace, /RMDir|versions"/);
   assert.match(uninstall, /--rex-close/);
   for (const name of ['versions', 'payload', 'payload.old', 'payload.broken']) assert.ok(cleared.includes(`RMDir /r "$INSTDIR\\${name}"`), name);
   assert.match(cleared, /\$\{If\} \$RexT0 > 3/, 'never on a bare drive');
