@@ -309,7 +309,9 @@ test('the floating pieces share one see-through glass with readable text, and ho
       await page.waitForFunction(() => !document.documentElement.classList.contains('see-through')); await solid('over text');
       await page.evaluate(() => { const feed = document.querySelector('#feed'), picture = document.createElement('img'); picture.id = 'behind'; picture.style.cssText = `position:absolute;left:0;top:${feed.scrollTop}px;width:100%;height:220px`; picture.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="220"><rect width="600" height="220" fill="red"/></svg>'; feed.append(picture); });
       await page.waitForFunction(() => document.documentElement.classList.contains('see-through'), null, { timeout: 5000 }).catch(() => failed.push(`${theme}: a picture behind the head is not noticed`));
-      await check('.ch-left', 'name pill'); await check('.ch-actions', 'button pill'); await check('.composer .box2.float-box', 'message box');
+      await check('.ch-left', 'name pill'); await check('.ch-actions', 'button pill');
+      // The message box is glass while the chat is scrolled up, and solid at its end (test/light-window.test.js).
+      await page.evaluate(() => document.querySelector('#feed').removeAttribute('data-bare')); await check('.composer .box2.float-box', 'message box');
       await page.locator('#behind').evaluate(picture => { picture.style.top = '-900px'; });
       await page.waitForFunction(() => !document.documentElement.classList.contains('see-through'), null, { timeout: 5000 }).catch(() => failed.push(`${theme}: a picture that is gone still counts`)); await solid('once the picture is gone');
 
