@@ -45,7 +45,7 @@ test('a page that has the desk gets only what changed, and ends up with the same
   assert.deepEqual(ask('"desk-another-3"', {}), page, 'a mark from before a restart gets the whole desk');
 });
 
-test('the window: small answers, a solid message box at the end of a chat, nothing laid over the moving line', async t => {
+test('the window: small answers, no blur behind the message box at the end of a chat, nothing laid over the moving line', async t => {
   const app = await activityDesk(), browser = await chromium.launch(); t.after(async () => { await browser.close(); await app.close(); });
   app.work(); app.now?.(); for (let index = 0; index < 40; index++) app.event('app', 0, 'agent-text', { text: `Line ${index} of the work.` });
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 900 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();

@@ -13,7 +13,7 @@ export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: 
   const open = useRef(false);
   // data-end says it to those who make the chat longer and glide with it (ui/src/design/line/moves.ts).
   const pin = (box: HTMLElement, on: boolean) => { stick.current = on; box.style.overflowAnchor = on ? 'none' : ''; if (open.current) box.dataset.end = on ? 'on' : ''; };
-  // data-bare: the chat stands at its very end, so nothing of it lies under the message box (styles/glass.css makes the box solid then).
+  // data-bare: the chat stands at its very end, so nothing of it lies under the message box (styles/glass.css takes the blur of the box away then).
   const bare = (box: HTMLElement) => { box.toggleAttribute('data-bare', box.scrollHeight - box.scrollTop - box.clientHeight <= UNDER_BOX); };
   const jump = (box: HTMLElement) => { box.scrollTop = box.scrollHeight; mark.current = box.scrollTop; bare(box); };
   useLayoutEffect(() => {
