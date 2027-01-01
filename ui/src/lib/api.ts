@@ -49,7 +49,8 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
     throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'), 0, true);
   } finally { clearTimeout(timer); }
   if (etag && response.status === 304) {
-    if (bodies.has(path)) return bodies.get(path) as T;
+    // The answer this question was asked with: an older read that came in meanwhile may have put the desk before it back.
+    if (held) return held as T;
     // A 304 with no answer kept here has nothing to show: ask once more for the whole answer.
     etags.delete(path); if (!retried) return api<T>(path, { method, data, timeout, etag, retried: true });
   }

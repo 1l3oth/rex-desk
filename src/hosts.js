@@ -35,6 +35,13 @@ export function untaken(state) {
 export const unreadOf = (held, stopped = false) => (held || []).filter(item => !(stopped && item.given));
 // For a program that has ended: nothing of it is read any more.
 export const forgetUntaken = state => { for (const file of [state?.message, specOf(state), state?.journal, state?.stateFile]) gone(file); };
+// What a program that is gone left behind the place read last. Words it was still writing are no news: they go with it. ended: it said itself how its turn ended.
+const WRITING = /^\{[^{]*"type":"event","kind":"agent-text-partial"/, ENDED = /^\{[^{]*"type":"(?:done|error)"/;
+export function leftBehind(state) {
+  let lines = [];
+  try { lines = readFileSync(state.journal).subarray(state.offset || 0).toString('utf8').split('\n').filter(line => line.trim()); } catch { /* no journal: nothing is left */ }
+  return { news: lines.some(line => !WRITING.test(line)), ended: lines.some(line => ENDED.test(line)) };
+}
 const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway', 'mcpOff', 'teamHooks', 'smallCopy'];
 
 export class HostRunner {

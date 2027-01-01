@@ -89,7 +89,7 @@ import { plainCommand, startOf } from './card-command.js';
 import { settingsHere } from './terminals.js';
 import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voice-briefing.js';
 import { freeMemory } from './free-memory.js';
-import { HostRunner, forgetUntaken, hostAlive, installedGone, unreadOf, untaken } from './hosts.js';
+import { HostRunner, forgetUntaken, hostAlive, installedGone, leftBehind, unreadOf, untaken } from './hosts.js';
 import { dropCopies } from './versions.js';
 import { ReadyPrograms } from './ready-programs.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
@@ -798,8 +798,7 @@ export class Desk {
   }
   reattachHosts() {
     for (const run of this.store.list('run').filter(item => item.reattach === 'host')) {
-      const unread = run.host?.journal && existsSync(run.host.journal) && statSync(run.host.journal).size > (run.host.offset || 0);
-      if (!run.host || (!hostAlive(run.host.pid) && !unread)) {
+      if (!run.host || (!hostAlive(run.host.pid) && !leftBehind(run.host).news)) {
         const kept = untaken(run.host), message = run.a2aTurn ? '' : kept;
         // A message from outside gets a turn of its own again, so its sender gets the answer.
         if (kept && run.a2aTurn) deferA2a(this, run.a2aTurn);
@@ -1222,7 +1221,8 @@ export class Desk {
         this.readyPrograms.remember(runId, { ...kept, run: started }, plain && this.readyPrograms.allowed(own) ? { directory: runner.directory, ...(this.hostOptions || {}) } : null);
       } else this.readyPrograms.drop(runId, 'this turn is of another kind');
       if (attach) {
-        this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
+        // Not for a program that went down with the computer: its turn says by itself that it ended.
+        if (hostAlive(attach.pid) || leftBehind(attach).ended) this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
         this.activity.delete(runId); this.patchRun(runId, { state: 'running', reattach: undefined, activity: undefined });
         for (const item of this.store.list('delivery').filter(entry => entry.runId === runId && entry.state === 'turn')) { bound.add(item.id); if (item.handedOver === 'sent') unconfirmed.add(item.id); else if (item.handedOver === 'delivered') delivered.add(item.id); }
         begun = true; if (typeof run.turnAccount === 'string') turnAccount = run.turnAccount;

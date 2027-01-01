@@ -65,6 +65,27 @@ test('the same when Rex Desk was closed in that moment: after the start the turn
   await desk.shutdown(); store.close();
 });
 
+const WORD = `${JSON.stringify({ seq: 99, at: 1, type: 'event', kind: 'agent-text-partial', data: { text: 'step tw' } })}\n`, SAID = WORD.replace('-partial', '');
+// What the chat says about the restart and the end of the turn, in order.
+const restartLines = (store, runId) => store.events(runId, { visible: true })
+  .filter(event => event.text?.startsWith('Rex Desk restarted') || event.message === GONE).map(event => event.text || event.message);
+test('a computer that went off while an agent was writing: the chat says one true thing', async () => {
+  for (const [name, left, state, line] of [
+    ['words', WORD + WORD, 'interrupted', 'Rex Desk restarted; the agent is picking up where it stopped'],
+    ['a word cut in half', WORD + WORD.slice(0, -9), 'interrupted', 'Rex Desk restarted; the agent is picking up where it stopped'],
+    ['a message', WORD + SAID, 'failed', GONE],
+  ]) {
+    const made = await working('host-power-cut'), id = made.run.id, { host } = made.store.get('run', id);
+    await made.desk.shutdown(); made.store.close(); await kill(host.pid); appendFileSync(host.journal, left);
+    const { store, desk } = open(made.directory); desk.resume = async () => {}; desk.reattachHosts();
+    await waitFor(() => store.get('run', id).state === state, `${name}: ${state}`); await desk.resumeInterrupted();
+    await waitFor(() => restartLines(store, id).length, `${name}: a line in the chat`);
+    assert.deepEqual(restartLines(store, id), [line], name);
+    assert.equal(said(store, id).includes('step tw'), state === 'failed', 'a finished message is never lost, a half one never shown as one');
+    await desk.shutdown(); store.close();
+  }
+});
+
 test('a half written line of a program that lives is waited for, and read once it is whole', async () => {
   const journal = path.join(temporary('host-slow'), 'journal.jsonl'), told = [];
   const line = text => `${JSON.stringify({ type: 'event', kind: 'agent-text', data: { text } })}\n`, late = Buffer.from(line('ខ្ញុំ')), cut = late.length - 8;
