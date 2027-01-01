@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { joinDesk } from './desk-parts';
 import { forgetDesk, showsLastDesk } from './last-desk';
 
 // What came with a no besides its sentence: a short word for it, and its numbers.
@@ -34,6 +35,8 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
   if (method !== 'GET' && showsLastDesk()) throw new ApiError(t('Rex Desk is still opening. Nothing was changed. Try again in a moment.'));
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-rex-desk': '1' };
   if (etag && etags.has(path)) headers['If-None-Match'] = etags.get(path)!;
+  const held = bodies.get(path) as Record<string, unknown> | undefined;
+  if (etag) headers['x-desk-parts'] = '1';
   const sending = data === undefined ? '' : JSON.stringify(data);
   let response: Response;
   // The time limit is for the computer to start answering. A big answer still coming in (a whole desk over the phone relay on a
@@ -73,6 +76,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
   // This phone was signed out on the computer: the next page is the one that asks to come in.
   if (response.status === 403 && body.approve) { await leaveDesk(); location.reload(); }
   if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status, false, body as Told);
+  if (response.headers.has('x-desk-parts')) body = joinDesk(held || {}, body);
   if (etag) { const tag = response.headers.get('etag'); if (tag) { etags.set(path, tag); bodies.set(path, body); } }
   return body as T;
 }

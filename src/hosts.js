@@ -175,10 +175,12 @@ export class HostRunner {
             try { seen = this.state.offset + readSync(fd, chunk, 0, chunk.length, this.state.offset); } finally { closeSync(fd); }
             // Only whole lines, counted in bytes: the last one may still be half written, even in the middle of a letter.
             const end = chunk.lastIndexOf(10) + 1, offset = this.state.offset + end; quiet = 0;
+            let news = false;
             for (const line of chunk.toString('utf8', 0, end).split('\n')) {
               if (!line.trim()) continue;
               const entry = JSON.parse(line);
               const lost = entry.type === 'error' && entry.missing ? /'([^']+)'/.exec(entry.message)?.[1] || 'of Rex Desk' : '';
+              news ||= entry.kind !== 'agent-text-partial';
               if (!['unread', 'taken', 'given', 'read', 'error'].includes(entry.type)) this.heard = true;
               if (entry.type === 'taken') this.letterTaken(entry.id);
               else if (entry.type === 'event') this.options.event(entry.kind, entry.data);
@@ -189,7 +191,8 @@ export class HostRunner {
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
               else if (entry.type === 'error') { this.save({ offset }); return finish(reject, lost && !this.heard ? unread(missingText(lost)) : new Error(lost ? missingText(lost) : entry.message)); }
             }
-            this.save({ offset });
+            // Words still being written are read again after a restart without harm, so they alone are not worth a write of the whole record.
+            if (news) this.save({ offset }); else this.state = { ...this.state, offset };
           } else if (++quiet * this.pollMs > 3000 && this.state.pid && !alive(this.state.pid)) {
             // It writes its state file before anything else, so without one the message was never begun.
             const never = !size && !this.state.offset && !this.state.port && !existsSync(this.state.stateFile);

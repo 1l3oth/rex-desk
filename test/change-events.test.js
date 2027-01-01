@@ -25,4 +25,7 @@ test('a change event names the chat a new message belongs to, and other changes 
   for (let i = 0; i < 50 && stream.seen.length < 2; i++) await new Promise(done => setTimeout(done, 50));
   assert.ok(stream.seen.some(data => data.runId === 'run-a'), 'the message names its chat');
   assert.ok(stream.seen.some(data => !data.runId), 'a change that is not a message names no chat');
+  const from = stream.seen.length; app.store.put('run', 'run-b', { id: 'run-b', role: 'task', state: 'finished', createdAt: new Date().toISOString() });
+  for (let i = 0; i < 50 && stream.seen.length <= from; i++) await new Promise(done => { setTimeout(done, 50); });
+  assert.deepEqual(stream.seen.slice(from), [{ activity: true }], 'the record of a turn is no message: no open chat is read again for it');
 });

@@ -72,9 +72,9 @@ html[data-theme=light] .nd .ghost{opacity:.22}html[data-theme=light] .nd .ghost:
 .nd-names .is-working{color:var(--ink);font-weight:650}.nd-names .is-waiting{color:var(--ask)}.nd-names .active{color:var(--ink);font-weight:720}
 .nd-title{display:flex;align-items:baseline;gap:10px;margin-top:3px}.nd-title b{flex:1;min-width:0;overflow:hidden;font:650 15px/1.35 var(--sans);letter-spacing:-.01em;text-overflow:ellipsis;white-space:nowrap}.nd-title time{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .nd .wk-card{margin:8px 0 2px}
-/* The flowing line. The picture slides under its window (side/flow-line.tsx); a mask lets it fade where it is old. */
+/* The flowing line. The picture slides under its window (side/flow-line.tsx); it is drawn paler where it is old, for a mask would be put over it again at every drawn frame. */
 .nd-line{position:relative;height:56px;margin:3px 0 5px}.l .nd-line{height:100px}.s .nd-line{height:38px;margin:0 0 3px}
-.nd-line>div{position:absolute;inset:0 9px 0 0;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 32%);mask:linear-gradient(90deg,transparent,#000 32%)}
+.nd-line>div{position:absolute;inset:0 9px 0 0;overflow:hidden}
 .nd-line canvas{position:absolute;top:0;left:-34px;width:calc(100% + 34px);height:100%;color:var(--accent);outline:0 none color-mix(in srgb,var(--accent) 72%,#fff);column-rule-color:color-mix(in srgb,var(--good) 78%,#fff)}
 .nd-end{position:absolute;top:0;right:9px;width:0;height:0}.nd-end>i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:color-mix(in srgb,var(--accent) 30%,transparent)}.nd-end>i:first-child{animation:nd-beat 1.6s ease-in-out infinite alternate}
 .nd-end>i+i{background:var(--good);transform:scale(0)}.nd-end::after{content:"";position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--accent) 28%,#fff)}@keyframes nd-beat{from{transform:scale(.72)}to{transform:scale(1.12)}}

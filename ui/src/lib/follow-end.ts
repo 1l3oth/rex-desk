@@ -6,16 +6,20 @@ import { chatPath, placeAtLoad, rememberPlace } from './last-chat';
 // the rows in view when the oldest rows leave the loaded window of a long chat, and it clamps when the feed gets shorter.
 // Reading those moves as "scrolled up" stopped following, so long chats opened and stayed above the newest message.
 const KEYS = new Set(['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End', ' ']);
+// The free space between the last row and the message box (.feed-inner in components/chat/head.css).
+const UNDER_BOX = 12;
 export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: boolean, onEnd?: (end: boolean) => void, remember = false) {
   const stick = useRef(true), mark = useRef(0), touched = useRef(0), held = useRef(false);
   const open = useRef(false);
   // data-end says it to those who make the chat longer and glide with it (ui/src/design/line/moves.ts).
   const pin = (box: HTMLElement, on: boolean) => { stick.current = on; box.style.overflowAnchor = on ? 'none' : ''; if (open.current) box.dataset.end = on ? 'on' : ''; };
-  const jump = (box: HTMLElement) => { box.scrollTop = box.scrollHeight; mark.current = box.scrollTop; };
+  // data-bare: the chat stands at its very end, so nothing of it lies under the message box (styles/glass.css makes the box solid then).
+  const bare = (box: HTMLElement) => { box.toggleAttribute('data-bare', box.scrollHeight - box.scrollTop - box.clientHeight <= UNDER_BOX); };
+  const jump = (box: HTMLElement) => { box.scrollTop = box.scrollHeight; mark.current = box.scrollTop; bare(box); };
   useLayoutEffect(() => {
     const box = scroller.current, inner = box?.querySelector<HTMLElement>('#feed-inner'); if (!box || !inner) return;
     pin(box, stick.current);
-    const follow = () => { if (stick.current) jump(box); };
+    const follow = () => { if (stick.current) jump(box); else bare(box); };
     follow();
     // The feed grows (new rows, pictures loading), the box shrinks (keyboard, a sheet), or the floating message box gets taller and
     // pads the feed's bottom (a border-box size, so padding counts): stay at the end every time.
@@ -49,7 +53,7 @@ export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: 
     const person = held.current || performance.now() - touched.current < 1000;
     if (end) pin(box, true);
     else if (box.scrollTop < mark.current - 2) { if (person) pin(box, false); else if (stick.current) jump(box); }
-    mark.current = box.scrollTop;
+    mark.current = box.scrollTop; bare(box);
     if (remember) rememberPlace(chatPath(), stick.current ? 0 : box.scrollHeight - box.scrollTop - box.clientHeight);
     onEnd?.(stick.current);
   };

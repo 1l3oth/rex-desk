@@ -309,6 +309,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/peer-files.js`: files that are on another computer
 - `src/chat-split.js`: two copies of one chat after a move
 - `src/chat-links.js`: every link a chat shared, for the chat info Links list
+- `src/desk-answer.js`: the whole desk (`/api/state`) for the window on this computer: after the first answer only what changed since; `ui/src/lib/desk-parts.ts` puts it together
 - `src/chat-page.js`: one page of a chat counted in messages, with the work steps between them as a number; older pages from a cursor
 - `src/chat-reads.js`: the last messages and links kept of each chat, so only new rows are read; long reads in a worker
 - `src/phone-relay.js`: phone through `api.rexdesk.dev`

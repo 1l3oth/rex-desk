@@ -50,6 +50,9 @@ html[data-theme=dark] {
   :root:not(.see-through) :is(.chat-head > .pane-toggle, .ch-stop, .stage-main.float > .float-top #members > .members), :root:not(.see-through) .ch-pill::before { --lg-tint: color-mix(in srgb, var(--solid, #fff) calc(var(--lg-a) * 100%), var(--canvas, var(--bg))); -webkit-backdrop-filter: none; backdrop-filter: none; }
   :root:not(.see-through) .island-dock:not(:has(> .island.open)) { --isl-thru: var(--canvas, var(--bg)); }
   :root:not(.see-through) .island:not(.open) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* The message box, while the chat stands at its end: only the empty ground lies behind it then (data-bare, lib/follow-end.ts). Its colour is the
+     one the glass has there. */
+  :root .feed[data-bare] ~ .float-foot .composer .box2.float-box { --lg-tint: color-mix(in srgb, var(--solid, #fff) calc(var(--lg-a) * 100%), var(--canvas, var(--bg))); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* Popups grow from their button. */

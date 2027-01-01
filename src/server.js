@@ -159,6 +159,7 @@ import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTe
 import { devSkipSetup } from './dev-setup.js';
 import { allChatLinks, copiedLinks } from './chat-links.js';
 import { chatPage, chatSteps } from './chat-page.js';
+import { DeskAnswer } from './desk-answer.js';
 import { setBoardForAll } from './side-board.js';
 import { desksChanged, giftRoute } from './side-gifts.js';
 import { widgetRoute } from './widget-routes.js';
@@ -228,6 +229,7 @@ async function body(request, limit = 2 * 1024 * 1024) {
   const input = Buffer.concat(chunks).toString('utf8');
   try { return input ? JSON.parse(input) : {}; } catch { throw new Error('Request body must be JSON.'); }
 }
+const DESK_ONLY = new Set(['activity', 'run', 'token', 'usage']);
 // ?talk=1 is a page counted in messages (chat-page.js); without it the newest rows of any kind, as older windows ask.
 const doingFrom = url => ({ after: Number(url.searchParams.get('after')) || 0, list: url.searchParams.get('list') || '' });
 const chatRows = (store, runId, url) => {
@@ -336,9 +338,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const computer = computerFactory ? computerFactory() : new Computer({ directory: path.join(dataRoot, 'screens') });
   const awake = awakeFactory ? awakeFactory() : new Awake(dataDirectory ? { platform: 'none' } : {});
   const voice = voiceFactory ? voiceFactory() : new Voice(process.env.REX_VOICE_DIR || path.join(dataRoot, 'voice'));
-  const clients = new Set();
-  // A new event names its chat, so open pages refetch only that chat's messages. What an agent is doing now is no message: no chat is read for it.
-  const notify = change => { const data = change?.kind === 'event' && change.runId ? JSON.stringify({ runId: change.runId }) : change?.kind === 'babysit' ? '{"babysit":true}' : change?.kind === 'activity' ? '{"activity":true}' : '{}'; for (const client of clients) client.write(`event: change\ndata: ${data}\n\n`); };
+  const clients = new Set(), deskAnswer = new DeskAnswer();
+  // A new event names its chat, so open pages refetch only that chat's messages. What an agent is doing now and the record of a turn are no messages: no chat is read for them.
+  const notify = change => { const data = change?.kind === 'event' && change.runId ? JSON.stringify({ runId: change.runId }) : change?.kind === 'babysit' ? '{"babysit":true}' : DESK_ONLY.has(change?.kind) ? '{"activity":true}' : '{}'; for (const client of clients) client.write(`event: change\ndata: ${data}\n\n`); };
   let progressAt = 0;
   updates.onProgress = () => { if (Date.now() - progressAt > 500) { progressAt = Date.now(); notify(); } };
   let updateWhenIdle = false;
@@ -1035,7 +1037,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyNow(store, response.rexRemote) }, cloudSync: session.cloud || null, flags: featureFlags.values(), shares: desk.shares?.may() ? desk.shares.view() : null, news: news.stamp(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); const answer = !response.rexRemote && request.headers['x-desk-parts'] ? whole => deskAnswer.answer(response, request, whole) : whole => jsonCached(response, request, 200, whole); return answer({ ...snapshot, ...(response.rexRemote ? { elsewhere: true, ...relaySlim(snapshot, desk.peers?.self.name), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), ...(response.rexRemote ? {} : { signing: signing.waiting(), computerAsks: lockCalls.waiting(), ...(lockFirst() ? { lockFirst: true } : {}) }), update: { ...updates.status(), whenIdle: Boolean(updateWhenIdle), busy: busyNow(store, response.rexRemote) }, cloudSync: session.cloud || null, flags: featureFlags.values(), shares: desk.shares?.may() ? desk.shares.view() : null, news: news.stamp(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {

@@ -362,8 +362,12 @@ export class Desk {
   run(runId) { const run = this.store.get('run', runId); if (!run) throw new Error('Run not found.'); return run; }
   task(taskId) { const task = this.store.get('task', taskId); if (!task) throw new Error('Task not found.'); return task; }
   patchRun(runId, patch) { return this.store.put('run', runId, { ...this.run(runId), ...patch, updatedAt: now() }); }
+  // Part of every answer with the whole desk: the files of the projects are looked at again only every half minute.
   detection() {
-    return Object.fromEntries(this.store.config().repositories.map(repository => { const { detected } = effectiveRepository(repository); return [repository.id, { setupCommand: detected.setupCommand, testCommand: detected.testCommand, devCommand: detected.devCommand, from: detected.from, flow: Boolean(detected.flowRuntime), electron: Boolean(detected.electronRuntime) }]; }));
+    const { repositories } = this.store.config(), key = JSON.stringify(repositories), kept = this.detected;
+    if (kept?.key === key && Date.now() - kept.at < 30_000) return kept.found;
+    const found = Object.fromEntries(repositories.map(repository => { const { detected } = effectiveRepository(repository); return [repository.id, { setupCommand: detected.setupCommand, testCommand: detected.testCommand, devCommand: detected.devCommand, from: detected.from, flow: Boolean(detected.flowRuntime), electron: Boolean(detected.electronRuntime) }]; }));
+    this.detected = { key, at: Date.now(), found }; return found;
   }
   taskCounts() {
     const counts = { open: 0, waiting: 0, done: 0 };

@@ -5,7 +5,7 @@ import { TICK, between, didSomething, finished, goOn, newFlow, type Bead, type F
 // Draws the flowing line of the desk. Twice a second a new end is drawn; between that the browser only slides the picture, so it
 // runs at the screen's own rate and costs next to nothing. The line shows the moment LATE points ago: what comes next is
 // already drawn when the picture slides there.
-const GAP = 8.5, LATE = 2, SPARE = 4, TOP = 9, FOOT = 4, SOFT_STEP = 'cubic-bezier(.5, 0, .5, 1)';
+const GAP = 8.5, LATE = 2, SPARE = 4, TOP = 9, FOOT = 4, OLD = 0.32, SOFT_STEP = 'cubic-bezier(.5, 0, .5, 1)';
 const flows = new Map<string, Flow>();
 
 type Colours = { line: string; bright: string; bead: string };
@@ -49,6 +49,14 @@ function draw(canvas: HTMLCanvasElement, flow: Flow, place: Place) {
   brush.lineTo(end, high); brush.lineTo(dots[0][0], high); brush.closePath();
   const under = brush.createLinearGradient(0, 0, 0, high); under.addColorStop(0, soft(colour.line, 0.3)); under.addColorStop(1, soft(colour.line, 0.02)); brush.fillStyle = under; brush.fill();
   drawBeads(brush, flow, place, { first, colour: colour.bead });
+  fadeOld(brush, place, colour.line);
+}
+/** Paler to the left, where it is old. In the picture itself: a soft edge laid over a picture that slides has to be put on again for every drawn
+ *  frame. The picture slides half a step to both sides of where the edge is right. */
+function fadeOld(brush: CanvasRenderingContext2D, { wide, high, end }: Place, colour: string) {
+  const from = SPARE * GAP - (less() ? 0 : (LATE - 0.5) * GAP), edge = brush.createLinearGradient(from, 0, from + end * OLD, 0);
+  edge.addColorStop(0, soft(colour, 0)); edge.addColorStop(1, soft(colour, 1));
+  brush.globalCompositeOperation = 'destination-in'; brush.fillStyle = edge; brush.fillRect(0, 0, wide, high); brush.globalCompositeOperation = 'source-over';
 }
 function drawBeads(brush: CanvasRenderingContext2D, flow: Flow, place: Place, { first, colour }: { first: number; colour: string }) {
   for (const bead of flow.beads) {
