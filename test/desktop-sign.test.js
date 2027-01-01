@@ -121,3 +121,12 @@ test('of the terminal\'s package only the files this system runs go into the app
   assert.deepEqual(native('linux', 'x64'), ['build/Release/pty.node']);
   rmSync(path.join(folder, 'build'), { recursive: true }); assert.throws(() => terminalFiles(folder, { platform: 'linux', arch: 'x64' }), /build\/Release\/pty\.node/);
 });
+
+test('a build is official in the two homes of Rex Desk and nowhere else', () => {
+  const flow = readFileSync(new URL('../.github/workflows/desktop.yml', import.meta.url), 'utf8');
+  const [line, ...more] = flow.split(/\r?\n/).filter(text => text.includes('REX_OFFICIAL_BUILD:')).map(text => text.trim());
+  assert.deepEqual(more, [], 'said in one place');
+  // The whole line, so neither a third owner nor another way to ask for one gets in.
+  const homes = ['1l3oth/rex-desk', 'DaraBoth/rex-desk'].map(home => `github.repository == '${home}'`).join(' || ');
+  assert.equal(line, `REX_OFFICIAL_BUILD: \${{ (${homes}) && '1' || '' }}`);
+});

@@ -259,7 +259,7 @@ jobs:
         working-directory: desktop
         env:
           # Marks the installer as an official build (shows features meant only for it); copies built elsewhere stay unmarked.
-          REX_OFFICIAL_BUILD: ${{ github.repository == '1l3oth/rex-desk' && '1' || '' }}
+          REX_OFFICIAL_BUILD: ${{ (github.repository == '1l3oth/rex-desk' || github.repository == 'DaraBoth/rex-desk') && '1' || '' }}
       - name: Check the Windows signatures
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
         run: node desktop/check-signed.mjs desktop/src-tauri/target/release desktop/src-tauri/payload
